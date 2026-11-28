@@ -110,6 +110,19 @@ activating devices and resetting a cursor stay with the person; the assistant of
 a button to the step instead. Existing adapter conversations continue as onboarding
 conversations (`scope=adapter` is accepted as an alias for one release).
 
+For OPC UA servers (spec 038 US5, FR-044) it sees the organization's saved connections
+(name, address and state, never secrets) and has three more actions, each re-checking
+`Device.manage`: `opcua_browse` lists a folder of a connection's tree or searches below
+it, `opcua_read` reads up to 50 current values with their quality, both held to the
+connection's browse rate and trimmed to `assistant.max_context_characters`, and
+`propose_point_map` proposes collecting points, as a change to the bound OPC UA data
+source or as a new data source for a published device type. The map is checked like a
+saved one (the contract, the device type's readings, the organization's point limit)
+before the card is shown, and the card lists the equipment and readings with what
+changes. Applying it saves a draft; the review check against the server, deploying
+and activating stay with the person. It has no action to accept a certificate, see a
+secret, deploy or activate.
+
 ### Device profile assistant
 
 Describe the device, paste sample data or attach documentation. The assistant asks

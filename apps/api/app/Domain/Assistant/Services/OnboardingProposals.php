@@ -160,7 +160,9 @@ final class OnboardingProposals
             } elseif ($p->kind === 'create') {
                 $authorization->authorize($user, DevicePermission::MANAGE, $organization);
                 $authorization->authorize($user, DevicePermission::CONNECTIONS, $organization);
-                $saved = $service->save($organization, ['request_uuid' => (string) Str::uuid(), 'name' => $p->name, 'artifact_uuid' => $p->artifact_uuid, 'code' => $p->code ?? self::STARTER, 'fixtures' => $p->fixtures ?? [], 'source' => $p->source], $user->id);
+                // An OPC UA data source has a point map in place of a decoder and samples (spec 038).
+                $opcua = ($p->source['type'] ?? null) === 'opcua';
+                $saved = $service->save($organization, ['request_uuid' => (string) Str::uuid(), 'name' => $p->name, 'artifact_uuid' => $p->artifact_uuid, 'code' => $opcua ? '' : ($p->code ?? self::STARTER), 'fixtures' => $opcua ? [] : ($p->fixtures ?? []), 'source' => $p->source], $user->id);
                 $p->device_adapter_id = $saved->id;
             } else {
                 $adapter = DeviceAdapter::where('organization_id', $organization->id)->whereKey($p->device_adapter_id)->firstOrFail();

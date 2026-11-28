@@ -272,7 +272,15 @@ final class AdapterService
             // organization's private ranges as they are now (spec 038 PR 5).
             $connection = AdapterConnection::findOrFail($adapter->adapter_connection_id);
             $current = app(Connections::class)->payload($connection);
-            $source = ['type' => 'opcua', 'point_map' => $revision->definition['source']['point_map'], 'connection' => $revision->definition['connection'],
+            $saved = $revision->definition['connection'];
+            // Trusting a server's certificate is a person's decision recorded on the
+            // connection, not part of the point map: the revision runs with the certificate
+            // accepted last for the same address, so accepting a renewed one redeploys the
+            // applied revision as it is (FR-012, T078).
+            if ($current['connection']['endpoint_url'] === $saved['endpoint_url'] && filled($current['connection']['server_fingerprint'])) {
+                $saved['server_fingerprint'] = $current['connection']['server_fingerprint'];
+            }
+            $source = ['type' => 'opcua', 'point_map' => $revision->definition['source']['point_map'], 'connection' => $saved,
                 'secrets' => $revision->secret_snapshot ?? [], 'private_ranges' => $current['private_ranges'], 'platform_ranges' => $current['platform_ranges']];
         }
         $artifact = $this->artifact($adapter->organization_id, $revision->definition['artifact_uuid']);
@@ -321,6 +329,12 @@ final class AdapterService
             if (($revision->definition['source']['type'] ?? null) === 'opcua' && $action !== 'pause') {
                 $state = AdapterConnection::whereKey($locked->adapter_connection_id)->value('state');
                 abort_if($state === 'paused', 409, 'The connection is paused. Resume it before collecting.');
+                // The organization's point limit (FR-037), counted when a new map goes live;
+                // redeploying what already runs is never refused.
+                if ($revision->uuid !== $locked->applied_revision_uuid) {
+                    $limit = app(PointMaps::class)->limit(Organization::findOrFail($locked->organization_id), $revision->definition['source']['point_map'] ?? [], $locked);
+                    abort_if($limit['over'] > 0, 422, "This point map is {$limit['over']} ".Str::plural('point', $limit['over'])." over this organization's limit of {$limit['max']}. Remove points or ask the platform operator for a higher limit.");
+                }
             }
             $operation = AdapterOperation::create(['uuid' => $requestUuid ?? (string) Str::uuid(), 'organization_id' => $locked->organization_id, 'device_adapter_id' => $locked->id, 'revision_uuid' => $revision->uuid, 'action' => $action, 'status' => 'queued', 'created_by' => $actor]);
             $locked->update(['desired_revision_uuid' => $revision->uuid, 'status' => 'pending']);
@@ -524,6 +538,33 @@ final class AdapterService
             'revision' => $current->only(['uuid', 'revision', 'content_hash', 'tested_at', 'test_result']),
             'revisions' => $adapter->revisions()->latest('revision')->limit(30)->get()->map(fn ($r) => $r->only(['uuid', 'revision', 'content_hash', 'tested_at', 'test_result'])),
             'operations' => AdapterOperation::where('device_adapter_id', $adapter->id)->latest()->limit(10)->get()->map(fn ($o) => $o->only(['uuid', 'action', 'status', 'diagnostic', 'revision_uuid', 'created_at'])),
-            'deletion' => ['allowed' => $inUse === null, 'reason' => $inUse]];
+            'deletion' => ['allowed' => $inUse === null, 'reason' => $inUse],
+            'opcua' => $this->opcuaView($adapter)];
+    }
+
+    /**
+     * An OPC UA data source's connection as its overview shows it (spec 038 US5, T081):
+     * the connection's state and the last problems, this source's counts and refused
+     * points, a certificate waiting for review and certificates about to expire. No secrets.
+     */
+    private function opcuaView(DeviceAdapter $adapter): ?array
+    {
+        if (($adapter->source['type'] ?? null) !== 'opcua' || ! $adapter->adapter_connection_id) {
+            return null;
+        }
+        $connection = AdapterConnection::find($adapter->adapter_connection_id);
+        if (! $connection) {
+            return null;
+        }
+        $view = $connection->view();
+
+        return [
+            'connection' => [
+                ...array_intersect_key($view, array_flip(['uuid', 'name', 'endpoint_url', 'security_label', 'state', 'status', 'server_certificate', 'pending_server_certificate', 'client_certificate', 'certificate_notices'])),
+                // The data sources collecting through it; drafts nobody deployed are not counted.
+                'data_sources' => DeviceAdapter::where('adapter_connection_id', $connection->id)->whereNotNull('applied_revision_uuid')->count(),
+            ],
+            'source' => app(ConnectionStatus::class)->forSource($connection, $adapter->uuid),
+        ];
     }
 }

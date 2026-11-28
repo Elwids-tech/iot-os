@@ -5,6 +5,7 @@ const SECTION_ORDER = [
   'Getting started',
   'Devices',
   'Discovery and gateways',
+  'Device adapters',
   'Device profiles',
   'Telemetry',
   'Dashboards',

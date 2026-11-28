@@ -32,6 +32,8 @@ final class HelpAccess
                 'devices.manage' => $devices['manage'] ?? false,
                 'profiles.view' => $profiles['view'] ?? false,
                 'workflows.view' => $user->is_super_admin || $user->checkPermissionTo('Workflow.view'),
+                // Data sources (device adapters) are switched on per deployment.
+                'adapters.manage' => (bool) config('adapters.enabled') && ($devices['manage'] ?? false),
             ];
         } finally {
             $registrar->setPermissionsTeamId($previous);

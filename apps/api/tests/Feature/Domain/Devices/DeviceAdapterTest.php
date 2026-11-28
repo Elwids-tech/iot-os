@@ -218,7 +218,7 @@ final class DeviceAdapterTest extends TestCase
         // The adapter's own node is not a device, and its sources are found by serial.
         $sources = $this->getJson($this->prefix.'/discovery-candidates?search=wm-1042')->assertOk()->json('data');
         $this->assertCount(1, $sources);
-        $this->assertSame(['uuid' => $a['uuid'], 'name' => 'Manufacturer water meter', 'candidate_uuid' => $candidate->uuid, 'serial' => 'WM-1042'], $sources[0]['adapter']);
+        $this->assertSame(['uuid' => $a['uuid'], 'name' => 'Manufacturer water meter', 'candidate_uuid' => $candidate->uuid, 'serial' => 'WM-1042', 'source_name' => null], $sources[0]['adapter']);
         $this->assertNotContains('', array_column($this->getJson($this->prefix.'/discovery-candidates')->json('data'), 'source_device_id'));
         // Mapping it by hand would lose the adapter installation, so only activation uses it.
         $device = $this->postJson($this->prefix.'/devices', ['name' => 'Hand mapped', 'code' => 'hand-mapped'])->assertCreated()->json('data');

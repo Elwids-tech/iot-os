@@ -10,12 +10,16 @@ use App\Domain\Assistant\Services\AssistantEvents;
 use App\Domain\Assistant\Services\AssistantQuestions;
 use App\Domain\Assistant\Services\FirmwareOffers;
 use App\Domain\Assistant\Services\OnboardingProposals;
+use App\Domain\DeviceAdapters\Http\AdapterConnectionController;
+use App\Domain\DeviceAdapters\Models\AdapterConnection;
 use App\Domain\DeviceAdapters\Models\AdapterDelivery;
 use App\Domain\DeviceAdapters\Models\AdapterProposal;
 use App\Domain\DeviceAdapters\Models\DeviceAdapter;
 use App\Domain\DeviceAdapters\Models\DeviceInstallation;
 use App\Domain\DeviceAdapters\Services\AdapterDiagnostics;
 use App\Domain\DeviceAdapters\Services\AdapterManager;
+use App\Domain\DeviceAdapters\Services\Connections;
+use App\Domain\DeviceAdapters\Services\PointMaps;
 use App\Domain\DeviceAdapters\Services\PollingService;
 use App\Domain\DeviceAdapters\Services\SourceSettings;
 use App\Domain\DeviceProfiles\Models\DeviceProfileArtifact;
@@ -24,6 +28,7 @@ use App\Domain\Devices\Permissions\DevicePermission;
 use App\Domain\Devices\Services\DeviceAuthorization;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -51,13 +56,15 @@ final class OnboardingTools implements Tool
             .'test_decoder {code, fixtures?: [{topic?, payload, source?}] (1-10 samples, such as the ones the person pasted), inputs?: fixtures|samples, artifact_uuid? (the profile to test against before an adapter is chosen)}; '
             .'propose_change {summary, evidence, code?, source?, fixtures?, remove_fixtures? (numbers n of saved samples from status, removed when applied)}; repropose {proposal_uuid} remakes an outdated change from pending_proposals against the current draft and retires the old card; next_step {step: credentials|secret|test|deploy|activate|cursor, message}; read_source {source_id}; '
             .'offer_firmware {profile_uuid (uuid from find profiles), target (a firmware target id such as linux or esp32-esp-idf), role: direct|gateway} shows the person a card that downloads a credential-free firmware starter for a published profile. '
-            .'status, samples, fetch_now, propose_change and next_step need the conversation to be bound to an adapter (after a reuse or create proposal is applied). No action reveals credentials or secrets.';
+            .'OPC UA (spec 038): opcua_browse {connection_uuid?, parent? (a node as nsu=<namespace URI>;<node id> from an earlier answer; none for the top), cursor?, search? (text to find below parent)} lists the saved connections when connection_uuid is left out and the conversation has no OPC UA data source; opcua_read {connection_uuid?, nodes: [nsu=...;...] (1-50)} reads current values with their quality; '
+            .'propose_point_map {summary, point_map, connection_uuid?, mode?: change|create, name? and artifact_uuid? (for create: a new data source for a published device type from find profiles), evidence?} proposes collecting those points. connection_uuid defaults to the bound OPC UA data source\'s connection. '
+            .'status, samples, fetch_now, propose_change and next_step need the conversation to be bound to an adapter (after a reuse or create proposal is applied). No action reveals credentials or secrets, accepts a certificate, deploys or activates.';
     }
 
     public function schema(JsonSchema $schema): array
     {
         return [
-            'action' => $schema->string()->enum(['find', 'ask_questions', 'recommend_path', 'propose_adapter', 'status', 'samples', 'fetch_now', 'test_decoder', 'propose_change', 'repropose', 'next_step', 'read_source', 'offer_firmware'])->required(),
+            'action' => $schema->string()->enum(['find', 'ask_questions', 'recommend_path', 'propose_adapter', 'status', 'samples', 'fetch_now', 'test_decoder', 'propose_change', 'repropose', 'next_step', 'read_source', 'offer_firmware', 'opcua_browse', 'opcua_read', 'propose_point_map'])->required(),
             'arguments_json' => $schema->string()->description('A JSON object with the action arguments. Use {} when there are none.')->required(),
         ];
     }
@@ -87,6 +94,9 @@ final class OnboardingTools implements Tool
                 'next_step' => $this->nextStep($run, $args),
                 'read_source' => $this->source((string) ($args['source_id'] ?? '')),
                 'offer_firmware' => app(FirmwareOffers::class)->offer($run, $args),
+                'opcua_browse' => $this->opcuaBrowse($args),
+                'opcua_read' => $this->opcuaRead($args),
+                'propose_point_map' => $this->proposePointMap($run, $args),
             };
             $encoded = json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 
@@ -101,6 +111,116 @@ final class OnboardingTools implements Tool
             return json_encode(['error' => 'The onboarding action did not complete.', 'reason' => $reason,
                 'details' => $exception instanceof ValidationException ? $exception->errors() : []], JSON_THROW_ON_ERROR);
         }
+    }
+
+    // OPC UA (spec 038 US5, T082): browsing, reading and proposing a point map --------------
+
+    /**
+     * The connection to browse: the one named, or the bound OPC UA data source's. The
+     * person must be allowed to manage devices, as on the connection's own routes, and
+     * browsing is held to the same per-connection rate.
+     */
+    private function opcuaConnection(array $args): ?AdapterConnection
+    {
+        $conversation = $this->conversation();
+        $uuid = $args['connection_uuid'] ?? null;
+        if (! $uuid && ($conversation->adapter?->source['type'] ?? null) === 'opcua') {
+            $uuid = $conversation->adapter->source['connection_uuid'] ?? null;
+        }
+        app(DeviceAuthorization::class)->authorize($conversation->user, DevicePermission::MANAGE, $conversation->organization);
+        if (! $uuid) {
+            return null;
+        }
+        abort_unless(Str::isUuid((string) $uuid), 422, 'connection_uuid must be a uuid from the list of connections.');
+        $connection = AdapterConnection::where('organization_id', $conversation->organization_id)->where('uuid', $uuid)->firstOrFail();
+        $allowed = RateLimiter::attempt('opcua-assistant:'.$connection->uuid, (int) config('adapters.opcua.browse_per_minute'), fn () => true);
+        abort_unless($allowed, 429, 'The server is being browsed too often. Wait a minute, then browse less widely: search instead of opening every folder.');
+
+        return $connection;
+    }
+
+    private function opcuaBrowse(array $args): array
+    {
+        $v = Validator::make($args, ['connection_uuid' => 'nullable|string', 'parent' => 'nullable|string|max:4200', 'cursor' => 'nullable|string|max:4096', 'search' => 'nullable|string|min:1|max:120'])->validate();
+        $connection = $this->opcuaConnection($v);
+        if (! $connection) {
+            $connections = AdapterConnection::where('organization_id', $this->conversation()->organization_id)->orderBy('name')->get();
+
+            return ['connections' => $connections->map(fn (AdapterConnection $c) => ['uuid' => $c->uuid, 'name' => $c->name, 'endpoint_url' => $c->endpoint_url, 'state' => $c->state,
+                'certificate_to_review' => $c->pending_server_certificate !== null])->all(),
+                'note' => $connections->isEmpty() ? 'No connection is saved. The person creates one on a new data source: Source, then OPC UA server. Certificates and passwords are entered there, never in the chat.' : 'Browse one with connection_uuid.'];
+        }
+        $parent = AdapterConnectionController::address($v['parent'] ?? null);
+        $connections = app(Connections::class);
+        $result = filled($v['search'] ?? null) ? $connections->search($connection, $parent, $v['search']) : $connections->browse($connection, $parent, $v['cursor'] ?? null);
+
+        return self::trimmed(['connection' => ['uuid' => $connection->uuid, 'name' => $connection->name], ...$result]);
+    }
+
+    private function opcuaRead(array $args): array
+    {
+        $v = Validator::make($args, ['connection_uuid' => 'nullable|string', 'nodes' => 'required|array|min:1|max:50', 'nodes.*' => 'required|string|max:4200'])->validate();
+        $connection = $this->opcuaConnection($v);
+        abort_unless($connection, 422, 'Name the connection with connection_uuid; opcua_browse {} lists them.');
+
+        return self::trimmed(['connection' => ['uuid' => $connection->uuid, 'name' => $connection->name],
+            ...app(Connections::class)->read($connection, array_map(fn ($node) => AdapterConnectionController::address($node), $v['nodes']))]);
+    }
+
+    /**
+     * A point map as a proposal: a change to the bound OPC UA data source, or a new data
+     * source for a published device type. It is checked like a saved one (the contract,
+     * the device type's readings, the organization's limit); the person applies it, reviews
+     * it against the server and deploys it.
+     */
+    private function proposePointMap(AssistantRun $run, array $args): array
+    {
+        $conversation = $run->conversation;
+        $args['evidence'] = $this->evidence($args['evidence'] ?? null);
+        $v = Validator::make($args, ['summary' => 'required|string|max:1000', 'point_map' => 'required|array', 'connection_uuid' => 'nullable|string', 'mode' => 'nullable|in:change,create',
+            'name' => 'required_if:mode,create|nullable|string|max:255', 'artifact_uuid' => 'required_if:mode,create|nullable|uuid', 'evidence' => 'present|array|max:20'])->validate();
+        $connection = $this->opcuaConnection($v);
+        abort_unless($connection, 422, 'Name the connection with connection_uuid; opcua_browse {} lists them.');
+        $proposals = app(OnboardingProposals::class);
+        $pointMaps = app(PointMaps::class);
+        $organization = $conversation->organization;
+        $bound = $conversation->adapter;
+        $change = ($v['mode'] ?? null) !== 'create' && ($bound?->source['type'] ?? null) === 'opcua';
+        if ($change) {
+            app(DeviceAuthorization::class)->authorize($conversation->user, DevicePermission::MANAGE, $organization, $bound);
+            abort_if($bound->applied_revision_uuid !== null && ($bound->source['connection_uuid'] ?? null) !== $connection->uuid, 422,
+                "{$bound->name} is live and reads through another connection. Propose mode create for a data source on this one.");
+            $source = $pointMaps->source($organization, ['connection_uuid' => $connection->uuid, 'point_map' => $v['point_map']], $bound->artifact, $bound);
+            $proposal = $proposals->propose($run, ['kind' => 'change', 'device_adapter_id' => $bound->id, 'draft_revision' => $bound->draft_revision, 'code' => null, 'source' => $source,
+                'fixtures' => null, 'removed_fixtures' => null, 'summary' => $v['summary'], 'evidence' => $v['evidence'] ?: [['origin' => 'suggested', 'note' => 'Review the points against the server before deploying.']]]);
+        } else {
+            abort_unless(filled($v['name'] ?? null) && filled($v['artifact_uuid'] ?? null), 422, 'A new data source needs a name and the artifact_uuid of a published device type (find profiles). Each data source collects one device type.');
+            $artifact = DeviceProfileArtifact::where('uuid', $v['artifact_uuid'])->whereHas('profile', fn ($q) => $q->where('organization_id', $conversation->organization_id))->firstOrFail()->ensureNotArchived();
+            $source = $pointMaps->source($organization, ['connection_uuid' => $connection->uuid, 'point_map' => $v['point_map']], $artifact);
+            $proposal = $proposals->propose($run, ['kind' => 'create', 'name' => $v['name'], 'artifact_uuid' => $artifact->uuid, 'source' => $source, 'code' => null,
+                'fixtures' => null, 'summary' => $v['summary'], 'evidence' => $v['evidence'] ?: [['origin' => 'suggested', 'note' => 'Review the points against the server before deploying.']]]);
+        }
+        $points = PointMaps::pointCount($v['point_map']);
+
+        return [...$proposals->view($proposal), 'points' => $points,
+            'note' => 'Shown to the person for review. Applying it saves a draft; the review check against the server, deployment and activation stay with them.'];
+    }
+
+    /** A browse answer cut to fit the assistant's context, saying so. */
+    private static function trimmed(array $result): array
+    {
+        $limit = (int) config('assistant.max_context_characters') - 2000;
+        foreach (['items', 'matches', 'points', 'results'] as $list) {
+            while (isset($result[$list]) && is_array($result[$list]) && count($result[$list]) > 1 && strlen(json_encode($result, JSON_UNESCAPED_SLASHES)) > $limit) {
+                $result[$list] = array_slice($result[$list], 0, intdiv(count($result[$list]), 2));
+                $result['truncated'] = true;
+            }
+        }
+        if ($result['truncated'] ?? false) {
+            $result['note'] = 'Only part of the answer fits. Search for what you need, or browse one folder deeper.';
+        }
+
+        return $result;
     }
 
     private function conversation()

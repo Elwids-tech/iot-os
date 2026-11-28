@@ -200,8 +200,9 @@ described more than exists. Not built:
 - **Canonical JSON ingestion.** There is no native MQTT JSON or HTTP JSON ingestion
   path and no `iot.telemetry.v1` envelope. The runtime ingests **only Sparkplug
   B**; adapters translate vendor payloads into Sparkplug.
-- **Node-RED protocol adapters** for OPC UA, CoAP or HTTP API polling. Adapters
-  support MQTT sources only, uplink only.
+- **Node-RED protocol adapters** for CoAP. Adapters read MQTT, webhooks, polled HTTP
+  APIs ([spec 020](../../specs/020-http-adapter-sources/spec.md)) and OPC UA servers
+  ([spec 038](../../specs/038-opc-ua-connector/spec.md)).
 - **Definition-activation events.** No `definition.activated.v1` envelope and no
   artifact store; definitions travel inline
   ([ADR-014](../adr/ADR-014-control-plane-data-plane-http-integration.md)).

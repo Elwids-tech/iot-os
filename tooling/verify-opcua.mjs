@@ -6,6 +6,7 @@
 //   node tooling/verify-opcua.mjs [--api http://127.0.0.1:8001] [--origin http://localhost:5173]
 //     [--email super-admin@example.test] [--password <seed password>] [--org acme-manufacturing]
 //     [--connection "Example Tower BMS"] [--controls http://127.0.0.1:4841] [--adapter <data source name>]
+//   node tooling/verify-opcua.mjs --independent opc.tcp://opc-plc:50000 [--folder Telemetry] [--points StepUp,AlternatingBoolean]
 // The stack runs the bms-simulator service (deploy/compose/compose.bms-simulator.yml) in its
 // structured style, and an OPC UA connection to it that tests Connected (quickstart C).
 // The organization keeps the data source and its devices afterwards; the name is unique
@@ -69,6 +70,62 @@ const write = (point, value) => control("POST", "/write", { point, value })
 const { api, user } = await client(arg("email", "super-admin@example.test"), arg("password", process.env.SEED_PASSWORD || "password"))
 const org = user.organizations.find((o) => o.slug === arg("org", "acme-manufacturing")).uuid
 const path = `/api/v1/organizations/${org}`
+
+// T086 (SC-007, research R13): a server the project did not write. With
+// --independent <opc.tcp address> (such as Microsoft's OPC PLC on the stack's network),
+// make an encrypted connection, accept its certificate, map a few of its telemetry
+// points, deploy, activate and check that readings are stored. Nothing else runs.
+if (arg("independent", null)) {
+  const endpoint = arg("independent")
+  // A connection an earlier run made to this server is used again.
+  const created = (await api("GET", `${path}/adapter-connections`)).data.find((c) => c.endpoint_url === endpoint)
+    ?? (await api("POST", `${path}/adapter-connections`, { name: `Independent server ${suffix}`, endpoint_url: endpoint, security_policy: "Basic256Sha256", security_mode: "SignAndEncrypt", identity: "anonymous" }, 201)).data
+  const name = created.name
+  const conn = `${path}/adapter-connections/${created.uuid}`
+  const offered = (await api("POST", `${conn}/endpoints`)).data
+  const pending = offered.connection.pending_server_certificate ?? offered.connection.server_certificate
+  assert.ok(pending, "The server presented no certificate: " + JSON.stringify(offered.endpoints.map((e) => e.label)))
+  if (offered.connection.pending_server_certificate) await api("POST", `${conn}/server-certificate/accept`, { fingerprint: pending.fingerprint })
+  const tested = (await api("POST", `${conn}/test`)).data
+  assert.equal(tested.connected, true, `${tested.reason}: ${tested.message} ${tested.fix ?? ""}`)
+  passed(`C connected to ${endpoint} (${tested.security?.policy ?? "?"}, certificate ${pending.subject})`)
+
+  const found = (await api("POST", `${conn}/nodes/search`, { text: arg("folder", "Telemetry") })).data.matches.find((n) => n.kind !== "point")
+  assert.ok(found, "No telemetry folder on the server")
+  const children = (await api("GET", `${conn}/nodes?parent=${encodeURIComponent(`nsu=${found.namespace_uri};${found.node_id}`)}`)).data.items
+  const wanted = (arg("points", "StepUp,AlternatingBoolean,RandomSignedInt32,RandomUnsignedInt32")).split(",")
+  const points = wanted.map((w) => children.find((n) => n.name === w && n.kind === "point")).filter(Boolean)
+  assert.ok(points.length >= 2, "Too few points found: " + JSON.stringify(children.map((n) => n.name).slice(0, 40)))
+  const suggested = (await api("POST", `${conn}/point-map/suggest`, { points: points.map((p) => ({ node: `nsu=${p.namespace_uri};${p.node_id}`, name: p.name, display_name: p.display_name })) })).data
+  const kept = points.filter((_, i) => !suggested.refused.some((r) => r.node === `nsu=${points[i].namespace_uri};${points[i].node_id}`))
+  // Its points declare no engineering units; a person names one in the editor, as here.
+  const readings = suggested.readings.map((r, i) => ({ ...r, unit: r.data_type === "number" ? r.unit || "count" : r.unit ?? null, scale: 1, offset: 0, report: { ...r.report, sample_ms: 1000 }, address: { relative_path: [{ namespace_uri: kept[i].namespace_uri, name: kept[i].name }] } }))
+  const equipment = [{ source_id: found.path.map((p) => p.name).join("/"), display_name: found.display_name, address: { node_id: found.node_id, namespace_uri: found.namespace_uri, path: found.path } }]
+  const type = (await api("POST", `${path}/device-adapters/point-map/device-type`, { name: `Independent telemetry ${suffix}`, readings: readings.map((r) => ({ key: r.key, name: r.name, data_type: r.data_type, unit: r.unit ?? null })) })).data
+  const map = { version: 1, protocol: "opcua", rhythm_seconds: 60, readings, equipment }
+  const saved = (await api("POST", `${path}/device-adapters`, { request_uuid: randomUUID(), name: `Independent telemetry ${suffix}`, artifact_uuid: type.artifact_uuid, source: { type: "opcua", connection_uuid: created.uuid, point_map: map } }, 201)).data
+  const adapter = `${path}/device-adapters/${saved.uuid}`
+  const review = (await api("POST", `${adapter}/test`, { draft_revision: saved.draft_revision })).data
+  assert.equal(review.valid, true, JSON.stringify(review.problems))
+  passed(`D ${readings.length} readings (${readings.map((r) => r.key).join(", ")}) from ${found.display_name}; review passed`)
+
+  await api("POST", `${adapter}/deploy`, { request_uuid: randomUUID(), draft_revision: saved.draft_revision }, 202)
+  await until("deployment", () => api("GET", adapter), (r) => r.data.status === "running" || r.data.status === "failed", 240).then((r) => assert.equal(r.data.status, "running", r.data.diagnostic))
+  const sources = await until("the equipment reporting", () => api("GET", `${adapter}/candidates`), (r) => r.data.length >= 1, 120)
+  const started = (await api("POST", `${adapter}/candidates/activate`, { sources: sources.data.map((c) => ({ candidate_uuid: c.uuid })) }, 202)).data
+  const batch = await until("activation", () => api("GET", `${adapter}/candidates/activations/${started.uuid}`), (r) => r.data.status === "done" || r.data.status === "failed", 180)
+  const device = batch.data.results[0].device?.uuid
+  assert.ok(device, JSON.stringify(batch.data.results))
+  const first = await until("stored readings", () => api("GET", `${path}/devices/${device}/measurements/latest`), (r) => r.data.filter((m) => m.value !== null).length === readings.length, 120)
+  await delay(5000)
+  const later = (await api("GET", `${path}/devices/${device}/measurements/latest`)).data
+  const moved = later.filter((m) => m.value !== null && Date.parse(m.observed_at) > Date.parse(first.data.find((f) => f.key === m.key)?.observed_at ?? 0)).length
+  for (const m of later) console.log(`  ${m.key} = ${m.value} (${m.quality}, ${m.timestamp_source}, ${m.observed_at})`)
+  assert.ok(moved >= 1, "No reading changed in 5 s")
+  passed(`E stored readings from the independent server; ${moved} of ${readings.length} changed within 5 s`)
+  console.log(`Kept: the connection "${name}" and the data source (${adapter}).`)
+  process.exit(0)
+}
 
 // C. The connection tests Connected.
 const connection = (await api("GET", `${path}/adapter-connections`)).data.find((c) => c.name === arg("connection", "Example Tower BMS"))

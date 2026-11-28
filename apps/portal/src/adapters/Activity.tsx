@@ -35,6 +35,7 @@ import { PropertyList } from "@iot-os/ui/templates/entity-page";
 import { PlayIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { api } from "../lib/api";
 import { RequestError } from "../components/forms";
+import { RefusedPoints } from "./OpcuaStatus";
 import { formatSize } from "./Samples";
 import { CursorStartField, cursorStartError } from "./sources/PollSource";
 import { localInput } from "./source";
@@ -69,6 +70,7 @@ export function Activity({
 }) {
   const webhook = adapter.source.type === "webhook";
   const poll = adapter.source.type === "poll";
+  const opcua = adapter.source.type === "opcua";
   const detail = useQuery({
     queryKey: ["adapter-webhook", org, adapter.uuid],
     queryFn: () => api.adapterWebhook(org, adapter.uuid),
@@ -122,7 +124,13 @@ export function Activity({
               canReset={canReset}
             />
           )}
-          {!webhook && !poll && (
+          {opcua && (
+            <p className="text-body text-muted-foreground">
+              The connection’s state, what it reads and its last problems are on the Overview.
+              Points the server refuses are listed below.
+            </p>
+          )}
+          {!webhook && !poll && !opcua && (
             <p className="text-body text-muted-foreground">
               MQTT sources report their broker connection in the status bar above.
               Failed decodes are listed below.
@@ -131,6 +139,7 @@ export function Activity({
         </PanelContent>
       </Panel>
       {poll && <Runs runs={runs.data?.data} error={runs.error} />}
+      {opcua && adapter.opcua && <RefusedPoints adapter={adapter} rows={adapter.opcua.source.refused_points} />}
       <Problems
         rows={problems}
         error={deliveries.error}

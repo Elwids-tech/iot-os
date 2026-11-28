@@ -112,9 +112,13 @@ const guides = readdirSync(helpDir)
 const slugs = new Set(guides.map(({ file }) => file.replace(/\.md$/, '')))
 mkdirSync(guidesDir, { recursive: true })
 const converted = []
+// Guides about data sources stay out while the hosted service has adapters off, as the
+// adapters/ pages do (spec 013 FR-006).
+const hostedRelease = JSON.parse(readFileSync(join(appRoot, 'hosted-release.json'), 'utf8'))
 for (const { file, source } of guides) {
   try {
     const page = convertGuide(source, { file, slugs, portalUrl })
+    if (!hostedRelease.features.adapters && page.frontmatter.requires.includes('adapters.manage')) continue
     converted.push(page)
     writeFileSync(join(guidesDir, `${page.slug}.md`), `---\n${stringify(page.frontmatter)}---\n\n${page.body}`)
   } catch (error) {

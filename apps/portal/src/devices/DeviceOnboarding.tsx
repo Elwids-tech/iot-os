@@ -79,7 +79,7 @@ import {
   via,
 } from "./shared";
 import { ConnectionKit } from "./ConnectionKit";
-import { OnboardSource, sourceLabel } from "./OnboardSource";
+import { OnboardSource, sourceIsIdentifier, sourceLabel } from "./OnboardSource";
 
 type Form = {
   name: string;
@@ -1324,7 +1324,7 @@ function WaitingSources({
           <TableBody>
             {sources.data.data.map((c) => (
               <TableRow key={c.uuid}>
-                <TableCell className={c.source_device_id ? "font-mono" : undefined}>
+                <TableCell className={sourceIsIdentifier(c) ? "font-mono" : undefined}>
                   {sourceLabel(c)}
                 </TableCell>
                 <TableCell>{via(org, c.gateway).label}</TableCell>

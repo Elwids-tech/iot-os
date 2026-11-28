@@ -10,7 +10,8 @@ import type {
   OnboardingProposal,
   OnboardingState,
 } from "@iot-os/api-client";
-import { ApiError } from "@iot-os/api-client";
+import { ApiError, type PointMap } from "@iot-os/api-client";
+import { PointMapProposal, pointMapSummary } from "./pointmap/PointMapProposal";
 import { Button } from "@iot-os/ui/components/button";
 import {
   Card,
@@ -85,11 +86,17 @@ import { ProfilePublishCard, useProfileToPublish } from "./ProfilePublishCard";
 
 export type OnboardingStep = NonNullable<OnboardingState["next_step"]>["step"];
 
+/** An OPC UA source's point map, when a proposal or adapter has one. */
+const pointMapOf = (source: unknown): PointMap | null => {
+  const s = source as { type?: string; point_map?: PointMap | null } | null | undefined;
+  return s?.type === "opcua" && s.point_map ? s.point_map : null;
+};
 const SOURCE_LABELS: Record<string, string> = {
   platform: "Devices publish to our broker",
   vendor: "Vendor MQTT broker",
   webhook: "Vendor cloud sends webhooks",
   poll: "Poll a vendor API",
+  opcua: "OPC UA server",
 };
 const STEP_LABELS: Record<OnboardingStep, string> = {
   credentials: "Enter credentials",
@@ -1211,9 +1218,10 @@ function AdapterProposalCard({
   onRenew: () => void;
 }) {
   const sourceType = (proposal.source?.type as string | undefined) ?? null;
+  const map = pointMapOf(proposal.source);
   const parts = [
     proposal.code && "Decoder",
-    proposal.source && "Source settings",
+    map ? `Point map: ${pointMapSummary(map)}` : proposal.source && "Source settings",
     proposal.fixtures?.length &&
       `${proposal.fixtures.length} test ${proposal.fixtures.length === 1 ? "sample" : "samples"}`,
     proposal.removed_fixtures?.length &&
@@ -1309,7 +1317,9 @@ function AdapterProposalReview({
               <JsonEditor label="Proposed decoder" language="javascript" value={proposal.code} readOnly />
             </div>
           )}
-          {proposal.source && (
+          {pointMapOf(proposal.source) ? (
+            <PointMapProposal map={pointMapOf(proposal.source)!} current={change ? pointMapOf(adapter.source) : null} />
+          ) : proposal.source && (
             <div className="grid gap-3 lg:grid-cols-2">
               {change && (
                 <JsonEditor label="Current source settings" value={JSON.stringify(adapter.source, null, 2)} readOnly />
@@ -1348,7 +1358,9 @@ function AdapterProposalReview({
             </Alert>
           )}
           <p className="text-meta text-muted-foreground">
-            {proposal.kind === "create" ? (
+            {pointMapOf(proposal.source) ? (
+              "Applying saves a draft. Review it against the server, then deploy it and activate the equipment yourself."
+            ) : proposal.kind === "create" ? (
               "Applying creates a draft adapter without credentials. Enter them in its Source tab."
             ) : proposal.kind === "change" ? (
               "Applying saves a new draft revision. Tests and deployment stay with you."

@@ -8,6 +8,7 @@ use App\Domain\Automation\Models\Alert;
 use App\Domain\DeviceAdapters\Models\AdapterCandidate;
 use App\Domain\DeviceAdapters\Models\DeviceAdapter;
 use App\Domain\DeviceAdapters\Models\DeviceInstallation;
+use App\Domain\DeviceAdapters\Services\AdapterService;
 use App\Domain\DeviceProfiles\Models\DeviceProfileArtifact;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Models\DeviceCommand;
@@ -272,7 +273,23 @@ final class DeviceView
         $physical = $candidate->source_device_id === '' ? null
             : AdapterCandidate::where('device_adapter_id', $adapter->id)->where('sparkplug_device_id', $candidate->source_device_id)->first(['uuid', 'source_device_id']);
 
-        return ['uuid' => $adapter->uuid, 'name' => $adapter->name, 'candidate_uuid' => $physical?->uuid, 'serial' => $physical?->source_device_id];
+        // An OPC UA source goes by its equipment's name, as on the data source's Devices tab (T112).
+        $name = $physical && ($adapter->source['type'] ?? null) === 'opcua' ? (self::sourceNames($adapter)[$physical->source_device_id] ?? null) : null;
+
+        return ['uuid' => $adapter->uuid, 'name' => $adapter->name, 'candidate_uuid' => $physical?->uuid, 'serial' => $physical?->source_device_id, 'source_name' => $name];
+    }
+
+    /** @var array<string, array<string, string>> source names per OPC UA data source and save, so a list names each once */
+    private static array $sourceNames = [];
+
+    private static function sourceNames(DeviceAdapter $adapter): array
+    {
+        $key = $adapter->id.':'.$adapter->draft_revision.':'.$adapter->updated_at?->getTimestamp();
+        if (! isset(self::$sourceNames[$key]) && count(self::$sourceNames) >= 50) {
+            self::$sourceNames = [];
+        }
+
+        return self::$sourceNames[$key] ??= AdapterService::sourceNames($adapter);
     }
 
     public static function command(DeviceCommand $command): array

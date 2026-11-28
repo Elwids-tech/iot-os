@@ -42,6 +42,7 @@ export function AdapterOverview({
   tested,
   summary,
   onOpen,
+  connection,
 }: {
   adapter: DeviceAdapter;
   /** The revision number the runtime runs, or null before the first deployment. */
@@ -51,6 +52,8 @@ export function AdapterOverview({
   /** The source in a sentence. */
   summary: string;
   onOpen: (tab: string) => void;
+  /** An OPC UA data source's connection panel (spec 038 US5). */
+  connection?: ReactNode;
 }) {
   const draftWaiting =
     adapter.revision.uuid !== adapter.applied_revision_uuid && adapter.status !== "pending";
@@ -112,6 +115,7 @@ export function AdapterOverview({
           </Stage>
         </ol>
       </Panel>
+      {connection}
       <Panel>
         <PanelHeader>
           <PanelTitle>About</PanelTitle>

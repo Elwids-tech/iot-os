@@ -10,6 +10,7 @@ const { after, before, describe, test } = require("node:test");
 const sparkplug = require("../lib/sparkplug.cjs");
 const { flowNodes } = require("../lib/flow.cjs");
 const { Sources } = require("../lib/opcua/source.cjs");
+const { Routes, SESSION_ROUTES, operate } = require("../lib/opcua/routes.cjs");
 const { live, start } = require("./opcua-simulator.cjs");
 
 const CONTRACT = path.resolve(__dirname, "../../../contracts/pointmaps/v1");
@@ -69,6 +70,27 @@ test("an OPC UA flow is source, publisher and reporter, with the connection's se
   assert.deepEqual(source.profile, { parameters: [] });
 });
 
+test("browsing asks the tenant runtime first and opens its own session only when the runtime holds none", async () => {
+  const asked = [];
+  const body = { connection: { uuid: "30000000-0000-4000-8000-000000000031", endpoint_url: "opc.tcp://bms.example.test:4840" }, parent: null };
+  const held = new Routes({ live: async (route, b) => (asked.push([route, b.connection.uuid]), { items: [{ name: "From the runtime" }], cursor: null }) });
+  assert.deepEqual(await held.handle("/opcua/browse", body), { items: [{ name: "From the runtime" }], cursor: null });
+  assert.deepEqual(asked, [["/opcua/browse", body.connection.uuid]]);
+  // Testing a connection and asking what it offers never go through the runtime.
+  assert.equal(SESSION_ROUTES.has("/opcua/test"), false);
+  assert.equal(SESSION_ROUTES.has("/opcua/endpoints"), false);
+  for (const route of ["/opcua/read", "/opcua/search", "/opcua/similar", "/opcua/check"]) assert.equal(SESSION_ROUTES.has(route), true);
+  // A runtime that holds no session (or fails) leaves the manager to open its own.
+  let opened = 0;
+  const own = new Routes({ live: async () => undefined });
+  own.session = async () => (opened++, Promise.reject(Object.assign(Error("socket has been disconnected"))));
+  assert.equal((await own.handle("/opcua/browse", body)).reason, "unreachable");
+  const failing = new Routes({ live: async () => { throw Error("runtime down"); } });
+  failing.session = own.session;
+  assert.equal((await failing.handle("/opcua/browse", body)).reason, "unreachable");
+  assert.equal(opened, 2);
+});
+
 describe("collecting through the runtime's connections", live(), () => {
   let sim;
   let sources;
@@ -82,6 +104,23 @@ describe("collecting through the runtime's connections", live(), () => {
     await sources?.closeAll();
     await sim?.stop();
     fs.rmSync(pkiRoot, { recursive: true, force: true });
+  });
+
+  test("lends its session for browsing only to the same connection settings", async () => {
+    const map = fixture();
+    const events = [];
+    const stop = sources.register("30000000-0000-4000-8000-000000000003", body(), map, profileOf(map), { result: () => {}, event: (e) => events.push(e), health: () => {} });
+    try {
+      await until(() => events.find((e) => e.kind === "connection_status" && e.state === "connected"));
+      const connection = sources.live(body());
+      assert.ok(connection, "the runtime's session is lent");
+      const top = await operate(connection, "/opcua/browse", { parent: null });
+      assert.ok(top.items.some((item) => item.name === "Example Campus"));
+      assert.equal(sources.live({ ...body(), secrets: { password: "another" }, connection: { ...body().connection, identity: "username" } }), null);
+      assert.equal(sources.live({ ...body(), connection: { ...body().connection, uuid: "30000000-0000-4000-8000-000000000099" } }), null);
+    } finally {
+      await stop();
+    }
   });
 
   test("shares one session, shapes values by the device type and reports the connection", async () => {

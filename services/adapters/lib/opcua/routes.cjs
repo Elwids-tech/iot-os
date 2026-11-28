@@ -66,11 +66,69 @@ function settingsOf(body, { pkiRoot, allowPrivate = false }) {
   };
 }
 
+// The routes that work on an open session, whoever holds it: the manager's own, or the
+// tenant runtime's while it collects (T112).
+const SESSION_ROUTES = new Set(["/opcua/browse", "/opcua/read", "/opcua/search", "/opcua/similar", "/opcua/check"]);
+
+async function operate(connection, route, body) {
+  switch (route) {
+    case "/opcua/browse":
+      return children(connection, body.parent || null, { cursor: body.cursor || null });
+    case "/opcua/read":
+      ensure(Array.isArray(body.points) && body.points.length >= 1 && body.points.length <= 200, "Read 1 to 200 points");
+      return { points: await read(connection, body.points) };
+    case "/opcua/search":
+      ensure(typeof body.text === "string" && body.text.trim().length > 0, "Search for some text");
+      return search(connection, body.root || null, body.text.trim());
+    case "/opcua/similar": {
+      const e = body.equipment || {};
+      ensure(typeof e.namespace_uri === "string" && Array.isArray(e.path) && e.path.length > 0, "Name the equipment with its namespace URI and path");
+      ensure(Array.isArray(body.points) && body.points.length >= 1 && body.points.length <= 500, "Name 1 to 500 points");
+      const by = body.by || "type";
+      ensure(["type", "names", "pattern"].includes(by), "Look for similar equipment by type, names or pattern");
+      const found = await similar(connection, e, body.points, { by, root: body.root || null });
+      return { matches: [...found], truncated: Boolean(found.truncated) };
+    }
+    case "/opcua/check": {
+      const map = body.point_map;
+      ensure(map && Array.isArray(map.readings) && Array.isArray(map.equipment), "A point map is required");
+      return check(connection, map);
+    }
+    default:
+      throw Error("Unknown OPC UA route");
+  }
+}
+
+// A failure to connect answers its reason; anything else is a request error.
+async function guarded(run, onBroken = () => {}) {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ConnectionFailed) {
+      const answer = error.toJSON();
+      if (error.reason === "server_certificate_changed" && error.presented) answer.server_certificate = certificateInfo(error.presented);
+      return answer;
+    }
+    // A session that broke under a call is dropped, so the next call opens a new one.
+    if (/BadSession|closed|disconnected|ECONNRESET/i.test(String(error?.message))) {
+      onBroken();
+      return new ConnectionFailed("unreachable", error).toJSON();
+    }
+    throw error;
+  }
+}
+
 class Routes {
-  constructor({ pkiRoot = path.join(os.tmpdir(), "iot-os-opcua"), allowPrivate = () => false, idleMs = IDLE_MS } = {}) {
+  /**
+   * live(route, body): asks the tenant runtime to run a session route through the
+   * session it collects with; resolves to the answer, or undefined when the runtime holds
+   * no such session (a server that allows one session can then still be browsed, T112).
+   */
+  constructor({ pkiRoot = path.join(os.tmpdir(), "iot-os-opcua"), allowPrivate = () => false, idleMs = IDLE_MS, live = null } = {}) {
     this.pkiRoot = pkiRoot;
     this.allowPrivate = allowPrivate;
     this.idleMs = idleMs;
+    this.live = live;
     this.sessions = new Map(); // connection uuid -> { key, connection: Promise, timer }
   }
 
@@ -113,25 +171,18 @@ class Routes {
     await Promise.all([...this.sessions.keys()].map((uuid) => this.close(uuid)));
   }
 
-  // A failure to connect answers its reason; anything else is a request error.
-  async guarded(run) {
-    try {
-      return await run();
-    } catch (error) {
-      if (error instanceof ConnectionFailed) {
-        const answer = error.toJSON();
-        if (error.reason === "server_certificate_changed" && error.presented) answer.server_certificate = certificateInfo(error.presented);
-        return answer;
-      }
-      // A session that broke under a call is dropped, so the next call opens a new one.
-      if (/BadSession|closed|disconnected|ECONNRESET/i.test(String(error?.message))) {
-        return new ConnectionFailed("unreachable", error).toJSON();
-      }
-      throw error;
-    }
+  guarded(run) {
+    return guarded(run);
   }
 
   async handle(route, body) {
+    if (SESSION_ROUTES.has(route)) {
+      if (this.live) {
+        const answer = await this.live(route, body).catch(() => undefined);
+        if (answer !== undefined) return answer;
+      }
+      return guarded(async () => operate(await this.session(body), route, body));
+    }
     switch (route) {
       case "/opcua/endpoints":
         return this.guarded(async () => {
@@ -145,38 +196,10 @@ class Routes {
           const connection = await this.session(body);
           return { connected: true, limits: connection.limits, clock_difference_ms: connection.clockDifferenceMs, security: connection.security };
         });
-      case "/opcua/browse":
-        return this.guarded(async () => children(await this.session(body), body.parent || null, { cursor: body.cursor || null }));
-      case "/opcua/read":
-        return this.guarded(async () => {
-          ensure(Array.isArray(body.points) && body.points.length >= 1 && body.points.length <= 200, "Read 1 to 200 points");
-          return { points: await read(await this.session(body), body.points) };
-        });
-      case "/opcua/search":
-        return this.guarded(async () => {
-          ensure(typeof body.text === "string" && body.text.trim().length > 0, "Search for some text");
-          return search(await this.session(body), body.root || null, body.text.trim());
-        });
-      case "/opcua/similar":
-        return this.guarded(async () => {
-          const e = body.equipment || {};
-          ensure(typeof e.namespace_uri === "string" && Array.isArray(e.path) && e.path.length > 0, "Name the equipment with its namespace URI and path");
-          ensure(Array.isArray(body.points) && body.points.length >= 1 && body.points.length <= 500, "Name 1 to 500 points");
-          const by = body.by || "type";
-          ensure(["type", "names", "pattern"].includes(by), "Look for similar equipment by type, names or pattern");
-          const found = await similar(await this.session(body), e, body.points, { by, root: body.root || null });
-          return { matches: [...found], truncated: Boolean(found.truncated) };
-        });
-      case "/opcua/check":
-        return this.guarded(async () => {
-          const map = body.point_map;
-          ensure(map && Array.isArray(map.readings) && Array.isArray(map.equipment), "A point map is required");
-          return check(await this.session(body), map);
-        });
       default:
         return undefined;
     }
   }
 }
 
-module.exports = { Routes, certificateInfo, settingsOf };
+module.exports = { Routes, SESSION_ROUTES, certificateInfo, guarded, operate, settingsOf };

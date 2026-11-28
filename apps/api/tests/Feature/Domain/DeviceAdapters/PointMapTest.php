@@ -158,16 +158,31 @@ final class PointMapTest extends TestCase
         $this->deleteJson("{$this->prefix}/adapter-connections/{$connection->uuid}")->assertConflict();
     }
 
-    public function test_the_point_limit_counts_every_opc_ua_data_source(): void
+    public function test_the_point_limit_counts_what_runs_and_refuses_deploying_past_it(): void
     {
         config(['adapters.opcua.max_points' => 5]);
         $connection = $this->connection()->uuid;
         $artifact = $this->deviceType();
-        $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $this->map()))->assertCreated();
-        $missing = $this->equipment('L03-VAV-9') + ['missing' => ['temperature_setpoint']];
-        $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $this->map(['equipment' => [$missing]]), ['name' => 'More']))->assertCreated();
-        $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $this->map(['equipment' => [$this->equipment('L04-VAV-1')]]), ['name' => 'Too many']))
-            ->assertUnprocessable()->assertJsonPath('message', "This map reads 2 points; with the 5 other data sources read, that is 2 over this organization's limit of 5.");
+        $live = $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $this->map()))->assertCreated()->json('data');
+        // A map past the limit on its own is refused when it is saved.
+        $six = $this->map(['equipment' => [$this->equipment('L04-VAV-1'), $this->equipment('L04-VAV-2'), $this->equipment('L04-VAV-3')]]);
+        $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $six, ['name' => 'Floor 4']))
+            ->assertUnprocessable()->assertJsonPath('message', "This map reads 6 points; with the 0 other data sources read, that is 1 over this organization's limit of 5.");
+        // Drafts take nothing from the limit: only revisions that run do (FR-037).
+        $draft = $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $this->map(['equipment' => [$this->equipment('L04-VAV-1')]]), ['name' => 'More']))->assertCreated()->json('data');
+        $running = DeviceAdapter::where('uuid', $live['uuid'])->firstOrFail();
+        $running->update(['applied_revision_uuid' => AdapterRevision::where('device_adapter_id', $running->id)->value('uuid'), 'status' => 'running']);
+
+        $this->answers['/opcua/check'] = ['valid' => true, 'equipment' => [], 'totals' => ['devices' => 1, 'readings' => 2, 'points' => 2, 'rows_per_day' => 576], 'problems' => []];
+        $review = $this->postJson("{$this->prefix}/device-adapters/{$draft['uuid']}/test", ['draft_revision' => $draft['draft_revision']])->assertOk()->json('data');
+        $this->assertFalse($review['valid']);
+        $this->assertSame(['max' => 5, 'used' => 4, 'adding' => 2, 'over' => 1], $review['limit']);
+        $this->assertSame("1 point over this organization's limit of 5.", collect($review['problems'])->last()['problem']);
+        // A revision that passed its review before the limit filled up is still refused at deploy.
+        $revision = AdapterRevision::where('device_adapter_id', DeviceAdapter::where('uuid', $draft['uuid'])->value('id'))->firstOrFail();
+        $revision->update(['tested_at' => now(), 'test_result' => ['valid' => true]]);
+        $this->postJson("{$this->prefix}/device-adapters/{$draft['uuid']}/deploy", ['request_uuid' => (string) Str::uuid(), 'draft_revision' => $draft['draft_revision']])
+            ->assertUnprocessable()->assertJsonPath('message', "This point map is 1 point over this organization's limit of 5. Remove points or ask the platform operator for a higher limit.");
     }
 
     public function test_the_review_check_gates_deployment_of_that_exact_revision(): void

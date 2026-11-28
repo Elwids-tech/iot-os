@@ -182,6 +182,49 @@ reviewed point map instead of a decoder ([spec 038](../../specs/038-opc-ua-conne
   collecting through that connection then stops until a person accepts the new
   certificate.
 
+**Running it** (spec 038 US5):
+
+- The data source's **Overview** shows its connection: connected or not and since when,
+  the security in use, the points this source reads and how many are bad now, the
+  values received in the last hour, certificates to review or about to expire, and the
+  last ten problems. Each data source reports its own counts; a connection shared by
+  several shows their sum, and a source silent for 15 minutes stops counting. Values
+  are counted per minute, so a report repeated within a minute changes nothing.
+- **Activity** lists the points the server refuses, by equipment and reading, with the
+  server's reason and since when. The rest are collected; refused points are tried
+  again at each reconnection.
+- **A changed server certificate** stops collecting and shows **Server certificate
+  changed** with **Review certificate**. Accepting it (`server-certificate/accept`,
+  `Device.manage`) redeploys the applied revision of every data source on that
+  connection as it is: a revision runs with the certificate accepted last for its
+  address, because trusting a certificate is a person's decision on the connection,
+  not part of the point map. The change and the acceptance are in the activity log,
+  the acceptance naming the data sources it restarted.
+- **Expiring certificates**: `adapters:check-certificates` runs daily at 07:10 UTC and
+  marks a connection whose server certificate or platform certificate expires within
+  30 days (`certificate_notices`). People with `Device.manage` in the organization are
+  emailed once per certificate; a renewed certificate clears its notice.
+- **Limits** (FR-037): 10 connections and 10,000 collected points per organization by
+  default (`IOT_OPCUA_MAX_CONNECTIONS`, `IOT_OPCUA_MAX_POINTS`). Collected points are
+  those of the revisions that run, every reading on every equipment; a draft takes
+  nothing. Saving refuses a map over the limit on its own, the review check reports
+  the excess, and deploying a new revision past the limit is refused with the excess
+  stated. Redeploying what already runs is never refused.
+- **Browsing while collecting**: while the organization's runtime collects through a
+  connection, the manager browses and reads through that runtime's session (an
+  administrator-only runtime route), so a server that allows one session can still
+  be browsed. Settings that differ, such as a new password, open the manager's own
+  session instead.
+- **Failure reasons** a connection reports, with their fix: `unreachable`,
+  `address_not_allowed`, `server_certificate_changed`, `client_certificate_untrusted`,
+  `sign_in_refused`, `server_busy`, `clock_difference` and `timeout`.
+- **The assistant** browses and searches a connection's tree, reads current values and
+  proposes point maps (a change to the bound data source, or a new data source for a
+  published device type), checked like a saved map. It never sees secrets and cannot
+  accept a certificate, deploy or activate ([assistant](assistant.md)).
+- Discovery and Add device name an OPC UA source by its equipment, as the Devices tab
+  does.
+
 ## User flow
 
 ![Device adapter onboarding journey](diagrams/device-integration-02-onboarding.png)

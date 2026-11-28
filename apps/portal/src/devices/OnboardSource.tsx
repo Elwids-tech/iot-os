@@ -21,10 +21,14 @@ import { devicePath } from "./shared"
 
 /**
  * A source is a Device ID on a gateway; empty means the gateway's own measurements.
- * A device adapter's source goes by the manufacturer serial it decoded.
+ * A device adapter's source goes by the manufacturer serial it decoded, and an OPC UA
+ * source by its equipment's name.
  */
 export const sourceLabel = (c: DiscoveryCandidate) =>
-  c.adapter?.serial || c.source_device_id || `Measurements from ${c.gateway.name}`
+  c.adapter?.source_name || c.adapter?.serial || c.source_device_id || `Measurements from ${c.gateway.name}`
+
+/** Names in a monospace face are identifiers; an equipment's name is a name. */
+export const sourceIsIdentifier = (c: DiscoveryCandidate) => Boolean(c.source_device_id) && !c.adapter?.source_name
 
 /**
  * Attach a discovered source to a registered device without configuration, or register

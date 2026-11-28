@@ -404,7 +404,7 @@ function SecurityPanel({
   );
 }
 
-function CertificateFacts({ certificate }: { certificate: NonNullable<AdapterConnection["server_certificate"]> }) {
+export function CertificateFacts({ certificate }: { certificate: NonNullable<AdapterConnection["server_certificate"]> }) {
   return (
     <PropertyList
       items={[
@@ -463,7 +463,9 @@ function TestPanel({
         )}
       </PanelHeader>
       <PanelContent className="flex flex-col gap-4">
-        {shown && !shown.connected && shown.reason && <FailureAlert reason={shown.reason} message={shown.message ?? ""} fix={shown.fix ?? null} />}
+        {shown && !shown.connected && shown.reason && (
+          <FailureAlert reason={shown.reason} message={shown.message ?? ""} fix={shown.fix ?? null} collecting={result?.collecting === true} />
+        )}
         {connection.state === "connected" && (
           <PropertyList
             items={[
@@ -486,9 +488,10 @@ function TestPanel({
   );
 }
 
-function FailureAlert({ reason, message, fix }: { reason: Parameters<typeof failureTitle>[0]; message: string; fix: string | null }) {
+function FailureAlert({ reason, message, fix, collecting = false }: { reason: Parameters<typeof failureTitle>[0]; message: string; fix: string | null; collecting?: boolean }) {
+  // A second session the server refused while the data sources' own one keeps collecting is not a failure of the connection.
   return (
-    <Alert variant="destructive">
+    <Alert variant={collecting ? "default" : "destructive"}>
       <AlertTitle>{failureTitle(reason)}</AlertTitle>
       <AlertDescription className="flex flex-col gap-1">
         {message && <span>{message}</span>}
