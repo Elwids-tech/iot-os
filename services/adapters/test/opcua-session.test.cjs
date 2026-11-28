@@ -6,7 +6,7 @@ const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { after, before, describe, test } = require("node:test");
-const { ConnectionFailed, Keeper, endpoints, open } = require("../lib/opcua/session.cjs");
+const { ConnectionFailed, Keeper, classify, endpoints, open } = require("../lib/opcua/session.cjs");
 const { NAMESPACE, freePort, live, platformCertificate, start } = require("./opcua-simulator.cjs");
 
 const network = { allowPrivate: true }; // the simulator runs on loopback
@@ -137,6 +137,24 @@ describe("an OPC UA session", live(), () => {
     } finally {
       await keeper.stop();
     }
+  });
+});
+
+describe("failure reasons from node-opcua's messages", () => {
+  // node-opcua quotes its socket timeout setting when the server closes the socket
+  // before answering; that is a refusal, not a timeout.
+  const rejected = (inner) => Error(`The connection may have been rejected by server,\n Err = (${inner})`);
+
+  test("a socket the server closed before answering is a busy server", () => {
+    const closed = rejected("ERROR in waiting for data on socket(timeout was = 60000 ms) hadErrortrue ");
+    assert.equal(classify(closed, "channel").reason, "server_busy");
+    const ended = rejected("Connection aborted - ended by server: ClientTCP_transport2: socket has been disconnected by third party ");
+    assert.equal(classify(ended, "channel").reason, "server_busy");
+  });
+
+  test("a server that never answers is a timeout", () => {
+    assert.equal(classify(rejected("Timeout(A) in waiting for data on socket(timeout was = 60000 ms)"), "channel").reason, "timeout");
+    assert.equal(classify(Object.assign(Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }), "channel").reason, "timeout");
   });
 });
 
