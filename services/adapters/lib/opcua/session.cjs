@@ -87,7 +87,10 @@ function classify(error, stage) {
   if (error instanceof ConnectionFailed) return error;
   if (error instanceof AddressNotAllowed) return new ConnectionFailed("address_not_allowed", error);
   if (error instanceof CertificateChanged) return new ConnectionFailed("server_certificate_changed", error);
-  const text = `${error?.code || ""} ${error?.message || error}`;
+  // node-opcua names its socket timeout in messages that are not timeouts ("ERROR in
+  // waiting for data on socket(timeout was = 60000 ms)" is a socket the server closed),
+  // so that setting is left out before matching.
+  const text = `${error?.code || ""} ${error?.message || error}`.replace(/\(timeout was = \d+ ms\)/g, "");
   if (/BadTooManySessions|BadMaxConnectionsReached|BadTooManyOperations|BadServerHalted/.test(text))
     return new ConnectionFailed("server_busy", error);
   if (/BadUserAccessDenied|BadIdentityToken|BadUserSignatureInvalid/.test(text))
@@ -99,7 +102,7 @@ function classify(error, stage) {
   if (/ETIMEDOUT|timeout|Timeout/.test(text)) return new ConnectionFailed("timeout", error);
   // The TCP connection opened and the server closed it before answering: a server at
   // its connection or session limit does exactly that.
-  if (stage === "channel" && /ECONNRESET|premature|socket has been disconnected|Connection Break|closed/i.test(text))
+  if (stage === "channel" && /ECONNRESET|premature|socket has been disconnected|Connection Break|closed|ERROR in waiting for data/i.test(text))
     return new ConnectionFailed("server_busy", error);
   return new ConnectionFailed("unreachable", error);
 }

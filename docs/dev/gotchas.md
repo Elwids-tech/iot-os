@@ -1469,6 +1469,11 @@ The portal is a progressive web app (spec 033,
 - **A user certificate's key goes in as key operations**, not a PEM: node-opcua-crypto
   wraps Node's key object as `{ hidden: KeyObject }` for `keyOperationsFromPrivateKey`.
 
+- **"timeout was = 60000 ms" is not a timeout.** When a server closes the socket
+  before answering Hello (asyncua at `max_connections` does this), node-opcua reports
+  `ERROR in waiting for data on socket(timeout was = 60000 ms) hadErrortrue` within
+  milliseconds. `classify` in `lib/opcua/session.cjs` drops the quoted setting before
+  matching, or that refusal reads as `timeout`. A real one says `Timeout(A) in waiting`.
 - **A connection failure is an answer, not an error.** The manager's `/opcua/*` routes
   answer HTTP 200 with `{ reason, message, fix }` when a server cannot be reached, so
   the API can pass the reason on as a 422 (or, for `test`, record it on the connection).
