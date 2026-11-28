@@ -63,8 +63,10 @@ type Application struct {
 	committedFailures atomic.Uint64
 	// broadcaster fans committed events out to open telemetry streams; streamsOpen
 	// counts them (spec 030).
-	broadcaster  committedBroadcaster
-	streamsOpen  atomic.Int64
+	broadcaster committedBroadcaster
+	streamsOpen atomic.Int64
+	// streamTuning overrides the stream defaults; zero in production.
+	streamTuning streamTuning
 	deadLetters  atomic.Uint64
 	rulesHealthy atomic.Bool
 	rulesFault   atomic.Pointer[ruleFault]
