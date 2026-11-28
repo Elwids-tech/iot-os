@@ -22,17 +22,47 @@ import (
 // the position is no longer retained, and `: keepalive` comments while nothing happens.
 // Laravel resolves the grant and relays the frames; the runtime never decides a grant.
 
-var (
-	// streamBuffer is how many live events a stream may fall behind by before the
-	// broadcaster closes it and the client resumes with catch-up.
-	streamBuffer = 1000
-	// streamPage is how many outbox rows one catch-up query returns.
-	streamPage = 500
-	// streamKeepalive is the silence after which a keepalive comment is written.
-	streamKeepalive = 60 * time.Second
+const (
+	// defaultStreamBuffer is how many live events a stream may fall behind by before
+	// the broadcaster closes it and the client resumes with catch-up.
+	defaultStreamBuffer = 1000
+	// defaultStreamPage is how many outbox rows one catch-up query returns.
+	defaultStreamPage = 500
+	// defaultStreamKeepalive is the silence after which a keepalive comment is written.
+	defaultStreamKeepalive = 60 * time.Second
 	// streamMaxDevices matches the connectivity endpoint's ceiling.
 	streamMaxDevices = 1000
 )
+
+// streamTuning overrides the stream defaults for one Application; a zero field keeps
+// the default. Tests set it on their own instance before serving, never on a shared
+// package variable, so a handler still running after a test cannot race its cleanup.
+type streamTuning struct {
+	buffer    int
+	page      int
+	keepalive time.Duration
+}
+
+func (t streamTuning) bufferSize() int {
+	if t.buffer > 0 {
+		return t.buffer
+	}
+	return defaultStreamBuffer
+}
+
+func (t streamTuning) pageSize() int {
+	if t.page > 0 {
+		return t.page
+	}
+	return defaultStreamPage
+}
+
+func (t streamTuning) keepaliveAfter() time.Duration {
+	if t.keepalive > 0 {
+		return t.keepalive
+	}
+	return defaultStreamKeepalive
+}
 
 var positionShape = regexp.MustCompile(`^(0|[1-9][0-9]{0,19})$`)
 
@@ -82,7 +112,9 @@ func (a *Application) telemetryStreamHTTP(w http.ResponseWriter, r *http.Request
 	}
 	// Subscribe before catching up, so no event falls between the last page and the
 	// first live frame; the join below drops what catch-up already wrote.
-	live, cancel := a.broadcaster.Subscribe(org, deviceSet, streamBuffer)
+	tuning := a.streamTuning
+	page, keepaliveAfter := tuning.pageSize(), tuning.keepaliveAfter()
+	live, cancel := a.broadcaster.Subscribe(org, deviceSet, tuning.bufferSize())
 	defer cancel()
 	a.streamsOpen.Add(1)
 	defer a.streamsOpen.Add(-1)
@@ -97,7 +129,7 @@ func (a *Application) telemetryStreamHTTP(w http.ResponseWriter, r *http.Request
 	last := position
 	if resume {
 		for {
-			rows, err := a.Store.CommittedAfter(ctx, org, ids, last, streamPage)
+			rows, err := a.Store.CommittedAfter(ctx, org, ids, last, page)
 			if err != nil {
 				// The connection drops; Laravel reports runtime_unavailable and the
 				// client resumes from the last position it received.
@@ -110,7 +142,7 @@ func (a *Application) telemetryStreamHTTP(w http.ResponseWriter, r *http.Request
 				}
 				last = row.Sequence
 			}
-			if len(rows) < streamPage {
+			if len(rows) < page {
 				break
 			}
 		}
@@ -120,7 +152,7 @@ func (a *Application) telemetryStreamHTTP(w http.ResponseWriter, r *http.Request
 	// ended, so a row committed late and published out of order afterwards is still
 	// delivered rather than lost.
 	joined := last
-	keepalive := time.NewTimer(streamKeepalive)
+	keepalive := time.NewTimer(keepaliveAfter)
 	defer keepalive.Stop()
 	for {
 		select {
@@ -139,12 +171,12 @@ func (a *Application) telemetryStreamHTTP(w http.ResponseWriter, r *http.Request
 			if sse.event("reading", event.Reading.Position, event.Reading) != nil {
 				return
 			}
-			keepalive.Reset(streamKeepalive)
+			keepalive.Reset(keepaliveAfter)
 		case <-keepalive.C:
 			if sse.comment("keepalive") != nil {
 				return
 			}
-			keepalive.Reset(streamKeepalive)
+			keepalive.Reset(keepaliveAfter)
 		}
 	}
 }

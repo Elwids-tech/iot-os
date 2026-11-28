@@ -175,6 +175,7 @@ func TestTelemetryStreamRefusesUnauthenticatedAndMalformedRequests(t *testing.T)
 // its devices; an organization with nothing retained opens at 0.
 func TestTelemetryStreamFreshOpensAtTheHeadAndFollowsLiveEvents(t *testing.T) {
 	a := driftApplication(t)
+	a.streamTuning.page = 2 // exercise paging with few rows
 	server := streamServer(t, a)
 	org := storage.UUID()
 	pump := devices.Definition{DeviceUUID: storage.UUID(), OrganizationUUID: org, ConfigurationUUID: storage.UUID()}
@@ -236,6 +237,7 @@ func TestTelemetryStreamFreshOpensAtTheHeadAndFollowsLiveEvents(t *testing.T) {
 // retained floor is answered with reset and nothing else.
 func TestTelemetryStreamResumesFromAPositionAndResetsBelowTheFloor(t *testing.T) {
 	a := driftApplication(t)
+	a.streamTuning.page = 2 // exercise paging with few rows
 	server := streamServer(t, a)
 	org := storage.UUID()
 	pump := devices.Definition{DeviceUUID: storage.UUID(), OrganizationUUID: org, ConfigurationUUID: storage.UUID()}
@@ -251,8 +253,6 @@ func TestTelemetryStreamResumesFromAPositionAndResetsBelowTheFloor(t *testing.T)
 	}
 	pumpRows := persistStreamEvents(t, a, pump, 3)
 	valveRows := persistStreamEvents(t, a, valve, 1)
-	streamPage = 2 // exercise paging with few rows
-	t.Cleanup(func() { streamPage = 500 })
 
 	// Resume after the pump's first row, for the pump only: its two later rows come
 	// first, the valve's row never, then live events above the join.
@@ -321,9 +321,8 @@ func TestTelemetryStreamKeepsAliveAndEndsOnShutdownOrWhenBehind(t *testing.T) {
 	ctx, stop := context.WithCancel(a.ctx)
 	a.ctx = ctx
 	t.Cleanup(stop)
+	a.streamTuning.keepalive = 100 * time.Millisecond
 	server := streamServer(t, a)
-	streamKeepalive = 100 * time.Millisecond
-	t.Cleanup(func() { streamKeepalive = 60 * time.Second })
 	org, device := storage.UUID(), storage.UUID()
 
 	_, stream := openStream(t, server, streamTestToken, "organization="+org+"&devices="+device)
@@ -337,8 +336,8 @@ func TestTelemetryStreamKeepsAliveAndEndsOnShutdownOrWhenBehind(t *testing.T) {
 	}
 
 	// A subscriber that falls behind is closed by the broadcaster and its stream ends.
-	streamBuffer = 1
-	t.Cleanup(func() { streamBuffer = 1000 })
+	// The open stream above copied its tuning when it started; only this one sees it.
+	a.streamTuning.buffer = 1
 	_, behind := openStream(t, server, streamTestToken, "organization="+org+"&devices="+device)
 	if open := behind.next(t, 2*time.Second); open.Event != "open" {
 		t.Fatalf("expected open, got %+v", open)
