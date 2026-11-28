@@ -14,7 +14,7 @@ import { InboxIcon } from "lucide-react"
 import { api } from "../lib/api"
 import { RequestError, Confirm, errorMessage } from "../components/forms"
 import { devicePath, gatewayPath, useDeviceOrganization, via } from "./shared"
-import { OnboardSource, sourceLabel } from "./OnboardSource"
+import { OnboardSource, sourceIsIdentifier, sourceLabel } from "./OnboardSource"
 import { BULK_LIMIT, BulkOnboardingDialog } from "./BulkOnboardingDialog"
 import { BulkOnboardingRun } from "./BulkOnboardingRun"
 
@@ -106,7 +106,7 @@ export function DiscoveryPage() {
       header: "Source",
       mobile: "title",
       value: (c) => sourceLabel(c),
-      cell: (c) => <span className={c.source_device_id ? "font-mono text-code" : "font-medium"}>{sourceLabel(c)}</span>,
+      cell: (c) => <span className={sourceIsIdentifier(c) ? "font-mono text-code" : "font-medium"}>{sourceLabel(c)}</span>,
     },
     {
       id: "gateway",

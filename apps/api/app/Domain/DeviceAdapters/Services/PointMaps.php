@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\DeviceAdapters\Services;
 
 use App\Domain\DeviceAdapters\Models\AdapterConnection;
+use App\Domain\DeviceAdapters\Models\AdapterRevision;
 use App\Domain\DeviceAdapters\Models\DeviceAdapter;
 use App\Domain\DeviceProfiles\Actions\CreateDeviceProfile;
 use App\Domain\DeviceProfiles\Actions\PublishDeviceProfile;
@@ -170,11 +171,14 @@ final class PointMaps
      */
     public function limit(Organization $organization, array $map, ?DeviceAdapter $adapter = null): array
     {
-        $used = DeviceAdapter::where('organization_id', $organization->id)
+        // Collected points are those of the revisions that run: a draft nobody deployed
+        // takes nothing from the limit.
+        $applied = DeviceAdapter::where('organization_id', $organization->id)
             ->when($adapter, fn ($q) => $q->whereKeyNot($adapter->id))
-            ->get(['id', 'source'])
-            ->filter(fn ($a) => ($a->source['type'] ?? null) === 'opcua')
-            ->sum(fn ($a) => self::pointCount($a->source['point_map'] ?? []));
+            ->whereNotNull('adapter_connection_id')->whereNotNull('applied_revision_uuid')
+            ->pluck('applied_revision_uuid');
+        $used = AdapterRevision::whereIn('uuid', $applied)->get(['definition'])
+            ->sum(fn ($r) => ($r->definition['source']['type'] ?? null) === 'opcua' ? self::pointCount($r->definition['source']['point_map'] ?? []) : 0);
         $max = (int) config('adapters.opcua.max_points');
         $adding = self::pointCount($map);
 
@@ -190,7 +194,7 @@ final class PointMaps
         $limit = $this->limit($organization, $source['point_map'], $adapter);
         $problems = $result['problems'] ?? [];
         if ($limit['over'] > 0) {
-            $problems[] = ['source_id' => null, 'key' => null, 'problem' => "{$limit['over']} points over this organization's limit of {$limit['max']}."];
+            $problems[] = ['source_id' => null, 'key' => null, 'problem' => $limit['over'].' '.Str::plural('point', $limit['over'])." over this organization's limit of {$limit['max']}."];
         }
 
         return [...$result, 'problems' => $problems, 'limit' => $limit, 'valid' => ($result['valid'] ?? false) && $limit['over'] === 0];

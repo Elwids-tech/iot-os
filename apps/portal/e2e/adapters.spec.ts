@@ -1728,3 +1728,56 @@ test("an OPC UA data source's waiting equipment is activated together, with unce
   await settled(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+test("an OPC UA data source's overview shows its connection, and a changed certificate is reviewed and trusted", async ({ page }) => {
+  const ns = "urn:example:bms:example-tower";
+  const connection = "50000000-0000-4000-8000-000000000002";
+  const fingerprint = "cd".repeat(32);
+  const map = {
+    version: 1, protocol: "opcua", rhythm_seconds: 300,
+    readings: [{ key: "zone_temperature", name: "Zone temperature", data_type: "number", unit: "°C", scale: 1, offset: 0, report: { sample_ms: 10000, deadband: { kind: "none", value: 0 } }, address: { relative_path: [{ namespace_uri: ns, name: "zone_temperature" }] } }],
+    equipment: [{ source_id: "Example Tower/L04/L04-VAV-2", display_name: "L04-VAV-2", address: { namespace_uri: ns, path: [{ namespace_uri: ns, name: "L04-VAV-2" }] } }],
+  };
+  const opcua = {
+    connection: {
+      uuid: connection, name: "Example Tower BMS", endpoint_url: "opc.tcp://bms.example.test:4840", security_label: "Encrypted (Basic256Sha256)", state: "stopped",
+      status: { since: minutes(3), reason: "server_certificate_changed", points_read: 56, points_bad: 0, values_last_hour: 1200,
+        problems: [{ at: minutes(3), reason: "server_certificate_changed" }, { at: minutes(40), reason: "unreachable" }] },
+      server_certificate: { subject: "CN=BMS", fingerprint: "ab".repeat(32), valid_from: null, valid_to: null, application_uri: ns, accepted_by: 1, accepted_at: minutes(600) },
+      pending_server_certificate: { subject: "CN=BMS renewed", fingerprint, valid_from: minutes(5), valid_to: "2027-11-28T00:00:00Z", application_uri: ns },
+      client_certificate: { fingerprint: "ef".repeat(32), expires_at: "2031-11-27T00:00:00Z" },
+      certificate_notices: [{ certificate: "platform", fingerprint: "ef".repeat(32), expires_at: "2026-12-20T00:00:00Z", notified_at: minutes(60) }],
+      data_sources: 2,
+    },
+    source: {
+      points_read: 28, points_bad: 1, values_last_hour: 600, checked_at: minutes(4),
+      refused_points: [{ adapter_uuid: id, source_id: "Example Tower/L04/L04-VAV-2", key: "zone_temperature", reason: "BadNodeIdUnknown", polled: false, first_seen: minutes(30), last_seen: minutes(4) }],
+    },
+  };
+  const { errors, requests } = await setup(page, false, "platform", { source: { type: "opcua", connection_uuid: connection, point_map: map }, opcua });
+  await page.route(`**/api/v1/organizations/*/adapter-connections/${connection}/server-certificate/accept`, (route) => {
+    requests.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: { ...opcua.connection, state: "draft", pending_server_certificate: null } }) });
+  });
+  await page.goto(`${base}/${id}`);
+  await expect(page.getByText("Server certificate changed")).toBeVisible();
+  await expect(page.getByText("Shared by 2 data sources.")).toBeVisible();
+  await expect(page.getByText("The platform’s certificate expires soon")).toBeVisible();
+  await expect(page.getByText("Values in the last hour", { exact: true })).toBeVisible();
+  await expect(page.getByText("600", { exact: true })).toBeVisible();
+  await expect(page.getByText("Last problems", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Review certificate" }).click();
+  const dialog = page.getByRole("dialog", { name: "Review the server’s certificate" });
+  await expect(dialog.getByText("CN=BMS renewed")).toBeVisible();
+  await dialog.getByRole("button", { name: "Trust this certificate" }).click();
+  await expect(page.getByText("Certificate trusted. Collecting starts again on every data source using it.")).toBeVisible();
+  await expect.poll(() => requests.find((r) => r.path.endsWith("/server-certificate/accept"))?.body).toEqual({ fingerprint });
+
+  await page.getByRole("tab", { name: "Activity" }).click();
+  const refused = page.getByRole("table", { name: "Refused points" });
+  await expect(refused.getByText("L04-VAV-2")).toBeVisible();
+  await expect(refused.getByText("BadNodeIdUnknown")).toBeVisible();
+  expect(errors).toEqual([]);
+  await settled(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

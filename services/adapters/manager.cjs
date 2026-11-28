@@ -839,8 +839,28 @@ async function handle(route, body) {
   if (route === "/remove") return remove(body);
   throw Error("Unknown manager operation");
 }
-// Spec 038: testing and browsing OPC UA servers before anything is deployed.
-const opcua = new OpcuaRoutes({ pkiRoot: path.join(stateRoot, "opcua-pki"), allowPrivate });
+// Spec 038: testing and browsing OPC UA servers. While the organization's runtime
+// collects through a connection, browsing and reading go through that runtime's session,
+// so a server that allows one session can still be browsed (T112). Laravel names the
+// tenant with { uuid } when the organization has a runtime.
+async function liveSession(route, body) {
+  const tenant = body.tenant;
+  if (!tenant?.uuid) return undefined;
+  const file = path.join(stateRoot, id(tenant.uuid), "manager.json");
+  if (!(await exists(file))) return undefined;
+  const { adminToken } = JSON.parse(await fs.readFile(file, "utf8"));
+  const { tenant: _tenant, ...forwarded } = body;
+  const response = await fetch(`http://${prefix(tenant)}-runtime:1880/iot-os/opcua`, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + adminToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ route, body: forwarded }),
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!response.ok) return undefined;
+  const answer = await response.json();
+  return answer.held ? answer.result : undefined;
+}
+const opcua = new OpcuaRoutes({ pkiRoot: path.join(stateRoot, "opcua-pki"), allowPrivate, live: liveSession });
 const server = http.createServer(async (req, res) => {
   if (req.url === "/health" && req.method === "GET") {
     res.writeHead(token ? 200 : 503, { "Content-Type": "application/json" });

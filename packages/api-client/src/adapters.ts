@@ -185,6 +185,31 @@ export type DeviceAdapter = AdapterDraft & {
   }[];
   /** An adapter can be deleted while nothing uses it; `reason` says what does. */
   deletion: { allowed: boolean; reason: string | null };
+  /** An OPC UA data source's connection and this source's part of it; null for other sources. */
+  opcua?: AdapterOpcuaStatus | null;
+};
+export type AdapterOpcuaStatus = {
+  connection: Pick<
+    AdapterConnection,
+    | "uuid"
+    | "name"
+    | "endpoint_url"
+    | "security_label"
+    | "state"
+    | "status"
+    | "server_certificate"
+    | "pending_server_certificate"
+    | "client_certificate"
+    | "certificate_notices"
+  > & { data_sources: number };
+  source: {
+    /** Null when this data source has not reported for 15 minutes. */
+    points_read: number | null;
+    points_bad: number | null;
+    values_last_hour: number | null;
+    checked_at: string | null;
+    refused_points: OpcuaRefusedPoint[];
+  };
 };
 export type AdapterDirectory = {
   data: (Pick<
@@ -396,6 +421,23 @@ export type OpcuaCertificate = {
   accepted_by?: number;
   accepted_at?: string;
 };
+/** A point the server refused, by data source, equipment and reading, with the server's reason. */
+export type OpcuaRefusedPoint = {
+  adapter_uuid: string;
+  source_id: string;
+  key: string;
+  reason: string;
+  /** Read on the rhythm instead of subscribed, because the server would not subscribe it. */
+  polled: boolean;
+  first_seen: string;
+  last_seen: string;
+};
+export type OpcuaCertificateNotice = {
+  certificate: "server" | "platform";
+  fingerprint: string;
+  expires_at: string;
+  notified_at: string | null;
+};
 export type AdapterConnectionState = "draft" | "awaiting_trust" | "connected" | "unreachable" | "stopped" | "paused";
 export type AdapterConnection = {
   uuid: string;
@@ -425,8 +467,15 @@ export type AdapterConnection = {
     clock_difference_ms?: number | null;
     security?: { policy: string; mode: string; label: string; warning: string | null } | null;
     problems?: { at: string; reason: OpcuaFailureReason }[];
+    /** Summed over the data sources collecting through it (spec 038 US5). */
+    points_read?: number;
+    points_bad?: number;
+    values_last_minute?: number;
+    values_last_hour?: number;
   } | null;
-  refused_points: unknown[];
+  refused_points: OpcuaRefusedPoint[];
+  /** Certificates expiring within 30 days; people with Device.manage are told once. */
+  certificate_notices: OpcuaCertificateNotice[];
   created_at: string | null;
   updated_at: string | null;
 };
@@ -464,6 +513,8 @@ export type OpcuaTestResult = {
   limits?: Record<string, number> | null;
   clock_difference_ms?: number | null;
   security?: { policy: string; mode: string; label: string; warning: string | null } | null;
+  /** The test failed while the data sources' own session keeps collecting; the connection's state is unchanged. */
+  collecting?: boolean;
   connection: AdapterConnection;
 };
 export type OpcuaNode = {

@@ -18,7 +18,7 @@ use App\Domain\DeviceAdapters\Services\AdapterDiagnostics;
 use App\Domain\DeviceAdapters\Services\AdapterManager;
 use App\Domain\DeviceAdapters\Services\AdapterReports;
 use App\Domain\DeviceAdapters\Services\AdapterService;
-use App\Domain\DeviceAdapters\Services\Connections;
+use App\Domain\DeviceAdapters\Services\ConnectionStatus;
 use App\Domain\DeviceAdapters\Services\PollingService;
 use App\Domain\DeviceAdapters\Services\WebhookRoutes;
 use App\Domain\DeviceProfiles\Models\DeviceProfileArtifact;
@@ -337,11 +337,11 @@ final class AdapterController
             if (! $connection || $connection->uuid !== $v['connection_uuid']) {
                 return response()->noContent();
             }
-            $connections = app(Connections::class);
+            $status = app(ConnectionStatus::class);
             match ($v['kind']) {
-                'connection_status' => $connections->runtimeStatus($connection, $r->only(['state', 'reason', 'message', 'fix', 'since', 'security', 'limits', 'points_read', 'points_bad', 'values_last_minute', 'clock_difference_ms'])),
-                'refused_points' => $connections->runtimeRefused($connection, $adapter->uuid, $v['points'], $v['polled']),
-                'server_certificate' => $connections->runtimeCertificate($connection, $r->input('presented')),
+                'connection_status' => $status->applyStatus($connection, $adapter->uuid, $r->only(['state', 'reason', 'message', 'fix', 'since', 'security', 'limits', 'points_read', 'points_bad', 'values_last_minute', 'clock_difference_ms'])),
+                'refused_points' => $status->applyRefused($connection, $adapter->uuid, $v['points'], $v['polled']),
+                'server_certificate' => $status->applyCertificate($connection, $r->input('presented')),
             };
             if ($v['kind'] === 'connection_status') {
                 $adapter->update(['health' => [...($adapter->health ?? []), 'source_connected' => $r->input('state') === 'connected', 'checked_at' => now()->toIso8601String()]]);

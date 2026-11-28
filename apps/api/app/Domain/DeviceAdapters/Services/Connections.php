@@ -158,67 +158,16 @@ final class Connections
         }
         $connection->updated_by = $actor->id;
         $connection->save();
-        $this->audit('server_certificate_accepted', $connection, $actor, ['fingerprint' => $pending['fingerprint'], 'subject' => $pending['subject'] ?? null]);
+        // Data sources already collecting through it start again with the accepted
+        // certificate (FR-012, T078): their applied revisions are redeployed as they are.
+        $redeploy = DeviceAdapter::where('adapter_connection_id', $connection->id)->whereNotNull('applied_revision_uuid')->where('status', '!=', 'failed')->get(['id', 'uuid']);
+        $this->audit('server_certificate_accepted', $connection, $actor, ['fingerprint' => $pending['fingerprint'], 'subject' => $pending['subject'] ?? null,
+            'redeployed' => $redeploy->pluck('uuid')->all()]);
+        if ($redeploy->isNotEmpty() && $connection->state !== 'paused') {
+            app(AdapterService::class)->redeployOnce($redeploy->pluck('id')->all(), $actor->id);
+        }
 
         return $connection;
-    }
-
-    // What the tenant runtime reports while collecting (spec 038 PR 5) --------------------------
-
-    /** The connection's state as a data source's runtime sees it. A paused connection stays paused. */
-    public function runtimeStatus(AdapterConnection $connection, array $event): void
-    {
-        if ($connection->state === 'paused') {
-            return;
-        }
-        $previous = $connection->status ?? [];
-        $reason = $event['reason'] ?? null;
-        $problems = $previous['problems'] ?? [];
-        if ($reason && ($connection->state !== $event['state'] || ($previous['reason'] ?? null) !== $reason)) {
-            $problems = array_slice(array_merge([['at' => $event['since'], 'reason' => $reason]], $problems), 0, 10);
-        }
-        // A certificate that changed stays stopped until a person accepts the new one.
-        $state = $connection->state === 'stopped' && ($previous['reason'] ?? null) === 'server_certificate_changed' && $event['state'] !== 'stopped' ? 'stopped' : $event['state'];
-        $connection->state = $state;
-        $connection->status = [
-            'since' => $event['since'], 'reason' => $state === 'stopped' ? ($previous['reason'] ?? $reason) : $reason, 'message' => $event['message'] ?? null,
-            'fix' => $event['fix'] ?? null,
-            'security' => $event['security'] ?? null, 'limits' => $event['limits'] ?? null, 'clock_difference_ms' => $event['clock_difference_ms'] ?? null,
-            'points_read' => $event['points_read'], 'points_bad' => $event['points_bad'], 'values_last_minute' => $event['values_last_minute'],
-            'checked_at' => now()->toIso8601String(), 'problems' => $problems,
-        ];
-        $connection->save();
-    }
-
-    /** Replaces one data source's refused and polled points, keeping when each was first seen. */
-    public function runtimeRefused(AdapterConnection $connection, string $adapterUuid, array $points, array $polled): void
-    {
-        DB::transaction(function () use ($connection, $adapterUuid, $points, $polled) {
-            $locked = AdapterConnection::whereKey($connection->id)->lockForUpdate()->firstOrFail();
-            $now = now()->toIso8601String();
-            $rows = collect($locked->refused_points ?? []);
-            $first = $rows->where('adapter_uuid', $adapterUuid)->mapWithKeys(fn ($r) => [$r['source_id'].'|'.$r['key'] => $r['first_seen']]);
-            $mine = collect([...array_map(fn ($p) => $p + ['polled' => false], $points), ...array_map(fn ($p) => $p + ['polled' => true], $polled)])
-                ->map(fn ($p) => ['adapter_uuid' => $adapterUuid, 'source_id' => $p['source_id'], 'key' => $p['key'], 'reason' => $p['reason'], 'polled' => $p['polled'],
-                    'first_seen' => $first[$p['source_id'].'|'.$p['key']] ?? $now, 'last_seen' => $now]);
-            $locked->refused_points = $rows->reject(fn ($r) => ($r['adapter_uuid'] ?? null) === $adapterUuid)->concat($mine)->take(2000)->values()->all();
-            $locked->save();
-        });
-    }
-
-    /** The server presented another certificate: collecting has stopped until it is accepted (FR-018). */
-    public function runtimeCertificate(AdapterConnection $connection, array $presented): void
-    {
-        if (($connection->pending_server_certificate['fingerprint'] ?? null) === $presented['fingerprint']) {
-            return;
-        }
-        $now = now()->toIso8601String();
-        $connection->pending_server_certificate = $presented;
-        $connection->state = 'stopped';
-        $connection->status = [...($connection->status ?? []), 'since' => $now, 'reason' => 'server_certificate_changed',
-            'problems' => array_slice(array_merge([['at' => $now, 'reason' => 'server_certificate_changed']], $connection->status['problems'] ?? []), 0, 10)];
-        $connection->save();
-        ActivityLog::record('device.adapter_connection.server_certificate_changed', $connection->organization_id, null, $connection->uuid, ['name' => $connection->name, 'fingerprint' => $presented['fingerprint'], 'subject' => $presented['subject'] ?? null]);
     }
 
     // Testing and browsing ------------------------------------------------------------------
@@ -231,20 +180,41 @@ final class Connections
         $now = now()->toIso8601String();
         if ($result['connected'] ?? false) {
             $connection->state = 'connected';
-            $connection->status = ['since' => $now, 'reason' => null, 'security' => $result['security'] ?? null,
-                'limits' => $result['limits'] ?? null, 'clock_difference_ms' => $result['clock_difference_ms'] ?? null, 'checked_at' => $now];
+            $connection->status = [...$this->collecting($connection), 'since' => $now, 'reason' => null, 'security' => $result['security'] ?? null,
+                'limits' => $result['limits'] ?? null, 'clock_difference_ms' => $result['clock_difference_ms'] ?? null, 'checked_at' => $now,
+                'problems' => $connection->status['problems'] ?? []];
+        } elseif ($this->runtimeCollecting($connection) && ($result['reason'] ?? null) !== 'server_certificate_changed') {
+            // The data sources' own session is working: a second session the server
+            // refuses (a busy server, say) does not make the connection unreachable.
+            return ['connected' => false, ...array_intersect_key($result, array_flip(['reason', 'message', 'fix'])), 'collecting' => true,
+                'message' => trim(($result['message'] ?? '').' The data sources reading through this connection keep collecting.'), 'connection' => $connection->view()];
         } else {
             $reason = $result['reason'] ?? 'unreachable';
             if ($reason === 'server_certificate_changed' && filled($result['server_certificate'] ?? null)) {
                 $connection->pending_server_certificate = $result['server_certificate'];
             }
             $connection->state = $reason === 'server_certificate_changed' ? 'stopped' : 'unreachable';
-            $problems = array_slice(array_merge([['at' => $now, 'reason' => $reason]], $connection->status['problems'] ?? []), 0, 10);
-            $connection->status = ['since' => $now, 'reason' => $reason, 'message' => $result['message'] ?? null, 'fix' => $result['fix'] ?? null, 'checked_at' => $now, 'problems' => $problems];
+            $problems = ConnectionStatus::problem($connection->status['problems'] ?? [], $now, $reason);
+            $connection->status = [...$this->collecting($connection), 'since' => $now, 'reason' => $reason, 'message' => $result['message'] ?? null, 'fix' => $result['fix'] ?? null, 'checked_at' => $now, 'problems' => $problems];
         }
         $connection->save();
 
         return ['connected' => (bool) ($result['connected'] ?? false)] + array_intersect_key($result, array_flip(['reason', 'message', 'fix', 'limits', 'clock_difference_ms', 'security'])) + ['connection' => $connection->view()];
+    }
+
+    /** The tenant runtime reported this connection connected within the last two minutes. */
+    private function runtimeCollecting(AdapterConnection $connection): bool
+    {
+        $since = now()->subMinutes(2)->toIso8601String();
+
+        return $connection->state === 'connected'
+            && collect($connection->status['sources'] ?? [])->contains(fn ($source) => ($source['checked_at'] ?? '') > $since);
+    }
+
+    /** What the runtime last said about collecting, kept when a person tests the connection. */
+    private function collecting(AdapterConnection $connection): array
+    {
+        return array_intersect_key($connection->status ?? [], array_flip(['points_read', 'points_bad', 'values_last_minute', 'values_last_hour', 'sources']));
     }
 
     public function browse(AdapterConnection $connection, ?array $parent, ?string $cursor): array
@@ -316,6 +286,8 @@ final class Connections
             ]),
             'private_ranges' => $tenant?->private_ranges ?? [],
             'platform_ranges' => config('adapters.opcua.platform_ranges'),
+            // The organization's runtime, which may already hold a session to browse through (T112).
+            ...($tenant ? ['tenant' => ['uuid' => $tenant->uuid]] : []),
         ];
     }
 

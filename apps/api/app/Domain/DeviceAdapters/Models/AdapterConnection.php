@@ -15,6 +15,7 @@ use App\Domain\Devices\Models\DeviceModel;
  * @property array|null $server_certificate
  * @property array|null $pending_server_certificate
  * @property array|null $status
+ * @property array|null $certificate_notices
  */
 final class AdapterConnection extends DeviceModel
 {
@@ -38,6 +39,7 @@ final class AdapterConnection extends DeviceModel
             'pending_server_certificate' => 'array',
             'status' => 'array',
             'refused_points' => 'array',
+            'certificate_notices' => 'array',
             'client_certificate_expires_at' => 'datetime',
         ];
     }
@@ -73,8 +75,10 @@ final class AdapterConnection extends DeviceModel
             'server_certificate' => self::certificateView($this->server_certificate),
             'pending_server_certificate' => self::certificateView($this->pending_server_certificate),
             'state' => $this->state,
-            'status' => $this->status,
+            // Each data source's minute counts stay inside; the sum is what people read.
+            'status' => $this->status ? array_diff_key($this->status, ['sources' => true]) : null,
             'refused_points' => $this->refused_points ?? [],
+            'certificate_notices' => array_values($this->certificate_notices ?? []),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

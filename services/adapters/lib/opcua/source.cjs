@@ -251,6 +251,20 @@ class Sources {
     };
   }
 
+  /**
+   * The open session for these connection settings, when this runtime collects through
+   * one: the manager browses and reads through it instead of opening a second session a
+   * server may refuse (T112). Settings that differ (another password, another
+   * certificate) answer null, so a changed connection is never browsed with old ones.
+   */
+  live(body) {
+    const shared = this.shared.get(body?.connection?.uuid);
+    if (!shared?.connection) return null;
+    const settings = settingsOf(body, { pkiRoot: this.pkiRoot, allowPrivate: this.allowPrivate() });
+    const key = crypto.createHash("sha256").update(JSON.stringify(settings)).digest("hex");
+    return key === shared.key ? shared.connection : null;
+  }
+
   async closeAll() {
     await Promise.all([...this.shared.values()].map((s) => s.close()));
     this.shared.clear();

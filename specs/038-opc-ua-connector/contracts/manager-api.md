@@ -4,10 +4,16 @@ Private routes on `adapter-manager`, called by Laravel with the manager token, i
 style of `/poll-test`. Schemas, fixtures and cases are added to
 `contracts/adapters/v1` in the pull request that adds each route.
 
-Every body carries `tenant` (uuid), `connection` (uuid, endpoint, security, identity,
-pinned fingerprint), its secrets, and `private_ranges`. The manager uses the tenant
-runtime's live session when the connection is deployed, otherwise a session of its own
-that closes after 2 idle minutes.
+Every body carries `connection` (uuid, endpoint, security, identity, pinned
+fingerprint), its secrets, `private_ranges`, `platform_ranges` and, when the
+organization has a runtime, `tenant: {uuid}`. For `/opcua/browse`, `/read`, `/search`,
+`/similar` and `/check` the manager first asks that runtime (`POST /iot-os/opcua` on the
+runtime's administrator API, with its administrator key, body `{route, body}` without
+`tenant`). The runtime answers `{held: true, result}` through the session it collects
+with when that session's settings are the same (address, security, sign-in, pinned
+fingerprint, ranges), or `{held: false}`; the manager then uses a session of its own
+that closes after 2 idle minutes. `/opcua/endpoints` and `/opcua/test` always use the
+manager's own.
 
 | Route | Returns |
 | --- | --- |
@@ -20,7 +26,9 @@ that closes after 2 idle minutes.
 | `POST /opcua/check` | The review check for a point map: per point value, status, problem |
 
 `/deploy` for an `opcua` adapter carries `connection`, its secrets and PKI material,
-`point_map` and `bindings`; the flow has no decoder node.
+`point_map` and `bindings`; the flow has no decoder node. `connection.server_fingerprint`
+is the certificate accepted last on the connection when the revision's address is the
+connection's current one, otherwise the revision's own.
 
 ## Results the source emits (decoder-output v1, additive)
 

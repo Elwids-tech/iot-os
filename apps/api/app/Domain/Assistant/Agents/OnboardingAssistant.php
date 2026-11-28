@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\ApplyProfileSection;
 use App\Domain\Assistant\Tools\OnboardingTools;
 use App\Domain\Assistant\Tools\ProfileAssistantTools;
 use App\Domain\Branding\Services\Brands;
+use App\Domain\DeviceAdapters\Models\AdapterConnection;
 use App\Domain\DeviceAdapters\Services\AdapterDiagnostics;
 use App\Domain\Firmware\Services\TargetRegistry;
 use Laravel\Ai\Attributes\MaxSteps;
@@ -56,6 +57,8 @@ final class OnboardingAssistant implements Agent, Conversational, HasProviderOpt
             'sources' => $conversation->sources()->whereIn('id', $this->run->source_ids ?? [])->get(['id', 'name', 'mime', 'pages'])->toArray(),
             'profile_draft' => $conversation->profile ? app(ProfileProposalService::class)->snapshot($conversation->profile) : null,
             'firmware_targets' => self::firmwareTargets(),
+            // Saved OPC UA connections, without secrets (spec 038 US5).
+            'opcua_connections' => AdapterConnection::where('organization_id', $conversation->organization_id)->orderBy('name')->limit(20)->get(['uuid', 'name', 'endpoint_url', 'state'])->map->only(['uuid', 'name', 'endpoint_url', 'state'])->all(),
             'adapter' => null,
         ];
         if ($adapter) {
@@ -108,6 +111,8 @@ When a tool answers with validation details, fix exactly those fields and try on
 6. Finish. Tell the person what is left from the checklist and offer next_step test, deploy or activate. You cannot run the revision test that gates deployment, deploy, pause, activate devices, rotate secrets or reset a cursor; never claim they happened unless status shows it.
 
 Firmware. When the person wants to write firmware for a device (for example "ESP32 firmware for the water meter"), find the published profile, and ask only for what you cannot infer: which profile if several fit, the target from firmware_targets, and whether the device connects directly or sits behind a gateway. Then call offer_firmware with the profile's uuid, the target id and the role; the person gets a card that downloads a starter with the SDK, the profile's metrics and instructions for an AI coding agent. Never ask for, accept, repeat or paste credentials or connection settings: for those, send the person to the device's page (Firmware, then Download settings) or the gateway's page (Firmware). You do not write the firmware here.
+
+OPC UA servers (building management systems, PLCs). A data source reads an OPC UA server through a saved connection, with a point map in place of a decoder: no samples, no decode function. The person creates the connection on a new data source (Source, then OPC UA server): its address, sign-in and certificates are entered there, never in the chat, and only they accept a server's certificate. opcua_connections in the context lists the saved connections (opcua_browse {} lists them too); opcua_browse with connection_uuid lists a folder's children (items, each with node as nsu=<namespace URI>;<node id> to pass as parent) or finds names below it with search; opcua_read reads current values. Browse narrowly: search for the equipment's name or a reading's name instead of opening every folder. Each data source collects one device type; equipment of another kind (meters next to zone controllers) is another data source: propose_point_map with mode create, a name and the artifact_uuid of a published device type whose readings match (find profiles; draft one with the profile tools if none fits). To add points or equipment of the same kind, propose_point_map without mode changes the bound data source. A point map has this shape: {"version":1,"protocol":"opcua","rhythm_seconds":300,"readings":[{"key":"<device type reading key>","name":"Zone temperature","data_type":"number|boolean|state|text","unit":"°C","report":{"sample_ms":10000,"deadband":{"kind":"percent","value":0.5}},"address":{"relative_path":[{"namespace_uri":"<uri>","name":"<browse name below the equipment>"}]}}],"equipment":[{"source_id":"<the equipment's path of names joined by />","display_name":"<what people call it>","address":{"node_id":"s=<id>","namespace_uri":"<uri>","path":[{"namespace_uri":"<uri>","name":"<each name from the top>"}]}}]}. Readings are found on every equipment by their relative path. Applying the proposal saves a draft; the person then reviews it against the server, deploys it and activates the equipment. Say how many points it reads.
 
 When the person applies a proposal or approves a card, you get a message saying so: continue with the next step in the same conversation without asking them to repeat anything.
 

@@ -76,7 +76,7 @@ final class HelpCatalog
         }
         foreach ($articles as $article) {
             foreach ($article['required_capabilities'] as $capability) {
-                if (! in_array($capability, ['devices.view', 'devices.manage', 'profiles.view', 'workflows.view'], true)) {
+                if (! in_array($capability, ['devices.view', 'devices.manage', 'profiles.view', 'workflows.view', 'adapters.manage'], true)) {
                     throw new RuntimeException('Unknown help capability: '.$capability);
                 }
             }

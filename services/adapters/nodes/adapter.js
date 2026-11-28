@@ -7,6 +7,7 @@ const { brokerUrl, secureLookup } = require("../lib/broker.cjs");
 const { BirthStore, DedupLog, readJson, writeJson } = require("../lib/state.cjs");
 const poll = require("../lib/poll.cjs");
 const { Sources } = require("../lib/opcua/source.cjs");
+const { SESSION_ROUTES, guarded, operate } = require("../lib/opcua/routes.cjs");
 
 const DAY = 24 * 60 * 60 * 1000;
 const dataDir = () => process.env.IOT_ADAPTER_DATA_DIR || "/data";
@@ -807,5 +808,24 @@ module.exports = function (RED) {
   });
   RED.nodes.registerType("iot-adapter-reporter", Reporter, {
     credentials: { runtime_token: { type: "password" } },
+  });
+
+  // Browsing and reading through the session this runtime collects with (T112). Only
+  // the adapter manager reaches it, with the runtime's administrator key; it answers
+  // { held: false } when no session matches the connection's settings, and the manager
+  // then opens its own.
+  RED.httpAdmin?.post("/iot-os/opcua", async (req, res) => {
+    const { route, body } = req.body || {};
+    if (!SESSION_ROUTES.has(route) || !body?.connection) return res.status(400).json({ message: "A session route and a connection are required" });
+    let connection = null;
+    try {
+      connection = sources().live(body);
+    } catch {}
+    if (!connection) return res.json({ held: false });
+    try {
+      res.json({ held: true, result: await guarded(() => operate(connection, route, body)) });
+    } catch (error) {
+      res.status(422).json({ message: String(error?.message || error).slice(0, 300) });
+    }
   });
 };

@@ -33,6 +33,7 @@ Schedule::command('assistant:recover')->everyMinute()->withoutOverlapping();
 Schedule::command('devices:prune-ledgers')->dailyAt('03:15')->withoutOverlapping();
 Schedule::command('agents:prune')->dailyAt('03:30')->withoutOverlapping();
 Schedule::command('adapters:prune')->dailyAt('03:40')->withoutOverlapping();
+Schedule::command('adapters:check-certificates')->dailyAt('07:10')->withoutOverlapping();
 Schedule::command('alerts:prune-notifications')->dailyAt('03:45')->withoutOverlapping();
 Schedule::command('integrations:prune-stream-sessions')->dailyAt('03:50')->withoutOverlapping();
 Schedule::command('billing:prune')->dailyAt('03:30')->withoutOverlapping();

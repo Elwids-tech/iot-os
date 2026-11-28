@@ -70,8 +70,8 @@ export type DiscoveryCandidate = {
    * when it is not this one. Nothing else of that device is shown (spec 031).
    */
   in_use_in?: { organization_name: string } | null
-  /** Set when a device adapter's gateway reported the source: activate it there by its serial. */
-  adapter?: { uuid: string; name: string; candidate_uuid: string | null; serial: string | null } | null
+  /** Set when a device adapter's gateway reported the source: activate it there by its serial. An OPC UA source also has its equipment's name. */
+  adapter?: { uuid: string; name: string; candidate_uuid: string | null; serial: string | null; source_name?: string | null } | null
 }
 /**
  * A device's own source. On a hosted device, whose pipe belongs to another organization of

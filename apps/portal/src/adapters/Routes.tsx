@@ -84,6 +84,7 @@ import { useDeviceOrganization } from "../devices/shared";
 import { AdapterDevices, AdapterCredentials } from "./connections";
 import { OpcuaDevices } from "./pointmap/Devices";
 import { Activity } from "./Activity";
+import { OpcuaConnectionPanel } from "./OpcuaStatus";
 import { Samples } from "./Samples";
 import { AdapterOverview, connectionStatus } from "./Overview";
 import { SetupNext, StepMark, setupSteps, stepState } from "./SetupSteps";
@@ -678,6 +679,11 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
               tested={tested}
               summary={sourceSummary(adapter)}
               onOpen={setTab}
+              connection={
+                adapter.opcua ? (
+                  <OpcuaConnectionPanel org={org} adapter={adapter} status={adapter.opcua} canAccept={capabilities.manage} />
+                ) : undefined
+              }
             />
           </TabsContent>
         )}
