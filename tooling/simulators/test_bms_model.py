@@ -138,6 +138,12 @@ class ModelFileTest(unittest.TestCase):
                     self.assertIn(ref, tower.equipment, item.key)
         self.assertEqual(tower.equipment['L03-AHU-1'].fed_by['air'], ['L10-OAU-1', 'L10-OAU-2'])
         self.assertEqual(tower.equipment['L03-VAV-2'].fed_by['air'], ['L03-AHU-1'])
+        # The garden's beds take their feed from the nutrient station.
+        demo = self.buildings['demo']
+        beds = [item for item in demo.equipment.values() if item.type == 'garden_bed']
+        self.assertEqual(len(beds), 6)
+        for bed in beds:
+            self.assertEqual(bed.fed_by, {'irrigation': ['L04-NUT-1']})
 
     def test_export_is_plain_json_with_the_totals(self):
         exported = json.loads(json.dumps(export(self.buildings['tower'])))

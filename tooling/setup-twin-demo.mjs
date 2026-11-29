@@ -7,8 +7,8 @@
 //   1. Data sources on the OPC UA connection to the building simulator, one for each
 //      kind of equipment in the building, with the readings the twin shows for it.
 //      Their devices are activated: all 84 at the simulator's `standard` size, all 299
-//      at its `tower` size (BMS_SIMULATOR_SIZE=tower). A kind the running size has none
-//      of is skipped.
+//      at its `tower` size (BMS_SIMULATOR_SIZE=tower), all 193 at its `demo` size. A kind
+//      the running size has none of is skipped.
 //   2. Three automations that raise the platform's own alerts when a simulator scenario
 //      is switched on: a zone too warm, a water leak on a level, a filter alarm.
 //   3. An integration application granted exactly those devices, read-only. A grant
@@ -51,9 +51,12 @@ const done = (text) => console.log("OK   " + text)
 // shows for it (what its card reads first, then its alarm contacts). The other equipment
 // of the kind is found by its declared type; zone boxes come in three types that share
 // their readings, so they are found by those names. The simulator's `standard` size has
-// 84 pieces of equipment in the first 24 kinds; its `tower` size has 294 in all 42. A kind
-// the running simulator has none of is skipped.
-const kind = (name, example, readings, by = "type") => ({ name: `${name} (twin demo)`, type: `${name} (twin demo)`, example, readings, by })
+// 84 pieces of equipment in the first 24 kinds; its `tower` size has 299 in the first 53;
+// its `demo` size has 193, with the garden floor's and the auditorium's at the end. A kind
+// the running simulator has none of is skipped, and a kind with two examples takes the
+// first the server has: the kitchen and garden are on Level 1 at one size and on the
+// garden floor (L04) at another.
+const kind = (name, example, readings, by = "type") => ({ name: `${name} (twin demo)`, type: `${name} (twin demo)`, examples: [example].flat(), readings, by })
 const SOURCES = [
   kind("Zone boxes", "L03-VAV-2", ["zone_temperature", "temperature_setpoint", "damper_position", "occupancy"], "names"),
   kind("Air handling units", "L03-AHU-1", ["supply_fan_status", "supply_air_temperature", "supply_fan_fault", "filter_alarm"]),
@@ -103,14 +106,19 @@ const SOURCES = [
   kind("Lifts", "G-LIFT-1", ["current_level", "load", "fault"]),
   kind("Fan coil units", "G-FCU-1", ["room_temperature", "fan_speed", "valve_position", "fan_status", "fault", "condensate_alarm"]),
   kind("Ground floor sensors", "G-SEN-1", ["leak_detector"]),
-  kind("Kitchen exhaust fans", "L01-KEF-1", ["speed", "status", "fault"]),
-  kind("Level 1 sensors", "L01-SEN-1", ["kitchen_temperature", "gas_leak_alarm"]),
+  kind("Kitchen exhaust fans", ["L01-KEF-1", "L04-KEF-1"], ["speed", "status", "fault"]),
+  kind("Level 1 sensors", ["L01-SEN-1", "L04-SEN-1"], ["kitchen_temperature", "gas_leak_alarm"]),
   kind("Roof sensors", "RF-SEN-1", ["lift_machine_room_temperature"]),
   // Level 1's cold stores and indoor garden (the simulator's tower size, from 2026-11-29).
-  kind("Cold rooms", "L01-CR-1", ["room_temperature", "product_temperature", "door_open", "compressor_status", "defrost_active", "power", "high_temperature_alarm", "door_open_alarm"]),
-  kind("Freezer rooms", "L01-FR-1", ["room_temperature", "product_temperature", "door_open", "compressor_status", "defrost_active", "power", "high_temperature_alarm", "door_open_alarm"]),
-  kind("Grow lights", "L01-GL-1", ["light_level", "daily_light", "power", "lights_on", "uv_on", "uv_lockout"]),
-  kind("Garden sensors", "L01-GDN-1", ["air_temperature", "humidity", "co2", "tank_level", "irrigation_pump_status", "low_tank_alarm", "leak_detector"]),
+  kind("Cold rooms", ["L01-CR-1", "L04-CR-1"], ["room_temperature", "product_temperature", "door_open", "compressor_status", "defrost_active", "power", "high_temperature_alarm", "door_open_alarm"]),
+  kind("Freezer rooms", ["L01-FR-1", "L04-FR-1"], ["room_temperature", "product_temperature", "door_open", "compressor_status", "defrost_active", "power", "high_temperature_alarm", "door_open_alarm"]),
+  kind("Grow lights", ["L01-GL-1", "L04-GL-1"], ["light_level", "daily_light", "power", "lights_on", "uv_on", "uv_lockout"]),
+  kind("Garden sensors", ["L01-GDN-1", "L04-GDN-1"], ["air_temperature", "humidity", "co2", "tank_level", "irrigation_pump_status", "low_tank_alarm", "leak_detector"]),
+  // The `demo` size's garden floor and auditorium.
+  kind("Planting beds", "L04-BED-1", ["soil_moisture", "water_flow", "valve_open", "no_flow_alarm", "dry_alarm"]),
+  kind("Nutrient stations", "L04-NUT-1", ["feed_conductivity", "feed_ph", "nutrient_a_level", "nutrient_b_level", "dosing_pump_status", "low_nutrient_alarm", "ph_alarm"]),
+  kind("Misting systems", "L04-MST-1", ["humidity", "water_flow", "mist_valve_open"]),
+  kind("Auditorium systems", "L01-AUD-1", ["people_count", "event_active", "stage_lighting_power", "av_power"]),
 ]
 // One automation: a reading of one device, compared where it is a number, raising an alert.
 const AUTOMATIONS = [
@@ -183,7 +191,7 @@ for (const spec of SOURCES) {
   for (const { candidate, map } of await runningSources()) {
     if (map?.protocol !== "opcua") continue
     for (const e of map.equipment ?? []) collected.add(e.display_name)
-    if (!map.equipment?.some((e) => e.display_name === spec.example)) continue
+    if (!map.equipment?.some((e) => spec.examples.includes(e.display_name))) continue
     if (spec.readings.every((key) => map.readings.some((r) => r.address?.relative_path?.at(-1)?.name === key))) collecting.push(candidate)
   }
   // Where two do, the choice must not change between runs, or the grant would: the one
@@ -208,15 +216,25 @@ for (const spec of SOURCES) {
     if (started) adapter = saved
   }
   if (!adapter) {
-    const box = (await api("POST", `${conn}/nodes/search`, { text: spec.example })).data.matches.find((n) => n.display_name === spec.example && n.kind !== "point")
-    // The simulator's smaller sizes have no such equipment: nothing to collect.
+    // The first example the server has, of this kind: one size's garden floor has a
+    // set of sensors under a key that is a floor's own sensors at another size.
+    let box = null
+    let points = []
+    for (const example of spec.examples) {
+      const found = (await api("POST", `${conn}/nodes/search`, { text: example })).data.matches.find((n) => n.display_name === example && n.kind !== "point")
+      if (!found) continue
+      const children = (await api("GET", `${conn}/nodes?parent=${encodeURIComponent(`nsu=${found.namespace_uri};${found.node_id}`)}`)).data.items
+      const read = spec.readings.map((key) => children.find((n) => n.name === key)).filter(Boolean)
+      if (read.length !== spec.readings.length) continue
+      box = found
+      points = read
+      break
+    }
+    // The running size has no such equipment: nothing to collect.
     if (!box) {
-      console.log(`     ${spec.name}: the server has no ${spec.example}; skipped`)
+      console.log(`     ${spec.name}: the server has no ${spec.examples.join(" or ")} with these readings; skipped`)
       continue
     }
-    const children = (await api("GET", `${conn}/nodes?parent=${encodeURIComponent(`nsu=${box.namespace_uri};${box.node_id}`)}`)).data.items
-    const points = spec.readings.map((key) => children.find((n) => n.name === key)).filter(Boolean)
-    assert.equal(points.length, spec.readings.length, `${spec.example} lacks a reading`)
     const suggested = (await api("POST", `${conn}/point-map/suggest`, { points: points.map((p) => ({ node: `nsu=${p.namespace_uri};${p.node_id}`, name: p.name, display_name: p.display_name })) })).data
     assert.equal(suggested.refused.length, 0, "A reading cannot be stored: " + suggested.refused.map((r) => r.node).join(", "))
     // A number the server gives no unit for is a count (chillers running, starts): the platform wants one named.
