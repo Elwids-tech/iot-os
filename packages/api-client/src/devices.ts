@@ -217,10 +217,48 @@ export type DeviceDetail = Device & {
     reason: import("./adapters").BuildingWriteReason | "not_a_command_point" | null
     message: string | null
   } | null
+  /** Its command points that take equipment out of automatic, with the value that puts it back (spec 040 FR-004). */
+  override_points?: Array<{parameter_key: string; automatic: number | boolean}>
+  /** The duration an override is offered first in the device's organization. */
+  override_default_duration?: OverrideDuration
   retention: RetentionSetting
   draft: DeviceDraft | null
   draft_artifact: DeviceProfileArtifact | null
   configurations: DeviceConfiguration[]
+}
+/** How long an override lasts before the platform releases it (spec 040 FR-019). */
+export type OverrideDuration = "one_hour" | "four_hours" | "next_morning" | "until_released"
+/** A person as an override names them: the integer `user_id` (ADR-013). */
+export type OverridePerson = {user_id: number; name: string}
+/**
+ * One point of one device that is out of automatic (spec 040 FR-018). An override
+ * `made` at the `building` has no uuid, no person and no start: only when it was last read.
+ */
+export type DeviceOverride = {
+  uuid: string | null
+  made: "platform" | "building"
+  device: {uuid: string; name: string}
+  parameter_uuid: string
+  parameter_key: string
+  parameter_name: string
+  value: number | boolean
+  automatic: number | boolean
+  made_by: OverridePerson | null
+  command_uuid: string | null
+  started_at: string | null
+  seen_at: string | null
+  /** When the platform releases it; null for until somebody does. */
+  release_at: string | null
+  /** The platform's release is on its way. */
+  releasing: boolean
+  /** The platform's release did not arrive; nothing tries again until a person releases it. */
+  release_failed_at: string | null
+  release_failure: string | null
+  released_at: string | null
+  ended: "released" | "duration" | "building" | null
+  released_by: OverridePerson | null
+  /** Whether the caller may release it: their own with `Device.command`, another's with `Device.release-override`. */
+  can_release: boolean
 }
 export type DeviceInput = {
   name: string
@@ -380,8 +418,15 @@ export type DeviceCommand = {
   reason: CommandRefusalReason | null
   /** What the parameter read before the command, where it was known. */
   previous_value: unknown
+  /** How long the override this command makes lasts; null for a command that overrides nothing. */
+  override_duration: OverrideDuration | "custom" | null
+  override_release_at: string | null
+  /** `override_release` on the command the platform sends when an override's duration ends. */
+  origin: "override_release" | null
   created_at: string
 }
+/** What a command that takes an override point out of automatic may say about how long. */
+export type CommandOverride = {duration: OverrideDuration} | {release_at: string}
 export type CommandRefusalReason =
   | "not_allowed"
   | "out_of_range"

@@ -2779,6 +2779,8 @@ export class ApiClient {
       parameter_uuid: string
       value: unknown
       idempotency_key: string
+      /** For a command that takes an override point out of automatic; the organization's default applies without it. */
+      override?: import("./devices").CommandOverride
     },
   ) {
     return this.data<DeviceCommand>(
@@ -2786,6 +2788,24 @@ export class ApiClient {
       "POST",
       values,
     )
+  }
+  /** What is out of automatic in the organization (spec 040 FR-018); `ended` lists the last hundred that ended. */
+  overrides(org: string, state: "open" | "ended" = "open", signal?: AbortSignal) {
+    return this.request<{data: import("./devices").DeviceOverride[]; meta: {default_duration: import("./devices").OverrideDuration; durations: import("./devices").OverrideDuration[]}}>(
+      `/api/v1/organizations/${encodeURIComponent(org)}/overrides${state === "ended" ? "?state=ended" : ""}`,
+      { signal },
+    )
+  }
+  deviceOverrides(org: string, id: string, signal?: AbortSignal) {
+    return this.data<import("./devices").DeviceOverride[]>(this.devicePath(org, id) + "/overrides", "GET", undefined, signal)
+  }
+  /** Puts a point back in automatic, as the caller's own command. */
+  releaseOverride(org: string, id: string, parameterUuid: string) {
+    return this.data<DeviceCommand>(this.devicePath(org, id) + "/overrides/release", "POST", { parameter_uuid: parameterUuid })
+  }
+  setOverrideDuration(org: string, duration: import("./devices").OverrideDuration) {
+    return this.data<{default_duration: import("./devices").OverrideDuration}>(
+      `/api/v1/organizations/${encodeURIComponent(org)}/settings/override-duration`, "PUT", { default_duration: duration })
   }
   confirmDeviceCommand(org: string, id: string, command: string) {
     return this.data<DeviceCommand>(

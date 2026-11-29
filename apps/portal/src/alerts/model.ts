@@ -28,7 +28,7 @@ export function alertTitle(alert: Titled) {
 }
 
 /** The kinds the alerts list filters on, in menu order. */
-export const alertKinds: AlertKind[] = ["workflow", "device_offline", "gateway_offline", "connection_lost"];
+export const alertKinds: AlertKind[] = ["workflow", "device_offline", "gateway_offline", "connection_lost", "override_unreleased"];
 export const kindLabel = (kind: AlertKind) => statusOf(kind, "alert_kind").label;
 
 /** What the alert's condition reads as: a connectivity alert that monitoring ended is Stopped, not Cleared. */

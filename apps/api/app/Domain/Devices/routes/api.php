@@ -11,6 +11,7 @@ use App\Domain\Devices\Http\Controllers\DeviceLinkController;
 use App\Domain\Devices\Http\Controllers\DeviceMoveController;
 use App\Domain\Devices\Http\Controllers\DiscoveryController;
 use App\Domain\Devices\Http\Controllers\OnboardingController;
+use App\Domain\Devices\Http\Controllers\OverrideController;
 use App\Domain\Devices\Http\Controllers\RetentionController;
 use App\Domain\Devices\Http\Controllers\RuntimeController;
 use App\Domain\Devices\Http\Controllers\RuntimeStatusController;
@@ -63,6 +64,10 @@ Route::prefix('v1/organizations/{organization}')->whereUuid(['organization', 'ca
     Route::post('devices/{device}/commands/send', [CommandController::class, 'send']);
     Route::post('devices/{device}/commands/{command}/confirm', [CommandController::class, 'confirm']);
     Route::post('devices/{device}/commands/{command}/cancel', [CommandController::class, 'cancel']);
+    Route::get('overrides', [OverrideController::class, 'index']);
+    Route::get('devices/{device}/overrides', [OverrideController::class, 'device']);
+    Route::post('devices/{device}/overrides/release', [OverrideController::class, 'release']);
+    Route::put('settings/override-duration', [OverrideController::class, 'updateDefault']);
     Route::get('sparkplug-connections', [DiscoveryController::class, 'connections']);
     Route::post('sparkplug-connections', [DiscoveryController::class, 'storeConnection']);
     Route::post('sparkplug-connections/{connection}/provision', [DiscoveryController::class, 'provisionConnection']);

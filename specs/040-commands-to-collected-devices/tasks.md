@@ -96,20 +96,20 @@ Nothing reaches a building in this pull request.
 
 ## Phase 4: Overrides (pull request 3) — User Story 4 (P2)
 
-- [ ] T025 [US4] Migration and model: `overrides`; the organization's default duration
-- [ ] T026 [US4] Open an override when a command to an override point is observed off
+- [x] T025 [US4] Migration and model: `overrides`; the organization's default duration
+- [x] T026 [US4] Open an override when a command to an override point is observed off
   its automatic value; close it when one is observed on it
-- [ ] T027 [US4] The release job: send the release for overrides past `release_at`,
+- [x] T027 [US4] The release job: send the release for overrides past `release_at`,
   once; mark a failure and raise an alert (FR-019, FR-020)
-- [ ] T028 [US4] List an override the platform did not make as made at the building,
+- [x] T028 [US4] List an override the platform did not make as made at the building,
   from the state reading (FR-021)
-- [ ] T029 [US4] API: list overrides for a device and an organization; release, with
+- [x] T029 [US4] API: list overrides for a device and an organization; release, with
   `Device.release-override` for somebody else's. Isolation tests
-- [ ] T030 [P] [US4] packages/ui: a duration picker, with a story
-- [ ] T031 [P] [US4] Portal: the duration on an override control, the overridden state
+- [x] T030 [P] [US4] packages/ui: a duration picker, with a story
+- [x] T031 [P] [US4] Portal: the duration on an override control, the overridden state
   on a device, a Release control
-- [ ] T032 [P] [US4] Portal: the Overrides page
-- [ ] T033 [US4] Rebuild; override a blind group for ten minutes on the simulator and
+- [x] T032 [P] [US4] Portal: the Overrides page
+- [x] T033 [US4] Rebuild; override a blind group for ten minutes on the simulator and
   find it back in Auto and off the list (SC-006); stop the simulator before another's
   release and find it marked unreleased with an alert
 

@@ -1047,6 +1047,28 @@ function OfflineDetails({ alert, Heading }: { alert: ConnectivityAlert; Heading:
     );
   const threshold = thresholdText(alert);
   const since = alert.offline_since ?? alert.activated_at;
+  // An override whose release did not arrive (spec 040): nothing is offline, and what to do is on the Overrides page.
+  if (alert.kind === "override_unreleased")
+    return (
+      <Panel>
+        <PanelContent className="flex flex-col gap-3">
+          <p className="text-heading font-normal">
+            {alert.condition === "active"
+              ? `${alert.subject.name} is still out of automatic. Its override was due to end${since ? ` at ${formatDateTime(since)}` : ""}, and the release did not arrive.`
+              : `${alert.subject.name} stayed out of automatic after its override was due to end${since ? ` at ${formatDateTime(since)}` : ""}. It has since been put back.`}
+          </p>
+          {alert.condition === "active" && (
+            <p className="text-body text-muted-foreground">
+              Nothing tries again on its own.{" "}
+              <Link className="underline underline-offset-4 link-target" to={`/organizations/${org}/overrides`}>
+                Open Overrides
+              </Link>{" "}
+              to see why and to release it.
+            </p>
+          )}
+        </PanelContent>
+      </Panel>
+    );
   return (
     <>
       <Panel>
@@ -1481,7 +1503,13 @@ function AlertDetail({
       key: "cleared",
       at: alert.cleared_at,
       tone: "muted",
-      text: alert.stopped_reason ? "Stopped" : alert.kind === "workflow" ? "Cleared" : "Cleared, back online",
+      text: alert.stopped_reason
+        ? "Stopped"
+        : alert.kind === "workflow"
+          ? "Cleared"
+          : alert.kind === "override_unreleased"
+            ? "Cleared, back in automatic"
+            : "Cleared, back online",
       detail: alert.stopped_reason ? statusOf(alert.stopped_reason, "offline_stop").label : undefined,
     });
   timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

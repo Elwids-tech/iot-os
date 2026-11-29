@@ -34,6 +34,7 @@ const connectivityLabels: Record<Exclude<AlertKind, "workflow">, string> = {
   device_offline: "Device offline",
   gateway_offline: "Gateway offline",
   connection_lost: "Connection lost",
+  override_unreleased: "Override not released",
 };
 
 /**

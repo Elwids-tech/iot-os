@@ -28,7 +28,13 @@ final class Alert extends DeviceModel
 
     public const CONNECTION_LOST = 'connection_lost';
 
-    public const KINDS = [self::WORKFLOW, self::DEVICE_OFFLINE, self::GATEWAY_OFFLINE, self::CONNECTION_LOST];
+    /** An override whose release at the end of its duration did not arrive (spec 040 FR-020); about one device. */
+    public const OVERRIDE_UNRELEASED = 'override_unreleased';
+
+    public const KINDS = [self::WORKFLOW, self::DEVICE_OFFLINE, self::GATEWAY_OFFLINE, self::CONNECTION_LOST, self::OVERRIDE_UNRELEASED];
+
+    /** The kinds that say a device, gateway or connection is not heard from (spec 018). */
+    public const CONNECTIVITY = [self::DEVICE_OFFLINE, self::GATEWAY_OFFLINE, self::CONNECTION_LOST];
 
     /**
      * The stop reason Laravel sets on a moved device's open alerts at cutover (spec 031,

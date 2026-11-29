@@ -110,6 +110,7 @@ import {
   LifeBuoyIcon,
   LogOutIcon,
   VenetianMaskIcon,
+  HandIcon,
   RouterIcon,
   ScanSearchIcon,
   ShieldIcon,
@@ -437,6 +438,7 @@ function Session() {
           <Route path="organizations/:organizationUuid/members" element={<MovedTo from="members" section="settings/members" />} />
           <Route path="organizations/:organizationUuid/roles/*" element={<MovedTo from="roles" section="settings/roles" />} />
           <Route path="organizations/:organizationUuid/connections" element={<Suspense fallback={<PageFallback />}><DeviceRoutes page="connections" /></Suspense>} />
+          <Route path="organizations/:organizationUuid/overrides" element={<Suspense fallback={<PageFallback />}><DeviceRoutes page="overrides" /></Suspense>} />
                   <Route path="organizations/:organizationUuid/gateways/*" element={<Suspense fallback={<PageFallback />}><DeviceRoutes page="gateways" /></Suspense>} />
                   {/* Locations became Hierarchy (spec 009): sites are entities of the Site type. */}
                   <Route path="organizations/:organizationUuid/sites" element={<MovedTo from="sites" section="hierarchy" />} />
@@ -721,6 +723,8 @@ const navigationGroups: { label: string; items: NavigationItem[] }[] = [
     items: [
       { path: "devices", label: "Devices", icon: CpuIcon, visible: devicesCan("view") },
       { path: "gateways", label: "Gateways", icon: RouterIcon, visible: devicesCan("view") },
+      // Equipment out of automatic (spec 040): only where devices are collected from a building's server.
+      { path: "overrides", label: "Overrides", icon: HandIcon, visible: (organization) => organization.capabilities?.features?.device_adapters === true && devicesCan("view")(organization) },
       { path: "hierarchy", label: "Hierarchy", icon: NetworkIcon, also: ["geofences", "sites"], visible: (organization) => organization.capabilities?.entities?.view ?? devicesCan("view")(organization) },
     ],
   },

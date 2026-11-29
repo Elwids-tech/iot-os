@@ -190,6 +190,17 @@ const domains = {
     device_offline: { tone: "critical", label: "Device offline" },
     gateway_offline: { tone: "critical", label: "Gateway offline" },
     connection_lost: { tone: "critical", label: "Connection lost" },
+    override_unreleased: { tone: "warning", label: "Override not released" },
+  },
+  /** Where an override stands (spec 040): what took equipment out of automatic, and whether it was put back. */
+  override: {
+    overridden: { tone: "warning", label: "Overridden" },
+    at_building: { tone: "warning", label: "Overridden at the building" },
+    releasing: { tone: "info", label: "Releasing" },
+    not_released: { tone: "critical", label: "Not released" },
+    released: { tone: "muted", label: "Released" },
+    duration: { tone: "muted", label: "Released when its time ended" },
+    building: { tone: "muted", label: "Put back at the building" },
   },
   /** Why a device, gateway or connection counts as offline (spec 018). */
   offline_cause: {
@@ -197,6 +208,7 @@ const domains = {
     missed_check_in: { tone: "critical", label: "Missed check-in" },
     gateway_offline: { tone: "critical", label: "Gateway offline" },
     source_disconnected: { tone: "critical", label: "Connection lost" },
+    release_failed: { tone: "warning", label: "The release did not arrive" },
   },
   /** Why monitoring ended an open connectivity alert. */
   offline_stop: {

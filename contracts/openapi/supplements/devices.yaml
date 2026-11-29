@@ -6,6 +6,162 @@
 # Format: ../meta/supplement.schema.json.
 components:
   schemas:
+    DeviceCommand:
+      type: object
+      description: >-
+        One command to one parameter of a device. `override_duration` and
+        `override_release_at` are set on a command that takes an override point out of
+        automatic (spec 040 FR-019); `origin` is `override_release` on the command the
+        platform sends to release an override whose duration ended, and null otherwise.
+      required: [uuid, parameter_uuid, value, status, confirmed_at, expires_at, sent_at, completed_at, diagnostic, reason, previous_value, override_duration, override_release_at, origin, created_at, actor_name, configuration_uuid]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        parameter_uuid:
+          type: string
+          format: uuid
+        value:
+          type: [number, boolean, string]
+          description: What was sent, in the parameter's own type.
+        status:
+          type: string
+          enum: [prepared, pending, sent, observed, failed, timed_out, uncertain, already_at_target, cancelled]
+        confirmed_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        sent_at:
+          type: [string, 'null']
+          format: date-time
+        completed_at:
+          type: [string, 'null']
+          format: date-time
+        diagnostic:
+          type: [string, 'null']
+        reason:
+          type: [string, 'null']
+          description: Why a building's server or its adapter refused it (spec 040).
+        previous_value:
+          type: [number, boolean, string, 'null']
+          description: What the parameter read before the command, where known.
+        override_duration:
+          type: [string, 'null']
+          enum: [one_hour, four_hours, next_morning, until_released, custom, null]
+        override_release_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the override this command makes is released by the platform; null for until released, and for a command that overrides nothing.
+        origin:
+          type: [string, 'null']
+          enum: [override_release, null]
+        created_at:
+          type: string
+          format: date-time
+        actor_name:
+          type: string
+          description: Who sent it, or for a release of the platform's, the person it was sent for.
+        configuration_uuid:
+          type: string
+          format: uuid
+    DeviceOverride:
+      type: object
+      description: >-
+        One point of one device that is out of automatic (spec 040 FR-018). `made` is
+        `platform` for an override a command through the platform made, and `building` for
+        a point that reads off its automatic value with no such command (FR-021): that one
+        has no `uuid`, no person and no start, only when it was last read (`seen_at`), and
+        the platform never releases it on its own.
+      required: [uuid, made, device, parameter_uuid, parameter_key, parameter_name, value, automatic, made_by, command_uuid, started_at, seen_at, release_at, releasing, release_failed_at, release_failure, released_at, ended, released_by, can_release]
+      properties:
+        uuid:
+          type: [string, 'null']
+          format: uuid
+        made:
+          type: string
+          enum: [platform, building]
+        device:
+          type: object
+          required: [uuid, name]
+          properties:
+            uuid:
+              type: string
+              format: uuid
+            name:
+              type: string
+        parameter_uuid:
+          type: string
+          format: uuid
+        parameter_key:
+          type: string
+        parameter_name:
+          type: string
+        value:
+          type: [number, boolean]
+          description: What the point is set to.
+        automatic:
+          type: [number, boolean]
+          description: The value that puts the equipment back in automatic.
+        made_by:
+          oneOf:
+            - $ref: '#/components/schemas/DeviceOverridePerson'
+            - type: 'null'
+        command_uuid:
+          type: [string, 'null']
+          format: uuid
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        seen_at:
+          type: [string, 'null']
+          format: date-time
+        release_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the platform releases it; null for until somebody does.
+        releasing:
+          type: boolean
+          description: The platform's release is on its way.
+        release_failed_at:
+          type: [string, 'null']
+          format: date-time
+          description: The platform's release did not arrive. Nothing tries again until a person releases it (FR-020).
+        release_failure:
+          type: [string, 'null']
+        released_at:
+          type: [string, 'null']
+          format: date-time
+        ended:
+          type: [string, 'null']
+          enum: [released, duration, building, null]
+          description: How it ended; by a person's command, by the platform at the end of its duration, or at the building.
+        released_by:
+          oneOf:
+            - $ref: '#/components/schemas/DeviceOverridePerson'
+            - type: 'null'
+        can_release:
+          type: boolean
+          description: Whether the caller may release it; their own with `Device.command`, somebody else's with `Device.release-override`.
+    DeviceOverridePerson:
+      type: object
+      required: [user_id, name]
+      properties:
+        user_id:
+          type: integer
+        name:
+          type: string
+    OverrideRefused:
+      type: object
+      description: Somebody else made the override, and the caller may not release overrides others made.
+      required: [reason, message]
+      properties:
+        reason:
+          type: string
+          enum: [not_your_override]
+        message:
+          type: string
     DeviceMoveTargets:
       type: object
       description: Where the person may move the organization's devices (spec 031). `data` lists the other organizations of its billing account where they hold `Device.move`, and nothing else of the account. `new_organization` is present only for an owner of the account with room under its organization limit; the organization is then created with `POST /v1/billing-accounts/{account}/organizations`.
@@ -388,6 +544,111 @@ components:
         name:
           type: [string, 'null']
 operations:
+  GET /v1/organizations/{organization}/overrides:
+    summary: What is out of automatic in the organization
+    description: >-
+      The open overrides (spec 040 FR-018), oldest first, then the points that read off
+      automatic with no override of the platform's (made at the building). With
+      `state=ended`, the last hundred that ended. Needs `Device.view`.
+    responses:
+      '200':
+        description: The overrides, and the durations an override is offered.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, meta]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/DeviceOverride'
+                meta:
+                  type: object
+                  required: [default_duration, durations]
+                  properties:
+                    default_duration:
+                      type: string
+                      enum: [one_hour, four_hours, next_morning, until_released]
+                    durations:
+                      type: array
+                      items:
+                        type: string
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
+  GET /v1/organizations/{organization}/devices/{device}/overrides:
+    summary: What is out of automatic on a device
+    description: The device's open overrides, and its points overridden at the building. Needs `Device.view`.
+    responses:
+      '200':
+        description: The overrides.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/DeviceOverride'
+  POST /v1/organizations/{organization}/devices/{device}/overrides/release:
+    summary: Put a point back in automatic
+    description: >-
+      Sends the point's automatic value as the caller's own command; the override ends
+      when the building reports it. Needs `Device.command`, and `Device.release-override`
+      when somebody else made the override. Refused like any command while writing is
+      off (409 with a `reason`).
+    responses:
+      '201':
+        description: The command.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/DeviceCommand'
+      '403':
+        description: Not allowed, or the override is somebody else's.
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: '#/components/schemas/OverrideRefused'
+                - $ref: '#/components/schemas/ErrorMessage'
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  PUT /v1/organizations/{organization}/settings/override-duration:
+    summary: Choose the duration an override is offered first
+    description: One hour, four hours, until the next morning or until released (spec 040 FR-019). Needs `Device.manage`. Logged.
+    responses:
+      '200':
+        description: The setting.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  required: [default_duration, durations]
+                  properties:
+                    default_duration:
+                      type: string
+                      enum: [one_hour, four_hours, next_morning, until_released]
+                    durations:
+                      type: array
+                      items:
+                        type: string
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
   GET /v1/organizations/{organization}/bulk-onboardings/{run}:
     description: A bulk onboarding run (spec 026) with its counts and 100 items per page; pass `data.next_cursor` as `cursor` for the next page. An item reads `active` only once the runtime has acknowledged its device.
   POST /v1/organizations/{organization}/bulk-onboardings/{run}/retry:
@@ -484,13 +745,26 @@ operations:
       '422':
         $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/devices/{device}/commands:
+    description: >-
+      Prepares a command for confirmation. A command that takes an override point out of
+      automatic may carry `override`, with a `duration` (`one_hour`, `four_hours`,
+      `next_morning`, `until_released`) or a `release_at` of its own; without it the
+      organization's default applies (spec 040 FR-019). A command that would release
+      somebody else's override needs `Device.release-override`.
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/devices/{device}/commands/send:
+    description: >-
+      Prepares and confirms a command in one step. `override` and the permission to
+      release somebody else's override are as for preparing one.
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/RuntimeUnavailable'
   POST /v1/organizations/{organization}/devices/{device}/commands/{command}/confirm:

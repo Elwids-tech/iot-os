@@ -97,6 +97,13 @@ services:
       DEVICE_RUNTIME_URL: http://runtime:8081
       DEVICE_RUNTIME_TOKEN: ${DEVICE_RUNTIME_TOKEN}
 
+  # Spec 040: the scheduler releases an override whose duration ended, which asks the
+  # runtime what the point reads and sends a command.
+  scheduler:
+    environment:
+      DEVICE_RUNTIME_URL: http://runtime:8081
+      DEVICE_RUNTIME_TOKEN: ${DEVICE_RUNTIME_TOKEN}
+
   runtime:
     build:
       context: ../..

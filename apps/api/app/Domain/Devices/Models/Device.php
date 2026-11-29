@@ -142,7 +142,7 @@ final class Device extends DeviceModel
     public function openConnectivityAlerts(): BelongsToMany
     {
         return $this->belongsToMany(Alert::class, 'automation_alert_devices', 'device_id', 'automation_alert_id')
-            ->where('automation_alerts.kind', '!=', Alert::WORKFLOW)->whereNull('automation_alerts.cleared_at')->orderByDesc('automation_alerts.id');
+            ->whereIn('automation_alerts.kind', Alert::CONNECTIVITY)->whereNull('automation_alerts.cleared_at')->orderByDesc('automation_alerts.id');
     }
 
     /** The adapter installation feeding the device, if one does. */

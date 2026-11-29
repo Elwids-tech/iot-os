@@ -1572,10 +1572,22 @@ The portal is a progressive web app (spec 033,
   Python inside the locally built `bms-simulator` image with the repository and the
   temporary folder mounted at the same paths, both ports published, and `--host 0.0.0.0
   --control-host 0.0.0.0` added; the tests then run against it unchanged.
-- **`IOT_BUILDING_WRITES_ENABLED` reaches only the services `compose.adapters.yml` gives
-  the adapter environment** (`api` and `assistant-worker`). A worker without it reads
-  the deployment's switch as off and refuses, which is the safe side; a worker that
-  sends commands to collected devices needs it added there.
+- **`IOT_BUILDING_WRITES_ENABLED` reaches only the services `compose.adapters.yml` names**
+  (`api`, `assistant-worker`, and the `scheduler`, which sends the release of an override
+  whose duration ended). A worker without it reads the deployment's switch as off and
+  refuses, which is the safe side; a worker that sends commands to collected devices
+  needs it added there. The scheduler without it would mark every due override as not
+  released and raise an alert for each. In the development stack the scheduler also
+  needs the runtime's address and token, which `compose.devices.yml` gives it.
+- **An alert that is not an automation's is not therefore an offline alert.**
+  `Device::openConnectivityAlerts` took every open alert whose kind was not `workflow`,
+  so the first other kind (`override_unreleased`, spec 040) would have shown its device
+  as offline in the directory. It now names the connectivity kinds
+  (`Alert::CONNECTIVITY`); a new kind is added there only if it means "not heard from".
+- **An override is opened by an observed command, never by a sent one**, and the list
+  closes one whose point reads automatic again. It compares the reading's receipt time
+  with the override's last change, both on the platform's clock, because the time a
+  building's server stamps on a value is its own.
 - **Validated input drops an array whose members have rules and none is present.**
   `'readings.*.command' => 'sometimes|array'` beside `readings.*.command.limits` returned
   no `command` at all for a true or false command sent as `{}`. The device-type route

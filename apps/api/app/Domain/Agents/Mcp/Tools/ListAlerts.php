@@ -19,7 +19,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsOpenWorld;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
-#[Description('Alert episodes, newest first: active ones by default, or cleared history. Kinds are automation alerts (workflow) and the platform\'s own offline alerts (device_offline, gateway_offline, connection_lost) with their cause and the Offline after threshold in effect. Filter by kind, device, site or workflow. Acknowledging and assigning alerts happen in the portal (portal_url).')]
+#[Description('Alert episodes, newest first: active ones by default, or cleared history. Kinds are automation alerts (workflow) and the platform\'s own offline alerts (device_offline, gateway_offline, connection_lost) with their cause and the Offline after threshold in effect, and override_unreleased for an override whose release at the end of its duration did not arrive. Filter by kind, device, site or workflow. Acknowledging and assigning alerts happen in the portal (portal_url).')]
 #[IsReadOnly]
 #[IsIdempotent]
 #[IsOpenWorld(false)]
@@ -33,7 +33,7 @@ final class ListAlerts extends AgentTool
     {
         return [
             'condition' => $schema->string()->enum(['active', 'cleared'])->default('active'),
-            'kind' => $schema->string()->enum(Alert::KINDS)->description('Only alerts of this kind; device_offline, gateway_offline and connection_lost are offline alerts.'),
+            'kind' => $schema->string()->enum(Alert::KINDS)->description('Only alerts of this kind; device_offline, gateway_offline and connection_lost are offline alerts, override_unreleased is an override the platform could not release.'),
             'device_uuid' => $schema->string()->format('uuid'),
             'site_uuid' => $schema->string()->format('uuid')->description('A site from list_sites: alerts of devices whose nearest site in the hierarchy is that one.'),
             'entity_uuid' => $schema->string()->format('uuid')->description('The UUID of a hierarchy entity: alerts of devices placed anywhere in its coverage (its branch and the branches of its current members).'),

@@ -5,13 +5,15 @@ import { DiscoveryPage } from "./DiscoveryPage"
 import { GatewaysPage } from "./GatewaysPage"
 import { GatewayPage } from "./GatewayPage"
 import { ConnectionsPage } from "./ConnectionsPage"
+import { OverridesPage } from "./OverridesPage"
 import { DeviceOnboarding } from "./DeviceOnboarding"
 
 export default function DeviceRoutes({
   page,
 }: {
-  page?: "discovery" | "gateways" | "connections"
+  page?: "discovery" | "gateways" | "connections" | "overrides"
 }) {
+  if (page === "overrides") return <OverridesPage />
   if (page === "discovery") return <DiscoveryPage />
   if (page === "connections") return <ConnectionsPage />
   if (page === "gateways")
