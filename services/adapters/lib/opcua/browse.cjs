@@ -190,6 +190,9 @@ async function read(connection, points) {
       quality: q.quality,
       reason: q.reason,
       source_time: value.sourceTimestamp ? value.sourceTimestamp.toISOString() : null,
+      // What the server allows of the point at all (AccessLevel), whoever is signed in:
+      // only such a point may be marked as a command (spec 040 FR-001).
+      writable: (Number(access.value?.value) & 2) === 2,
       storable: Boolean(type) && readable,
       not_storable: !readable ? "The server does not let this point be read" : why || null,
     };

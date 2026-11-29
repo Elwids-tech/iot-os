@@ -32,7 +32,7 @@ components:
       description: >-
         A saved way to reach one OPC UA server (spec 038, US2). Secrets are never returned:
         `has_password` and `has_user_certificate` say whether one is stored.
-      required: [uuid, name, protocol, endpoint_url, runs_at, security_policy, security_mode, security_label, unencrypted_confirmed_by, identity, username, has_password, has_user_certificate, client_certificate, server_certificate, pending_server_certificate, state, status, refused_points, created_at, updated_at]
+      required: [uuid, name, protocol, endpoint_url, runs_at, security_policy, security_mode, security_label, unencrypted_confirmed_by, identity, username, has_password, has_user_certificate, client_certificate, server_certificate, pending_server_certificate, write, state, status, refused_points, created_at, updated_at]
       properties:
         uuid:
           type: string
@@ -89,12 +89,14 @@ components:
           oneOf:
             - $ref: '#/components/schemas/OpcuaCertificate'
             - type: 'null'
+        write:
+          $ref: '#/components/schemas/AdapterConnectionWrite'
         state:
           type: string
           enum: [draft, awaiting_trust, connected, unreachable, stopped, paused]
         status:
           type: [object, 'null']
-          description: The last test or session's result, with `reason`, `message`, `fix`, `limits` and the last ten `problems`.
+          description: The last test or session's result, with `reason`, `message`, `fix`, `limits`, the last ten `problems` and, for a connection with a write sign-in, `write` (what that sign-in may do, checked without writing).
           additionalProperties: {}
         refused_points:
           type: array
@@ -107,6 +109,73 @@ components:
         updated_at:
           type: [string, 'null']
           format: date-time
+    AdapterConnectionWrite:
+      type: object
+      description: >-
+        Writing to the building's server through this connection (spec 040, ADR-056). The
+        write sign-in is separate from the read one and never returned. Writing is off three
+        times: `switches` says which of the deployment's, the organization's and the
+        connection's switch is on, and `reason` why a command cannot be sent now.
+      required: [identity, username, has_password, has_user_certificate, enabled, switches, allowed, reason, message]
+      properties:
+        identity:
+          type: [string, 'null']
+          enum: [username, certificate, null]
+          description: The kind of write sign-in, or null when the connection has none. Never anonymous.
+        username:
+          type: [string, 'null']
+        has_password:
+          type: boolean
+        has_user_certificate:
+          type: boolean
+        enabled:
+          type: boolean
+          description: The connection's own switch.
+        switches:
+          type: object
+          required: [deployment, organization, connection, sign_in]
+          properties:
+            deployment:
+              type: boolean
+            organization:
+              type: boolean
+            connection:
+              type: boolean
+            sign_in:
+              type: boolean
+              description: Whether the connection has a write sign-in.
+        allowed:
+          type: boolean
+          description: True only when a command through this connection can be sent now.
+        reason:
+          type: [string, 'null']
+          enum: [deployment_off, organization_off, no_write_sign_in, connection_off, delivery_unavailable, null]
+        message:
+          type: [string, 'null']
+          description: The reason in words a control can show.
+    OpcuaCommandPoint:
+      type: object
+      description: What the server allows of one reading's point (spec 040). Only a writable point may be marked as a command, and its limits may be narrowed, never widened.
+      required: [writable, limits, states]
+      properties:
+        writable:
+          type: boolean
+        limits:
+          description: For a number, the server's range.
+          oneOf:
+            - type: array
+              items:
+                type: number
+              minItems: 2
+              maxItems: 2
+            - type: 'null'
+        states:
+          description: For a state, the server's labels; a state's value is its position.
+          oneOf:
+            - type: array
+              items:
+                type: [string, 'null']
+            - type: 'null'
     AdapterConnectionResult:
       type: object
       required: [data]
@@ -157,6 +226,9 @@ components:
         quality:
           type: string
           enum: [good, uncertain, bad]
+        writable:
+          type: boolean
+          description: Whether the server lets the point be written at all (spec 040).
         storable:
           type: boolean
         not_storable:
@@ -190,6 +262,22 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/AdapterConnectionResult'
+    BuildingWrites:
+      description: The organization's switch, and the deployment's, which only the platform operator sets.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [enabled, deployment_enabled]
+                properties:
+                  enabled:
+                    type: boolean
+                  deployment_enabled:
+                    type: boolean
 operations:
   GET /v1/organizations/{organization}/adapter-connections:
     summary: List the organization's OPC UA connections
@@ -333,10 +421,93 @@ operations:
                     security:
                       type: [object, 'null']
                       additionalProperties: {}
+                    write:
+                      type: object
+                      description: >-
+                        For a connection with a write sign-in (spec 040): whether that identity
+                        signed in (`signed_in`, else `reason`, `message` and `fix`) and whether it
+                        may write one command point (`point`, `writable`). Nothing is written.
+                      required: [signed_in]
+                      additionalProperties: {}
+                      properties:
+                        signed_in:
+                          type: boolean
                     connection:
                       $ref: '#/components/schemas/AdapterConnection'
       '409':
         $ref: '#/components/responses/Conflict'
+  PUT /v1/organizations/{organization}/adapter-connections/{connection}/write-sign-in:
+    summary: Give the connection its write sign-in
+    description: >-
+      A user name and password, or a certificate and key, that the connection writes with
+      and never reads with (spec 040, ADR-056). Secrets are write-only; one left out is kept
+      while the kind stays the same. Needs Adapter.write-access besides Device.manage. Logged.
+    responses:
+      '200':
+        $ref: '#/components/responses/AdapterConnection'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  DELETE /v1/organizations/{organization}/adapter-connections/{connection}/write-sign-in:
+    summary: Remove the connection's write sign-in
+    description: Writing on the connection goes off with it. Needs Adapter.write-access. Logged.
+    responses:
+      '200':
+        $ref: '#/components/responses/AdapterConnection'
+  PUT /v1/organizations/{organization}/adapter-connections/{connection}/writing:
+    summary: Turn writing on or off for the connection
+    description: >-
+      The connection's own switch, one of three with the deployment's and the
+      organization's (spec 040 FR-008). Turning it on needs a write sign-in. Needs
+      Adapter.write-access. Logged.
+    responses:
+      '200':
+        $ref: '#/components/responses/AdapterConnection'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/adapter-connections/{connection}/point-map/command-points:
+    summary: Which points of a point map the server lets be written
+    description: >-
+      For a map already made: finds each reading's point on the map's first equipment and
+      says whether the server marks it writable, with the server's limits or states
+      (spec 040 FR-001, FR-002). Null for a point that was not found. Writes nothing.
+    responses:
+      '200':
+        description: Each reading's point by reading key, and the connection's writing state.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  required: [command_points, write]
+                  properties:
+                    command_points:
+                      type: object
+                      additionalProperties:
+                        oneOf:
+                          - $ref: '#/components/schemas/OpcuaCommandPoint'
+                          - type: 'null'
+                    write:
+                      $ref: '#/components/schemas/AdapterConnectionWrite'
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/OpcuaUnprocessable'
+  GET /v1/admin/organizations/{organization}/building-writes:
+    summary: Whether an organization may write to a building's server
+    responses:
+      '200':
+        $ref: '#/components/responses/BuildingWrites'
+  PUT /v1/admin/organizations/{organization}/building-writes:
+    summary: Turn writing to a building's server on or off for an organization
+    description: Platform staff only; one of three switches (spec 040 FR-008). Logged.
+    responses:
+      '200':
+        $ref: '#/components/responses/BuildingWrites'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/adapter-connections/{connection}/pause:
     responses:
       '200':
@@ -537,8 +708,13 @@ operations:
               properties:
                 data:
                   type: object
-                  required: [readings, refused]
+                  required: [readings, refused, command_points]
                   properties:
+                    command_points:
+                      type: object
+                      description: By suggested reading key, what the server allows of its point (spec 040).
+                      additionalProperties:
+                        $ref: '#/components/schemas/OpcuaCommandPoint'
                     readings:
                       type: array
                       items:

@@ -52,6 +52,20 @@ export function validationOptions(parameter: DeviceProfileParameter) {
   })
 }
 
+/** The values a control offers when the profile lists them as a display hint and no validation rule does. */
+export function displayOptions(parameter: DeviceProfileParameter) {
+  const options = parameter.display?.options
+  if (!Array.isArray(options)) return undefined
+  const kept = options.filter((value: unknown): value is ControlValue =>
+    parameter.data_type === "integer"
+      ? Number.isSafeInteger(value)
+      : parameter.data_type === "number" &&
+        typeof value === "number" &&
+        Number.isFinite(value),
+  )
+  return kept.length ? kept : undefined
+}
+
 export function validationRange(parameter: DeviceProfileParameter) {
   const rule = parameter.validation?.rule as Record<string, unknown> | undefined
   const conditions = Array.isArray(rule?.and) ? rule.and : rule ? [rule] : []
@@ -86,7 +100,10 @@ export function writableParameters(device?: DeviceDetail) {
   return configuration
     ? configurationProfile(configuration).parameters.filter(
         (p) =>
-          p.kind === "state" &&
+          // A setpoint collected from a building's server is a measurement that accepts
+          // commands (spec 040): whatever reports state, accepts commands and has a
+          // command mapping is controllable. A derived value never is.
+          p.kind !== "derived" &&
           p.accepts_command &&
           p.reports_state &&
           configuration.definition.mappings.some(
@@ -98,7 +115,8 @@ export function writableParameters(device?: DeviceDetail) {
 export function controlSpec(parameter: DeviceProfileParameter): ControlSpec {
   const display = parameter.display ?? {}
   const widget = typeof display.widget === "string" ? display.widget : ""
-  const options = validationOptions(parameter)
+  // What a validation rule allows, else the choices the profile lists for a numeric state.
+  const options = validationOptions(parameter) ?? displayOptions(parameter)
   const optionControl =
     widget === "toggle_group" || widget === "searchable_select"
       ? widget

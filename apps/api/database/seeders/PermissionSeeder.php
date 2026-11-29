@@ -46,7 +46,8 @@ class PermissionSeeder extends Seeder
                             'name' => $permission->value,
                             'guard_name' => $guard,
                         ],
-                        ['group' => $group],
+                        // Controlling equipment is a group of its own on the role page (spec 040).
+                        ['group' => $permission instanceof DevicePermission ? $permission->group() : $group],
                     );
                 }
             }

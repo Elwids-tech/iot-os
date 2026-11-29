@@ -447,6 +447,8 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
             request_uuid: requestId.current,
           });
       adopt(next);
+      // A command point can give the device type a new revision (spec 040); list it.
+      if (next.artifact_uuid !== draft.artifact_uuid) void cache.invalidateQueries({ queryKey: ["adapter-profiles", org] });
       setNotice("Draft saved. Test this revision before deploying.");
       if (!adapter) {
         clearGlobalDirty(false);
@@ -705,6 +707,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
               <OpcuaConnection
                 org={org}
                 canEdit={canEdit}
+                canWriteAccess={canEdit && capabilities.write_access === true}
                 value={draft.source.connection_uuid}
                 onChange={(connection_uuid) => {
                   if (draft.source.type !== "opcua" || connection_uuid === draft.source.connection_uuid) return;
@@ -717,6 +720,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
                       <PointMapEditor
                         org={org}
                         connection={connection.uuid}
+                        write={connection.write}
                         map={draft.source.point_map}
                         onChange={(point_map) => setSource({ type: "opcua", connection_uuid: connection.uuid, point_map })}
                         name={draft.name}

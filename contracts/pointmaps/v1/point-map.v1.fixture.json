@@ -67,6 +67,13 @@
           "value": 0
         }
       },
+      "command": {
+        "limits": [
+          18,
+          28
+        ],
+        "state_key": "temperature_setpoint"
+      },
       "address": {
         "relative_path": [
           {

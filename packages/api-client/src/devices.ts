@@ -11,6 +11,10 @@ export type DeviceCapabilities = {
   command: boolean
   /** Move devices to another organization of the billing account (spec 031); needed in both. */
   move: boolean
+  /** Give a connection its write sign-in and switch its writing (`Adapter.write-access`, spec 040). Older payloads omit it. */
+  write_access?: boolean
+  /** Release an override somebody else made (`Device.release-override`, spec 040). Older payloads omit it. */
+  release_override?: boolean
 }
 export type DevicePresence = "unseen" | "online" | "offline" | "unknown"
 export type SparkplugMetric = {
@@ -201,6 +205,16 @@ export type DeviceDetail = Device & {
   reporting_timezone?: string
   /** A hosted device's installations are on another organization's adapter, so their revision is null (spec 031). */
   installations?: {uuid: string; manufacturer_serial: string; adapter_revision_uuid: string | null; started_at: string; ended_at: string | null}[]
+  /**
+   * For a device collected from a building's server (spec 040): whether a control can send
+   * now, and why not. Null for any other device; `connection` is null outside its own organization.
+   */
+  building_writes?: {
+    connection: {uuid: string; name: string} | null
+    allowed: boolean
+    reason: import("./adapters").BuildingWriteReason | "not_a_command_point" | null
+    message: string | null
+  } | null
   retention: RetentionSetting
   draft: DeviceDraft | null
   draft_artifact: DeviceProfileArtifact | null

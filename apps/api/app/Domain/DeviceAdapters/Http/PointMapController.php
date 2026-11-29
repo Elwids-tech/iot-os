@@ -69,7 +69,22 @@ final class PointMapController
             $points[] = [...$value, 'name' => $point['name'], 'display_name' => $point['display_name'] ?? $point['name']];
         }
 
-        return ['data' => ['readings' => $this->pointMaps->suggest($points), 'refused' => $refused]];
+        $readings = $this->pointMaps->suggest($points);
+
+        // Which points the server lets be written, and the limits a command starts from (spec 040).
+        return ['data' => ['readings' => $readings, 'refused' => $refused, 'command_points' => $this->pointMaps->commandPoints($points, $readings)]];
+    }
+
+    /**
+     * For a map already made: which of its points the server lets be written, with the
+     * server's limits and states (spec 040 FR-001, FR-002). Asks the server; writes nothing.
+     */
+    public function commandPoints(Request $r, Organization $organization, AdapterConnection $connection): array
+    {
+        $this->authorize($r, $organization, $connection);
+        $r->validate(['point_map' => 'required|array']);
+
+        return ['data' => ['command_points' => $this->pointMaps->commandPointsOf($connection, $r->input('point_map')), 'write' => $connection->writeView()]];
     }
 
     /** A new device type whose readings are the map's, published at once (FR-023). */
@@ -82,6 +97,9 @@ final class PointMapController
             'name' => 'required|string|max:255', 'readings' => 'required|array|min:1|max:500',
             'readings.*.key' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z][a-zA-Z0-9._-]*$/', 'distinct'], 'readings.*.name' => 'required|string|max:120',
             'readings.*.data_type' => 'required|in:number,boolean,state,text', 'readings.*.unit' => 'nullable|string|max:32',
+            // A reading marked as a command makes its parameter accept one (spec 040).
+            'readings.*.command' => 'sometimes|array', 'readings.*.command.state_key' => 'sometimes|string|max:255', 'readings.*.command.limits' => 'sometimes|array|size:2', 'readings.*.command.limits.*' => 'numeric',
+            'readings.*.command.states' => 'sometimes|array|max:64', 'readings.*.command.states.*' => 'integer|min:0',
         ]);
         $artifact = $this->pointMaps->deviceType($organization, $r->user(), $v['name'], $v['readings']);
 

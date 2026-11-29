@@ -52,7 +52,7 @@ test("a name is resolved and every address it has is checked", async () => {
 
 test("point map rules agree with the contract's rule cases", () => {
   const cases = JSON.parse(fs.readFileSync(path.join(CONTRACT, "point-map.v1.rules.json"), "utf8"));
-  for (const c of cases) assert.deepEqual(problems(c.data), c.problems, c.description);
+  for (const c of cases) assert.deepEqual(problems(c.data, c.server ?? null), c.problems, c.description);
   const fixture = JSON.parse(fs.readFileSync(path.join(CONTRACT, "point-map.v1.fixture.json"), "utf8"));
   assert.equal(pointCount(fixture), 6 + 5); // the core box lacks carbon dioxide
 });

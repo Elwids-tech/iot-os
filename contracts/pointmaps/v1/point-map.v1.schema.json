@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/pointmaps/v1/point-map.v1.schema.json",
   "title": "Point map v1",
-  "description": "For one device type: which point on a server feeds each reading, and which equipment it applies to (spec 038, specs/038-opc-ua-connector/contracts/point-map.md, ADR-052). The shared part is protocol-neutral; only `address` depends on `protocol`, and `opcua` is the only protocol defined so far. Producer: Laravel, when a data source's point map is saved. Consumers: the adapter manager's review check and the tenant runtime's connector (services/adapters/lib/opcua). Not expressible here, checked by point-map.v1.rules.json: reading keys and equipment source ids are unique, and overrides and missing name readings of the map.",
+  "description": "For one device type: which point on a server feeds each reading, and which equipment it applies to (spec 038, specs/038-opc-ua-connector/contracts/point-map.md, ADR-052). The shared part is protocol-neutral; only `address` depends on `protocol`, and `opcua` is the only protocol defined so far. Producer: Laravel, when a data source's point map is saved. Consumers: the adapter manager's review check and the tenant runtime's connector (services/adapters/lib/opcua), and PointMaps in apps/api for command points. A reading may carry `command`, which marks its point as one the platform may write (spec 040, ADR-056). Not expressible here, checked by point-map.v1.rules.json: reading keys and equipment source ids are unique, overrides and missing name readings of the map, and a command's limits, state reading and automatic value agree with the map and with what the server says about the point.",
   "type": "object",
   "properties": {
     "version": {"const": 1},
@@ -104,6 +104,7 @@
           "required": ["sample_ms", "deadband"],
           "additionalProperties": false
         },
+        "command": {"$ref": "#/$defs/command"},
         "address": {
           "type": "object",
           "properties": {
@@ -121,8 +122,64 @@
       },
       "required": ["key", "name", "data_type", "unit", "report", "address"],
       "additionalProperties": false,
-      "if": {"properties": {"report": {"properties": {"deadband": {"properties": {"kind": {"const": "percent"}}}}}}},
-      "then": {"required": ["range"]}
+      "allOf": [
+        {
+          "if": {"properties": {"report": {"properties": {"deadband": {"properties": {"kind": {"const": "percent"}}}}}}},
+          "then": {"required": ["range"]}
+        },
+        {
+          "if": {"properties": {"data_type": {"const": "number"}}, "required": ["command"]},
+          "then": {"properties": {"command": {"required": ["limits"], "not": {"required": ["states"]}}}}
+        },
+        {
+          "if": {"properties": {"data_type": {"const": "state"}}, "required": ["command"]},
+          "then": {"properties": {"command": {"required": ["states"], "not": {"required": ["limits"]}}}}
+        },
+        {
+          "if": {"properties": {"data_type": {"const": "boolean"}}, "required": ["command"]},
+          "then": {"properties": {"command": {"not": {"anyOf": [{"required": ["limits"]}, {"required": ["states"]}]}}}}
+        },
+        {
+          "if": {"properties": {"data_type": {"const": "text"}}},
+          "then": {"not": {"required": ["command"]}}
+        }
+      ]
+    },
+    "command": {
+      "type": "object",
+      "description": "Marks the reading's point as one the platform may write (spec 040, ADR-056). Protocol-neutral: the point written is the reading's own address. Declared by a person, only where the server reports the point writable; every reading without it stays read only.",
+      "properties": {
+        "limits": {
+          "type": "array",
+          "items": {"type": "number"},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "For a number: the lowest and highest value that may be sent, in the server's own unit. Filled from the server's range and never wider than it."
+        },
+        "states": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 0},
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "description": "For a state: the values that may be sent, each one the server has."
+        },
+        "state_key": {
+          "$ref": "#/$defs/key",
+          "description": "The reading whose value shows what this point is set to: the reading's own key unless another reading reports it."
+        },
+        "override": {
+          "type": "object",
+          "description": "Present when writing this point takes equipment out of its own automatic control.",
+          "properties": {
+            "automatic": {"type": ["number", "boolean"], "description": "The value that puts the equipment back in automatic."}
+          },
+          "required": ["automatic"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["state_key"],
+      "additionalProperties": false
     },
     "equipment": {
       "type": "object",

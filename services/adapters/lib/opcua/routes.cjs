@@ -12,6 +12,8 @@ const { exploreCertificate } = require("node-opcua-crypto");
 const { children, read, search, similar } = require("./browse.cjs");
 const { check } = require("./check.cjs");
 const { checkRanges } = require("./address.cjs");
+const { AttributeIds } = require("node-opcua-client");
+const { resolveMap } = require("./resolve.cjs");
 const { ConnectionFailed, endpoints, open } = require("./session.cjs");
 
 const IDLE_MS = 2 * 60_000;
@@ -99,6 +101,41 @@ async function operate(connection, route, body) {
   }
 }
 
+// An answer from a tenant runtime older than spec 040 says nothing about writing: its
+// reads carry no `writable` and its check verified no command point. Such an answer is
+// set aside and the manager asks the server itself, so a command point is never passed
+// by a runtime that did not look.
+function saysNothingOfWriting(route, body, answer) {
+  if (!answer || answer.reason) return false;
+  if (route === "/opcua/read") return (answer.points || []).some((p) => "data_type" in p && !("writable" in p));
+  // A check that looked says of every reading whether its point may be written (null
+  // when it was not found), and counts the command points it verified.
+  if (route === "/opcua/check")
+    return typeof answer.totals?.commands !== "number" || (answer.equipment || []).some((e) => (e.readings || []).some((row) => !("writable" in row)));
+  return false;
+}
+
+/**
+ * The write check of a connection test (spec 040 FR-010): sign in as the write identity
+ * and read what that identity may do with one command point. It writes nothing.
+ * `map` is a point map cut down to one equipment, or null when no data source through
+ * the connection has a command point yet.
+ */
+async function writeCheck(settings, map) {
+  const connection = await open(settings);
+  try {
+    const reading = map?.readings?.find((r) => r.command);
+    if (!reading) return { signed_in: true, point: null, writable: null };
+    const [entry] = await resolveMap(connection, { ...map, equipment: map.equipment.slice(0, 1) });
+    const node = entry?.points?.[reading.key];
+    if (!node) return { signed_in: true, point: null, writable: null };
+    const level = await connection.session.read({ nodeId: node, attributeId: AttributeIds.UserAccessLevel });
+    return { signed_in: true, point: { source_id: entry.source_id, key: reading.key }, writable: level.statusCode.isGood() && (Number(level.value?.value) & 2) === 2 };
+  } finally {
+    await connection.close();
+  }
+}
+
 // A failure to connect answers its reason; anything else is a request error.
 async function guarded(run, onBroken = () => {}) {
   try {
@@ -175,11 +212,23 @@ class Routes {
     return guarded(run);
   }
 
+  // The same connection, signed in as its write identity; the session is closed at once.
+  async writeCheck(body) {
+    const s = body.secrets || {};
+    const settings = this.settings({
+      ...body,
+      connection: { ...body.connection, identity: body.write.identity },
+      secrets: { ...s, username: s.write_username, password: s.write_password, user_certificate: s.write_user_certificate, user_private_key: s.write_user_private_key },
+    });
+    const answer = await guarded(() => writeCheck(settings, body.write.point_map || null));
+    return answer.reason ? { signed_in: false, reason: answer.reason, message: answer.message, fix: answer.fix ?? null } : answer;
+  }
+
   async handle(route, body) {
     if (SESSION_ROUTES.has(route)) {
       if (this.live) {
         const answer = await this.live(route, body).catch(() => undefined);
-        if (answer !== undefined) return answer;
+        if (answer !== undefined && !saysNothingOfWriting(route, body, answer)) return answer;
       }
       return guarded(async () => operate(await this.session(body), route, body));
     }
@@ -194,7 +243,10 @@ class Routes {
         return this.guarded(async () => {
           await this.close(body.connection?.uuid);
           const connection = await this.session(body);
-          return { connected: true, limits: connection.limits, clock_difference_ms: connection.clockDifferenceMs, security: connection.security };
+          const answer = { connected: true, limits: connection.limits, clock_difference_ms: connection.clockDifferenceMs, security: connection.security };
+          // A write sign-in that fails does not fail the test: reading goes on (spec 040).
+          if (body.write) answer.write = await this.writeCheck(body);
+          return answer;
         });
       default:
         return undefined;
@@ -202,4 +254,4 @@ class Routes {
   }
 }
 
-module.exports = { Routes, SESSION_ROUTES, certificateInfo, guarded, operate, settingsOf };
+module.exports = { Routes, SESSION_ROUTES, certificateInfo, guarded, operate, saysNothingOfWriting, settingsOf, writeCheck };

@@ -113,5 +113,36 @@
         }
       ]
     }
+  },
+  {
+    "description": "writable as words",
+    "valid": false,
+    "error": {
+      "keyword": "type",
+      "instance_location": "/points/0/writable"
+    },
+    "data": {
+      "points": [
+        {
+          "node_id": "s=L03-VAV-2.temperature_setpoint",
+          "namespace_uri": "urn:example:bms:example-tower",
+          "value": 22.5,
+          "data_type": "number",
+          "unit": "°C",
+          "range": [
+            18,
+            28
+          ],
+          "states": null,
+          "status": "Good",
+          "quality": "good",
+          "reason": null,
+          "source_time": "2026-11-27T15:07:46.000Z",
+          "writable": "yes",
+          "storable": true,
+          "not_storable": null
+        }
+      ]
+    }
   }
 ]

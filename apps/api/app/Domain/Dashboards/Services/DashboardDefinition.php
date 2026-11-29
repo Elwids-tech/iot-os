@@ -291,8 +291,11 @@ final class DashboardDefinition
                 }
                 $source['unit'] = $parameter['unit'] ?? null;
                 if ($widget['type'] === 'controls') {
+                    // Controllable as the device's Control tab has it: reports state, accepts
+                    // commands and has a command mapping, whatever its kind (a collected
+                    // setpoint is a measurement, spec 040); a derived value never is.
                     $mapping = collect($config->definition['mappings'] ?? [])->firstWhere('parameter_uuid', $parameter['uuid']);
-                    if ($device->applied_configuration_uuid !== $config->uuid || ($parameter['kind'] ?? '') !== 'state' || ! ($parameter['accepts_command'] ?? false) || ! ($parameter['reports_state'] ?? false) || empty($mapping['command_metric']) || ! in_array($parameter['data_type'], ['boolean', 'integer', 'number', 'enum', 'string'], true)) {
+                    if ($device->applied_configuration_uuid !== $config->uuid || ($parameter['kind'] ?? '') === 'derived' || ! ($parameter['accepts_command'] ?? false) || ! ($parameter['reports_state'] ?? false) || empty($mapping['command_metric']) || ! in_array($parameter['data_type'], ['boolean', 'integer', 'number', 'enum', 'string'], true)) {
                         $this->fail($path, 'Choose a writable state parameter with an applied command mapping.');
                     }
                     $source['thresholds'] = [];

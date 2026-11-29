@@ -112,6 +112,13 @@ const domains = {
     stopped: { tone: "critical", label: "Stopped" },
     not_deployed: { tone: "muted", label: "Not deployed" },
   },
+  /** One of the three switches for writing to a building's server (spec 040). */
+  building_writes: {
+    on: { tone: "good", label: "On" },
+    off: { tone: "muted", label: "Off" },
+    missing: { tone: "muted", label: "Not set" },
+    set: { tone: "good", label: "Set" },
+  },
   /** OPC UA connections (spec 038). */
   opcua_connection: {
     draft: { tone: "muted", label: "Not tested" },

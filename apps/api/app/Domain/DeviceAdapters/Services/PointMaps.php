@@ -7,23 +7,35 @@ namespace App\Domain\DeviceAdapters\Services;
 use App\Domain\DeviceAdapters\Models\AdapterConnection;
 use App\Domain\DeviceAdapters\Models\AdapterRevision;
 use App\Domain\DeviceAdapters\Models\DeviceAdapter;
+use App\Domain\DeviceAdapters\Models\DeviceInstallation;
 use App\Domain\DeviceProfiles\Actions\CreateDeviceProfile;
 use App\Domain\DeviceProfiles\Actions\PublishDeviceProfile;
+use App\Domain\DeviceProfiles\Enums\DeviceProfileStatus;
 use App\Domain\DeviceProfiles\Models\DeviceProfile;
 use App\Domain\DeviceProfiles\Models\DeviceProfileArtifact;
+use App\Domain\DeviceProfiles\Permissions\DeviceProfilePermission;
+use App\Domain\DeviceProfiles\Services\DeviceProfileAuthoring;
+use App\Domain\DeviceProfiles\Services\DeviceProfileAuthorization;
 use App\Domain\DeviceProfiles\Services\ProfileConfigurationValidator;
+use App\Domain\Devices\Models\Device;
+use App\Domain\Devices\Services\DeviceConfigurationService;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use App\Support\Contracts\ContractMode;
 use App\Support\Contracts\ContractValidator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Point maps of OPC UA data sources (spec 038 US3, contracts/pointmaps/v1): their
  * validation, suggestions from what the server says about each point, the
- * organization's point limit, and a device type made from a map's readings.
+ * organization's point limit, and a device type made from a map's readings. A reading
+ * marked as a command (spec 040, ADR-056) makes its parameter controllable, on the
+ * device type and on the devices already collected.
  */
 final class PointMaps
 {
@@ -40,6 +52,13 @@ final class PointMaps
         'unknown_reading' => 'This names a reading the map does not have.',
         'overridden_and_missing' => 'A reading cannot be both overridden and missing.',
         'mixed_addressing' => 'Use tag patterns for every reading or for none.',
+        'scaled_command' => 'A command point is written as the server holds it: remove the scale and offset.',
+        'limits_reversed' => 'The limits run from the lowest value to the highest.',
+        'unknown_state_reading' => 'This names a reading the map does not have.',
+        'automatic_outside_limits' => 'The automatic value must be one that may be sent.',
+        'not_writable' => 'The server does not let this point be written, so it cannot be a command.',
+        'limits_wider' => "The limits cannot be wider than the server's.",
+        'states_unknown' => 'The server does not have every state this point may be set to.',
     ];
 
     public function __construct(private readonly Connections $connections) {}
@@ -109,9 +128,13 @@ final class PointMaps
      * The rules no schema states, the same as services/adapters/lib/opcua/point-map.cjs and
      * contracts/pointmaps/v1/point-map.v1.rules.json.
      *
+     * `$server` is what the server says about a point of each reading, by reading key,
+     * when that is known (opcua-read.v1: writable, range, states).
+     *
+     * @param  array<string, array{writable?: bool, range?: array{0: float|int, 1: float|int}|null, states?: list<string|null>|null}>|null  $server
      * @return list<array{rule: string, at: string}>
      */
-    public static function problems(array $map): array
+    public static function problems(array $map, ?array $server = null): array
     {
         $found = [];
         $keys = [];
@@ -125,6 +148,9 @@ final class PointMaps
         if (in_array(true, $patterned, true) && in_array(false, $patterned, true)) {
             $index = array_search(! $patterned[0], $patterned, true);
             $found[] = ['rule' => 'mixed_addressing', 'at' => "/readings/{$index}/address/relative_path"];
+        }
+        foreach ($map['readings'] as $i => $reading) {
+            array_push($found, ...self::commandProblems($reading, $i, $keys, $server[$reading['key']] ?? null));
         }
         $sources = [];
         foreach ($map['equipment'] as $i => $equipment) {
@@ -148,6 +174,79 @@ final class PointMaps
         }
 
         return $found;
+    }
+
+    /**
+     * A command point's rules (spec 040, ADR-056): against the map, and against what the
+     * server says about the point when that is known.
+     *
+     * @param  list<string>  $keys
+     * @return list<array{rule: string, at: string}>
+     */
+    private static function commandProblems(array $reading, int $index, array $keys, ?array $point): array
+    {
+        $command = $reading['command'] ?? null;
+        if (! is_array($command)) {
+            return [];
+        }
+        $at = "/readings/{$index}/command";
+        $found = [];
+        if (($reading['scale'] ?? 1) != 1 || ($reading['offset'] ?? 0) != 0) {
+            $found[] = ['rule' => 'scaled_command', 'at' => $at];
+        }
+        $limits = $command['limits'] ?? null;
+        $states = $command['states'] ?? null;
+        if ($limits && $limits[0] >= $limits[1]) {
+            $found[] = ['rule' => 'limits_reversed', 'at' => "{$at}/limits"];
+        }
+        if (array_key_exists('state_key', $command) && ! in_array($command['state_key'], $keys, true)) {
+            $found[] = ['rule' => 'unknown_state_reading', 'at' => "{$at}/state_key"];
+        }
+        if (isset($command['override'])) {
+            $automatic = $command['override']['automatic'] ?? null;
+            $number = is_int($automatic) || is_float($automatic);
+            $allowed = match ($reading['data_type']) {
+                'boolean' => is_bool($automatic),
+                'state' => $number && in_array($automatic, $states ?? [], false),
+                default => $number && $limits && $limits[0] <= $automatic && $automatic <= $limits[1],
+            };
+            if (! $allowed) {
+                $found[] = ['rule' => 'automatic_outside_limits', 'at' => "{$at}/override/automatic"];
+            }
+        }
+        if ($point === null) {
+            return $found;
+        }
+        if (! ($point['writable'] ?? false)) {
+            return [...$found, ['rule' => 'not_writable', 'at' => $at]];
+        }
+        $served = $point['range'] ?? null;
+        if ($limits && $served && ($limits[0] < $served[0] || $limits[1] > $served[1])) {
+            $found[] = ['rule' => 'limits_wider', 'at' => "{$at}/limits"];
+        }
+        $labels = $point['states'] ?? null;
+        if ($states && $labels !== null && collect($states)->contains(fn ($state) => $state >= count($labels))) {
+            $found[] = ['rule' => 'states_unknown', 'at' => "{$at}/states"];
+        }
+
+        return $found;
+    }
+
+    /**
+     * The command of each reading that has one, by reading key (spec 040).
+     *
+     * @return array<string, array{state_key: string, limits?: array{0: float|int, 1: float|int}, states?: list<int>, override?: array{automatic: mixed}}>
+     */
+    public static function commands(array $map): array
+    {
+        $commands = [];
+        foreach ($map['readings'] ?? [] as $reading) {
+            if (is_array($reading['command'] ?? null)) {
+                $commands[$reading['key']] = $reading['command'];
+            }
+        }
+
+        return $commands;
     }
 
     /** Readings × equipment, less what each equipment lacks. */
@@ -193,11 +292,21 @@ final class PointMaps
         $result = $this->connections->check($connection, $source['point_map']);
         $limit = $this->limit($organization, $source['point_map'], $adapter);
         $problems = $result['problems'] ?? [];
+        $added = 0;
         if ($limit['over'] > 0) {
             $problems[] = ['source_id' => null, 'key' => null, 'problem' => $limit['over'].' '.Str::plural('point', $limit['over'])." over this organization's limit of {$limit['max']}."];
+            $added++;
+        }
+        // A command point needs an identity to be written with (spec 040): the review
+        // refuses a map whose connection has none, naming each point.
+        if ($connection->write_identity === null) {
+            foreach (array_keys(self::commands($source['point_map'])) as $key) {
+                $problems[] = ['source_id' => null, 'key' => $key, 'problem' => "This reading is marked as a command, but the connection {$connection->name} has no write sign-in. Give the connection one, or leave the reading read only."];
+                $added++;
+            }
         }
 
-        return [...$result, 'problems' => $problems, 'limit' => $limit, 'valid' => ($result['valid'] ?? false) && $limit['over'] === 0];
+        return [...$result, 'problems' => $problems, 'limit' => $limit, 'valid' => ($result['valid'] ?? false) && $added === 0];
     }
 
     /**
@@ -235,6 +344,58 @@ final class PointMaps
                 'report' => ['sample_ms' => self::SAMPLE_MS, 'deadband' => $deadband],
             ];
         }, $points));
+    }
+
+    /**
+     * What the server allows of each suggested reading's point (spec 040 FR-001, FR-002):
+     * whether it may be written at all, and the limits or states a command starts from.
+     * `$points` and `$readings` are in the same order, as suggest() answers them.
+     *
+     * @return array<string, array{writable: bool, limits: array{0: float, 1: float}|null, states: list<string|null>|null}>
+     */
+    public function commandPoints(array $points, array $readings): array
+    {
+        $out = [];
+        foreach (array_values($readings) as $i => $reading) {
+            $out[$reading['key']] = self::commandPoint(array_values($points)[$i] ?? [], $reading['data_type']);
+        }
+
+        return $out;
+    }
+
+    /**
+     * The same for a map already made: each reading's point on the first equipment that
+     * has it, found and read through the review check. Null for a point that was not found.
+     *
+     * @return array<string, array{writable: bool, limits: array{0: float, 1: float}|null, states: list<string|null>|null}|null>
+     */
+    public function commandPointsOf(AdapterConnection $connection, array $map): array
+    {
+        $this->validate($map);
+        $equipment = $map['equipment'][0];
+        $readings = array_map(fn ($r) => array_diff_key($r, ['command' => true]), $map['readings']);
+        $probe = [...$map, 'readings' => $readings, 'equipment' => [array_diff_key($equipment, ['missing' => true])]];
+        $rows = collect($this->connections->check($connection, $probe)['equipment'][0]['readings'] ?? [])->keyBy('key');
+        $out = [];
+        foreach ($map['readings'] as $reading) {
+            $row = $rows->get($reading['key']);
+            $out[$reading['key']] = $row && ($row['data_type'] ?? null) !== null ? self::commandPoint($row, $reading['data_type']) : null;
+        }
+
+        return $out;
+    }
+
+    /** @return array{writable: bool, limits: array{0: float, 1: float}|null, states: list<string|null>|null} */
+    private static function commandPoint(array $point, string $type): array
+    {
+        $range = is_array($point['range'] ?? null) && count($point['range']) === 2 && $point['range'][1] > $point['range'][0] ? array_map('floatval', $point['range']) : null;
+
+        return [
+            // Text is never a command, and a point the server does not mark writable cannot be one.
+            'writable' => ($point['writable'] ?? false) === true && $type !== 'text',
+            'limits' => $type === 'number' ? $range : null,
+            'states' => $type === 'state' && is_array($point['states'] ?? null) ? array_values($point['states']) : null,
+        ];
     }
 
     /**
@@ -280,7 +441,160 @@ final class PointMaps
         };
 
         return ['key' => $key, 'label' => Str::limit((string) ($reading['name'] ?? $key), 255, ''), 'kind' => $kind, 'data_type' => $type,
-            'unit' => $type === 'number' ? ($reading['unit'] ?? null) : null, 'reports_state' => true, 'accepts_command' => false, 'sort_order' => $order];
+            'unit' => $type === 'number' ? ($reading['unit'] ?? null) : null, 'reports_state' => true, 'accepts_command' => false, 'sort_order' => $order,
+            // Only a reading marked as a command accepts one; every other parameter is as before (spec 040 FR-005).
+            ...(is_array($reading['command'] ?? null) && $type !== 'string' ? self::commandAttributes($reading, []) : [])];
+    }
+
+    /**
+     * What a command point asks of its parameter: it reports state and accepts commands,
+     * and its control starts from the command's limits (a slider for a percentage, a
+     * number otherwise, choices for a state). These are display hints: what may be sent
+     * is checked against the deployed map (BuildingWrites), and a reading outside the
+     * limits stays a good reading.
+     *
+     * @return array{reports_state: true, accepts_command: true, display_config: array<string, mixed>}
+     */
+    private static function commandAttributes(array $reading, array $display): array
+    {
+        $command = $reading['command'];
+        if (isset($command['limits'])) {
+            $display = [...$display, 'min' => $command['limits'][0], 'max' => $command['limits'][1]];
+            if (($reading['unit'] ?? null) === '%') {
+                $display['widget'] ??= 'slider';
+            }
+        }
+        if (isset($command['states'])) {
+            $display = [...$display, 'options' => array_values($command['states'])];
+        }
+
+        return ['reports_state' => true, 'accepts_command' => true, 'display_config' => $display];
+    }
+
+    /**
+     * The device type revision a map with command points runs on (spec 040 FR-005): the
+     * given one when each command point's parameter already accepts commands with the
+     * map's limits, otherwise a new revision published with exactly that change. A device
+     * type with unpublished changes is refused, so nothing else is published with it.
+     */
+    public function deviceTypeFor(DeviceProfileArtifact $artifact, array $map, User $actor): DeviceProfileArtifact
+    {
+        $readings = collect($map['readings'] ?? [])->filter(fn ($r) => is_array($r['command'] ?? null))->keyBy('key');
+        $changes = [];
+        foreach ($artifact->definition['parameters'] ?? [] as $parameter) {
+            $reading = $readings->get($parameter['key']);
+            if (! $reading || ($parameter['kind'] ?? null) === 'derived') {
+                continue;
+            }
+            $want = self::commandAttributes($reading, $parameter['display'] ?? []);
+            if (! ($parameter['accepts_command'] ?? false) || ! ($parameter['reports_state'] ?? false) || ($parameter['display'] ?? []) != $want['display_config']) {
+                $changes[$parameter['uuid']] = $want;
+            }
+        }
+        if ($changes === []) {
+            return $artifact;
+        }
+        $profile = $artifact->profile;
+        $names = $readings->only(collect($artifact->definition['parameters'])->whereIn('uuid', array_keys($changes))->pluck('key'))->pluck('name')->implode(', ');
+        abort_unless($artifact->revision === $profile->revision, 422, "Marking {$names} as a command publishes a new revision of the device type {$profile->name}. This data source uses revision {$artifact->revision}; choose revision {$profile->revision} first.");
+        abort_unless($profile->status === DeviceProfileStatus::PUBLISHED, 422, "Marking {$names} as a command publishes a new revision of the device type {$profile->name}, which has unpublished changes. Publish or discard them first.");
+        $authorization = app(DeviceProfileAuthorization::class);
+        $authorization->authorize($actor, DeviceProfilePermission::UPDATE);
+        $authorization->authorize($actor, DeviceProfilePermission::PUBLISH);
+
+        return DB::transaction(function () use ($profile, $changes, $actor): DeviceProfileArtifact {
+            $draft = app(DeviceProfileAuthoring::class)->mutate($profile, $actor, null, function (DeviceProfile $locked) use ($changes): void {
+                foreach ($locked->parameters()->whereIn('uuid', array_keys($changes))->get() as $parameter) {
+                    $errors = app(ProfileConfigurationValidator::class)->errors([...$parameter->only(['kind', 'data_type', 'validation_logic', 'reporting_config', 'counter_config']), 'display_config' => $changes[$parameter->uuid]['display_config']]);
+                    if ($errors !== []) {
+                        throw ValidationException::withMessages(['source.point_map' => "{$parameter->label}: ".collect($errors)->flatten()->first()]);
+                    }
+                    $parameter->fill($changes[$parameter->uuid])->save();
+                }
+            }, change: 'parameter.updated')['profile'];
+
+            return app(PublishDeviceProfile::class)->handle($draft, $actor, $draft->draft_revision);
+        });
+    }
+
+    /**
+     * A source's mappings when it is activated or carried to a new revision: one for each
+     * reading it has reported, and a command metric (the reading's own) where the deployed
+     * map marks the reading as a command and its parameter accepts one.
+     *
+     * @param  Collection<int, string>  $reported  the metric names of the source's birth
+     * @return list<array{parameter_uuid: string, metric: string, conversion_mode: 'none', command_metric?: string}>
+     */
+    public static function mappings(DeviceProfileArtifact $artifact, Collection $reported, array $map = []): array
+    {
+        $commands = self::commands($map);
+
+        return collect($artifact->definition['parameters'])
+            ->filter(fn ($p) => ($p['reports_state'] ?? false) && $p['kind'] !== 'derived' && $reported->contains($p['key']))
+            ->map(fn ($p) => ['parameter_uuid' => $p['uuid'], 'metric' => $p['key'], 'conversion_mode' => 'none',
+                ...(isset($commands[$p['key']]) && ($p['accepts_command'] ?? false) ? ['command_metric' => $p['key']] : [])])
+            ->values()->all();
+    }
+
+    /** The point map a data source runs: its applied revision's; empty for another kind of source. */
+    public static function appliedMap(DeviceAdapter $adapter): array
+    {
+        $definition = $adapter->applied_revision_uuid ? AdapterRevision::where('uuid', $adapter->applied_revision_uuid)->value('definition') : null;
+
+        return ($definition['source']['type'] ?? null) === 'opcua' ? ($definition['source']['point_map'] ?? []) : [];
+    }
+
+    /**
+     * After a revision is deployed, the devices already collected through the data source
+     * follow its command points (spec 040 US1 scenario 4): a device whose configuration
+     * commands other readings than the map marks, or runs an older revision of the device
+     * type while the map has command points, is reconfigured as an activation would
+     * configure it. A device someone is editing, moving or commanding is left for later
+     * and named in the log; a device in another organization is its own organization's.
+     *
+     * @return array{carried: int, waiting: list<string>}
+     */
+    public function carryCommands(DeviceAdapter $adapter, AdapterRevision $revision, int $actor): array
+    {
+        $map = $revision->definition['source']['point_map'] ?? [];
+        $artifact = DeviceProfileArtifact::where('uuid', $revision->definition['artifact_uuid'])->firstOrFail();
+        $parameters = collect($artifact->definition['parameters'])->keyBy('uuid');
+        $commands = self::commands($map);
+        $service = app(DeviceConfigurationService::class);
+        $carried = 0;
+        $waiting = [];
+        $devices = Device::whereIn('id', DeviceInstallation::whereIn('device_adapter_candidate_id', $adapter->candidates()->select('id'))->whereNull('ended_at')->select('device_id'))
+            ->where('organization_id', $adapter->organization_id)->where('lifecycle', 'active')->whereNotNull('applied_configuration_uuid')->get();
+        foreach ($devices as $device) {
+            $applied = $device->configurations()->where('uuid', $device->applied_configuration_uuid)->first();
+            if (! $applied || ! $device->candidate) {
+                continue;
+            }
+            $commanding = fn (array $mappings) => collect($mappings)->filter(fn ($m) => filled($m['command_metric'] ?? null))->pluck('parameter_uuid')->sort()->values()->all();
+            $wanted = self::mappings($artifact, collect($device->candidate->metrics)->pluck('name'), $map);
+            $sameType = ($applied->definition['profile_artifact_uuid'] ?? null) === $artifact->uuid;
+            if ($commanding($applied->definition['mappings'] ?? []) === $commanding($wanted) && ($commands === [] || $sameType)) {
+                continue;
+            }
+            // Mappings a person chose are kept; a reading they have not mapped is added as an activation would.
+            $kept = collect($applied->definition['mappings'] ?? [])->filter(fn ($m) => $parameters->has($m['parameter_uuid']))->keyBy('parameter_uuid');
+            $mappings = collect($wanted)->map(function (array $mapping) use ($kept) {
+                $own = $kept->get($mapping['parameter_uuid']);
+
+                return $own ? [...array_intersect_key($own, array_flip(['parameter_uuid', 'metric', 'conversion_mode', 'ingress_conversion'])), 'command_metric' => isset($mapping['command_metric']) ? $own['metric'] : null] : $mapping;
+            })->values()->all();
+            try {
+                $draft = ['artifact_uuid' => $artifact->uuid, 'candidate_uuid' => $device->candidate->uuid, 'birth_revision' => $device->candidate->birth_revision, 'mappings' => $mappings];
+                $saved = $service->saveDraft($device, $draft, $device->draft_revision, $actor);
+                $service->activate($saved, $saved->draft_revision, $actor);
+                $carried++;
+            } catch (HttpExceptionInterface|ValidationException $exception) {
+                $waiting[] = $device->uuid;
+                Log::warning("A device keeps its configuration after its data source's command points changed.", ['adapter_uuid' => $adapter->uuid, 'device_uuid' => $device->uuid, 'reason' => $exception->getMessage()]);
+            }
+        }
+
+        return ['carried' => $carried, 'waiting' => $waiting];
     }
 
     /** "Reading 4 (occupancy): " for a pointer into the map, so the person knows which. */

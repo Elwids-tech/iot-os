@@ -69,5 +69,90 @@
         "server_fingerprint": "8598fc68c9a75d9c4cad944c72a9a04759108a886edc8f5deee52b40406bdd72"
       }
     }
+  },
+  {
+    "description": "a write sign-in that may write a command point",
+    "valid": true,
+    "data": {
+      "connected": true,
+      "limits": {
+        "MaxNodesPerRead": 10000,
+        "MaxNodesPerBrowse": 10000,
+        "MaxNodesPerTranslateBrowsePathsToNodeIds": 10000,
+        "MaxMonitoredItemsPerCall": 10000
+      },
+      "clock_difference_ms": -41,
+      "security": {
+        "policy": "None",
+        "mode": "None",
+        "label": "Not encrypted",
+        "warning": "Values and sign-in travel unencrypted",
+        "server_fingerprint": "8598fc68c9a75d9c4cad944c72a9a04759108a886edc8f5deee52b40406bdd72"
+      },
+      "write": {
+        "signed_in": true,
+        "point": {
+          "source_id": "Example Campus/Example Tower/L03/L03-Z2/L03-VAV-2",
+          "key": "temperature_setpoint"
+        },
+        "writable": true
+      }
+    }
+  },
+  {
+    "description": "a write sign-in the server refuses, reading still connected",
+    "valid": true,
+    "data": {
+      "connected": true,
+      "limits": {
+        "MaxNodesPerRead": 10000,
+        "MaxNodesPerBrowse": 10000,
+        "MaxNodesPerTranslateBrowsePathsToNodeIds": 10000,
+        "MaxMonitoredItemsPerCall": 10000
+      },
+      "clock_difference_ms": -41,
+      "security": {
+        "policy": "None",
+        "mode": "None",
+        "label": "Not encrypted",
+        "warning": "Values and sign-in travel unencrypted",
+        "server_fingerprint": "8598fc68c9a75d9c4cad944c72a9a04759108a886edc8f5deee52b40406bdd72"
+      },
+      "write": {
+        "signed_in": false,
+        "reason": "sign_in_refused",
+        "message": "The server refused the sign-in.",
+        "fix": "Check the user name and password."
+      }
+    }
+  },
+  {
+    "description": "a write check without whether the point may be written",
+    "valid": false,
+    "error": {
+      "keyword": "oneOf",
+      "instance_location": "/write"
+    },
+    "data": {
+      "connected": true,
+      "limits": {
+        "MaxNodesPerRead": 10000,
+        "MaxNodesPerBrowse": 10000,
+        "MaxNodesPerTranslateBrowsePathsToNodeIds": 10000,
+        "MaxMonitoredItemsPerCall": 10000
+      },
+      "clock_difference_ms": -41,
+      "security": {
+        "policy": "None",
+        "mode": "None",
+        "label": "Not encrypted",
+        "warning": "Values and sign-in travel unencrypted",
+        "server_fingerprint": "8598fc68c9a75d9c4cad944c72a9a04759108a886edc8f5deee52b40406bdd72"
+      },
+      "write": {
+        "signed_in": true,
+        "point": null
+      }
+    }
   }
 ]

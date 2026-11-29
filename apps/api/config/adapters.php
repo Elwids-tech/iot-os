@@ -13,6 +13,9 @@ return [
     'receiver_token' => env('IOT_WEBHOOK_RECEIVER_TOKEN'),
     // Development only: lets polling reach simulators on private addresses and plain HTTP.
     'allow_private_endpoints' => (bool) env('IOT_ADAPTER_ALLOW_PRIVATE_BROKERS', false),
+    // Spec 040, ADR-056: the deployment's switch for writing to a building's server. Off
+    // by default; an organization and a connection each have a switch of their own.
+    'building_writes_enabled' => (bool) env('IOT_BUILDING_WRITES_ENABLED', false),
     // Spec 038: OPC UA connections (research R17).
     'opcua' => [
         'max_connections' => (int) env('IOT_OPCUA_MAX_CONNECTIONS', 10),

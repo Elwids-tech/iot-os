@@ -13,6 +13,8 @@ services:
       IOT_WEBHOOK_PUBLIC_URL: ${IOT_WEBHOOK_PUBLIC_URL:-}
       IOT_WEBHOOK_RECEIVER_TOKEN: ${IOT_WEBHOOK_RECEIVER_TOKEN:-}
       IOT_ADAPTER_ALLOW_PRIVATE_BROKERS: ${IOT_ADAPTER_ALLOW_PRIVATE_BROKERS:-false}
+      # Spec 040: the deployment's switch for writing to a building's server. Off unless set.
+      IOT_BUILDING_WRITES_ENABLED: ${IOT_BUILDING_WRITES_ENABLED:-false}
   assistant-worker:
     environment: *adapter-env
   adapter-worker:

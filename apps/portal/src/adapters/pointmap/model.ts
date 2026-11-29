@@ -1,6 +1,8 @@
 import type {
+  OpcuaCommandPoint,
   OpcuaNode,
   PointMap,
+  PointMapCommand,
   PointMapEquipment,
   PointMapReading,
   PointMapSegment,
@@ -76,11 +78,11 @@ export function addEquipment(list: PointMapEquipment[], more: PointMapEquipment[
   return [...list, ...more.filter((e) => !have.has(e.source_id))];
 }
 
-/** Removing a reading also drops it from what each equipment lacks or overrides. */
+/** Removing a reading also drops it from what each equipment lacks or overrides, and a command it showed the state of shows its own again. */
 export function removeReading(map: PointMap, key: string): PointMap {
   return {
     ...map,
-    readings: map.readings.filter((r) => r.key !== key),
+    readings: map.readings.filter((r) => r.key !== key).map((r) => (r.command?.state_key === key ? { ...r, command: { ...r.command, state_key: r.key } } : r)),
     equipment: map.equipment.map(({ missing, overrides, ...rest }) => {
       const keptMissing = (missing ?? []).filter((k) => k !== key);
       const keptOverrides = Object.fromEntries(Object.entries(overrides ?? {}).filter(([k]) => k !== key));
@@ -94,7 +96,10 @@ export function renameReading(map: PointMap, from: string, to: string): PointMap
   const swap = (k: string) => (k === from ? to : k);
   return {
     ...map,
-    readings: map.readings.map((r) => (r.key === from ? { ...r, key: to } : r)),
+    readings: map.readings.map((r) => {
+      const renamed = r.key === from ? { ...r, key: to } : r;
+      return renamed.command ? { ...renamed, command: { ...renamed.command, state_key: swap(renamed.command.state_key) } } : renamed;
+    }),
     equipment: map.equipment.map((e) => ({
       ...e,
       ...(e.missing ? { missing: e.missing.map(swap) } : {}),
@@ -122,6 +127,10 @@ export function mapIssues(map: PointMap): { key: string | null; problem: string 
     if (!reading.name.trim()) issues.push({ key: reading.key, problem: "Name the reading." });
     if (reading.data_type === "number" && !reading.unit?.trim()) issues.push({ key: reading.key, problem: "Give this number a unit, for example %, °C or count." });
     if (reading.report.sample_ms < FASTEST_SAMPLE_MS) issues.push({ key: reading.key, problem: "Sample at most once a second." });
+    if (reading.command) {
+      if ((reading.scale ?? 1) !== 1 || (reading.offset ?? 0) !== 0) issues.push({ key: reading.key, problem: "A command is written as the server holds it: set the scale to 1 and the offset to 0, or leave the reading read only." });
+      if (!map.readings.some((r) => r.key === reading.command!.state_key)) issues.push({ key: reading.key, problem: "The command's state reading is not in this map." });
+    }
   }
   if (!map.equipment.length) issues.push({ key: null, problem: "Pick the equipment to collect from." });
   return issues;
@@ -129,4 +138,46 @@ export function mapIssues(map: PointMap): { key: string | null; problem: string 
 
 export function emptyMap(): PointMap {
   return { version: 1, protocol: "opcua", rhythm_seconds: DEFAULT_RHYTHM_SECONDS, readings: [], equipment: [] };
+}
+
+// Command points (spec 040, ADR-056) ---------------------------------------------------------
+
+/** A reading's point, whatever the reading is called: what the server said about it is kept under this. */
+export const pointOf = (reading: PointMapReading): string => JSON.stringify(reading.address.relative_path);
+
+/** The command a writable point starts from: the server's limits or states, showing its own state. */
+export function defaultCommand(reading: PointMapReading, point: OpcuaCommandPoint): PointMapCommand {
+  if (reading.data_type === "number") return { state_key: reading.key, limits: point.limits ?? reading.range ?? [0, 100] };
+  if (reading.data_type === "state") return { state_key: reading.key, states: (point.states ?? []).map((_, value) => value) };
+  return { state_key: reading.key };
+}
+
+/** "18 to 28 °C", "2 states", "On or off": what a command may send, for the table. */
+export function commandSummary(reading: PointMapReading): string {
+  const command = reading.command;
+  if (!command) return "Read only";
+  if (command.limits) return `${command.limits[0]} to ${command.limits[1]}${reading.unit ? ` ${reading.unit}` : ""}`;
+  if (command.states) return `${command.states.length} ${command.states.length === 1 ? "state" : "states"}`;
+  return "On or off";
+}
+
+/** What stops a command being saved, checked against what the server allows of the point. */
+export function commandIssues(reading: PointMapReading, command: PointMapCommand, point: OpcuaCommandPoint | null | undefined): string[] {
+  const issues: string[] = [];
+  const { limits, states } = command;
+  if (reading.data_type === "number") {
+    if (!limits || !limits.every(Number.isFinite)) issues.push("Give the lowest and the highest value that may be sent.");
+    else if (limits[0] >= limits[1]) issues.push("The lowest value must be below the highest.");
+    else if (point?.limits && (limits[0] < point.limits[0] || limits[1] > point.limits[1])) issues.push(`The server allows ${point.limits[0]} to ${point.limits[1]}. Limits can be narrowed, never widened.`);
+  }
+  if (reading.data_type === "state" && !states?.length) issues.push("Choose at least one state that may be sent.");
+  if (command.override) {
+    const automatic = command.override.automatic;
+    const allowed =
+      reading.data_type === "boolean" ? typeof automatic === "boolean"
+      : reading.data_type === "state" ? typeof automatic === "number" && (states ?? []).includes(automatic)
+      : typeof automatic === "number" && Number.isFinite(automatic) && !!limits && automatic >= limits[0] && automatic <= limits[1];
+    if (!allowed) issues.push("The value that means automatic must be one that may be sent.");
+  }
+  return issues;
 }

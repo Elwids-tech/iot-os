@@ -14,6 +14,9 @@
           "status": "Good",
           "reason": null,
           "source_time": "2026-11-27T13:05:42.000Z",
+          "writable": false,
+          "range": null,
+          "states": null,
           "problem": null
         },
         {
@@ -25,6 +28,12 @@
           "status": "Good",
           "reason": null,
           "source_time": "2026-11-27T13:05:42.000Z",
+          "writable": true,
+          "range": [
+            18,
+            28
+          ],
+          "states": null,
           "problem": null
         }
       ]
@@ -42,6 +51,9 @@
           "status": "BadNoCommunication",
           "reason": "No communication with the device",
           "source_time": "2026-11-27T13:05:42.000Z",
+          "writable": false,
+          "range": null,
+          "states": null,
           "problem": null
         },
         {
@@ -53,6 +65,12 @@
           "status": "Good",
           "reason": null,
           "source_time": "2026-11-27T13:05:42.000Z",
+          "writable": true,
+          "range": [
+            18,
+            28
+          ],
+          "states": null,
           "problem": null
         }
       ]
@@ -63,6 +81,7 @@
     "devices": 2,
     "readings": 2,
     "points": 4,
-    "rows_per_day": 1152
+    "rows_per_day": 1152,
+    "commands": 2
   }
 }

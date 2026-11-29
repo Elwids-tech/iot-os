@@ -15,6 +15,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /** OPC UA connections and browsing (spec 038 PR 3, contracts/api.md). */
@@ -281,6 +283,124 @@ final class ConnectionTest extends TestCase
         $this->getJson("{$base}/client-certificate")->assertNotFound();
         $this->assertSame([], array_filter($this->manager, fn ($call) => str_contains(json_encode($call['body']), (string) $other->uuid)));
         $this->assertNotContains($connection['uuid'], $this->getJson("/api/v1/organizations/{$other->uuid}/adapter-connections")->json('data.*.uuid') ?? []);
+    }
+
+    // Spec 040 (ADR-056): the write sign-in and the connection's writing switch.
+
+    public function test_writing_is_off_and_a_connection_has_no_write_sign_in_until_someone_gives_it_one(): void
+    {
+        $connection = $this->trusted();
+        $this->assertSame(['identity' => null, 'username' => null, 'has_password' => false, 'has_user_certificate' => false, 'enabled' => false,
+            'switches' => ['deployment' => false, 'organization' => false, 'connection' => false, 'sign_in' => false],
+            'allowed' => false, 'reason' => 'deployment_off', 'message' => 'Writing to a building is turned off for this platform. The platform operator turns it on.'], $connection['write']);
+        $this->putJson("{$this->prefix}/{$connection['uuid']}/writing", ['enabled' => true])->assertUnprocessable()->assertJsonPath('message', 'Give the connection a write sign-in before turning writing on.');
+    }
+
+    public function test_the_write_sign_in_is_separate_write_only_and_never_read_with(): void
+    {
+        $connection = $this->trusted();
+        $base = "{$this->prefix}/{$connection['uuid']}";
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'anonymous'])->assertUnprocessable()->assertJsonValidationErrors('identity');
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer'])->assertUnprocessable()->assertJsonPath('message', 'Enter the user name and password the server lets write.');
+        $saved = $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertOk()->json('data');
+        $this->assertSame(['identity' => 'username', 'username' => 'writer', 'has_password' => true], array_intersect_key($saved['write'], array_flip(['identity', 'username', 'has_password'])));
+        $this->assertTrue($saved['write']['switches']['sign_in']);
+        $this->assertStringNotContainsString('placeholder-write-password', json_encode($saved));
+        // The read sign-in is untouched, and stored apart.
+        $stored = AdapterConnection::where('uuid', $connection['uuid'])->firstOrFail();
+        $this->assertSame(['username' => 'operator', 'password' => 'placeholder-site-password'], array_intersect_key($stored->secrets, array_flip(['username', 'password'])));
+        $this->assertSame(['username' => 'writer', 'password' => 'placeholder-write-password'], $stored->write_secrets);
+        $this->assertStringNotContainsString('placeholder-write-password', (string) DB::table('adapter_connections')->where('id', $stored->id)->value('write_secrets'));
+        // A name changed alone keeps the stored password.
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'building-operator'])->assertOk()->assertJsonPath('data.write.username', 'building-operator');
+        $this->assertSame('placeholder-write-password', $stored->fresh()->write_secrets['password']);
+        // Browsing and reading never carry it.
+        $this->postJson("{$base}/nodes/read", ['nodes' => ['nsu=urn:example:bms:example-tower;s=L03-VAV-2.zone_temperature']])->assertOk();
+        $this->assertStringNotContainsString('placeholder-write-password', json_encode($this->last('/opcua/read')));
+        $this->assertStringNotContainsString('placeholder-write-password', json_encode(app(Connections::class)->payload($stored->fresh())));
+    }
+
+    public function test_writing_is_switched_per_connection_and_removing_the_sign_in_turns_it_off(): void
+    {
+        $connection = $this->trusted();
+        $base = "{$this->prefix}/{$connection['uuid']}";
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertOk();
+        $on = $this->putJson("{$base}/writing", ['enabled' => true])->assertOk()->json('data.write');
+        $this->assertTrue($on['enabled']);
+        // The other two switches are still off, so nothing may be written.
+        $this->assertSame(['deployment' => false, 'organization' => false, 'connection' => true, 'sign_in' => true], $on['switches']);
+        $this->assertFalse($on['allowed']);
+        config(['adapters.building_writes_enabled' => true]);
+        $this->assertSame('organization_off', $this->getJson($base)->json('data.write.reason'));
+        $this->organization->forceFill(['building_writes_enabled' => true])->save();
+        // All three on: only the delivery, which pull request 2 builds, is missing.
+        $this->assertSame('delivery_unavailable', $this->getJson($base)->json('data.write.reason'));
+        $this->putJson("{$base}/writing", ['enabled' => false])->assertOk()->assertJsonPath('data.write.reason', 'connection_off');
+        $this->putJson("{$base}/writing", ['enabled' => true])->assertOk();
+        $removed = $this->deleteJson("{$base}/write-sign-in")->assertOk()->json('data.write');
+        $this->assertSame([null, false, 'no_write_sign_in'], [$removed['identity'], $removed['enabled'], $removed['reason']]);
+        $this->assertNull(AdapterConnection::where('uuid', $connection['uuid'])->value('write_secrets'));
+
+        // FR-009: each change is logged with who made it, never with a secret.
+        $log = DB::table('activity_log')->where('event', 'like', 'device.adapter_connection.w%')->orderBy('id')->get();
+        $this->assertSame(['write_sign_in_changed', 'writing_turned_on', 'writing_turned_off', 'writing_turned_on', 'write_sign_in_removed', 'writing_turned_off'],
+            $log->map(fn ($row) => str_replace('device.adapter_connection.', '', $row->event))->all());
+        $this->assertSame([User::where('is_super_admin', true)->value('id')], $log->pluck('causer_id')->unique()->values()->all());
+        $this->assertStringNotContainsString('placeholder', $log->pluck('properties')->implode(' '));
+    }
+
+    public function test_write_access_needs_its_own_permission_and_another_organization_gets_404(): void
+    {
+        $connection = $this->trusted();
+        $base = "{$this->prefix}/{$connection['uuid']}";
+        // Somebody who manages devices but was not given Adapter.write-access.
+        $manager = User::factory()->create();
+        $manager->organizations()->syncWithoutDetaching([$this->organization->id]);
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId($this->organization->id);
+        $manager->givePermissionTo(Permission::findByName('Device.manage', 'web'));
+        $registrar->setPermissionsTeamId(null);
+        $this->actingAs($manager, 'sanctum');
+        $this->getJson($base)->assertOk();
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertForbidden();
+        $this->putJson("{$base}/writing", ['enabled' => false])->assertForbidden();
+        $this->deleteJson("{$base}/write-sign-in")->assertForbidden();
+
+        $this->actingAs(User::where('is_super_admin', true)->firstOrFail(), 'sanctum');
+        $other = Organization::where('id', '!=', $this->organization->id)->firstOrFail();
+        $elsewhere = "/api/v1/organizations/{$other->uuid}/adapter-connections/{$connection['uuid']}";
+        $this->putJson("{$elsewhere}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertNotFound();
+        $this->putJson("{$elsewhere}/writing", ['enabled' => true])->assertNotFound();
+        $this->deleteJson("{$elsewhere}/write-sign-in")->assertNotFound();
+        $this->postJson("{$elsewhere}/point-map/command-points", ['point_map' => []])->assertNotFound();
+        $this->assertNull(AdapterConnection::where('uuid', $connection['uuid'])->value('write_identity'));
+    }
+
+    public function test_a_test_checks_the_write_sign_in_and_writes_nothing(): void
+    {
+        $connection = $this->trusted();
+        $base = "{$this->prefix}/{$connection['uuid']}";
+        // Without a write sign-in a test asks nothing about writing.
+        $this->postJson("{$base}/test")->assertOk();
+        $this->assertArrayNotHasKey('write', $this->last('/opcua/test'));
+
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertOk();
+        $this->answers['/opcua/test']['write'] = ['signed_in' => true, 'point' => null, 'writable' => null];
+        $result = $this->postJson("{$base}/test")->assertOk()->json('data');
+        $sent = $this->last('/opcua/test');
+        $this->assertSame(['identity' => 'username'], $sent['write']);
+        $this->assertSame(['writer', 'placeholder-write-password', 'operator', 'placeholder-site-password'], [$sent['secrets']['write_username'], $sent['secrets']['write_password'], $sent['secrets']['username'], $sent['secrets']['password']]);
+        $this->assertSame(['signed_in' => true, 'point' => null, 'writable' => null], $result['write']);
+        $this->assertTrue($result['connection']['status']['write']['signed_in']);
+        // Only /opcua/test was called: no route that could write exists.
+        $this->assertSame(['/opcua/endpoints', '/opcua/test', '/opcua/test'], array_column($this->manager, 'path'));
+
+        // A write sign-in the server refuses leaves reading connected.
+        $this->answers['/opcua/test']['write'] = ['signed_in' => false, 'reason' => 'sign_in_refused', 'message' => 'The server refused the sign-in.', 'fix' => 'Check the user name and password.'];
+        $refused = $this->postJson("{$base}/test")->assertOk()->json('data');
+        $this->assertTrue($refused['connected']);
+        $this->assertSame('connected', $refused['connection']['state']);
+        $this->assertSame('sign_in_refused', $refused['connection']['status']['write']['reason']);
     }
 
     public function test_without_adapters_the_routes_are_not_there(): void

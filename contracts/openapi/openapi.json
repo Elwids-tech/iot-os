@@ -8447,6 +8447,113 @@
         "x-platform-permission": "PlatformAdministration.manage-organizations"
       }
     },
+    "/v1/admin/organizations/{organization}/building-writes": {
+      "get": {
+        "operationId": "v1.admin.organizations.building-writes.show",
+        "tags": [
+          "PlatformOrganizationBuildingWrites"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BuildingWrites"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "platform-admin",
+        "x-platform-permission": "PlatformAdministration.manage-organizations",
+        "summary": "Whether an organization may write to a building's server"
+      },
+      "put": {
+        "operationId": "v1.admin.organizations.building-writes.update",
+        "tags": [
+          "PlatformOrganizationBuildingWrites"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/BuildingWrites"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "platform-admin",
+        "x-platform-permission": "PlatformAdministration.manage-organizations",
+        "summary": "Turn writing to a building's server on or off for an organization",
+        "description": "Platform staff only; one of three switches (spec 040 FR-008). Logged."
+      }
+    },
     "/v1/admin/organizations/{organization}/deletion": {
       "get": {
         "operationId": "v1.admin.organizations.deletion.show",
@@ -8786,7 +8893,7 @@
     },
     "/v1/admin/organizations/{organization}/settings/telemetry-retention": {
       "get": {
-        "operationId": "domain.devices.retention.show_154",
+        "operationId": "domain.devices.retention.show_156",
         "tags": [
           "Retention"
         ],
@@ -8835,7 +8942,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.devices.retention.update_155",
+        "operationId": "domain.devices.retention.update_157",
         "tags": [
           "Retention"
         ],
@@ -9498,7 +9605,7 @@
     },
     "/v1/admin/settings/telemetry-retention": {
       "get": {
-        "operationId": "domain.devices.retention.show_152",
+        "operationId": "domain.devices.retention.show_154",
         "tags": [
           "Retention"
         ],
@@ -9530,7 +9637,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.devices.retention.update_153",
+        "operationId": "domain.devices.retention.update_155",
         "tags": [
           "Retention"
         ],
@@ -16769,6 +16876,138 @@
         "x-organization-scoped": true
       }
     },
+    "/v1/organizations/{organization}/adapter-connections/{connection}/point-map/command-points": {
+      "post": {
+        "operationId": "pointMap.commandPoints",
+        "summary": "Which points of a point map the server lets be written",
+        "tags": [
+          "PointMap"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "description": "The connection UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "point_map": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "point_map"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Each reading's point by reading key, and the connection's writing state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "command_points",
+                        "write"
+                      ],
+                      "properties": {
+                        "command_points": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/OpcuaCommandPoint"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "write": {
+                          "$ref": "#/components/schemas/AdapterConnectionWrite"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/OpcuaUnprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 60,
+            "per": "minute",
+            "key": "organization",
+            "name": "opcua-browse"
+          }
+        ],
+        "description": "For a map already made: finds each reading's point on the map's first equipment and says whether the server marks it writable, with the server's limits or states (spec 040 FR-001, FR-002). Null for a point that was not found. Writes nothing."
+      }
+    },
     "/v1/organizations/{organization}/adapter-connections/{connection}/point-map/suggest": {
       "post": {
         "operationId": "pointMap.suggest",
@@ -16857,9 +17096,17 @@
                       "type": "object",
                       "required": [
                         "readings",
-                        "refused"
+                        "refused",
+                        "command_points"
                       ],
                       "properties": {
+                        "command_points": {
+                          "type": "object",
+                          "description": "By suggested reading key, what the server allows of its point (spec 040).",
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/OpcuaCommandPoint"
+                          }
+                        },
                         "readings": {
                           "type": "array",
                           "items": {
@@ -17218,6 +17465,19 @@
                           ],
                           "additionalProperties": {}
                         },
+                        "write": {
+                          "type": "object",
+                          "description": "For a connection with a write sign-in (spec 040): whether that identity signed in (`signed_in`, else `reason`, `message` and `fix`) and whether it may write one command point (`point`, `writable`). Nothing is written.",
+                          "required": [
+                            "signed_in"
+                          ],
+                          "additionalProperties": {},
+                          "properties": {
+                            "signed_in": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
                         "connection": {
                           "$ref": "#/components/schemas/AdapterConnection"
                         }
@@ -17264,6 +17524,206 @@
         ],
         "summary": "Test the connection",
         "description": "Opens a session and records the result on the connection. A failure answers 200 with `connected` false, `reason` and `fix`."
+      }
+    },
+    "/v1/organizations/{organization}/adapter-connections/{connection}/write-sign-in": {
+      "put": {
+        "operationId": "adapterConnection.setWriteSignIn",
+        "tags": [
+          "AdapterConnection"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "description": "The connection UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/AdapterConnection"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 20,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "summary": "Give the connection its write sign-in",
+        "description": "A user name and password, or a certificate and key, that the connection writes with and never reads with (spec 040, ADR-056). Secrets are write-only; one left out is kept while the kind stays the same. Needs Adapter.write-access besides Device.manage. Logged."
+      },
+      "delete": {
+        "operationId": "adapterConnection.clearWriteSignIn",
+        "tags": [
+          "AdapterConnection"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "description": "The connection UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/AdapterConnection"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "summary": "Remove the connection's write sign-in",
+        "description": "Writing on the connection goes off with it. Needs Adapter.write-access. Logged."
+      }
+    },
+    "/v1/organizations/{organization}/adapter-connections/{connection}/writing": {
+      "put": {
+        "operationId": "adapterConnection.writing",
+        "tags": [
+          "AdapterConnection"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "description": "The connection UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/AdapterConnection"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "summary": "Turn writing on or off for the connection",
+        "description": "The connection's own switch, one of three with the deployment's and the organization's (spec 040 FR-008). Turning it on needs a write sign-in. Needs Adapter.write-access. Logged."
       }
     },
     "/v1/organizations/{organization}/administration": {
@@ -22633,6 +23093,32 @@
                             "null"
                           ],
                           "maxLength": 32
+                        },
+                        "command": {
+                          "type": "object",
+                          "description": "A reading marked as a command makes its parameter accept one (spec 040).",
+                          "properties": {
+                            "state_key": {
+                              "type": "string",
+                              "maxLength": 255
+                            },
+                            "limits": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 2,
+                              "maxItems": 2
+                            },
+                            "states": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "maxItems": 64
+                            }
+                          }
                         }
                       },
                       "required": [
@@ -41804,7 +42290,7 @@
     },
     "/v1/organizations/{organization}/workflows/dag/settings": {
       "get": {
-        "operationId": "domain.automation.dag.settings_199",
+        "operationId": "domain.automation.dag.settings_201",
         "tags": [
           "Dag"
         ],
@@ -41879,7 +42365,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.automation.dag.settings_200",
+        "operationId": "domain.automation.dag.settings_202",
         "tags": [
           "Dag"
         ],
@@ -43286,7 +43772,7 @@
         "x-schema-status": "pending"
       },
       "post": {
-        "operationId": "domain.automation.scenario.save_215",
+        "operationId": "domain.automation.scenario.save_217",
         "tags": [
           "Scenario"
         ],
@@ -43402,7 +43888,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}": {
       "put": {
-        "operationId": "domain.automation.scenario.save_216",
+        "operationId": "domain.automation.scenario.save_218",
         "tags": [
           "Scenario"
         ],
@@ -44198,7 +44684,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/timeline": {
       "get": {
-        "operationId": "domain.automation.dag.timeline_206",
+        "operationId": "domain.automation.dag.timeline_208",
         "tags": [
           "Dag"
         ],
@@ -44269,7 +44755,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/timeline/{evaluation}": {
       "get": {
-        "operationId": "domain.automation.dag.timeline_207",
+        "operationId": "domain.automation.dag.timeline_209",
         "tags": [
           "Dag"
         ],
@@ -45214,6 +45700,36 @@
           }
         }
       },
+      "BuildingWrites": {
+        "description": "The organization's switch, and the deployment's, which only the platform operator sets.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "data"
+              ],
+              "properties": {
+                "data": {
+                  "type": "object",
+                  "required": [
+                    "enabled",
+                    "deployment_enabled"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "deployment_enabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "Conflict": {
         "description": "The request conflicts with the current state, for example a stale revision.",
         "content": {
@@ -45806,6 +46322,7 @@
           "client_certificate",
           "server_certificate",
           "pending_server_certificate",
+          "write",
           "state",
           "status",
           "refused_points",
@@ -45930,6 +46447,9 @@
               }
             ]
           },
+          "write": {
+            "$ref": "#/components/schemas/AdapterConnectionWrite"
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -45946,7 +46466,7 @@
               "object",
               "null"
             ],
-            "description": "The last test or session's result, with `reason`, `message`, `fix`, `limits` and the last ten `problems`.",
+            "description": "The last test or session's result, with `reason`, `message`, `fix`, `limits`, the last ten `problems` and, for a connection with a write sign-in, `write` (what that sign-in may do, checked without writing).",
             "additionalProperties": {}
           },
           "refused_points": {
@@ -45980,6 +46500,100 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/AdapterConnection"
+          }
+        }
+      },
+      "AdapterConnectionWrite": {
+        "type": "object",
+        "description": "Writing to the building's server through this connection (spec 040, ADR-056). The write sign-in is separate from the read one and never returned. Writing is off three times: `switches` says which of the deployment's, the organization's and the connection's switch is on, and `reason` why a command cannot be sent now.",
+        "required": [
+          "identity",
+          "username",
+          "has_password",
+          "has_user_certificate",
+          "enabled",
+          "switches",
+          "allowed",
+          "reason",
+          "message"
+        ],
+        "properties": {
+          "identity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "username",
+              "certificate",
+              null
+            ],
+            "description": "The kind of write sign-in, or null when the connection has none. Never anonymous."
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_password": {
+            "type": "boolean"
+          },
+          "has_user_certificate": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The connection's own switch."
+          },
+          "switches": {
+            "type": "object",
+            "required": [
+              "deployment",
+              "organization",
+              "connection",
+              "sign_in"
+            ],
+            "properties": {
+              "deployment": {
+                "type": "boolean"
+              },
+              "organization": {
+                "type": "boolean"
+              },
+              "connection": {
+                "type": "boolean"
+              },
+              "sign_in": {
+                "type": "boolean",
+                "description": "Whether the connection has a write sign-in."
+              }
+            }
+          },
+          "allowed": {
+            "type": "boolean",
+            "description": "True only when a command through this connection can be sent now."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "deployment_off",
+              "organization_off",
+              "no_write_sign_in",
+              "connection_off",
+              "delivery_unavailable",
+              null
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reason in words a control can show."
           }
         }
       },
@@ -52312,6 +52926,53 @@
           }
         }
       },
+      "OpcuaCommandPoint": {
+        "type": "object",
+        "description": "What the server allows of one reading's point (spec 040). Only a writable point may be marked as a command, and its limits may be narrowed, never widened.",
+        "required": [
+          "writable",
+          "limits",
+          "states"
+        ],
+        "properties": {
+          "writable": {
+            "type": "boolean"
+          },
+          "limits": {
+            "description": "For a number, the server's range.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "states": {
+            "description": "For a state, the server's labels; a state's value is its position.",
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "OpcuaFailure": {
         "type": "object",
         "description": "The server could not be reached or refused the connection; `reason` names why and `fix` what to do.",
@@ -52447,6 +53108,10 @@
               "uncertain",
               "bad"
             ]
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Whether the server lets the point be written at all (spec 040)."
           },
           "storable": {
             "type": "boolean"

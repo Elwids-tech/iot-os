@@ -9,6 +9,7 @@ use App\Domain\DeviceAdapters\Models\AdapterCandidate;
 use App\Domain\DeviceAdapters\Models\DeviceAdapter;
 use App\Domain\DeviceAdapters\Models\DeviceInstallation;
 use App\Domain\DeviceAdapters\Services\AdapterService;
+use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\DeviceProfiles\Models\DeviceProfileArtifact;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Models\DeviceCommand;
@@ -119,6 +120,8 @@ final class DeviceView
             // A hosted device's installations are on another organization's adapter, whose revisions stay there.
             $data['installations'] = DeviceInstallation::where('device_id', $device->id)->latest('started_at')->limit(20)->get()
                 ->map(fn ($installation) => [...$installation->only(['uuid', 'manufacturer_serial', 'adapter_revision_uuid', 'started_at', 'ended_at']), ...($installation->organization_id === $device->organization_id ? [] : ['adapter_revision_uuid' => null])]);
+            // For a device collected from a building's server: whether a control can send, and why not (spec 040).
+            $data['building_writes'] = app(BuildingWrites::class)->forDevice($device);
             $data['retention'] = app(RetentionService::class)->effective($device->organization);
             // Calendar totals such as "today" are cut in this zone for every viewer.
             $data['reporting_timezone'] = $device->reportingTimezone();

@@ -102,8 +102,14 @@ export function CommandsSection({
     refetchIntervalInBackground: false,
   })
   useUnsaved(Boolean(value) || Boolean(review && review.status === "prepared"))
+  // A device collected from a building's server (spec 040): the API says why it cannot send.
+  const blocked =
+    device.building_writes && !device.building_writes.allowed
+      ? device.building_writes.message
+      : null
   const ready =
     allowed &&
+    !blocked &&
     device.lifecycle === "active" &&
     ["applied", "failed"].includes(device.deployment_status) &&
     device.presence === "online"
@@ -132,7 +138,8 @@ export function CommandsSection({
                   <AlertDescription>
                     {!allowed
                       ? "Your role can view command history."
-                      : "The device must be online with a fully applied, compatible configuration."}
+                      : (blocked ??
+                        "The device must be online with a fully applied, compatible configuration.")}
                   </AlertDescription>
                 </Alert>
               )}

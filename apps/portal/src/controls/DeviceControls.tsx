@@ -78,8 +78,13 @@ export function DeviceControls({
     parameters.map((p) => ({ parameter_uuid: p.uuid, label: p.label }))
   const resolvedColumns = columns ?? (sources ? 1 : "auto")
   // Presence comes from the 1 s runtime read; the device record lags it.
+  // A device collected from a building's server sends only where writing is on for
+  // the platform, the organization and its connection (spec 040); the reason is the API's.
+  const writes = device?.building_writes
+  const blocked = writes && !writes.allowed ? writes.message : null
   const ready =
     allowed &&
+    !blocked &&
     !preview &&
     !query.isError &&
     !deviceQuery?.isError &&
@@ -136,7 +141,9 @@ export function DeviceControls({
         <p role="status" className="text-sm text-muted-foreground">
           {!allowed
             ? "Your role can view device state. Sending requires command permission."
-            : "Sending is unavailable. Waiting for an online device with fresh, compatible state."}
+            : blocked
+              ? `Controls cannot send. ${blocked}`
+              : "Sending is unavailable. Waiting for an online device with fresh, compatible state."}
         </p>
       )}
       {!selected.length && snapshot && (

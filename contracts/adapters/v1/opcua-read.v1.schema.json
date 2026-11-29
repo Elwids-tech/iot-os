@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/adapters/v1/opcua-read.v1.schema.json",
   "title": "OPC UA point details",
-  "description": "What /opcua/read answers for up to 200 points: value, data type, unit, range, state labels, status and quality with its reason, source time, and whether the point can be stored or why not. A point that was not found carries only its address and why it cannot be stored. Producer: services/adapters/lib/opcua/browse.cjs. Consumer: Connections in apps/api.",
+  "description": "What /opcua/read answers for up to 200 points: value, data type, unit, range, state labels, status and quality with its reason, source time, whether the server lets the point be written, and whether the point can be stored or why not. A point that was not found carries only its address and why it cannot be stored. Producer: services/adapters/lib/opcua/browse.cjs. Consumer: Connections in apps/api.",
   "type": "object",
   "properties": {
     "points": {
@@ -100,6 +100,10 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Whether the server lets the point be written at all (its access level), whoever is signed in. Only such a point may be a command (spec 040)."
           },
           "storable": {
             "type": "boolean"

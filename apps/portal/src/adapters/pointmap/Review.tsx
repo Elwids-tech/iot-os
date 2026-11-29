@@ -138,7 +138,7 @@ export function Review({
                   {equipment.readings.map((row) => (
                     <TableRow key={row.key}>
                       <TableCell className="font-medium">{names.get(row.key) ?? row.key}</TableCell>
-                      <TableCell className="text-right tabular-nums">{row.quality === "bad" ? "Unknown" : formatValue({ ...row, node_id: "", namespace_uri: "", status: row.status ?? "", quality: row.quality ?? "good" })}</TableCell>
+                      <TableCell className="text-right tabular-nums">{row.quality === "bad" ? "Unknown" : formatValue({ ...row, node_id: "", namespace_uri: "", status: row.status ?? "", quality: row.quality ?? "good", writable: row.writable ?? undefined })}</TableCell>
                       <TableCell>{row.quality ? <Status value={row.quality} domain="opcua_quality" title={row.reason ?? row.status ?? undefined} /> : null}</TableCell>
                       <TableCell>{row.source_time ? <RelativeTime at={row.source_time} /> : null}</TableCell>
                       <TableCell className="text-destructive">{row.problem}</TableCell>

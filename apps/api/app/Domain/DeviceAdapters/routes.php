@@ -25,11 +25,16 @@ Route::prefix('v1/organizations/{organization}')->whereUuid(['organization', 'ad
         Route::post('test', [AdapterConnectionController::class, 'test'])->middleware('throttle:opcua-browse');
         Route::post('pause', [AdapterConnectionController::class, 'pause']);
         Route::post('resume', [AdapterConnectionController::class, 'resume']);
+        // Spec 040: the write sign-in and the connection's writing switch (Adapter.write-access).
+        Route::put('write-sign-in', [AdapterConnectionController::class, 'setWriteSignIn'])->middleware('throttle:20,1');
+        Route::delete('write-sign-in', [AdapterConnectionController::class, 'clearWriteSignIn']);
+        Route::put('writing', [AdapterConnectionController::class, 'writing']);
         Route::get('nodes', [AdapterConnectionController::class, 'nodes'])->middleware('throttle:opcua-browse');
         Route::post('nodes/read', [AdapterConnectionController::class, 'read'])->middleware('throttle:opcua-browse');
         Route::post('nodes/search', [AdapterConnectionController::class, 'search'])->middleware('throttle:opcua-browse');
         Route::post('nodes/similar', [PointMapController::class, 'similar'])->middleware('throttle:opcua-browse');
         Route::post('point-map/suggest', [PointMapController::class, 'suggest'])->middleware('throttle:opcua-browse');
+        Route::post('point-map/command-points', [PointMapController::class, 'commandPoints'])->middleware('throttle:opcua-browse');
     });
     Route::post('device-adapters/point-map/device-type', [PointMapController::class, 'deviceType'])->middleware('throttle:20,1');
     Route::prefix('device-adapters/{adapter}')->group(function (): void {

@@ -8,6 +8,7 @@ use App\Domain\Administration\Http\Controllers\OrganizationMemberController;
 use App\Domain\Administration\Http\Controllers\OrganizationRoleController;
 use App\Domain\Administration\Http\Controllers\OrganizationSecurityController;
 use App\Domain\Administration\Http\Controllers\PlatformInvitationController;
+use App\Domain\Administration\Http\Controllers\PlatformOrganizationBuildingWritesController;
 use App\Domain\Administration\Http\Controllers\PlatformOrganizationController;
 use App\Domain\Administration\Http\Controllers\PlatformOrganizationDeletionController;
 use App\Domain\Administration\Http\Controllers\PlatformOrganizationPermissionController;
@@ -84,6 +85,15 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->whereUuid('organization')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.adapter-private-ranges.update');
+            // Spec 040: the organization's switch for writing to a building's server.
+            Route::get('organizations/{organization}/building-writes', [PlatformOrganizationBuildingWritesController::class, 'show'])
+                ->whereUuid('organization')
+                ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
+                ->name('organizations.building-writes.show');
+            Route::put('organizations/{organization}/building-writes', [PlatformOrganizationBuildingWritesController::class, 'update'])
+                ->whereUuid('organization')
+                ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
+                ->name('organizations.building-writes.update');
             Route::delete('invitations/{invitation}', [PlatformInvitationController::class, 'destroy'])
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('invitations.destroy');

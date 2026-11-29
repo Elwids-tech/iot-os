@@ -136,10 +136,13 @@ final class OpcuaCollectingTest extends TestCase
         $event = ['adapter_uuid' => $adapter->uuid, 'revision_uuid' => $adapter->applied_revision_uuid, 'connection_uuid' => $connection->uuid];
         $status = $event + ['kind' => 'connection_status', 'state' => 'connected', 'reason' => null, 'message' => null, 'fix' => null, 'since' => '2026-11-27T09:00:00Z',
             'security' => ['policy' => 'Basic256Sha256', 'mode' => 'SignAndEncrypt'], 'points_read' => 2, 'points_bad' => 1, 'values_last_minute' => 12, 'clock_difference_ms' => -40, 'limits' => ['MaxNodesPerRead' => 1000]];
+        // What a person's last test found of the write sign-in stays through the runtime's reports (spec 040).
+        $connection->update(['status' => ['write' => ['signed_in' => true, 'point' => null, 'writable' => null, 'checked_at' => '2026-11-27T08:59:00Z']]]);
         $this->runtime($status)->assertNoContent();
         $connection->refresh();
         $this->assertSame('connected', $connection->state);
         $this->assertSame([2, 1, 12], [$connection->status['points_read'], $connection->status['points_bad'], $connection->status['values_last_minute']]);
+        $this->assertTrue($connection->status['write']['signed_in']);
         $this->assertTrue($adapter->fresh()->health['source_connected']);
 
         $this->runtime([...$status, 'state' => 'unreachable', 'reason' => 'unreachable', 'message' => "The server's address could not be reached", 'fix' => 'Check the address and port'])->assertNoContent();
