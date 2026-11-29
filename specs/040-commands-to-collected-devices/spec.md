@@ -67,6 +67,8 @@ becomes one more place a command can be delivered to.
 - **All five kinds of the simulated building** (owner, 2026-11-29): blind groups, zone
   boxes, air handling units, room cooling units and lighting, with the cold stores'
   setpoints and the grow lights since added to the simulator.
+- **An override's duration is offered** (owner, 2026-11-29): one hour, four hours,
+  until the next morning or until released, with an organization default of four hours.
 - **Who may control is a matrix of roles** (owner, 2026-11-29). Organization
   administrators may by default; other roles may not until given it. See
   [Who may do what](#who-may-do-what).
@@ -365,8 +367,10 @@ naming the automation and its approver.
 
 - **FR-018**: The platform MUST show, for equipment and for an organization, what is
   overridden, by whom, since when and until when.
-- **FR-019**: An override MAY be given a duration; when it ends the platform MUST send
-  the release as a logged command.
+- **FR-019**: A person overriding MUST be offered a duration (one hour, four hours,
+  until the next morning, until released), with the organization's default chosen
+  for them (four hours unless the organization changes it). When a duration ends the
+  platform MUST send the release as a logged command.
 - **FR-020**: A release that fails MUST leave the override listed as unreleased and
   raise an alert; the platform MUST NOT keep retrying on its own.
 - **FR-021**: An override the platform did not make MUST be shown as made at the
@@ -489,20 +493,11 @@ already be scoped that way; this spec adds no new scoping.
 
 ## Open Questions
 
-One question is left. The others were answered on 2026-11-29 and are in
-[Decisions already taken](#decisions-already-taken).
-
-1. **How an override ends.** Setting a blind's position needs the blind taken out of
-   its own automatic control first (its mode set to Manual), and the same is true of an
-   air handling unit forced On or lighting forced Off. Until somebody puts it back to
-   Auto, the building's own logic no longer runs that equipment: the blind stays where
-   it was left when the sun moves, the unit runs all night. This is separate from the
-   platform's automations: it is the building's controller that is being overridden.
-   The question is whether the platform should put it back by itself after a time.
-   - *Never*: an override lasts until a person releases it. Simple, and the common way
-     equipment is left in Manual for weeks.
-   - *Always, after a set time*: safest, and surprising when someone wants a blind left
-     down for a week.
-   - *Offered* (proposed): the person chooses "for 1 hour", "for 4 hours", "until
-     tomorrow morning" or "until I release it" when they override, with a default the
-     organization sets. An automation's override names its own duration in its grant.
+None. The owner answered the last one on 2026-11-29: **an override's duration is
+offered.** Taking equipment out of its own automatic control (a blind's mode to Manual,
+an air handling unit forced On) stops the building's controller running it until it is
+put back. So when a person overrides, they choose how long: one hour, four hours, until
+the next morning, or until they release it, with a default the organization sets (four
+hours unless changed). An automation's override names its duration in its grant. FR-019
+and User Story 4 already describe the release; the default and the choices are added to
+them by this answer.
