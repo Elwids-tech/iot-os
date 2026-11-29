@@ -375,6 +375,42 @@ that writes a command as the operator. The same port answers `GET /state`,
 | `lift_fault` | A lift goes out of service | lift (`G-LIFT-1`, tower) |
 | `fire_alarm` | A level's fire alarm turns on; its air handling unit stops; stairs pressurise | level (`L03`) |
 
+### A twin of the building
+
+An outside program can show this building live: it reads the organization as an
+[integration application](../features/integrations.md) and binds what it draws to the
+building's keys. [`setup-twin-demo.mjs`](../../tooling/setup-twin-demo.mjs) makes the
+organization ready for one, local stack only, through the public API, and is safe to
+rerun:
+
+```sh
+node tooling/setup-twin-demo.mjs --token-file <a path git ignores>
+```
+
+It signs in as the seeded organization administrator (the seeded platform accounts
+must set up two-step sign-in first) and does three things, each only where it is not
+already done:
+
+- **Data sources** on the simulator's connection for zone boxes, air handling units
+  and the floors' sensor sets, with the readings a twin shows, and activates their
+  devices: 18 at the `standard` size. A data source that already collects the same
+  readings from the same equipment is used as it is, so a device is not collected
+  twice.
+- **Three automations** that raise the platform's own alerts when a scenario is on:
+  a zone too warm (`zone_temperature` above 25 °C on `L03-VAV-2`), a water leak
+  (`leak_detector` on `L03-SEN-1`) and a filter alarm (`filter_alarm` on `L03-AHU-1`).
+- **An application**, `Twin Studio demo`, granted exactly those devices with the read
+  abilities `devices:read`, `telemetry:read`, `telemetry:stream`, `alerts:read` and
+  `entities:read`. With `--token-file` it issues a 30-day token and writes it there
+  with the API origin and the organization, as the three variables an
+  `@iot-os/integration-sdk` client reads. The token is never printed. Changing the
+  grant or issuing again ends the token before it.
+
+`--level L02` sets the automations on Level 2. With the leak switched on
+(`POST /scenarios/water_leak`, target `L03`) the reading is stored within about ten
+seconds and the application's `GET alerts?condition=active` lists the alert a few
+seconds later.
+
 `asyncua` (LGPL-3.0-or-later) and `PyYAML` (MIT) are in the requirements for this
 simulator only; nothing in a release uses them. Its tests (`test_bms_*.py`) run with
 the other simulator tests.
