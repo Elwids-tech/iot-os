@@ -338,9 +338,11 @@ final class RuntimeController
                 }
                 abort_unless(in_array($p['status'], ['sent', 'observed', 'failed', 'timed_out', 'uncertain', 'cancelled'], true), 422);
                 $terminal = $p['status'] !== 'sent';
-                $command->update(['status' => $p['status'], 'sent_at' => $p['sent_at'] ?? $command->sent_at, 'diagnostic' => $p['diagnostic'] ?? null,
+                // A refusal by a building's server or its adapter names its reason (spec 040).
+                $reason = is_string($p['reason'] ?? null) && $p['status'] === 'failed' ? mb_substr($p['reason'], 0, 32) : null;
+                $command->update(['status' => $p['status'], 'sent_at' => $p['sent_at'] ?? $command->sent_at, 'diagnostic' => $p['diagnostic'] ?? null, 'reason' => $reason,
                     'completed_at' => $terminal ? now() : null, 'outstanding_key' => $terminal ? null : $command->outstanding_key]);
-                DeviceAudit::record('command.'.$p['status'], $device->organization_id, $command->created_by, $command->uuid, ['diagnostic' => $p['diagnostic'] ?? null]);
+                DeviceAudit::record('command.'.$p['status'], $device->organization_id, $command->created_by, $command->uuid, ['diagnostic' => $p['diagnostic'] ?? null, ...($reason ? ['reason' => $reason] : [])]);
             } elseif ($event['type'] === 'device.presence.v1') {
                 if (isset($p['generation']) && $p['generation'] !== $device->deployment_generation) {
                     return ['ok' => true, 'stale' => true];

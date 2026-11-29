@@ -563,6 +563,7 @@ function WritePanel({
             { label: "This organization", value: <span className="flex flex-wrap items-center gap-2">{onOff(write.switches.organization)}<span className="text-meta text-muted-foreground">Set by platform staff.</span></span> },
             { label: "Write sign-in", value: <Status value={write.switches.sign_in ? "set" : "missing"} domain="building_writes" /> },
             { label: "This connection", value: onOff(write.switches.connection) },
+            { label: "Write limit", value: <span className="flex flex-wrap items-center gap-2">Up to {write.rate.per_second} commands a second, {write.rate.burst} at once<span className="text-meta text-muted-foreground">Over it a command is refused, never delayed.</span></span> },
           ]}
         />
         {!write.allowed && write.message && (

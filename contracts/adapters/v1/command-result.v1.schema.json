@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/adapters/v1/command-result.v1.schema.json",
+  "title": "Command result",
+  "description": "What a tenant runtime's adapter answers for one device command it was asked to write to a building's server (spec 040, ADR-056). Producer: the Publisher node of the tenant runtime (services/adapters/nodes/adapter.js) with services/adapters/lib/opcua/write.cjs. Consumer: the Go runtime (services/runtime/internal/app/commands.go). Transport: the JSON text is the `body` of a Sparkplug DDATA payload with no metrics and `uuid` set to `command.result.v1`, published for the commanded device on the adapter's own edge node, so it keeps the session's order and needs no broker rights of its own. The command names itself in the `uuid` of the DCMD payload that carried it. `accepted` means the server took the write: the command stays pending until the state reading reports the value. `refused` means nothing was written, or the server answered with a bad status: the runtime fails the command with `reason`. `status` is the server's own answer, null when the adapter refused before asking the server. A command id answered before is answered again from the adapter's record, never written twice. Read tolerantly by the runtime: a result for a command it does not hold, or from another device than the commanded one, is dropped.",
+  "type": "object",
+  "properties": {
+    "command_uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "outcome": {
+      "enum": [
+        "accepted",
+        "refused"
+      ]
+    },
+    "reason": {
+      "enum": [
+        "not_allowed",
+        "out_of_range",
+        "wrong_type",
+        "not_writable",
+        "not_found",
+        "rate_limited",
+        "no_connection",
+        "refused"
+      ],
+      "description": "not_allowed: the write sign-in may not change the point, or the deployment has no write sign-in or does not mark the reading as a command. out_of_range: outside the map's limits or the server's. wrong_type: the value does not fit the node's data type. not_writable: the server does not let the point be written. not_found: the node could not be confirmed as the point the map names. rate_limited: over the connection's write limit; nothing is delayed. no_connection: the server cannot be reached; nothing is queued. refused: any other bad status, named in `status`."
+    },
+    "status": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "The server's status for the write.",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "code",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "command_uuid",
+    "outcome",
+    "status",
+    "at"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "outcome": {
+        "const": "refused"
+      }
+    },
+    "required": [
+      "outcome"
+    ]
+  },
+  "then": {
+    "required": [
+      "reason"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "reason"
+      ]
+    }
+  }
+}

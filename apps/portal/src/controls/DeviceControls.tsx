@@ -175,12 +175,15 @@ export function DeviceControls({
             reading?.quality === "good" &&
             !reading.historical &&
             Date.now() - Date.parse(reading.received_at) <
-              Math.min(
-                30,
-                typeof parameter.reporting?.stale_after_seconds === "number"
-                  ? parameter.reporting.stale_after_seconds
-                  : 30,
-              ) *
+              // A point collected from a building's server is reported once every
+              // rhythm while it is steady, so its state stays current that long.
+              (writes?.state_within_seconds ??
+                Math.min(
+                  30,
+                  typeof parameter.reporting?.stale_after_seconds === "number"
+                    ? parameter.reporting.stale_after_seconds
+                    : 30,
+                )) *
                 1000
           return (
             <div

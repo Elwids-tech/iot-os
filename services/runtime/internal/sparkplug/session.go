@@ -81,6 +81,10 @@ type Packet struct {
 	Birth    bool
 	Death    bool
 	Received time.Time
+	// A data message may carry something that is not a metric: the payload's uuid names
+	// what its body is (a command's result from an adapter, spec 040).
+	BodyKind string
+	Body     []byte
 }
 
 func key(connection string, t Topic) string { return connection + "/" + t.Edge }
@@ -234,6 +238,9 @@ func (e *Engine) Accept(connection string, topic string, raw []byte, at time.Tim
 	}
 	p.Metrics = result
 	p.Birth = birth
+	if t.Kind == "DDATA" && len(payload.Body) > 0 && len(payload.Body) <= 4096 {
+		p.BodyKind, p.Body = payload.GetUuid(), payload.Body
+	}
 	return p, nil
 }
 

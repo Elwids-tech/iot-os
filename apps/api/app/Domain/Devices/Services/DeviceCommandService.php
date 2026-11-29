@@ -105,7 +105,8 @@ final class DeviceCommandService
             $configuration = $this->configuration($locked, $command->configuration->uuid, $command->parameter_uuid, $command->value);
             $check = $this->runtime->request('POST', '/internal/command-check', ['organization_uuid' => $locked->organization->uuid, 'device_uuid' => $locked->uuid, 'configuration_uuid' => $configuration->uuid, 'parameter_uuid' => $command->parameter_uuid, 'value' => $command->value]);
             $already = $check['already_at_target'] ?? false;
-            $command->update(['status' => $already ? 'already_at_target' : 'pending', 'confirmed_at' => now(), 'expires_at' => $deadline ? now()->addSeconds(30)->min($deadline) : now()->addSeconds(30),
+            // What the parameter read before the command, where the runtime knows (FR-016).
+            $command->update(['status' => $already ? 'already_at_target' : 'pending', 'confirmed_at' => now(), 'previous_value' => $check['current_value'] ?? null, 'expires_at' => $deadline ? now()->addSeconds(30)->min($deadline) : now()->addSeconds(30),
                 'completed_at' => $already ? now() : null, 'outstanding_key' => $already ? null : $command->outstanding_key]);
             if (! $already) {
                 DeviceAudit::enqueue('device.command.v1', ['command_uuid' => $command->uuid, 'generation' => $locked->deployment_generation, 'organization_uuid' => $locked->organization->uuid,
@@ -113,7 +114,7 @@ final class DeviceCommandService
                     'value' => $command->value, 'confirmed_at' => $command->confirmed_at->toIso8601String(), 'expires_at' => $command->expires_at->toIso8601String(),
                     'session_id' => $check['session_id'] ?? null, ...($actionId ? ['automation_action_id' => $actionId] : [])]);
             }
-            DeviceAudit::record('command.confirmed', $locked->organization_id, $actor, $command->uuid, ['status' => $command->status]);
+            DeviceAudit::record('command.confirmed', $locked->organization_id, $actor, $command->uuid, ['status' => $command->status, ...(array_key_exists('current_value', $check) ? ['previous_value' => $check['current_value']] : [])]);
 
             return $command->fresh();
         });

@@ -22,7 +22,8 @@ use Tests\Feature\Domain\Devices\Moves\MoveTestCase;
 /**
  * What may be written to a building's server, and by whom (spec 040 pull request 1,
  * ADR-056): the three switches, the permissions, and a collected device's command
- * points. Nothing reaches a building here: the tenant's adapter delivers no command yet.
+ * points, and what a command to one becomes (pull request 2): a pending command the
+ * runtime delivers, with the value before it and the reason a building refused it.
  */
 final class BuildingWritesTest extends MoveTestCase
 {
@@ -178,7 +179,8 @@ final class BuildingWritesTest extends MoveTestCase
         $writes = fn () => $this->getJson($this->in($this->a).'/devices/'.$device->uuid)->assertOk()->json('data.building_writes');
         $refused = fn (string $reason) => $this->send($device, 20)->assertConflict()->assertJsonPath('reason', $reason);
 
-        $this->assertSame(['connection' => ['uuid' => $connection->uuid, 'name' => 'Example Tower BMS'], 'allowed' => false, 'reason' => 'deployment_off',
+        // A steady point is reported every rhythm (300 s here), so its state counts as current for two and a little.
+        $this->assertSame(['connection' => ['uuid' => $connection->uuid, 'name' => 'Example Tower BMS'], 'state_within_seconds' => 630, 'allowed' => false, 'reason' => 'deployment_off',
             'message' => 'Writing to a building is turned off for this platform. The platform operator turns it on.'], $writes());
         $refused('deployment_off');
         config(['adapters.building_writes_enabled' => true]);
@@ -192,19 +194,55 @@ final class BuildingWritesTest extends MoveTestCase
 
         // All three on. A value outside the map's limits is refused first, whatever the device type allows.
         $this->send($device, 51)->assertUnprocessable()->assertJsonValidationErrors(['value' => 'Send a value from 0 to 50.']);
-        // Inside them, the control says the command cannot be delivered yet: pull request 2 builds the delivery.
-        $refused('delivery_unavailable')->assertJsonPath('message', "Commands cannot be delivered to a building's server yet. Nothing was sent.");
-        $this->assertSame(['delivery_unavailable', "Commands cannot be delivered to a building's server yet."], [$writes()['reason'], $writes()['message']]);
-
-        // Prepare and confirm is refused the same way, and one switch off again is enough (US1 scenario 5).
-        $this->putJson("{$base}/writing", ['enabled' => false])->assertOk();
-        $refused('connection_off');
-        $this->assertSame('connection_off', $writes()['reason']);
-
         // Nothing was prepared, nothing was asked of the runtime, and nothing waits to be published.
         $this->assertSame(0, $device->commands()->count());
         $this->assertNotContains('/internal/command-check', $this->runtime);
         $this->assertSame(0, DB::table('device_outbox')->where('type', 'device.command.v1')->count());
+        $this->assertSame([true, null, null], [$writes()['allowed'], $writes()['reason'], $writes()['message']]);
+
+        // Inside them it is a command like any other: pending, on its way to the runtime,
+        // with what the parameter read before it (FR-011, FR-016).
+        $sent = $this->send($device, 20)->assertSuccessful()->json('data');
+        $this->assertSame(['pending', 20, 12.5, null], [$sent['status'], $sent['value'], $sent['previous_value'], $sent['reason']]);
+        $this->assertSame(1, DB::table('device_outbox')->where('type', 'device.command.v1')->count());
+        $confirmed = DB::table('activity_log')->where('event', 'like', '%command.confirmed')->latest('id')->value('properties');
+        $this->assertSame(12.5, json_decode($confirmed, true)['previous_value'] ?? null);
+
+        // One switch off again is enough (US1 scenario 5).
+        $this->putJson("{$base}/writing", ['enabled' => false])->assertOk();
+        $refused('connection_off');
+        $this->assertSame('connection_off', $writes()['reason']);
+        $this->assertSame(1, $device->commands()->count());
+    }
+
+    public function test_a_refusal_by_the_building_fails_the_command_with_its_reason(): void
+    {
+        [$device, , $connection] = $this->collected();
+        config(['adapters.building_writes_enabled' => true]);
+        $this->a->forceFill(['building_writes_enabled' => true])->save();
+        $base = $this->in($this->a).'/adapter-connections/'.$connection->uuid;
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertOk();
+        $this->putJson("{$base}/writing", ['enabled' => true])->assertOk();
+        $sent = $this->send($device, 20)->assertSuccessful()->json('data');
+
+        $words = "The building's server does not let this point be written. The server answered BadNotWritable.";
+        $this->runtimeEvent('command.status.v1', ['organization_uuid' => $this->a->uuid, 'device_uuid' => $device->uuid, 'command_uuid' => $sent['uuid'],
+            'status' => 'failed', 'reason' => 'not_writable', 'diagnostic' => $words, 'sent_at' => now()->toJSON()])->assertOk();
+        $command = collect($this->getJson($this->in($this->a).'/devices/'.$device->uuid.'/commands')->assertOk()->json('data'))->firstWhere('uuid', $sent['uuid']);
+        $this->assertSame(['failed', 'not_writable', $words], [$command['status'], $command['reason'], $command['diagnostic']]);
+        $logged = DB::table('activity_log')->where('event', 'like', '%command.failed')->latest('id')->value('properties');
+        $this->assertSame('not_writable', json_decode($logged, true)['reason']);
+        // The parameter is free for the next command, and a status that is not a failure keeps no reason.
+        $next = $this->send($device, 21)->assertSuccessful()->json('data');
+        $this->runtimeEvent('command.status.v1', ['organization_uuid' => $this->a->uuid, 'device_uuid' => $device->uuid, 'command_uuid' => $next['uuid'],
+            'status' => 'observed', 'reason' => 'not_writable', 'diagnostic' => 'The device subsequently reported the requested state.', 'sent_at' => now()->toJSON()])->assertOk();
+        $this->assertNull($device->commands()->where('uuid', $next['uuid'])->value('reason'));
+    }
+
+    protected function runtimeAnswer(string $path, array $query): ?array
+    {
+        // What the runtime says of a command: its session, and what the parameter reads now.
+        return str_ends_with($path, '/internal/command-check') ? ['session_id' => 'session-1', 'already_at_target' => false, 'current_value' => 12.5] : null;
     }
 
     public function test_a_device_that_is_not_collected_from_a_server_is_commanded_as_before(): void

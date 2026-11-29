@@ -226,9 +226,9 @@ reviewed point map instead of a decoder ([spec 038](../../specs/038-opc-ua-conne
   does.
 
 **Command points** (spec 040, [ADR-056](../adr/ADR-056-writing-to-a-buildings-server.md)).
-A point map can say that a point may be written. Nothing is written yet: the tenant's
-adapter delivers no command until the next pull request of spec 040, and a control on a
-collected device says so.
+A point map can say that a point may be written, and a command to it is written to
+the building's server by the organization's adapter runtime
+([how a command is delivered](#delivering-a-command)).
 
 - **Writing is off three times.** `IOT_BUILDING_WRITES_ENABLED` for the deployment (the
   platform operator), **Writing to buildings** on the organization in the admin app
@@ -238,8 +238,14 @@ collected device says so.
   made it. The connection page shows all three under **Writing to the building**.
 - **A connection writes with its own sign-in.** The write sign-in (a user name and
   password, or a certificate) is separate from the one the connection reads with,
-  encrypted the same way, never returned and never sent with browsing, reading or a
-  deployment. `PUT`/`DELETE adapter-connections/{c}/write-sign-in` and
+  encrypted the same way, never returned and never sent with browsing or reading. A
+  deployment carries it only for a data source with a command point and only while all
+  three switches are on, as the connection holds it then: setting, changing or removing
+  the sign-in, and turning the connection's or the organization's switch, deploy the
+  applied revisions of those data sources again as they are (logged as `redeployed`),
+  so the adapter gains or loses the sign-in with the decision. A data source that is
+  being deployed at that moment is deployed again when that deployment is over (checked
+  every ten seconds, for five minutes). `PUT`/`DELETE adapter-connections/{c}/write-sign-in` and
   `PUT adapter-connections/{c}/writing` need `Adapter.write-access` besides
   `Device.manage`. Removing the sign-in turns the connection's writing off.
 - **Test connection** also signs in with the write identity and reads what it may do
@@ -274,6 +280,40 @@ collected device says so.
   mappings, with the command metric added or removed). A device that is being moved,
   commanded or reconfigured keeps its configuration and is named in the API log; open
   it and activate its configuration, or deploy again.
+
+<a id="delivering-a-command"></a>**Delivering a command.** A command to a collected
+device is the platform's ordinary [device command](devices.md#commands-and-controls): the runtime
+publishes it as the Sparkplug device command it publishes for any device, with the
+command's id in the payload's `uuid`, and the adapter that publishes the device answers.
+
+- **What is written.** The adapter finds the reading in the deployed point map, checks
+  the value against the map again (a command point, inside its limits or states), finds
+  the node by the path of names collecting uses and writes only when that confirms it,
+  the server lets the write sign-in write it, and the value fits the node's data type.
+  It writes through a session of its own, signed in as the write identity, opened at
+  the first command and closed after a minute without one. Nothing is cached between
+  commands and nothing is retried.
+- **The answer** is one `command-result.v1` (`contracts/adapters/v1`), sent as the body
+  of a data message for the device on the adapter's own edge node. Accepted leaves the
+  command pending: only the reading named as its state completes it. Refused fails it
+  at once with one of eight reasons: `not_allowed`, `out_of_range`, `wrong_type`,
+  `not_writable`, `not_found`, `rate_limited`, `no_connection` and `refused` (any other
+  bad status), with the server's status name where the server answered.
+- **Read back at once.** After a write the server took, the adapter reads the reading
+  named as the point's state and reports it with the server's time, so the command is
+  observed in a second or two instead of at the point's next sample. It is still the
+  reading that completes the command.
+- **Never queued, never twice.** A connection that is not collecting refuses with
+  `no_connection` at once. A command id answered before is answered from the adapter's
+  record of the last ten minutes. A command that reaches the adapter more than 30
+  seconds after it was sent is dropped unanswered, and the platform times it out.
+- **Rate limit.** One connection writes at most `IOT_OPCUA_WRITES_PER_SECOND` (10)
+  commands a second with a burst of `IOT_OPCUA_WRITE_BURST` (20), whichever data source
+  or person they come from. A command over it is refused as `rate_limited`, not
+  delayed. The connection page shows the limit; it travels with each deployment.
+- **An adapter without the write sign-in** (a switch was off when it was deployed)
+  answers `not_allowed`. The platform refuses such a command before it is sent, so this
+  is seen only when a redeployment after a switch was turned has not been applied yet.
 
 ## User flow
 
@@ -511,7 +551,7 @@ credentials, Fetch now, cursor resets and hardware credentials also need
 `Adapter.write-access` ([command points](#opc-ua)). The webhook receiver reports to
 `POST /api/internal/adapters/receiver-reports` with its own token.
 
-Not built yet: delivering a command to a building's server (spec 040, pull request 2),
+Not built yet: overrides with a duration and their release (spec 040, pull request 3),
 vendor command encoding (downlink), local-only brokers behind
 customer firewalls, and the guided hardware replacement flow with counter
 continuity ([roadmap](../roadmap.md#next)).

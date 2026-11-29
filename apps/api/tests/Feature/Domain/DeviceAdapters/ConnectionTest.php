@@ -291,6 +291,7 @@ final class ConnectionTest extends TestCase
     {
         $connection = $this->trusted();
         $this->assertSame(['identity' => null, 'username' => null, 'has_password' => false, 'has_user_certificate' => false, 'enabled' => false,
+            'rate' => ['per_second' => 10, 'burst' => 20],
             'switches' => ['deployment' => false, 'organization' => false, 'connection' => false, 'sign_in' => false],
             'allowed' => false, 'reason' => 'deployment_off', 'message' => 'Writing to a building is turned off for this platform. The platform operator turns it on.'], $connection['write']);
         $this->putJson("{$this->prefix}/{$connection['uuid']}/writing", ['enabled' => true])->assertUnprocessable()->assertJsonPath('message', 'Give the connection a write sign-in before turning writing on.');
@@ -333,8 +334,9 @@ final class ConnectionTest extends TestCase
         config(['adapters.building_writes_enabled' => true]);
         $this->assertSame('organization_off', $this->getJson($base)->json('data.write.reason'));
         $this->organization->forceFill(['building_writes_enabled' => true])->save();
-        // All three on: only the delivery, which pull request 2 builds, is missing.
-        $this->assertSame('delivery_unavailable', $this->getJson($base)->json('data.write.reason'));
+        // All three on: a command through this connection can be sent, at the connection's write limit.
+        $write = $this->getJson($base)->json('data.write');
+        $this->assertSame([true, null, ['per_second' => 10, 'burst' => 20]], [$write['allowed'], $write['reason'], $write['rate']]);
         $this->putJson("{$base}/writing", ['enabled' => false])->assertOk()->assertJsonPath('data.write.reason', 'connection_off');
         $this->putJson("{$base}/writing", ['enabled' => true])->assertOk();
         $removed = $this->deleteJson("{$base}/write-sign-in")->assertOk()->json('data.write');

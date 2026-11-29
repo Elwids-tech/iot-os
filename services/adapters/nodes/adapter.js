@@ -42,6 +42,11 @@ function sources() {
   opcuaSources ??= new Sources({ pkiRoot: path.join(dataDir(), "opcua-pki"), allowPrivate });
   return opcuaSources;
 }
+// The publisher keeps its born devices under the name `sources`.
+const sources_ = sources;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COMMAND_RESULT = "command.result.v1";
+const COMMAND_LIFE_MS = 30_000;
 // Results waiting for the publisher, per data source. A source that runs ahead of an
 // unreachable platform broker drops changes past this; the rhythm reads them again.
 const OPCUA_IN_FLIGHT = 1000;
@@ -247,7 +252,7 @@ module.exports = function (RED) {
     try {
       secrets = JSON.parse(node.credentials.opcua_secrets || "{}");
     } catch {}
-    const body = { connection: source.connection, secrets, private_ranges: source.private_ranges || [], platform_ranges: source.platform_ranges || [] };
+    const body = { connection: source.connection, secrets, private_ranges: source.private_ranges || [], platform_ranges: source.platform_ranges || [], ...(source.write ? { write: source.write } : {}) };
     const event = (payload) =>
       node.send([null, { payload: { ...payload, adapter_uuid: adapter, revision_uuid: config.revision_uuid, ...(payload.kind === "diagnostic" ? {} : { connection_uuid: source.connection.uuid }) } }]);
     let inFlight = 0;
@@ -528,13 +533,13 @@ module.exports = function (RED) {
     }
     // Resolves once the platform broker acknowledged the message; retries across
     // reconnects instead of dropping it.
-    async function deliver(kind, id, metrics) {
+    async function deliver(kind, id, metrics, extra) {
       for (;;) {
         while (!closed && !upstream(adapter).online) await whenOnline(adapter, 3600000);
         if (closed) throw Error("Publisher closed");
         const ok = await new Promise((resolve) => {
           const timer = setTimeout(() => resolve(false), 15000);
-          client.publish(`${root}/${kind}/${edge}/${id}`, sparkplug.encode(seq, metrics), { qos: 1, retain: false }, (error) => {
+          client.publish(`${root}/${kind}/${edge}/${id}`, sparkplug.encode(seq, metrics, Date.now(), extra), { qos: 1, retain: false }, (error) => {
             clearTimeout(timer);
             resolve(!error);
           });
@@ -550,14 +555,35 @@ module.exports = function (RED) {
       for (const [id, entry] of sources) publish("DBIRTH", id, entry.metrics);
     }
     client.on("connect", () => {
-      client.subscribe([`${root}/NCMD/${edge}`, `spBv1.0/STATE/${config.upstream.host_id}`], { qos: 1 });
+      client.subscribe([`${root}/NCMD/${edge}`, `${root}/DCMD/${edge}/+`, `spBv1.0/STATE/${config.upstream.host_id}`], { qos: 1 });
       birth();
       setOnline(adapter, true);
       report({ kind: "health", upstream_connected: true });
     });
+    // A command to a device collected from a building's server (spec 040): written once
+    // through the connection's write sign-in, and answered with one command-result.v1 as
+    // the body of a data message for that device. A command without an id cannot be
+    // answered, and one that waited longer than a command lives is never written late;
+    // the platform then times the command out by itself.
+    const commanded = new Map((config.bindings || []).map((b) => ["src-" + hash(b.source_device_id).slice(0, 32), b.source_device_id]));
+    async function command(id, raw) {
+      const payload = sparkplug.Payload.decode(raw);
+      const [metric] = payload.metrics || [];
+      if (!UUID.test(payload.uuid || "") || !metric?.name) return;
+      if (Date.now() - Number(payload.timestamp || 0) > COMMAND_LIFE_MS) return;
+      // Only a device this adapter was told to publish, and has announced: a data message
+      // for any other would be refused by the platform and cost a rebirth.
+      const sourceDeviceId = commanded.get(id);
+      if (!sourceDeviceId || !sources.has(id)) return;
+      const result = await sources_().command(adapter, payload.uuid, sourceDeviceId, metric.name, sparkplug.value(metric));
+      const body = Buffer.from(JSON.stringify({ command_uuid: payload.uuid, ...result, at: new Date().toISOString() }));
+      await deliver("DDATA", id, [], { uuid: COMMAND_RESULT, body });
+    }
     client.on("message", (topic, payload) => {
       try {
-        if (topic.includes("/NCMD/")) {
+        if (topic.includes("/DCMD/")) {
+          command(topic.split("/").pop(), payload).catch(() => {});
+        } else if (topic.includes("/NCMD/")) {
           const command = sparkplug.Payload.decode(payload);
           if (command.metrics.some((m) => m.name === "Node Control/Rebirth" && m.booleanValue)) birth();
         } else if (JSON.parse(payload.toString()).online === true) birth();

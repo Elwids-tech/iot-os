@@ -15,6 +15,9 @@ services:
       IOT_ADAPTER_ALLOW_PRIVATE_BROKERS: ${IOT_ADAPTER_ALLOW_PRIVATE_BROKERS:-false}
       # Spec 040: the deployment's switch for writing to a building's server. Off unless set.
       IOT_BUILDING_WRITES_ENABLED: ${IOT_BUILDING_WRITES_ENABLED:-false}
+      # How many commands a second one connection writes to its server, and how many at once.
+      IOT_OPCUA_WRITES_PER_SECOND: ${IOT_OPCUA_WRITES_PER_SECOND:-10}
+      IOT_OPCUA_WRITE_BURST: ${IOT_OPCUA_WRITE_BURST:-20}
   assistant-worker:
     environment: *adapter-env
   adapter-worker:

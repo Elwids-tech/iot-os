@@ -442,7 +442,7 @@ export type OpcuaCertificateNotice = {
  * Writing to the building's server through a connection (spec 040, ADR-056). Writing is
  * off three times: for the deployment, the organization and the connection.
  */
-export type BuildingWriteReason = "deployment_off" | "organization_off" | "no_write_sign_in" | "connection_off" | "delivery_unavailable";
+export type BuildingWriteReason = "deployment_off" | "organization_off" | "no_write_sign_in" | "connection_off";
 export type AdapterConnectionWrite = {
   /** The kind of write sign-in; null when the connection has none. Never anonymous. */
   identity: "username" | "certificate" | null;
@@ -451,6 +451,8 @@ export type AdapterConnectionWrite = {
   has_user_certificate: boolean;
   /** The connection's own switch. */
   enabled: boolean;
+  /** Commands a second the connection writes, and how many at once; over it a command is refused. */
+  rate: { per_second: number; burst: number };
   switches: { deployment: boolean; organization: boolean; connection: boolean; sign_in: boolean };
   /** True only when a command through this connection can be sent now. */
   allowed: boolean;

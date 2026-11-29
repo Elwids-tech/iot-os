@@ -1463,7 +1463,7 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
   const sent: { path: string; body: any }[] = [];
   // Writing (spec 040): on for the platform and the organization, so the connection's own part shows.
   const write = (change: Record<string, unknown> = {}) => ({
-    identity: null, username: null, has_password: false, has_user_certificate: false, enabled: false,
+    identity: null, username: null, has_password: false, has_user_certificate: false, enabled: false, rate: { per_second: 10, burst: 20 },
     switches: { deployment: true, organization: true, connection: false, sign_in: false },
     allowed: false, reason: "no_write_sign_in", message: "The connection Example Tower BMS has no write sign-in.", ...change,
   });
@@ -1490,7 +1490,7 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
       return data(connection);
     }
     if (path === `/${conn}/writing`) {
-      connection = { ...connection, write: { ...connection.write, enabled: body.enabled, switches: { ...connection.write.switches, connection: body.enabled }, reason: "delivery_unavailable", message: "Commands cannot be delivered to a building's server yet." } };
+      connection = { ...connection, write: { ...connection.write, enabled: body.enabled, switches: { ...connection.write.switches, connection: body.enabled }, allowed: body.enabled, reason: body.enabled ? null : "connection_off", message: body.enabled ? null : "Writing is turned off on the connection Example Tower BMS." } };
       return data(connection);
     }
     if (path === `/${conn}/endpoints`) {
@@ -1592,7 +1592,8 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
   await writing.click();
   await expect.poll(() => sent.find((r) => r.path.endsWith("/writing"))?.body).toEqual({ enabled: true });
   await expect(writing).toBeChecked();
-  await expect(page.getByText("Commands cannot be delivered to a building's server yet.")).toBeVisible();
+  await expect(page.getByText("Nothing can be written yet")).toBeHidden();
+  await expect(page.getByText("Up to 10 commands a second, 20 at once")).toBeVisible();
 
   const tree = page.getByRole("treegrid", { name: "Address space" });
   await expect(tree.getByText("L03-VAV-2")).toBeVisible();
@@ -1619,7 +1620,7 @@ test("a point map is picked from one equipment, applied to similar ones, given a
     server_certificate: { subject: "CN=Example Tower BMS simulator", fingerprint: "cd".repeat(32), valid_from: null, valid_to: "2030-01-01T00:00:00Z", application_uri: ns },
     pending_server_certificate: null,
     // Writing is on with a write sign-in, so a writable point can be made a command (spec 040).
-    write: { identity: "username", username: "operator", has_password: true, has_user_certificate: false, enabled: true, switches: { deployment: true, organization: true, connection: true, sign_in: true }, allowed: false, reason: "delivery_unavailable", message: "Commands cannot be delivered to a building's server yet." },
+    write: { identity: "username", username: "operator", has_password: true, has_user_certificate: false, enabled: true, rate: { per_second: 10, burst: 20 }, switches: { deployment: true, organization: true, connection: true, sign_in: true }, allowed: true, reason: null, message: null },
     state: "connected", status: { reason: null, checked_at: minutes(1) }, refused_points: [], created_at: minutes(60), updated_at: minutes(1),
   };
   // What the server allows of each point: only the setpoint may be written.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\DeviceAdapters\Services;
 
+use App\Domain\DeviceAdapters\Jobs\FollowWriteSwitches;
 use App\Domain\DeviceAdapters\Models\AdapterCandidate;
 use App\Domain\DeviceAdapters\Models\AdapterConnection;
 use App\Domain\DeviceAdapters\Models\AdapterRevision;
@@ -22,12 +23,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class BuildingWrites
 {
-    /**
-     * Whether the tenant's adapter delivers a device command to a building's server.
-     * It does not yet: pull request 2 of spec 040 builds the delivery and turns this on.
-     * Until then a control on a collected device says it cannot be delivered.
-     */
-    public const DELIVERS = false;
+    /** How often a data source still being deployed is waited for, ten seconds apart. */
+    private const FOLLOW_ATTEMPTS = 30;
 
     /**
      * The three switches and the write sign-in of a connection.
@@ -52,13 +49,66 @@ final class BuildingWrites
      */
     public function refusal(AdapterConnection $connection): ?array
     {
-        return $this->switchedOff($connection) ?? $this->undelivered();
+        return $this->switchedOff($connection);
     }
 
-    /** @return array{reason: string, message: string}|null */
-    private function undelivered(): ?array
+    /**
+     * What a deployment of a data source carries so its adapter may write: the write
+     * sign-in as the connection holds it now, and the connection's write limit. Nothing
+     * when a switch is off or the map has no command point, so an adapter holds a write
+     * sign-in only while it may use one (SC-005). Turning a switch or changing the
+     * sign-in deploys the applied revisions again (see redeploy).
+     *
+     * @return array{write?: array{identity: string, rate: array{per_second: int, burst: int}}, secrets?: array<string, string>}
+     */
+    public function deployment(AdapterConnection $connection, array $map): array
     {
-        return self::DELIVERS ? null : ['reason' => 'delivery_unavailable', 'message' => "Commands cannot be delivered to a building's server yet."];
+        if (PointMaps::commands($map) === [] || $this->switchedOff($connection)) {
+            return [];
+        }
+        $secrets = [];
+        foreach (array_filter($connection->write_secrets ?? [], 'filled') as $key => $value) {
+            $secrets["write_{$key}"] = $value;
+        }
+
+        return ['write' => ['identity' => $connection->write_identity, 'rate' => $this->rate()], 'secrets' => $secrets];
+    }
+
+    /**
+     * How many writes a second one connection takes, and how many at once (FR-017).
+     *
+     * @return array{per_second: int, burst: int}
+     */
+    public function rate(): array
+    {
+        return ['per_second' => max(1, (int) config('adapters.opcua.writes_per_second')), 'burst' => max(1, (int) config('adapters.opcua.write_burst'))];
+    }
+
+    /**
+     * Deploys again, as they are, the applied revisions of the connection's data sources
+     * that have command points: after a switch was turned or the write sign-in changed,
+     * so the adapter gains or loses the sign-in with it.
+     *
+     * @return list<string> the data sources deployed again
+     */
+    public function redeploy(AdapterConnection $connection, int $actor, int $attempt = 0): array
+    {
+        if ($connection->state === 'paused') {
+            return [];
+        }
+        $adapters = DeviceAdapter::where('adapter_connection_id', $connection->id)->whereNotNull('applied_revision_uuid')->where('status', '!=', 'failed')->get()
+            ->filter(fn (DeviceAdapter $adapter) => PointMaps::commands(AdapterRevision::where('uuid', $adapter->applied_revision_uuid)->value('definition')['source']['point_map'] ?? []) !== []);
+        // A data source being deployed right now may have read the connection before this
+        // change: it is deployed again once that deployment is over.
+        [$busy, $free] = $adapters->partition(fn (DeviceAdapter $adapter) => $adapter->status === 'pending');
+        if ($free->isNotEmpty()) {
+            app(AdapterService::class)->redeployOnce($free->pluck('id')->all(), $actor);
+        }
+        if ($busy->isNotEmpty() && $attempt < self::FOLLOW_ATTEMPTS) {
+            FollowWriteSwitches::dispatch($connection->id, $actor, $attempt + 1)->delay(now()->addSeconds(10))->afterCommit();
+        }
+
+        return $adapters->pluck('uuid')->values()->all();
     }
 
     /** @return array{reason: string, message: string}|null */
@@ -89,7 +139,7 @@ final class BuildingWrites
      * from a server. The connection is named only inside its own organization (a device
      * moved to another organization keeps reporting through it, spec 031).
      *
-     * @return array{connection: array{uuid: string, name: string}|null, allowed: bool, reason: string|null, message: string|null}|null
+     * @return array{connection: array{uuid: string, name: string}|null, state_within_seconds: int, allowed: bool, reason: string|null, message: string|null}|null
      */
     public function forDevice(Device $device): ?array
     {
@@ -100,8 +150,14 @@ final class BuildingWrites
         $connection = AdapterConnection::findOrFail($adapter->adapter_connection_id);
         $refusal = $this->refusal($connection);
 
+        // A steady point is reported once every rhythm, so a control on it counts a
+        // reading as current for two rhythms and a little, not for the half minute a
+        // device that reports by itself gets.
+        $rhythm = (int) (AdapterRevision::where('uuid', $adapter->applied_revision_uuid)->value('definition')['source']['point_map']['rhythm_seconds'] ?? 300);
+
         return [
             'connection' => $connection->organization_id === $device->organization_id ? $connection->only(['uuid', 'name']) : null,
+            'state_within_seconds' => 2 * $rhythm + 30,
             'allowed' => $refusal === null,
             'reason' => $refusal['reason'] ?? null,
             'message' => $refusal['message'] ?? null,
@@ -139,9 +195,6 @@ final class BuildingWrites
             throw ValidationException::withMessages(['value' => isset($command['limits'])
                 ? "Send a value from {$command['limits'][0]} to {$command['limits'][1]}."
                 : 'Send one of the states this point may be set to.']);
-        }
-        if ($refusal = $this->undelivered()) {
-            throw new HttpResponseException(response()->json([...$refusal, 'message' => $refusal['message'].' Nothing was sent.'], 409));
         }
     }
 }

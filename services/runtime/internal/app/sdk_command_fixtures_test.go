@@ -29,7 +29,7 @@ func TestSDKCommandFixtures(t *testing.T) {
 			t.Fatal(err)
 		}
 		metric.Timestamp = proto.Uint64(sdkFixtureTime)
-		raw, err := commandPayload(metric, at)
+		raw, err := commandPayload(metric, at, "")
 		if err != nil {
 			t.Fatal(err)
 		}

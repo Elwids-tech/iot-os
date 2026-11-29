@@ -6,6 +6,8 @@ namespace App\Domain\Administration\Http\Controllers;
 
 use App\Domain\Audit\Services\ActivityLog;
 use App\Domain\Authorization\Permissions\PlatformAdministrationPermission;
+use App\Domain\DeviceAdapters\Models\AdapterConnection;
+use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\Shared\Models\Organization;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -31,6 +33,10 @@ final class PlatformOrganizationBuildingWritesController
         if ((bool) $organization->building_writes_enabled !== $enabled) {
             $organization->forceFill(['building_writes_enabled' => $enabled])->save();
             ActivityLog::record($enabled ? 'organization.building_writes_turned_on' : 'organization.building_writes_turned_off', $organization, $request->user(), $organization);
+            // Each connection's adapters gain or lose the write sign-in with the switch.
+            foreach (AdapterConnection::where('organization_id', $organization->id)->whereNotNull('write_identity')->get() as $connection) {
+                app(BuildingWrites::class)->redeploy($connection, (int) $request->user()->id);
+            }
         }
 
         return ['data' => $this->view($organization)];

@@ -10,7 +10,8 @@ const crypto = require("node:crypto");
 const { Collector } = require("./collect.cjs");
 const { resolveMap } = require("./resolve.cjs");
 const { Keeper, REASONS } = require("./session.cjs");
-const { certificateInfo, settingsOf } = require("./routes.cjs");
+const { certificateInfo, settingsOf, writeSettingsOf } = require("./routes.cjs");
+const { Bucket, Writer } = require("./write.cjs");
 
 const DATATYPES = { number: "Double", integer: "Int64", boolean: "Boolean", string: "String" };
 const STATUS_EVERY_MS = 60_000;
@@ -66,8 +67,9 @@ function rows(list, map) {
 }
 
 class Registration {
-  constructor(adapter, map, profile, handlers) {
+  constructor(adapter, map, profile, handlers, write = null) {
     this.adapter = adapter;
+    this.write = write; // session settings signed in as the write identity, or null
     this.map = map;
     this.profile = profile;
     this.handlers = handlers;
@@ -123,6 +125,8 @@ class Shared {
     this.uuid = uuid;
     this.key = key;
     this.registrations = new Map();
+    this.writers = new Map(); // write settings -> Writer
+    this.rate = undefined; // { perSecond, burst } from the deployment
     this.connection = null;
     this.state = { state: "unreachable", reason: null, message: null, fix: null, since: new Date().toISOString() };
     this.keeper = new Keeper(settings);
@@ -154,6 +158,33 @@ class Shared {
     this.keeper.start();
   }
 
+  /**
+   * Writes one command for a data source reading through this connection (spec 040).
+   * One rate limit for the connection, whichever data source the command is for; one
+   * write session per write sign-in. A connection that is down refuses at once: a
+   * command is never queued (FR-015).
+   */
+  command(registration, id, sourceId, key, value) {
+    if (!this.connection) return Promise.resolve({ outcome: "refused", reason: "no_connection", status: null });
+    const signIn = registration.write ? crypto.createHash("sha256").update(JSON.stringify(registration.write)).digest("hex") : "";
+    let writer = this.writers.get(signIn);
+    if (!writer) {
+      this.bucket ??= new Bucket(this.rate);
+      writer = new Writer(registration.write, { bucket: this.bucket });
+      this.writers.set(signIn, writer);
+    }
+    const known = writer.answered.has(id);
+    const result = writer.command(id, registration.map, sourceId, key, value);
+    // The reading that shows the point's state is read at once after a write the server
+    // took, so the command is observed without waiting for the next sample. Only a
+    // reading completes a command; this just asks for it sooner.
+    if (!known) {
+      const stateKey = registration.map.readings.find((r) => r.key === key)?.command?.state_key;
+      result.then((answer) => (answer.outcome === "accepted" && stateKey ? registration.collector?.read(sourceId, stateKey) : null)).catch(() => {});
+    }
+    return result;
+  }
+
   add(registration) {
     this.registrations.set(registration.adapter, registration);
     this._report(registration);
@@ -171,6 +202,8 @@ class Shared {
     clearInterval(this.timer);
     await Promise.all([...this.registrations.values()].map((r) => r.stop()));
     this.registrations.clear();
+    await Promise.all([...this.writers.values()].map((w) => w.close()));
+    this.writers.clear();
     await this.keeper.stop();
   }
 
@@ -239,7 +272,8 @@ class Sources {
       this.shared.set(uuid, shared);
     }
     shared.registrations.get(adapter)?.stop();
-    const registration = new Registration(adapter, map, profile, handlers);
+    const registration = new Registration(adapter, map, profile, handlers, writeSettingsOf(body, { pkiRoot: this.pkiRoot, allowPrivate: this.allowPrivate() }));
+    if (body.write?.rate) shared.rate = { perSecond: body.write.rate.per_second, burst: body.write.rate.burst };
     shared.add(registration);
     return async () => {
       const current = this.shared.get(uuid);
@@ -263,6 +297,19 @@ class Sources {
     const settings = settingsOf(body, { pkiRoot: this.pkiRoot, allowPrivate: this.allowPrivate() });
     const key = crypto.createHash("sha256").update(JSON.stringify(settings)).digest("hex");
     return key === shared.key ? shared.connection : null;
+  }
+
+  /**
+   * Writes one command to the building for a data source this runtime collects
+   * (spec 040): the equipment by its source id, the reading by its key. Resolves to a
+   * command-result.v1 outcome; never throws.
+   */
+  command(adapter, id, sourceId, key, value) {
+    for (const shared of this.shared.values()) {
+      const registration = shared.registrations.get(adapter);
+      if (registration) return shared.command(registration, id, sourceId, key, value);
+    }
+    return Promise.resolve({ outcome: "refused", reason: "no_connection", status: null });
   }
 
   async closeAll() {

@@ -592,10 +592,13 @@ async function deploy(body) {
   } else if (body.source.type === "opcua") {
     // Collected by the tenant runtime through the connection Laravel sends with the
     // revision (spec 038 PR 5). The settings are checked here as browsing checks them.
-    const { connection, point_map, secrets, private_ranges, platform_ranges } = body.source;
+    const { connection, point_map, secrets, private_ranges, platform_ranges, write } = body.source;
     settingsOf({ connection, secrets, private_ranges, platform_ranges }, { pkiRoot: path.join(stateRoot, "opcua-pki"), allowPrivate: allowPrivate() });
     ensure(point_map && Array.isArray(point_map.readings) && point_map.readings.length && Array.isArray(point_map.equipment) && point_map.equipment.length, "A point map is required");
-    source = { type: "opcua", connection, point_map, secrets: secrets || {}, private_ranges: private_ranges || [], platform_ranges: platform_ranges || [] };
+    // The write sign-in of a revision with command points (spec 040): its identity and
+    // the connection's write limit here, its secrets as write_* beside the others.
+    ensure(write === undefined || (["username", "certificate"].includes(write?.identity) && (write.rate === undefined || (write.rate.per_second > 0 && write.rate.burst >= 1))), "The write sign-in is not valid");
+    source = { type: "opcua", connection, point_map, secrets: secrets || {}, private_ranges: private_ranges || [], platform_ranges: platform_ranges || [], ...(write ? { write: { identity: write.identity, ...(write.rate ? { rate: write.rate } : {}) } } : {}) };
   } else if (body.source.type === "platform") {
     await provisionClient(
       body.tenant,

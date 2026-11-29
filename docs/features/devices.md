@@ -639,10 +639,24 @@ refused with a reason (`409` with `reason` and `message`) unless writing is on f
 deployment, the organization and the connection, the connection has a write sign-in,
 and the deployed map still marks the reading as a command; a value outside the map's
 limits is refused as invalid. The device's `building_writes` says the same before
-anything is tried, and the Control tab shows the reason in place of sending. Until
-spec 040's delivery is built the last reason is that commands cannot be delivered to a
-building's server yet: nothing is prepared, asked of the runtime or published. A
-device that is not collected from a server is commanded exactly as before.
+anything is tried, and the Control tab shows the reason in place of sending. A refused
+command is not prepared, asked of the runtime or published. Otherwise it is a command
+like any other, [written to the building by the adapter](adapters.md#delivering-a-command):
+the server taking the write does not complete it, the reading that shows the point's
+state does. When the server or the adapter refuses, the command fails at once with a
+`reason` (`not_allowed`, `out_of_range`, `wrong_type`, `not_writable`, `not_found`,
+`rate_limited`, `no_connection`, `refused`) and words the control and the command list
+show, with the server's own status name. A device that is not collected from a server
+is commanded exactly as before.
+
+A control needs a current reading of the state it changes. A device that reports by
+itself must have reported within 30 seconds; a collected point is reported once every
+rhythm while it is steady, so its reading counts as current for two rhythms and 30
+seconds (`building_writes.state_within_seconds`).
+
+Every command keeps `previous_value`: what the parameter read when the command was
+confirmed, where the runtime had a usable reading. The command list shows it under the
+value sent, and the activity log records it with the confirmation.
 
 ## Telemetry viewer
 
