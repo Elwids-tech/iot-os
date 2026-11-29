@@ -145,6 +145,7 @@
         "water": {"$ref": "#/$defs/refs"},
         "chilled_water": {"$ref": "#/$defs/refs"},
         "condenser_water": {"$ref": "#/$defs/refs"},
+        "irrigation": {"$ref": "#/$defs/refs"},
         "heating_water": {"$ref": "#/$defs/refs"}
       }
     },

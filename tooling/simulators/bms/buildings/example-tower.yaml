@@ -185,12 +185,12 @@ plans:
       - {key: CR-1, type: cold_room, name: Chilled store, zone: Z4, at: [46.3, 23.0, 0], facing: 270, fed_by: {power: EM-2}}
       - {key: FR-1, type: freezer_room, name: Freezer, zone: Z4, at: [46.3, 27.5, 0], facing: 270, fed_by: {power: EM-2}}
       # The garden: six beds, a bank of grow lights over each, and what waters and feeds them.
-      - {key: BED-1, type: garden_bed, name: Planting bed 1, zone: Z1, at: [8.0, 4.5, 0], facing: 0}
-      - {key: BED-2, type: garden_bed, name: Planting bed 2, zone: Z1, at: [24.0, 4.5, 0], facing: 0}
-      - {key: BED-3, type: garden_bed, name: Planting bed 3, zone: Z1, at: [40.0, 4.5, 0], facing: 0}
-      - {key: BED-4, type: garden_bed, name: Planting bed 4, zone: Z2, at: [7.5, 15.0, 0], facing: 90}
-      - {key: BED-5, type: garden_bed, name: Planting bed 5, zone: Z3, at: [8.0, 25.5, 0], facing: 0}
-      - {key: BED-6, type: garden_bed, name: Planting bed 6, zone: Z3, at: [22.0, 25.5, 0], facing: 0}
+      - {key: BED-1, type: garden_bed, name: Planting bed 1, zone: Z1, at: [8.0, 4.5, 0], facing: 0, fed_by: {irrigation: NUT-1}}
+      - {key: BED-2, type: garden_bed, name: Planting bed 2, zone: Z1, at: [24.0, 4.5, 0], facing: 0, fed_by: {irrigation: NUT-1}}
+      - {key: BED-3, type: garden_bed, name: Planting bed 3, zone: Z1, at: [40.0, 4.5, 0], facing: 0, fed_by: {irrigation: NUT-1}}
+      - {key: BED-4, type: garden_bed, name: Planting bed 4, zone: Z2, at: [7.5, 15.0, 0], facing: 90, fed_by: {irrigation: NUT-1}}
+      - {key: BED-5, type: garden_bed, name: Planting bed 5, zone: Z3, at: [8.0, 25.5, 0], facing: 0, fed_by: {irrigation: NUT-1}}
+      - {key: BED-6, type: garden_bed, name: Planting bed 6, zone: Z3, at: [22.0, 25.5, 0], facing: 0, fed_by: {irrigation: NUT-1}}
       - {key: GL-1, type: grow_light, name: Grow lights over bed 1, zone: Z1, at: [8.0, 4.5, 2.6], facing: 0, fed_by: {power: EM-1}}
       - {key: GL-2, type: grow_light, name: Grow lights over bed 2, zone: Z1, at: [24.0, 4.5, 2.6], facing: 0, fed_by: {power: EM-1}}
       - {key: GL-3, type: grow_light, name: Grow lights over bed 3, zone: Z1, at: [40.0, 4.5, 2.6], facing: 0, fed_by: {power: EM-1}}

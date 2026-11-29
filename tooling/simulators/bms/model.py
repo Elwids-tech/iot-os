@@ -23,7 +23,7 @@ MODEL_FILE = HERE / 'buildings' / 'example-tower.yaml'
 SCHEMA_FILE = HERE / 'buildings' / 'building.schema.json'
 SIZES = ('standard', 'demo', 'tower', 'large')
 LEVEL_KEY = re.compile(r'^(B[0-9]|G|L[0-9]{2}|RF)$')
-MEDIA = ('power', 'air', 'water', 'chilled_water', 'condenser_water', 'heating_water')
+MEDIA = ('power', 'air', 'water', 'chilled_water', 'condenser_water', 'heating_water', 'irrigation')
 
 
 class ModelError(ValueError):

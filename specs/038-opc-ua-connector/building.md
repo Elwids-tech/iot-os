@@ -373,7 +373,8 @@ station, one misting system and the garden sensors.
   Auto its valve opens five points under the setpoint and shuts five over it, and a
   watering takes a couple of minutes. Its valve can be held Open or Closed.
 - The **nutrient station** doses two nutrients to hold the feed's conductivity and
-  holds its pH; its two tanks run down as it doses.
+  holds its pH; its two tanks run down as it doses. It feeds every bed: the model's
+  links say so with a medium of their own, `irrigation`.
 - **Misting** holds the humidity at the planting. It is irrigation, and nothing to do
   with the building's fire sprinklers.
 - The **grow lights** and their ultraviolet lockout are as on the tower's Level 1.
