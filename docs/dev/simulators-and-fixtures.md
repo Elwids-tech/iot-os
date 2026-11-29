@@ -397,12 +397,25 @@ already done:
   what its card should read and its alarm contacts. It activates their devices, all
   84. A data source that already collects the same readings from the same equipment
   is used as it is, so a device is not collected twice.
+
+  With the simulator at its `tower` size (`BMS_SIMULATOR_SIZE=tower`) it collects the
+  whole building, 294 devices in 49 data sources: the same kinds on the other floors,
+  each in a source of its own that takes only what no source collects yet, and the
+  kinds that size adds (tanks, the generator, transformers, the transfer switch, the
+  fire panel, lifts, car park fans and carbon monoxide, sump pumps, vehicle chargers,
+  the hot water heater, water meters, fan coil units, the kitchen's exhaust fan and
+  gas alarm). A kind the running size has none of is skipped. The first run at this
+  size takes about half an hour: a device is activated once it has reported, and a
+  reading that has not changed arrives with the next full report.
 - **Three automations** that raise the platform's own alerts when a scenario is on:
   a zone too warm (`zone_temperature` above 25 °C on `L03-VAV-2`), a water leak
   (`leak_detector` on `L03-SEN-1`) and a filter alarm (`filter_alarm` on `L03-AHU-1`).
 - **An application**, `Twin Studio demo`, granted exactly those devices with the read
   abilities `devices:read`, `telemetry:read`, `telemetry:stream`, `alerts:read` and
-  `entities:read`. With `--token-file` it issues a 30-day token and writes it there
+  `entities:read`. A grant names at most 100 devices, so past that the building
+  is granted as a place: the script makes one Site, `Example Tower (twin demo)`,
+  places every device in it (each reading named after its device there, since two
+  devices of a kind share their reading names) and grants that Site. With `--token-file` it issues a 30-day token and writes it there
   with the API origin and the organization, as the three variables an
   `@iot-os/integration-sdk` client reads. The token is never printed. Changing the
   grant or issuing again ends the token before it.

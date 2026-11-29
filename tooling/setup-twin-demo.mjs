@@ -6,10 +6,14 @@
 // It does three things, each only where it is not already done:
 //   1. Data sources on the OPC UA connection to the building simulator, one for each
 //      kind of equipment in the building, with the readings the twin shows for it.
-//      Their devices are activated: all 84 at the simulator's `standard` size.
+//      Their devices are activated: all 84 at the simulator's `standard` size, all 294
+//      at its `tower` size (BMS_SIMULATOR_SIZE=tower). A kind the running size has none
+//      of is skipped.
 //   2. Three automations that raise the platform's own alerts when a simulator scenario
 //      is switched on: a zone too warm, a water leak on a level, a filter alarm.
-//   3. An integration application granted exactly those devices, read-only. With
+//   3. An integration application granted exactly those devices, read-only. A grant
+//      names at most 100 devices, so a bigger building is granted as a place: one
+//      Site, "Example Tower (twin demo)", that every device is placed in. With
 //      --token-file its token is issued and written there with the two other settings a
 //      client needs. The token is never printed.
 //
@@ -47,7 +51,8 @@ const done = (text) => console.log("OK   " + text)
 // shows for it (what its card reads first, then its alarm contacts). The other equipment
 // of the kind is found by its declared type; zone boxes come in three types that share
 // their readings, so they are found by those names. The simulator's `standard` size has
-// 84 pieces of equipment in these 24 kinds.
+// 84 pieces of equipment in the first 24 kinds; its `tower` size has 294 in all 42. A kind
+// the running simulator has none of is skipped.
 const kind = (name, example, readings, by = "type") => ({ name: `${name} (twin demo)`, type: `${name} (twin demo)`, example, readings, by })
 const SOURCES = [
   kind("Zone boxes", "L03-VAV-2", ["zone_temperature", "temperature_setpoint", "damper_position", "occupancy"], "names"),
@@ -73,6 +78,33 @@ const SOURCES = [
   kind("Weather stations", "RF-WX-1", ["outdoor_temperature", "outdoor_humidity", "wind_speed"]),
   kind("Exhaust fans", "RF-EF-1", ["status", "fault"]),
   kind("Stair pressurisation fans", "RF-SPF-1", ["stair_pressure", "status", "fault"]),
+  // What the `tower` size adds to the `standard` one: the two basements, the ground floor and Level 1.
+  // More floors of kinds the `standard` size already has. Each takes what no source collects yet.
+  kind("Zone boxes, other floors", "L04-VAV-2", ["zone_temperature", "temperature_setpoint", "damper_position", "occupancy"], "names"),
+  kind("Air handling units, other floors", "L04-AHU-1", ["supply_fan_status", "supply_air_temperature", "supply_fan_fault", "filter_alarm"]),
+  kind("Floor sensors, other floors", "L04-SEN-1", ["leak_detector", "plant_room_temperature"]),
+  kind("Lighting zones, other floors", "L04-LTG-1", ["light_level", "power", "lights_on"]),
+  kind("Blind groups, other floors", "L04-BLD-1", ["position"]),
+  kind("Electricity sub-meters, other floors", "L04-EM-1", ["power", "energy"]),
+  kind("Pumps, other floors", "B1-BP-1", ["status", "power", "fault"]),
+  kind("Tanks", "B1-TNK-1", ["level", "low_level_alarm", "high_level_alarm"]),
+  kind("Generators", "B1-GEN-1", ["fuel_level", "output_power", "status", "engine_temperature", "fault", "low_fuel_alarm"]),
+  kind("Transformers", "B1-TX-1", ["load", "winding_temperature", "power", "over_temperature_alarm"]),
+  kind("Transfer switches", "B1-ATS-1", ["mains_available", "fault"]),
+  kind("Water meters", "B1-WM-1", ["flow", "volume", "leak_alarm"]),
+  kind("Hot water heaters", "B1-DHW-1", ["tank_temperature", "return_temperature", "pump_status", "fault", "low_temperature_alarm"]),
+  kind("Fire systems", "B1-FIRE-1", ["sprinkler_tank_level", "system_normal", "any_fire_alarm", "panel_fault", "sprinkler_flow", "tank_low_alarm"]),
+  kind("Vehicle chargers", "B1-EVC-1", ["power", "energy"]),
+  kind("Basement 1 sensors", "B1-SEN-1", ["switchroom_temperature", "generator_room_temperature", "water_room_temperature"]),
+  kind("Car park ventilation", "B2-CPV-1", ["highest_co"]),
+  kind("Car park fans", "B2-CPF-1", ["speed", "power", "status", "fault"]),
+  kind("Sump pumps", "B2-SMP-1", ["pit_level", "status", "fault", "high_level_alarm"]),
+  kind("Basement 2 sensors", "B2-SEN-1", ["leak_detector"]),
+  kind("Lifts", "G-LIFT-1", ["current_level", "load", "fault"]),
+  kind("Fan coil units", "G-FCU-1", ["room_temperature", "fan_speed", "valve_position", "fan_status", "fault", "condensate_alarm"]),
+  kind("Ground floor sensors", "G-SEN-1", ["leak_detector"]),
+  kind("Kitchen exhaust fans", "L01-KEF-1", ["speed", "status", "fault"]),
+  kind("Level 1 sensors", "L01-SEN-1", ["kitchen_temperature", "gas_leak_alarm"]),
   kind("Roof sensors", "RF-SEN-1", ["lift_machine_room_temperature"]),
 ]
 // One automation: a reading of one device, compared where it is a number, raising an alert.
@@ -124,11 +156,29 @@ assert.equal((await api("POST", `${conn}/test`)).data.connected, true, "The conn
 // 1. Data sources. One that already collects the same readings from the same equipment
 // is used as it is, whatever it is called, so a device is never collected twice.
 const devices = {}
+// Each collected device's kind and name, by its id: a place names every reading of every device in it.
+const kinds = {}
+// The running sources and their maps, read once and again only after this run starts one:
+// with fifty kinds, reading every source for every kind would be thousands of requests.
+let running = null
+const runningSources = async () => {
+  if (!running) {
+    running = []
+    for (const candidate of (await api("GET", `${path}/device-adapters`)).data.filter((a) => a.status === "running")) {
+      running.push({ candidate, map: (await api("GET", `${path}/device-adapters/${candidate.uuid}`)).data.source?.point_map })
+    }
+  }
+  return running
+}
 for (const spec of SOURCES) {
   const collecting = []
-  for (const candidate of (await api("GET", `${path}/device-adapters`)).data.filter((a) => a.status === "running")) {
-    const map = (await api("GET", `${path}/device-adapters/${candidate.uuid}`)).data.source?.point_map
-    if (map?.protocol !== "opcua" || !map.equipment?.some((e) => e.display_name === spec.example)) continue
+  // Every piece of equipment a running source already collects, whatever its kind: a
+  // source made here for more floors of a kind leaves those to the source that has them.
+  const collected = new Set()
+  for (const { candidate, map } of await runningSources()) {
+    if (map?.protocol !== "opcua") continue
+    for (const e of map.equipment ?? []) collected.add(e.display_name)
+    if (!map.equipment?.some((e) => e.display_name === spec.example)) continue
     if (spec.readings.every((key) => map.readings.some((r) => r.address?.relative_path?.at(-1)?.name === key))) collecting.push(candidate)
   }
   // Where two do, the choice must not change between runs, or the grant would: the one
@@ -154,7 +204,11 @@ for (const spec of SOURCES) {
   }
   if (!adapter) {
     const box = (await api("POST", `${conn}/nodes/search`, { text: spec.example })).data.matches.find((n) => n.display_name === spec.example && n.kind !== "point")
-    assert.ok(box, `${spec.example} is not on the server`)
+    // The simulator's smaller sizes have no such equipment: nothing to collect.
+    if (!box) {
+      console.log(`     ${spec.name}: the server has no ${spec.example}; skipped`)
+      continue
+    }
     const children = (await api("GET", `${conn}/nodes?parent=${encodeURIComponent(`nsu=${box.namespace_uri};${box.node_id}`)}`)).data.items
     const points = spec.readings.map((key) => children.find((n) => n.name === key)).filter(Boolean)
     assert.equal(points.length, spec.readings.length, `${spec.example} lacks a reading`)
@@ -165,7 +219,7 @@ for (const spec of SOURCES) {
     const first = { source_id: box.path.map((s) => s.name).join("/"), display_name: box.display_name, address: { node_id: box.node_id, namespace_uri: box.namespace_uri, path: box.path } }
     const similar = (await api("POST", `${conn}/nodes/similar`, { equipment: { node: `nsu=${box.namespace_uri};${box.node_id}`, path: box.path }, points: readings.map((r) => ({ key: r.key, name: r.address.relative_path[0].name })), by: spec.by })).data
     const others = similar.matches
-      .filter((m) => m.source_id !== first.source_id && !m.missing?.length)
+      .filter((m) => m.source_id !== first.source_id && !m.missing?.length && !collected.has(m.display_name))
       .map((m) => ({ source_id: m.source_id, display_name: m.display_name, address: { ...m.address, namespace_uri: m.address.namespace_uri ?? NS, path: m.address.path.map((s) => ({ ...s, namespace_uri: s.namespace_uri ?? NS })) } }))
     const equipment = [first, ...others]
     expected = equipment.length
@@ -178,6 +232,7 @@ for (const spec of SOURCES) {
     await api("POST", `${path}/device-adapters/${saved.uuid}/deploy`, { request_uuid: randomUUID(), draft_revision: saved.draft_revision }, 202)
     await until(`${spec.name} collecting`, () => api("GET", `${path}/device-adapters/${saved.uuid}`), (r) => r.data.status === "running" || r.data.status === "failed", 300).then((r) => assert.equal(r.data.status, "running", "The data source failed to start"))
     adapter = saved
+    running = null
   }
   const candidates = `${path}/device-adapters/${adapter.uuid}/candidates`
   const sources = await until(`${spec.name} reporting`, () => api("GET", candidates), (r) => r.data.length >= expected, 150)
@@ -197,7 +252,10 @@ for (const spec of SOURCES) {
     await delay(45000)
   }
   const active = (await api("GET", candidates)).data.filter((c) => c.device)
-  for (const c of active) devices[c.name ?? c.device.name] = c.device.uuid
+  for (const c of active) {
+    devices[c.name ?? c.device.name] = c.device.uuid
+    kinds[c.device.uuid] = { kind: spec.name, name: c.name ?? c.device.name }
+  }
   done(`${collecting[0] ? "collecting already" : started ? "carried on" : "created"}: ${adapter.name ?? spec.name}, ${active.length} devices, readings ${spec.readings.join(", ")}`)
 }
 
@@ -238,16 +296,48 @@ for (const spec of AUTOMATIONS) {
   done(`automation applied: ${spec.name}`)
 }
 
-// 3. The application: exactly these devices, read-only.
+// 3. The application: exactly these devices, read-only. A grant names up to 100 devices;
+// a bigger building is granted as a place instead: one Site that every device stands in.
 const granted = Object.values(devices).sort()
+let grant = { device_uuids: granted }
+if (granted.length > 100) {
+  const PLACE = "Example Tower (twin demo)"
+  let place = (await api("GET", `${path}/entities`)).data.find((e) => e.name === PLACE)
+  if (!place) place = (await api("POST", `${path}/entities`, { type_key: "site", name: PLACE, timezone: "UTC" }, 201)).data
+  // Two zone boxes in one place both have a `zone_temperature`: each reading is named
+  // after its device there. Devices of a kind share their parameters, read once a kind.
+  const parametersOf = {}
+  const parameters = (value) => {
+    if (Array.isArray(value)) return value.length && value.every((p) => p && typeof p.uuid === "string" && typeof p.key === "string") ? value : value.map(parameters).find(Boolean)
+    return value && typeof value === "object" ? Object.values(value).map(parameters).find(Boolean) : undefined
+  }
+  const here = new Set()
+  for (let page = 1; ; page += 1) {
+    const list = await api("GET", `${path}/entities/${place.uuid}/devices?page=${page}`)
+    for (const d of list.data ?? []) here.add(d.uuid ?? d.device?.uuid)
+    if (!list.data?.length || page >= (list.meta?.last_page ?? 1)) break
+  }
+  let placed = 0
+  for (const uuid of granted) {
+    if (here.has(uuid)) continue
+    const { kind, name: device } = kinds[uuid]
+    parametersOf[kind] ??= parameters((await api("GET", `${path}/devices/${uuid}`)).data) ?? []
+    const leaf_names = Object.fromEntries(parametersOf[kind].map((p) => [p.uuid, `${device}.${p.key}`]))
+    await api("PUT", `${path}/devices/${uuid}/placement`, { entity_uuid: place.uuid, leaf_names })
+    placed += 1
+  }
+  done(`place: ${PLACE}, ${granted.length} devices in it (${placed} placed now)`)
+  grant = { entity_uuids: [place.uuid] }
+}
+const sameGrant = (a) => JSON.stringify([...(a.device_uuids ?? [])].sort()) === JSON.stringify(grant.device_uuids ?? []) && JSON.stringify([...(a.entity_uuids ?? [])].sort()) === JSON.stringify(grant.entity_uuids ?? [])
 const name = arg("application", "Twin Studio demo")
 let application = (await api("GET", `${path}/applications`)).data.find((a) => a.name === name && !a.revoked_at)
 if (!application) {
-  application = (await api("POST", `${path}/applications`, { name, abilities: ABILITIES, device_uuids: granted }, 201)).data
+  application = (await api("POST", `${path}/applications`, { name, abilities: ABILITIES, ...grant }, 201)).data
   done(`application created: ${name}, ${granted.length} devices`)
-} else if (JSON.stringify([...(application.device_uuids ?? [])].sort()) !== JSON.stringify(granted) || JSON.stringify([...application.abilities].sort()) !== JSON.stringify([...ABILITIES].sort())) {
+} else if (!sameGrant(application) || JSON.stringify([...application.abilities].sort()) !== JSON.stringify([...ABILITIES].sort())) {
   // Changing a grant ends the application's token, so it is changed only when it differs.
-  application = (await api("PUT", `${path}/applications/${application.uuid}`, { revision: application.revision, name, abilities: ABILITIES, device_uuids: granted })).data
+  application = (await api("PUT", `${path}/applications/${application.uuid}`, { revision: application.revision, name, abilities: ABILITIES, ...grant })).data
   done(`application granted again: ${name}, ${granted.length} devices (its earlier token no longer works)`)
 } else {
   done(`application already granted: ${name}, ${granted.length} devices`)
