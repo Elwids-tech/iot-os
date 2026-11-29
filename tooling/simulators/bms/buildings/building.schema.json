@@ -83,6 +83,15 @@
               "height": {"type": "number", "exclusiveMinimum": 0}
             }
           },
+          "replace": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "minProperties": 1,
+              "properties": {"name": {"$ref": "#/$defs/name"}, "plan": {"$ref": "#/$defs/key"}}
+            }
+          },
           "move": {
             "type": "object",
             "additionalProperties": {

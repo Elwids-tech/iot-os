@@ -338,11 +338,50 @@ The simulator's `--size` option chooses how much of it runs:
 | Size | What runs | Points | Devices |
 | --- | --- | --- | --- |
 | `standard` (default) | Levels 2 and 3, the plant floor, the roof, the main meter | 706 | 84 |
+| `demo` | Nine levels made to be shown: see [The demo building](#the-demo-building) | 1,598 | 193 |
 | `tower` | The whole building | 2,513 | 299 |
 | `large` | The tower with 30 office floors | 6,649 | 783 |
 
 `standard` keeps the local stack and the tests light, and still has 14 zones, a
 complete plant and every point kind. `tower` is the one a 3D model is drawn for.
+
+## The demo building
+
+Added 2026-11-29, for showing the building in a digital twin. The tower repeats one
+office floor eight times, which is right for a load test and dull to look at. The
+`demo` size keeps one of everything:
+
+| Level | Key | What it is |
+| --- | --- | --- |
+| Roof | `RF` | As the tower's, at 28 m |
+| Plant floor | `L10` | As the tower's Level 10, at 23 m. Its key and its equipment's keys are unchanged |
+| Garden floor | `L04` | An open cafeteria with planting through it, its kitchen and cold stores, and the garden's systems |
+| Levels 2 and 3 | `L02`, `L03` | Office floors, Level 2 with the server room |
+| Level 1 | `L01` | An auditorium down the west side, a pre-function hall, two conference rooms and a lounge |
+| Ground, Basements 1 and 2 | `G`, `B1`, `B2` | As the tower's |
+
+**The auditorium.** About 300 seats, on its own air handling unit and zone box, with
+an `auditorium_systems` device: a people count, whether an event is on, and the stage
+lighting and sound power. It is empty until the `auditorium_event` scenario fills it;
+then its carbon dioxide rises by about 150 ppm in two minutes, its air handling unit's
+outdoor air damper opens fully and its sub-meter steps up.
+
+**The garden.** Six planting beds, a bank of grow lights over each, one nutrient
+station, one misting system and the garden sensors.
+
+- A **bed** dries by two points of soil moisture an hour, three under its lights. In
+  Auto its valve opens five points under the setpoint and shuts five over it, and a
+  watering takes a couple of minutes. Its valve can be held Open or Closed.
+- The **nutrient station** doses two nutrients to hold the feed's conductivity and
+  holds its pH; its two tanks run down as it doses.
+- **Misting** holds the humidity at the planting. It is irrigation, and nothing to do
+  with the building's fire sprinklers.
+- The **grow lights** and their ultraviolet lockout are as on the tower's Level 1.
+- `irrigation_blocked` stops the water to one bed: its valve opens, nothing flows, and
+  a `no_flow_alarm` follows in a minute.
+
+Every setpoint and mode here is a command point, writable as any other in the
+simulator, so a platform that can write (spec 040) can run the garden itself.
 
 ## Controls
 

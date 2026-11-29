@@ -353,7 +353,7 @@ class ControlPortTest(ServerTest):
 
     async def test_scenarios_switch_on_and_off(self):
         status, body = await self.http('GET', '/scenarios')
-        self.assertEqual((status, len(body['scenarios'])), (200, 19))
+        self.assertEqual((status, len(body['scenarios'])), (200, 21))
         status, body = await self.http('POST', '/scenarios/controller_offline', {'on': True})
         self.assertEqual((status, body['target']), (200, 'L03-VAV-2'))
         self.assertEqual(self.bms.physics.quality('L03-VAV-2.zone_temperature'), 'BadNoCommunication')

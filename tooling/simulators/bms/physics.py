@@ -25,15 +25,15 @@ AIR = 1.2 / 1000 * 1.005  # kW per (L/s · K)
 WATER = 4.186  # kW per (L/s · K)
 
 PEOPLE_PER_M2 = {'open_office': 0.1, 'private_offices': 0.08, 'meeting_rooms': 0.25, 'circulation': 0.03, 'conference': 0.4,
-                 'hall': 0.2, 'cafe': 0.5, 'kitchen': 0.1, 'lobby': 0.05, 'shop': 0.15, 'control_room': 0.03, 'back_of_house': 0.02}
+                 'hall': 0.2, 'auditorium': 0.67, 'cafe': 0.5, 'kitchen': 0.1, 'lobby': 0.05, 'shop': 0.15, 'control_room': 0.03, 'back_of_house': 0.02}
 LIGHTING_W_PER_M2 = {'open_office': 8, 'private_offices': 8, 'meeting_rooms': 9, 'circulation': 6, 'conference': 10, 'hall': 9,
-                     'cafe': 9, 'kitchen': 10, 'lobby': 10, 'shop': 12, 'control_room': 8, 'back_of_house': 5}
+                     'cafe': 9, 'auditorium': 12, 'kitchen': 10, 'lobby': 10, 'shop': 12, 'control_room': 8, 'back_of_house': 5}
 PLUG_W_PER_M2 = {'open_office': (1.5, 8.0), 'private_offices': (1.5, 7.0), 'meeting_rooms': (1.0, 6.0), 'circulation': (1.0, 1.0),
-                 'conference': (1.0, 5.0), 'hall': (0.5, 2.0), 'cafe': (2.0, 6.0), 'kitchen': (3.0, 60.0), 'lobby': (1.0, 2.0),
+                 'conference': (1.0, 5.0), 'hall': (0.5, 2.0), 'auditorium': (0.5, 2.0), 'cafe': (2.0, 6.0), 'kitchen': (3.0, 60.0), 'lobby': (1.0, 2.0),
                  'shop': (2.0, 12.0), 'control_room': (15.0, 0.0), 'back_of_house': (1.0, 3.0)}
 # Design airflow of a zone's box, L/s per m², by the zone's use.
 # Perimeter boxes add FACADE_AIRFLOW for each m² of the façade they serve.
-DESIGN_AIRFLOW = {'circulation': 1.5, 'lobby': 3.0, 'back_of_house': 2.5, 'control_room': 4.0, 'conference': 8.0, 'cafe': 7.0}
+DESIGN_AIRFLOW = {'circulation': 1.5, 'lobby': 3.0, 'back_of_house': 2.5, 'control_room': 4.0, 'conference': 8.0, 'cafe': 7.0, 'auditorium': 10.0}
 FACADE_AIRFLOW = 4.0
 CORE_MINIMUM_AIRFLOW = 10.0  # % of design, for boxes without a minimum airflow command
 FAN_COIL_KW_PER_M2 = 0.08
@@ -89,6 +89,8 @@ class SimpleBuilding(Physics):
         self.out_of_service: set[str] = set()  # lifts
         self.fires: set[str] = set()  # levels with a fire alarm
         self.doors_open: set[str] = set()  # cold rooms whose door is propped open
+        self.events: set[str] = set()  # auditorium zones with an event on
+        self.blocked: set[str] = set()  # planting beds whose irrigation line is blocked
         self.frozen: dict[str, object] = {}  # points holding their last value
         self._pending = 0.0
         self._rng = random.Random(seed)
@@ -162,6 +164,10 @@ class SimpleBuilding(Physics):
         self.cold_rooms = of('cold_room', 'freezer_room')
         self.grow_lights = of('grow_light')
         self.gardens = of('garden_sensors')
+        self.beds = of('garden_bed')
+        self.feeds = of('nutrient_station')
+        self.misters = of('misting_system')
+        self.auditoriums = of('auditorium_systems')
         self.leak_points = [k for k, p in b.points.items() if p.short.endswith('leak_detector') and p.equipment.split('-')[1] == 'SEN']
         self._power_paths()
 
@@ -252,6 +258,10 @@ class SimpleBuilding(Physics):
         self.grow_day = {x.key: (self.now.date(), 0.0) for x in self.grow_lights}
         self.garden_tank = {x.key: 55 + 30 * unit(self.seed, 'garden-tank', x.key) for x in self.gardens}
         self.garden_filling = {x.key: False for x in self.gardens}
+        self.bed = {x.key: {'moisture': 50 + 10 * unit(self.seed, 'bed', x.key), 'open': False, 'dry_for': 0.0, 'open_for': 0.0} for x in self.beds}
+        self.feed = {x.key: {'ec': float(v[f'{x.key}.conductivity_setpoint']), 'ph': float(v[f'{x.key}.ph_setpoint']), 'dosing': False,
+                             'a': 60 + 30 * unit(self.seed, 'nutrient-a', x.key), 'b': 55 + 30 * unit(self.seed, 'nutrient-b', x.key)} for x in self.feeds}
+        self.mist = {x.key: {'humidity': 58.0, 'open': False} for x in self.misters}
         self.zone_people = {}
         self.zone_fraction = {}
         self.zone_daylight = {}
@@ -320,7 +330,7 @@ class SimpleBuilding(Physics):
 
     def _people(self, w) -> None:
         for z in self.b.zones.values():
-            fraction = self.day.occupancy(z.use, z.key, self.now)
+            fraction = 0.95 if z.key in self.events else self.day.occupancy(z.use, z.key, self.now)
             self.zone_fraction[z.key] = fraction
             self.zone_people[z.key] = fraction * z.area * PEOPLE_PER_M2.get(z.use, 0.05)
             box = self.zone_box.get(z.key)
@@ -1205,6 +1215,91 @@ class SimpleBuilding(Physics):
             self._set(x.key, 'irrigation_pump_status', pumping)
             self._set(x.key, 'low_tank_alarm', self.garden_tank[x.key] < 20)
             self._set(x.key, 'leak_detector', x.level in self.leaks)
+        self._garden(dt)
+        for x in self.auditoriums:
+            event = x.zone in self.events
+            stage = (16.0 + self._noise(f'{x.key}.stage', 1.5)) if event else 0.0
+            av = (5.5 + self._noise(f'{x.key}.av', 0.4)) if event else 0.4
+            self._set(x.key, 'people_count', float(round(self.zone_people.get(x.zone, 0.0))))
+            self._set(x.key, 'event_active', event)
+            self._set(x.key, 'stage_lighting_power', stage)
+            self._set(x.key, 'av_power', av)
+            self.electric[x.key] = stage + av
+
+    def _garden(self, dt: float) -> None:
+        """The planting beds, what feeds their water and what mists them."""
+        watering = 0.0
+        for x in self.beds:
+            s = self.bed[x.key]
+            setpoint = self._get(x.key, 'moisture_setpoint')
+            mode = self._get(x.key, 'valve_mode')
+            lit = any(bool(self._get(g.key, 'lights_on')) for g in self.grow_lights if g.zone == x.zone)
+            if x.key in self.hand:
+                pass
+            elif mode == 'Open':
+                s['open'] = True
+            elif mode == 'Closed':
+                s['open'] = False
+            elif s['moisture'] < setpoint - 5:
+                s['open'] = True
+            elif s['moisture'] > setpoint + 5:
+                s['open'] = False
+            flowing = s['open'] and x.key not in self.blocked
+            # The soil dries by about two points an hour, three under the lights, and takes up a point every ten seconds of watering.
+            s['moisture'] = clamp(s['moisture'] - (3.0 if lit else 2.0) / 3600 * dt + (0.1 * dt if flowing else 0.0), 0.0, 100.0)
+            s['open_for'] = s['open_for'] + dt if s['open'] else 0.0
+            flow = (6.0 + self._noise(f'{x.key}.flow', 0.2)) if flowing else 0.0
+            watering += flow
+            self._set(x.key, 'soil_moisture', s['moisture'] + self._noise(f'{x.key}.soil', 0.3, 600))
+            self._set(x.key, 'water_flow', flow)
+            self._set(x.key, 'valve_open', s['open'])
+            # A valve open for a minute with nothing flowing is a blocked line or an empty tank.
+            self._set(x.key, 'no_flow_alarm', s['open'] and not flowing and s['open_for'] >= 60)
+            self._set(x.key, 'dry_alarm', s['moisture'] < 25)
+            self._add(x.key, 'water_used', flow * dt / 60 / 1000)
+        for x in self.feeds:
+            s = self.feed[x.key]
+            target = self._get(x.key, 'conductivity_setpoint')
+            # The plants take the feed's strength down while water runs; the pump doses it back.
+            s['ec'] -= 0.0004 * dt * (1 if watering > 0 else 0.1)
+            if s['ec'] < target - 0.1:
+                s['dosing'] = True
+            elif s['ec'] >= target:
+                s['dosing'] = False
+            if s['dosing'] and min(s['a'], s['b']) > 0:
+                s['ec'] += 0.004 * dt
+                s['a'] = max(s['a'] - 0.002 * dt, 0.0)
+                s['b'] = max(s['b'] - 0.0018 * dt, 0.0)
+            s['ph'] += (self._get(x.key, 'ph_setpoint') - s['ph']) * min(dt / 120, 1.0)
+            ph = s['ph'] + self._noise(f'{x.key}.ph', 0.05, 900)
+            self._set(x.key, 'feed_conductivity', max(s['ec'], 0.0))
+            self._set(x.key, 'feed_ph', ph)
+            self._set(x.key, 'nutrient_a_level', s['a'])
+            self._set(x.key, 'nutrient_b_level', s['b'])
+            self._set(x.key, 'dosing_pump_status', s['dosing'])
+            self._set(x.key, 'low_nutrient_alarm', min(s['a'], s['b']) < 15)
+            self._set(x.key, 'ph_alarm', abs(ph - self._get(x.key, 'ph_setpoint')) > 0.6)
+            self.electric[x.key] = 0.25 if s['dosing'] else 0.05
+        for x in self.misters:
+            s = self.mist[x.key]
+            mode = self._get(x.key, 'mode')
+            setpoint = self._get(x.key, 'humidity_setpoint')
+            if x.key in self.hand:
+                pass
+            elif mode == 'On':
+                s['open'] = True
+            elif mode == 'Off':
+                s['open'] = False
+            elif s['humidity'] < setpoint - 5:
+                s['open'] = True
+            elif s['humidity'] > setpoint + 3:
+                s['open'] = False
+            # The room's air dries the planting towards 45 %; mist raises it a point every five seconds.
+            s['humidity'] = clamp(s['humidity'] + (45.0 - s['humidity']) * dt / 1800 + (0.2 * dt if s['open'] else 0.0), 20.0, 95.0)
+            self._set(x.key, 'humidity', s['humidity'] + self._noise(f'{x.key}.rh', 0.6, 600))
+            self._set(x.key, 'water_flow', 2.5 if s['open'] else 0.0)
+            self._set(x.key, 'mist_valve_open', s['open'])
+            self.electric[x.key] = 0.4 if s['open'] else 0.02
 
     def _electricity(self, dt: float, w) -> None:
         # Plug loads of each zone, then sum every load up its meter path.
