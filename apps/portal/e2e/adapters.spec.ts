@@ -201,6 +201,7 @@ async function setup(
         connections: true,
         activate: true,
         command: true,
+        write_access: true,
       },
       device_profiles: {
         view: true,
@@ -1460,6 +1461,12 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
   let connection: any = null;
   let tests = 0;
   const sent: { path: string; body: any }[] = [];
+  // Writing (spec 040): on for the platform and the organization, so the connection's own part shows.
+  const write = (change: Record<string, unknown> = {}) => ({
+    identity: null, username: null, has_password: false, has_user_certificate: false, enabled: false,
+    switches: { deployment: true, organization: true, connection: false, sign_in: false },
+    allowed: false, reason: "no_write_sign_in", message: "The connection Example Tower BMS has no write sign-in.", ...change,
+  });
   await page.route("**/api/v1/organizations/*/adapter-connections**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace(/^.*adapter-connections/, "");
@@ -1474,9 +1481,17 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
         security_policy: body.security_policy, security_mode: body.security_mode, security_label: "Encrypted (Basic256Sha256)",
         unencrypted_confirmed_by: null, identity: body.identity, username: body.username ?? null, has_password: Boolean(body.password),
         has_user_certificate: false, client_certificate: { fingerprint: "ab".repeat(32), expires_at: "2031-11-27T00:00:00Z" },
-        server_certificate: null, pending_server_certificate: null, state: "draft", status: null, refused_points: [], created_at: minutes(0), updated_at: minutes(0),
+        server_certificate: null, pending_server_certificate: null, write: write(), state: "draft", status: null, refused_points: [], created_at: minutes(0), updated_at: minutes(0),
       };
       return data(connection, 201);
+    }
+    if (path === `/${conn}/write-sign-in`) {
+      connection = { ...connection, write: write({ identity: "username", username: body.username, has_password: true, switches: { deployment: true, organization: true, connection: false, sign_in: true }, reason: "connection_off", message: "Writing is turned off on the connection Example Tower BMS." }) };
+      return data(connection);
+    }
+    if (path === `/${conn}/writing`) {
+      connection = { ...connection, write: { ...connection.write, enabled: body.enabled, switches: { ...connection.write.switches, connection: body.enabled }, reason: "delivery_unavailable", message: "Commands cannot be delivered to a building's server yet. Nothing was sent." } };
+      return data(connection);
     }
     if (path === `/${conn}/endpoints`) {
       connection = { ...connection, pending_server_certificate: certificate, state: "awaiting_trust" };
@@ -1564,6 +1579,21 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
   await page.getByRole("button", { name: "Test connection" }).click();
   await expect(page.getByText("The server does not trust the platform yet")).toHaveCount(0);
 
+  // Writing to the building (spec 040): a sign-in of its own, then the connection's switch.
+  const writing = page.getByRole("switch", { name: "Allow writing through this connection" });
+  await expect(page.getByText("The connection Example Tower BMS has no write sign-in.")).toBeVisible();
+  await expect(writing).toBeDisabled();
+  await page.getByLabel("Write user name").fill("building-operator");
+  await page.getByLabel("Write password").fill("test-only-write-password");
+  await page.getByRole("button", { name: "Add write sign-in" }).click();
+  await expect.poll(() => sent.find((r) => r.path.endsWith("/write-sign-in"))?.body).toEqual({ identity: "username", username: "building-operator", password: "test-only-write-password" });
+  await expect(page.getByLabel("Write password")).toHaveValue("");
+  await expect(page.getByText("Writing is turned off on the connection Example Tower BMS.")).toBeVisible();
+  await writing.click();
+  await expect.poll(() => sent.find((r) => r.path.endsWith("/writing"))?.body).toEqual({ enabled: true });
+  await expect(writing).toBeChecked();
+  await expect(page.getByText("Commands cannot be delivered to a building's server yet. Nothing was sent.")).toBeVisible();
+
   const tree = page.getByRole("treegrid", { name: "Address space" });
   await expect(tree.getByText("L03-VAV-2")).toBeVisible();
   await tree.getByRole("button", { name: "Show what is in L03-VAV-2" }).click();
@@ -1587,8 +1617,13 @@ test("a point map is picked from one equipment, applied to similar ones, given a
     security_policy: "Basic256Sha256", security_mode: "SignAndEncrypt", security_label: "Encrypted (Basic256Sha256)", unencrypted_confirmed_by: null,
     identity: "anonymous", username: null, has_password: false, has_user_certificate: false, client_certificate: { fingerprint: "ab".repeat(32), expires_at: "2031-11-27T00:00:00Z" },
     server_certificate: { subject: "CN=Example Tower BMS simulator", fingerprint: "cd".repeat(32), valid_from: null, valid_to: "2030-01-01T00:00:00Z", application_uri: ns },
-    pending_server_certificate: null, state: "connected", status: { reason: null, checked_at: minutes(1) }, refused_points: [], created_at: minutes(60), updated_at: minutes(1),
+    pending_server_certificate: null,
+    // Writing is on with a write sign-in, so a writable point can be made a command (spec 040).
+    write: { identity: "username", username: "operator", has_password: true, has_user_certificate: false, enabled: true, switches: { deployment: true, organization: true, connection: true, sign_in: true }, allowed: false, reason: "delivery_unavailable", message: "Commands cannot be delivered to a building's server yet. Nothing was sent." },
+    state: "connected", status: { reason: null, checked_at: minutes(1) }, refused_points: [], created_at: minutes(60), updated_at: minutes(1),
   };
+  // What the server allows of each point: only the setpoint may be written.
+  const commandPoints = { zone_temperature: { writable: false, limits: [10, 35], states: null }, temperature_setpoint: { writable: true, limits: [18, 28], states: null } };
   const point = (id: string, name: string, display: string) => ({ node_id: `s=L03-VAV-2.${id}`, namespace_uri: ns, name, display_name: display, kind: "point", type: null, has_children: false });
   const sent: Record<string, any> = {};
   await page.route("**/api/v1/organizations/*/device-adapter-profiles", (route) =>
@@ -1622,8 +1657,9 @@ test("a point map is picked from one equipment, applied to similar ones, given a
     }
     if (path === `/${conn}/point-map/suggest`) {
       sent.suggest = route.request().postDataJSON();
-      return data({ readings: sent.suggest.points.map((p: any) => ({ key: p.name, name: p.display_name, data_type: "number", unit: "°C", range: [10, 35], report: { sample_ms: 10000, deadband: { kind: "percent", value: 0.5 } } })), refused: [] });
+      return data({ readings: sent.suggest.points.map((p: any) => ({ key: p.name, name: p.display_name, data_type: "number", unit: "°C", range: [10, 35], report: { sample_ms: 10000, deadband: { kind: "percent", value: 0.5 } } })), command_points: commandPoints, refused: [] });
     }
+    if (path === `/${conn}/point-map/command-points`) return data({ command_points: commandPoints, write: connection.write });
     if (path === `/${conn}/nodes/similar`) {
       sent.similar = route.request().postDataJSON();
       const box = (level: string, n: number, missing: string[] = []) => ({ source_id: `Example Tower/${level}/${level}-VAV-${n}`, display_name: `${level}-VAV-${n}`, address: { node_id: `s=${level}-VAV-${n}`, namespace_uri: ns, path: [{ namespace_uri: ns, name: "Example Tower" }, { namespace_uri: ns, name: level }, { namespace_uri: ns, name: `${level}-VAV-${n}` }] }, missing });
@@ -1647,6 +1683,20 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   const readings = page.getByRole("table", { name: "Readings" });
   await expect(readings.getByLabel("Key of reading 1")).toHaveValue("zone_temperature");
   await readings.getByLabel("Name of reading 2").fill("Setpoint");
+  // The Command column (spec 040): only a point the server lets be written can be made a command,
+  // with limits filled from the server that can be narrowed and never widened.
+  await expect(readings.getByRole("row").nth(1)).toContainText("Read only on the server");
+  await readings.getByRole("button", { name: "Make Setpoint a command" }).click();
+  const command = page.getByRole("dialog", { name: "Command: Setpoint" });
+  await expect(command.getByLabel("Lowest value")).toHaveValue("18");
+  await expect(command.getByText("The server allows 18 to 28 °C.")).toBeVisible();
+  await command.getByLabel("Highest value").fill("40");
+  await command.getByRole("button", { name: "Make it a command" }).click();
+  await expect(command.getByText("The server allows 18 to 28. Limits can be narrowed, never widened.")).toBeVisible();
+  await command.getByLabel("Highest value").fill("26");
+  await command.getByRole("button", { name: "Make it a command" }).click();
+  await expect(command).toHaveCount(0);
+  await expect(readings.getByRole("button", { name: "Command of Setpoint: 18 to 26 °C" })).toBeVisible();
   await page.getByRole("button", { name: "Find similar" }).click();
   await expect(page.getByText("3 found, 3 new.")).toBeVisible();
   expect(sent.similar).toMatchObject({ by: "type", equipment: { node: `nsu=${ns};s=L03-VAV-2` }, points: [{ key: "zone_temperature", name: "zone_temperature" }, { key: "temperature_setpoint", name: "temperature_setpoint" }] });
@@ -1660,6 +1710,8 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   await page.getByRole("button", { name: "Create and publish" }).click();
   await expect(page.getByRole("combobox", { name: "Device type" })).toContainText("Zone controller · revision 1");
   expect(sent.deviceType.readings.map((r: any) => [r.key, r.name, r.unit])).toEqual([["zone_temperature", "Zone temperature", "°C"], ["temperature_setpoint", "Setpoint", "°C"]]);
+  // The device type is made with the command, so its parameter accepts one.
+  expect(sent.deviceType.readings.map((r: any) => r.command)).toEqual([undefined, { state_key: "temperature_setpoint", limits: [18, 26] }]);
   await expect(page.getByLabel("Data source name")).toHaveValue("Zone controller");
   await page.getByRole("button", { name: "Save point map" }).click();
   await expect(page).toHaveURL(base + "/" + id);
@@ -1672,6 +1724,8 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   expect(saved.source.point_map.equipment.map((e: any) => e.source_id)).toEqual(["L03-VAV-2", "Example Tower/L03/L03-VAV-1", "Example Tower/L02/L02-VAV-2"]);
   expect(saved.source.point_map.equipment[2].missing).toEqual(["temperature_setpoint"]);
   expect(saved.source.point_map.readings[0]).toMatchObject({ key: "zone_temperature", unit: "°C", scale: 1, offset: 0, address: { relative_path: [{ namespace_uri: ns, name: "zone_temperature" }] } });
+  expect(saved.source.point_map.readings[0].command).toBeUndefined();
+  expect(saved.source.point_map.readings[1].command).toEqual({ state_key: "temperature_setpoint", limits: [18, 26] });
 
   await page.getByRole("tab", { name: /Review/ }).click();
   await page.getByRole("button", { name: "Check the point map" }).click();

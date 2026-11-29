@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OpcuaNode, PointMap, SuggestedReading } from "@iot-os/api-client";
-import { addEquipment, emptyMap, equipmentOf, mapIssues, pointCount, readingAt, removeReading, renameReading, rowsPerDay, tagPattern, tagPrefix, templateEquipment, type Template } from "./model";
+import { addEquipment, commandIssues, commandSummary, defaultCommand, emptyMap, equipmentOf, mapIssues, pointCount, pointOf, readingAt, removeReading, renameReading, rowsPerDay, tagPattern, tagPrefix, templateEquipment, type Template } from "./model";
 
 const NS = "urn:example:bms:example-tower";
 const node = (node_id: string, name: string, kind: OpcuaNode["kind"] = "point"): OpcuaNode => ({ node_id, namespace_uri: NS, name, display_name: name, kind, has_children: kind !== "point" });
@@ -56,5 +56,37 @@ describe("point map editing", () => {
       "Give this number a unit, for example %, °C or count.",
       "Pick the equipment to collect from.",
     ]);
+  });
+
+  // Spec 040: command points.
+  it("starts a command from what the server allows and refuses limits wider than its own", () => {
+    const template: Template = { kind: "node", node: node("s=L03-VAV-2", "L03-VAV-2", "object"), path: path("Example Tower", "L03-VAV-2") };
+    const at = (key: string, type: PointMap["readings"][number]["data_type"] = "number") => readingAt({ ...suggested(key), data_type: type }, { node: node(`s=L03-VAV-2.${key}`, key), name: key }, template);
+    const setpoint = at("temperature_setpoint");
+    const server = { writable: true, limits: [18, 28] as [number, number], states: null };
+    expect(defaultCommand(setpoint, server)).toEqual({ state_key: "temperature_setpoint", limits: [18, 28] });
+    expect(defaultCommand(at("mode", "state"), { writable: true, limits: null, states: ["Auto", "Manual"] })).toEqual({ state_key: "mode", states: [0, 1] });
+    expect(defaultCommand(at("enable", "boolean"), { writable: true, limits: null, states: null })).toEqual({ state_key: "enable" });
+    expect(commandIssues(setpoint, { state_key: "temperature_setpoint", limits: [20, 24] }, server)).toEqual([]);
+    expect(commandIssues(setpoint, { state_key: "temperature_setpoint", limits: [10, 40] }, server)).toEqual(["The server allows 18 to 28. Limits can be narrowed, never widened."]);
+    expect(commandIssues(setpoint, { state_key: "temperature_setpoint", limits: [24, 20] }, server)).toEqual(["The lowest value must be below the highest."]);
+    expect(commandIssues(at("mode", "state"), { state_key: "mode", states: [0, 1], override: { automatic: 2 } }, null)).toEqual(["The value that means automatic must be one that may be sent."]);
+    expect(commandIssues(at("mode", "state"), { state_key: "mode", states: [] }, null)).toEqual(["Choose at least one state that may be sent."]);
+    expect(commandSummary({ ...setpoint, command: { state_key: "temperature_setpoint", limits: [18, 28] } })).toBe("18 to 28 °C");
+    expect(commandSummary(setpoint)).toBe("Read only");
+    // What the server said is kept by point, so a renamed reading keeps it.
+    expect(pointOf({ ...setpoint, key: "setpoint" })).toBe(pointOf(setpoint));
+  });
+
+  it("keeps a command's state reading through a rename and a removal, and flags a scaled command", () => {
+    const template: Template = { kind: "node", node: node("s=L03-BLD-W", "L03-BLD-W", "object"), path: path("Example Tower", "L03-BLD-W") };
+    const at = (key: string) => readingAt(suggested(key, "%"), { node: node(`s=L03-BLD-W.${key}`, key), name: key }, template);
+    const map: PointMap = { ...emptyMap(), equipment: [templateEquipment(template)], readings: [at("position"), { ...at("position_setpoint"), command: { state_key: "position", limits: [0, 100] } }] };
+    expect(renameReading(map, "position", "blind_position").readings[1].command?.state_key).toBe("blind_position");
+    expect(renameReading(map, "position_setpoint", "target").readings[1].command?.state_key).toBe("position");
+    expect(removeReading(map, "position").readings[0].command?.state_key).toBe("position_setpoint");
+    expect(mapIssues(map)).toEqual([]);
+    const scaled = { ...map, readings: [map.readings[0], { ...map.readings[1], scale: 0.1 }] };
+    expect(mapIssues(scaled).map((issue) => issue.key)).toEqual(["position_setpoint"]);
   });
 });

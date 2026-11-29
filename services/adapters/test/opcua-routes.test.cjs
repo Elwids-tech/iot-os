@@ -105,12 +105,77 @@ describe("the manager's OPC UA routes", live(), () => {
     assertConforms("opcua-check.v1", checked);
     assert.deepEqual(checked.problems, []);
     assert.equal(checked.valid, true);
-    assert.deepEqual(checked.totals, { devices: 3, readings: 2, points: 6, rows_per_day: 6 * 288 });
+    assert.deepEqual(checked.totals, { devices: 3, readings: 2, points: 6, rows_per_day: 6 * 288, commands: 0 });
     assert.equal(typeof checked.equipment[0].readings[0].value, "number");
     const broken = await routes.handle("/opcua/check", { ...body(), point_map: { ...map, readings: [reading("zone_temperature", null), reading("no_such_point")] } });
     assert.equal(broken.valid, false);
     assert.ok(broken.problems.some((p) => p.key === "zone_temperature" && /unit/.test(p.problem)));
     assert.ok(broken.problems.some((p) => p.key === "no_such_point" && /not found/i.test(p.problem)));
+  });
+
+  // Spec 040: which points may be commands, and the write sign-in, without writing.
+  const setpointMap = (command, key = "temperature_setpoint") => ({
+    version: 1, protocol: "opcua", rhythm_seconds: 300,
+    readings: [{ key, name: key, data_type: "number", unit: "°C", report: { sample_ms: 10000, deadband: { kind: "none", value: 0 } }, ...(command ? { command: { state_key: key, ...command } } : {}), address: { relative_path: [{ namespace_uri: NAMESPACE, name: key }] } }],
+    equipment: [{ source_id: "Example Campus/Example Tower/L03/L03-Z2/L03-VAV-2", display_name: "L03-VAV-2", address: { node_id: "s=L03-VAV-2", namespace_uri: NAMESPACE, path: ["Example Campus", "Example Tower", "L03", "L03-Z2", "L03-VAV-2"].map((name) => ({ namespace_uri: NAMESPACE, name })) } }],
+  });
+
+  test("says which points the server lets be written, and checks command points", async () => {
+    const node = (name) => ({ node_id: `s=L03-VAV-2.${name}`, namespace_uri: NAMESPACE });
+    const { points } = await routes.handle("/opcua/read", { ...body(), points: [node("temperature_setpoint"), node("zone_temperature")] });
+    assertConforms("opcua-read.v1", { points });
+    assert.deepEqual(points.map((p) => p.writable), [true, false]);
+    assert.deepEqual(points[0].range, [18, 28]);
+
+    const allowed = await routes.handle("/opcua/check", { ...body(), point_map: setpointMap({ limits: [20, 26] }) });
+    assertConforms("opcua-check.v1", allowed);
+    assert.deepEqual(allowed.problems, []);
+    assert.equal(allowed.totals.commands, 1);
+    assert.equal(allowed.equipment[0].readings[0].writable, true);
+    assert.deepEqual(allowed.equipment[0].readings[0].range, [18, 28]);
+
+    const wider = await routes.handle("/opcua/check", { ...body(), point_map: setpointMap({ limits: [10, 40] }) });
+    assert.equal(wider.valid, false);
+    assert.match(wider.problems[0].problem, /wider than the server's 18 to 28/);
+
+    const readOnly = await routes.handle("/opcua/check", { ...body(), point_map: setpointMap({ limits: [10, 35] }, "zone_temperature") });
+    assert.equal(readOnly.valid, false);
+    assert.match(readOnly.problems[0].problem, /does not let this point be written/);
+  });
+
+  test("checks the write sign-in in a connection test and writes nothing", async () => {
+    const setpoint = async () => (await sim.values("L03-VAV-2.temperature_setpoint")).values["L03-VAV-2.temperature_setpoint"].value;
+    const before = await setpoint();
+    const write = { identity: "username", point_map: setpointMap({ limits: [18, 28] }) };
+    const request = { ...body({}, { write_username: sim.operator.username, write_password: sim.operator.password }), write };
+    assertConforms("opcua-request.v1", { ...request, write: { identity: "username" } });
+    const tested = await routes.handle("/opcua/test", request);
+    assertConforms("opcua-test.v1", tested);
+    assert.deepEqual(tested.write, { signed_in: true, point: { source_id: write.point_map.equipment[0].source_id, key: "temperature_setpoint" }, writable: true });
+
+    const none = await routes.handle("/opcua/test", { ...request, write: { identity: "username" } });
+    assert.deepEqual(none.write, { signed_in: true, point: null, writable: null });
+
+    const refused = await routes.handle("/opcua/test", { ...body({}, { write_username: "operator", write_password: "not-it" }), write });
+    assertConforms("opcua-test.v1", refused);
+    assert.equal(refused.connected, true); // reading goes on
+    assert.equal(refused.write.signed_in, false);
+    assert.equal(refused.write.reason, "sign_in_refused");
+    assert.equal(await setpoint(), before);
+  });
+
+  test("sets aside a runtime's answer that says nothing of writing", () => {
+    const { saysNothingOfWriting } = require("../lib/opcua/routes.cjs");
+    const map = setpointMap({ limits: [18, 28] });
+    const row = (extra) => ({ source_id: "a", display_name: "a", readings: [{ key: "temperature_setpoint", value: 21, ...extra }] });
+    assert.equal(saysNothingOfWriting("/opcua/check", { point_map: map }, { valid: true, totals: { devices: 1 }, equipment: [row({})] }), true);
+    assert.equal(saysNothingOfWriting("/opcua/check", { point_map: map }, { valid: true, totals: { devices: 1, commands: 1 }, equipment: [row({ writable: true })] }), false);
+    // The editor asks about a map with its commands taken out: an old runtime's answer is still set aside.
+    assert.equal(saysNothingOfWriting("/opcua/check", { point_map: setpointMap(undefined) }, { valid: true, totals: { devices: 1 }, equipment: [row({})] }), true);
+    assert.equal(saysNothingOfWriting("/opcua/check", { point_map: setpointMap(undefined) }, { valid: true, totals: { devices: 1, commands: 0 }, equipment: [row({ writable: null })] }), false);
+    assert.equal(saysNothingOfWriting("/opcua/read", {}, { points: [{ node_id: "s=a", data_type: "number" }] }), true);
+    assert.equal(saysNothingOfWriting("/opcua/read", {}, { points: [{ node_id: "s=a", data_type: "number", writable: false }] }), false);
+    assert.equal(saysNothingOfWriting("/opcua/read", {}, { reason: "unreachable" }), false);
   });
 
   test("refuses a private range that reaches what is never reachable", async () => {

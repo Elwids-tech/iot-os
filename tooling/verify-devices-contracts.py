@@ -561,7 +561,7 @@ class Checker:
         if fixture is not None and point_map_problems(fixture):
             self.report.fail(path, f"the point map fixture breaks a rule: {point_map_problems(fixture)}")
         for index, case in enumerate(cases):
-            found = point_map_problems(case["data"])
+            found = point_map_problems(case["data"], case.get("server"))
             if found != case["problems"]:
                 self.report.fail(path, f"case {index} ({case['description']}): expected {case['problems']}, found {found}")
 
@@ -672,8 +672,49 @@ class Checker:
         return self.report
 
 
-def point_map_problems(point_map):
-    """The point map rules no schema states (contracts/pointmaps/v1, point-map.md)."""
+def command_problems(reading, index, keys, point):
+    """A command point's rules (spec 040): against the map, and against what the server
+    says about the point (opcua-read.v1: writable, range, states) when that is known."""
+    command = reading.get("command")
+    if command is None:
+        return []
+    at = f"/readings/{index}/command"
+    problems = []
+    if reading.get("scale", 1) != 1 or reading.get("offset", 0) != 0:
+        problems.append({"rule": "scaled_command", "at": at})
+    limits = command.get("limits")
+    states = command.get("states")
+    if limits and limits[0] >= limits[1]:
+        problems.append({"rule": "limits_reversed", "at": f"{at}/limits"})
+    if "state_key" in command and command["state_key"] not in keys:
+        problems.append({"rule": "unknown_state_reading", "at": f"{at}/state_key"})
+    if "override" in command:
+        automatic = command["override"]["automatic"]
+        number = isinstance(automatic, (int, float)) and not isinstance(automatic, bool)
+        if reading["data_type"] == "boolean":
+            allowed = isinstance(automatic, bool)
+        elif reading["data_type"] == "state":
+            allowed = number and automatic in (states or [])
+        else:
+            allowed = number and bool(limits) and limits[0] <= automatic <= limits[1]
+        if not allowed:
+            problems.append({"rule": "automatic_outside_limits", "at": f"{at}/override/automatic"})
+    if point is None:
+        return problems
+    if not point.get("writable"):
+        return problems + [{"rule": "not_writable", "at": at}]
+    served = point.get("range")
+    if limits and served and (limits[0] < served[0] or limits[1] > served[1]):
+        problems.append({"rule": "limits_wider", "at": f"{at}/limits"})
+    labels = point.get("states")
+    if states and labels is not None and any(state >= len(labels) for state in states):
+        problems.append({"rule": "states_unknown", "at": f"{at}/states"})
+    return problems
+
+
+def point_map_problems(point_map, server=None):
+    """The point map rules no schema states (contracts/pointmaps/v1, point-map.md). `server`
+    is what the server says about a point of each reading, by reading key, when known."""
     problems = []
     readings = point_map.get("readings", [])
     keys = set()
@@ -685,6 +726,8 @@ def point_map_problems(point_map):
     if any(patterned) and not all(patterned):
         index = next(i for i, p in enumerate(patterned) if p != patterned[0])
         problems.append({"rule": "mixed_addressing", "at": f"/readings/{index}/address/relative_path"})
+    for index, reading in enumerate(readings):
+        problems.extend(command_problems(reading, index, keys, (server or {}).get(reading["key"])))
     sources = set()
     for index, equipment in enumerate(point_map.get("equipment", [])):
         if equipment["source_id"] in sources:

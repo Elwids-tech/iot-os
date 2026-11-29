@@ -1525,3 +1525,33 @@ The portal is a progressive web app (spec 033,
   8 of the 14; matching point names or a tag pattern finds all 14. A tag pattern counts
   a prefix only when it has at least half of the mapped points, or a unit that shares
   one tag (a CRAC's `T-SP`) would join.
+- **A command's limits are not the parameter's validation.** The runtime validates every
+  incoming reading against the profile's `validation` rule, so limits narrowed to
+  20–24 °C there would mark a setpoint of 26 °C, set at the building, as an invalid
+  reading. A command point's limits go on the device type as display hints (`min`,
+  `max`, `options`) and are enforced when a command is prepared, against the deployed
+  point map (`BuildingWrites::ensure`, spec 040).
+- **A command in a point map is never an empty object.** PHP decodes `{}` to an empty
+  array and encodes it again as `[]`, which fails the contract's `type: object`. The
+  contract requires `state_key` in every command (the reading's own key by default), so
+  a true or false command still has a member.
+- **An older tenant runtime answers for the manager without knowing about writing.** The
+  manager asks the organization's runtime to browse through its session
+  (`POST /iot-os/opcua`). A runtime image built before spec 040 answers `/opcua/read`
+  without `writable` and `/opcua/check` without having looked at command points.
+  `saysNothingOfWriting` sets such an answer aside and the manager opens its own
+  session; on a server that allows one session that fails until the data source is
+  redeployed with the new image. Rebuild `iot-device-adapter-runtime` with the manager.
+- **The simulator reports the same access to everyone.** `bms_server.py` sets
+  `UserAccessLevel` to the point's `AccessLevel`, so the write check of a connection
+  test says an identity may write a command point even when the server would answer
+  `BadUserAccessDenied`. Only a real write proves it; the check is honest on servers
+  that report per-user access.
+- **`IOT_BUILDING_WRITES_ENABLED` reaches only the services `compose.adapters.yml` gives
+  the adapter environment** (`api` and `assistant-worker`). A worker without it reads
+  the deployment's switch as off and refuses, which is the safe side; a worker that
+  sends commands to collected devices needs it added there.
+- **Validated input drops an array whose members have rules and none is present.**
+  `'readings.*.command' => 'sometimes|array'` beside `readings.*.command.limits` returned
+  no `command` at all for a true or false command sent as `{}`. The device-type route
+  keeps it through its `state_key` rule.

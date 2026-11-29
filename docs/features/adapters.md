@@ -225,6 +225,56 @@ reviewed point map instead of a decoder ([spec 038](../../specs/038-opc-ua-conne
 - Discovery and Add device name an OPC UA source by its equipment, as the Devices tab
   does.
 
+**Command points** (spec 040, [ADR-056](../adr/ADR-056-writing-to-a-buildings-server.md)).
+A point map can say that a point may be written. Nothing is written yet: the tenant's
+adapter delivers no command until the next pull request of spec 040, and a control on a
+collected device says so.
+
+- **Writing is off three times.** `IOT_BUILDING_WRITES_ENABLED` for the deployment (the
+  platform operator), **Writing to buildings** on the organization in the admin app
+  (platform staff, `PUT /api/v1/admin/organizations/{organization}/building-writes`),
+  and **Allow writing through this connection** on the connection. All are off by
+  default, an upgrade turns nothing on, and each change is in the activity log with who
+  made it. The connection page shows all three under **Writing to the building**.
+- **A connection writes with its own sign-in.** The write sign-in (a user name and
+  password, or a certificate) is separate from the one the connection reads with,
+  encrypted the same way, never returned and never sent with browsing, reading or a
+  deployment. `PUT`/`DELETE adapter-connections/{c}/write-sign-in` and
+  `PUT adapter-connections/{c}/writing` need `Adapter.write-access` besides
+  `Device.manage`. Removing the sign-in turns the connection's writing off.
+- **Test connection** also signs in with the write identity and reads what it may do
+  with one command point of a data source on the connection. It writes nothing, and a
+  write sign-in the server refuses does not fail the test: reading goes on.
+- **The Command column** of the readings table shows which points the server marks
+  writable (its access level, whoever is signed in). Only those can be made a command,
+  and only when the connection has a write sign-in. The panel sets the limits (filled
+  from the server's range and narrowable, never wider), the states that may be sent,
+  the reading that shows what the point is set to, and whether writing it takes the
+  equipment out of automatic, with the value that means automatic. A command point
+  cannot have a scale or an offset. For a map made earlier the editor asks the server
+  once (`point-map/command-points`, on the map's first equipment).
+- **The review check** verifies each command point on every equipment: a point the
+  server does not let be written, limits wider than the server's and a state the
+  server does not have are problems, and so is a command point on a connection without
+  a write sign-in. An answer from a tenant runtime older than this (it says nothing
+  about writing) is set aside and the manager asks the server itself.
+- **The device type follows.** Saving a map with a command point whose parameter does
+  not accept commands publishes a new revision of the device type with exactly that:
+  the parameter accepts commands and its control starts from the limits (a slider for
+  a percentage, a number otherwise, choices for a state). It needs
+  `DeviceProfile.update` and `DeviceProfile.publish`, and is refused when the device
+  type has unpublished changes or the data source uses an older revision, so nothing
+  else is published with it. Every other parameter is unchanged. The limits are
+  display hints on the device type, never its validation: a value the building reports
+  outside them is still a good reading. What may be sent is checked against the
+  deployed map.
+- **Devices already collected follow the deployed revision.** After a deployment, each
+  active device of the data source whose configuration commands other readings than
+  the map marks is reconfigured as an activation would configure it (the same
+  mappings, with the command metric added or removed). A device that is being moved,
+  commanded or reconfigured keeps its configuration and is named in the API log; open
+  it and activate its configuration, or deploy again.
+
 ## User flow
 
 ![Device adapter onboarding journey](diagrams/device-integration-02-onboarding.png)
@@ -457,9 +507,11 @@ for up to 200 sources at once; `credentials` with `kit`, `rotate` and `revoke`;
 `cursor`, `resume`; assistant `proposals` and `decision`. Reads need `Device.view`,
 changes need `Device.manage`, and broker sources, webhook secrets, polling
 credentials, Fetch now, cursor resets and hardware credentials also need
-`Device.manage-connections`. The webhook receiver reports to
+`Device.manage-connections`. A connection's write sign-in and writing switch need
+`Adapter.write-access` ([command points](#opc-ua)). The webhook receiver reports to
 `POST /api/internal/adapters/receiver-reports` with its own token.
 
-Not built yet: vendor command encoding (downlink), local-only brokers behind
+Not built yet: delivering a command to a building's server (spec 040, pull request 2),
+vendor command encoding (downlink), local-only brokers behind
 customer firewalls, and the guided hardware replacement flow with counter
 continuity ([roadmap](../roadmap.md#next)).

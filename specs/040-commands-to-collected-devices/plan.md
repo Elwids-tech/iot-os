@@ -86,12 +86,16 @@ A reading in a point map may carry a `command` object:
 | Field | Meaning |
 | --- | --- |
 | `limits` | `[low, high]` for a number; `states` for a state; nothing for a true or false |
-| `state_key` | The reading whose value shows what this is set to. Defaults to itself |
+| `state_key` | The reading whose value shows what this is set to: the reading itself unless another reading reports it. Always present, so a command is never an empty object |
 | `override` | Present when writing it takes equipment out of automatic: `{ "automatic": <value> }` |
 
 - `PointMaps` builds such a reading's parameter with `reports_state` and
   `accepts_command` true and a mapping whose `command_metric` is the reading's own
-  metric name. No other parameter changes.
+  metric name. No other parameter changes. Saving a map publishes a revision of the
+  device type with exactly that when its parameter does not accept commands yet, and a
+  deployment carries the command metric to the devices already collected. The limits
+  go on the parameter as display hints, never as its validation, which also judges
+  what the building reports; what may be sent is checked against the deployed map.
 - Browse results already read each node's access level. The suggest and review steps
   use it: a point the server does not mark writable cannot be a command (FR-001), and
   the limits offered are the server's, which the editor may narrow (FR-002).

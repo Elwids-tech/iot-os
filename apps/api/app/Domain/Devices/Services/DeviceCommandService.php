@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Devices\Services;
 
+use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Models\DeviceCommand;
 use App\Domain\Devices\Models\DeviceConfiguration;
@@ -57,6 +58,11 @@ final class DeviceCommandService
         $parameter = collect($profile['parameters'])->firstWhere('uuid', $parameterUuid);
         $mapping = collect($configuration->definition['mappings'])->firstWhere('parameter_uuid', $parameterUuid);
         abort_unless($parameter && $parameter['accepts_command'] && $parameter['reports_state'] && ($mapping['command_metric'] ?? null), 422, 'This parameter has no approved state-setting command mapping.');
+        // A device collected from a building's server is commanded only where writing is on
+        // for the deployment, the organization and its connection, and inside the limits its
+        // point map gives the point (spec 040 FR-008). Checked at prepare, at confirmation and
+        // at each automated send, since each of them passes here.
+        app(BuildingWrites::class)->ensure($device, $parameter, $value);
         $this->values->validate($parameter, $value);
 
         return $configuration;

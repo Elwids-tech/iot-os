@@ -78,6 +78,9 @@ IOT_ADAPTER_BIND_ADDRESS=127.0.0.1
 IOT_ADAPTER_DOCKER_NETWORK=
 IOT_ADAPTER_PORT_BASE=19000
 IOT_ADAPTER_PORT_LIMIT=19999
+# Writing to a building's server (ADR-056) is off for the deployment until this is true;
+# each organization and each connection has a switch of its own besides.
+IOT_BUILDING_WRITES_ENABLED=false
 # Webhook adapter sources (ADR-022): the receiver's public HTTPS address, for example
 # https://hooks.example.com (add its DNS record first); empty disables webhooks. The
 # token (64 hex) authenticates the receiver's reports to the API.

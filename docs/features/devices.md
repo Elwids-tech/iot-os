@@ -598,7 +598,8 @@ in a row's ⋯ menu changes the name, description and tags without leaving the l
 ## Commands and controls
 
 A parameter is controllable when it has `reports_state` and `accepts_command` and
-its mapping has an outbound command metric. Two ways to send:
+its mapping has an outbound command metric, whatever its kind (a setpoint collected
+from a building is a measurement); a derived parameter never is. Two ways to send:
 
 - **Controls** (device Control tab and dashboard Controls panels) render a control
   from the parameter's type and `display.widget`: switch, choices, slider, number,
@@ -629,6 +630,19 @@ Rules for both:
 
 Dashboard previews and edit mode never send commands. Command permission is
 separate from dashboard permission.
+
+**A device collected from a building's server** (spec 040,
+[ADR-056](../adr/ADR-056-writing-to-a-buildings-server.md)) is controllable where its
+data source's point map marks a reading as a
+[command point](adapters.md#opc-ua). Preparing, confirming and each automated send are
+refused with a reason (`409` with `reason` and `message`) unless writing is on for the
+deployment, the organization and the connection, the connection has a write sign-in,
+and the deployed map still marks the reading as a command; a value outside the map's
+limits is refused as invalid. The device's `building_writes` says the same before
+anything is tried, and the Control tab shows the reason in place of sending. Until
+spec 040's delivery is built the last reason is that commands cannot be delivered to a
+building's server yet: nothing is prepared, asked of the runtime or published. A
+device that is not collected from a server is commanded exactly as before.
 
 ## Telemetry viewer
 
@@ -712,6 +726,12 @@ name, `search` by name or slug, `page`, `per_page`).
 | `Device.activate` | Activate, deactivate, roll back, suspend during capture; bulk onboarding also needs `Device.manage` | Admin |
 | `Device.command` | Send commands | Admin |
 | `Device.move` | Move devices to another organization of the billing account; needed in both | Admin |
+| `Adapter.write-access` | Give a connection to a building's server its write sign-in, and turn its writing on or off (spec 040) | Admin |
+| `Device.release-override` | Release an override somebody else made (spec 040; overrides are not built yet) | Admin |
+
+`Device.command`, `Adapter.write-access` and `Device.release-override` are listed
+under **Control** on the role page. No built-in role but the organization
+administrator holds any of them; a custom role can be given each separately.
 
 Knowing another organization's UUID never bypasses these checks.
 

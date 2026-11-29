@@ -176,12 +176,14 @@ final class Connections
     public function test(AdapterConnection $connection): array
     {
         abort_if($connection->state === 'paused', 409, 'Resume the connection before testing it.');
-        $result = $this->manager->request('/opcua/test', $this->payload($connection));
+        $result = $this->manager->request('/opcua/test', [...$this->payload($connection), ...$this->writeCheck($connection)]);
         $now = now()->toIso8601String();
         if ($result['connected'] ?? false) {
             $connection->state = 'connected';
             $connection->status = [...$this->collecting($connection), 'since' => $now, 'reason' => null, 'security' => $result['security'] ?? null,
                 'limits' => $result['limits'] ?? null, 'clock_difference_ms' => $result['clock_difference_ms'] ?? null, 'checked_at' => $now,
+                // What the write sign-in may do, checked without writing (spec 040 FR-010).
+                'write' => isset($result['write']) ? [...$result['write'], 'checked_at' => $now] : null,
                 'problems' => $connection->status['problems'] ?? []];
         } elseif ($this->runtimeCollecting($connection) && ($result['reason'] ?? null) !== 'server_certificate_changed') {
             // The data sources' own session is working: a second session the server
@@ -199,7 +201,103 @@ final class Connections
         }
         $connection->save();
 
-        return ['connected' => (bool) ($result['connected'] ?? false)] + array_intersect_key($result, array_flip(['reason', 'message', 'fix', 'limits', 'clock_difference_ms', 'security'])) + ['connection' => $connection->view()];
+        return ['connected' => (bool) ($result['connected'] ?? false)] + array_intersect_key($result, array_flip(['reason', 'message', 'fix', 'limits', 'clock_difference_ms', 'security', 'write'])) + ['connection' => $connection->view()];
+    }
+
+    /**
+     * What a test adds for a connection with a write sign-in (spec 040 FR-010): the
+     * identity, its secrets, and one command point of a data source reading through the
+     * connection, so the manager can read what that identity may do with it. Nothing is
+     * written. Sent with the test only: no revision and no deployment carries it yet.
+     *
+     * @return array{write?: array{identity: string, point_map?: array}, secrets?: array<string, string>}
+     */
+    private function writeCheck(AdapterConnection $connection): array
+    {
+        if (! $connection->write_identity) {
+            return [];
+        }
+        $secrets = [];
+        foreach ($connection->write_secrets ?? [] as $key => $value) {
+            $secrets["write_{$key}"] = $value;
+        }
+        $probe = null;
+        foreach (DeviceAdapter::where('adapter_connection_id', $connection->id)->orderByDesc('applied_revision_uuid')->get() as $adapter) {
+            $map = $adapter->source['point_map'] ?? [];
+            $reading = collect($map['readings'] ?? [])->first(fn ($r) => isset($r['command']));
+            $equipment = $reading ? collect($map['equipment'] ?? [])->first(fn ($e) => ! in_array($reading['key'], $e['missing'] ?? [], true)) : null;
+            if ($equipment) {
+                $probe = [...$map, 'readings' => [$reading], 'equipment' => [array_diff_key($equipment, ['missing' => true, 'overrides' => true])
+                    + (isset($equipment['overrides'][$reading['key']]) ? ['overrides' => [$reading['key'] => $equipment['overrides'][$reading['key']]]] : [])]];
+                break;
+            }
+        }
+
+        return ['write' => ['identity' => $connection->write_identity] + ($probe ? ['point_map' => $probe] : []),
+            'secrets' => $this->payload($connection)['secrets'] + $secrets];
+    }
+
+    // Writing (spec 040, ADR-056) ---------------------------------------------------------
+
+    /**
+     * Gives the connection its write sign-in: a name and password, or a certificate.
+     * Secrets are write-only; one left out keeps the stored value when the kind is unchanged.
+     */
+    public function setWriteSignIn(AdapterConnection $connection, array $input, User $actor): AdapterConnection
+    {
+        $v = Validator::make($input, [
+            'identity' => ['required', Rule::in(AdapterConnection::WRITE_IDENTITIES)],
+            'username' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'password' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'user_certificate' => ['sometimes', 'nullable', 'string', 'max:16384'],
+            'user_private_key' => ['sometimes', 'nullable', 'string', 'max:16384'],
+        ], ['identity.in' => 'A connection writes as a named user or with a certificate, never anonymously.'])->validate();
+        $stored = $connection->write_identity === $v['identity'] ? ($connection->write_secrets ?? []) : [];
+        $keys = $v['identity'] === 'username' ? ['username', 'password'] : ['user_certificate', 'user_private_key'];
+        $secrets = [];
+        foreach ($keys as $key) {
+            $secrets[$key] = filled($v[$key] ?? null) ? $v[$key] : ($stored[$key] ?? null);
+        }
+        abort_unless(count(array_filter($secrets, 'filled')) === 2, 422, $v['identity'] === 'username'
+            ? 'Enter the user name and password the server lets write.'
+            : 'Add the certificate the server lets write and its private key.');
+        if ($v['identity'] === 'certificate') {
+            abort_unless(openssl_x509_read($secrets['user_certificate']) && openssl_pkey_get_private($secrets['user_private_key']), 422, 'The certificate and key must be PEM.');
+        }
+        $connection->update(['write_identity' => $v['identity'], 'write_secrets' => $secrets, 'updated_by' => $actor->id]);
+        $this->audit('write_sign_in_changed', $connection, $actor, ['identity' => $v['identity']]);
+
+        return $connection;
+    }
+
+    /** Takes the write sign-in away. A connection without one cannot write, so writing goes off with it. */
+    public function clearWriteSignIn(AdapterConnection $connection, User $actor): AdapterConnection
+    {
+        if ($connection->write_identity === null) {
+            return $connection;
+        }
+        $was = (bool) $connection->write_enabled;
+        $status = $connection->status;
+        unset($status['write']);
+        $connection->update(['write_identity' => null, 'write_secrets' => null, 'write_enabled' => false, 'status' => $status, 'updated_by' => $actor->id]);
+        $this->audit('write_sign_in_removed', $connection, $actor);
+        if ($was) {
+            $this->audit('writing_turned_off', $connection, $actor, ['because' => 'write_sign_in_removed']);
+        }
+
+        return $connection;
+    }
+
+    /** The connection's own switch, one of three (FR-008). Turning it on needs a write sign-in. */
+    public function setWriting(AdapterConnection $connection, bool $enabled, User $actor): AdapterConnection
+    {
+        abort_if($enabled && $connection->write_identity === null, 422, 'Give the connection a write sign-in before turning writing on.');
+        if ((bool) $connection->write_enabled !== $enabled) {
+            $connection->update(['write_enabled' => $enabled, 'updated_by' => $actor->id]);
+            $this->audit($enabled ? 'writing_turned_on' : 'writing_turned_off', $connection, $actor);
+        }
+
+        return $connection;
     }
 
     /** The tenant runtime reported this connection connected within the last two minutes. */

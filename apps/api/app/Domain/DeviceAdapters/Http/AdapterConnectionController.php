@@ -15,7 +15,8 @@ use Illuminate\Http\Response;
 /**
  * OPC UA connections and browsing (spec 038, US2; contracts/api.md). Every route needs
  * Device.manage in the organization; another organization's connection is a 404.
- * Secrets are write-only.
+ * Secrets are write-only. The write sign-in and the writing switch (spec 040) also need
+ * Adapter.write-access.
  */
 final class AdapterConnectionController
 {
@@ -119,6 +120,36 @@ final class AdapterConnectionController
         $this->authorize($r, $organization, $connection);
 
         return ['data' => $this->connections->resume($connection, $r->user())->view()];
+    }
+
+    // Writing (spec 040, ADR-056): each route needs Adapter.write-access besides Device.manage.
+
+    private function authorizeWriteAccess(Request $r, Organization $organization, AdapterConnection $connection): void
+    {
+        $this->authorize($r, $organization, $connection);
+        $this->authorization->authorize($r->user(), DevicePermission::WRITE_ACCESS, $organization, $connection);
+    }
+
+    public function setWriteSignIn(Request $r, Organization $organization, AdapterConnection $connection): array
+    {
+        $this->authorizeWriteAccess($r, $organization, $connection);
+
+        return ['data' => $this->connections->setWriteSignIn($connection, $r->only(['identity', ...self::SECRETS]), $r->user())->view()];
+    }
+
+    public function clearWriteSignIn(Request $r, Organization $organization, AdapterConnection $connection): array
+    {
+        $this->authorizeWriteAccess($r, $organization, $connection);
+
+        return ['data' => $this->connections->clearWriteSignIn($connection, $r->user())->view()];
+    }
+
+    public function writing(Request $r, Organization $organization, AdapterConnection $connection): array
+    {
+        $this->authorizeWriteAccess($r, $organization, $connection);
+        $enabled = $r->validate(['enabled' => 'required|boolean'])['enabled'];
+
+        return ['data' => $this->connections->setWriting($connection, (bool) $enabled, $r->user())->view()];
     }
 
     // Browsing --------------------------------------------------------------------------

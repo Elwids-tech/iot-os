@@ -83,6 +83,22 @@
         "client_certificate": {
           "type": "string",
           "maxLength": 16384
+        },
+        "write_username": {
+          "type": "string",
+          "$comment": "secret"
+        },
+        "write_password": {
+          "type": "string",
+          "$comment": "secret"
+        },
+        "write_user_certificate": {
+          "type": "string",
+          "$comment": "secret"
+        },
+        "write_user_private_key": {
+          "type": "string",
+          "$comment": "secret"
         }
       },
       "additionalProperties": false
@@ -142,6 +158,25 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 120
+    },
+    "write": {
+      "type": "object",
+      "description": "For /opcua/test: also check the connection's write sign-in (spec 040). The identity's secrets travel as write_* in secrets. point_map, when given, is one data source's map cut down to one equipment; the check reads what the write identity may do with its first command point.",
+      "properties": {
+        "identity": {
+          "enum": [
+            "username",
+            "certificate"
+          ]
+        },
+        "point_map": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "identity"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

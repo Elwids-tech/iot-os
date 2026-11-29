@@ -73,6 +73,9 @@ final class ConnectionStatus
                 'checked_at' => $now->toIso8601String(),
                 'problems' => $problems,
                 'sources' => $sources,
+                // What a person's last test found the write sign-in may do (spec 040): the
+                // runtime reads only, so its report says nothing about it and keeps it.
+                ...(isset($previous['write']) ? ['write' => $previous['write']] : []),
             ];
             $locked->save();
             $connection->setRawAttributes($locked->getAttributes(), true);

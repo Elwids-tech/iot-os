@@ -87,6 +87,89 @@
         "server_fingerprint"
       ],
       "additionalProperties": false
+    },
+    "write": {
+      "description": "The write check, when the request names a write sign-in (spec 040 FR-010): whether that identity signed in and whether it may write one command point. Nothing is written. A write sign-in that fails does not fail the test.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "signed_in": {
+              "const": true
+            },
+            "point": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "source_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  },
+                  "required": [
+                    "source_id",
+                    "key"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "writable": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "signed_in",
+            "point",
+            "writable"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "signed_in": {
+              "const": false
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 512
+            },
+            "fix": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 512
+            }
+          },
+          "required": [
+            "signed_in",
+            "reason",
+            "message",
+            "fix"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   },
   "required": [

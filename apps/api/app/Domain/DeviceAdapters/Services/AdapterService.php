@@ -26,6 +26,7 @@ use App\Domain\Devices\Services\DeviceAudit;
 use App\Domain\Devices\Services\DeviceConfigurationService;
 use App\Domain\Devices\Services\RetentionService;
 use App\Domain\Shared\Models\Organization;
+use App\Domain\Shared\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
@@ -75,6 +76,10 @@ final class AdapterService
         $artifact = $this->artifact($organization->id, $v['artifact_uuid'])->ensureNotArchived();
         if ($v['source']['type'] === 'opcua') {
             $v['source'] = app(PointMaps::class)->source($organization, $v['source'], $artifact, $adapter);
+            // A command point's parameter accepts commands: the device type gets a revision
+            // with exactly that, published here, when it does not have one (spec 040 FR-005).
+            $artifact = app(PointMaps::class)->deviceTypeFor($artifact, $v['source']['point_map'], User::findOrFail($actor));
+            $v['artifact_uuid'] = $artifact->uuid;
         }
         $saved = $this->persist($organization, $v, $actor, $adapter, $expected, $artifact);
         if ($saved->ingest_id) {
@@ -311,6 +316,15 @@ final class AdapterService
         if ($adapter->fresh()->ingest_id) {
             app(WebhookRoutes::class)->sync($adapter->fresh());
         }
+        if ($revision->definition['source']['type'] === 'opcua' && $operation->action === 'deploy') {
+            // The devices already collected follow the revision's command points (spec 040).
+            // The deployment stands whatever happens here; a device left behind is logged.
+            try {
+                app(PointMaps::class)->carryCommands($adapter->fresh(), $revision, (int) $operation->created_by);
+            } catch (\Throwable $exception) {
+                Log::warning('Command points were not carried to the collected devices.', ['adapter_uuid' => $adapter->uuid, 'reason' => $exception->getMessage()]);
+            }
+        }
     }
 
     public function operation(DeviceAdapter $adapter, string $action, int $actor, ?string $revisionUuid = null, ?string $requestUuid = null): AdapterOperation
@@ -378,7 +392,7 @@ final class AdapterService
             // Only the readings this source has reported: the adapter announces the fields its
             // decoder has seen, and the rest join when the device's configuration is upgraded.
             $reported = collect($birth->metrics)->pluck('name');
-            $mappings = collect($adapter->artifact->definition['parameters'])->filter(fn ($p) => ($p['reports_state'] ?? false) && $p['kind'] !== 'derived' && $reported->contains($p['key']))->map(fn ($p) => ['parameter_uuid' => $p['uuid'], 'metric' => $p['key'], 'conversion_mode' => 'none'])->values()->all();
+            $mappings = PointMaps::mappings($adapter->artifact, $reported, PointMaps::appliedMap($adapter));
             abort_if($mappings === [], 422, $candidate->source_device_id.' has not reported any reading of '.$adapter->name.'’s profile yet. Activate it once it reports.');
             $service = app(DeviceConfigurationService::class);
             $device = $service->saveDraft($device, ['artifact_uuid' => $adapter->artifact->uuid, 'candidate_uuid' => $birth->uuid, 'birth_revision' => $birth->birth_revision, 'mappings' => $mappings], $device->draft_revision, $actor);

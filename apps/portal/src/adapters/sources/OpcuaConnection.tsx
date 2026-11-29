@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AdapterConnection, OpcuaEndpoint, OpcuaTestResult } from "@iot-os/api-client";
+import type { AdapterConnection, AdapterConnectionWriteSignIn, OpcuaEndpoint, OpcuaTestResult } from "@iot-os/api-client";
 import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert";
 import { Button } from "@iot-os/ui/components/button";
 import { ChoiceCard } from "@iot-os/ui/components/choice-card";
 import { CopyText } from "@iot-os/ui/components/copy-text";
 import { FieldGroup } from "@iot-os/ui/components/field";
-import { CheckboxField, SelectField, TextareaField, TextField } from "@iot-os/ui/components/form-fields";
+import { CheckboxField, SelectField, SwitchField, TextareaField, TextField } from "@iot-os/ui/components/form-fields";
 import { RelativeTime } from "@iot-os/ui/components/freshness";
 import { formatDateTime } from "@iot-os/ui/lib/format";
 import { Panel, PanelActions, PanelContent, PanelDescription, PanelHeader, PanelTitle } from "@iot-os/ui/components/panel";
@@ -41,12 +41,15 @@ const NEW = "new";
 export function OpcuaConnection({
   org,
   canEdit,
+  canWriteAccess = false,
   value,
   onChange,
   children,
 }: {
   org: string;
   canEdit: boolean;
+  /** May give the connection its write sign-in and switch its writing (Adapter.write-access, spec 040). */
+  canWriteAccess?: boolean;
   /** The connection a data source uses; the first one when left out. */
   value?: string | null;
   onChange?: (uuid: string | null) => void;
@@ -107,6 +110,7 @@ export function OpcuaConnection({
         <>
           <SecurityPanel org={org} connection={connection} canEdit={canEdit} onChange={refresh} />
           <TestPanel org={org} connection={connection} canEdit={canEdit} onChange={refresh} />
+          <WritePanel org={org} connection={connection} canWriteAccess={canWriteAccess} onChange={refresh} />
           {connection.state === "connected" && (children ? children(connection) : <AddressTree org={org} connection={connection.uuid} />)}
         </>
       )}
@@ -483,6 +487,166 @@ function TestPanel({
             </Button>
           </div>
         )}
+      </PanelContent>
+    </Panel>
+  );
+}
+
+/**
+ * Writing to the building (spec 040 US1, ADR-056): the connection's write sign-in, which
+ * is separate from the one it reads with, its own switch, and the two switches above it
+ * that only the platform sets. All three must be on before a control can send.
+ */
+function WritePanel({
+  org,
+  connection,
+  canWriteAccess,
+  onChange,
+}: {
+  org: string;
+  connection: AdapterConnection;
+  canWriteAccess: boolean;
+  onChange: (connection?: AdapterConnection) => void;
+}) {
+  const write = connection.write;
+  const [identity, setIdentity] = useState<AdapterConnectionWriteSignIn["identity"]>(write.identity ?? "username");
+  const [username, setUsername] = useState(write.username ?? "");
+  const [password, setPassword] = useState("");
+  const [certificate, setCertificate] = useState("");
+  const [privateKey, setPrivateKey] = useState("");
+  const save = useMutation({
+    mutationFn: () =>
+      api.saveAdapterConnectionWriteSignIn(org, connection.uuid, {
+        identity,
+        ...(identity === "username"
+          ? { username: username.trim(), ...(password ? { password } : {}) }
+          : { ...(certificate.trim() ? { user_certificate: certificate.trim() } : {}), ...(privateKey.trim() ? { user_private_key: privateKey.trim() } : {}) }),
+      }),
+    onSuccess: (next) => {
+      setPassword("");
+      setCertificate("");
+      setPrivateKey("");
+      toast.success("Write sign-in saved. Test the connection to check it.");
+      onChange(next);
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.removeAdapterConnectionWriteSignIn(org, connection.uuid),
+    onSuccess: (next) => {
+      setUsername("");
+      toast.success("Write sign-in removed. The connection reads only.");
+      onChange(next);
+    },
+  });
+  const turn = useMutation({
+    mutationFn: (enabled: boolean) => api.setAdapterConnectionWriting(org, connection.uuid, enabled),
+    onSuccess: (next) => {
+      toast.success(next.write.enabled ? "Writing is on for this connection." : "Writing is off for this connection.");
+      onChange(next);
+    },
+  });
+  const checked = connection.status?.write ?? null;
+  const onOff = (on: boolean) => <Status value={on ? "on" : "off"} domain="building_writes" />;
+  return (
+    <Panel>
+      <PanelHeader>
+        <PanelTitle>Writing to the building</PanelTitle>
+        <PanelDescription>
+          Off unless turned on three times: for the platform, for this organization and for this connection. The connection writes with a sign-in of its own and reads with the one above.
+        </PanelDescription>
+        <PanelActions>{onOff(write.switches.deployment && write.switches.organization && write.switches.connection && write.switches.sign_in)}</PanelActions>
+      </PanelHeader>
+      <PanelContent className="flex flex-col gap-5">
+        <PropertyList
+          items={[
+            { label: "This platform", value: <span className="flex flex-wrap items-center gap-2">{onOff(write.switches.deployment)}<span className="text-meta text-muted-foreground">Set by the platform operator.</span></span> },
+            { label: "This organization", value: <span className="flex flex-wrap items-center gap-2">{onOff(write.switches.organization)}<span className="text-meta text-muted-foreground">Set by platform staff.</span></span> },
+            { label: "Write sign-in", value: <Status value={write.switches.sign_in ? "set" : "missing"} domain="building_writes" /> },
+            { label: "This connection", value: onOff(write.switches.connection) },
+          ]}
+        />
+        {!write.allowed && write.message && (
+          <Alert>
+            <AlertTitle>Nothing can be written yet</AlertTitle>
+            <AlertDescription>{write.message}</AlertDescription>
+          </Alert>
+        )}
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save.mutate();
+          }}
+        >
+          <h3 className="text-heading">Write sign-in</h3>
+          <FieldGroup className="md:grid md:grid-cols-2 md:items-start">
+            <SelectField
+              label="Signs in to write as"
+              value={identity}
+              onChange={(next) => setIdentity(next as AdapterConnectionWriteSignIn["identity"])}
+              disabled={!canWriteAccess}
+              options={[
+                { value: "username", label: "User name and password" },
+                { value: "certificate", label: "User certificate" },
+              ]}
+              help="An identity the server lets write. An anonymous session never writes."
+            />
+          </FieldGroup>
+          {identity === "username" ? (
+            <FieldGroup className="md:grid md:grid-cols-2 md:items-start">
+              <TextField label="Write user name" value={username} onChange={(e) => setUsername(e.target.value)} disabled={!canWriteAccess} autoComplete="off" />
+              <TextField
+                label="Write password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={!canWriteAccess}
+                autoComplete="new-password"
+                placeholder={write.identity === "username" && write.has_password ? "Saved; type to replace" : undefined}
+              />
+            </FieldGroup>
+          ) : (
+            <FieldGroup className="md:grid md:grid-cols-2 md:items-start">
+              <TextareaField label="Write certificate (PEM)" value={certificate} onChange={(e) => setCertificate(e.target.value)} disabled={!canWriteAccess} rows={4} placeholder={write.has_user_certificate ? "Saved; paste to replace" : "-----BEGIN CERTIFICATE-----"} />
+              <TextareaField label="Its private key (PEM)" value={privateKey} onChange={(e) => setPrivateKey(e.target.value)} disabled={!canWriteAccess} rows={4} placeholder={write.has_user_certificate ? "Saved; paste to replace" : "-----BEGIN PRIVATE KEY-----"} />
+            </FieldGroup>
+          )}
+          {checked && (
+            <p className="text-body text-muted-foreground" role="status">
+              {checked.signed_in
+                ? checked.point
+                  ? checked.writable
+                    ? `The last test signed in with it and found it may write ${checked.point.key}. Nothing was written.`
+                    : `The last test signed in with it, but the server does not let it write ${checked.point.key}.`
+                  : "The last test signed in with it. No command point is deployed yet to check what it may write."
+                : `The last test could not sign in with it: ${checked.message}${checked.fix ? ` ${checked.fix}` : ""}`}
+            </p>
+          )}
+          <RequestError error={save.error ?? remove.error} />
+          {canWriteAccess ? (
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={save.isPending}>
+                {write.identity ? "Save write sign-in" : "Add write sign-in"}
+              </Button>
+              {write.identity && (
+                <Button type="button" variant="outline" disabled={remove.isPending} onClick={() => remove.mutate()}>
+                  Remove write sign-in
+                </Button>
+              )}
+            </div>
+          ) : (
+            <p className="text-body text-muted-foreground">Your role cannot change how this connection writes. An organization administrator can.</p>
+          )}
+        </form>
+        <SwitchField
+          label="Allow writing through this connection"
+          description={write.identity ? "Turn it off at any time: controls stop sending at once, and the point map is not changed." : "Add a write sign-in first."}
+          checked={write.enabled}
+          onCheckedChange={(enabled) => turn.mutate(enabled)}
+          disabled={!canWriteAccess || turn.isPending || (!write.identity && !write.enabled)}
+          align="end"
+        />
+        <RequestError error={turn.error} />
       </PanelContent>
     </Panel>
   );

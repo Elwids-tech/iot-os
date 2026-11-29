@@ -15,6 +15,26 @@
       "quality": "good",
       "reason": null,
       "source_time": "2026-11-27T15:07:46.000Z",
+      "writable": false,
+      "storable": true,
+      "not_storable": null
+    },
+    {
+      "node_id": "s=L03-VAV-2.temperature_setpoint",
+      "namespace_uri": "urn:example:bms:example-tower",
+      "value": 22.5,
+      "data_type": "number",
+      "unit": "°C",
+      "range": [
+        18,
+        28
+      ],
+      "states": null,
+      "status": "Good",
+      "quality": "good",
+      "reason": null,
+      "source_time": "2026-11-27T15:07:46.000Z",
+      "writable": true,
       "storable": true,
       "not_storable": null
     },
@@ -36,6 +56,7 @@
       "quality": "good",
       "reason": null,
       "source_time": "2026-11-27T14:31:01.000Z",
+      "writable": false,
       "storable": true,
       "not_storable": null
     }

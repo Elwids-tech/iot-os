@@ -438,6 +438,37 @@ export type OpcuaCertificateNotice = {
   expires_at: string;
   notified_at: string | null;
 };
+/**
+ * Writing to the building's server through a connection (spec 040, ADR-056). Writing is
+ * off three times: for the deployment, the organization and the connection.
+ */
+export type BuildingWriteReason = "deployment_off" | "organization_off" | "no_write_sign_in" | "connection_off" | "delivery_unavailable";
+export type AdapterConnectionWrite = {
+  /** The kind of write sign-in; null when the connection has none. Never anonymous. */
+  identity: "username" | "certificate" | null;
+  username: string | null;
+  has_password: boolean;
+  has_user_certificate: boolean;
+  /** The connection's own switch. */
+  enabled: boolean;
+  switches: { deployment: boolean; organization: boolean; connection: boolean; sign_in: boolean };
+  /** True only when a command through this connection can be sent now. */
+  allowed: boolean;
+  reason: BuildingWriteReason | null;
+  message: string | null;
+};
+/** Secrets are write-only: one left out is kept while the kind stays the same. */
+export type AdapterConnectionWriteSignIn = {
+  identity: "username" | "certificate";
+  username?: string;
+  password?: string;
+  user_certificate?: string;
+  user_private_key?: string;
+};
+/** What a connection test says about the write sign-in. Nothing is written. */
+export type OpcuaWriteCheck =
+  | { signed_in: true; point: { source_id: string; key: string } | null; writable: boolean | null; checked_at?: string }
+  | { signed_in: false; reason: OpcuaFailureReason; message: string; fix: string | null; checked_at?: string };
 export type AdapterConnectionState = "draft" | "awaiting_trust" | "connected" | "unreachable" | "stopped" | "paused";
 export type AdapterConnection = {
   uuid: string;
@@ -456,6 +487,7 @@ export type AdapterConnection = {
   client_certificate: { fingerprint: string | null; expires_at: string | null };
   server_certificate: OpcuaCertificate | null;
   pending_server_certificate: OpcuaCertificate | null;
+  write: AdapterConnectionWrite;
   state: AdapterConnectionState;
   status: {
     since?: string;
@@ -467,6 +499,8 @@ export type AdapterConnection = {
     clock_difference_ms?: number | null;
     security?: { policy: string; mode: string; label: string; warning: string | null } | null;
     problems?: { at: string; reason: OpcuaFailureReason }[];
+    /** For a connection with a write sign-in: what the last test found it may do. */
+    write?: OpcuaWriteCheck | null;
     /** Summed over the data sources collecting through it (spec 038 US5). */
     points_read?: number;
     points_bad?: number;
@@ -515,6 +549,7 @@ export type OpcuaTestResult = {
   security?: { policy: string; mode: string; label: string; warning: string | null } | null;
   /** The test failed while the data sources' own session keeps collecting; the connection's state is unchanged. */
   collecting?: boolean;
+  write?: OpcuaWriteCheck;
   connection: AdapterConnection;
 };
 export type OpcuaNode = {
@@ -541,6 +576,8 @@ export type OpcuaPoint = {
   quality: "good" | "uncertain" | "bad";
   reason?: string | null;
   source_time?: string | null;
+  /** Whether the server lets the point be written at all (spec 040). */
+  writable?: boolean;
   storable?: boolean;
   not_storable?: string | null;
 };
@@ -558,6 +595,19 @@ export function opcuaAddress(node: { node_id: string; namespace_uri: string }): 
 
 export type PointMapSegment = { namespace_uri: string; name: string };
 export type PointMapDeadband = { kind: "none" | "absolute" | "percent"; value: number };
+/**
+ * Marks a reading's point as one the platform may write (spec 040). Limits for a number,
+ * states for a state, neither for a true or false; `override` when writing it takes the
+ * equipment out of automatic.
+ */
+export type PointMapCommand = {
+  state_key: string;
+  limits?: [number, number];
+  states?: number[];
+  override?: { automatic: number | boolean };
+};
+/** What the server allows of a reading's point: only a writable point may be a command. */
+export type OpcuaCommandPoint = { writable: boolean; limits: [number, number] | null; states: (string | null)[] | null };
 export type PointMapReading = {
   key: string;
   name: string;
@@ -567,6 +617,7 @@ export type PointMapReading = {
   offset?: number;
   range?: [number, number];
   report: { sample_ms: number; deadband: PointMapDeadband };
+  command?: PointMapCommand;
   /** Relative to the equipment: a path of names, or a tag pattern for a flat list. */
   address: { relative_path: (PointMapSegment | { namespace_uri?: string; pattern: string })[] };
 };
@@ -600,6 +651,10 @@ export type PointMapCheckRow = {
   status: string | null;
   reason: string | null;
   source_time: string | null;
+  /** Whether the server lets the point be written (spec 040); null when it was not found. */
+  writable?: boolean | null;
+  range?: [number, number] | null;
+  states?: OpcuaPoint["states"];
   problem: string | null;
 };
 /** The review check stored as a revision's test_result for an OPC UA source. */

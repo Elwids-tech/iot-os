@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\DeviceAdapters\Models;
 
+use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\Devices\Models\DeviceModel;
 
 /**
@@ -11,7 +12,13 @@ use App\Domain\Devices\Models\DeviceModel;
  * that read through it. `secrets` (the password, the user certificate and key, the
  * platform certificate's key) are encrypted and never leave the API.
  *
+ * `write_secrets` is the write sign-in (spec 040, ADR-056): a separate identity the
+ * connection writes with, stored the same way and never used for reading.
+ *
  * @property array $secrets
+ * @property array|null $write_secrets
+ * @property string|null $write_identity
+ * @property bool $write_enabled
  * @property array|null $server_certificate
  * @property array|null $pending_server_certificate
  * @property array|null $status
@@ -25,16 +32,21 @@ final class AdapterConnection extends DeviceModel
 
     public const IDENTITIES = ['anonymous', 'username', 'certificate'];
 
+    /** An anonymous session never writes. */
+    public const WRITE_IDENTITIES = ['username', 'certificate'];
+
     public const STATES = ['draft', 'awaiting_trust', 'connected', 'unreachable', 'stopped', 'paused'];
 
     protected $table = 'adapter_connections';
 
-    protected $hidden = ['secrets'];
+    protected $hidden = ['secrets', 'write_secrets'];
 
     protected function casts(): array
     {
         return [
             'secrets' => 'encrypted:array',
+            'write_secrets' => 'encrypted:array',
+            'write_enabled' => 'boolean',
             'server_certificate' => 'array',
             'pending_server_certificate' => 'array',
             'status' => 'array',
@@ -74,6 +86,7 @@ final class AdapterConnection extends DeviceModel
             ],
             'server_certificate' => self::certificateView($this->server_certificate),
             'pending_server_certificate' => self::certificateView($this->pending_server_certificate),
+            'write' => $this->writeView(),
             'state' => $this->state,
             // Each data source's minute counts stay inside; the sum is what people read.
             'status' => $this->status ? array_diff_key($this->status, ['sources' => true]) : null,
@@ -81,6 +94,30 @@ final class AdapterConnection extends DeviceModel
             'certificate_notices' => array_values($this->certificate_notices ?? []),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * The write sign-in and the three switches (spec 040): never a secret.
+     *
+     * @return array{identity: string|null, username: string|null, has_password: bool, has_user_certificate: bool, enabled: bool, switches: array{deployment: bool, organization: bool, connection: bool, sign_in: bool}, allowed: bool, reason: string|null, message: string|null}
+     */
+    public function writeView(): array
+    {
+        $secrets = $this->write_secrets ?? [];
+        $writes = app(BuildingWrites::class);
+        $refusal = $writes->refusal($this);
+
+        return [
+            'identity' => $this->write_identity,
+            'username' => $secrets['username'] ?? null,
+            'has_password' => filled($secrets['password'] ?? null),
+            'has_user_certificate' => filled($secrets['user_certificate'] ?? null),
+            'enabled' => (bool) $this->write_enabled,
+            'switches' => $writes->switches($this),
+            'allowed' => $refusal === null,
+            'reason' => $refusal['reason'] ?? null,
+            'message' => $refusal['message'] ?? null,
         ];
     }
 

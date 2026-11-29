@@ -71,6 +71,13 @@
               "value": 0
             }
           },
+          "command": {
+            "limits": [
+              18,
+              28
+            ],
+            "state_key": "temperature_setpoint"
+          },
           "address": {
             "relative_path": [
               {
@@ -1549,6 +1556,901 @@
               {
                 "namespace_uri": "urn:example:bms:example-tower",
                 "name": "ET_L03_VAV_7"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "description": "command points the server allows break no rule",
+    "problems": [],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              0,
+              100
+            ],
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        },
+        {
+          "key": "mode",
+          "name": "Mode",
+          "data_type": "state",
+          "unit": null,
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "states": [
+              0,
+              1
+            ],
+            "override": {
+              "automatic": 0
+            },
+            "state_key": "mode"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "mode"
+              }
+            ]
+          }
+        },
+        {
+          "key": "enable",
+          "name": "Enable",
+          "data_type": "boolean",
+          "unit": null,
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "state_key": "enable"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "enable"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "server": {
+      "position_setpoint": {
+        "writable": true,
+        "range": [
+          0,
+          100
+        ],
+        "states": null
+      },
+      "mode": {
+        "writable": true,
+        "range": null,
+        "states": [
+          "Auto",
+          "Manual"
+        ]
+      },
+      "enable": {
+        "writable": true,
+        "range": null,
+        "states": [
+          "Off",
+          "On"
+        ]
+      }
+    }
+  },
+  {
+    "description": "limits narrower than the server's break no rule",
+    "problems": [],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              20,
+              80
+            ],
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "server": {
+      "position_setpoint": {
+        "writable": true,
+        "range": [
+          0,
+          100
+        ],
+        "states": null
+      }
+    }
+  },
+  {
+    "description": "a point the server does not mark writable",
+    "problems": [
+      {
+        "rule": "not_writable",
+        "at": "/readings/0/command"
+      }
+    ],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              0,
+              100
+            ],
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "server": {
+      "position_setpoint": {
+        "writable": false,
+        "range": [
+          0,
+          100
+        ],
+        "states": null
+      }
+    }
+  },
+  {
+    "description": "limits wider than the server's",
+    "problems": [
+      {
+        "rule": "limits_wider",
+        "at": "/readings/0/command/limits"
+      }
+    ],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              0,
+              120
+            ],
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "server": {
+      "position_setpoint": {
+        "writable": true,
+        "range": [
+          0,
+          100
+        ],
+        "states": null
+      }
+    }
+  },
+  {
+    "description": "a state the server does not have",
+    "problems": [
+      {
+        "rule": "states_unknown",
+        "at": "/readings/1/command/states"
+      }
+    ],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              0,
+              100
+            ],
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        },
+        {
+          "key": "mode",
+          "name": "Mode",
+          "data_type": "state",
+          "unit": null,
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "states": [
+              0,
+              1,
+              2
+            ],
+            "state_key": "mode"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "mode"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "server": {
+      "mode": {
+        "writable": true,
+        "range": null,
+        "states": [
+          "Auto",
+          "Manual"
+        ]
+      }
+    }
+  },
+  {
+    "description": "limits the wrong way round",
+    "problems": [
+      {
+        "rule": "limits_reversed",
+        "at": "/readings/0/command/limits"
+      }
+    ],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              100,
+              0
+            ],
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "description": "a command whose state reading the map does not have",
+    "problems": [
+      {
+        "rule": "unknown_state_reading",
+        "at": "/readings/0/command/state_key"
+      }
+    ],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              0,
+              100
+            ],
+            "state_key": "position"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "description": "an automatic value that is not one of the states",
+    "problems": [
+      {
+        "rule": "automatic_outside_limits",
+        "at": "/readings/1/command/override/automatic"
+      }
+    ],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              0,
+              100
+            ],
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        },
+        {
+          "key": "mode",
+          "name": "Mode",
+          "data_type": "state",
+          "unit": null,
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "states": [
+              0,
+              1
+            ],
+            "override": {
+              "automatic": 2
+            },
+            "state_key": "mode"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "mode"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "description": "an automatic value outside the limits",
+    "problems": [
+      {
+        "rule": "automatic_outside_limits",
+        "at": "/readings/0/command/override/automatic"
+      }
+    ],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              0,
+              100
+            ],
+            "override": {
+              "automatic": -1
+            },
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "description": "a command on a scaled reading",
+    "problems": [
+      {
+        "rule": "scaled_command",
+        "at": "/readings/0/command"
+      }
+    ],
+    "data": {
+      "version": 1,
+      "protocol": "opcua",
+      "rhythm_seconds": 300,
+      "readings": [
+        {
+          "key": "position_setpoint",
+          "name": "Position setpoint",
+          "data_type": "number",
+          "unit": "%",
+          "scale": 0.1,
+          "report": {
+            "sample_ms": 10000,
+            "deadband": {
+              "kind": "none",
+              "value": 0
+            }
+          },
+          "command": {
+            "limits": [
+              0,
+              100
+            ],
+            "state_key": "position_setpoint"
+          },
+          "address": {
+            "relative_path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "position_setpoint"
+              }
+            ]
+          }
+        }
+      ],
+      "equipment": [
+        {
+          "source_id": "Example Campus/Example Tower/L03/L03-BLD-W",
+          "display_name": "Level 3 West blinds",
+          "address": {
+            "node_id": "s=L03-BLD-W",
+            "namespace_uri": "urn:example:bms:example-tower",
+            "path": [
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Campus"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "Example Tower"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03"
+              },
+              {
+                "namespace_uri": "urn:example:bms:example-tower",
+                "name": "L03-BLD-W"
               }
             ]
           }

@@ -135,7 +135,7 @@ final class PointMapTest extends TestCase
     {
         $cases = json_decode(file_get_contents(base_path('../../contracts/pointmaps/v1/point-map.v1.rules.json')), true);
         foreach ($cases as $case) {
-            $this->assertSame($case['problems'], PointMaps::problems($case['data']), $case['description']);
+            $this->assertSame($case['problems'], PointMaps::problems($case['data'], $case['server'] ?? null), $case['description']);
         }
     }
 
@@ -277,6 +277,130 @@ final class PointMapTest extends TestCase
             $this->postJson("{$base}/device-adapters", $this->body($connection, $otherArtifact, $this->map()))->assertUnprocessable()->assertJsonValidationErrors('source.connection_uuid');
         }
         $this->assertSame([], array_filter($this->manager, fn ($c) => str_contains(json_encode($c['body']), (string) $other->uuid)));
+    }
+
+    // Spec 040 (ADR-056): command points.
+
+    /** The map with its setpoint marked as a command. */
+    private function commandMap(array $command = ['limits' => [18, 28]], array $change = []): array
+    {
+        return $this->map(['readings' => [$this->reading('zone_temperature'), [...$this->reading('temperature_setpoint'), 'command' => ['state_key' => 'temperature_setpoint', ...$command]]], ...$change]);
+    }
+
+    /** @return array<string, array> the artifact's parameters by key */
+    private function parameters(string $artifact): array
+    {
+        return collect(json_decode(DB::table('device_profile_artifacts')->where('uuid', $artifact)->value('definition'), true)['parameters'])->keyBy('key')->all();
+    }
+
+    public function test_a_device_type_made_from_a_map_accepts_commands_only_where_a_reading_is_a_command(): void
+    {
+        $artifact = $this->postJson("{$this->prefix}/device-adapters/point-map/device-type", ['name' => 'Blind group', 'readings' => [
+            ['key' => 'position', 'name' => 'Position', 'data_type' => 'number', 'unit' => '%'],
+            ['key' => 'position_setpoint', 'name' => 'Position setpoint', 'data_type' => 'number', 'unit' => '%', 'command' => ['limits' => [0, 100]]],
+            ['key' => 'temperature_setpoint', 'name' => 'Temperature setpoint', 'data_type' => 'number', 'unit' => '°C', 'command' => ['limits' => [18, 28]]],
+            ['key' => 'mode', 'name' => 'Mode', 'data_type' => 'state', 'command' => ['states' => [0, 1]]],
+            ['key' => 'enable', 'name' => 'Enable', 'data_type' => 'boolean', 'command' => ['state_key' => 'enable']],
+        ]])->assertOk()->json('data.artifact_uuid');
+        $parameters = $this->parameters($artifact);
+        $this->assertSame(['position' => false, 'position_setpoint' => true, 'temperature_setpoint' => true, 'mode' => true, 'enable' => true], array_map(fn ($p) => $p['accepts_command'], $parameters));
+        $this->assertSame([true], array_values(array_unique(array_column($parameters, 'reports_state'))));
+        // A slider for a percentage, a number for a temperature, choices for a state, a switch for a true or false.
+        $this->assertEquals(['min' => 0, 'max' => 100, 'widget' => 'slider'], $parameters['position_setpoint']['display']);
+        $this->assertEquals(['min' => 18, 'max' => 28], $parameters['temperature_setpoint']['display']);
+        $this->assertSame(['options' => [0, 1]], $parameters['mode']['display']);
+        $this->assertSame('boolean', $parameters['enable']['data_type']);
+        // The reading that is no command is exactly as a read-only device type has it.
+        $plain = $this->parameters($this->postJson("{$this->prefix}/device-adapters/point-map/device-type", ['name' => 'Blind position', 'readings' => [['key' => 'position', 'name' => 'Position', 'data_type' => 'number', 'unit' => '%']]])->json('data.artifact_uuid'));
+        $this->assertSame(array_diff_key($plain['position'], ['uuid' => true]), array_diff_key($parameters['position'], ['uuid' => true]));
+    }
+
+    public function test_saving_a_command_point_gives_the_device_type_a_revision_with_exactly_that(): void
+    {
+        $connection = $this->connection()->uuid;
+        $artifact = $this->deviceType();
+        $before = $this->parameters($artifact);
+        $saved = $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $this->commandMap()))->assertCreated()->json('data');
+        $this->assertNotSame($artifact, $saved['artifact_uuid']);
+        $this->assertSame(2, DB::table('device_profile_artifacts')->where('uuid', $saved['artifact_uuid'])->value('revision'));
+        $after = $this->parameters($saved['artifact_uuid']);
+        $this->assertTrue($after['temperature_setpoint']['accepts_command']);
+        $this->assertEquals(['min' => 18, 'max' => 28], $after['temperature_setpoint']['display']);
+        // Every other parameter is unchanged, and the command point keeps its uuid, kind, type and unit.
+        $this->assertSame([$before['zone_temperature'], $before['occupied']], [$after['zone_temperature'], $after['occupied']]);
+        $this->assertSame(array_diff_key($before['temperature_setpoint'], ['accepts_command' => true, 'display' => true]), array_diff_key($after['temperature_setpoint'], ['accepts_command' => true, 'display' => true]));
+        $this->assertSame($this->commandMap()['readings'][1]['command'], $saved['source']['point_map']['readings'][1]['command']);
+
+        // Saved again unchanged: no further revision. Narrowed limits: one more, with the new range.
+        $base = "{$this->prefix}/device-adapters/{$saved['uuid']}";
+        $again = $this->putJson($base, [...$this->body($connection, $saved['artifact_uuid'], $this->commandMap()), 'draft_revision' => $saved['draft_revision']])->assertOk()->json('data');
+        $this->assertSame($saved['artifact_uuid'], $again['artifact_uuid']);
+        $narrowed = $this->putJson($base, [...$this->body($connection, $again['artifact_uuid'], $this->commandMap(['limits' => [20, 24]])), 'draft_revision' => $again['draft_revision']])->assertOk()->json('data');
+        $this->assertEquals(['min' => 20, 'max' => 24], $this->parameters($narrowed['artifact_uuid'])['temperature_setpoint']['display']);
+        $this->assertSame(3, DB::table('device_profile_artifacts')->where('uuid', $narrowed['artifact_uuid'])->value('revision'));
+
+        // An older revision, or a device type with unpublished changes, is refused: nothing else is published with it.
+        $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $this->commandMap(), ['name' => 'Older']))
+            ->assertUnprocessable()->assertJsonPath('message', 'Marking Temperature Setpoint as a command publishes a new revision of the device type Zone controller. This data source uses revision 1; choose revision 3 first.');
+        DB::table('device_profiles')->where('name', 'Zone controller')->update(['status' => 'draft']);
+        $this->putJson($base, [...$this->body($connection, $narrowed['artifact_uuid'], $this->commandMap(['limits' => [21, 23]])), 'draft_revision' => $narrowed['draft_revision']])
+            ->assertUnprocessable()->assertJsonPath('message', 'Marking Temperature Setpoint as a command publishes a new revision of the device type Zone controller, which has unpublished changes. Publish or discard them first.');
+    }
+
+    public function test_a_command_point_is_checked_against_the_contract_and_its_rules(): void
+    {
+        $connection = $this->connection()->uuid;
+        $artifact = $this->deviceType();
+        $adapters = "{$this->prefix}/device-adapters";
+        $this->postJson($adapters, $this->body($connection, $artifact, $this->commandMap(['limits' => [28, 18]])))
+            ->assertUnprocessable()->assertJsonPath('errors', ['source.point_map.readings.1.command.limits' => ['Reading 2 (temperature_setpoint): The limits run from the lowest value to the highest.']]);
+        $this->postJson($adapters, $this->body($connection, $artifact, $this->commandMap(['limits' => [18, 28], 'state_key' => 'effective_setpoint'])))
+            ->assertUnprocessable()->assertJsonValidationErrors('source.point_map.readings.1.command.state_key');
+        $this->postJson($adapters, $this->body($connection, $artifact, $this->commandMap(['states' => [0, 1]])))->assertUnprocessable()->assertJsonValidationErrors('source.point_map.readings.1.command');
+        $this->assertSame(0, DeviceAdapter::count());
+    }
+
+    public function test_the_review_refuses_command_points_until_the_connection_has_a_write_sign_in(): void
+    {
+        $connection = $this->connection();
+        $saved = $this->postJson("{$this->prefix}/device-adapters", $this->body($connection->uuid, $this->deviceType(), $this->commandMap()))->assertCreated()->json('data');
+        $base = "{$this->prefix}/device-adapters/{$saved['uuid']}";
+        $refused = $this->postJson("{$base}/test", ['draft_revision' => $saved['draft_revision']])->assertOk()->json('data');
+        $this->assertFalse($refused['valid']);
+        $this->assertSame([['source_id' => null, 'key' => 'temperature_setpoint', 'problem' => 'This reading is marked as a command, but the connection Example Tower BMS has no write sign-in. Give the connection one, or leave the reading read only.']], $refused['problems']);
+        $this->postJson("{$base}/deploy", ['request_uuid' => (string) Str::uuid(), 'draft_revision' => $saved['draft_revision']])->assertUnprocessable();
+        // The map itself reaches the check with its command, so the server can be asked about it.
+        $this->assertSame(['state_key' => 'temperature_setpoint', 'limits' => [18, 28]], $this->last('/opcua/check')['point_map']['readings'][1]['command']);
+
+        $this->putJson("{$this->prefix}/adapter-connections/{$connection->uuid}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertOk();
+        $this->postJson("{$base}/test", ['draft_revision' => $saved['draft_revision']])->assertOk()->assertJsonPath('data.valid', true)->assertJsonPath('data.problems', []);
+        // What the server says against a command point is a problem like any other.
+        $this->answers['/opcua/check']['valid'] = false;
+        $this->answers['/opcua/check']['problems'] = [['source_id' => 'Example Tower/L03-VAV-7', 'key' => 'temperature_setpoint', 'problem' => 'The server does not let this point be written, so it cannot be a command']];
+        $this->postJson("{$base}/test", ['draft_revision' => $saved['draft_revision']])->assertOk()->assertJsonPath('data.valid', false)->assertJsonPath('data.problems.0.source_id', 'Example Tower/L03-VAV-7');
+    }
+
+    public function test_suggestions_and_a_made_map_say_which_points_the_server_lets_be_written(): void
+    {
+        $connection = $this->connection()->uuid;
+        $this->answers['/opcua/read']['points'][0]['writable'] = false;
+        $this->answers['/opcua/read']['points'][1]['writable'] = true;
+        $node = fn ($id) => 'nsu='.self::NS.";s={$id}";
+        $suggested = $this->postJson("{$this->prefix}/adapter-connections/{$connection}/point-map/suggest", ['points' => [
+            ['node' => $node('L03-VAV-2.zone_temperature'), 'name' => 'zone_temperature'], ['node' => $node('L03-VAV-2.occupied'), 'name' => 'Occupied'],
+        ]])->assertOk()->json('data.command_points');
+        $this->assertEquals(['zone_temperature' => ['writable' => false, 'limits' => [10, 35], 'states' => null], 'occupied' => ['writable' => true, 'limits' => null, 'states' => null]], $suggested);
+
+        // A map already made asks through the review check, on its first equipment only and without the commands.
+        $row = fn ($key, $writable, $range) => ['key' => $key, 'value' => 21.0, 'unit' => '°C', 'data_type' => 'number', 'quality' => 'good', 'status' => 'Good', 'reason' => null, 'source_time' => null, 'writable' => $writable, 'range' => $range, 'states' => null, 'problem' => null];
+        $this->answers['/opcua/check']['equipment'] = [['source_id' => 'Example Tower/L03-VAV-2', 'display_name' => 'L03-VAV-2', 'readings' => [$row('zone_temperature', false, [10, 35]), $row('temperature_setpoint', true, [18, 28])]]];
+        $made = $this->postJson("{$this->prefix}/adapter-connections/{$connection}/point-map/command-points", ['point_map' => $this->commandMap()])->assertOk()->json('data');
+        $this->assertEquals(['zone_temperature' => ['writable' => false, 'limits' => [10, 35], 'states' => null], 'temperature_setpoint' => ['writable' => true, 'limits' => [18, 28], 'states' => null]], $made['command_points']);
+        $this->assertFalse($made['write']['switches']['sign_in']);
+        $asked = $this->last('/opcua/check')['point_map'];
+        $this->assertCount(1, $asked['equipment']);
+        $this->assertArrayNotHasKey('command', $asked['readings'][1]);
+        $this->postJson("{$this->prefix}/adapter-connections/{$connection}/point-map/command-points", ['point_map' => ['version' => 1]])->assertUnprocessable();
     }
 
     private function last(string $path): array

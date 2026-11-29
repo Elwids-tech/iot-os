@@ -42,32 +42,32 @@ stacked. Story labels map tasks to the spec's user stories (US1 to US6).
 
 Nothing reaches a building in this pull request.
 
-- [ ] T004 [US1] Add the `command` object to contracts/pointmaps/v1 (schema, rules,
+- [x] T004 [US1] Add the `command` object to contracts/pointmaps/v1 (schema, rules,
   fixture) with cases: a number with limits, a state, a true or false, an override, a
   point the server does not mark writable (refused), limits wider than the server's
   (refused)
-- [ ] T005 [US1] Make `PointMaps` build a command point's parameter with
+- [x] T005 [US1] Make `PointMaps` build a command point's parameter with
   `reports_state`, `accepts_command` and a mapping `command_metric`; every other
   parameter as before. Feature test both
-- [ ] T006 [P] [US1] Migration: `write_enabled` and the encrypted write sign-in on
+- [x] T006 [P] [US1] Migration: `write_enabled` and the encrypted write sign-in on
   `adapter_connections`; `building_writes_enabled` on organizations; config
   `IOT_BUILDING_WRITES_ENABLED`
-- [ ] T007 [P] [US1] Permissions `Adapter.write-access` and `Device.release-override`,
+- [x] T007 [P] [US1] Permissions `Adapter.write-access` and `Device.release-override`,
   added to the organization administrator role by migration; a "Control" group on the
   role page. Test that no other built-in role holds them or `Device.command`
-- [ ] T008 [US1] Connection API: set and clear the write sign-in, turn writing on and
+- [x] T008 [US1] Connection API: set and clear the write sign-in, turn writing on and
   off, each logged (FR-009); isolation tests
-- [ ] T009 [US1] Extend the connection test with a write check that writes nothing
+- [x] T009 [US1] Extend the connection test with a write check that writes nothing
   (FR-010), in the manager API and its contract
-- [ ] T010 [US1] Point map suggest and review: offer writable points, fill limits from
+- [x] T010 [US1] Point map suggest and review: offer writable points, fill limits from
   the server, refuse command points without a write sign-in
-- [ ] T011 [US1] `DeviceCommandService`: refuse to prepare for a collected device
+- [x] T011 [US1] `DeviceCommandService`: refuse to prepare for a collected device
   unless all three switches are on, with a reason a control can show (FR-008)
-- [ ] T012 [P] [US1] Portal: Command column and panel in the point map editor
-- [ ] T013 [P] [US1] Portal: write sign-in, writing switch and its three-level state on
+- [x] T012 [P] [US1] Portal: Command column and panel in the point map editor
+- [x] T013 [P] [US1] Portal: write sign-in, writing switch and its three-level state on
   the connection page
-- [ ] T014 [P] [US1] Admin: the organization's writing switch
-- [ ] T015 [US1] Rebuild the API and portal; on the simulator, mark a zone box's
+- [x] T014 [P] [US1] Admin: the organization's writing switch
+- [x] T015 [US1] Rebuild the API and portal; on the simulator, mark a zone box's
   `temperature_setpoint` as a command and find a control on the device that says it
   cannot be delivered yet
 

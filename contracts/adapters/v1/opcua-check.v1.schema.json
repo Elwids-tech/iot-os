@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/adapters/v1/opcua-check.v1.schema.json",
   "title": "OPC UA point map check",
-  "description": "What /opcua/check answers: the review check of a point map (research R11). Each equipment's readings with a current value, status and problem; every problem a person must fix; and the totals. Bad quality is shown, never a problem. valid is true only without problems; the API adds the organization's point limit. Producer: services/adapters/lib/opcua/check.cjs. Consumer: AdapterService::test in apps/api.",
+  "description": "What /opcua/check answers: the review check of a point map (research R11). Each equipment's readings with a current value, status and problem; every problem a person must fix; and the totals. Bad quality is shown, never a problem. A reading marked as a command is a problem where the server does not let its point be written or its limits are wider than the server's (spec 040). valid is true only without problems; the API adds the organization's point limit. Producer: services/adapters/lib/opcua/check.cjs. Consumer: AdapterService::test in apps/api.",
   "type": "object",
   "properties": {
     "valid": {
@@ -97,6 +97,44 @@
                   ],
                   "format": "date-time"
                 },
+                "writable": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether the server lets the point be written; null when it was not found (spec 040)."
+                },
+                "range": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  ]
+                },
+                "states": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  ]
+                },
                 "problem": {
                   "type": [
                     "string",
@@ -184,6 +222,11 @@
         "rows_per_day": {
           "type": "integer",
           "minimum": 0
+        },
+        "commands": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Command points the check looked at. A check without it verified none."
         }
       },
       "required": [

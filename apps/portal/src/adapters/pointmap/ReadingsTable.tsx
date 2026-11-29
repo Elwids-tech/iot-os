@@ -1,4 +1,6 @@
-import type { PointMap, PointMapReading } from "@iot-os/api-client";
+import { useState } from "react";
+import type { AdapterConnectionWrite, OpcuaCommandPoint, PointMap, PointMapReading } from "@iot-os/api-client";
+import { Alert, AlertDescription } from "@iot-os/ui/components/alert";
 import { Badge } from "@iot-os/ui/components/badge";
 import { Button } from "@iot-os/ui/components/button";
 import { SelectField } from "@iot-os/ui/components/form-fields";
@@ -6,7 +8,11 @@ import { Input } from "@iot-os/ui/components/input";
 import { Panel, PanelContent, PanelDescription, PanelHeader, PanelTitle } from "@iot-os/ui/components/panel";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@iot-os/ui/components/table";
 import { Trash2Icon } from "lucide-react";
-import { DEFAULT_RHYTHM_SECONDS, FASTEST_SAMPLE_MS, mapIssues, removeReading, renameReading } from "./model";
+import { CommandPanel } from "./CommandPanel";
+import { commandSummary, DEFAULT_RHYTHM_SECONDS, FASTEST_SAMPLE_MS, mapIssues, pointOf, removeReading, renameReading } from "./model";
+
+/** What the server said about each reading's point, by pointOf(reading); undefined while it has not been asked. */
+export type ServerPoints = Record<string, OpcuaCommandPoint | null>;
 
 const numberOr = (text: string, fallback: number) => (text.trim() === "" || Number.isNaN(Number(text)) ? fallback : Number(text));
 
@@ -14,8 +20,30 @@ const numberOr = (text: string, fallback: number) => (text.trim() === "" || Numb
  * Step two of a point map (spec 038 US3 scenarios 2 and 5): each reading's key, name,
  * unit, scale and offset, and how it reports. Defaults suit a building (FR-031).
  */
-export function ReadingsTable({ map, onChange, disabled }: { map: PointMap; onChange: (map: PointMap) => void; disabled: boolean }) {
+export function ReadingsTable({
+  map,
+  onChange,
+  disabled,
+  points = {},
+  write,
+  asking = false,
+  onAsk,
+}: {
+  map: PointMap;
+  onChange: (map: PointMap) => void;
+  disabled: boolean;
+  /** Which points the server lets be written (spec 040): a command can be made only of those. */
+  points?: ServerPoints;
+  /** The connection's writing state; without a write sign-in no point can be chosen as a command. */
+  write?: AdapterConnectionWrite;
+  asking?: boolean;
+  onAsk?: () => void;
+}) {
   const issues = mapIssues(map).filter((i) => i.key);
+  const [editing, setEditing] = useState<string | null>(null);
+  const edited = map.readings.find((r) => r.key === editing) ?? null;
+  const signedIn = write?.switches.sign_in ?? false;
+  const anyWritable = map.readings.some((r) => points[pointOf(r)]?.writable);
   const set = (key: string, patch: Partial<PointMapReading>) =>
     onChange({ ...map, readings: map.readings.map((r) => (r.key === key ? { ...r, ...patch } : r)) });
   return (
@@ -49,6 +77,7 @@ export function ReadingsTable({ map, onChange, disabled }: { map: PointMap; onCh
                 <TableHead>Offset</TableHead>
                 <TableHead>Sample (s)</TableHead>
                 <TableHead>Counts as changed</TableHead>
+                <TableHead>Command</TableHead>
                 <TableHead>
                   <span className="sr-only">Remove</span>
                 </TableHead>
@@ -118,6 +147,9 @@ export function ReadingsTable({ map, onChange, disabled }: { map: PointMap; onCh
                         <span className="text-meta text-muted-foreground">Every change</span>
                       )}
                     </TableCell>
+                    <TableCell className="min-w-44">
+                      <CommandCell reading={reading} point={points[pointOf(reading)]} asked={pointOf(reading) in points} signedIn={signedIn} disabled={disabled} onOpen={() => setEditing(reading.key)} />
+                    </TableCell>
                     <TableCell>
                       <Button variant="ghost" size="icon-sm" aria-label={`Remove ${reading.name || reading.key}`} disabled={disabled || map.readings.length === 1} onClick={() => onChange(removeReading(map, reading.key))}>
                         <Trash2Icon />
@@ -129,6 +161,20 @@ export function ReadingsTable({ map, onChange, disabled }: { map: PointMap; onCh
             </TableBody>
           </Table>
         </div>
+        {anyWritable && !signedIn && (
+          <Alert>
+            <AlertDescription>
+              The server lets some of these points be written, but this connection has no write sign-in, so none can be chosen as a command. Add one under “Writing to the building” on the connection.
+            </AlertDescription>
+          </Alert>
+        )}
+        {onAsk && !disabled && (
+          <div>
+            <Button variant="outline" size="sm" disabled={asking} onClick={onAsk}>
+              {asking ? "Asking the server…" : "Ask the server which points can be written"}
+            </Button>
+          </div>
+        )}
         {issues.length > 0 && (
           <ul className="flex flex-col gap-1 text-body text-destructive">
             {issues.map((issue, i) => (
@@ -139,6 +185,61 @@ export function ReadingsTable({ map, onChange, disabled }: { map: PointMap; onCh
           </ul>
         )}
       </PanelContent>
+      <CommandPanel
+        map={map}
+        reading={edited}
+        point={edited ? points[pointOf(edited)] : null}
+        disabled={disabled}
+        onClose={() => setEditing(null)}
+        onSave={(command) => {
+          if (!edited) return;
+          const { command: _removed, ...rest } = edited;
+          onChange({ ...map, readings: map.readings.map((r) => (r.key === edited.key ? (command ? { ...rest, command } : rest) : r)) });
+          setEditing(null);
+        }}
+      />
     </Panel>
+  );
+}
+
+/**
+ * One reading's place in the Command column: what it may be sent when it is a command,
+ * the way to make it one when the server lets the point be written, and "Read only"
+ * with the reason otherwise (spec 040 US1 scenarios 1 and 2).
+ */
+function CommandCell({
+  reading,
+  point,
+  asked,
+  signedIn,
+  disabled,
+  onOpen,
+}: {
+  reading: PointMapReading;
+  point: OpcuaCommandPoint | null | undefined;
+  asked: boolean;
+  signedIn: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+}) {
+  const name = reading.name || reading.key;
+  if (reading.command)
+    return (
+      <Button variant="outline" size="sm" aria-label={`Command of ${name}: ${commandSummary(reading)}`} onClick={onOpen}>
+        {commandSummary(reading)}
+      </Button>
+    );
+  if (reading.data_type === "text") return <span className="text-meta text-muted-foreground">Read only</span>;
+  if (!asked) return <span className="text-meta text-muted-foreground">Not asked yet</span>;
+  if (!point?.writable) return <span className="text-meta text-muted-foreground">{point ? "Read only on the server" : "Not found"}</span>;
+  return (
+    <div className="flex items-center gap-2">
+      <Badge variant="outline">Writable</Badge>
+      {!disabled && signedIn && (
+        <Button variant="ghost" size="sm" aria-label={`Make ${name} a command`} onClick={onOpen}>
+          Set up
+        </Button>
+      )}
+    </div>
   );
 }
