@@ -71,4 +71,9 @@ Three shapes were considered:
   built.
 - An application can command a collected device only as ADR-033 decides: for a person,
   at access level `operate`. This ADR gives it something to command.
-- Automations commanding a collected device, and methods, stay out until decided.
+- An automation commands a collected device as it commands any other, by command grants
+  a person with `Device.command` approves (owner, 2026-11-29). Methods stay out until
+  decided.
+- The acts are separate permissions a role holds or does not: giving a connection its
+  write sign-in, sending a command, releasing somebody else's override. An organization
+  administrator holds them by default and no other built-in role does.

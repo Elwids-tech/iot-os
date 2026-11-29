@@ -59,6 +59,17 @@ becomes one more place a command can be delivered to.
   never when the server accepted the write.
 - **Writing is off until someone turns it on.** A connection that could read
   yesterday cannot write today because the platform was upgraded.
+- **Automations may command too** (owner, 2026-11-29). An automation commands a
+  collected device as it commands any other: through the command grants a person with
+  `Device.command` approves at activation, one exact value a grant.
+- **An application sends in one step** (owner, 2026-11-29), as ADR-033 says. The
+  application shows its own confirmation.
+- **All five kinds of the simulated building** (owner, 2026-11-29): blind groups, zone
+  boxes, air handling units, room cooling units and lighting, with the cold stores'
+  setpoints and the grow lights since added to the simulator.
+- **Who may control is a matrix of roles** (owner, 2026-11-29). Organization
+  administrators may by default; other roles may not until given it. See
+  [Who may do what](#who-may-do-what).
 
 ### Terms
 
@@ -238,6 +249,44 @@ from the portal and from the SDK, and see the simulator's own control page show 
 2. **Given** the simulator was started with writing off, **When** a command is sent,
    **Then** it fails with the server's refusal and the building is unchanged.
 
+---
+
+### User Story 6 - An automation commands a collected device (Priority: P2)
+
+A facilities lead builds an automation: when a zone on the west side is too warm in the
+afternoon, lower that façade's blinds to 80 %. At activation the review lists the
+command it will send, and they approve it. From then on the automation sends it, and
+the log shows the automation and who approved it.
+
+**Why this priority**: the owner asked for it, and it is how a building saves energy
+without a person watching. It adds no new mechanism: command grants exist.
+
+**Independent Test**: on the simulated building, activate an automation that sets a
+blind group's position when a zone temperature passes a limit; raise the temperature
+with a scenario; find the blind's setpoint written, the command observed, and the log
+naming the automation and its approver.
+
+**Acceptance Scenarios**:
+
+1. **Given** an automation with a command to a collected device's command point,
+   **When** it is activated, **Then** the review shows the device, the point and the
+   exact value, and activation needs a command grant from a person with
+   `Device.command`, as for any device.
+2. **Given** a value outside the point's limits, **When** activation is asked for,
+   **Then** it is refused at the review, before anything runs.
+3. **Given** a granted automation, **When** its condition is met, **Then** the command
+   is written through the same path as a person's, limited by the grant's cooldown and
+   its maximum per minute, and by the connection's own rate limit.
+4. **Given** the command needs an override (a blind's mode), **When** the automation is
+   built, **Then** the override is a command of its own with its own grant, and the
+   editor says so; an automation's override is listed as the automation's, with its
+   approver.
+5. **Given** the approver loses `Device.command`, or writing is turned off on the
+   connection, **When** the condition is next met, **Then** nothing is sent and the
+   automation says why.
+6. **Given** an automation and a person command the same point, **When** both act,
+   **Then** the one-outstanding rule holds for both, and each is in the log.
+
 ### Edge Cases
 
 - A point's limits change on the server after the map was deployed: the platform's
@@ -353,6 +402,47 @@ from the portal and from the SDK, and see the simulator's own control page show 
 - **FR-031**: The simulator's contract for writing (who may, the refusals it gives)
   MUST be covered by a test that runs against it.
 
+**Automations**
+
+- **FR-032**: An automation MUST be able to command a collected device's command point
+  through the existing command grants: one grant an exact value, approved by a person
+  with `Device.command`, with its cooldown, maximum per minute and optional expiry.
+- **FR-033**: A grant's value MUST be checked against the point's limits at activation
+  and again at each send.
+- **FR-034**: An override made by an automation MUST be listed with the automation and
+  its approver, and released as any other.
+- **FR-035**: An automation's commands MUST stop, with a reason shown on the automation,
+  when writing is turned off on the connection or its approver loses the permission.
+
+**Who may do what**
+
+- **FR-036**: The acts of this feature MUST each be a permission a role can be given or
+  denied separately, as the matrix below sets out, and custom roles MUST be able to hold
+  any of them.
+- **FR-037**: An organization administrator MUST hold all of them by default. No other
+  built-in role holds any of them by default.
+- **FR-038**: Each permission MUST be checked on every request, and for a command also
+  at confirmation and at each automated send, as `Device.command` is today.
+- **FR-039**: Who holds which permission MUST be visible on the role's page, and a
+  change to it MUST be logged.
+
+#### Who may do what
+
+| Act | Permission | Organization admin | Moderator | Member | Custom role | Application, for a person | Automation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Turn writing on for a deployment and an organization | platform staff only | no | no | no | no | no | no |
+| Give a connection its write sign-in, and turn its writing on or off | `Adapter.write-access` (new) | yes | no | no | if given | no | no |
+| Mark points as commands and set their limits | the permission that edits a point map today | yes | no | no | if given | no | no |
+| Send a command | `Device.command` | yes | no | no | if given | as the person, if both the person and the application's grant allow | by an approved grant |
+| Override, and release one's own override | `Device.command` | yes | no | no | if given | as the person | by an approved grant |
+| Release an override somebody else made | `Device.release-override` (new) | yes | no | no | if given | no | no |
+| Approve an automation's command grant | `Device.command` | yes | no | no | if given | no | no |
+| Connect an application to act for oneself | `Device.command`, and the organization allows partner connections | yes | no | no | if given | — | — |
+| See what is overridden, and the command log | `Device.view` | yes | yes | yes | if given | read through its own abilities | — |
+
+A role may be given a permission for some devices only where device permissions can
+already be scoped that way; this spec adds no new scoping.
+
 ### Key Entities
 
 - **Command point**: on a point map revision; the point, its limits, its state point,
@@ -392,28 +482,27 @@ from the portal and from the SDK, and see the simulator's own control page show 
 - Calling server methods is out of scope. So are schedules written into a building,
   and scenes that command many devices at once.
 - Automations that command a collected device use the command grants an automation
-  already needs; whether they are in this spec is an open question below.
+  already needs. Nothing about grants changes.
 - A digital twin's own side (its control, its permission, its decision to stop being
   read only) is that product's to decide and build. This spec gives it the SDK and the
   events.
 
 ## Open Questions
 
-These change the plan and are the owner's to answer before it is written.
+One question is left. The others were answered on 2026-11-29 and are in
+[Decisions already taken](#decisions-already-taken).
 
-1. **Automations.** May an automation command a collected device in this spec (close
-   the blinds when a zone is too warm), or people only at first? *Proposed: people
-   only; automations are a follow-up once overrides have been lived with.*
-2. **Releasing an override.** Is a duration required, offered, or left out? *Proposed:
-   offered, with a default of four hours the organization can change, and "until I
-   release it" allowed.*
-3. **One step or two from a twin.** The portal sends a switch at once and has a
-   prepare-and-confirm for the rest. Should an application always confirm, or may it
-   send in one step as ADR-033 says? *Proposed: one step, as ADR-033, because the twin
-   shows its own confirmation.*
-4. **How much of the building at first.** All five equipment kinds of the simulator,
-   or blinds and zone setpoints only? *Proposed: all five in the demo setup; the
-   platform does not care which.*
-5. **Who turns writing on for an organization.** Platform staff, or the organization's
-   own administrator? *Proposed: staff turn it on for the deployment and the
-   organization; the organization's administrator turns it on for a connection.*
+1. **How an override ends.** Setting a blind's position needs the blind taken out of
+   its own automatic control first (its mode set to Manual), and the same is true of an
+   air handling unit forced On or lighting forced Off. Until somebody puts it back to
+   Auto, the building's own logic no longer runs that equipment: the blind stays where
+   it was left when the sun moves, the unit runs all night. This is separate from the
+   platform's automations: it is the building's controller that is being overridden.
+   The question is whether the platform should put it back by itself after a time.
+   - *Never*: an override lasts until a person releases it. Simple, and the common way
+     equipment is left in Manual for weeks.
+   - *Always, after a set time*: safest, and surprising when someone wants a blind left
+     down for a week.
+   - *Offered* (proposed): the person chooses "for 1 hour", "for 4 hours", "until
+     tomorrow morning" or "until I release it" when they override, with a default the
+     organization sets. An automation's override names its own duration in its grant.
