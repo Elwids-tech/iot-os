@@ -416,9 +416,12 @@ already done:
   nutrient station, misting and the auditorium's systems. The kitchen, its cold
   stores and the garden are on the garden floor (`L04`) at that size, so those kinds
   take their readings from whichever floor the running server has them on. A stack
-  that has collected another size keeps those data sources and their devices: remove
-  them before collecting a different size, or the devices the new size lacks stay
-  offline.
+  that has collected another size keeps those data sources and their devices. A
+  source that devices were activated through cannot be deleted, so before collecting
+  a different size archive the devices the new size lacks and take their equipment
+  out of each source's map. The script then leaves that alone: it activates only what
+  a source's map names, counts no archived device, and does not reuse a source whose
+  example the server no longer has with the kind's readings.
 - **Three automations** that raise the platform's own alerts when a scenario is on:
   a zone too warm (`zone_temperature` above 25 °C on `L03-VAV-2`), a water leak
   (`leak_detector` on `L03-SEN-1`) and a filter alarm (`filter_alarm` on `L03-AHU-1`).

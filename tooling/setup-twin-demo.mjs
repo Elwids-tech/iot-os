@@ -183,6 +183,14 @@ const runningSources = async () => {
   }
   return running
 }
+// Whether the server still has this equipment with these readings. A source left from
+// another size of the building names equipment that is gone, or that is something else
+// now (a floor's sensors where the kitchen's are): such a source collects nothing of the kind.
+const stillThere = async (equipment, readings) => {
+  const node = `nsu=${equipment.address.namespace_uri ?? NS};${equipment.address.node_id}`
+  const children = await api("GET", `${conn}/nodes?parent=${encodeURIComponent(node)}`).then((r) => r.data.items, () => [])
+  return readings.every((key) => children.some((n) => n.name === key))
+}
 for (const spec of SOURCES) {
   const collecting = []
   // Every piece of equipment a running source already collects, whatever its kind: a
@@ -191,8 +199,9 @@ for (const spec of SOURCES) {
   for (const { candidate, map } of await runningSources()) {
     if (map?.protocol !== "opcua") continue
     for (const e of map.equipment ?? []) collected.add(e.display_name)
-    if (!map.equipment?.some((e) => spec.examples.includes(e.display_name))) continue
-    if (spec.readings.every((key) => map.readings.some((r) => r.address?.relative_path?.at(-1)?.name === key))) collecting.push(candidate)
+    const example = map.equipment?.find((e) => spec.examples.includes(e.display_name))
+    if (!example) continue
+    if (spec.readings.every((key) => map.readings.some((r) => r.address?.relative_path?.at(-1)?.name === key)) && (await stillThere(example, spec.readings))) collecting.push(candidate)
   }
   // Where two do, the choice must not change between runs, or the grant would: the one
   // this script named, else the oldest.
@@ -263,8 +272,11 @@ for (const spec of SOURCES) {
   // that has not changed since the source started arrives with the next full report
   // (the map's rhythm, five minutes), so a refusal is tried again until then.
   const deadline = Date.now() + 8 * 60 * 1000
+  // Only what the source's map names now. A source keeps listing equipment that was taken
+  // out of its map (its device archived when the building changed size); that stays as it is.
+  const mapped = new Set(((await api("GET", `${path}/device-adapters/${adapter.uuid}`)).data.source?.point_map?.equipment ?? []).map((e) => e.source_id))
   for (;;) {
-    const waiting = (await api("GET", candidates)).data.filter((c) => !c.device && !c.in_use_in)
+    const waiting = (await api("GET", candidates)).data.filter((c) => !c.device && !c.in_use_in && mapped.has(c.source_device_id))
     if (!waiting.length) break
     const activation = (await api("POST", `${candidates}/activate`, { sources: waiting.map((c) => ({ candidate_uuid: c.uuid })) }, 202)).data
     const batch = await until(`${spec.name} activating`, () => api("GET", `${candidates}/activations/${activation.uuid}`), (r) => r.data.status === "done" || r.data.status === "failed", 200)
@@ -274,7 +286,8 @@ for (const spec of SOURCES) {
     console.log(`     ${spec.name}: ${failures.length} not ready yet (${String(failures[0].message ?? "").slice(0, 120)}); trying again`)
     await delay(45000)
   }
-  const active = (await api("GET", candidates)).data.filter((c) => c.device)
+  // An archived device stays listed with the equipment it was: it is no part of the building now.
+  const active = (await api("GET", candidates)).data.filter((c) => c.device && c.device.lifecycle !== "archived" && mapped.has(c.source_device_id))
   for (const c of active) {
     devices[c.name ?? c.device.name] = c.device.uuid
     kinds[c.device.uuid] = { kind: spec.name, name: c.name ?? c.device.name }
