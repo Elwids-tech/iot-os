@@ -1463,7 +1463,7 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
   const sent: { path: string; body: any }[] = [];
   // Writing (spec 040): on for the platform and the organization, so the connection's own part shows.
   const write = (change: Record<string, unknown> = {}) => ({
-    identity: null, username: null, has_password: false, has_user_certificate: false, enabled: false,
+    identity: null, username: null, has_password: false, has_user_certificate: false, enabled: false, rate: { per_second: 10, burst: 20 },
     switches: { deployment: true, organization: true, connection: false, sign_in: false },
     allowed: false, reason: "no_write_sign_in", message: "The connection Example Tower BMS has no write sign-in.", ...change,
   });

@@ -282,7 +282,7 @@ the building's server by the organization's adapter runtime
   it and activate its configuration, or deploy again.
 
 <a id="delivering-a-command"></a>**Delivering a command.** A command to a collected
-device is the platform's ordinary [device command](devices.md#controls): the runtime
+device is the platform's ordinary [device command](devices.md#commands-and-controls): the runtime
 publishes it as the Sparkplug device command it publishes for any device, with the
 command's id in the payload's `uuid`, and the adapter that publishes the device answers.
 
