@@ -75,6 +75,9 @@ Nothing reaches a building in this pull request.
 
 - [ ] T016 [US2] Add `command.result.v1` to contracts/adapters/v1 with fixtures and
   cases for accepted and for each refusal
+- [ ] T016a [US2] Keep the adapter's command handling protocol-neutral: it looks up the
+  device's connection and calls that protocol's `write(point, value)`; only
+  `lib/opcua/write.cjs` knows OPC UA. A test delivers a command through a stub protocol
 - [ ] T017 [US2] services/adapters/lib/opcua/write.cjs: resolve and confirm the node,
   coerce the value, write as the write identity, return the status; unit tests against
   a stub server

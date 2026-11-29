@@ -124,6 +124,33 @@ A reading in a point map may carry a `command` object:
 - A command id seen before is answered from a small in-memory record of recent
   results, so a redelivery cannot write twice.
 
+### Other protocols
+
+Only the last step is OPC UA's. Everything above it is the same for any protocol, and
+is written so:
+
+| Layer | Protocol-specific? |
+| --- | --- |
+| Who may command, limits, one outstanding, deadline, observed by a reading, audit | No. `DeviceCommandService` and the runtime, as for Sparkplug devices today |
+| Overrides, their duration and release | No |
+| Automations' command grants | No |
+| Applications acting for a person, and the SDK's `sendCommand()` | No. They name a device, a parameter and a value, never a protocol |
+| A point map's `command` object (limits, state reading, override) | No. It sits beside the reading's address, which is the protocol's own |
+| `command.result.v1` and its refusal reasons | No. Each protocol maps its own errors onto the fixed table |
+| The write itself (`lib/opcua/write.cjs`) and reading "is this point writable" | Yes: one module a protocol |
+
+So a Modbus or BACnet connector, when one is built (ADR-052 names them next), adds a
+`write` of its own beside its reader (a register or coil write, a BACnet
+WriteProperty with a priority) and gets the rest. BACnet's priority array is the one
+thing with no equal here: releasing an override there is relinquishing a priority, not
+writing "Auto". The `override` object therefore records how it is released
+(`{ "automatic": <value> }` today), and leaves room for `{ "relinquish": <priority> }`
+without changing the rest. No connector for either protocol exists yet, and this spec
+builds none.
+
+Devices that speak Sparkplug B over MQTT, including those built on the device SDK,
+are commandable today and are unchanged.
+
 ### Runtime (`services/runtime`)
 
 - `commandCheck` already refuses a parameter without a command metric; with the point
