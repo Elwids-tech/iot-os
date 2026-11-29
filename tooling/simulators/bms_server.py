@@ -88,6 +88,15 @@ def unit_id(code: str) -> int:
     return value
 
 
+def engineering_unit(text: str) -> ua.EUInformation:
+    """A point's unit as OPC UA describes one: its UN/CEFACT code where it has one in
+    UNECE, and otherwise -1, which OPC UA reserves for a unit with no code (a grow
+    light's µmol/m²/s), still named by its text."""
+    code = UNECE.get(text)
+    return ua.EUInformation(NamespaceUri=UNITS_URI, UnitId=unit_id(code) if code else -1,
+                            DisplayName=ua.LocalizedText(text), Description=ua.LocalizedText(text))
+
+
 def camel(name: str) -> str:
     return ''.join(part.capitalize() for part in name.replace(',', ' ').replace('-', ' ').split())
 
@@ -459,8 +468,7 @@ class BmsServer:
                 low, high = spec.get('limits') or spec.get('range') or (0.0, 0.0)
                 items.append(self._property(owner, 'EURange', ua.Variant(ua.Range(Low=float(low), High=float(high))), ua.ObjectIds.Range))
                 if spec.get('unit'):
-                    unit = ua.EUInformation(NamespaceUri=UNITS_URI, UnitId=unit_id(UNECE[spec['unit']]),
-                                            DisplayName=ua.LocalizedText(spec['unit']), Description=ua.LocalizedText(spec['unit']))
+                    unit = engineering_unit(spec['unit'])
                     items.append(self._property(owner, 'EngineeringUnits', ua.Variant(unit), ua.ObjectIds.EUInformation))
             elif kind == 'boolean':
                 true, false = BOOLEAN_LABELS.get(point.kind, ('True', 'False'))

@@ -416,5 +416,15 @@ class CommandLineTest(unittest.TestCase):
             self.assertEqual((root / 'certs').stat().st_mode & 0o777, 0o700)
 
 
+class EngineeringUnitTest(unittest.TestCase):
+    def test_every_unit_of_the_largest_building_has_an_engineering_unit(self):
+        # A unit the tests' standard size does not use must not stop the server at a larger size.
+        units = {point.spec['unit'] for point in build(load(), 'large').points.values() if point.spec.get('unit')}
+        for text in units:
+            unit = bms_server.engineering_unit(text)
+            self.assertEqual(unit.DisplayName.Text, text)
+            self.assertEqual(unit.UnitId, bms_server.unit_id(bms_server.UNECE[text]) if text in bms_server.UNECE else -1, text)
+        self.assertIn('µmol/m²/s', units)
+
 if __name__ == '__main__':
     unittest.main()
