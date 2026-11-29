@@ -64,7 +64,7 @@ adapter's deployment and shown on the connection.
 | Principle | Status |
 | --- | --- |
 | I. Laravel owns intent; Go executes | Pass. Laravel decides what may be commanded and by whom; the runtime dispatches and observes; the adapter, in the tenant runtime, is the only thing that touches the building. Laravel opens no session to a server. |
-| II. Immutable versions, explicit activation | Pass. Command points are part of a point map revision: reviewed, deployed, acknowledged. The write sign-in is snapshotted into the deployment as source secrets are. Turning writing off is a setting, not a revision, and takes effect without a deploy. |
+| II. Immutable versions, explicit activation | Pass. Command points are part of a point map revision: reviewed, deployed, acknowledged. The write sign-in travels with a deployment as the connection holds it then, the way an accepted server certificate does, and only while every switch is on. Turning writing off is a setting, not a revision: the platform refuses at once, and the applied revisions are deployed again without the sign-in. |
 | III. Tenant isolation everywhere | Pass with tests. Write sign-ins, overrides and partner connections are organization-scoped. A partner application's command needs the device in its grant and the person's permission; a refusal does not reveal a device the caller could not see. The adapter writes only to connections of its own tenant. |
 | IV. Contracts first | Pass. Before either side reads them: `contracts/pointmaps/v1` gains command fields; `contracts/adapters/v1` gains the command result; the OpenAPI description gains the partner routes, the `partnerToken` scheme and `command.status.v1` in the integration feed. |
 | V. AI proposes, people approve | Pass. The assistant may propose command points in a point map draft and may propose an automation; it never turns writing on, never sends a command, and `operate` cannot be granted to an agent connection (enforced in the enum and by a test). |
@@ -122,7 +122,11 @@ A reading in a point map may carry a `command` object:
   node's data type, write with a session signed in as the write identity, return the
   status. One write session per connection, opened on first use and closed when idle.
 - The result goes to the runtime as a new adapter event, `command.result.v1`: command
-  id, accepted or refused, and the server's status code and name.
+  id, accepted or refused, and the server's status code and name. It is the body of a
+  Sparkplug data message for the commanded device, named by the payload's `uuid`, so it
+  needs no broker rights or subscription of its own and keeps the session's order. The
+  runtime puts the command's id in the `uuid` of the command it sends to a device
+  collected through an adapter, and to no other device.
 - A token bucket per connection limits writes; a command over the limit is refused as
   `rate_limited`, not delayed.
 - A command id seen before is answered from a small in-memory record of recent
@@ -134,7 +138,8 @@ A reading in a point map may carry a `command` object:
   map change it accepts these.
 - On `command.result.v1` refused, the command is marked `failed` with a reason from a
   fixed table (`not_allowed`, `out_of_range`, `wrong_type`, `not_writable`,
-  `not_found`, `rate_limited`, `no_connection`). Accepted changes nothing: the command
+  `not_found`, `rate_limited`, `no_connection`, and `refused` for a bad status that is
+  none of them, so no refusal is given a reason it does not have). Accepted changes nothing: the command
   stays pending until `observe` sees the state reading (FR-011).
 - `command.status.v1` carries the reason; no other change.
 

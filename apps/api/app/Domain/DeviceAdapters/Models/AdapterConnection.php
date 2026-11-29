@@ -114,6 +114,7 @@ final class AdapterConnection extends DeviceModel
             'has_password' => filled($secrets['password'] ?? null),
             'has_user_certificate' => filled($secrets['user_certificate'] ?? null),
             'enabled' => (bool) $this->write_enabled,
+            'rate' => $writes->rate(),
             'switches' => $writes->switches($this),
             'allowed' => $refusal === null,
             'reason' => $refusal['reason'] ?? null,

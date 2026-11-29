@@ -68,6 +68,18 @@ function settingsOf(body, { pkiRoot, allowPrivate = false }) {
   };
 }
 
+// The same connection signed in as its write identity (spec 040): null when the request
+// carries no write sign-in.
+function writeSettingsOf(body, options) {
+  if (!body.write?.identity) return null;
+  const s = body.secrets || {};
+  return settingsOf({
+    ...body,
+    connection: { ...body.connection, identity: body.write.identity },
+    secrets: { ...s, username: s.write_username, password: s.write_password, user_certificate: s.write_user_certificate, user_private_key: s.write_user_private_key },
+  }, options);
+}
+
 // The routes that work on an open session, whoever holds it: the manager's own, or the
 // tenant runtime's while it collects (T112).
 const SESSION_ROUTES = new Set(["/opcua/browse", "/opcua/read", "/opcua/search", "/opcua/similar", "/opcua/check"]);
@@ -214,12 +226,7 @@ class Routes {
 
   // The same connection, signed in as its write identity; the session is closed at once.
   async writeCheck(body) {
-    const s = body.secrets || {};
-    const settings = this.settings({
-      ...body,
-      connection: { ...body.connection, identity: body.write.identity },
-      secrets: { ...s, username: s.write_username, password: s.write_password, user_certificate: s.write_user_certificate, user_private_key: s.write_user_private_key },
-    });
+    const settings = writeSettingsOf(body, { pkiRoot: this.pkiRoot, allowPrivate: this.allowPrivate() });
     const answer = await guarded(() => writeCheck(settings, body.write.point_map || null));
     return answer.reason ? { signed_in: false, reason: answer.reason, message: answer.message, fix: answer.fix ?? null } : answer;
   }
@@ -254,4 +261,4 @@ class Routes {
   }
 }
 
-module.exports = { Routes, SESSION_ROUTES, certificateInfo, guarded, operate, saysNothingOfWriting, settingsOf, writeCheck };
+module.exports = { Routes, SESSION_ROUTES, certificateInfo, guarded, operate, saysNothingOfWriting, settingsOf, writeCheck, writeSettingsOf };

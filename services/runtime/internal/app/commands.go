@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -58,7 +59,15 @@ func (a *Application) commandCheck(c devices.Command) (map[string]any, devices.M
 			already = targetEqual(mapping.Datatype, metric.Value, c.Value)
 		}
 	}
-	return map[string]any{"session_id": session, "already_at_target": already}, mapping, nil
+	check := map[string]any{"session_id": session, "already_at_target": already}
+	// What the parameter reads now, whatever its age: recorded with the command as the
+	// value before it (spec 040 FR-016). Absent when nothing usable was reported.
+	for _, metric := range metrics {
+		if metric.Name == mapping.Metric && !metric.ReceivedAt.IsZero() && !metric.Historical && !metric.IsNull && metric.Diagnostic == "" && devices.ValidateValue(*parameter, metric.Value) == nil {
+			check["current_value"] = metric.Value
+		}
+	}
+	return check, mapping, nil
 }
 func targetEqual(datatype string, actual, target any) bool {
 	if datatype == "Float" {
@@ -111,7 +120,14 @@ func (a *Application) dispatch(c devices.Command) error {
 	if e != nil {
 		return fail("failed", e.Error())
 	}
-	raw, e := commandPayload(metric, time.Now())
+	// A device collected through an adapter gets the command's id, so the adapter can
+	// say what the building's server answered. Other devices get the payload they always
+	// did: firmware reads it with its own reader.
+	id := ""
+	if d.Adapter != nil {
+		id = c.UUID
+	}
+	raw, e := commandPayload(metric, time.Now(), id)
 	if e != nil {
 		return fail("failed", e.Error())
 	}
@@ -141,8 +157,10 @@ func (a *Application) dispatch(c devices.Command) error {
 	token := b.Client.Publish(topic, 0, false, raw)
 	if !token.WaitTimeout(5*time.Second) || token.Error() != nil {
 		a.mu.Lock()
-		pending.Outcome = "uncertain"
-		pending.Diagnostic = "The broker send outcome is unknown. This command will not be replayed."
+		if pending.Outcome == "" {
+			pending.Outcome = "uncertain"
+			pending.Diagnostic = "The broker send outcome is unknown. This command will not be replayed."
+		}
 		a.mu.Unlock()
 	} else {
 		a.mu.Lock()
@@ -182,14 +200,103 @@ func (a *Application) observe(telemetry devices.Telemetry) {
 // Persist decisions before removing them from memory. Failed writes are retried, never sends.
 // commandPayload is the NCMD/DCMD payload for one metric, stamped at. Commands carry the
 // metric's name, never an alias, so devices match them by name.
-func commandPayload(metric *pb.Payload_Metric, at time.Time) ([]byte, error) {
-	return proto.Marshal(&pb.Payload{Timestamp: proto.Uint64(uint64(at.UnixMilli())), Metrics: []*pb.Payload_Metric{metric}})
+// id, when given, is the command's uuid in the payload's own uuid field.
+func commandPayload(metric *pb.Payload_Metric, at time.Time, id string) ([]byte, error) {
+	payload := &pb.Payload{Timestamp: proto.Uint64(uint64(at.UnixMilli())), Metrics: []*pb.Payload_Metric{metric}}
+	if id != "" {
+		payload.Uuid = proto.String(id)
+	}
+	return proto.Marshal(payload)
+}
+
+// The uuid of a data message whose body is a command-result.v1
+// (contracts/adapters/v1/command-result.v1.schema.json).
+const commandResultKind = "command.result.v1"
+
+// Why a building's server, or the adapter before it, refused a command: the fixed
+// reasons of command-result.v1 in words a control can show.
+var commandRefusals = map[string]string{
+	"not_allowed":   "The building's server does not let the write sign-in change this point.",
+	"out_of_range":  "The value is outside what the point accepts.",
+	"wrong_type":    "The value is not the kind the point takes.",
+	"not_writable":  "The building's server does not let this point be written.",
+	"not_found":     "The point could not be confirmed on the building's server, so nothing was written.",
+	"rate_limited":  "Too many commands were sent through this connection at once. Nothing was written; try again in a moment.",
+	"no_connection": "The connection to the building's server is down. Nothing was written and nothing is queued.",
+	"refused":       "The building's server refused the write.",
+}
+
+type commandResult struct {
+	CommandUUID string `json:"command_uuid"`
+	Outcome     string `json:"outcome"`
+	Reason      string `json:"reason"`
+	Status      *struct {
+		Code uint32 `json:"code"`
+		Name string `json:"name"`
+	} `json:"status"`
+}
+
+// refusal is the reason and words for a refused result; ok is false for a result that
+// refuses nothing. An unknown reason is still a refusal: the adapter wrote nothing it
+// can vouch for.
+func (r commandResult) refusal() (reason, diagnostic string, ok bool) {
+	if r.Outcome != "refused" {
+		return "", "", false
+	}
+	reason = r.Reason
+	diagnostic, known := commandRefusals[reason]
+	if !known {
+		reason, diagnostic = "refused", commandRefusals["refused"]
+	}
+	if r.Status != nil && r.Status.Name != "" && r.Status.Code != 0 {
+		name := r.Status.Name
+		if len(name) > 64 {
+			name = name[:64]
+		}
+		diagnostic += " The server answered " + name + "."
+	}
+	return reason, diagnostic, true
+}
+
+// commandResult takes an adapter's answer for a command it was asked to write. Accepted
+// changes nothing: the command stays pending until the state reading reports the value.
+// Refused fails it now, with the reason. An answer is used only for a command this
+// runtime holds, from the device the command was sent to.
+func (a *Application) commandResult(c devices.Connection, p sparkplug.Packet) {
+	if a.refuseCommand(c, p) {
+		a.expireCommands()
+	}
+}
+
+// refuseCommand marks the pending command a refused result answers; false when the
+// result refuses nothing this runtime holds.
+func (a *Application) refuseCommand(c devices.Connection, p sparkplug.Packet) bool {
+	var result commandResult
+	if json.Unmarshal(p.Body, &result) != nil {
+		return false
+	}
+	reason, diagnostic, refused := result.refusal()
+	if !refused {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	pending := a.pending[result.CommandUUID]
+	if pending == nil || pending.Outcome != "" {
+		return false
+	}
+	d, exists := a.definitions[pending.Request.DeviceUUID]
+	if !exists || d.Source.ConnectionUUID != c.UUID || d.Source.EdgeNodeID != p.Topic.Edge || d.Source.DeviceID != p.Topic.Device {
+		return false
+	}
+	pending.Outcome, pending.Reason, pending.Diagnostic = "failed", reason, diagnostic
+	return true
 }
 
 func (a *Application) expireCommands() {
 	type outcome struct {
-		command            *pendingCommand
-		status, diagnostic string
+		command                    *pendingCommand
+		status, reason, diagnostic string
 	}
 	a.mu.Lock()
 	outcomes := []outcome{}
@@ -210,13 +317,13 @@ func (a *Application) expireCommands() {
 			status = "sent"
 		}
 		if status != "" {
-			outcomes = append(outcomes, outcome{p, status, diagnostic})
+			outcomes = append(outcomes, outcome{p, status, p.Reason, diagnostic})
 		}
 	}
 	a.mu.Unlock()
 	for _, result := range outcomes {
 		p := result.command
-		if e := a.Store.CommandStatus(a.ctx, p.Request, result.status, result.diagnostic, &p.SentAt); e != nil {
+		if e := a.Store.CommandOutcome(a.ctx, p.Request, result.status, result.reason, result.diagnostic, &p.SentAt); e != nil {
 			a.Logger.Warn("command outcome persistence deferred", "error", e)
 			continue
 		}

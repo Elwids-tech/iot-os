@@ -1,0 +1,208 @@
+[
+  {
+    "description": "accepted by the server",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "accepted",
+      "status": {
+        "code": 0,
+        "name": "Good"
+      },
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "the write sign-in may not change the point",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "not_allowed",
+      "status": {
+        "code": 2149515264,
+        "name": "BadUserAccessDenied"
+      },
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "outside the server's range",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "out_of_range",
+      "status": {
+        "code": 2151415808,
+        "name": "BadOutOfRange"
+      },
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "outside the map's limits, refused before the server",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "out_of_range",
+      "status": null,
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "a value of the wrong type",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "wrong_type",
+      "status": {
+        "code": 2155085824,
+        "name": "BadTypeMismatch"
+      },
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "a point the server does not let be written",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "not_writable",
+      "status": {
+        "code": 2151350272,
+        "name": "BadNotWritable"
+      },
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "a node that could not be confirmed",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "not_found",
+      "status": null,
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "over the connection's write limit",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "rate_limited",
+      "status": null,
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "a connection that is down",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "no_connection",
+      "status": null,
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "another bad status",
+    "valid": true,
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "refused",
+      "status": {
+        "code": 2147811328,
+        "name": "BadInternalError"
+      },
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "refused without a reason",
+    "valid": false,
+    "error": {
+      "keyword": "required",
+      "instance_location": ""
+    },
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "status": null,
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "accepted with a reason",
+    "valid": false,
+    "error": {
+      "keyword": "not",
+      "instance_location": ""
+    },
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "accepted",
+      "status": {
+        "code": 0,
+        "name": "Good"
+      },
+      "at": "2026-11-29T16:00:00.000Z",
+      "reason": "refused"
+    }
+  },
+  {
+    "description": "a reason the contract does not have",
+    "valid": false,
+    "error": {
+      "keyword": "enum",
+      "instance_location": "/reason"
+    },
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "refused",
+      "reason": "busy",
+      "status": null,
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "without the command it answers",
+    "valid": false,
+    "error": {
+      "keyword": "required",
+      "instance_location": ""
+    },
+    "data": {
+      "outcome": "accepted",
+      "status": {
+        "code": 0,
+        "name": "Good"
+      },
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  },
+  {
+    "description": "a status without its name",
+    "valid": false,
+    "error": {
+      "keyword": "required",
+      "instance_location": "/status"
+    },
+    "data": {
+      "command_uuid": "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10",
+      "outcome": "accepted",
+      "status": {
+        "code": 0
+      },
+      "at": "2026-11-29T16:00:00.000Z"
+    }
+  }
+]

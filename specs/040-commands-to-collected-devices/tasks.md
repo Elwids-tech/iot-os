@@ -73,24 +73,24 @@ Nothing reaches a building in this pull request.
 
 ## Phase 3: Delivering a command (pull request 2) — User Story 2 (P1)
 
-- [ ] T016 [US2] Add `command.result.v1` to contracts/adapters/v1 with fixtures and
+- [x] T016 [US2] Add `command.result.v1` to contracts/adapters/v1 with fixtures and
   cases for accepted and for each refusal
-- [ ] T017 [US2] services/adapters/lib/opcua/write.cjs: resolve and confirm the node,
+- [x] T017 [US2] services/adapters/lib/opcua/write.cjs: resolve and confirm the node,
   coerce the value, write as the write identity, return the status; unit tests against
   a stub server
-- [ ] T018 [US2] nodes/adapter.js: subscribe to device commands for its own devices,
+- [x] T018 [US2] nodes/adapter.js: subscribe to device commands for its own devices,
   call the write, publish the result; answer a repeated command id from its record
-- [ ] T019 [P] [US2] A token bucket per connection; `rate_limited` refusals (FR-017)
-- [ ] T020 [US2] Runtime: map a refused result to `failed` with a reason from the fixed
+- [x] T019 [P] [US2] A token bucket per connection; `rate_limited` refusals (FR-017)
+- [x] T020 [US2] Runtime: map a refused result to `failed` with a reason from the fixed
   table; accepted leaves the command pending. Go tests
-- [ ] T021 [US2] Record the value before the command where the state reading is known
+- [x] T021 [US2] Record the value before the command where the state reading is known
   (FR-016)
-- [ ] T022 [P] [US2] Portal: show a failed command's reason in plain words on the
+- [x] T022 [P] [US2] Portal: show a failed command's reason in plain words on the
   control and in the command list
-- [ ] T023 [US2] Integration test against the simulator: accepted and observed;
+- [x] T023 [US2] Integration test against the simulator: accepted and observed;
   out of range refused before the building; refused by the server; connection down
   refused and not queued; the node cannot be confirmed
-- [ ] T024 [US2] Rebuild adapter-manager, the adapter runtime image, the runtime, API
+- [x] T024 [US2] Rebuild adapter-manager, the adapter runtime image, the runtime, API
   and portal; send a setpoint from the Control tab and find it in the simulator's own
   state, observed, with the log naming the operator (SC-001, SC-004, SC-005)
 

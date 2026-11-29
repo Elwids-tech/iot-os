@@ -116,7 +116,7 @@ components:
         write sign-in is separate from the read one and never returned. Writing is off three
         times: `switches` says which of the deployment's, the organization's and the
         connection's switch is on, and `reason` why a command cannot be sent now.
-      required: [identity, username, has_password, has_user_certificate, enabled, switches, allowed, reason, message]
+      required: [identity, username, has_password, has_user_certificate, enabled, rate, switches, allowed, reason, message]
       properties:
         identity:
           type: [string, 'null']
@@ -131,6 +131,19 @@ components:
         enabled:
           type: boolean
           description: The connection's own switch.
+        rate:
+          type: object
+          description: >-
+            How many commands a second the connection writes to its server, and how many at
+            once. A command over the limit is refused, never delayed.
+          required: [per_second, burst]
+          properties:
+            per_second:
+              type: integer
+              minimum: 1
+            burst:
+              type: integer
+              minimum: 1
         switches:
           type: object
           required: [deployment, organization, connection, sign_in]
@@ -149,7 +162,7 @@ components:
           description: True only when a command through this connection can be sent now.
         reason:
           type: [string, 'null']
-          enum: [deployment_off, organization_off, no_write_sign_in, connection_off, delivery_unavailable, null]
+          enum: [deployment_off, organization_off, no_write_sign_in, connection_off, null]
         message:
           type: [string, 'null']
           description: The reason in words a control can show.

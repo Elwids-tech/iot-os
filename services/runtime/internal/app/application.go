@@ -31,6 +31,8 @@ type pendingCommand struct {
 	SentAt              time.Time
 	Sent, Observed      bool
 	Outcome, Diagnostic string
+	// Reason is the code of a refusal by a building's server or its adapter (spec 040).
+	Reason string
 }
 type broker struct {
 	Connection     devices.Connection
@@ -409,6 +411,9 @@ func (a *Application) packet(c devices.Connection, topic string, raw []byte) {
 		a.rejectedPresence(c, p, e.Error())
 		a.requestRebirth(c.UUID, c.GroupID, parsed.Edge)
 		return
+	}
+	if p.BodyKind == commandResultKind {
+		a.commandResult(c, p)
 	}
 	// Keep gateway and unassigned discovery health current without activating sources.
 	presenceKey := "source:" + c.UUID + "/" + p.Topic.Edge + "/" + p.Topic.Device

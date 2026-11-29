@@ -265,7 +265,7 @@ final class Connections
             abort_unless(openssl_x509_read($secrets['user_certificate']) && openssl_pkey_get_private($secrets['user_private_key']), 422, 'The certificate and key must be PEM.');
         }
         $connection->update(['write_identity' => $v['identity'], 'write_secrets' => $secrets, 'updated_by' => $actor->id]);
-        $this->audit('write_sign_in_changed', $connection, $actor, ['identity' => $v['identity']]);
+        $this->audit('write_sign_in_changed', $connection, $actor, ['identity' => $v['identity'], 'redeployed' => app(BuildingWrites::class)->redeploy($connection, $actor->id)]);
 
         return $connection;
     }
@@ -280,7 +280,7 @@ final class Connections
         $status = $connection->status;
         unset($status['write']);
         $connection->update(['write_identity' => null, 'write_secrets' => null, 'write_enabled' => false, 'status' => $status, 'updated_by' => $actor->id]);
-        $this->audit('write_sign_in_removed', $connection, $actor);
+        $this->audit('write_sign_in_removed', $connection, $actor, ['redeployed' => app(BuildingWrites::class)->redeploy($connection, $actor->id)]);
         if ($was) {
             $this->audit('writing_turned_off', $connection, $actor, ['because' => 'write_sign_in_removed']);
         }
@@ -294,7 +294,8 @@ final class Connections
         abort_if($enabled && $connection->write_identity === null, 422, 'Give the connection a write sign-in before turning writing on.');
         if ((bool) $connection->write_enabled !== $enabled) {
             $connection->update(['write_enabled' => $enabled, 'updated_by' => $actor->id]);
-            $this->audit($enabled ? 'writing_turned_on' : 'writing_turned_off', $connection, $actor);
+            // The adapter gains or loses the write sign-in with the switch.
+            $this->audit($enabled ? 'writing_turned_on' : 'writing_turned_off', $connection, $actor, ['redeployed' => app(BuildingWrites::class)->redeploy($connection, $actor->id)]);
         }
 
         return $connection;

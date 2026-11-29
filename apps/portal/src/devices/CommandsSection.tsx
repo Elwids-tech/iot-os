@@ -298,6 +298,11 @@ export function CommandsSection({
                         <p className="font-mono">
                           {formatValue(c.value)} {p?.unit}
                         </p>
+                        {c.previous_value !== null && c.previous_value !== undefined && (
+                          <p className="text-xs text-muted-foreground">
+                            Was {formatValue(c.previous_value)} {p?.unit}
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Status value={c.status} />

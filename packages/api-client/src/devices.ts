@@ -211,6 +211,8 @@ export type DeviceDetail = Device & {
    */
   building_writes?: {
     connection: {uuid: string; name: string} | null
+    /** How old a reading may be and still count as the point's current state: two rhythms of its data source and a little. */
+    state_within_seconds: number
     allowed: boolean
     reason: import("./adapters").BuildingWriteReason | "not_a_command_point" | null
     message: string | null
@@ -374,8 +376,21 @@ export type DeviceCommand = {
   sent_at: string | null
   completed_at: string | null
   diagnostic: string | null
+  /** Why a building's server or its adapter refused the command (spec 040); null otherwise. */
+  reason: CommandRefusalReason | null
+  /** What the parameter read before the command, where it was known. */
+  previous_value: unknown
   created_at: string
 }
+export type CommandRefusalReason =
+  | "not_allowed"
+  | "out_of_range"
+  | "wrong_type"
+  | "not_writable"
+  | "not_found"
+  | "rate_limited"
+  | "no_connection"
+  | "refused"
 export type RetentionSetting = {
   cleanup?: {
     at: string

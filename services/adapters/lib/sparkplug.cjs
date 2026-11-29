@@ -50,9 +50,49 @@ function metric(name, datatype, value, timestamp, provenance, options = {}) {
   if (keys.length) result.properties = { keys, values };
   return result;
 }
-function encode(seq, metrics = [], timestamp = Date.now()) {
+// `extra`: the payload's own uuid and body, which name and carry something that is not a
+// metric (a command's result, spec 040).
+function encode(seq, metrics = [], timestamp = Date.now(), extra = {}) {
   return Buffer.from(
-    Payload.encode(Payload.create({ timestamp, seq, metrics })).finish(),
+    Payload.encode(Payload.create({ timestamp, seq, metrics, ...extra })).finish(),
   );
 }
-module.exports = { Payload, metric, encode };
+// A decoded metric's value as JavaScript carries it: a command's value (spec 040).
+// Signed integers travel as their unsigned bits.
+function value(m) {
+  if (!m || m.isNull) return null;
+  const long = (v) => (typeof v === "object" && v !== null ? v : protobuf.util.Long ? protobuf.util.Long.fromValue(v) : v);
+  switch (m.datatype) {
+    case 11:
+      return Boolean(m.booleanValue);
+    case 9:
+      return m.floatValue ?? null;
+    case 10:
+      return m.doubleValue ?? null;
+    case 12:
+    case 14:
+    case 15:
+      return m.stringValue ?? null;
+    case 1:
+      return ((m.intValue ?? 0) << 24) >> 24;
+    case 2:
+      return ((m.intValue ?? 0) << 16) >> 16;
+    case 3:
+      return (m.intValue ?? 0) | 0;
+    case 5:
+    case 6:
+    case 7:
+      return (m.intValue ?? 0) >>> 0;
+    case 4: {
+      const v = long(m.longValue ?? 0);
+      return typeof v === "object" ? v.toSigned().toNumber() : Number(BigInt.asIntN(64, BigInt(v)));
+    }
+    case 8: {
+      const v = long(m.longValue ?? 0);
+      return typeof v === "object" ? v.toUnsigned().toNumber() : Number(v);
+    }
+    default:
+      return null;
+  }
+}
+module.exports = { Payload, metric, encode, value };

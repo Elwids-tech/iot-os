@@ -285,8 +285,12 @@ final class AdapterService
             if ($current['connection']['endpoint_url'] === $saved['endpoint_url'] && filled($current['connection']['server_fingerprint'])) {
                 $saved['server_fingerprint'] = $current['connection']['server_fingerprint'];
             }
+            // Writing is a person's decision recorded on the connection too: the write
+            // sign-in travels only while every switch is on, as it is now (spec 040).
+            $writing = app(BuildingWrites::class)->deployment($connection, $revision->definition['source']['point_map']);
             $source = ['type' => 'opcua', 'point_map' => $revision->definition['source']['point_map'], 'connection' => $saved,
-                'secrets' => $revision->secret_snapshot ?? [], 'private_ranges' => $current['private_ranges'], 'platform_ranges' => $current['platform_ranges']];
+                'secrets' => [...($revision->secret_snapshot ?? []), ...($writing['secrets'] ?? [])], 'private_ranges' => $current['private_ranges'], 'platform_ranges' => $current['platform_ranges'],
+                ...(isset($writing['write']) ? ['write' => $writing['write']] : [])];
         }
         $artifact = $this->artifact($adapter->organization_id, $revision->definition['artifact_uuid']);
         if ($source['type'] === 'vendor' && $operation->action !== 'pause') {
@@ -481,7 +485,7 @@ final class AdapterService
                 $operation = $this->operation($adapter, $adapter->status === 'paused' ? 'pause' : 'deploy', $actor, $adapter->applied_revision_uuid);
                 DeployAdapter::dispatch($operation->id)->afterCommit();
             } catch (HttpExceptionInterface $exception) {
-                Log::warning('An adapter was not redeployed after a device move.', ['adapter_uuid' => $adapter->uuid, 'reason' => $exception->getMessage()]);
+                Log::warning('An adapter was not redeployed.', ['adapter_uuid' => $adapter->uuid, 'reason' => $exception->getMessage()]);
             }
         }
     }

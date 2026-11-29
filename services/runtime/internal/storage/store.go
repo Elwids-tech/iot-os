@@ -1150,6 +1150,12 @@ func (s *Store) ClaimCommand(ctx context.Context, c devices.Command) (bool, erro
 	return tag.RowsAffected() == 1, nil
 }
 func (s *Store) CommandStatus(ctx context.Context, c devices.Command, status, diagnostic string, sent *time.Time) error {
+	return s.CommandOutcome(ctx, c, status, "", diagnostic, sent)
+}
+
+// CommandOutcome records a status with the reason a building's server or its adapter
+// refused the command, when there is one (spec 040): a short code beside the words.
+func (s *Store) CommandOutcome(ctx context.Context, c devices.Command, status, reason, diagnostic string, sent *time.Time) error {
 	tx, e := s.Pool.Begin(ctx)
 	if e != nil {
 		return e
@@ -1163,7 +1169,11 @@ func (s *Store) CommandStatus(ctx context.Context, c devices.Command, status, di
 	if tag.RowsAffected() == 0 {
 		return tx.Commit(ctx)
 	}
-	if e = event(ctx, tx, "command.status.v1", map[string]any{"organization_uuid": c.OrganizationUUID, "device_uuid": c.DeviceUUID, "command_uuid": c.UUID, "status": status, "diagnostic": diagnostic, "sent_at": sent}); e != nil {
+	payload := map[string]any{"organization_uuid": c.OrganizationUUID, "device_uuid": c.DeviceUUID, "command_uuid": c.UUID, "status": status, "diagnostic": diagnostic, "sent_at": sent}
+	if reason != "" {
+		payload["reason"] = reason
+	}
+	if e = event(ctx, tx, "command.status.v1", payload); e != nil {
 		return e
 	}
 	return tx.Commit(ctx)

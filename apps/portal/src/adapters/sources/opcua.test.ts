@@ -8,7 +8,7 @@ const connection = (change: Partial<AdapterConnection> = {}): AdapterConnection 
   security_policy: "Basic256Sha256", security_mode: "SignAndEncrypt", security_label: "Encrypted (Basic256Sha256)", unencrypted_confirmed_by: null,
   identity: "username", username: "operator", has_password: true, has_user_certificate: false, client_certificate: { fingerprint: "ab", expires_at: null },
   server_certificate: null, pending_server_certificate: null,
-  write: { identity: null, username: null, has_password: false, has_user_certificate: false, enabled: false, switches: { deployment: false, organization: false, connection: false, sign_in: false }, allowed: false, reason: "deployment_off", message: null },
+  write: { identity: null, username: null, has_password: false, has_user_certificate: false, enabled: false, rate: { per_second: 10, burst: 20 }, switches: { deployment: false, organization: false, connection: false, sign_in: false }, allowed: false, reason: "deployment_off", message: null },
   state: "draft", status: null, refused_points: [], certificate_notices: [], created_at: null, updated_at: null, ...change,
 });
 

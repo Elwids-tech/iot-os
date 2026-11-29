@@ -46512,6 +46512,7 @@
           "has_password",
           "has_user_certificate",
           "enabled",
+          "rate",
           "switches",
           "allowed",
           "reason",
@@ -46545,6 +46546,24 @@
           "enabled": {
             "type": "boolean",
             "description": "The connection's own switch."
+          },
+          "rate": {
+            "type": "object",
+            "description": "How many commands a second the connection writes to its server, and how many at once. A command over the limit is refused, never delayed.",
+            "required": [
+              "per_second",
+              "burst"
+            ],
+            "properties": {
+              "per_second": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "burst": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
           },
           "switches": {
             "type": "object",
@@ -46584,7 +46603,6 @@
               "organization_off",
               "no_write_sign_in",
               "connection_off",
-              "delivery_unavailable",
               null
             ]
           },

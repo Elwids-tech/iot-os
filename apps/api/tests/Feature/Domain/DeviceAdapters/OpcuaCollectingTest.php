@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Domain\DeviceAdapters;
 
+use App\Domain\DeviceAdapters\Jobs\FollowWriteSwitches;
 use App\Domain\DeviceAdapters\Models\AdapterConnection;
 use App\Domain\DeviceAdapters\Models\DeviceAdapter;
 use App\Domain\DeviceAdapters\Notifications\CertificateExpiringNotification;
 use App\Domain\DeviceAdapters\Services\AdapterService;
+use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -16,6 +18,7 @@ use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -118,6 +121,82 @@ final class OpcuaCollectingTest extends TestCase
         $this->assertSame(600, $adapter->pollIntervalSeconds());
         $checklist = collect($this->getJson("{$this->prefix}/device-adapters/{$adapter->uuid}")->assertOk()->json('data.checklist'))->keyBy('step');
         $this->assertSame(['done', 'Collecting'], [$checklist['deploy']['state'], $checklist['deploy']['detail']]);
+    }
+
+    public function test_a_deployment_carries_the_write_sign_in_only_while_every_switch_is_on(): void
+    {
+        $adapter = $this->deployed();
+        $connection = AdapterConnection::findOrFail($adapter->adapter_connection_id);
+        $base = "{$this->prefix}/adapter-connections/{$connection->uuid}";
+        $deploys = fn () => collect($this->manager)->where('path', '/deploy')->values();
+        $source = fn () => $deploys()->last()['body']['source'];
+        $writes = fn () => array_values(array_filter(array_keys($source()['secrets']), fn ($key) => str_starts_with($key, 'write_')));
+        // The applied revision gets a command point, as a deployed map has one.
+        $command = function () use ($adapter): void {
+            $revision = $adapter->revisions()->where('uuid', $adapter->applied_revision_uuid)->firstOrFail();
+            $definition = $revision->definition;
+            $definition['source']['point_map']['readings'][0]['command'] = ['state_key' => 'zone_temperature', 'limits' => [18, 26]];
+            $revision->update(['definition' => $definition]);
+        };
+        config(['adapters.building_writes_enabled' => true]);
+        $this->organization->forceFill(['building_writes_enabled' => true])->save();
+
+        // A data source without a command point never gets the sign-in, and is left alone.
+        $count = $deploys()->count();
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertOk();
+        $this->putJson("{$base}/writing", ['enabled' => true])->assertOk();
+        $this->assertCount($count, $deploys());
+        $this->putJson("{$base}/writing", ['enabled' => false])->assertOk();
+
+        // With one, turning the connection's switch deploys the applied revision again with it.
+        $command();
+        $this->putJson("{$base}/writing", ['enabled' => true])->assertOk();
+        $this->assertCount($count + 1, $deploys());
+        $this->assertSame($adapter->applied_revision_uuid, $deploys()->last()['body']['revision_uuid']);
+        $this->assertSame(['identity' => 'username', 'rate' => ['per_second' => 10, 'burst' => 20]], $source()['write']);
+        $this->assertSame(['write_username' => 'writer', 'write_password' => 'placeholder-write-password'], array_intersect_key($source()['secrets'], array_flip($writes())));
+        // The read sign-in is still the revision's own.
+        $this->assertSame('placeholder-site-password', $source()['secrets']['password']);
+        $logged = DB::table('activity_log')->where('event', 'device.adapter_connection.writing_turned_on')->latest('id')->value('properties');
+        $this->assertSame([$adapter->uuid], json_decode($logged, true)['redeployed']);
+        $this->assertStringNotContainsString('placeholder-write-password', (string) $logged);
+
+        // A switch turned while the data source is being deployed is followed up: that
+        // deployment may have read the connection before the change.
+        $adapter->update(['status' => 'pending']);
+        Queue::fake([FollowWriteSwitches::class]);
+        $this->putJson("{$base}/writing", ['enabled' => false])->assertOk();
+        $this->assertCount($count + 1, $deploys());
+        Queue::assertPushed(FollowWriteSwitches::class, fn (FollowWriteSwitches $job) => $job->connectionId === $connection->id && $job->attempt === 1);
+        $adapter->update(['status' => 'running']);
+        (new FollowWriteSwitches($connection->id, (int) auth()->id(), 1))->handle(app(BuildingWrites::class));
+        $this->assertCount($count + 2, $deploys());
+        $this->assertSame([false, []], [isset($source()['write']), $writes()]);
+        $this->putJson("{$base}/writing", ['enabled' => true])->assertOk();
+        $this->assertTrue(isset($source()['write']));
+
+        // Each switch turned off takes it away again (SC-005): the connection's,
+        $this->putJson("{$base}/writing", ['enabled' => false])->assertOk();
+        $this->assertSame([false, []], [isset($source()['write']), $writes()]);
+        $this->putJson("{$base}/writing", ['enabled' => true])->assertOk();
+        $this->assertTrue(isset($source()['write']));
+        // the organization's, by platform staff,
+        $this->putJson('/api/v1/admin/organizations/'.$this->organization->uuid.'/building-writes', ['enabled' => false])->assertOk();
+        $this->assertSame([false, []], [isset($source()['write']), $writes()]);
+        $this->putJson('/api/v1/admin/organizations/'.$this->organization->uuid.'/building-writes', ['enabled' => true])->assertOk();
+        $this->assertTrue(isset($source()['write']));
+        // a changed sign-in replaces it, and a removed one leaves none.
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-second-password'])->assertOk();
+        $this->assertSame('placeholder-second-password', $source()['secrets']['write_password']);
+        $this->deleteJson("{$base}/write-sign-in")->assertOk();
+        $this->assertSame([false, []], [isset($source()['write']), $writes()]);
+        // The deployment's switch is read at each deployment.
+        $this->putJson("{$base}/write-sign-in", ['identity' => 'username', 'username' => 'writer', 'password' => 'placeholder-write-password'])->assertOk();
+        $this->putJson("{$base}/writing", ['enabled' => true])->assertOk();
+        $this->assertTrue(isset($source()['write']));
+        config(['adapters.building_writes_enabled' => false]);
+        $this->postJson("{$this->prefix}/device-adapters/{$adapter->uuid}/deploy", ['request_uuid' => (string) Str::uuid(), 'draft_revision' => $adapter->fresh()->draft_revision, 'revision_uuid' => $adapter->applied_revision_uuid])->assertAccepted();
+        $this->assertSame([false, []], [isset($source()['write']), $writes()]);
     }
 
     public function test_a_paused_connection_is_not_collected_from(): void

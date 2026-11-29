@@ -20,7 +20,7 @@ require.cache[require.resolve("mqtt")] = {
       client.subscribe = () => {};
       client.publish = (topic, payload, _options, callback) => {
         const decoded = sparkplug.Payload.decode(payload);
-        published.push({ topic, metrics: decoded.metrics.map((m) => m.name).sort(), historical: decoded.metrics.some((m) => m.isHistorical) });
+        published.push({ topic, metrics: decoded.metrics.map((m) => m.name).sort(), historical: decoded.metrics.some((m) => m.isHistorical), seq: Number(decoded.seq), uuid: decoded.uuid || null, body: decoded.body?.length ? JSON.parse(Buffer.from(decoded.body).toString()) : null });
         callback?.();
       };
       client.end = (_force, _options, done) => done?.();
@@ -139,5 +139,57 @@ test("a change report behind the last rhythm read is still the current value", a
   await feed(publisher, at(40, { timestampSource: "source" }));
   await feed(publisher, at(30, { timestampSource: "server" }));
   assert.deepEqual(data(from), [false, false, true, true]);
+  await new Promise((resolve) => publisher.handlers.close(false, resolve));
+});
+
+// A device command for a device this adapter publishes is answered once with a
+// command-result.v1, as the body of a data message for that device (spec 040). This
+// runtime collects nothing here, so the answer is that there is no connection; the
+// write itself is tested in opcua-write.test.cjs.
+test("a device command is answered with one result for its device, and only when it can be", async (t) => {
+  const crypto = require("node:crypto");
+  const { assertConforms } = require("./contract-check.cjs");
+  process.env.IOT_ADAPTER_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "publisher-"));
+  t.after(() => fs.rmSync(process.env.IOT_ADAPTER_DATA_DIR, { recursive: true, force: true }));
+  const types = nodes();
+  const publisher = new types["iot-adapter-publisher"](config);
+  await tick();
+  const client = clients.at(-1);
+  const device = "src-" + crypto.createHash("sha256").update("TRK-1001").digest("hex").slice(0, 32);
+  const command = (id, { uuid = "5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10", timestamp = Date.now() } = {}) =>
+    client.emit("message", `spBv1.0/tenant/DCMD/adapter/${id}`, Buffer.from(sparkplug.Payload.encode(sparkplug.Payload.create({ timestamp, ...(uuid ? { uuid } : {}), metrics: [{ name: "temperature_setpoint", datatype: 10, doubleValue: 23 }] })).finish()));
+  const results = (from) => published.slice(from).filter((p) => p.uuid === "command.result.v1");
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await tick();
+  };
+
+  // Before the device is announced nothing is answered: the platform knows no such device.
+  let from = published.length;
+  command(device);
+  await settle();
+  assert.deepEqual(results(from), []);
+  await feed(publisher, { ...record("temperature_setpoint"), sourceDeviceId: "TRK-1001" });
+
+  from = published.length;
+  command(device);
+  await settle();
+  const [result] = results(from);
+  assert.equal(results(from).length, 1);
+  assert.equal(result.topic, `spBv1.0/tenant/DDATA/adapter/${device}`);
+  assert.deepEqual(result.metrics, []);
+  assertConforms("command-result.v1", result.body);
+  assert.deepEqual([result.body.command_uuid, result.body.outcome, result.body.reason, result.body.status], ["5b1f8a52-7f0c-4c55-9a4e-2f6d0c1e7a10", "refused", "no_connection", null]);
+  // It takes the next sequence number, as any data message does.
+  assert.equal(result.seq, (published[published.indexOf(result) - 1].seq + 1) % 256);
+
+  // A device this adapter does not publish, a command without an id and a late one
+  // are not answered, and so never written.
+  from = published.length;
+  command("src-" + "0".repeat(32));
+  command(device, { uuid: null });
+  command(device, { timestamp: Date.now() - 60_000 });
+  client.emit("message", `spBv1.0/tenant/DCMD/adapter/${device}`, Buffer.from("not a payload"));
+  await settle();
+  assert.deepEqual(results(from), []);
   await new Promise((resolve) => publisher.handlers.close(false, resolve));
 });

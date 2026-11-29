@@ -1547,6 +1547,31 @@ The portal is a progressive web app (spec 033,
   test says an identity may write a command point even when the server would answer
   `BadUserAccessDenied`. Only a real write proves it; the check is honest on servers
   that report per-user access.
+- **A command carries its id only to a device collected through an adapter.** The
+  runtime sets the Sparkplug payload's `uuid` to the command's id when the device's
+  definition has an adapter binding, and leaves every other device command byte for
+  byte as it was: firmware reads commands with its own reader, pinned by
+  `contracts/sparkplug/fixtures/sdk/commands`. An adapter that gets a device command
+  without an id answers nothing, and the command times out.
+- **A deployment reads the connection's writing switches when it runs, not when it was
+  asked for.** Two changes in quick succession found the second redeployment refused
+  ("Wait for the current deployment") while the first had already read the old state:
+  the adapter was left without the write sign-in although every switch was on.
+  `BuildingWrites::redeploy` therefore queues `FollowWriteSwitches` for a data source
+  that is being deployed.
+- **A control on a collected point was disabled as stale most of the time.** The portal
+  let a state count as current for 30 seconds, and a steady point is reported once every
+  rhythm (five minutes by default). `building_writes.state_within_seconds` is two rhythms
+  and 30 seconds, and the control uses it for a collected device.
+- **An adapter answers a command only for a device it has announced.** A data message
+  for a device the platform has not seen born is rejected and costs the whole edge node
+  a rebirth, so the publisher drops a command for a device outside its bindings or its
+  births file instead of answering `not_found`.
+- **The connector's simulator tests need a Python with `asyncua`.** Without one they
+  skip locally and run in CI. `IOT_BMS_SIMULATOR_PYTHON` may name a script that runs
+  Python inside the locally built `bms-simulator` image with the repository and the
+  temporary folder mounted at the same paths, both ports published, and `--host 0.0.0.0
+  --control-host 0.0.0.0` added; the tests then run against it unchanged.
 - **`IOT_BUILDING_WRITES_ENABLED` reaches only the services `compose.adapters.yml` gives
   the adapter environment** (`api` and `assistant-worker`). A worker without it reads
   the deployment's switch as off and refuses, which is the safe side; a worker that

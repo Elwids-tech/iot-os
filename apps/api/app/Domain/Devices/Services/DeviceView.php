@@ -297,7 +297,7 @@ final class DeviceView
 
     public static function command(DeviceCommand $command): array
     {
-        return [...$command->only(['uuid', 'parameter_uuid', 'value', 'status', 'confirmed_at', 'expires_at', 'sent_at', 'completed_at', 'diagnostic', 'created_at']),
+        return [...$command->only(['uuid', 'parameter_uuid', 'value', 'status', 'confirmed_at', 'expires_at', 'sent_at', 'completed_at', 'diagnostic', 'reason', 'previous_value', 'created_at']),
             'actor_name' => User::find($command->created_by)?->name ?? 'Former user',
             'configuration_uuid' => $command->configuration->uuid];
     }

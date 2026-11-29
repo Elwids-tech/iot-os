@@ -21,6 +21,10 @@ return [
         'max_connections' => (int) env('IOT_OPCUA_MAX_CONNECTIONS', 10),
         'max_points' => (int) env('IOT_OPCUA_MAX_POINTS', 10000),
         'browse_per_minute' => (int) env('IOT_OPCUA_BROWSE_PER_MINUTE', 60),
+        // Commands one connection writes to its server: a steady rate and a burst. A
+        // command over the limit is refused, never delayed (spec 040 FR-017).
+        'writes_per_second' => (int) env('IOT_OPCUA_WRITES_PER_SECOND', 10),
+        'write_burst' => (int) env('IOT_OPCUA_WRITE_BURST', 20),
         // The platform's own container networks, which no allowed private range may include.
         'platform_ranges' => array_values(array_filter(explode(',', (string) env('IOT_ADAPTER_PLATFORM_RANGES', '')))),
     ],

@@ -188,6 +188,16 @@ class Collector extends EventEmitter {
     this._flush();
   }
 
+  // Read one point now and report it with the server's time: after a command was
+  // written, so the reading that shows its state does not wait for the next sample.
+  async read(sourceId, key) {
+    const item = this.items.find((i) => i.source_id === sourceId && i.reading.key === key && !i.refused);
+    if (!item) return;
+    const [value] = await this.connection.session.read([{ nodeId: item.node, attributeId: AttributeIds.Value }], 0);
+    this._change(item, value, "server");
+    this._flush();
+  }
+
   async stop() {
     for (const timer of this.timers) clearInterval(timer);
     this.timers = [];
