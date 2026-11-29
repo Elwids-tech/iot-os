@@ -288,7 +288,7 @@ each type's `data` (`IntegrationEvent`) and the signed delivery
 
 | Type | Written by | `data` |
 | --- | --- | --- |
-| `alert.activated.v1`, `alert.cleared.v1`, `alert.acknowledged.v1` | [`AlertProjector`](../../apps/api/app/Domain/Automation/Services/AlertProjector.php), acknowledgement | Alert snapshot: `uuid`, `episode`, `condition`, `activated_at`, `cleared_at`, `acknowledged_at`, `workflow_uuid`, `workflow_name`, `device_uuid`, `execution_stopped_reason` |
+| `alert.activated.v1`, `alert.cleared.v1`, `alert.acknowledged.v1` | [`AlertProjector`](../../apps/api/app/Domain/Automation/Services/AlertProjector.php), acknowledgement | Alert snapshot: `uuid`, `episode`, `condition`, `activated_at`, `cleared_at`, `acknowledged_at`, `workflow_uuid`, `workflow_name`, `device_uuid` (the rule's device, or the first device an automation reads), `execution_stopped_reason`. Delivered only when every device the alert lists is granted ([integrations](../features/integrations.md#which-alerts-an-application-sees)) |
 | `geofence.entered.v1`, `geofence.exited.v1` | Geofence membership transitions ([`GeofenceEventJournal`](../../apps/api/app/Domain/Geospatial/Services/GeofenceEventJournal.php)) | `uuid`, `geofence_uuid`, `geofence_name`, `assignment_uuid`, `device_uuid`, `type`, `source_event_uuid`, `occurred_at` |
 | `geofence.wandering_started.v1`, `geofence.wandering_resolved.v1` | Geofence rule activated / cleared | Same as above |
 | `automation.triggered.v1` | DAG `action.event.v1` ([`DagActions`](../../apps/api/app/Domain/Automation/Services/DagActions.php)) | `workflow_uuid`, `action_id`, `name`, `node_id` |

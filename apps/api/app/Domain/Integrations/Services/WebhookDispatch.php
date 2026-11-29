@@ -35,8 +35,7 @@ final class WebhookDispatch
                 return $pending->uuid;
             }
             $head = (int) DB::table('integration_streams')->where('organization_id', $app->organization_id)->value('sequence');
-            $devices = ApplicationGrants::for($app)->resolveUuids();
-            $event = DB::table('integration_events')->where('organization_id', $app->organization_id)->whereIn('device_uuid', $devices)->where('sequence', '>', $hook->cursor)->where('sequence', '<=', $head)->orderBy('sequence')->first();
+            $event = ApplicationGrants::for($app)->eventQuery(DB::table('integration_events'))->where('organization_id', $app->organization_id)->where('sequence', '>', $hook->cursor)->where('sequence', '<=', $head)->orderBy('sequence')->first();
             $hook->update(['cursor' => $event ? $event->sequence : $head]);
             if (! $event) {
                 return null;
@@ -59,7 +58,7 @@ final class WebhookDispatch
                 return;
             }
             $event = DB::table('integration_events')->where('id', $record->integration_event_id)->first();
-            if ($record->webhook_revision !== $hook->revision || ! $event || ! ApplicationGrants::for($app)->deviceQuery()->where('uuid', $event->device_uuid)->exists()) {
+            if ($record->webhook_revision !== $hook->revision || ! $event || ! ApplicationGrants::for($app)->eventQuery(DB::table('integration_events'))->where('id', $event->id)->exists()) {
                 $record->update(['status' => 'cancelled', 'diagnostic' => 'Endpoint or device grant changed.']);
 
                 return;

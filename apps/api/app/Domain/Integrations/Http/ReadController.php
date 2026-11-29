@@ -96,12 +96,13 @@ final class ReadController
         return ApplicationGrants::for($request->attributes->get('integration_application'))->deviceQuery(Device::where('organization_id', $organization->id));
     }
 
+    /** Workflow alerts whose every device is granted: the rule is ApplicationGrant::alertQuery(). */
     private function alertQuery(Request $request, Organization $organization)
     {
-        $devices = $this->deviceQuery($request, $organization)->pluck('uuid')->all();
-
         // Workflow alerts only: IntegrationAlert requires a workflow (spec 018, FR-029).
-        return Alert::where('organization_id', $organization->id)->where('kind', Alert::WORKFLOW)->whereHas('deployment', fn ($query) => $query->whereIn('definition->binding->device_uuid', $devices))->with(['workflow', 'deployment']);
+        return ApplicationGrants::for($request->attributes->get('integration_application'))
+            ->alertQuery(Alert::where('organization_id', $organization->id)->where('kind', Alert::WORKFLOW))
+            ->with(['workflow', 'deployment', 'devices:id,uuid']);
     }
 
     private function pagination(Request $request): void
