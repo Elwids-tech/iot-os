@@ -400,12 +400,12 @@ already done:
   is used as it is, so a device is not collected twice.
 
   With the simulator at its `tower` size (`BMS_SIMULATOR_SIZE=tower`) it collects the
-  whole building, 294 devices in 49 data sources: the same kinds on the other floors,
+  whole building, 299 devices in 53 data sources: the same kinds on the other floors,
   each in a source of its own that takes only what no source collects yet, and the
   kinds that size adds (tanks, the generator, transformers, the transfer switch, the
   fire panel, lifts, car park fans and carbon monoxide, sump pumps, vehicle chargers,
   the hot water heater, water meters, fan coil units, the kitchen's exhaust fan and
-  gas alarm). A kind the running size has none of is skipped. The first run at this
+  gas alarm, its cold stores and the indoor garden's grow lights and sensors). A kind the running size has none of is skipped. The first run at this
   size takes about half an hour: a device is activated once it has reported, and a
   reading that has not changed arrives with the next full report.
 - **Three automations** that raise the platform's own alerts when a scenario is on:
