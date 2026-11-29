@@ -44,13 +44,13 @@ final class AlertNotificationResource extends JsonResource
     /**
      * Notifications written before spec 018 carry no kind; they are all workflow alerts.
      *
-     * @return 'workflow'|'device_offline'|'gateway_offline'|'connection_lost'
+     * @return 'workflow'|'device_offline'|'gateway_offline'|'connection_lost'|'override_unreleased'
      */
     private function kind(): string
     {
         $kind = $this->data['kind'] ?? 'workflow';
 
-        return in_array($kind, ['device_offline', 'gateway_offline', 'connection_lost'], true) ? $kind : 'workflow';
+        return in_array($kind, ['device_offline', 'gateway_offline', 'connection_lost', 'override_unreleased'], true) ? $kind : 'workflow';
     }
 
     /**

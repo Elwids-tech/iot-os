@@ -1,5 +1,8 @@
-/** What raised an alert: an automation, or device connectivity monitoring (spec 018). */
-export type AlertKind = "workflow" | "device_offline" | "gateway_offline" | "connection_lost";
+/**
+ * What raised an alert: an automation, device connectivity monitoring (spec 018), or an
+ * override whose release at the end of its duration did not arrive (spec 040 FR-020).
+ */
+export type AlertKind = "workflow" | "device_offline" | "gateway_offline" | "connection_lost" | "override_unreleased";
 export type AlertSeverity = "critical" | "warning" | "info";
 export type AlertDevice = { uuid: string; name: string };
 /**
@@ -9,7 +12,7 @@ export type AlertDevice = { uuid: string; name: string };
 export type AlertSubject = { type: "device" | "gateway" | "adapter"; uuid: string | null; name: string };
 
 /** Why a device connectivity alert opened (spec 018). */
-export type ConnectivityCause = "death_certificate" | "missed_check_in" | "gateway_offline" | "source_disconnected";
+export type ConnectivityCause = "death_certificate" | "missed_check_in" | "gateway_offline" | "source_disconnected" | "release_failed";
 /** Why monitoring ended an open connectivity alert; such an alert reads as cleared. */
 /** `device_moved`: the platform ended it when its device moved to another organization (spec 031). */
 export type ConnectivityStopReason = "device_deactivated" | "monitoring_disabled" | "definition_removed" | "device_moved";

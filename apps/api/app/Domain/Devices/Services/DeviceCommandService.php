@@ -47,6 +47,8 @@ final class DeviceCommandService
         })->get() as $command) {
             $command->update(['status' => $command->status === 'prepared' ? 'cancelled' : 'uncertain', 'outstanding_key' => null,
                 'completed_at' => now(), 'diagnostic' => $command->status === 'prepared' ? 'The unconfirmed request expired.' : 'No terminal runtime outcome was received before the deadline. Do not assume the command failed to reach the device.']);
+            // A release of the platform's that reached no outcome leaves its override marked (spec 040 FR-020).
+            app(Overrides::class)->settled($command);
         }
     }
 
@@ -71,6 +73,11 @@ final class DeviceCommandService
     public function prepare(Device $device, array $values, int $actor): DeviceCommand
     {
         return DB::transaction(function () use ($device, $values, $actor) {
+            // How long an override is to last, and whether the platform sends this to
+            // release one (spec 040 FR-019): kept on the command, not sent to the runtime.
+            $asked = $values['override'] ?? null;
+            $origin = $values['origin'] ?? null;
+            unset($values['override'], $values['origin']);
             $locked = Device::whereKey($device->id)->lockForUpdate()->firstOrFail();
             $this->expire($locked);
             $configuration = $this->configuration($locked, $values['configuration_uuid'], $values['parameter_uuid'], $values['value']);
@@ -84,7 +91,8 @@ final class DeviceCommandService
             $this->runtime->request('POST', '/internal/command-check', ['organization_uuid' => $locked->organization->uuid, 'device_uuid' => $locked->uuid, ...$values]);
             $command = $locked->commands()->create(['device_configuration_id' => $configuration->id, 'parameter_uuid' => $values['parameter_uuid'],
                 'idempotency_key' => $values['idempotency_key'], 'value' => $values['value'], 'created_by' => $actor,
-                'outstanding_key' => $locked->uuid.':'.$values['parameter_uuid'], 'expires_at' => now()->addMinutes(5)]);
+                'outstanding_key' => $locked->uuid.':'.$values['parameter_uuid'], 'expires_at' => now()->addMinutes(5), 'origin' => $origin,
+                ...app(Overrides::class)->forCommand($locked, $configuration, $values['parameter_uuid'], $values['value'], $asked)]);
             DeviceAudit::record('command.prepared', $locked->organization_id, $actor, $command->uuid, ['device_uuid' => $locked->uuid, 'parameter_uuid' => $command->parameter_uuid, 'value' => $command->value]);
 
             return $command->refresh();
@@ -114,7 +122,12 @@ final class DeviceCommandService
                     'value' => $command->value, 'confirmed_at' => $command->confirmed_at->toIso8601String(), 'expires_at' => $command->expires_at->toIso8601String(),
                     'session_id' => $check['session_id'] ?? null, ...($actionId ? ['automation_action_id' => $actionId] : [])]);
             }
-            DeviceAudit::record('command.confirmed', $locked->organization_id, $actor, $command->uuid, ['status' => $command->status, ...(array_key_exists('current_value', $check) ? ['previous_value' => $check['current_value']] : [])]);
+            DeviceAudit::record('command.confirmed', $locked->organization_id, $actor, $command->uuid, ['status' => $command->status, ...(array_key_exists('current_value', $check) ? ['previous_value' => $check['current_value']] : []),
+                ...($command->origin ? ['origin' => $command->origin] : [])]);
+            if ($already) {
+                // Nothing is sent, and the point is where the command wanted it: an override starts or ends here.
+                app(Overrides::class)->settled($command);
+            }
 
             return $command->fresh();
         });

@@ -1,5 +1,6 @@
 import { Status } from "@iot-os/ui/components/status-mark"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
+import { formatDateTime } from "@iot-os/ui/lib/format"
 import { useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
@@ -287,7 +288,8 @@ export function CommandsSection({
                       <TableCell>
                         <RelativeTime at={c.created_at} />
                         <p className="text-xs text-muted-foreground">
-                          {c.actor_name}
+                          {/* The platform's release of an override whose time ended is sent for the person who made it. */}
+                          {c.origin === "override_release" ? `The platform, for ${c.actor_name}` : c.actor_name}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           Configuration {config?.revision ?? "historical"}
@@ -301,6 +303,15 @@ export function CommandsSection({
                         {c.previous_value !== null && c.previous_value !== undefined && (
                           <p className="text-xs text-muted-foreground">
                             Was {formatValue(c.previous_value)} {p?.unit}
+                          </p>
+                        )}
+                        {c.origin === "override_release" && (
+                          <p className="text-xs text-muted-foreground">Released an override whose time ended</p>
+                        )}
+                        {c.override_duration && (
+                          <p className="text-xs text-muted-foreground">
+                            Override{" "}
+                            {c.override_release_at ? `until ${formatDateTime(c.override_release_at)}` : "until released"}
                           </p>
                         )}
                       </TableCell>

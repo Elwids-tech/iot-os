@@ -8893,7 +8893,7 @@
     },
     "/v1/admin/organizations/{organization}/settings/telemetry-retention": {
       "get": {
-        "operationId": "domain.devices.retention.show_156",
+        "operationId": "domain.devices.retention.show_160",
         "tags": [
           "Retention"
         ],
@@ -8942,7 +8942,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.devices.retention.update_157",
+        "operationId": "domain.devices.retention.update_161",
         "tags": [
           "Retention"
         ],
@@ -9605,7 +9605,7 @@
     },
     "/v1/admin/settings/telemetry-retention": {
       "get": {
-        "operationId": "domain.devices.retention.show_154",
+        "operationId": "domain.devices.retention.show_158",
         "tags": [
           "Retention"
         ],
@@ -9637,7 +9637,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.devices.retention.update_155",
+        "operationId": "domain.devices.retention.update_159",
         "tags": [
           "Retention"
         ],
@@ -18697,7 +18697,8 @@
                 "workflow",
                 "device_offline",
                 "gateway_offline",
-                "connection_lost"
+                "connection_lost",
+                "override_unreleased"
               ],
               "items": {
                 "type": "string",
@@ -18705,7 +18706,8 @@
                   "workflow",
                   "device_offline",
                   "gateway_offline",
-                  "connection_lost"
+                  "connection_lost",
+                  "override_unreleased"
                 ]
               }
             }
@@ -30385,39 +30387,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "configuration_uuid": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "parameter_uuid": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "idempotency_key": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "value": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "configuration_uuid",
-                  "parameter_uuid",
-                  "idempotency_key",
-                  "value"
-                ]
-              }
-            }
-          }
-        },
         "responses": {
           "201": {
             "description": "",
@@ -30445,7 +30414,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -30455,6 +30424,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Prepares a command for confirmation. A command that takes an override point out of automatic may carry `override`, with a `duration` (`one_hour`, `four_hours`, `next_morning`, `until_released`) or a `release_at` of its own; without it the organization's default applies (spec 040 FR-019). A command that would release somebody else's override needs `Device.release-override`.",
         "x-schema-status": "pending"
       }
     },
@@ -30486,39 +30456,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "configuration_uuid": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "parameter_uuid": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "idempotency_key": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "value": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "configuration_uuid",
-                  "parameter_uuid",
-                  "idempotency_key",
-                  "value"
-                ]
-              }
-            }
-          }
-        },
         "responses": {
           "201": {
             "description": "",
@@ -30546,7 +30483,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "503": {
             "$ref": "#/components/responses/RuntimeUnavailable"
@@ -30559,6 +30496,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Prepares and confirms a command in one step. `override` and the permission to release somebody else's override are as for preparing one.",
         "x-schema-status": "pending"
       }
     },
@@ -32402,6 +32340,190 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "x-schema-status": "pending"
+      }
+    },
+    "/v1/organizations/{organization}/devices/{device}/overrides": {
+      "get": {
+        "operationId": "override.device",
+        "tags": [
+          "Override"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "device",
+            "in": "path",
+            "required": true,
+            "description": "The device UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The overrides.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DeviceOverride"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "summary": "What is out of automatic on a device",
+        "description": "The device's open overrides, and its points overridden at the building. Needs `Device.view`."
+      }
+    },
+    "/v1/organizations/{organization}/devices/{device}/overrides/release": {
+      "post": {
+        "operationId": "override.release",
+        "summary": "Put a point back in automatic",
+        "tags": [
+          "Override"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "device",
+            "in": "path",
+            "required": true,
+            "description": "The device UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "parameter_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "parameter_uuid"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The command.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DeviceCommand"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "Not allowed, or the override is somebody else's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/OverrideRefused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorMessage"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "description": "Sends the point's automatic value as the caller's own command; the override ends when the building reports it. Needs `Device.command`, and `Device.release-override` when somebody else made the override. Refused like any command while writing is off (409 with a `reason`)."
       }
     },
     "/v1/organizations/{organization}/devices/{device}/parameters/{parameter}/placement": {
@@ -39019,6 +39141,106 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/overrides": {
+      "get": {
+        "operationId": "override.index",
+        "summary": "What is out of automatic in the organization",
+        "tags": [
+          "Override"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "ended"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The overrides, and the durations an override is offered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DeviceOverride"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "default_duration",
+                        "durations"
+                      ],
+                      "properties": {
+                        "default_duration": {
+                          "type": "string",
+                          "enum": [
+                            "one_hour",
+                            "four_hours",
+                            "next_morning",
+                            "until_released"
+                          ]
+                        },
+                        "durations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "description": "The open overrides (spec 040 FR-018), oldest first, then the points that read off automatic with no override of the platform's (made at the building). With `state=ended`, the last hundred that ended. Needs `Device.view`."
+      }
+    },
     "/v1/organizations/{organization}/overview": {
       "get": {
         "operationId": "overview.overview",
@@ -39558,6 +39780,115 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "description": "Requires two-step sign-in for every member, or stops requiring it (spec 034,\nFR-021). The change is recorded in the organization's activity. Members without\ntwo-step are sent to setup on their next request; turning it off turns nobody's\ntwo-step off."
+      }
+    },
+    "/v1/organizations/{organization}/settings/override-duration": {
+      "put": {
+        "operationId": "override.updateDefault",
+        "summary": "Choose the duration an override is offered first",
+        "tags": [
+          "Override"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "default_duration": {
+                    "type": "string",
+                    "enum": [
+                      "one_hour",
+                      "four_hours",
+                      "next_morning",
+                      "until_released"
+                    ]
+                  }
+                },
+                "required": [
+                  "default_duration"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The setting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "default_duration",
+                        "durations"
+                      ],
+                      "properties": {
+                        "default_duration": {
+                          "type": "string",
+                          "enum": [
+                            "one_hour",
+                            "four_hours",
+                            "next_morning",
+                            "until_released"
+                          ]
+                        },
+                        "durations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "description": "One hour, four hours, until the next morning or until released (spec 040 FR-019). Needs `Device.manage`. Logged."
       }
     },
     "/v1/organizations/{organization}/settings/timezone": {
@@ -42290,7 +42621,7 @@
     },
     "/v1/organizations/{organization}/workflows/dag/settings": {
       "get": {
-        "operationId": "domain.automation.dag.settings_201",
+        "operationId": "domain.automation.dag.settings_205",
         "tags": [
           "Dag"
         ],
@@ -42365,7 +42696,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.automation.dag.settings_202",
+        "operationId": "domain.automation.dag.settings_206",
         "tags": [
           "Dag"
         ],
@@ -43772,7 +44103,7 @@
         "x-schema-status": "pending"
       },
       "post": {
-        "operationId": "domain.automation.scenario.save_217",
+        "operationId": "domain.automation.scenario.save_221",
         "tags": [
           "Scenario"
         ],
@@ -43888,7 +44219,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}": {
       "put": {
-        "operationId": "domain.automation.scenario.save_218",
+        "operationId": "domain.automation.scenario.save_222",
         "tags": [
           "Scenario"
         ],
@@ -44684,7 +45015,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/timeline": {
       "get": {
-        "operationId": "domain.automation.dag.timeline_208",
+        "operationId": "domain.automation.dag.timeline_212",
         "tags": [
           "Dag"
         ],
@@ -44755,7 +45086,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/timeline/{evaluation}": {
       "get": {
-        "operationId": "domain.automation.dag.timeline_209",
+        "operationId": "domain.automation.dag.timeline_213",
         "tags": [
           "Dag"
         ],
@@ -47640,7 +47971,8 @@
               "workflow",
               "device_offline",
               "gateway_offline",
-              "connection_lost"
+              "connection_lost",
+              "override_unreleased"
             ]
           },
           "subject": {
@@ -49407,6 +49739,155 @@
           }
         }
       },
+      "DeviceCommand": {
+        "type": "object",
+        "description": "One command to one parameter of a device. `override_duration` and `override_release_at` are set on a command that takes an override point out of automatic (spec 040 FR-019); `origin` is `override_release` on the command the platform sends to release an override whose duration ended, and null otherwise.",
+        "required": [
+          "uuid",
+          "parameter_uuid",
+          "value",
+          "status",
+          "confirmed_at",
+          "expires_at",
+          "sent_at",
+          "completed_at",
+          "diagnostic",
+          "reason",
+          "previous_value",
+          "override_duration",
+          "override_release_at",
+          "origin",
+          "created_at",
+          "actor_name",
+          "configuration_uuid"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parameter_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "value": {
+            "type": [
+              "number",
+              "boolean",
+              "string"
+            ],
+            "description": "What was sent, in the parameter's own type."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "prepared",
+              "pending",
+              "sent",
+              "observed",
+              "failed",
+              "timed_out",
+              "uncertain",
+              "already_at_target",
+              "cancelled"
+            ]
+          },
+          "confirmed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "diagnostic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a building's server or its adapter refused it (spec 040)."
+          },
+          "previous_value": {
+            "type": [
+              "number",
+              "boolean",
+              "string",
+              "null"
+            ],
+            "description": "What the parameter read before the command, where known."
+          },
+          "override_duration": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "one_hour",
+              "four_hours",
+              "next_morning",
+              "until_released",
+              "custom",
+              null
+            ]
+          },
+          "override_release_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the override this command makes is released by the platform; null for until released, and for a command that overrides nothing."
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "override_release",
+              null
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor_name": {
+            "type": "string",
+            "description": "Who sent it, or for a release of the platform's, the person it was sent for."
+          },
+          "configuration_uuid": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "DeviceConnectivity": {
         "type": "object",
         "additionalProperties": false,
@@ -50296,6 +50777,194 @@
                 "format": "uuid"
               }
             }
+          }
+        }
+      },
+      "DeviceOverride": {
+        "type": "object",
+        "description": "One point of one device that is out of automatic (spec 040 FR-018). `made` is `platform` for an override a command through the platform made, and `building` for a point that reads off its automatic value with no such command (FR-021): that one has no `uuid`, no person and no start, only when it was last read (`seen_at`), and the platform never releases it on its own.",
+        "required": [
+          "uuid",
+          "made",
+          "device",
+          "parameter_uuid",
+          "parameter_key",
+          "parameter_name",
+          "value",
+          "automatic",
+          "made_by",
+          "command_uuid",
+          "started_at",
+          "seen_at",
+          "release_at",
+          "releasing",
+          "release_failed_at",
+          "release_failure",
+          "released_at",
+          "ended",
+          "released_by",
+          "can_release"
+        ],
+        "properties": {
+          "uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "made": {
+            "type": "string",
+            "enum": [
+              "platform",
+              "building"
+            ]
+          },
+          "device": {
+            "type": "object",
+            "required": [
+              "uuid",
+              "name"
+            ],
+            "properties": {
+              "uuid": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "parameter_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parameter_key": {
+            "type": "string"
+          },
+          "parameter_name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "boolean"
+            ],
+            "description": "What the point is set to."
+          },
+          "automatic": {
+            "type": [
+              "number",
+              "boolean"
+            ],
+            "description": "The value that puts the equipment back in automatic."
+          },
+          "made_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeviceOverridePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "command_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "release_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the platform releases it; null for until somebody does."
+          },
+          "releasing": {
+            "type": "boolean",
+            "description": "The platform's release is on its way."
+          },
+          "release_failed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The platform's release did not arrive. Nothing tries again until a person releases it (FR-020)."
+          },
+          "release_failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ended": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "released",
+              "duration",
+              "building",
+              null
+            ],
+            "description": "How it ended; by a person's command, by the platform at the end of its duration, or at the building."
+          },
+          "released_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DeviceOverridePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_release": {
+            "type": "boolean",
+            "description": "Whether the caller may release it; their own with `Device.command`, somebody else's with `Device.release-override`."
+          }
+        }
+      },
+      "DeviceOverridePerson": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -53618,6 +54287,25 @@
           "value"
         ],
         "title": "OverridePriceRequest"
+      },
+      "OverrideRefused": {
+        "type": "object",
+        "description": "Somebody else made the override, and the caller may not release overrides others made.",
+        "required": [
+          "reason",
+          "message"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "not_your_override"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "OwnedBillingAccountResource": {
         "type": "object",

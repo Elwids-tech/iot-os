@@ -658,6 +658,61 @@ Every command keeps `previous_value`: what the parameter read when the command w
 confirmed, where the runtime had a usable reading. The command list shows it under the
 value sent, and the activity log records it with the confirmation.
 
+### Overrides
+
+An **override point** is a command point whose map names the value that means
+automatic (a blind group's mode, with 0 for Auto). A command that sets it to anything
+else takes the equipment out of its own automatic control, and the platform keeps
+track of that until it is put back (spec 040, FR-018 to FR-021;
+[`Overrides`](../../apps/api/app/Domain/Devices/Services/Overrides.php)).
+
+- **Opened and closed by what the building reports.** An override exists once a command
+  to an override point is *observed* off its automatic value, and ends when one is
+  observed on it. A command that was sent and never observed overrides nothing. A later
+  command off automatic is the same override, with the newest command's value, person
+  and duration.
+- **A duration is offered.** The control offers one hour, four hours, until the next
+  morning (06:00 where the device is, by its place's time zone) and until released,
+  with the organization's default chosen first (four hours until changed, on the
+  Overrides page, with `Device.manage`). The API takes it on the command as
+  `override: {"duration": ...}`, or `{"release_at": ...}` for a time of the caller's
+  own within 31 days; without it the default applies. A command that overrides
+  nothing takes no duration (`422`).
+- **Released by the platform when the duration ends.** `overrides:release` is started
+  every minute and stays for that minute, so the release is sent at the second it is
+  due. It sends the automatic value as a command of its own, once: it is the
+  person's command (`created_by`), marked `origin: override_release`, and the command
+  list shows it as the platform's, for that person. A point already back on automatic
+  closes the override without a write.
+- **A release that fails is not retried.** When the release is refused (writing turned
+  off, the connection down), fails, times out or stays uncertain, the override stays
+  listed as **Not released** with the reason, and an alert of kind
+  `override_unreleased` is raised on the device and sent to the bell of everyone who
+  holds `Device.command` in the organization. Nothing tries again until a person
+  releases it; the alert clears when the override ends or is changed.
+- **Releasing** sends the automatic value as the person's own command
+  (`POST devices/{d}/overrides/release`, or the automatic value through the control).
+  Their own override needs `Device.command`; one somebody else made also needs
+  `Device.release-override`, and is refused with `reason: not_your_override`
+  otherwise.
+- **Made at the building.** A point that reads off its automatic value with no override
+  of the platform's is listed as overridden at the building, with no person and no
+  start, only when it was last read. The platform never releases it on its own; anyone
+  who may command the device may. An override of the platform's whose point reads
+  automatic again, with no release of the platform's on its way, was put back at the
+  building and is closed as such when the list is next read.
+
+The device's Control tab shows the duration picker on an override point, and for an
+overridden one who did it, since when and until when, with **Release to automatic**.
+**Overrides** (under Fleet, where device adapters are on) lists everything out of
+automatic in the organization and what ended, with Release on each row.
+`override.started`, `override.changed`, `override.release_sent`,
+`override.release_failed`, `override.release_asked` and `override.ended` are in the
+activity log.
+
+An override belongs to the device it was made on: moving the device to another
+organization does not carry it.
+
 ## Telemetry viewer
 
 **Tools → Telemetry viewer** captures raw traffic from one gateway (optionally one
@@ -715,6 +770,7 @@ Organization routes are under `/api/v1/organizations/{organization}`
 | `devices/{d}/activate`, `deactivate`, `lifecycle`, `operations/{op}` | Acknowledged configuration and lifecycle operations |
 | `devices/{d}/measurements/latest`, `history`, `records`, `state-history`, `increase` | Latest values, aggregated and raw history, state timelines, counter consumption |
 | `devices/{d}/commands`, `commands/send`, `commands/{c}/confirm`, `cancel` | Command log and sending |
+| `overrides` (`state=open\|ended`), `devices/{d}/overrides`, `devices/{d}/overrides/release`, `settings/override-duration` | [Overrides](#overrides): what is out of automatic, releasing, the duration offered first |
 | `sparkplug-connections`, `gateways` (`kind=gateway\|adapter`), `discovery-candidates` | Sources and discovery review |
 | `gateways/{g}/bulk-onboardings`, `bulk-onboardings/{run}`, `.../retry` | Bulk onboarding runs |
 | `sites`, `settings/timezone` | Sites (deprecated: the hierarchy's Site entities) and organization time zone |
@@ -741,7 +797,7 @@ name, `search` by name or slug, `page`, `per_page`).
 | `Device.command` | Send commands | Admin |
 | `Device.move` | Move devices to another organization of the billing account; needed in both | Admin |
 | `Adapter.write-access` | Give a connection to a building's server its write sign-in, and turn its writing on or off (spec 040) | Admin |
-| `Device.release-override` | Release an override somebody else made (spec 040; overrides are not built yet) | Admin |
+| `Device.release-override` | Release an [override](#overrides) somebody else made (spec 040) | Admin |
 
 `Device.command`, `Adapter.write-access` and `Device.release-override` are listed
 under **Control** on the role page. No built-in role but the organization

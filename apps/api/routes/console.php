@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Assistant\Services\AssistantRecovery;
+use App\Domain\Devices\Services\Overrides;
 use App\Domain\Devices\Services\RuntimeLedgers;
 use App\Domain\Integrations\Services\StreamSessions;
 use App\Support\Operations;
@@ -19,6 +20,18 @@ Artisan::command('devices:prune-ledgers', function (RuntimeLedgers $ledgers) {
     $this->info("Pruned {$deleted['outbox']} published outbox events and {$deleted['inbox']} inbox entries.");
 })->purpose('Remove runtime outbox and inbox rows that no longer protect against redelivery');
 
+Artisan::command('overrides:release {--wait=0 : Seconds to stay and release the overrides that fall due meanwhile}', function (Overrides $overrides) {
+    $sent = $overrides->releaseDue();
+    // Run once a minute, it stays for most of that minute, so an override is released
+    // at the second it is due and not at the next run (spec 040 SC-006).
+    $until = microtime(true) + (int) $this->option('wait');
+    while (($next = $overrides->nextDue()) && $next->getTimestamp() < $until) {
+        usleep((int) max(0, ($next->getTimestamp() + 0.2 - microtime(true)) * 1_000_000));
+        $sent += $overrides->releaseDue();
+    }
+    $this->info("Sent {$sent} override releases.");
+})->purpose('Release the overrides whose duration ended, once each (spec 040)');
+
 Artisan::command('integrations:prune-stream-sessions', function (StreamSessions $sessions) {
     $deleted = $sessions->prune();
     $this->info("Pruned {$deleted} telemetry stream sessions older than ".StreamSessions::KEEP_DAYS.' days.');
@@ -30,6 +43,10 @@ Artisan::command('inspire', function () {
 
 Schedule::call(fn () => Operations::heartbeat('scheduler'))->everyMinute();
 Schedule::command('assistant:recover')->everyMinute()->withoutOverlapping();
+// An override is released when its duration ends (spec 040 SC-006): the run stays for its
+// minute, in the background so the other minute tasks do not wait for it. Its lock lapses
+// after two minutes, so a run cut short by a restart never holds releases back for long.
+Schedule::command('overrides:release --wait=55')->everyMinute()->withoutOverlapping(2)->runInBackground();
 Schedule::command('devices:prune-ledgers')->dailyAt('03:15')->withoutOverlapping();
 Schedule::command('agents:prune')->dailyAt('03:30')->withoutOverlapping();
 Schedule::command('adapters:prune')->dailyAt('03:40')->withoutOverlapping();

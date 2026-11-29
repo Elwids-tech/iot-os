@@ -145,18 +145,26 @@ A reading in a point map may carry a `command` object:
 
 ### Overrides (`apps/api/app/Domain/Devices`)
 
-- `overrides`: organization, device, parameter, the command that made it, who (a
-  person, or an automation and its approver), `started_at`, `release_at` (nullable),
-  `released_at`, `release_command`, `release_failed_at`.
+- `overrides`: organization, device, parameter, the command that made it, who made it
+  (`made_by`, a person; an automation and its approver are added with pull request 4),
+  the value and the automatic value, `started_at`, `release_at` (nullable),
+  `released_at`, how it ended, `release_command`, `release_failed_at` and why.
 - Made when a command to an override point is observed with a value other than its
-  automatic value; ended when one is observed with the automatic value.
-- A scheduled job sends the release for overrides past `release_at` through
-  `DeviceCommandService` as the platform acting for that person, once. A failed
-  release marks the row and raises an alert; nothing retries on its own (FR-020).
+  automatic value; ended when one is observed with the automatic value. A command
+  keeps the duration it asked for (`override_duration`, `override_release_at`) until
+  it is observed.
+- A scheduled job (`overrides:release`, started every minute and staying for it) sends the release for overrides
+  past `release_at` through `DeviceCommandService` as the platform acting for that
+  person, once (`origin: override_release` on the command). A failed release marks the
+  row and raises an alert of kind `override_unreleased` on the device, sent to the bell
+  of the people who hold `Device.command`; nothing retries on its own (FR-020).
 - A state reading that shows an override the platform has no row for is listed as
-  made at the building (FR-021).
-- New permission `Device.release-override` for releasing somebody else's.
-- The organization's default duration is a setting (four hours).
+  made at the building (FR-021), read with the list from the runtime's latest values;
+  an override whose point reads automatic again is closed as put back at the building.
+- New permission `Device.release-override` for releasing somebody else's, also when
+  the automatic value is sent as an ordinary command.
+- The organization's default duration is a setting (four hours). "Until the next
+  morning" is 06:00 in the device's time zone.
 
 ### Permissions (`apps/api/app/Domain/Authorization`, `Devices`, `DeviceAdapters`)
 

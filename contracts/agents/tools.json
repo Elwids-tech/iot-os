@@ -210,7 +210,7 @@
         {
             "name": "list_alerts",
             "title": "List Alerts",
-            "description": "Alert episodes, newest first: active ones by default, or cleared history. Kinds are automation alerts (workflow) and the platform's own offline alerts (device_offline, gateway_offline, connection_lost) with their cause and the Offline after threshold in effect. Filter by kind, device, site or workflow. Acknowledging and assigning alerts happen in the portal (portal_url).",
+            "description": "Alert episodes, newest first: active ones by default, or cleared history. Kinds are automation alerts (workflow) and the platform's own offline alerts (device_offline, gateway_offline, connection_lost) with their cause and the Offline after threshold in effect, and override_unreleased for an override whose release at the end of its duration did not arrive. Filter by kind, device, site or workflow. Acknowledging and assigning alerts happen in the portal (portal_url).",
             "inputSchema": {
                 "properties": {
                     "condition": {
@@ -222,12 +222,13 @@
                         "type": "string"
                     },
                     "kind": {
-                        "description": "Only alerts of this kind; device_offline, gateway_offline and connection_lost are offline alerts.",
+                        "description": "Only alerts of this kind; device_offline, gateway_offline and connection_lost are offline alerts, override_unreleased is an override the platform could not release.",
                         "enum": [
                             "workflow",
                             "device_offline",
                             "gateway_offline",
-                            "connection_lost"
+                            "connection_lost",
+                            "override_unreleased"
                         ],
                         "type": "string"
                     },

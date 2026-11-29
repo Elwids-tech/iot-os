@@ -122,6 +122,10 @@ final class DeviceView
                 ->map(fn ($installation) => [...$installation->only(['uuid', 'manufacturer_serial', 'adapter_revision_uuid', 'started_at', 'ended_at']), ...($installation->organization_id === $device->organization_id ? [] : ['adapter_revision_uuid' => null])]);
             // For a device collected from a building's server: whether a control can send, and why not (spec 040).
             $data['building_writes'] = app(BuildingWrites::class)->forDevice($device);
+            // Its command points that take equipment out of automatic, and the duration offered first (spec 040 FR-019).
+            $data['override_points'] = $data['building_writes'] === null ? [] : collect(app(Overrides::class)->points($device))
+                ->map(fn (array $point, string $key) => ['parameter_key' => $key, 'automatic' => $point['automatic']])->values()->all();
+            $data['override_default_duration'] = $device->organization->override_default_duration;
             $data['retention'] = app(RetentionService::class)->effective($device->organization);
             // Calendar totals such as "today" are cut in this zone for every viewer.
             $data['reporting_timezone'] = $device->reportingTimezone();
@@ -297,7 +301,7 @@ final class DeviceView
 
     public static function command(DeviceCommand $command): array
     {
-        return [...$command->only(['uuid', 'parameter_uuid', 'value', 'status', 'confirmed_at', 'expires_at', 'sent_at', 'completed_at', 'diagnostic', 'reason', 'previous_value', 'created_at']),
+        return [...$command->only(['uuid', 'parameter_uuid', 'value', 'status', 'confirmed_at', 'expires_at', 'sent_at', 'completed_at', 'diagnostic', 'reason', 'previous_value', 'override_duration', 'override_release_at', 'origin', 'created_at']),
             'actor_name' => User::find($command->created_by)?->name ?? 'Former user',
             'configuration_uuid' => $command->configuration->uuid];
     }

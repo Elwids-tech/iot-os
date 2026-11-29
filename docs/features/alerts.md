@@ -96,6 +96,7 @@ Every alert has a `kind` and a `severity`:
 | `device_offline` | Device offline | The runtime, for one device ([offline alerts](#offline-alerts)) |
 | `gateway_offline` | Gateway offline | The runtime, for a gateway and the devices behind it |
 | `connection_lost` | Connection lost | Reserved for a lost vendor broker or failing vendor API; nothing raises it yet |
+| `override_unreleased` | Override not released | Laravel, when the platform's release of an [override](devices.md#overrides) at the end of its duration did not arrive; `warning`, about one device, cleared when the override ends |
 
 Offline alerts ([spec 018](../../specs/018-device-offline-alerts/spec.md)) have no
 workflow and name a device, gateway or adapter instead. `automation_alert_devices`
@@ -488,7 +489,7 @@ Under `/api/v1/organizations/{organization}`:
 
 | Method and path | Purpose | Permission |
 | --- | --- | --- |
-| `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`), `muted=0\|1` (default 0 hides muted alerts; nothing is muted yet), `per_page` 1–100 | `Device.view` |
+| `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`, `override_unreleased`), `muted=0\|1` (default 0 hides muted alerts; nothing is muted yet), `per_page` 1–100 | `Device.view` |
 | `GET alerts/{uuid}`, `GET alerts/{uuid}/comments` | Detail (`kind`, `severity`, device, the devices it concerns as `devices` (at most 100, by name) with `devices_total`, acknowledgement, assignee, stop reason, and `trigger` for automation alerts ([what the detail shows](#what-the-detail-shows))), comments; the workflow fields are null for other kinds. Offline alerts add `subject` (`{type, uuid, name}` of the device, gateway or adapter; `uuid` is null for another organization's gateway that serves hosted devices), `site`, `cause`, `offline_since`, `last_seen_at`, `last_observed_at`, `threshold_seconds`, `threshold_automatic`, `reporting_interval_seconds`, `poll_interval_seconds`, `grace_seconds`, `stopped_reason`, `muted`, `held` and `held_count`; these are null (or false and 0) for automation alerts | `Device.view` |
 | `POST alerts/{uuid}/acknowledge`, `POST alerts/acknowledge` | Acknowledge one, or several | `Device.manage` |
 | `PUT alerts/{uuid}/assignee`, `POST alerts/{uuid}/comments` | Assign, comment (max 5000 characters) | `Device.manage` |

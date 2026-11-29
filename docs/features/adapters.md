@@ -551,7 +551,9 @@ credentials, Fetch now, cursor resets and hardware credentials also need
 `Adapter.write-access` ([command points](#opc-ua)). The webhook receiver reports to
 `POST /api/internal/adapters/receiver-reports` with its own token.
 
-Not built yet: overrides with a duration and their release (spec 040, pull request 3),
-vendor command encoding (downlink), local-only brokers behind
+A command point that takes equipment out of automatic is an
+[override](devices.md#overrides): it gets a duration, and the platform releases it.
+
+Not built yet: vendor command encoding (downlink), local-only brokers behind
 customer firewalls, and the guided hardware replacement flow with counter
 continuity ([roadmap](../roadmap.md#next)).

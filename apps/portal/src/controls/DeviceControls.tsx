@@ -3,8 +3,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
   DashboardControlColumns,
   DeviceCommand,
+  DeviceOverride,
   Measurement,
+  OverrideDuration,
 } from "@iot-os/api-client"
+import { Button } from "@iot-os/ui/components/button"
+import { DurationPicker } from "@iot-os/ui/components/duration-picker"
+import { RelativeTime } from "@iot-os/ui/components/freshness"
+import { Status } from "@iot-os/ui/components/status-mark"
 import { api } from "../lib/api"
 import { telemetryRequest } from "../dashboards/requests"
 import { useDevices } from "../dashboards/panelData"
@@ -12,6 +18,7 @@ import { useUnsavedContribution } from "../lib/unsaved"
 import { RequestError } from "../components/forms"
 import { formatValue } from "../devices/shared"
 import { ParameterControl } from "./ParameterControl"
+import { overrideBy, overrideDurations, overrideState, overrideUntil } from "./overrides"
 import {
   controlSpec,
   outstandingCommand,
@@ -46,6 +53,9 @@ export function DeviceControls({
   const cache = useQueryClient(),
     key = ["device-controls", org, deviceUuid]
   const [dirty, setDirty] = useState<Record<string, boolean>>({})
+  // How long each override point is taken out of automatic for; the organization's default until changed.
+  const [durations, setDurations] = useState<Record<string, OverrideDuration>>({})
+  const [releasing, setReleasing] = useState<Record<string, string | boolean>>({})
   useUnsavedContribution(Object.values(dirty).some(Boolean))
   // Device metadata (profile, lifecycle, deployment) changes slowly and is
   // shared with dashboard panels; commands and reported state poll every
@@ -73,6 +83,16 @@ export function DeviceControls({
     setDirty({})
   }, [device?.applied_configuration_uuid])
   const parameters = writableParameters(device)
+  // Command points that take equipment out of automatic (spec 040): what is overridden
+  // now is read apart from the 1 s state, since it changes with commands, not readings.
+  const overridePoints = device?.override_points ?? []
+  const overrides = useQuery({
+    queryKey: ["device-overrides", org, deviceUuid],
+    queryFn: ({ signal }) => api.deviceOverrides(org, deviceUuid, signal),
+    enabled: overridePoints.length > 0,
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false,
+  })
   const selected =
     sources ??
     parameters.map((p) => ({ parameter_uuid: p.uuid, label: p.label }))
@@ -101,11 +121,17 @@ export function DeviceControls({
     sending.add(slot)
     try {
       await cache.cancelQueries({ queryKey: key })
+      const parameterKey = parameters.find((p) => p.uuid === parameter)?.key
+      const point = overridePoints.find((p) => p.parameter_key === parameterKey)
       const command = await api.sendDeviceCommand(org, deviceUuid, {
         configuration_uuid: device.applied_configuration_uuid,
         parameter_uuid: parameter,
         value,
         idempotency_key: crypto.randomUUID(),
+        // Anything but the automatic value takes the equipment out of automatic, for this long.
+        ...(point && value !== point.automatic
+          ? { override: { duration: durations[parameter] ?? device.override_default_duration ?? "four_hours" } }
+          : {}),
       })
       cache.setQueryData<Snapshot>(key, (previous) =>
         previous
@@ -124,6 +150,23 @@ export function DeviceControls({
     } finally {
       sending.delete(slot)
       void cache.invalidateQueries({ queryKey: key })
+      void cache.invalidateQueries({ queryKey: ["device-overrides", org, deviceUuid] })
+    }
+  }
+  async function release(override: DeviceOverride) {
+    setReleasing((current) => ({ ...current, [override.parameter_uuid]: true }))
+    try {
+      await api.releaseOverride(org, deviceUuid, override.parameter_uuid)
+      setReleasing((current) => ({ ...current, [override.parameter_uuid]: false }))
+    } catch (reason) {
+      setReleasing((current) => ({
+        ...current,
+        [override.parameter_uuid]: reason instanceof Error ? reason.message : "Could not release this override.",
+      }))
+    } finally {
+      void cache.invalidateQueries({ queryKey: key })
+      void cache.invalidateQueries({ queryKey: ["device-overrides", org, deviceUuid] })
+      void cache.invalidateQueries({ queryKey: ["device-commands", org, deviceUuid] })
     }
   }
   return (
@@ -171,6 +214,9 @@ export function DeviceControls({
               c.configuration_uuid === device?.applied_configuration_uuid,
           )
           const pending = command && outstandingCommand(command.status)
+          const overridePoint = overridePoints.find((p) => p.parameter_key === parameter.key)
+          const override = overrides.data?.find((o) => o.parameter_uuid === parameter.uuid)
+          const releaseError = releasing[parameter.uuid]
           const fresh =
             reading?.quality === "good" &&
             !reading.historical &&
@@ -210,6 +256,69 @@ export function DeviceControls({
                   }))
                 }
               />
+              {overridePoint && !override && (
+                <div className="flex flex-col gap-1">
+                  <label htmlFor={`override-for-${parameter.uuid}`} className="text-meta text-muted-foreground">
+                    Take out of automatic for
+                  </label>
+                  <DurationPicker
+                    id={`override-for-${parameter.uuid}`}
+                    size="sm"
+                    disabled={!ready || !fresh || Boolean(pending)}
+                    value={durations[parameter.uuid] ?? device?.override_default_duration ?? "four_hours"}
+                    onValueChange={(next) =>
+                      setDurations((current) => ({ ...current, [parameter.uuid]: next as OverrideDuration }))
+                    }
+                    options={overrideDurations}
+                  />
+                </div>
+              )}
+              {override && (
+                <div className="flex flex-col gap-1.5" data-override={overrideState(override)}>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Status value={overrideState(override)} domain="override" />
+                    <span className="text-meta text-muted-foreground">
+                      {override.made === "building" ? (
+                        "Nobody of the platform did this. It stays until somebody puts it back."
+                      ) : (
+                        <>
+                          By {overrideBy(override)} <RelativeTime at={override.started_at} never={null} /> ·{" "}
+                          {override.release_at ? `until ${overrideUntil(override).replace(/^Was due /, "")}` : "until released"}
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  {override.release_failed_at && (
+                    <p role="alert" className="text-sm text-destructive">
+                      The release at the end of its time did not arrive. {override.release_failure} Nothing tries again
+                      until somebody releases it.
+                    </p>
+                  )}
+                  {override.can_release ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="self-start"
+                      disabled={!ready || Boolean(pending) || releaseError === true}
+                      onClick={() => void release(override)}
+                    >
+                      Release to automatic
+                    </Button>
+                  ) : (
+                    allowed && (
+                      <p className="text-meta text-muted-foreground">
+                        Releasing an override somebody else made needs its own permission.
+                      </p>
+                    )
+                  )}
+                  {typeof releaseError === "string" && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {releaseError}
+                    </p>
+                  )}
+                </div>
+              )}
               {ready && !fresh && (
                 <p role="status" className="text-sm text-warning">
                   Latest state is stale. Control unavailable.
@@ -225,11 +334,13 @@ export function DeviceControls({
                   command.status,
                 ) && (
                   <p role="alert" className="text-sm text-destructive">
-                    {command.status === "timed_out"
-                      ? "Update timed out."
-                      : command.status === "uncertain"
-                        ? "Update could not be confirmed."
-                        : "Update failed."}{" "}
+                    {command.origin === "override_release"
+                      ? "The platform's release of this override did not arrive."
+                      : command.status === "timed_out"
+                        ? "Update timed out."
+                        : command.status === "uncertain"
+                          ? "Update could not be confirmed."
+                          : "Update failed."}{" "}
                     {command.diagnostic}
                   </p>
                 )}

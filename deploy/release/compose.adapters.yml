@@ -17,6 +17,11 @@ services:
       IOT_OPCUA_WRITE_BURST: ${IOT_OPCUA_WRITE_BURST:-20}
   assistant-worker:
     environment: *adapter-env
+  # The scheduler sends the release of an override whose duration ended (spec 040): it
+  # reads the deployment's switch as the API does, and nothing else of the adapters.
+  scheduler:
+    environment:
+      IOT_BUILDING_WRITES_ENABLED: ${IOT_BUILDING_WRITES_ENABLED:-false}
   adapter-worker:
     image: ${API_IMAGE:?}
     environment:

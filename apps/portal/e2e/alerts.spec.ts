@@ -1013,7 +1013,7 @@ test("device offline alerts list beside automations, filter by kind and explain 
 
   await page.getByRole("button", { name: "Filters" }).click();
   await page.getByRole("combobox", { name: "Kind", exact: true }).click();
-  await expect(page.getByRole("option")).toHaveText(["Automation", "Device offline", "Gateway offline", "Connection lost"]);
+  await expect(page.getByRole("option")).toHaveText(["Automation", "Device offline", "Gateway offline", "Connection lost", "Override not released"]);
   await page.getByRole("option", { name: "Gateway offline" }).click();
   await expect(page).toHaveURL(/kind=gateway_offline/);
   await page.keyboard.press("Escape");
