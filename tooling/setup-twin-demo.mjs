@@ -6,7 +6,7 @@
 // It does three things, each only where it is not already done:
 //   1. Data sources on the OPC UA connection to the building simulator, one for each
 //      kind of equipment in the building, with the readings the twin shows for it.
-//      Their devices are activated: all 84 at the simulator's `standard` size, all 294
+//      Their devices are activated: all 84 at the simulator's `standard` size, all 299
 //      at its `tower` size (BMS_SIMULATOR_SIZE=tower). A kind the running size has none
 //      of is skipped.
 //   2. Three automations that raise the platform's own alerts when a simulator scenario
@@ -106,6 +106,11 @@ const SOURCES = [
   kind("Kitchen exhaust fans", "L01-KEF-1", ["speed", "status", "fault"]),
   kind("Level 1 sensors", "L01-SEN-1", ["kitchen_temperature", "gas_leak_alarm"]),
   kind("Roof sensors", "RF-SEN-1", ["lift_machine_room_temperature"]),
+  // Level 1's cold stores and indoor garden (the simulator's tower size, from 2026-11-29).
+  kind("Cold rooms", "L01-CR-1", ["room_temperature", "product_temperature", "door_open", "compressor_status", "defrost_active", "power", "high_temperature_alarm", "door_open_alarm"]),
+  kind("Freezer rooms", "L01-FR-1", ["room_temperature", "product_temperature", "door_open", "compressor_status", "defrost_active", "power", "high_temperature_alarm", "door_open_alarm"]),
+  kind("Grow lights", "L01-GL-1", ["light_level", "daily_light", "power", "lights_on", "uv_on", "uv_lockout"]),
+  kind("Garden sensors", "L01-GDN-1", ["air_temperature", "humidity", "co2", "tank_level", "irrigation_pump_status", "low_tank_alarm", "leak_detector"]),
 ]
 // One automation: a reading of one device, compared where it is a number, raising an alert.
 const AUTOMATIONS = [
@@ -305,8 +310,7 @@ if (granted.length > 100) {
   let place = (await api("GET", `${path}/entities`)).data.find((e) => e.name === PLACE)
   if (!place) place = (await api("POST", `${path}/entities`, { type_key: "site", name: PLACE, timezone: "UTC" }, 201)).data
   // Two zone boxes in one place both have a `zone_temperature`: each reading is named
-  // after its device there. Devices of a kind share their parameters, read once a kind.
-  const parametersOf = {}
+  // after its device there.
   const parameters = (value) => {
     if (Array.isArray(value)) return value.length && value.every((p) => p && typeof p.uuid === "string" && typeof p.key === "string") ? value : value.map(parameters).find(Boolean)
     return value && typeof value === "object" ? Object.values(value).map(parameters).find(Boolean) : undefined
@@ -320,9 +324,10 @@ if (granted.length > 100) {
   let placed = 0
   for (const uuid of granted) {
     if (here.has(uuid)) continue
-    const { kind, name: device } = kinds[uuid]
-    parametersOf[kind] ??= parameters((await api("GET", `${path}/devices/${uuid}`)).data) ?? []
-    const leaf_names = Object.fromEntries(parametersOf[kind].map((p) => [p.uuid, `${device}.${p.key}`]))
+    // Read for each device: two devices of one kind can be of two device types, whose points differ.
+    const { name: device } = kinds[uuid]
+    const own = parameters((await api("GET", `${path}/devices/${uuid}`)).data) ?? []
+    const leaf_names = Object.fromEntries(own.map((p) => [p.uuid, `${device}.${p.key}`]))
     await api("PUT", `${path}/devices/${uuid}/placement`, { entity_uuid: place.uuid, leaf_names })
     placed += 1
   }
