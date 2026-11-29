@@ -314,7 +314,7 @@ naming style and speed in the stack.
 | Option | Values | Default |
 | --- | --- | --- |
 | `--style` | `structured` (site, building, level and zone folders, each equipment item a typed object), `flat` (one folder of vendor-style tags such as `ET_L03_VAV_2.ZN-T`) | `structured` |
-| `--size` | `standard` (levels 2 and 3, the plant floor, the roof and the main meter: 706 points), `tower` (2,513), `large` (6,649) | `standard` |
+| `--size` | `standard` (levels 2 and 3, the plant floor, the roof and the main meter: 706 points), `demo` (nine levels made to be shown, with an auditorium and a garden floor: 1,598), `tower` (2,513), `large` (6,649) | `standard` |
 | `--writes` | `off` makes every point read only | `on` |
 | `--season`, `--seed`, `--speed` | the day it runs, and simulated seconds a second | `summer`, `7`, `1` |
 | `--security` | any of `none`, `basic256sha256` | both |
@@ -374,6 +374,8 @@ that writes a command as the operator. The same port answers `GET /state`,
 | `car_park_co` | Carbon monoxide rises on a car park level; its fans speed up | car park level (`B1`, tower) |
 | `lift_fault` | A lift goes out of service | lift (`G-LIFT-1`, tower) |
 | `cold_room_door` | A cold store's door is propped open; it warms and its alarms follow | cold store (`L01-CR-1`, tower) |
+| `auditorium_event` | The auditorium fills; its carbon dioxide rises and its air handling follows | (demo) |
+| `irrigation_blocked` | A planting bed's valve opens and no water flows; its alarm follows | garden bed (`L04-BED-2`, demo) |
 | `fire_alarm` | A level's fire alarm turns on; its air handling unit stops; stairs pressurise | level (`L03`) |
 
 ### A twin of the building

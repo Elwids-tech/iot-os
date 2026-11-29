@@ -21,7 +21,7 @@ from jsonschema import Draft202012Validator
 HERE = pathlib.Path(__file__).resolve().parent
 MODEL_FILE = HERE / 'buildings' / 'example-tower.yaml'
 SCHEMA_FILE = HERE / 'buildings' / 'building.schema.json'
-SIZES = ('standard', 'tower', 'large')
+SIZES = ('standard', 'demo', 'tower', 'large')
 LEVEL_KEY = re.compile(r'^(B[0-9]|G|L[0-9]{2}|RF)$')
 MEDIA = ('power', 'air', 'water', 'chilled_water', 'condenser_water', 'heating_water')
 
@@ -170,6 +170,14 @@ def build(data: dict, size: str = 'standard') -> Building:
         for n in range(added['from'], added['to'] + 1):
             level_specs.append({'key': f'L{n:02d}', 'name': f'Level {n}', 'height': added['height'], 'plan': added['plan'],
                                 'floor_z': added['first_floor_z'] + added['height'] * (n - added['from'])})
+    # A size may give a level another name or another plan: the `demo` size's
+    # auditorium level and garden floor stand where the tower has other floors.
+    for key, replaced in (sizing.get('replace') or {}).items():
+        if key not in {spec['key'] for spec in level_specs}:
+            raise ModelError(f'size {size} replaces unknown level {key}')
+        for spec in level_specs:
+            if spec['key'] == key:
+                spec.update(replaced)
     for key, moved in (sizing.get('move') or {}).items():
         for spec in level_specs:
             if spec['key'] == key:

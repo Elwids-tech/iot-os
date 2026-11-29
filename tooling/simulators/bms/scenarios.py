@@ -47,6 +47,8 @@ CATALOGUE = [
     Scenario('car_park_co', 'Car park carbon monoxide', 'Carbon monoxide rises on one car park level; its fans speed up.', 'car park level', 'B1'),
     Scenario('lift_fault', 'Lift fault', 'One lift goes out of service.', 'lift', 'G-LIFT-1'),
     Scenario('cold_room_door', 'Cold room door left open', "A cold store's door is propped open; the room warms and its alarms follow.", 'cold room', 'L01-CR-1'),
+    Scenario('auditorium_event', 'Auditorium event', 'The auditorium fills for an event; its carbon dioxide rises and its air handling follows.', None),
+    Scenario('irrigation_blocked', 'Irrigation line blocked', "A planting bed's valve opens and no water flows; its alarm follows and the soil goes on drying.", 'garden bed', 'L04-BED-2'),
     Scenario('fire_alarm', 'Fire alarm', "One level's fire alarm turns on; its air handling unit stops.", 'level', 'L03'),
 ]
 BY_NAME = {s.name: s for s in CATALOGUE}
@@ -154,7 +156,7 @@ class Scenarios:
         if item is None:
             raise ScenarioError(f'There is no equipment {target} at this size.')
         wanted = {'zone box': ZONE_BOXES, 'air handling unit': ('air_handling_unit',), 'chiller': ('chiller',),
-                  'meter': METERS, 'lift': ('lift',), 'cold room': ('cold_room', 'freezer_room')}.get(kind)
+                  'meter': METERS, 'lift': ('lift',), 'cold room': ('cold_room', 'freezer_room'), 'garden bed': ('garden_bed',)}.get(kind)
         if wanted and item.type not in wanted:
             raise ScenarioError(f'{target} is not a {kind}.')
 
@@ -200,6 +202,14 @@ class Scenarios:
             _toggle(p.out_of_service, target, on)
         elif name == 'cold_room_door':
             _toggle(p.doors_open, target, on)
+        elif name == 'auditorium_event':
+            rooms = [z.key for z in p.b.zones.values() if z.use == 'auditorium']
+            if not rooms:
+                raise ScenarioError(f'{scenario.title} has no auditorium at the {p.b.size} size; run the demo size.')
+            for room in rooms:
+                _toggle(p.events, room, on)
+        elif name == 'irrigation_blocked':
+            _toggle(p.blocked, target, on)
         elif name == 'fire_alarm':
             _toggle(p.fires, target, on)
 

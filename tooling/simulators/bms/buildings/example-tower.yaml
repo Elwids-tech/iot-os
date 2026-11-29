@@ -127,6 +127,80 @@ plans:
       - {key: GL-2, type: grow_light, name: Garden grow lights north, zone: Z5, at: [37.5, 18.0, 3.2], facing: 0, fed_by: {power: EM-2}}
       - {key: GDN-1, type: garden_sensors, name: Garden sensors, zone: Z5, at: [40.5, 15.0, 1.2]}
 
+  # Level 1 of the `demo` size: an auditorium down the west side, a pre-function hall
+  # south of the core and a conference room north and east of it.
+  auditorium-level:
+    zones:
+      - {key: Z1, name: Auditorium, kind: perimeter, use: auditorium, facade: west, outline: [[0, 0], [15, 0], [15, 30], [0, 30]], fed_by: {power: EM-1}}
+      - {key: Z2, name: Pre-function hall, kind: perimeter, use: hall, facade: south, outline: [[15, 0], [33, 0], [33, 9], [15, 9]], fed_by: {power: EM-2}}
+      - {key: Z3, name: Conference room A, kind: perimeter, use: conference, facade: north, outline: [[15, 21], [33, 21], [33, 30], [15, 30]], fed_by: {power: EM-2}}
+      - {key: Z4, name: Conference room B, kind: perimeter, use: conference, facade: east, outline: [[33, 15], [48, 15], [48, 30], [33, 30]], fed_by: {power: EM-2}}
+      - {key: Z5, name: Breakout lounge, kind: perimeter, use: hall, facade: east, outline: [[33, 0], [48, 0], [48, 15], [33, 15]], fed_by: {power: EM-2}}
+    equipment:
+      - {key: AHU-1, type: air_handling_unit, name: Auditorium air handling unit, at: [18.0, 12.0, 0], facing: 90, fed_by: {power: EM-1, air: [L10-OAU-1, L10-OAU-2], chilled_water: L10-CHP-1, heating_water: L10-HP-1}}
+      - {key: AHU-2, type: air_handling_unit, name: Hall and conference air handling unit, at: [30.0, 12.0, 0], facing: 270, fed_by: {power: EM-2, air: [L10-OAU-1, L10-OAU-2], chilled_water: L10-CHP-1, heating_water: L10-HP-1}}
+      - {key: VAV-1, type: zone_box_cooling, zone: Z1, at: [7.5, 15.0, 4.4], sensor: [14.5, 15.0, 1.5], fed_by: {air: AHU-1}}
+      - {key: VAV-2, type: zone_box_cooling, zone: Z2, at: [24.0, 4.5, 4.4], sensor: [24.0, 8.5, 1.5], fed_by: {air: AHU-2}}
+      - {key: VAV-3, type: zone_box_reheat, zone: Z3, at: [24.0, 25.5, 4.4], sensor: [24.0, 21.5, 1.5], fed_by: {air: AHU-2, heating_water: L10-HP-1}}
+      - {key: VAV-4, type: zone_box_reheat, zone: Z4, at: [40.5, 22.5, 4.4], sensor: [33.5, 22.5, 1.5], fed_by: {air: AHU-2, heating_water: L10-HP-1}}
+      - {key: VAV-5, type: zone_box_cooling, zone: Z5, at: [40.5, 7.5, 4.4], sensor: [33.5, 7.5, 1.5], fed_by: {air: AHU-2}}
+      - {key: AUD-1, type: auditorium_systems, name: Auditorium systems, zone: Z1, at: [13.5, 3.0, 1.5], fed_by: {power: EM-1}}
+      - {key: LTG-1, type: lighting_zone, zone: Z1, at: [7.5, 15.0, 4.9], fed_by: {power: EM-1}}
+      - {key: LTG-2, type: lighting_zone, zone: Z2, at: [24.0, 4.5, 4.9], fed_by: {power: EM-2}}
+      - {key: LTG-3, type: lighting_zone, zone: Z3, at: [24.0, 25.5, 4.9], fed_by: {power: EM-2}}
+      - {key: LTG-4, type: lighting_zone, zone: Z4, at: [40.5, 22.5, 4.9], fed_by: {power: EM-2}}
+      - {key: LTG-5, type: lighting_zone, zone: Z5, at: [40.5, 7.5, 4.9], fed_by: {power: EM-2}}
+      - {key: EM-1, type: electricity_sub_meter, name: Auditorium sub-meter, at: [31.6, 19.5, 0], facing: 270, fed_by: {power: B1-EM-4}}
+      - {key: EM-2, type: electricity_sub_meter, name: Hall and conference sub-meter, at: [31.6, 18.4, 0], facing: 270, fed_by: {power: B1-EM-4}}
+
+  # The garden floor of the `demo` size: an open cafeteria with planting beds through
+  # it, its kitchen and cold stores in the north-east corner, and the garden's own
+  # irrigation, feed, misting and lighting.
+  garden-floor:
+    zones:
+      - {key: Z1, name: Cafeteria and garden south, kind: perimeter, use: cafe, facade: south, outline: [[0, 0], [48, 0], [48, 9], [0, 9]], fed_by: {power: EM-1}}
+      - {key: Z2, name: Cafeteria and garden west, kind: perimeter, use: cafe, facade: west, outline: [[0, 9], [15, 9], [15, 21], [0, 21]], fed_by: {power: EM-1}}
+      - {key: Z3, name: Cafeteria and garden north, kind: perimeter, use: cafe, facade: north, outline: [[0, 21], [30, 21], [30, 30], [0, 30]], fed_by: {power: EM-1}}
+      - {key: Z4, name: Kitchen, kind: perimeter, use: kitchen, facade: north, outline: [[30, 21], [48, 21], [48, 30], [30, 30]], fed_by: {power: EM-2}}
+      - {key: Z5, name: Servery, kind: perimeter, use: cafe, facade: east, outline: [[33, 9], [48, 9], [48, 21], [33, 21]], fed_by: {power: EM-1}}
+    equipment:
+      - {key: AHU-1, type: air_handling_unit, at: [18.0, 12.0, 0], facing: 90, fed_by: {power: EM-2, air: [L10-OAU-1, L10-OAU-2], chilled_water: L10-CHP-1, heating_water: L10-HP-1}}
+      - {key: VAV-1, type: zone_box_cooling, zone: Z1, at: [24.0, 4.5, 3.4], sensor: [24.0, 8.5, 1.5], fed_by: {air: AHU-1}}
+      - {key: VAV-2, type: zone_box_cooling, zone: Z2, at: [7.5, 15.0, 3.4], sensor: [14.5, 15.0, 1.5], fed_by: {air: AHU-1}}
+      - {key: VAV-3, type: zone_box_reheat, zone: Z3, at: [15.0, 25.5, 3.4], sensor: [15.0, 21.5, 1.5], fed_by: {air: AHU-1, heating_water: L10-HP-1}}
+      - {key: VAV-5, type: zone_box_cooling, zone: Z5, at: [40.5, 15.0, 3.4], sensor: [33.5, 15.0, 1.5], fed_by: {air: AHU-1}}
+      - {key: KEF-1, type: kitchen_exhaust_fan, zone: Z4, at: [39.0, 25.5, 2.8], fed_by: {power: EM-2}}
+      - {key: LTG-1, type: lighting_zone, zone: Z1, at: [24.0, 4.5, 3.9], fed_by: {power: EM-1}}
+      - {key: LTG-2, type: lighting_zone, zone: Z2, at: [7.5, 15.0, 3.9], fed_by: {power: EM-1}}
+      - {key: LTG-3, type: lighting_zone, zone: Z3, at: [15.0, 25.5, 3.9], fed_by: {power: EM-1}}
+      - {key: LTG-4, type: lighting_zone, zone: Z4, at: [39.0, 25.5, 3.9], fed_by: {power: EM-2}}
+      - {key: LTG-5, type: lighting_zone, zone: Z5, at: [40.5, 15.0, 3.9], fed_by: {power: EM-1}}
+      - {key: BLD-1, type: blind_group, zone: Z3, at: [15.0, 29.9, 2.0], facing: 0}
+      - {key: BLD-2, type: blind_group, zone: Z5, at: [47.9, 15.0, 2.0], facing: 90}
+      - {key: BLD-3, type: blind_group, zone: Z1, at: [24.0, 0.1, 2.0], facing: 180}
+      - {key: BLD-4, type: blind_group, zone: Z2, at: [0.1, 15.0, 2.0], facing: 270}
+      - {key: EM-1, type: electricity_sub_meter, name: Cafeteria and garden sub-meter, at: [31.6, 19.5, 0], facing: 270, fed_by: {power: B1-EM-4}}
+      - {key: EM-2, type: electricity_sub_meter, name: Kitchen sub-meter, at: [31.6, 18.4, 0], facing: 270, fed_by: {power: B1-EM-4}}
+      - {key: SEN-1, type: level_1_sensors, name: Kitchen sensors, zone: Z4, at: [32.0, 21.2, 1.5]}
+      - {key: CR-1, type: cold_room, name: Chilled store, zone: Z4, at: [46.3, 23.0, 0], facing: 270, fed_by: {power: EM-2}}
+      - {key: FR-1, type: freezer_room, name: Freezer, zone: Z4, at: [46.3, 27.5, 0], facing: 270, fed_by: {power: EM-2}}
+      # The garden: six beds, a bank of grow lights over each, and what waters and feeds them.
+      - {key: BED-1, type: garden_bed, name: Planting bed 1, zone: Z1, at: [8.0, 4.5, 0], facing: 0}
+      - {key: BED-2, type: garden_bed, name: Planting bed 2, zone: Z1, at: [24.0, 4.5, 0], facing: 0}
+      - {key: BED-3, type: garden_bed, name: Planting bed 3, zone: Z1, at: [40.0, 4.5, 0], facing: 0}
+      - {key: BED-4, type: garden_bed, name: Planting bed 4, zone: Z2, at: [7.5, 15.0, 0], facing: 90}
+      - {key: BED-5, type: garden_bed, name: Planting bed 5, zone: Z3, at: [8.0, 25.5, 0], facing: 0}
+      - {key: BED-6, type: garden_bed, name: Planting bed 6, zone: Z3, at: [22.0, 25.5, 0], facing: 0}
+      - {key: GL-1, type: grow_light, name: Grow lights over bed 1, zone: Z1, at: [8.0, 4.5, 2.6], facing: 0, fed_by: {power: EM-1}}
+      - {key: GL-2, type: grow_light, name: Grow lights over bed 2, zone: Z1, at: [24.0, 4.5, 2.6], facing: 0, fed_by: {power: EM-1}}
+      - {key: GL-3, type: grow_light, name: Grow lights over bed 3, zone: Z1, at: [40.0, 4.5, 2.6], facing: 0, fed_by: {power: EM-1}}
+      - {key: GL-4, type: grow_light, name: Grow lights over bed 4, zone: Z2, at: [7.5, 15.0, 2.6], facing: 90, fed_by: {power: EM-1}}
+      - {key: GL-5, type: grow_light, name: Grow lights over bed 5, zone: Z3, at: [8.0, 25.5, 2.6], facing: 0, fed_by: {power: EM-1}}
+      - {key: GL-6, type: grow_light, name: Grow lights over bed 6, zone: Z3, at: [22.0, 25.5, 2.6], facing: 0, fed_by: {power: EM-1}}
+      - {key: NUT-1, type: nutrient_station, name: Feed and nutrient station, zone: Z2, at: [13.5, 10.0, 0], facing: 270, fed_by: {power: EM-1}}
+      - {key: MST-1, type: misting_system, name: Garden misting, zone: Z1, at: [16.0, 8.5, 2.4], fed_by: {power: EM-1}}
+      - {key: GDN-1, type: garden_sensors, name: Garden sensors, zone: Z1, at: [16.0, 0.5, 1.2]}
+
   ground:
     zones:
       - {key: Z1, name: Main lobby, kind: interior, use: lobby, outline: [[12, 0], [36, 0], [36, 21], [12, 21]], fed_by: {power: B1-EM-4}}
@@ -274,6 +348,16 @@ sizes:
     equipment: [B1-MM-1]
   tower:
     levels: all
+  # A building to show: nine levels, with nothing repeated. Level 1 is the auditorium
+  # level, one garden floor stands in for the six office floors above Level 3, and the
+  # plant floor and the roof come down to meet it.
+  demo:
+    levels: [B2, B1, G, L01, L02, L03, L04, L10, RF]
+    replace:
+      L01: {plan: auditorium-level}
+      L04: {name: Garden floor, plan: garden-floor}
+      L10: {name: Plant floor}
+    move: {L10: {floor_z: 23.0}, RF: {floor_z: 28.0}}
   large:
     levels: all
     add_office_levels: {from: 11, to: 32, plan: office, first_floor_z: 48.0, height: 4.0}
@@ -461,6 +545,64 @@ library:
       - {key: level, name: Level, kind: command, command: setpoint, type: number, unit: '%', limits: [0, 100], default: 70, brick: Luminance_Command}
       - {key: uv_enable, name: Ultraviolet enable, kind: command, command: request, type: boolean, default: true, brick: Enable_Command}
       - {key: mode, name: Mode, kind: command, command: mode, type: state, states: ['Auto', 'On', 'Off'], default: 'Auto', brick: Mode_Command}
+
+  # One planting bed: its soil, and the valve that waters it. In Auto the valve opens
+  # when the soil is five points under its setpoint and shuts five over it.
+  garden_bed:
+    name: Planting bed
+    kind: BED
+    footprint: [5.6, 2.6, 0.6]
+    points:
+      - {key: soil_moisture, name: Soil moisture, kind: sensor, type: number, unit: '%', range: [0, 100], brick: Soil_Moisture_Sensor}
+      - {key: water_flow, name: Irrigation flow, kind: sensor, type: number, unit: L/min, range: [0, 20], brick: Water_Flow_Sensor}
+      - {key: valve_open, name: Irrigation valve open, kind: status, type: boolean, brick: Valve_Status}
+      - {key: no_flow_alarm, name: No flow with the valve open, kind: alarm, type: boolean, brick: Alarm}
+      - {key: dry_alarm, name: Soil dry alarm, kind: alarm, type: boolean, brick: Alarm}
+      - {key: water_used, name: Water used, kind: total, type: number, unit: m³, brick: Water_Usage_Sensor}
+      - {key: moisture_setpoint, name: Soil moisture setpoint, kind: command, command: setpoint, type: number, unit: '%', limits: [20, 80], default: 55, brick: Setpoint}
+      - {key: valve_mode, name: Irrigation valve mode, kind: command, command: mode, type: state, states: ['Auto', 'Open', 'Closed'], default: 'Auto', brick: Mode_Command}
+
+  # What feeds the irrigation water: it doses two nutrients to hold the feed's strength
+  # (its conductivity) and an acid to hold its pH.
+  nutrient_station:
+    name: Nutrient station
+    kind: NUT
+    footprint: [1.6, 0.8, 1.6]
+    points:
+      - {key: feed_conductivity, name: Feed conductivity, kind: sensor, type: number, unit: mS/cm, range: [0, 5], brick: Conductivity_Sensor}
+      - {key: feed_ph, name: Feed pH, kind: sensor, type: number, unit: pH, range: [3, 10], brick: PH_Sensor}
+      - {key: nutrient_a_level, name: Nutrient A tank level, kind: sensor, type: number, unit: '%', range: [0, 100], brick: Level_Sensor}
+      - {key: nutrient_b_level, name: Nutrient B tank level, kind: sensor, type: number, unit: '%', range: [0, 100], brick: Level_Sensor}
+      - {key: dosing_pump_status, name: Dosing pump status, kind: status, type: boolean, brick: Run_Status}
+      - {key: low_nutrient_alarm, name: Nutrient tank low alarm, kind: alarm, type: boolean, brick: Low_Level_Alarm}
+      - {key: ph_alarm, name: Feed pH out of range alarm, kind: alarm, type: boolean, brick: Alarm}
+      - {key: conductivity_setpoint, name: Feed conductivity setpoint, kind: command, command: setpoint, type: number, unit: mS/cm, limits: [0.8, 3.0], default: 1.8, brick: Setpoint}
+      - {key: ph_setpoint, name: Feed pH setpoint, kind: command, command: setpoint, type: number, unit: pH, limits: [5.0, 7.0], default: 5.8, brick: Setpoint}
+
+  # Misting nozzles over the planting: they hold the garden's humidity. These are
+  # irrigation, and nothing to do with the building's fire sprinklers.
+  misting_system:
+    name: Misting system
+    kind: MST
+    footprint: [0.6, 0.4, 0.4]
+    points:
+      - {key: humidity, name: Humidity at the planting, kind: sensor, type: number, unit: '%', range: [0, 100], brick: Relative_Humidity_Sensor}
+      - {key: water_flow, name: Mist water flow, kind: sensor, type: number, unit: L/min, range: [0, 20], brick: Water_Flow_Sensor}
+      - {key: mist_valve_open, name: Mist valve open, kind: status, type: boolean, brick: Valve_Status}
+      - {key: humidity_setpoint, name: Humidity setpoint, kind: command, command: setpoint, type: number, unit: '%', limits: [40, 80], default: 60, brick: Humidity_Setpoint}
+      - {key: mode, name: Mode, kind: command, command: mode, type: state, states: ['Auto', 'On', 'Off'], default: 'Auto', brick: Mode_Command}
+
+  # An auditorium's own systems, beside its air handling unit, zone box and lighting.
+  auditorium_systems:
+    name: Auditorium systems
+    kind: AUD
+    footprint: [0.8, 0.4, 2.0]
+    points:
+      - {key: people_count, name: People in the room, kind: sensor, type: number, range: [0, 400], brick: Occupancy_Count_Sensor}
+      - {key: event_active, name: Event in progress, kind: status, type: boolean, brick: Occupancy_Status}
+      - {key: stage_lighting_power, name: Stage lighting power, kind: sensor, type: number, unit: kW, range: [0, 40], brick: Electric_Power_Sensor}
+      - {key: av_power, name: Sound and projection power, kind: sensor, type: number, unit: kW, range: [0, 20], brick: Electric_Power_Sensor}
+      - {key: house_lights_level, name: House lights level, kind: command, command: setpoint, type: number, unit: '%', limits: [0, 100], default: 70, brick: Luminance_Command}
 
   garden_sensors:
     name: Garden sensors

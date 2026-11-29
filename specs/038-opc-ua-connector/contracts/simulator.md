@@ -17,6 +17,7 @@ both naming styles and the totals below all come from it.
 | Size | What runs | Points | Of which commands | Devices |
 | --- | --- | --- | --- | --- |
 | `standard` | Levels 2 and 3, the plant floor, the roof, the main meter | 706 | 148 | 84 |
+| `demo` | Nine levels made to be shown: an auditorium level, two office floors, a garden floor, the plant and the roof | 1,598 | 314 | 193 |
 | `tower` | The whole building | 2,513 | 539 | 299 |
 | `large` | The tower with 30 office floors | 6,649 | 1,573 | 783 |
 
@@ -89,6 +90,8 @@ key (equipment, point or level) or a number of seconds; `meter_replaced`,
 | `car_park_co` | Carbon monoxide rises on one car park level; its fans speed up |
 | `lift_fault` | One lift goes out of service |
 | `cold_room_door` | A cold store's door is propped open; the room warms and, after two minutes, its door and high temperature alarms turn on |
+| `auditorium_event` | The auditorium fills for an event; its carbon dioxide rises and its air handling follows (demo size) |
+| `irrigation_blocked` | A planting bed's valve opens and no water flows; its `no_flow_alarm` follows in a minute (demo size) |
 | `fire_alarm` | One level's fire alarm turns on; its air handling unit stops |
 
 ## Tests

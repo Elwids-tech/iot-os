@@ -15,6 +15,7 @@ WEDNESDAY = datetime(2026, 7, 15, tzinfo=timezone.utc)
 MODEL = load()
 STANDARD = build(MODEL, 'standard')
 TOWER = build(MODEL, 'tower')
+DEMO = build(MODEL, 'demo')
 
 
 def running(building=STANDARD, hour=10.0, warm=1800):
@@ -24,12 +25,12 @@ def running(building=STANDARD, hour=10.0, warm=1800):
 
 
 class CatalogueTest(unittest.TestCase):
-    def test_the_nineteen_scenarios_of_the_contract(self):
-        self.assertEqual(len(CATALOGUE), 19)
+    def test_the_twenty_one_scenarios_of_the_contract(self):
+        self.assertEqual(len(CATALOGUE), 21)
         self.assertEqual({s.name for s in CATALOGUE}, {
             'damper_stuck', 'filter_alarm', 'chiller_trip', 'controller_offline', 'sensor_failure', 'uncertain_value',
             'server_restart', 'certificate_changed', 'clock_wrong', 'meter_replaced', 'session_limit', 'slow_browse',
-            'hand_mode', 'power_outage', 'water_leak', 'car_park_co', 'lift_fault', 'cold_room_door', 'fire_alarm'})
+            'hand_mode', 'power_outage', 'water_leak', 'car_park_co', 'lift_fault', 'cold_room_door', 'auditorium_event', 'irrigation_blocked', 'fire_alarm'})
 
     def test_defaults_exist_at_the_standard_size_where_they_can(self):
         _, scenarios = running(warm=0)
@@ -342,6 +343,154 @@ class AmenityFloorTest(unittest.TestCase):
         loads = sum(values[f'{key}.power'] for key in ('L01-CR-1', 'L01-FR-1', 'L01-GL-1', 'L01-GL-2'))
         self.assertGreater(loads, 8.0)
         self.assertGreater(values['L01-EM-2.power'], loads)
+
+
+
+class DemoBuildingTest(unittest.TestCase):
+    """The nine-level building made to be shown: an auditorium level and a garden floor."""
+
+    def test_it_is_nine_levels_with_the_plant_and_the_roof_brought_down(self):
+        self.assertEqual(list(DEMO.levels), ['B2', 'B1', 'G', 'L01', 'L02', 'L03', 'L04', 'L10', 'RF'])
+        self.assertEqual((DEMO.levels['L04'].name, DEMO.levels['L04'].plan), ('Garden floor', 'garden-floor'))
+        self.assertEqual((DEMO.levels['L10'].name, DEMO.levels['L10'].floor_z), ('Plant floor', 23.0))
+        self.assertEqual(DEMO.levels['RF'].floor_z, 28.0)
+        self.assertEqual(DEMO.levels['L01'].plan, 'auditorium-level')
+        # No floor overlaps the one above it.
+        ordered = list(DEMO.levels.values())
+        for below, above in zip(ordered, ordered[1:]):
+            self.assertAlmostEqual(below.floor_z + below.height, above.floor_z, msg=f'{below.key} to {above.key}')
+        # The tower is untouched: its Level 1 still has its café and its Level 4 is an office floor.
+        self.assertEqual((TOWER.levels['L01'].plan, TOWER.levels['L04'].plan, TOWER.levels['L10'].name), ('level-1', 'office', 'Level 10'))
+
+    def test_every_zone_of_the_new_floors_fits_the_building_and_none_overlaps(self):
+        for level in ('L01', 'L04'):
+            boxes = []
+            for key in DEMO.levels[level].zones:
+                xs = [x for x, _ in DEMO.zones[key].outline]
+                ys = [y for _, y in DEMO.zones[key].outline]
+                box = (min(xs), min(ys), max(xs), max(ys))
+                self.assertTrue(0 <= box[0] and box[2] <= 48 and 0 <= box[1] and box[3] <= 30, key)
+                # Clear of the core.
+                self.assertFalse(box[0] < 33 and 15 < box[2] and box[1] < 21 and 9 < box[3], key)
+                for other in boxes:
+                    self.assertFalse(box[0] < other[2] and other[0] < box[2] and box[1] < other[3] and other[1] < box[3], key)
+                boxes.append(box)
+
+    def test_an_event_fills_the_auditorium_and_its_air_follows_within_minutes(self):
+        physics, scenarios = running(DEMO, hour=10.0, warm=1800)
+        before = physics.read()
+        self.assertLess(before['L01-AUD-1.people_count'], 40)
+        self.assertFalse(before['L01-AUD-1.event_active'])
+        scenarios.switch('auditorium_event', True)
+        physics.step(300)
+        values = physics.read()
+        self.assertTrue(values['L01-AUD-1.event_active'])
+        self.assertGreater(values['L01-AUD-1.people_count'], 250)
+        self.assertGreater(values['L01-VAV-1.zone_co2'], before['L01-VAV-1.zone_co2'] + 100)
+        self.assertGreater(values['L01-AHU-1.outdoor_air_damper'], 90)
+        self.assertGreater(values['L01-AUD-1.stage_lighting_power'], 10)
+        self.assertGreater(values['L01-EM-1.power'], before['L01-EM-1.power'] + 15)
+        scenarios.switch('auditorium_event', False)
+        physics.step(1800)
+        values = physics.read()
+        self.assertLess(values['L01-AUD-1.people_count'], 40)
+        self.assertEqual(values['L01-AUD-1.stage_lighting_power'], 0.0)
+
+    def test_an_event_needs_an_auditorium(self):
+        _, scenarios = running(warm=0)
+        with self.assertRaises(ScenarioError):
+            scenarios.switch('auditorium_event', True)
+
+    def test_a_bed_waters_itself_between_five_under_and_five_over_its_setpoint(self):
+        physics, _ = running(DEMO, hour=10.0, warm=600)
+        physics.apply('L04-BED-1.moisture_setpoint', 70.0)
+        physics.step(30)
+        values = physics.read()
+        self.assertTrue(values['L04-BED-1.valve_open'])
+        self.assertGreater(values['L04-BED-1.water_flow'], 5)
+        physics.step(600)
+        values = physics.read()
+        self.assertFalse(values['L04-BED-1.valve_open'])
+        self.assertTrue(73 < values['L04-BED-1.soil_moisture'] < 78)
+        self.assertEqual(values['L04-BED-1.water_flow'], 0.0)
+        # Told to stay shut, it stays shut however dry the setpoint says it is.
+        physics.apply('L04-BED-3.valve_mode', 'Closed')
+        physics.apply('L04-BED-3.moisture_setpoint', 80.0)
+        physics.step(120)
+        self.assertFalse(physics.read()['L04-BED-3.valve_open'])
+
+    def test_a_blocked_line_alarms_a_minute_after_its_valve_opens_and_the_bed_stays_dry(self):
+        physics, scenarios = running(DEMO, hour=10.0, warm=600)
+        scenarios.switch('irrigation_blocked', True, 'L04-BED-2')
+        physics.apply('L04-BED-2.valve_mode', 'Open')
+        physics.step(30)
+        before = physics.read()
+        self.assertTrue(before['L04-BED-2.valve_open'])
+        self.assertFalse(before['L04-BED-2.no_flow_alarm'])
+        physics.step(60)
+        values = physics.read()
+        self.assertTrue(values['L04-BED-2.no_flow_alarm'])
+        self.assertEqual(values['L04-BED-2.water_flow'], 0.0)
+        self.assertLessEqual(values['L04-BED-2.soil_moisture'], before['L04-BED-2.soil_moisture'] + 0.5)
+        scenarios.switch('irrigation_blocked', False)
+        physics.step(30)
+        values = physics.read()
+        self.assertFalse(values['L04-BED-2.no_flow_alarm'])
+        self.assertGreater(values['L04-BED-2.water_flow'], 5)
+        with self.assertRaises(ScenarioError):
+            scenarios.switch('irrigation_blocked', True, 'L04-GL-1')
+
+    def test_the_feed_is_dosed_back_to_its_strength_and_its_tanks_run_down(self):
+        physics, _ = running(DEMO, hour=10.0, warm=600)
+        start = physics.read()
+        physics.apply('L04-NUT-1.conductivity_setpoint', 2.4)
+        physics.step(30)
+        self.assertTrue(physics.read()['L04-NUT-1.dosing_pump_status'])
+        physics.step(600)
+        values = physics.read()
+        self.assertAlmostEqual(values['L04-NUT-1.feed_conductivity'], 2.4, delta=0.15)
+        self.assertLess(values['L04-NUT-1.nutrient_a_level'], start['L04-NUT-1.nutrient_a_level'])
+        self.assertFalse(values['L04-NUT-1.low_nutrient_alarm'])
+        physics.apply('L04-NUT-1.ph_setpoint', 6.5)
+        physics.step(900)
+        values = physics.read()
+        self.assertAlmostEqual(values['L04-NUT-1.feed_ph'], 6.5, delta=0.2)
+        self.assertFalse(values['L04-NUT-1.ph_alarm'])
+
+    def test_misting_holds_the_humidity_and_obeys_its_mode(self):
+        physics, _ = running(DEMO, hour=10.0, warm=600)
+        physics.apply('L04-MST-1.humidity_setpoint', 75.0)
+        physics.step(20)
+        self.assertTrue(physics.read()['L04-MST-1.mist_valve_open'])
+        physics.step(600)
+        self.assertTrue(68 < physics.read()['L04-MST-1.humidity'] < 82)
+        physics.apply('L04-MST-1.mode', 'Off')
+        physics.step(20)
+        values = physics.read()
+        self.assertFalse(values['L04-MST-1.mist_valve_open'])
+        self.assertEqual(values['L04-MST-1.water_flow'], 0.0)
+
+    def test_every_point_stays_in_its_range_through_a_day(self):
+        physics = SimpleBuilding(DEMO, start=WEDNESDAY)
+        for _ in range(48):
+            physics.step(1800)
+            for key, value in physics.read().items():
+                spec = DEMO.points[key].spec
+                bounds = spec.get('limits') or spec.get('range')
+                if spec['type'] == 'number' and bounds:
+                    self.assertTrue(bounds[0] - 0.01 <= value <= bounds[1] + 0.01, f'{key} = {value} at {physics.now:%H:%M}')
+                elif spec['type'] == 'state':
+                    self.assertIn(value, spec['states'], key)
+
+    def test_the_garden_floor_has_its_cold_stores_lights_and_six_beds(self):
+        physics, _ = running(DEMO, hour=13.0, warm=3600)
+        values = physics.read()
+        self.assertLess(abs(values['L04-CR-1.room_temperature'] - 3.0), 1.5)
+        self.assertLess(abs(values['L04-FR-1.room_temperature'] - -20.0), 1.5)
+        for n in range(1, 7):
+            self.assertTrue(values[f'L04-GL-{n}.lights_on'])
+            self.assertTrue(30 < values[f'L04-BED-{n}.soil_moisture'] < 80)
+        self.assertGreater(values['L04-EM-1.power'], 20)
 
 
 if __name__ == '__main__':

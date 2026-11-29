@@ -151,6 +151,9 @@ class Day:
         elif use in ('conference', 'hall'):
             booked = weekday and 8 <= hour < 18 and unit(self.seed, 'conference', zone, math.floor(t / 7200)) < 0.55
             base = 0.9 if booked else (0.05 if weekday and 7 <= hour < 19 else 0.0)
+        elif use == 'auditorium':
+            # Empty but for a few people passing through, until an event fills it (a scenario).
+            base = 0.03 if weekday and 8 <= hour < 18 else 0.0
         elif use == 'cafe':
             base = (0.25 * _bump(hour, 7.0, 9.5) + 1.0 * _bump(hour, 11.5, 14.0) + 0.15 * _bump(hour, 9.5, 17.0)) if weekday else 0.0
         elif use == 'kitchen':
