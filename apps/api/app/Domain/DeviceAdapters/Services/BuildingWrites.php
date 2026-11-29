@@ -58,7 +58,7 @@ final class BuildingWrites
     /** @return array{reason: string, message: string}|null */
     private function undelivered(): ?array
     {
-        return self::DELIVERS ? null : ['reason' => 'delivery_unavailable', 'message' => "Commands cannot be delivered to a building's server yet. Nothing was sent."];
+        return self::DELIVERS ? null : ['reason' => 'delivery_unavailable', 'message' => "Commands cannot be delivered to a building's server yet."];
     }
 
     /** @return array{reason: string, message: string}|null */
@@ -141,7 +141,7 @@ final class BuildingWrites
                 : 'Send one of the states this point may be set to.']);
         }
         if ($refusal = $this->undelivered()) {
-            throw new HttpResponseException(response()->json($refusal, 409));
+            throw new HttpResponseException(response()->json([...$refusal, 'message' => $refusal['message'].' Nothing was sent.'], 409));
         }
     }
 }

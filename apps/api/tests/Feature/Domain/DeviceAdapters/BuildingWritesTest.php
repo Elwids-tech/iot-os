@@ -194,7 +194,7 @@ final class BuildingWritesTest extends MoveTestCase
         $this->send($device, 51)->assertUnprocessable()->assertJsonValidationErrors(['value' => 'Send a value from 0 to 50.']);
         // Inside them, the control says the command cannot be delivered yet: pull request 2 builds the delivery.
         $refused('delivery_unavailable')->assertJsonPath('message', "Commands cannot be delivered to a building's server yet. Nothing was sent.");
-        $this->assertSame('delivery_unavailable', $writes()['reason']);
+        $this->assertSame(['delivery_unavailable', "Commands cannot be delivered to a building's server yet."], [$writes()['reason'], $writes()['message']]);
 
         // Prepare and confirm is refused the same way, and one switch off again is enough (US1 scenario 5).
         $this->putJson("{$base}/writing", ['enabled' => false])->assertOk();

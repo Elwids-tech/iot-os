@@ -1490,7 +1490,7 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
       return data(connection);
     }
     if (path === `/${conn}/writing`) {
-      connection = { ...connection, write: { ...connection.write, enabled: body.enabled, switches: { ...connection.write.switches, connection: body.enabled }, reason: "delivery_unavailable", message: "Commands cannot be delivered to a building's server yet. Nothing was sent." } };
+      connection = { ...connection, write: { ...connection.write, enabled: body.enabled, switches: { ...connection.write.switches, connection: body.enabled }, reason: "delivery_unavailable", message: "Commands cannot be delivered to a building's server yet." } };
       return data(connection);
     }
     if (path === `/${conn}/endpoints`) {
@@ -1592,7 +1592,7 @@ test("an OPC UA server connects, has its certificate reviewed, and is browsed wi
   await writing.click();
   await expect.poll(() => sent.find((r) => r.path.endsWith("/writing"))?.body).toEqual({ enabled: true });
   await expect(writing).toBeChecked();
-  await expect(page.getByText("Commands cannot be delivered to a building's server yet. Nothing was sent.")).toBeVisible();
+  await expect(page.getByText("Commands cannot be delivered to a building's server yet.")).toBeVisible();
 
   const tree = page.getByRole("treegrid", { name: "Address space" });
   await expect(tree.getByText("L03-VAV-2")).toBeVisible();
@@ -1619,7 +1619,7 @@ test("a point map is picked from one equipment, applied to similar ones, given a
     server_certificate: { subject: "CN=Example Tower BMS simulator", fingerprint: "cd".repeat(32), valid_from: null, valid_to: "2030-01-01T00:00:00Z", application_uri: ns },
     pending_server_certificate: null,
     // Writing is on with a write sign-in, so a writable point can be made a command (spec 040).
-    write: { identity: "username", username: "operator", has_password: true, has_user_certificate: false, enabled: true, switches: { deployment: true, organization: true, connection: true, sign_in: true }, allowed: false, reason: "delivery_unavailable", message: "Commands cannot be delivered to a building's server yet. Nothing was sent." },
+    write: { identity: "username", username: "operator", has_password: true, has_user_certificate: false, enabled: true, switches: { deployment: true, organization: true, connection: true, sign_in: true }, allowed: false, reason: "delivery_unavailable", message: "Commands cannot be delivered to a building's server yet." },
     state: "connected", status: { reason: null, checked_at: minutes(1) }, refused_points: [], created_at: minutes(60), updated_at: minutes(1),
   };
   // What the server allows of each point: only the setpoint may be written.
@@ -1685,7 +1685,7 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   await readings.getByLabel("Name of reading 2").fill("Setpoint");
   // The Command column (spec 040): only a point the server lets be written can be made a command,
   // with limits filled from the server that can be narrowed and never widened.
-  await expect(readings.getByRole("row").nth(1)).toContainText("Read only on the server");
+  await expect(readings.getByRole("row").nth(1).getByTitle("The server does not let this point be written.")).toHaveText("Read only");
   await readings.getByRole("button", { name: "Make Setpoint a command" }).click();
   const command = page.getByRole("dialog", { name: "Command: Setpoint" });
   await expect(command.getByLabel("Lowest value")).toHaveValue("18");

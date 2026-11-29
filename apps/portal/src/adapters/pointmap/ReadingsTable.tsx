@@ -147,7 +147,7 @@ export function ReadingsTable({
                         <span className="text-meta text-muted-foreground">Every change</span>
                       )}
                     </TableCell>
-                    <TableCell className="min-w-44">
+                    <TableCell className="whitespace-nowrap">
                       <CommandCell reading={reading} point={points[pointOf(reading)]} asked={pointOf(reading) in points} signedIn={signedIn} disabled={disabled} onOpen={() => setEditing(reading.key)} />
                     </TableCell>
                     <TableCell>
@@ -229,12 +229,18 @@ function CommandCell({
         {commandSummary(reading)}
       </Button>
     );
-  if (reading.data_type === "text") return <span className="text-meta text-muted-foreground">Read only</span>;
-  if (!asked) return <span className="text-meta text-muted-foreground">Not asked yet</span>;
-  if (!point?.writable) return <span className="text-meta text-muted-foreground">{point ? "Read only on the server" : "Not found"}</span>;
+  const readOnly = (why: string, label = "Read only") => (
+    <span className="text-meta text-muted-foreground" title={why}>
+      {label}
+    </span>
+  );
+  if (reading.data_type === "text") return readOnly("Text is never a command.");
+  if (!asked) return readOnly("The server has not been asked whether this point can be written.", "Not asked yet");
+  if (!point) return readOnly("The point was not found on the first equipment.", "Not found");
+  if (!point.writable) return readOnly("The server does not let this point be written.");
   return (
     <div className="flex items-center gap-2">
-      <Badge variant="outline">Writable</Badge>
+      <Badge variant="outline" title="The server lets this point be written.">Writable</Badge>
       {!disabled && signedIn && (
         <Button variant="ghost" size="sm" aria-label={`Make ${name} a command`} onClick={onOpen}>
           Set up
