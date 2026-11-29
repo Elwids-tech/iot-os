@@ -391,11 +391,12 @@ It signs in as the seeded organization administrator (the seeded platform accoun
 must set up two-step sign-in first) and does three things, each only where it is not
 already done:
 
-- **Data sources** on the simulator's connection for zone boxes, air handling units
-  and the floors' sensor sets, with the readings a twin shows, and activates their
-  devices: 18 at the `standard` size. A data source that already collects the same
-  readings from the same equipment is used as it is, so a device is not collected
-  twice.
+- **Data sources** on the simulator's connection, one for each kind of equipment in
+  the building (24 at the `standard` size: zone boxes, air handling units, chillers,
+  pumps, meters, lighting and the rest), each with the readings a twin shows for it:
+  what its card should read and its alarm contacts. It activates their devices, all
+  84. A data source that already collects the same readings from the same equipment
+  is used as it is, so a device is not collected twice.
 - **Three automations** that raise the platform's own alerts when a scenario is on:
   a zone too warm (`zone_temperature` above 25 °C on `L03-VAV-2`), a water leak
   (`leak_detector` on `L03-SEN-1`) and a filter alarm (`filter_alarm` on `L03-AHU-1`).
@@ -405,6 +406,12 @@ already done:
   with the API origin and the organization, as the three variables an
   `@iot-os/integration-sdk` client reads. The token is never printed. Changing the
   grant or issuing again ends the token before it.
+
+A first run on a stack that collects none of the building takes about fifteen
+minutes, most of it waiting: the API limits how often one person may deploy, and a
+device is activated only once it has reported every reading, which for a value that
+is not changing is the next full report, five minutes on. The script waits for both,
+and a run that is stopped carries on where it left off.
 
 `--level L02` sets the automations on Level 2. With the leak switched on
 (`POST /scenarios/water_leak`, target `L03`) the reading is stored within about ten

@@ -5,8 +5,8 @@
 //
 // It does three things, each only where it is not already done:
 //   1. Data sources on the OPC UA connection to the building simulator, one for each
-//      kind of equipment the twin binds: zone boxes, air handling units and the floors'
-//      sensor sets, with the readings the twin shows. Their devices are activated.
+//      kind of equipment in the building, with the readings the twin shows for it.
+//      Their devices are activated: all 84 at the simulator's `standard` size.
 //   2. Three automations that raise the platform's own alerts when a simulator scenario
 //      is switched on: a zone too warm, a water leak on a level, a filter alarm.
 //   3. An integration application granted exactly those devices, read-only. With
@@ -43,11 +43,37 @@ const ABILITIES = ["devices:read", "telemetry:read", "telemetry:stream", "alerts
 const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 const done = (text) => console.log("OK   " + text)
 
-// One kind of equipment: the example the readings are taken from, and the readings.
+// One kind of equipment: the example the readings are taken from, and the readings a twin
+// shows for it (what its card reads first, then its alarm contacts). The other equipment
+// of the kind is found by its declared type; zone boxes come in three types that share
+// their readings, so they are found by those names. The simulator's `standard` size has
+// 84 pieces of equipment in these 24 kinds.
+const kind = (name, example, readings, by = "type") => ({ name: `${name} (twin demo)`, type: `${name} (twin demo)`, example, readings, by })
 const SOURCES = [
-  { name: "Zone boxes (twin demo)", type: "Zone box (twin demo)", example: `${level}-VAV-2`, readings: ["zone_temperature", "temperature_setpoint", "damper_position", "occupancy"] },
-  { name: "Air handling units (twin demo)", type: "Air handling unit (twin demo)", example: `${level}-AHU-1`, readings: ["supply_fan_status", "supply_air_temperature", "supply_fan_fault", "filter_alarm"] },
-  { name: "Floor sensors (twin demo)", type: "Floor sensors (twin demo)", example: `${level}-SEN-1`, readings: ["leak_detector", "plant_room_temperature"] },
+  kind("Zone boxes", "L03-VAV-2", ["zone_temperature", "temperature_setpoint", "damper_position", "occupancy"], "names"),
+  kind("Air handling units", "L03-AHU-1", ["supply_fan_status", "supply_air_temperature", "supply_fan_fault", "filter_alarm"]),
+  kind("Floor sensors", "L03-SEN-1", ["leak_detector", "plant_room_temperature"]),
+  kind("Lighting zones", "L03-LTG-1", ["light_level", "power", "lights_on"]),
+  kind("Blind groups", "L03-BLD-1", ["position"]),
+  kind("Electricity sub-meters", "L03-EM-1", ["power", "energy"]),
+  kind("Main electricity meters", "B1-MM-1", ["power", "energy_imported"]),
+  kind("Room cooling units", "L02-CRAC-1", ["return_air_temperature", "supply_air_temperature", "fault", "high_temperature_alarm", "leak_alarm"]),
+  kind("Uninterruptible supplies", "L02-UPS-1", ["load", "battery_charge", "on_battery_alarm", "low_battery_alarm", "fault"]),
+  kind("Server room sensors", "L02-SEN-2", ["room_temperature", "room_humidity", "leak_detector"]),
+  kind("Chillers", "L10-CH-1", ["chilled_water_supply_temperature", "load", "power", "status", "fault"]),
+  kind("Pumps", "L10-PCHWP-1", ["status", "power", "fault"]),
+  kind("Variable pumps", "L10-SCHWP-1", ["speed", "power", "status", "fault"]),
+  kind("Chilled water plants", "L10-CHP-1", ["plant_load", "supply_temperature", "return_temperature", "chillers_running"]),
+  kind("Boilers", "L10-BLR-1", ["supply_temperature", "firing_rate", "status", "fault"]),
+  kind("Heating plants", "L10-HP-1", ["supply_temperature", "return_temperature"]),
+  kind("Outdoor air units", "L10-OAU-1", ["supply_air_temperature", "airflow", "fan_status", "fault", "filter_alarm"]),
+  kind("Plant floor sensors", "L10-SEN-1", ["plant_room_temperature", "refrigerant_leak_alarm"]),
+  kind("Cooling towers", "RF-CT-1", ["leaving_water_temperature", "fan_speed", "vibration_alarm", "low_basin_level_alarm"]),
+  kind("Solar inverters", "RF-PV-1", ["output_power", "energy", "fault"]),
+  kind("Weather stations", "RF-WX-1", ["outdoor_temperature", "outdoor_humidity", "wind_speed"]),
+  kind("Exhaust fans", "RF-EF-1", ["status", "fault"]),
+  kind("Stair pressurisation fans", "RF-SPF-1", ["stair_pressure", "status", "fault"]),
+  kind("Roof sensors", "RF-SEN-1", ["lift_machine_room_temperature"]),
 ]
 // One automation: a reading of one device, compared where it is a number, raising an alert.
 const AUTOMATIONS = [
@@ -59,8 +85,14 @@ const AUTOMATIONS = [
 const context = await request.newContext({ baseURL: base, extraHTTPHeaders: { Accept: "application/json", Origin: origin, Referer: origin + "/" } })
 await context.get("/sanctum/csrf-cookie")
 async function api(method, path, data, expected) {
-  const cookie = (await context.storageState()).cookies.find((c) => c.name === "XSRF-TOKEN")
-  const response = await context.fetch(path, { method, data, headers: cookie ? { "X-XSRF-TOKEN": decodeURIComponent(cookie.value) } : {} })
+  let response
+  // The API limits how often a person may deploy or browse; a refusal for that says how long to wait.
+  for (let attempt = 0; ; attempt += 1) {
+    const cookie = (await context.storageState()).cookies.find((c) => c.name === "XSRF-TOKEN")
+    response = await context.fetch(path, { method, data, headers: cookie ? { "X-XSRF-TOKEN": decodeURIComponent(cookie.value) } : {} })
+    if (response.status() !== 429 || attempt >= 8) break
+    await delay((Number(response.headers()["retry-after"]) || 30) * 1000 + 1000)
+  }
   const body = await response.json().catch(() => ({}))
   // A refusal is shown by its message only: a body can carry a token.
   const said = typeof body.message === "string" ? body.message : JSON.stringify(body.errors ?? {}).slice(0, 400)
@@ -104,6 +136,22 @@ for (const spec of SOURCES) {
   collecting.sort((a, b) => (a.name === spec.name ? 0 : 1) - (b.name === spec.name ? 0 : 1) || String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")) || a.name.localeCompare(b.name))
   let adapter = collecting[0]
   let expected = 1
+  // One this script saved on an earlier run that stopped before it was collecting: carry on with it.
+  let started = adapter ? null : (await api("GET", `${path}/device-adapters`)).data.find((a) => a.name === spec.name)
+  if (started) {
+    const saved = (await api("GET", `${path}/device-adapters/${started.uuid}`)).data
+    expected = saved.source?.point_map?.equipment?.length ?? 1
+    const review = saved.status === "running" ? null : (await api("POST", `${path}/device-adapters/${saved.uuid}/test`, { draft_revision: saved.draft_revision })).data
+    if (review && !review.valid) {
+      // A draft that cannot pass its review was never collecting: it is made again from the server.
+      await api("DELETE", `${path}/device-adapters/${saved.uuid}`)
+      started = null
+    } else if (review) {
+      await api("POST", `${path}/device-adapters/${saved.uuid}/deploy`, { request_uuid: randomUUID(), draft_revision: saved.draft_revision }, 202)
+      await until(`${spec.name} collecting`, () => api("GET", `${path}/device-adapters/${saved.uuid}`), (r) => r.data.status === "running" || r.data.status === "failed", 300).then((r) => assert.equal(r.data.status, "running", "The data source failed to start"))
+    }
+    if (started) adapter = saved
+  }
   if (!adapter) {
     const box = (await api("POST", `${conn}/nodes/search`, { text: spec.example })).data.matches.find((n) => n.display_name === spec.example && n.kind !== "point")
     assert.ok(box, `${spec.example} is not on the server`)
@@ -112,15 +160,18 @@ for (const spec of SOURCES) {
     assert.equal(points.length, spec.readings.length, `${spec.example} lacks a reading`)
     const suggested = (await api("POST", `${conn}/point-map/suggest`, { points: points.map((p) => ({ node: `nsu=${p.namespace_uri};${p.node_id}`, name: p.name, display_name: p.display_name })) })).data
     assert.equal(suggested.refused.length, 0, "A reading cannot be stored: " + suggested.refused.map((r) => r.node).join(", "))
-    const readings = suggested.readings.map((r, i) => ({ ...r, scale: 1, offset: 0, address: { relative_path: [{ namespace_uri: NS, name: points[i].name }] } }))
+    // A number the server gives no unit for is a count (chillers running, starts): the platform wants one named.
+    const readings = suggested.readings.map((r, i) => ({ ...r, unit: r.data_type === "number" ? r.unit || "count" : (r.unit ?? null), scale: 1, offset: 0, address: { relative_path: [{ namespace_uri: NS, name: points[i].name }] } }))
     const first = { source_id: box.path.map((s) => s.name).join("/"), display_name: box.display_name, address: { node_id: box.node_id, namespace_uri: box.namespace_uri, path: box.path } }
-    const similar = (await api("POST", `${conn}/nodes/similar`, { equipment: { node: `nsu=${box.namespace_uri};${box.node_id}`, path: box.path }, points: readings.map((r) => ({ key: r.key, name: r.address.relative_path[0].name })), by: "names" })).data
+    const similar = (await api("POST", `${conn}/nodes/similar`, { equipment: { node: `nsu=${box.namespace_uri};${box.node_id}`, path: box.path }, points: readings.map((r) => ({ key: r.key, name: r.address.relative_path[0].name })), by: spec.by })).data
     const others = similar.matches
       .filter((m) => m.source_id !== first.source_id && !m.missing?.length)
       .map((m) => ({ source_id: m.source_id, display_name: m.display_name, address: { ...m.address, namespace_uri: m.address.namespace_uri ?? NS, path: m.address.path.map((s) => ({ ...s, namespace_uri: s.namespace_uri ?? NS })) } }))
     const equipment = [first, ...others]
     expected = equipment.length
-    const type = (await api("POST", `${path}/device-adapters/point-map/device-type`, { name: spec.type, readings: readings.map((r) => ({ key: r.key, name: r.name, data_type: r.data_type, unit: r.unit ?? null })) })).data
+    const typed = { readings: readings.map((r) => ({ key: r.key, name: r.name, data_type: r.data_type, unit: r.unit ?? null })) }
+    // A device type of this name can be left by a run that stopped; the next one is told apart.
+    const type = await api("POST", `${path}/device-adapters/point-map/device-type`, { name: spec.type, ...typed }).then((r) => r.data).catch(async () => (await api("POST", `${path}/device-adapters/point-map/device-type`, { name: `${spec.type} ${randomUUID().slice(0, 4)}`, ...typed })).data)
     const saved = (await api("POST", `${path}/device-adapters`, { request_uuid: randomUUID(), name: spec.name, artifact_uuid: type.artifact_uuid, source: { type: "opcua", connection_uuid: connection.uuid, point_map: { version: 1, protocol: "opcua", rhythm_seconds: 300, readings, equipment } } }, 201)).data
     const review = (await api("POST", `${path}/device-adapters/${saved.uuid}/test`, { draft_revision: saved.draft_revision })).data
     assert.equal(review.valid, true, "The review found problems: " + JSON.stringify(review.problems).slice(0, 400))
@@ -130,15 +181,24 @@ for (const spec of SOURCES) {
   }
   const candidates = `${path}/device-adapters/${adapter.uuid}/candidates`
   const sources = await until(`${spec.name} reporting`, () => api("GET", candidates), (r) => r.data.length >= expected, 150)
-  const waiting = sources.data.filter((c) => !c.device && !c.in_use_in)
-  if (waiting.length) {
-    const started = (await api("POST", `${candidates}/activate`, { sources: waiting.map((c) => ({ candidate_uuid: c.uuid })) }, 202)).data
-    const batch = await until(`${spec.name} activating`, () => api("GET", `${candidates}/activations/${started.uuid}`), (r) => r.data.status === "done" || r.data.status === "failed", 200)
-    assert.equal(batch.data.results.filter((r) => r.outcome === "failed").length, 0, "A device could not be activated")
+  // A device is activated once it has reported every reading of its kind. A reading
+  // that has not changed since the source started arrives with the next full report
+  // (the map's rhythm, five minutes), so a refusal is tried again until then.
+  const deadline = Date.now() + 8 * 60 * 1000
+  for (;;) {
+    const waiting = (await api("GET", candidates)).data.filter((c) => !c.device && !c.in_use_in)
+    if (!waiting.length) break
+    const activation = (await api("POST", `${candidates}/activate`, { sources: waiting.map((c) => ({ candidate_uuid: c.uuid })) }, 202)).data
+    const batch = await until(`${spec.name} activating`, () => api("GET", `${candidates}/activations/${activation.uuid}`), (r) => r.data.status === "done" || r.data.status === "failed", 200)
+    const failures = batch.data.results.filter((r) => r.outcome === "failed")
+    if (!failures.length) break
+    assert.ok(Date.now() < deadline, `${failures.length} devices of ${spec.name} could not be activated: ${failures[0].message ?? "no reason given"}`)
+    console.log(`     ${spec.name}: ${failures.length} not ready yet (${String(failures[0].message ?? "").slice(0, 120)}); trying again`)
+    await delay(45000)
   }
   const active = (await api("GET", candidates)).data.filter((c) => c.device)
   for (const c of active) devices[c.name ?? c.device.name] = c.device.uuid
-  done(`${collecting[0] ? "collecting already" : "created"}: ${adapter.name ?? spec.name}, ${active.length} devices, readings ${spec.readings.join(", ")}`)
+  done(`${collecting[0] ? "collecting already" : started ? "carried on" : "created"}: ${adapter.name ?? spec.name}, ${active.length} devices, readings ${spec.readings.join(", ")}`)
 }
 
 // 2. Automations.
