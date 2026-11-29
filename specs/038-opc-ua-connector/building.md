@@ -139,8 +139,26 @@ this floor is x 33–42, y 6–15):
 | Lighting zone | 7 | Lighting zone |
 | Sub-meter | 2 | Electricity sub-meter: conference, café and kitchen |
 | Floor sensors | 1 | Kitchen temperature, gas leak alarm |
+| Cold room | 1 | Chilled store in the kitchen, held at 3 °C (added 2026-11-29) |
+| Freezer room | 1 | Freezer in the kitchen, held at −20 °C |
+| Grow light bank | 2 | Over an indoor garden in the hall east of the core |
+| Garden sensors | 1 | Air temperature, humidity, carbon dioxide, irrigation tank and pump, leak detector |
 
-197 points, 19 devices.
+244 points, 24 devices.
+
+**Cold stores.** A compressor holds each store at its setpoint. Every six hours it
+defrosts for twenty minutes: the compressor stops and the room warms a few degrees. An
+open door (`cold_room_door`) warms it by about a degree a minute, three for the freezer.
+The door alarm turns on after two minutes open, and the high temperature alarm after two
+minutes more than 5 °C above the setpoint, but never in a defrost or the quarter hour
+after one. The product probe follows the air slowly.
+
+**The garden.** In Auto the grow lights are on from 06:00 to 20:00 at their level
+(0 to 100 %, 5 µmol/m²/s a per cent). The ultraviolet channel runs only while it is
+enabled, the lights are on and nobody is in the hall; with people there it reports
+itself locked out. That lockout is the fitting's own: nothing outside the building
+provides it. The irrigation pump runs five minutes in each hour and the tank refills
+below 30 %.
 
 ### Ground: lobby and shops
 
@@ -306,22 +324,22 @@ has the limits it accepts.
 | --- | --- | --- | --- |
 | Levels 2 to 9 (8 × 188) | 1,504 | 376 | 176 |
 | Level 2 server room | 51 | 6 | 5 |
-| Level 1 | 197 | 43 | 19 |
+| Level 1 | 244 | 51 | 24 |
 | Ground | 135 | 28 | 16 |
 | Basement 1 | 201 | 19 | 27 |
 | Basement 2 | 71 | 11 | 12 |
 | Level 10 | 200 | 39 | 22 |
 | Roof | 67 | 9 | 12 |
 | Lifts | 40 | 0 | 5 |
-| **Whole tower** | **2,466** | **531** | **294** |
+| **Whole tower** | **2,513** | **539** | **299** |
 
 The simulator's `--size` option chooses how much of it runs:
 
 | Size | What runs | Points | Devices |
 | --- | --- | --- | --- |
 | `standard` (default) | Levels 2 and 3, the plant floor, the roof, the main meter | 706 | 84 |
-| `tower` | The whole building | 2,466 | 294 |
-| `large` | The tower with 30 office floors | 6,602 | 778 |
+| `tower` | The whole building | 2,513 | 299 |
+| `large` | The tower with 30 office floors | 6,649 | 783 |
 
 `standard` keeps the local stack and the tests light, and still has 14 zones, a
 complete plant and every point kind. `tower` is the one a 3D model is drawn for.
@@ -332,7 +350,7 @@ The connector in this spec reads only. The simulator is still built with control
 that the later feature for writing has something real to work against and the building
 does not have to be rebuilt.
 
-**What can be written.** Only the points in the library's **Commands** column: 531 in
+**What can be written.** Only the points in the library's **Commands** column: 539 in
 the whole tower. They are of three kinds:
 
 | Kind | Examples | Accepts |

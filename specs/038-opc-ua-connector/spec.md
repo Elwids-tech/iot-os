@@ -143,7 +143,7 @@ see the zone's temperature follow it.
    endpoint and an encrypted one, and accepts anonymous, name-and-password and
    certificate sign-in, each of which can be switched off to force the others.
 7. **Given** a size option, **Then** the simulator can expose the whole tower (fourteen
-   levels, 2,466 points, 294 pieces of equipment) and a larger building of at least
+   levels, 2,513 points, 299 pieces of equipment) and a larger building of at least
    5,000 points for load checks.
 8. **Given** the building model, **Then** every level, zone, equipment item and point
    comes from one model file with a stable key, a position in metres and a size, and

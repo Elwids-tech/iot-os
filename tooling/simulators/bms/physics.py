@@ -88,6 +88,7 @@ class SimpleBuilding(Physics):
         self.fumes: set[str] = set()  # car park levels where carbon monoxide rises
         self.out_of_service: set[str] = set()  # lifts
         self.fires: set[str] = set()  # levels with a fire alarm
+        self.doors_open: set[str] = set()  # cold rooms whose door is propped open
         self.frozen: dict[str, object] = {}  # points holding their last value
         self._pending = 0.0
         self._rng = random.Random(seed)
@@ -158,6 +159,9 @@ class SimpleBuilding(Physics):
         self.generator_loop = c.GeneratorLoop()
         self.lift_levels = [k for k in b.levels if k != 'RF']
         self.lifts = of('lift')
+        self.cold_rooms = of('cold_room', 'freezer_room')
+        self.grow_lights = of('grow_light')
+        self.gardens = of('garden_sensors')
         self.leak_points = [k for k, p in b.points.items() if p.short.endswith('leak_detector') and p.equipment.split('-')[1] == 'SEN']
         self._power_paths()
 
@@ -243,6 +247,11 @@ class SimpleBuilding(Physics):
         self.dhw_t = 61.0
         self.dhw_heating = False
         self.engine_t = 40.0
+        self.cold = {x.key: {'t': float(v[f'{x.key}.temperature_setpoint']), 'product': float(v[f'{x.key}.temperature_setpoint']) + 0.5,
+                             'running': False, 'door_for': 0.0, 'warm_for': 0.0, 'since_defrost': 3600.0} for x in self.cold_rooms}
+        self.grow_day = {x.key: (self.now.date(), 0.0) for x in self.grow_lights}
+        self.garden_tank = {x.key: 55 + 30 * unit(self.seed, 'garden-tank', x.key) for x in self.gardens}
+        self.garden_filling = {x.key: False for x in self.gardens}
         self.zone_people = {}
         self.zone_fraction = {}
         self.zone_daylight = {}
@@ -266,6 +275,7 @@ class SimpleBuilding(Physics):
         self._chilled_water(dt, w)
         self._heating_water(dt)
         self._services(dt, w)
+        self._amenities(dt)
         self._electricity(dt, w)
         self._sensors(w)
         self.now += timedelta(seconds=dt)
@@ -1114,6 +1124,87 @@ class SimpleBuilding(Physics):
             self._set(fire.key, 'any_fire_alarm', any(alarms))
             self._set(fire.key, 'system_normal', not any(alarms) and not self._get(fire.key, 'panel_fault'))
             self.electric[fire.key] = 0.3
+
+    def _amenities(self, dt: float) -> None:
+        """The kitchen's cold stores and the indoor garden."""
+        clock = self.now.timestamp()
+        kitchen = next((self.zone_t[z.key] for z in self.b.zones.values() if z.use == 'kitchen'), 24.0)
+        for i, x in enumerate(self.cold_rooms):
+            s = self.cold[x.key]
+            setpoint = self._get(x.key, 'temperature_setpoint')
+            door = x.key in self.doors_open
+            # Twenty minutes of defrost every six hours, the stores an hour apart.
+            defrost = (clock + 3600 * i) % 21600 < 1200
+            if x.key in self.hand:
+                running = s['running']
+            elif defrost:
+                running = False
+            else:
+                running = s['t'] > setpoint + 0.5 or (s['running'] and s['t'] > setpoint - 0.5)
+            # Heat in through the walls, far more through an open door, and from the defrost heater.
+            gain = (kitchen - s['t']) * (1 / 21600 + (1 / 600 if door else 0.0)) + (0.002 if defrost else 0.0)
+            s['t'] += (gain - (0.02 if running else 0.0)) * dt
+            s['product'] += (s['t'] - s['product']) * min(dt / 1800, 1.0)
+            s['running'] = running
+            s['door_for'] = s['door_for'] + dt if door else 0.0
+            s['since_defrost'] = 0.0 if defrost else s['since_defrost'] + dt
+            # Too warm for two minutes turns the alarm on, but not in a defrost or the quarter hour after one.
+            settled = s['since_defrost'] > 900
+            s['warm_for'] = s['warm_for'] + dt if s['t'] > setpoint + 5.0 and settled else 0.0
+            self._set(x.key, 'room_temperature', s['t'] + self._noise(f'{x.key}.t', 0.08))
+            self._set(x.key, 'product_temperature', s['product'])
+            self._set(x.key, 'door_open', door)
+            self._set(x.key, 'compressor_status', running)
+            self._set(x.key, 'defrost_active', defrost)
+            self._set(x.key, 'high_temperature_alarm', s['warm_for'] >= 120)
+            self._set(x.key, 'door_open_alarm', s['door_for'] >= 120)
+            kw = ((2.6 if x.type == 'freezer_room' else 1.6) if running else 0.0) + (1.2 if defrost else 0.0) + 0.15
+            self._set(x.key, 'power', kw)
+            self.electric[x.key] = kw
+            if running:
+                self._add(x.key, 'run_hours', self._hours(dt))
+        hour = self.now.hour + self.now.minute / 60
+        for x in self.grow_lights:
+            mode = self._get(x.key, 'mode')
+            on = mode == 'On' or (mode == 'Auto' and 6 <= hour < 20)
+            if x.key in self.hand:
+                on = bool(self._get(x.key, 'lights_on'))
+            level = float(self._get(x.key, 'level')) if on else 0.0
+            occupied = self.zone_people.get(x.zone, 0.0) >= 0.5
+            wanted = bool(self._get(x.key, 'uv_enable')) and level > 0
+            ppfd = 5.0 * level
+            day, given = self.grow_day[x.key]
+            given = 0.0 if day != self.now.date() else given
+            given += ppfd * dt / 1_000_000
+            self.grow_day[x.key] = (self.now.date(), given)
+            kw = 0.06 * level + (0.4 if wanted and not occupied else 0.0)
+            self._set(x.key, 'light_level', ppfd * (1 + self._noise(f'{x.key}.ppfd', 0.01)) if on else 0.0)
+            self._set(x.key, 'daily_light', given)
+            self._set(x.key, 'lights_on', level > 0)
+            self._set(x.key, 'uv_on', wanted and not occupied)
+            self._set(x.key, 'uv_lockout', wanted and occupied)
+            self._set(x.key, 'power', kw)
+            self._add(x.key, 'energy', kw * self._hours(dt))
+            self.electric[x.key] = kw
+        for x in self.gardens:
+            lit = any(bool(self._get(g.key, 'lights_on')) for g in self.grow_lights if g.zone == x.zone)
+            room = self.zone_t.get(x.zone, 22.0)
+            # The pump runs five minutes in each hour; the tank refills itself below 30 %.
+            pumping = self.now.minute < 5 and self.garden_tank[x.key] > 5
+            if pumping:
+                self.garden_tank[x.key] -= 0.012 * dt
+            if self.garden_tank[x.key] < 30:
+                self.garden_filling[x.key] = True
+            if self.garden_filling[x.key]:
+                self.garden_tank[x.key] = min(self.garden_tank[x.key] + 0.05 * dt, 95.0)
+                self.garden_filling[x.key] = self.garden_tank[x.key] < 95.0
+            self._set(x.key, 'air_temperature', room + (1.5 if lit else 0.0) + self._noise(f'{x.key}.t', 0.15))
+            self._set(x.key, 'humidity', 62.0 + (4.0 if pumping else 0.0) + self._noise(f'{x.key}.rh', 2.0, 900))
+            self._set(x.key, 'co2', self.zone_co2.get(x.zone, 430.0) - (25.0 if lit else 0.0))
+            self._set(x.key, 'tank_level', self.garden_tank[x.key])
+            self._set(x.key, 'irrigation_pump_status', pumping)
+            self._set(x.key, 'low_tank_alarm', self.garden_tank[x.key] < 20)
+            self._set(x.key, 'leak_detector', x.level in self.leaks)
 
     def _electricity(self, dt: float, w) -> None:
         # Plug loads of each zone, then sum every load up its meter path.

@@ -16,7 +16,7 @@ from bms.model import MODEL_FILE, ModelError, build, export, load
 PLAN = {
     'office floor': (188, 47, 22),
     'server_room': (51, 6, 5),
-    'L01': (197, 43, 19),
+    'L01': (244, 51, 24),
     'G': (135, 28, 16),
     'B1': (201, 19, 27),
     'B2': (71, 11, 12),
@@ -24,7 +24,7 @@ PLAN = {
     'RF': (67, 9, 12),
     'lifts': (40, 0, 5),
 }
-SIZES = {'standard': (706, 148, 84), 'tower': (2466, 531, 294), 'large': (6602, 1565, 778)}
+SIZES = {'standard': (706, 148, 84), 'tower': (2513, 539, 299), 'large': (6649, 1573, 783)}
 POINT_KEY = re.compile(r'^(B[0-9]|G|L[0-9]{2}|RF)-[A-Z]{2,5}-[0-9]{1,2}\.[a-z][a-z0-9_]*$')
 
 
@@ -141,14 +141,14 @@ class ModelFileTest(unittest.TestCase):
 
     def test_export_is_plain_json_with_the_totals(self):
         exported = json.loads(json.dumps(export(self.buildings['tower'])))
-        self.assertEqual(exported['totals'], {'levels': 14, 'points': 2466, 'commands': 531, 'devices': 294})
-        self.assertEqual(len(exported['points']), 2466)
+        self.assertEqual(exported['totals'], {'levels': 14, 'points': 2513, 'commands': 539, 'devices': 299})
+        self.assertEqual(len(exported['points']), 2513)
         self.assertEqual(exported['site']['name'], 'Example Campus')
 
     def test_the_command_line_prints_the_model(self):
         result = subprocess.run([sys.executable, '-m', 'bms.model', '--size', 'tower', '--totals'], capture_output=True,
                                 text=True, check=True, cwd=MODEL_FILE.parents[2])
-        self.assertEqual(json.loads(result.stdout)['points'], 2466)
+        self.assertEqual(json.loads(result.stdout)['points'], 2513)
 
     def test_a_broken_model_is_refused(self):
         broken = copy.deepcopy(self.data)

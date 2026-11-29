@@ -17,8 +17,8 @@ both naming styles and the totals below all come from it.
 | Size | What runs | Points | Of which commands | Devices |
 | --- | --- | --- | --- | --- |
 | `standard` | Levels 2 and 3, the plant floor, the roof, the main meter | 706 | 148 | 84 |
-| `tower` | The whole building | 2,466 | 531 | 294 |
-| `large` | The tower with 30 office floors | 6,602 | 1,565 | 778 |
+| `tower` | The whole building | 2,513 | 539 | 299 |
+| `large` | The tower with 30 office floors | 6,649 | 1,573 | 783 |
 
 Every point has a display name, a description, a source timestamp and a status; analog
 points have `EngineeringUnits` and `EURange`; states have their labels.
@@ -88,6 +88,7 @@ key (equipment, point or level) or a number of seconds; `meter_replaced`,
 | `water_leak` | A leak detector turns on and the level's water flow rises |
 | `car_park_co` | Carbon monoxide rises on one car park level; its fans speed up |
 | `lift_fault` | One lift goes out of service |
+| `cold_room_door` | A cold store's door is propped open; the room warms and, after two minutes, its door and high temperature alarms turn on |
 | `fire_alarm` | One level's fire alarm turns on; its air handling unit stops |
 
 ## Tests

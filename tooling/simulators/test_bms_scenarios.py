@@ -24,12 +24,12 @@ def running(building=STANDARD, hour=10.0, warm=1800):
 
 
 class CatalogueTest(unittest.TestCase):
-    def test_the_eighteen_scenarios_of_the_contract(self):
-        self.assertEqual(len(CATALOGUE), 18)
+    def test_the_nineteen_scenarios_of_the_contract(self):
+        self.assertEqual(len(CATALOGUE), 19)
         self.assertEqual({s.name for s in CATALOGUE}, {
             'damper_stuck', 'filter_alarm', 'chiller_trip', 'controller_offline', 'sensor_failure', 'uncertain_value',
             'server_restart', 'certificate_changed', 'clock_wrong', 'meter_replaced', 'session_limit', 'slow_browse',
-            'hand_mode', 'power_outage', 'water_leak', 'car_park_co', 'lift_fault', 'fire_alarm'})
+            'hand_mode', 'power_outage', 'water_leak', 'car_park_co', 'lift_fault', 'cold_room_door', 'fire_alarm'})
 
     def test_defaults_exist_at_the_standard_size_where_they_can(self):
         _, scenarios = running(warm=0)
@@ -222,6 +222,126 @@ class NamingTest(unittest.TestCase):
         self.assertEqual(point_tag('temperature_setpoint'), 'T-SP')
         for tag in tags.values():
             self.assertRegex(tag, r'^ET_(B[0-9]|G|L[0-9]{2}|RF)_[A-Z]+_[0-9]+\.[A-Z0-9-]+$')
+
+
+
+class AmenityFloorTest(unittest.TestCase):
+    """Level 1's cold stores and indoor garden (tower size and up)."""
+
+    def test_a_cold_store_holds_its_setpoint_and_a_freezer_its_own(self):
+        # Early afternoon: neither store is in a defrost.
+        physics, _ = running(TOWER, hour=13.0, warm=3600)
+        values = physics.read()
+        self.assertLess(abs(values['L01-CR-1.room_temperature'] - 3.0), 1.5)
+        self.assertLess(abs(values['L01-FR-1.room_temperature'] - -20.0), 1.5)
+        for store in ('L01-CR-1', 'L01-FR-1'):
+            self.assertFalse(values[f'{store}.door_open'])
+            self.assertFalse(values[f'{store}.high_temperature_alarm'])
+            self.assertGreater(values[f'{store}.power'], 0.1)
+
+    def test_a_door_left_open_warms_the_store_and_raises_both_alarms_within_minutes(self):
+        physics, scenarios = running(TOWER, hour=13.0, warm=3600)
+        before = physics.read()['L01-FR-1.room_temperature']
+        self.assertEqual(scenarios.switch('cold_room_door', True, 'L01-FR-1'), 'L01-FR-1')
+        physics.step(60)
+        values = physics.read()
+        self.assertTrue(values['L01-FR-1.door_open'])
+        self.assertGreater(values['L01-FR-1.room_temperature'], before + 1.5)
+        self.assertFalse(values['L01-FR-1.door_open_alarm'])  # not yet: two minutes
+        physics.step(300)
+        values = physics.read()
+        self.assertTrue(values['L01-FR-1.door_open_alarm'])
+        self.assertTrue(values['L01-FR-1.high_temperature_alarm'])
+        self.assertTrue(values['L01-FR-1.compressor_status'])
+        # The other store is untouched, and the food warms more slowly than the air.
+        self.assertFalse(values['L01-CR-1.door_open'])
+        self.assertLess(values['L01-FR-1.product_temperature'], values['L01-FR-1.room_temperature'])
+        scenarios.switch('cold_room_door', False)
+        physics.step(1800)
+        values = physics.read()
+        self.assertFalse(values['L01-FR-1.door_open'])
+        self.assertFalse(values['L01-FR-1.door_open_alarm'])
+        self.assertFalse(values['L01-FR-1.high_temperature_alarm'])
+        self.assertLess(values['L01-FR-1.room_temperature'], -17.0)
+
+    def test_the_door_scenario_takes_a_cold_store_only_and_needs_the_tower(self):
+        _, scenarios = running(TOWER, warm=0)
+        with self.assertRaises(ScenarioError):
+            scenarios.switch('cold_room_door', True, 'L03-VAV-2')
+        _, standard = running(warm=0)
+        with self.assertRaises(ScenarioError):
+            standard.switch('cold_room_door', True)
+
+    def test_a_defrost_warms_a_store_without_its_alarm(self):
+        physics = SimpleBuilding(TOWER, start=WEDNESDAY)
+        seen_defrost = False
+        for _ in range(8 * 60):  # eight hours, a minute at a time: more than one defrost
+            physics.step(60)
+            values = physics.read()
+            seen_defrost = seen_defrost or values['L01-CR-1.defrost_active']
+            if values['L01-CR-1.defrost_active']:
+                self.assertFalse(values['L01-CR-1.compressor_status'])
+            self.assertFalse(values['L01-CR-1.high_temperature_alarm'], f'{physics.now:%H:%M}')
+            self.assertLess(values['L01-CR-1.room_temperature'], 8.0 + 1.0)
+        self.assertTrue(seen_defrost)
+
+    def test_grow_lights_follow_their_hours_their_level_and_their_mode(self):
+        night, _ = running(TOWER, hour=2.0, warm=600)
+        self.assertFalse(night.read()['L01-GL-1.lights_on'])
+        self.assertEqual(night.read()['L01-GL-1.light_level'], 0.0)
+        day, _ = running(TOWER, hour=10.0, warm=600)
+        values = day.read()
+        self.assertTrue(values['L01-GL-1.lights_on'])
+        self.assertAlmostEqual(values['L01-GL-1.light_level'], 350.0, delta=10)
+        self.assertGreater(values['L01-GL-1.power'], 4.0)
+        self.assertGreater(values['L01-GL-1.daily_light'], 0.0)
+        day.apply('L01-GL-1.level', 20.0)
+        day.step(60)
+        self.assertAlmostEqual(day.read()['L01-GL-1.light_level'], 100.0, delta=5)
+        day.apply('L01-GL-1.mode', 'Off')
+        day.step(60)
+        self.assertFalse(day.read()['L01-GL-1.lights_on'])
+        night.apply('L01-GL-1.mode', 'On')
+        night.step(60)
+        self.assertTrue(night.read()['L01-GL-1.lights_on'])
+
+    def test_ultraviolet_runs_only_enabled_lit_and_with_nobody_in_the_room(self):
+        # In the evening the lights are still on and the hall has emptied.
+        physics, _ = running(TOWER, hour=19.0, warm=600)
+        values = physics.read()
+        self.assertTrue(values['L01-GL-1.lights_on'])
+        self.assertTrue(values['L01-GL-1.uv_on'])
+        self.assertFalse(values['L01-GL-1.uv_lockout'])
+        physics.apply('L01-GL-1.uv_enable', False)
+        physics.step(60)
+        self.assertFalse(physics.read()['L01-GL-1.uv_on'])
+        # Never both, at any hour of a working day.
+        day = SimpleBuilding(TOWER, start=WEDNESDAY)
+        locked = False
+        for _ in range(24 * 4):
+            day.step(900)
+            values = day.read()
+            self.assertFalse(values['L01-GL-1.uv_on'] and values['L01-GL-1.uv_lockout'])
+            if values['L01-GL-1.uv_on'] or values['L01-GL-1.uv_lockout']:
+                self.assertTrue(values['L01-GL-1.lights_on'])
+            locked = locked or values['L01-GL-1.uv_lockout']
+        self.assertTrue(locked, 'the hall is never occupied with the lights on')
+
+    def test_the_garden_reads_its_room_and_its_tank(self):
+        physics, _ = running(TOWER, hour=10.0, warm=3600)
+        values = physics.read()
+        self.assertTrue(18 < values['L01-GDN-1.air_temperature'] < 32)
+        self.assertTrue(40 < values['L01-GDN-1.humidity'] < 80)
+        self.assertTrue(20 <= values['L01-GDN-1.tank_level'] <= 95)
+        self.assertFalse(values['L01-GDN-1.low_tank_alarm'])
+        self.assertFalse(values['L01-GDN-1.leak_detector'])
+
+    def test_the_stores_and_the_lights_are_on_the_cafe_and_kitchen_meter(self):
+        physics, _ = running(TOWER, hour=10.0, warm=1800)
+        values = physics.read()
+        loads = sum(values[f'{key}.power'] for key in ('L01-CR-1', 'L01-FR-1', 'L01-GL-1', 'L01-GL-2'))
+        self.assertGreater(loads, 8.0)
+        self.assertGreater(values['L01-EM-2.power'], loads)
 
 
 if __name__ == '__main__':

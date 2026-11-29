@@ -353,7 +353,7 @@ class ControlPortTest(ServerTest):
 
     async def test_scenarios_switch_on_and_off(self):
         status, body = await self.http('GET', '/scenarios')
-        self.assertEqual((status, len(body['scenarios'])), (200, 18))
+        self.assertEqual((status, len(body['scenarios'])), (200, 19))
         status, body = await self.http('POST', '/scenarios/controller_offline', {'on': True})
         self.assertEqual((status, body['target']), (200, 'L03-VAV-2'))
         self.assertEqual(self.bms.physics.quality('L03-VAV-2.zone_temperature'), 'BadNoCommunication')
@@ -401,7 +401,7 @@ class CommandLineTest(unittest.TestCase):
     def test_export_model_prints_the_building_and_stops(self):
         result = subprocess.run([sys.executable, str(HERE / 'bms_server.py'), '--export-model', '--size', 'tower'],
                                 capture_output=True, text=True, check=True, timeout=60)
-        self.assertEqual(json.loads(result.stdout)['totals'], {'levels': 14, 'points': 2466, 'commands': 531, 'devices': 294})
+        self.assertEqual(json.loads(result.stdout)['totals'], {'levels': 14, 'points': 2513, 'commands': 539, 'devices': 299})
 
     def test_sign_in_values_and_certificates_are_written_once_and_kept_private(self):
         with tempfile.TemporaryDirectory() as folder:
