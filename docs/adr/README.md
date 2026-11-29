@@ -69,6 +69,7 @@ the code as evidence.
 | [ADR-052](ADR-052-server-connections-and-point-maps.md) | Typed protocols use shared server connections and point-map revisions with no decoder; OPC UA first; quality and a reporting rhythm cross to the runtime as metric properties | Proposed |
 | [ADR-054](ADR-054-organization-hierarchy.md) | Each organization has one tree of typed entities with rules and presets; sites become its top-level Site entities behind a deprecated compatibility view; devices carry a derived place and site; grant scopes follow any entity's branch; moves re-make the place in the target; the hierarchy holds nothing about protocols and other features change it only through its own operations | Accepted (spec 009 PR 2 built sites as entities) |
 | [ADR-055](ADR-055-one-adapter-draft-until-deployed.md) | An adapter has one draft, edited in place until a deployment uses it; deployed revisions are frozen; `draft_revision` stays the save counter; amends ADR-010 | Proposed |
+| [ADR-056](ADR-056-writing-to-a-buildings-server.md) | A collected device is commanded through the existing command path: point maps declare command points with limits and a state point, a connection writes with its own sign-in, writing is off per deployment, organization and connection, the adapter delivers and reports the server's answer, overrides are listed and released; amends ADR-052 | Proposed |
 
 ## Template
 
