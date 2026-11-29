@@ -31,8 +31,8 @@ final class EventController
         abort_if($after > $head, 409, 'Event history changed. Rebuild the projection from a fresh checkpoint.');
         $limit = (int) ($input['limit'] ?? 100);
         // The resolved grant, afresh per page (spec 030 FR-019): a site scope follows the devices' current sites.
-        $devices = ApplicationGrants::for($app)->resolveUuids();
-        $rows = DB::table('integration_events')->where('organization_id', $organization->id)->whereIn('device_uuid', $devices)->where('sequence', '>', $after)->where('sequence', '<=', $head)->orderBy('sequence')->limit($limit + 1)->get();
+        // An alert event is also skipped unless every device its alert lists is granted.
+        $rows = ApplicationGrants::for($app)->eventQuery(DB::table('integration_events'))->where('organization_id', $organization->id)->where('sequence', '>', $after)->where('sequence', '<=', $head)->orderBy('sequence')->limit($limit + 1)->get();
         $more = $rows->count() > $limit;
         $rows = $rows->take($limit);
         // Advance over unauthorized events too; a grant change invalidates this cursor.

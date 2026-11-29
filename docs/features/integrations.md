@@ -32,8 +32,8 @@ An **application** belongs to one organization and has:
   of its places in the [hierarchy](hierarchy.md) ([grants by place](#grants-by-place)). Every request resolves the grant
   afresh through one resolver
   ([`ApplicationGrant`](../../apps/api/app/Domain/Integrations/Services/ApplicationGrant.php)),
-  the only place a device is judged granted; alerts are scoped by their deployment's
-  bound device.
+  the only place a device is judged granted; an alert is seen only when every device
+  it concerns is granted ([below](#which-alerts-an-application-sees)).
 
 Machine tokens use Sanctum's hashed token storage but a separate middleware
 ([`AuthenticateApplication`](../../apps/api/app/Domain/Integrations/Http/AuthenticateApplication.php)):
@@ -123,7 +123,7 @@ in time. Responses to authenticated requests carry `Cache-Control: no-store`.
 | `GET devices`, `GET devices/{uuid}` | `devices:read` | `uuid`, `code`, `name`, `lifecycle`, `presence`, `last_seen_at`; the single read adds `profile`, `site` and `parameters`, and with `entities:read` also `entity` and `points` (below) |
 | `GET entities?cursor=` | `entities:read` | `integration-entities.v1`: the hierarchy the grant can see, 100 a page by path (below) |
 | `GET sites` | `entities:read` | Every site of the organization by name, not paginated, with `granted_devices_count` |
-| `GET alerts`, `GET alerts/{uuid}` | `alerts:read` | Episode snapshot; `condition=active\|cleared` filter |
+| `GET alerts`, `GET alerts/{uuid}` | `alerts:read` | Episode snapshot of the alerts the grant may see ([below](#which-alerts-an-application-sees)); `condition=active\|cleared` filter |
 | `GET events/checkpoint`, `GET events?cursor=&limit=` | `events:read` | Ordered event feed (below) |
 | `GET devices/{uuid}/telemetry/latest` | `telemetry:read` | `telemetry-latest.v1` |
 | `POST telemetry/latest/query` | `telemetry:read` | `telemetry-latest-batch.v1`: the latest values of 1–100 granted devices in one request |
@@ -140,6 +140,25 @@ Device, alert and location-binding lists return
 `{data, meta: {current_page, last_page, total}}`, ordered by creation, `page` 1–100000
 and `per_page` 1–100. The geofence list is not paginated and is ordered by name. Lists
 are current state, not snapshots.
+
+### Which alerts an application sees
+
+Applications see automation alerts only; device connectivity alerts stay out of the
+alert reads. An application must not learn of a device outside its grant, so one rule
+decides every alert, in `GET alerts`, `GET alerts/{uuid}` (404 otherwise), the event
+feed and webhooks alike
+([`ApplicationGrant::alertQuery`](../../apps/api/app/Domain/Integrations/Services/ApplicationGrant.php)):
+
+- **An automation built in the editor** (`automation-workflow.v2`) can read several
+  devices. Its alert is seen only when **every device the automation reads is
+  granted**: the devices the alert lists (spec 037). Granting one of two is not
+  enough. A device the automation only sends a command to does not count, and is
+  never named.
+- **A rule with a single device** (a geofence rule) is judged by that device.
+
+The snapshot's `device_uuid` is the rule's device, or for an automation the first
+device it reads, in the order of its bindings. An automation that reads several
+devices still reports one; the others are not listed to applications.
 
 ### Parameters and sites
 
@@ -326,8 +345,9 @@ no gaps visible to readers.
 - Cursors are encrypted and bound to the organization, application and grant
   revision. Token rotation keeps them; a grant change returns 409 (rebuild from a
   fresh checkpoint). A cursor from another application returns 422.
-- Pages skip events for ungranted devices; save `next_cursor` even for empty pages.
-  The feed filters by device, not by event type.
+- Pages skip events for ungranted devices, and the alert events of an alert the
+  application may not see ([above](#which-alerts-an-application-sees)); save
+  `next_cursor` even for empty pages. The feed filters by device, not by event type.
 - To build a projection: take a checkpoint, read all current alert pages, then
   apply events after the checkpoint in order. Apply `data` as an authoritative
   snapshot. Record processed event IDs with your projection; the feed is

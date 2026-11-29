@@ -357,6 +357,13 @@ Things that have cost time before. Add to this list when something surprises you
   posts the intent to the API, but `AutomationWorker` runs `DagActions::tick`, which
   calls `AlertProjector`. Rebuild that worker to see a change to how alerts are
   recorded.
+- **An execution snapshot names its devices in one of two shapes.** A geofence rule's
+  `automation_deployments.definition` has one `binding`; an automation built in the
+  editor (`automation-workflow.v2`) has a `bindings` list, whose first entry can be a
+  device it only commands. A query on `definition->binding->device_uuid` alone finds no
+  automation, which hid every automation alert from integration applications. Read the
+  devices through `DeploymentGraph::readDeviceUuids()`, an alert's `devices()` or
+  `AlertQuery::device()`.
 
 ## Billing
 

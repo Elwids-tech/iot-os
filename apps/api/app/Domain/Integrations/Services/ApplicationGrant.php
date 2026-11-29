@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Integrations\Services;
 
+use App\Domain\Automation\Models\Alert;
 use App\Domain\Devices\Models\Device;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -87,6 +88,44 @@ final class ApplicationGrant
     public function resolveUuids(): array
     {
         return $this->deviceQuery()->pluck('uuid')->all();
+    }
+
+    /**
+     * Narrows workflow alerts to those the grant may see. A rule with a single binding
+     * (geofence rules) is judged by that device. A DAG automation can read several
+     * devices, and an application must not learn of a device outside its grant, so its
+     * alert is seen only when every device the alert lists (the devices its execution
+     * reads, spec 037) is granted; one that lists none is not seen.
+     *
+     * @param  Builder<Alert>  $alerts
+     * @return Builder<Alert>
+     */
+    public function alertQuery(Builder $alerts): Builder
+    {
+        $listed = fn (): QueryBuilder => DB::table('automation_alert_devices')->selectRaw('1')
+            ->whereColumn('automation_alert_devices.automation_alert_id', 'automation_alerts.id');
+
+        return $alerts->where(fn (Builder $seen) => $seen
+            ->whereHas('deployment', fn (Builder $deployment) => $deployment->whereIn('definition->binding->device_uuid', $this->deviceQuery()->select(DB::raw('cast(uuid as varchar)'))))
+            ->orWhere(fn (Builder $dag) => $dag
+                ->whereHas('deployment', fn (Builder $deployment) => $deployment->whereNull('definition->binding->device_uuid'))
+                ->whereExists($listed())
+                ->whereNotExists($listed()->whereNotIn('automation_alert_devices.device_id', $this->deviceQuery()->select('id')))));
+    }
+
+    /**
+     * Narrows feed events to those the grant may see: the events of a granted device,
+     * less the alert events of a workflow alert the grant may not see. An alert event's
+     * `resource_uuid` is its alert, so the feed, webhooks and the alert reads agree.
+     */
+    public function eventQuery(QueryBuilder $events): QueryBuilder
+    {
+        return $events->where('integration_events.organization_id', $this->organizationId)
+            ->whereIn('integration_events.device_uuid', $this->resolveUuids())
+            ->whereNotExists(Alert::query()->selectRaw('1')
+                ->whereColumn('automation_alerts.uuid', 'integration_events.resource_uuid')
+                ->where('automation_alerts.kind', Alert::WORKFLOW)
+                ->whereNot(fn (Builder $alert) => $this->alertQuery($alert)));
     }
 
     /** The active scoped entities of the organization, as an id subquery. */
