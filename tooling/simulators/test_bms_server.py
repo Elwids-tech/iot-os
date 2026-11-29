@@ -353,7 +353,7 @@ class ControlPortTest(ServerTest):
 
     async def test_scenarios_switch_on_and_off(self):
         status, body = await self.http('GET', '/scenarios')
-        self.assertEqual((status, len(body['scenarios'])), (200, 18))
+        self.assertEqual((status, len(body['scenarios'])), (200, 19))
         status, body = await self.http('POST', '/scenarios/controller_offline', {'on': True})
         self.assertEqual((status, body['target']), (200, 'L03-VAV-2'))
         self.assertEqual(self.bms.physics.quality('L03-VAV-2.zone_temperature'), 'BadNoCommunication')
@@ -401,7 +401,7 @@ class CommandLineTest(unittest.TestCase):
     def test_export_model_prints_the_building_and_stops(self):
         result = subprocess.run([sys.executable, str(HERE / 'bms_server.py'), '--export-model', '--size', 'tower'],
                                 capture_output=True, text=True, check=True, timeout=60)
-        self.assertEqual(json.loads(result.stdout)['totals'], {'levels': 14, 'points': 2466, 'commands': 531, 'devices': 294})
+        self.assertEqual(json.loads(result.stdout)['totals'], {'levels': 14, 'points': 2513, 'commands': 539, 'devices': 299})
 
     def test_sign_in_values_and_certificates_are_written_once_and_kept_private(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -415,6 +415,16 @@ class CommandLineTest(unittest.TestCase):
             self.assertEqual((root / 'devices' / 'bms.json').stat().st_mode & 0o777, 0o600)
             self.assertEqual((root / 'certs').stat().st_mode & 0o777, 0o700)
 
+
+class EngineeringUnitTest(unittest.TestCase):
+    def test_every_unit_of_the_largest_building_has_an_engineering_unit(self):
+        # A unit the tests' standard size does not use must not stop the server at a larger size.
+        units = {point.spec['unit'] for point in build(load(), 'large').points.values() if point.spec.get('unit')}
+        for text in units:
+            unit = bms_server.engineering_unit(text)
+            self.assertEqual(unit.DisplayName.Text, text)
+            self.assertEqual(unit.UnitId, bms_server.unit_id(bms_server.UNECE[text]) if text in bms_server.UNECE else -1, text)
+        self.assertIn('µmol/m²/s', units)
 
 if __name__ == '__main__':
     unittest.main()

@@ -28,7 +28,7 @@ through the API.
    range. Write as anonymous. **Expect** it is refused as not allowed.
 6. Switch on **power outage**. **Expect** the transfer switch reads generator, the
    generator runs and the main meter reads no power.
-7. Start with `--size tower`. **Expect** fourteen levels, 2,466 points; the floor
+7. Start with `--size tower`. **Expect** fourteen levels, 2,513 points; the floor
    sub-meters add up to the main meter within 1%.
 8. `--export-model` prints the building; its totals match
    [the building plan](building.md#totals-and-sizes).

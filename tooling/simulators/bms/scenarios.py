@@ -46,6 +46,7 @@ CATALOGUE = [
     Scenario('water_leak', 'Water leak', "A leak detector turns on and the building's water flow rises.", 'level', 'L03'),
     Scenario('car_park_co', 'Car park carbon monoxide', 'Carbon monoxide rises on one car park level; its fans speed up.', 'car park level', 'B1'),
     Scenario('lift_fault', 'Lift fault', 'One lift goes out of service.', 'lift', 'G-LIFT-1'),
+    Scenario('cold_room_door', 'Cold room door left open', "A cold store's door is propped open; the room warms and its alarms follow.", 'cold room', 'L01-CR-1'),
     Scenario('fire_alarm', 'Fire alarm', "One level's fire alarm turns on; its air handling unit stops.", 'level', 'L03'),
 ]
 BY_NAME = {s.name: s for s in CATALOGUE}
@@ -153,7 +154,7 @@ class Scenarios:
         if item is None:
             raise ScenarioError(f'There is no equipment {target} at this size.')
         wanted = {'zone box': ZONE_BOXES, 'air handling unit': ('air_handling_unit',), 'chiller': ('chiller',),
-                  'meter': METERS, 'lift': ('lift',)}.get(kind)
+                  'meter': METERS, 'lift': ('lift',), 'cold room': ('cold_room', 'freezer_room')}.get(kind)
         if wanted and item.type not in wanted:
             raise ScenarioError(f'{target} is not a {kind}.')
 
@@ -197,6 +198,8 @@ class Scenarios:
             _toggle(p.fumes, target, on)
         elif name == 'lift_fault':
             _toggle(p.out_of_service, target, on)
+        elif name == 'cold_room_door':
+            _toggle(p.doors_open, target, on)
         elif name == 'fire_alarm':
             _toggle(p.fires, target, on)
 

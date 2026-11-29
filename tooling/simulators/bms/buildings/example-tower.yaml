@@ -119,6 +119,13 @@ plans:
       - {key: EM-1, type: electricity_sub_meter, name: Conference sub-meter, at: [31.6, 19.5, 0], facing: 270, fed_by: {power: B1-EM-4}}
       - {key: EM-2, type: electricity_sub_meter, name: Café and kitchen sub-meter, at: [31.6, 18.4, 0], facing: 270, fed_by: {power: B1-EM-4}}
       - {key: SEN-1, type: level_1_sensors, name: Kitchen sensors, zone: Z7, at: [44.0, 5.9, 1.5]}
+      # The kitchen's cold stores, at its east end, and an indoor garden under grow lights
+      # in the hall east of the core.
+      - {key: CR-1, type: cold_room, name: Chilled store, zone: Z7, at: [46.3, 1.5, 0], facing: 270, fed_by: {power: EM-2}}
+      - {key: FR-1, type: freezer_room, name: Freezer, zone: Z7, at: [46.3, 4.4, 0], facing: 270, fed_by: {power: EM-2}}
+      - {key: GL-1, type: grow_light, name: Garden grow lights south, zone: Z5, at: [37.5, 12.0, 3.2], facing: 0, fed_by: {power: EM-2}}
+      - {key: GL-2, type: grow_light, name: Garden grow lights north, zone: Z5, at: [37.5, 18.0, 3.2], facing: 0, fed_by: {power: EM-2}}
+      - {key: GDN-1, type: garden_sensors, name: Garden sensors, zone: Z5, at: [40.5, 15.0, 1.2]}
 
   ground:
     zones:
@@ -401,6 +408,72 @@ library:
       - {key: enable, name: Enable, kind: command, command: request, type: boolean, default: true, brick: Enable_Command}
       - {key: temperature_setpoint, name: Temperature setpoint, kind: command, command: setpoint, type: number, unit: °C, limits: [18, 27], default: 22.0, brick: Return_Air_Temperature_Setpoint}
       - {key: humidity_setpoint, name: Humidity setpoint, kind: command, command: setpoint, type: number, unit: '%', limits: [30, 60], default: 45, brick: Humidity_Setpoint}
+
+  # A walk-in cold store: a compressor holds the room at its setpoint, a timed defrost warms
+  # it a little, and an open door warms it quickly. The alarms wait before they turn on,
+  # and the high temperature alarm holds off through a defrost, as a store's controller does.
+  cold_room:
+    name: Cold room
+    kind: CR
+    footprint: [3.0, 2.6, 2.6]
+    points:
+      - {key: room_temperature, name: Room temperature, kind: sensor, type: number, unit: °C, range: [-30, 40], brick: Air_Temperature_Sensor}
+      - {key: product_temperature, name: Product temperature, kind: sensor, type: number, unit: °C, range: [-30, 40], brick: Temperature_Sensor}
+      - {key: door_open, name: Door open, kind: status, type: boolean, brick: Open_Close_Status}
+      - {key: compressor_status, name: Compressor status, kind: status, type: boolean, brick: Run_Status}
+      - {key: defrost_active, name: Defrost active, kind: status, type: boolean, brick: Status}
+      - {key: power, name: Power, kind: sensor, type: number, unit: kW, range: [0, 10], brick: Electric_Power_Sensor}
+      - {key: high_temperature_alarm, name: High temperature alarm, kind: alarm, type: boolean, brick: High_Temperature_Alarm}
+      - {key: door_open_alarm, name: Door left open alarm, kind: alarm, type: boolean, brick: Alarm}
+      - {key: run_hours, name: Compressor run hours, kind: total, type: number, unit: h, brick: Run_Time_Sensor}
+      - {key: temperature_setpoint, name: Temperature setpoint, kind: command, command: setpoint, type: number, unit: °C, limits: [0, 8], default: 3.0, brick: Air_Temperature_Setpoint}
+
+  freezer_room:
+    name: Freezer room
+    kind: FR
+    footprint: [3.0, 2.6, 2.6]
+    points:
+      - {key: room_temperature, name: Room temperature, kind: sensor, type: number, unit: °C, range: [-30, 40], brick: Air_Temperature_Sensor}
+      - {key: product_temperature, name: Product temperature, kind: sensor, type: number, unit: °C, range: [-30, 40], brick: Temperature_Sensor}
+      - {key: door_open, name: Door open, kind: status, type: boolean, brick: Open_Close_Status}
+      - {key: compressor_status, name: Compressor status, kind: status, type: boolean, brick: Run_Status}
+      - {key: defrost_active, name: Defrost active, kind: status, type: boolean, brick: Status}
+      - {key: power, name: Power, kind: sensor, type: number, unit: kW, range: [0, 10], brick: Electric_Power_Sensor}
+      - {key: high_temperature_alarm, name: High temperature alarm, kind: alarm, type: boolean, brick: High_Temperature_Alarm}
+      - {key: door_open_alarm, name: Door left open alarm, kind: alarm, type: boolean, brick: Alarm}
+      - {key: run_hours, name: Compressor run hours, kind: total, type: number, unit: h, brick: Run_Time_Sensor}
+      - {key: temperature_setpoint, name: Temperature setpoint, kind: command, command: setpoint, type: number, unit: °C, limits: [-25, -15], default: -20.0, brick: Air_Temperature_Setpoint}
+
+  # A bank of grow lights over planting. Its ultraviolet channel runs only while it is
+  # enabled, the lights are on and nobody is in the room: the lockout is the fitting's own.
+  grow_light:
+    name: Grow light bank
+    kind: GL
+    footprint: [6.0, 3.0, 0.3]
+    points:
+      - {key: light_level, name: Light level at the plants, kind: sensor, type: number, unit: µmol/m²/s, range: [0, 800], brick: Illuminance_Sensor}
+      - {key: daily_light, name: Light given today, kind: sensor, type: number, unit: mol/m², range: [0, 60], brick: Sensor}
+      - {key: power, name: Power, kind: sensor, type: number, unit: kW, range: [0, 10], brick: Electric_Power_Sensor}
+      - {key: lights_on, name: On or off, kind: status, type: boolean, brick: Luminance_Status}
+      - {key: uv_on, name: Ultraviolet on, kind: status, type: boolean, brick: Status}
+      - {key: uv_lockout, name: Ultraviolet locked out, kind: status, type: boolean, brick: Status}
+      - {key: energy, name: Energy, kind: total, type: number, unit: kWh, brick: Electric_Energy_Sensor}
+      - {key: level, name: Level, kind: command, command: setpoint, type: number, unit: '%', limits: [0, 100], default: 70, brick: Luminance_Command}
+      - {key: uv_enable, name: Ultraviolet enable, kind: command, command: request, type: boolean, default: true, brick: Enable_Command}
+      - {key: mode, name: Mode, kind: command, command: mode, type: state, states: ['Auto', 'On', 'Off'], default: 'Auto', brick: Mode_Command}
+
+  garden_sensors:
+    name: Garden sensors
+    kind: GDN
+    footprint: [0.1, 0.03, 0.1]
+    points:
+      - {key: air_temperature, name: Air temperature, kind: sensor, type: number, unit: °C, range: [0, 45], brick: Air_Temperature_Sensor}
+      - {key: humidity, name: Humidity, kind: sensor, type: number, unit: '%', range: [0, 100], brick: Relative_Humidity_Sensor}
+      - {key: co2, name: Carbon dioxide, kind: sensor, type: number, unit: ppm, range: [300, 3000], brick: CO2_Level_Sensor}
+      - {key: tank_level, name: Irrigation tank level, kind: sensor, type: number, unit: '%', range: [0, 100], brick: Level_Sensor}
+      - {key: irrigation_pump_status, name: Irrigation pump status, kind: status, type: boolean, brick: Run_Status}
+      - {key: low_tank_alarm, name: Irrigation tank low alarm, kind: alarm, type: boolean, brick: Low_Level_Alarm}
+      - {key: leak_detector, name: Leak detector under the planting, kind: alarm, type: boolean, brick: Leak_Alarm}
 
   outdoor_air_unit:
     name: Outdoor air unit
