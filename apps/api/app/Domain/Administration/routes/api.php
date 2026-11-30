@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Domain\Administration\Http\Controllers\OrganizationAdministrationController;
 use App\Domain\Administration\Http\Controllers\OrganizationInvitationController;
 use App\Domain\Administration\Http\Controllers\OrganizationMemberController;
+use App\Domain\Administration\Http\Controllers\OrganizationNameController;
 use App\Domain\Administration\Http\Controllers\OrganizationRoleController;
 use App\Domain\Administration\Http\Controllers\OrganizationSecurityController;
 use App\Domain\Administration\Http\Controllers\PlatformInvitationController;
@@ -123,6 +124,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::prefix('organizations/{organization}')->name('organizations.')->whereUuid(['organization', 'invitation'])->group(function (): void {
             Route::get('administration', [OrganizationAdministrationController::class, 'show'])
                 ->name('administration.show');
+
+            // The organization's own name, needing Organization.update.
+            Route::put('name', [OrganizationNameController::class, 'update'])->name('name.update');
 
             Route::get('roles', [OrganizationRoleController::class, 'index'])->name('roles.index');
             Route::get('role-permissions', [OrganizationRoleController::class, 'permissions'])->name('roles.permissions');

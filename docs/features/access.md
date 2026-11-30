@@ -440,7 +440,10 @@ remove the last one run under a lock. Violations return 422 with a field error.
 
 ### In the portal
 
-**Settings → Members** has People (search, change roles, remove) and Invitations
+**Settings → General → Name** renames the organization for people with
+`Organization.update` (Organization Admin by default); everyone else sees the name
+read-only. The slug, billing account and earlier billing assignments keep their
+names, and the change is logged as `organization.updated`. **Settings → Members** has People (search, change roles, remove) and Invitations
 (resend, revoke). **Invite people** takes an email and roles; roles with
 permissions you don't hold are shown locked. **Settings → Roles** edits built-in and
 custom roles with the shared permission matrix; Organization Admin is read-only.
@@ -459,7 +462,8 @@ per day per organization. Invitation acceptance is public
 
 ### API
 
-Under `/api/v1/organizations/{organization}`: `members` (search, paging; each with
+Under `/api/v1/organizations/{organization}`: `PUT name` (`{name}`, trimmed, up to 255 characters; needs `Organization.update`),
+`members` (search, paging; each with
 `is_current_user` and `manageable`), `PUT/DELETE members/{user_id}` (integer ids,
 [ADR-013](../adr/ADR-013-integer-user-ids.md)), `roles`, `role-permissions`
 (the ceiling with `grantable` flags), `invitations`, `invitations/{uuid}/resend`.

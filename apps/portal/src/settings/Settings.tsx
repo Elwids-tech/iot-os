@@ -23,6 +23,7 @@ import { AiAppsSettings } from "../agents/AiAppsSettings"
 import { agentAccessOffered } from "../agents/model"
 import { SecuritySettings } from "./Security"
 import { OrganizationLogoPanel } from "./OrganizationLogo"
+import { OrganizationNamePanel } from "./OrganizationName"
 
 /** One place for organization and personal settings. */
 export default function SettingsRoutes() {
@@ -78,6 +79,7 @@ function GeneralSettings() {
   return (
     <div className="flex max-w-form flex-col gap-(--panel-gap)">
       <h2 className="text-title">General</h2>
+      <OrganizationNamePanel />
       <Panel>
         <PanelHeader>
           <PanelTitle>Time zone</PanelTitle>
