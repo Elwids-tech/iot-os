@@ -170,6 +170,30 @@ year; `null` for none). Grants approve exact values, not ranges, and need
 expiry lasts until the deployment is replaced or disabled or its approver loses that
 permission. Deployments and grants are immutable.
 
+#### Commands to a building
+
+A device collected from a building's server ([command points](adapters.md#opc-ua))
+is commanded through the same grants, with three additions (spec 040 FR-033 to
+FR-035):
+
+- **Limits at the review.** A grant's value must be inside the point map's limits or
+  states, or activation is refused with a 422 naming the device and the setting. The
+  value is checked again at every send, with the writing switches.
+- **Overrides.** A setting that takes equipment out of automatic (an
+  [override point](devices.md#overrides)) carries `override_duration` in its grant,
+  one of `one_hour`, `four_hours`, `next_morning` or `until_released`; the review
+  offers the organization's default first. A duration on any other setting is
+  refused. The editor says when a setting takes equipment out of automatic, and when
+  a step sets another point of a device that has an override point it offers to set
+  that point too, as a command of its own with its own grant.
+- **Why commands stopped.** When writing is turned off (for the platform, the
+  organization or the connection, or the connection has no write sign-in), or the
+  approver no longer holds `Device.command` or `Workflow.activate`, the action fails
+  with the reason and the automation keeps it as `commands_held` (`reason`,
+  `message`, `at`), shown at the top of the editor. Nothing is sent meanwhile. It
+  clears at the next command sent, so turning writing back on resumes the commands;
+  an approver who lost the permission needs somebody who holds it to activate again.
+
 In the editor, **Activate** saves pending edits and opens the review. Once an
 automation runs, **Save and apply** saves and applies in one step; the review opens
 only when the automation sends device commands, and **Save draft** keeps edits

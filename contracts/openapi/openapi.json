@@ -50793,6 +50793,7 @@
           "value",
           "automatic",
           "made_by",
+          "automation",
           "command_uuid",
           "started_at",
           "seen_at",
@@ -50864,6 +50865,30 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DeviceOverridePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "automation": {
+            "description": "The automation that made it (FR-034); `made_by` is then the person who approved its commands. Null for an override a person made, or one made at the building.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "uuid",
+                  "name"
+                ],
+                "properties": {
+                  "uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
               },
               {
                 "type": "null"

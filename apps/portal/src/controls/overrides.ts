@@ -21,9 +21,12 @@ export function overrideState(override: DeviceOverride) {
   return override.made === "building" ? "at_building" : "overridden"
 }
 
-/** Who took it out of automatic: a person, or nobody the platform knows. */
-export const overrideBy = (override: DeviceOverride) =>
-  override.made === "building" ? "At the building" : (override.made_by?.name ?? "Former user")
+/** Who took it out of automatic: a person, an automation and who approved it, or nobody the platform knows. */
+export function overrideBy(override: DeviceOverride) {
+  if (override.made === "building") return "At the building"
+  const person = override.made_by?.name ?? "Former user"
+  return override.automation ? `${override.automation.name}, approved by ${person}` : person
+}
 
 /** When it goes back by itself: "Until released", "Was due 1 Dec 2026, 10:10:00", or the time. */
 export function overrideUntil(override: DeviceOverride) {

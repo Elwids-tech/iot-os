@@ -11,6 +11,7 @@ import { Status } from "@iot-os/ui/components/status-mark"
 import { formatDateTime } from "@iot-os/ui/lib/format"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
 import { HandIcon } from "lucide-react"
+import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import { api } from "../lib/api"
 import { Confirm, RequestError } from "../components/forms"
@@ -82,7 +83,24 @@ export function OverridesPage() {
         </div>
       ),
     },
-    { id: "by", header: "By", sortable: true, value: (o) => overrideBy(o), cell: (o) => overrideBy(o) },
+    {
+      id: "by",
+      header: "By",
+      sortable: true,
+      value: (o) => overrideBy(o),
+      // An automation's override names the automation, with a way to it, and who approved it.
+      cell: (o) =>
+        o.automation ? (
+          <span>
+            <Link className="text-primary underline" to={`/organizations/${encodeURIComponent(org)}/automation/${encodeURIComponent(o.automation.uuid)}`}>
+              {o.automation.name}
+            </Link>
+            , approved by {o.made_by?.name ?? "Former user"}
+          </span>
+        ) : (
+          overrideBy(o)
+        ),
+    },
     {
       id: "since",
       header: "Since",

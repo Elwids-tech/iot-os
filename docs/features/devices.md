@@ -701,6 +701,12 @@ track of that until it is put back (spec 040, FR-018 to FR-021;
   who may command the device may. An override of the platform's whose point reads
   automatic again, with no release of the platform's on its way, was put back at the
   building and is closed as such when the list is next read.
+- **Made by an automation.** An automation's command to an override point lasts as
+  its grant says (`override_duration`, chosen at the review; see
+  [automation](automation.md#commands-to-a-building)). Its override belongs to the
+  person who approved the grant, is listed with the automation (`automation` on the
+  row), and is released like any other. An automation that sends the automatic value
+  to somebody else's override needs its approver to hold `Device.release-override`.
 
 The device's Control tab shows the duration picker on an override point, and for an
 overridden one who did it, since when and until when, with **Release to automatic**.

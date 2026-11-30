@@ -74,7 +74,7 @@ components:
         a point that reads off its automatic value with no such command (FR-021): that one
         has no `uuid`, no person and no start, only when it was last read (`seen_at`), and
         the platform never releases it on its own.
-      required: [uuid, made, device, parameter_uuid, parameter_key, parameter_name, value, automatic, made_by, command_uuid, started_at, seen_at, release_at, releasing, release_failed_at, release_failure, released_at, ended, released_by, can_release]
+      required: [uuid, made, device, parameter_uuid, parameter_key, parameter_name, value, automatic, made_by, automation, command_uuid, started_at, seen_at, release_at, releasing, release_failed_at, release_failure, released_at, ended, released_by, can_release]
       properties:
         uuid:
           type: [string, 'null']
@@ -107,6 +107,20 @@ components:
         made_by:
           oneOf:
             - $ref: '#/components/schemas/DeviceOverridePerson'
+            - type: 'null'
+        automation:
+          description: >-
+            The automation that made it (FR-034); `made_by` is then the person who approved
+            its commands. Null for an override a person made, or one made at the building.
+          oneOf:
+            - type: object
+              required: [uuid, name]
+              properties:
+                uuid:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
             - type: 'null'
         command_uuid:
           type: [string, 'null']

@@ -181,6 +181,27 @@ final class BuildingWrites
         if ($refusal) {
             throw new HttpResponseException(response()->json($refusal, 409));
         }
+        $this->ensureInside($adapter, $parameter, $value);
+    }
+
+    /**
+     * Refuses a value the deployed point map does not allow, whatever the switches say:
+     * what an automation's grant is checked against when it is activated (FR-033). A
+     * device that is not collected passes untouched.
+     *
+     * @param  array{key: string, label?: string}  $parameter
+     */
+    public function ensureAllowed(Device $device, array $parameter, mixed $value): void
+    {
+        $adapter = $this->adapterOf($device);
+        if ($adapter) {
+            $this->ensureInside($adapter, $parameter, $value);
+        }
+    }
+
+    /** @param  array{key: string, label?: string}  $parameter */
+    private function ensureInside(DeviceAdapter $adapter, array $parameter, mixed $value): void
+    {
         $map = AdapterRevision::where('uuid', $adapter->applied_revision_uuid)->value('definition')['source']['point_map'] ?? [];
         $command = PointMaps::commands($map)[$parameter['key']] ?? null;
         if ($command === null) {
@@ -196,5 +217,11 @@ final class BuildingWrites
                 ? "Send a value from {$command['limits'][0]} to {$command['limits'][1]}."
                 : 'Send one of the states this point may be set to.']);
         }
+    }
+
+    /** Whether a refusal says writing is switched off, rather than something about the value. */
+    public static function isSwitchedOff(?string $reason): bool
+    {
+        return in_array($reason, ['deployment_off', 'organization_off', 'no_write_sign_in', 'connection_off'], true);
     }
 }

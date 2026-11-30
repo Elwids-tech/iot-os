@@ -21,6 +21,7 @@ const override = (values: Record<string, unknown>) => ({
   value: 1,
   automatic: 0,
   made_by: { user_id: 7, name: "Ada Operator" },
+  automation: null,
   command_uuid: "e0000000-0000-4000-8000-000000000001",
   started_at: at(-600),
   seen_at: null,
@@ -41,6 +42,7 @@ const open = [
     uuid: "d0000000-0000-4000-8000-000000000002",
     device: { uuid: unit, name: "L05 air handling unit" },
     made_by: { user_id: 9, name: "Grace Lead" },
+    automation: { uuid: "f0000000-0000-4000-8000-000000000001", name: "Cool the plant room" },
     release_at: at(-900),
     release_failed_at: at(-890),
     release_failure: "Writing is turned off on the connection Example Tower BMS.",
@@ -108,6 +110,9 @@ test("lists what is out of automatic, why one was not released, and what was ove
   await expect(row("L05 air handling unit")).toContainText("Not released")
   await expect(row("L05 air handling unit")).toContainText("Writing is turned off on the connection Example Tower BMS.")
   await expect(row("L05 air handling unit")).toContainText("Was due")
+  // An automation's override names the automation, with a link to it, and who approved it.
+  await expect(row("L05 air handling unit")).toContainText("Cool the plant room, approved by Grace Lead")
+  await expect(row("L05 air handling unit").getByRole("link", { name: "Cool the plant room" })).toHaveAttribute("href", `/organizations/${org}/automation/f0000000-0000-4000-8000-000000000001`)
   await expect(row("L05 air handling unit").getByRole("button", { name: /^Actions for/ })).toHaveCount(0)
   // Made at the building: no person, no start, and nothing ends it by itself.
   await expect(row("B1 yard lights")).toContainText("Overridden at the building")

@@ -2,7 +2,22 @@ import type { DeviceProfileParameter } from "@iot-os/api-client"
 import type { Binding, Resource, Workflow, WorkflowNode } from "@iot-os/workflow-editor"
 import { controlSpec, type ControlValue } from "../controls/model"
 
-export type ControlResource = Omit<Resource, "parameters"> & { parameters: DeviceProfileParameter[] }
+/** A command point that takes equipment out of automatic says which value is automatic (spec 040). */
+export type ControlParameter = DeviceProfileParameter & { override?: { automatic: number | boolean } }
+export type ControlResource = Omit<Resource, "parameters"> & { parameters: ControlParameter[] }
+
+const same = (a: unknown, b: unknown) => (typeof a === "number" && typeof b === "number" ? a === b : a === b)
+/** Whether setting this value takes the equipment out of automatic. */
+export const takesOutOfAutomatic = (parameter: ControlParameter | undefined, value: unknown) =>
+  Boolean(parameter?.override) && !same(value, parameter!.override!.automatic)
+/** The first value of an override point that is not automatic, to offer when it is added to a step. */
+export function outOfAutomatic(parameter: ControlParameter): unknown {
+  const automatic = parameter.override?.automatic
+  const other = controlSpec(parameter).options?.find((option) => !same(option, automatic))
+  if (other !== undefined) return other
+  if (typeof automatic === "boolean") return !automatic
+  return automatic === 0 ? 1 : 0
+}
 export function commandSettings(node: WorkflowNode): Record<string, unknown> {
   if (node.config.settings && typeof node.config.settings === "object" && !Array.isArray(node.config.settings))
     return node.config.settings as Record<string, unknown>
@@ -36,6 +51,7 @@ export function updateDeviceSettings(graph: Workflow, node: WorkflowNode, device
   const { binding: _binding, value: _value, ...config } = node.config
   return { ...graph, bindings, nodes: graph.nodes.map(n => n.id === node.id ? { ...node, config: { ...config, settings } } : n) }
 }
-export function commandGrants(graph: Workflow) {
-  return graph.nodes.filter(n => n.type === "action.command.v1").flatMap(n => Object.entries(commandSettings(n)).map(([binding, value]) => ({ node_id: n.id, binding, value, cooldown_seconds: n.config.cooldown_seconds })))
+/** One grant per setting; a setting that takes equipment out of automatic carries how long, by binding role. */
+export function commandGrants(graph: Workflow, durations: Record<string, string> = {}) {
+  return graph.nodes.filter(n => n.type === "action.command.v1").flatMap(n => Object.entries(commandSettings(n)).map(([binding, value]) => ({ node_id: n.id, binding, value, cooldown_seconds: n.config.cooldown_seconds, ...(durations[binding] ? { override_duration: durations[binding] } : {}) })))
 }

@@ -21,6 +21,7 @@ use App\Domain\Devices\Services\DeviceAudit;
 use App\Domain\Devices\Services\DeviceAuthorization;
 use App\Domain\Devices\Services\Moves\CarriedItems;
 use App\Domain\Devices\Services\Moves\MovedDevices;
+use App\Domain\Devices\Services\Overrides;
 use App\Domain\Devices\Services\RuntimeClient;
 use App\Domain\Shared\Models\Organization;
 use Illuminate\Http\Request;
@@ -284,14 +285,16 @@ final class DagController
         return ['data' => $page->getCollection()->map(function ($device) use ($controllable, $polled) {
             $c = $device->configurations()->where('uuid', $device->applied_configuration_uuid)->first();
             $p = $c ? json_decode($c->definition['profile_canonical_json'], true) : [];
+            // A command point that takes equipment out of automatic says which value is automatic (spec 040).
+            $overrides = $controllable ? app(Overrides::class)->points($device) : [];
             $parameters = collect($p['parameters'] ?? [])->filter(function ($p) use ($c, $controllable) {
                 $mapping = collect($c->definition['mappings'] ?? [])->firstWhere('parameter_uuid', $p['uuid']);
 
                 return $mapping && (! $controllable || (($p['accepts_command'] ?? false) && ($p['reports_state'] ?? false) && ($mapping['command_metric'] ?? null)));
-            })->values();
+            })->map(fn (array $p) => isset($overrides[$p['key'] ?? '']) ? [...$p, 'override' => ['automatic' => $overrides[$p['key']]['automatic']]] : $p)->values();
 
             return ['device_uuid' => $device->uuid, 'name' => $device->name, 'configuration_uuid' => $device->applied_configuration_uuid, 'generation' => $device->applied_generation, 'poll_interval_seconds' => $polled[$device->id] ?? null, 'parameters' => $parameters];
-        }), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]];
+        }), 'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'override_default_duration' => $organization->override_default_duration]];
     }
 
     public function health(Request $r, Organization $organization): array
@@ -327,13 +330,16 @@ final class DagController
     {
         $deployment = DB::table('automation_deployments')->where('automation_workflow_id', $w->id)->orderByDesc('generation')->first();
         // The draft revision that runs (or is being applied), so the editor knows whether saved changes still need applying.
-        $active = $w->desired_deployment_uuid ? DB::table('automation_deployments')->where('uuid', $w->desired_deployment_uuid)->value('draft_revision') : null;
+        $desired = $w->desired_deployment_uuid ? DB::table('automation_deployments')->where('uuid', $w->desired_deployment_uuid)->first(['draft_revision', 'commands_held']) : null;
+        $active = $desired?->draft_revision;
+        // Why its commands are not being sent: writing is off, or the approver lost the permission (spec 040 FR-035).
+        $held = $desired?->commands_held ? json_decode($desired->commands_held, true) : null;
 
         // Archived as moved, and the bound devices that moved away (spec 031): the editor names them.
         $movedTo = $w->archived_by_move_id ? CarriedItems::movedTo([$w->id]) : [];
 
         return [...$w->only(self::VIEW), ...$w->archiveState(), 'moved_to' => $movedTo[$w->id] ?? null,
             'moved_devices' => array_values(MovedDevices::among($w->organization_id, WorkflowRewrite::devices($w->workflow ?? []))),
-            'deployment_diagnostic' => DagDiagnostic::forWorkflow($deployment?->diagnostic, $w->workflow, $w->organization_id), 'active_revision' => $active];
+            'deployment_diagnostic' => DagDiagnostic::forWorkflow($deployment?->diagnostic, $w->workflow, $w->organization_id), 'active_revision' => $active, 'commands_held' => $held];
     }
 }
