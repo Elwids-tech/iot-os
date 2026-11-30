@@ -837,6 +837,11 @@ export class ApiClient {
     return this.data<OrganizationSecurity>(`/api/v1/organizations/${encodeURIComponent(org)}/security`, "PUT", { two_step_required: required })
   }
 
+  /** Renames the organization. Needs `Organization.update`; the slug stays. */
+  renameOrganization(org: string, name: string): Promise<{ uuid: string; name: string }> {
+    return this.data<{ uuid: string; name: string }>(`/api/v1/organizations/${encodeURIComponent(org)}/name`, "PUT", { name })
+  }
+
   /**
    * Where the passkey ceremonies run (spec 034): sign in, confirm the person instead of
    * their password, and add a passkey. Each options route answers `404` where passkeys

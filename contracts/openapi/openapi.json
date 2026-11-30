@@ -8893,7 +8893,7 @@
     },
     "/v1/admin/organizations/{organization}/settings/telemetry-retention": {
       "get": {
-        "operationId": "domain.devices.retention.show_160",
+        "operationId": "domain.devices.retention.show_161",
         "tags": [
           "Retention"
         ],
@@ -8942,7 +8942,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.devices.retention.update_161",
+        "operationId": "domain.devices.retention.update_162",
         "tags": [
           "Retention"
         ],
@@ -9605,7 +9605,7 @@
     },
     "/v1/admin/settings/telemetry-retention": {
       "get": {
-        "operationId": "domain.devices.retention.show_158",
+        "operationId": "domain.devices.retention.show_159",
         "tags": [
           "Retention"
         ],
@@ -9637,7 +9637,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.devices.retention.update_159",
+        "operationId": "domain.devices.retention.update_160",
         "tags": [
           "Retention"
         ],
@@ -39141,6 +39141,99 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/name": {
+      "put": {
+        "operationId": "v1.organizations.name.update",
+        "tags": [
+          "OrganizationName"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 255
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "uuid": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "uuid",
+                        "name"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/overrides": {
       "get": {
         "operationId": "override.index",
@@ -42621,7 +42714,7 @@
     },
     "/v1/organizations/{organization}/workflows/dag/settings": {
       "get": {
-        "operationId": "domain.automation.dag.settings_205",
+        "operationId": "domain.automation.dag.settings_206",
         "tags": [
           "Dag"
         ],
@@ -42696,7 +42789,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.automation.dag.settings_206",
+        "operationId": "domain.automation.dag.settings_207",
         "tags": [
           "Dag"
         ],
@@ -44103,7 +44196,7 @@
         "x-schema-status": "pending"
       },
       "post": {
-        "operationId": "domain.automation.scenario.save_221",
+        "operationId": "domain.automation.scenario.save_222",
         "tags": [
           "Scenario"
         ],
@@ -44219,7 +44312,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}": {
       "put": {
-        "operationId": "domain.automation.scenario.save_222",
+        "operationId": "domain.automation.scenario.save_223",
         "tags": [
           "Scenario"
         ],
@@ -45015,7 +45108,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/timeline": {
       "get": {
-        "operationId": "domain.automation.dag.timeline_212",
+        "operationId": "domain.automation.dag.timeline_213",
         "tags": [
           "Dag"
         ],
@@ -45086,7 +45179,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/timeline/{evaluation}": {
       "get": {
-        "operationId": "domain.automation.dag.timeline_213",
+        "operationId": "domain.automation.dag.timeline_214",
         "tags": [
           "Dag"
         ],
