@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Devices\Services;
 
 use App\Domain\Automation\Models\Alert;
+use App\Domain\Automation\Models\Workflow;
 use App\Domain\Automation\Notifications\AlertTransitionNotification;
 use App\Domain\DeviceAdapters\Models\AdapterCandidate;
 use App\Domain\DeviceAdapters\Models\DeviceAdapter;
@@ -175,7 +176,8 @@ final class Overrides
 
             return;
         }
-        $made = ['device_command_id' => $command->id, 'made_by' => $command->created_by, 'value' => $command->value, 'automatic' => $automatic,
+        // An automation's override is its approver's, listed with the automation (FR-034).
+        $made = ['device_command_id' => $command->id, 'made_by' => $command->created_by, 'automation_workflow_id' => $command->automation_workflow_id, 'value' => $command->value, 'automatic' => $automatic,
             'release_at' => $command->override_release_at, 'release_command_id' => null, 'release_failed_at' => null, 'release_failure' => null];
         if ($open) {
             // The newest command is the override now: its value, its person and its duration.
@@ -461,10 +463,12 @@ final class Overrides
             return (string) ($labels[$override->device_id][$override->parameter_uuid] ?? $override->parameter_key);
         };
         $person = fn (?int $id) => $id === null ? null : ['user_id' => $id, 'name' => $names[$id] ?? 'Former user'];
+        $automations = Workflow::whereIn('id', $rows->pluck('automation_workflow_id')->filter()->unique())->get(['id', 'uuid', 'name'])->keyBy('id');
+        $automation = fn (?int $id) => $id !== null && isset($automations[$id]) ? $automations[$id]->only(['uuid', 'name']) : null;
         $views = $rows->map(fn (DeviceOverride $override) => [
             'uuid' => $override->uuid, 'made' => 'platform', 'device' => $override->device->only(['uuid', 'name']),
             'parameter_uuid' => $override->parameter_uuid, 'parameter_key' => $override->parameter_key, 'parameter_name' => $label($override),
-            'value' => $override->value, 'automatic' => $override->automatic, 'made_by' => $person($override->made_by), 'command_uuid' => $override->command?->uuid,
+            'value' => $override->value, 'automatic' => $override->automatic, 'made_by' => $person($override->made_by), 'automation' => $automation($override->automation_workflow_id), 'command_uuid' => $override->command?->uuid,
             'started_at' => $override->started_at->toJSON(), 'seen_at' => null, 'release_at' => $override->release_at?->toJSON(),
             'releasing' => $override->release_command_id !== null && $override->release_failed_at === null && $override->released_at === null,
             'release_failed_at' => $override->release_failed_at?->toJSON(), 'release_failure' => $override->release_failure,
@@ -475,7 +479,7 @@ final class Overrides
             $views[] = [
                 'uuid' => null, 'made' => 'building', 'device' => $state['device']->only(['uuid', 'name']),
                 'parameter_uuid' => $state['parameter_uuid'], 'parameter_key' => $state['parameter_key'], 'parameter_name' => $state['parameter_name'],
-                'value' => $state['value'], 'automatic' => $state['automatic'], 'made_by' => null, 'command_uuid' => null,
+                'value' => $state['value'], 'automatic' => $state['automatic'], 'made_by' => null, 'automation' => null, 'command_uuid' => null,
                 'started_at' => null, 'seen_at' => $state['observed_at'], 'release_at' => null, 'releasing' => false,
                 'release_failed_at' => null, 'release_failure' => null, 'released_at' => null, 'ended' => null, 'released_by' => null,
                 // Nobody of the platform made it: whoever may command the device may put it back.

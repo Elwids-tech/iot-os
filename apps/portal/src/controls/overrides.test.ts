@@ -13,6 +13,7 @@ const override = (values: Partial<DeviceOverride> = {}): DeviceOverride => ({
   value: 1,
   automatic: 0,
   made_by: { user_id: 7, name: "Ada" },
+  automation: null,
   command_uuid: "7b2e9c41-0d3f-4a5b-8c6d-9e0f1a2b3c4d",
   started_at: "2026-12-01T10:00:00.000000Z",
   seen_at: null,
@@ -50,6 +51,7 @@ describe("overrides", () => {
     expect(overrideBy(override())).toBe("Ada")
     expect(overrideBy(override({ made_by: null }))).toBe("Former user")
     expect(overrideBy(override({ made: "building", made_by: null }))).toBe("At the building")
+    expect(overrideBy(override({ automation: { uuid: "f0000000-0000-4000-8000-000000000001", name: "Shade the west side" } }))).toBe("Shade the west side, approved by Ada")
   })
 
   it("says when it goes back", () => {

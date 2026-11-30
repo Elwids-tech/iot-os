@@ -115,14 +115,14 @@ Nothing reaches a building in this pull request.
 
 ## Phase 5: Automations (pull request 4) — User Story 6 (P2)
 
-- [ ] T034 [US6] Check a grant's value against the command point's limits at
+- [x] T034 [US6] Check a grant's value against the command point's limits at
   activation and at each send (FR-033)
-- [ ] T035 [US6] A duration in the grant of a command to an override point; the
+- [x] T035 [US6] A duration in the grant of a command to an override point; the
   override listed with the automation and its approver (FR-034)
-- [ ] T036 [US6] Stop sending, with a reason on the automation, when writing is off or
+- [x] T036 [US6] Stop sending, with a reason on the automation, when writing is off or
   the approver lost the permission (FR-035)
-- [ ] T037 [P] [US6] Editor: say when a command needs an override, and offer it
-- [ ] T038 [US6] Rebuild; activate an automation that lowers a blind when a zone warms,
+- [x] T037 [P] [US6] Editor: say when a command needs an override, and offer it
+- [x] T038 [US6] Rebuild; activate an automation that lowers a blind when a zone warms,
   trip it with a simulator scenario, and find the command observed and logged
 
 ## Phase 6: Applications acting for a person (pull request 5) — User Story 3 (P2)

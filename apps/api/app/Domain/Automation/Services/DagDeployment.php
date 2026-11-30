@@ -6,14 +6,18 @@ namespace App\Domain\Automation\Services;
 
 use App\Domain\Automation\Models\Deployment;
 use App\Domain\Automation\Models\Workflow;
+use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Permissions\DevicePermission;
 use App\Domain\Devices\Services\DeviceAudit;
 use App\Domain\Devices\Services\DeviceAuthorization;
 use App\Domain\Devices\Services\Moves\MovedDevices;
+use App\Domain\Devices\Services\Overrides;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final class DagDeployment
 {
@@ -55,7 +59,7 @@ final class DagDeployment
                 $commands = collect($definition['nodes'])->where('type', 'action.command.v1')->flatMap(fn ($node) => array_map(fn ($config) => [...$node, 'config' => $config], CommandSettings::configurations($node['config'])));
                 abort_unless(count($grants) === $commands->count(), 422, 'Approve exactly one grant per selected setting.');
                 // A grant without expires_at lasts until the deployment is replaced or its approver loses Device.command, which every dispatch re-checks.
-                validator(['grants' => $grants], ['grants.*' => 'array:node_id,binding,value,cooldown_seconds,max_per_minute,expires_at', 'grants.*.node_id' => 'required|string', 'grants.*.binding' => 'required|string', 'grants.*.value' => 'present', 'grants.*.cooldown_seconds' => 'required|integer|min:1|max:86400', 'grants.*.max_per_minute' => 'required|integer|min:1|max:60', 'grants.*.expires_at' => 'nullable|date|after:now|before:'.now()->addYear()->toIso8601String()])->validate();
+                validator(['grants' => $grants], ['grants.*' => 'array:node_id,binding,value,cooldown_seconds,max_per_minute,expires_at,override_duration', 'grants.*.override_duration' => 'sometimes|nullable|string|in:'.implode(',', Overrides::DURATIONS), 'grants.*.node_id' => 'required|string', 'grants.*.binding' => 'required|string', 'grants.*.value' => 'present', 'grants.*.cooldown_seconds' => 'required|integer|min:1|max:86400', 'grants.*.max_per_minute' => 'required|integer|min:1|max:60', 'grants.*.expires_at' => 'nullable|date|after:now|before:'.now()->addYear()->toIso8601String()])->validate();
                 foreach ($commands as $node) {
                     $c = $node['config'];
                     $matches = collect($grants)->where('node_id', $node['id'])->where('binding', $c['binding']);
@@ -65,6 +69,7 @@ final class DagDeployment
                     $b = collect($definition['bindings'])->firstWhere('role', $g['binding']);
                     $device = Device::where('organization_id', $org->id)->where('uuid', $b['device_uuid'])->firstOrFail();
                     app(DeviceAuthorization::class)->authorize($actor, DevicePermission::COMMAND, $org, $device);
+                    self::ensureAllowed($device, $b, $g);
                 }
             } else {
                 abort_if(count($grants) > 0, 422, 'Disable does not accept command grants.');
@@ -77,6 +82,37 @@ final class DagDeployment
 
             return $d;
         });
+    }
+
+    /**
+     * Refuses, at the review and before anything runs, a grant whose value the point of a
+     * collected device does not allow (spec 040 FR-033), and a duration on a setting that
+     * takes nothing out of automatic. The value is checked again at each send.
+     *
+     * @param  array{configuration_uuid: string, parameter_uuid: string}  $binding
+     * @param  array{value: mixed, override_duration?: ?string}  $grant
+     */
+    private static function ensureAllowed(Device $device, array $binding, array $grant): void
+    {
+        $configuration = $device->configurations()->where('uuid', $binding['configuration_uuid'])->firstOrFail();
+        $parameter = collect(json_decode((string) $configuration->definition['profile_canonical_json'], true)['parameters'] ?? [])->firstWhere('uuid', $binding['parameter_uuid']);
+        if (! $parameter) {
+            return;
+        }
+        $setting = $device->name.' · '.($parameter['label'] ?? $parameter['key']);
+        try {
+            app(BuildingWrites::class)->ensureAllowed($device, $parameter, $grant['value']);
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(['command_grants' => $setting.': '.collect($e->errors())->flatten()->first()]);
+        } catch (HttpResponseException $e) {
+            throw ValidationException::withMessages(['command_grants' => $setting.': '.($e->getResponse()->getData(true)['message'] ?? 'This point cannot be commanded.')]);
+        }
+        if (($grant['override_duration'] ?? null) !== null) {
+            $point = app(Overrides::class)->points($device)[$parameter['key']] ?? null;
+            if (! $point || Overrides::same($grant['value'], $point['automatic'])) {
+                throw ValidationException::withMessages(['command_grants' => $setting.': a duration is for a setting that takes equipment out of automatic.']);
+            }
+        }
     }
 
     /**

@@ -22,6 +22,11 @@ services:
   scheduler:
     environment:
       IOT_BUILDING_WRITES_ENABLED: ${IOT_BUILDING_WRITES_ENABLED:-false}
+  # The automation worker sends an automation's commands to a building's server: without
+  # the switch it refuses them all as turned off for the platform.
+  automation-worker:
+    environment:
+      IOT_BUILDING_WRITES_ENABLED: ${IOT_BUILDING_WRITES_ENABLED:-false}
   adapter-worker:
     image: ${API_IMAGE:?}
     environment:

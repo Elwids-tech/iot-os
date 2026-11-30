@@ -1,6 +1,6 @@
 import { Scenarios } from "./Scenarios";
 import { Directory } from "./AutomationDirectory";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -129,6 +129,8 @@ type Saved = {
   moved_to?: string | null;
   /** Bound devices that moved to another organization; activation waits until they are removed. */
   moved_devices?: MovedDevice[];
+  /** Why its commands are not being sent: writing is off, or the approver lost the permission (spec 040 FR-035). */
+  commands_held?: { reason: string; message: string; at: string } | null;
 };
 type Page<T> = {
   data: T[];
@@ -198,6 +200,12 @@ function Editor({ org, id, handoff }: { org: string; id: string; handoff?: strin
   const [limitGrants, setLimitGrants] = useState(false);
   const [grantDays, setGrantDays] = useState(30);
   const [rateLimit, setRateLimit] = useState(1);
+  // How long each setting that takes equipment out of automatic lasts, by binding role (spec 040 FR-034).
+  const [overrideDurations, setOverrideDurations] = useState<Record<string, string>>({});
+  const chooseDuration = useCallback(
+    (role: string, duration: string) => setOverrideDurations((previous) => (previous[role] === duration ? previous : { ...previous, [role]: duration })),
+    [],
+  );
   const [layoutSaved, setLayoutSaved] = useState(
     JSON.stringify({ positions: {} }),
   );
@@ -424,7 +432,7 @@ function Editor({ org, id, handoff }: { org: string; id: string; handoff?: strin
     const command_grants =
       target === "inactive"
         ? []
-        : commandGrants(w.workflow).map((grant) => ({
+        : commandGrants(w.workflow, overrideDurations).map((grant) => ({
             ...grant,
             max_per_minute: limitGrants ? rateLimit : 1,
             expires_at: limitGrants
@@ -701,6 +709,15 @@ function Editor({ org, id, handoff }: { org: string; id: string; handoff?: strin
               </AlertDescription>
             </Alert>
           )}
+        {live?.commands_held && (
+          <Alert variant="destructive">
+            <AlertTitle>Commands are not being sent</AlertTitle>
+            <AlertDescription>
+              {live.commands_held.message}{" "}
+              Since <RelativeTime at={live.commands_held.at} />.
+            </AlertDescription>
+          </Alert>
+        )}
         {live?.deployment_diagnostic && (
           <Alert variant="destructive">
             <AlertDescription>{live.deployment_diagnostic}</AlertDescription>
@@ -896,7 +913,7 @@ function Editor({ org, id, handoff }: { org: string; id: string; handoff?: strin
                   Simulation is optional and has not been run for this revision in this tab.
                 </p>
               )}
-              {commandNodes.map((n) => <DeviceStateReview key={n.id} org={org} node={n} graph={graph} />)}
+              {commandNodes.map((n) => <DeviceStateReview key={n.id} org={org} node={n} graph={graph} durations={overrideDurations} onDuration={chooseDuration} />)}
               {commandNodes.length > 0 && (
                 <>
                   <SwitchField

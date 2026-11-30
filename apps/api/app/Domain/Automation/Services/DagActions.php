@@ -6,14 +6,17 @@ namespace App\Domain\Automation\Services;
 
 use App\Domain\Automation\Models\Deployment;
 use App\Domain\Automation\Models\Workflow;
+use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Models\DeviceCommand;
 use App\Domain\Devices\Permissions\DevicePermission;
 use App\Domain\Devices\Services\DeviceAudit;
 use App\Domain\Devices\Services\DeviceAuthorization;
 use App\Domain\Devices\Services\DeviceCommandService;
+use App\Domain\Devices\Services\Overrides;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -82,8 +85,10 @@ final class DagActions
             $org = Organization::findOrFail($w->organization_id);
             $actor = User::find($d->created_by);
             try {
-                abort_unless($actor, 403, 'Approving user is unavailable.');
-                app(DagAuthorization::class)->authorize($actor, $org, 'activate');
+                if ($action->kind !== 'action.command.v1') {
+                    abort_unless($actor, 403, 'Approving user is unavailable.');
+                    app(DagAuthorization::class)->authorize($actor, $org, 'activate');
+                }
                 if ($action->kind === 'action.alert.v1') {
                     app(AlertProjector::class)->project($w, $d, ['id' => $id, 'type' => $intent['transition'], 'episode' => $intent['episode'], 'occurred_at' => $intent['occurred_at']]);
                     $finish('succeeded');
@@ -100,8 +105,17 @@ final class DagActions
                 abort_unless($grant && self::grantCurrent($grant), 403, 'Command authorization expired.');
                 $binding = collect($d->definition['bindings'])->firstWhere('role', $grant['binding']);
                 $device = Device::where('organization_id', $org->id)->where('uuid', $binding['device_uuid'])->lockForUpdate()->firstOrFail();
-                app(DeviceAuthorization::class)->authorize($actor, DevicePermission::COMMAND, $org, $device);
+                if (! $this->approverMay($actor, $org, $device)) {
+                    // Commands stop, and the automation says why, until somebody who may activates it again (spec 040 FR-035).
+                    $message = ($actor ? $actor->name.', who approved its commands,' : 'The person who approved its commands').' can no longer control '.$device->name.'. Somebody who can must activate this automation again.';
+                    $this->hold($d, 'approver_lost_permission', $message);
+                    $finish('failed', $message);
+
+                    return;
+                }
                 abort_unless($device->applied_configuration_uuid === $binding['configuration_uuid'] && $device->applied_generation === $binding['generation'], 409, 'Target configuration changed.');
+                // Putting back an override somebody else made needs the approver to be allowed to.
+                app(Overrides::class)->authorizeCommand($actor, $org, $device, $binding['parameter_uuid'], $grant['value']);
                 DB::table('automation_command_targets')->insertOrIgnore(['device_id' => $device->id, 'parameter_uuid' => $binding['parameter_uuid']]);
                 $targetQuery = DB::table('automation_command_targets')->where('device_id', $device->id)->where('parameter_uuid', $binding['parameter_uuid']);
                 $target = (clone $targetQuery)->lockForUpdate()->first();
@@ -119,18 +133,61 @@ final class DagActions
 
                     return;
                 }
-                $command = app(DeviceCommandService::class)->sendAutomation($device, ['configuration_uuid' => $binding['configuration_uuid'], 'parameter_uuid' => $binding['parameter_uuid'], 'value' => $grant['value'], 'idempotency_key' => $this->commandKey($id)], $actor->id, Carbon::parse($action->expires_at), $id);
+                // The value is checked against the point's limits again here, and writing must be on (FR-033, FR-035).
+                $command = app(DeviceCommandService::class)->sendAutomation($device, ['configuration_uuid' => $binding['configuration_uuid'], 'parameter_uuid' => $binding['parameter_uuid'], 'value' => $grant['value'], 'idempotency_key' => $this->commandKey($id),
+                    'automation_workflow_id' => $w->id, ...(isset($grant['override_duration']) ? ['override' => ['duration' => $grant['override_duration']]] : [])], $actor->id, Carbon::parse($action->expires_at), $id);
+                $this->hold($d, null);
                 $targetQuery->update(['last_sent_at' => now(), 'minute_start' => $sameMinute ? $target->minute_start : now(), 'minute_count' => $count + 1]);
                 $finish($command->status === 'already_at_target' ? 'observed_at_target' : 'accepted', null, ['command_uuid' => $command->uuid]);
                 DeviceAudit::record('automation.command_requested', $org->id, $actor->id, $command->uuid, ['action_id' => $id, 'deployment_uuid' => $d->uuid]);
             } catch (ValidationException $e) {
                 $finish('failed', $e->getMessage());
+            } catch (HttpResponseException $e) {
+                // The building's refusals carry a reason: writing turned off holds the automation's commands.
+                $refusal = $e->getResponse()->getData(true);
+                $message = is_array($refusal) ? (string) ($refusal['message'] ?? 'The command was refused.') : 'The command was refused.';
+                if (is_array($refusal) && BuildingWrites::isSwitchedOff($refusal['reason'] ?? null)) {
+                    $this->hold($d, (string) $refusal['reason'], $message);
+                }
+                $finish('failed', $message);
             } catch (HttpExceptionInterface $e) {
                 if ($e->getStatusCode() >= 500) {
                     throw $e;
                 }$finish('failed', $e->getMessage());
             }
         }, 3);
+    }
+
+    /** Whether the person who approved the commands may still activate automations and control the device. */
+    private function approverMay(?User $actor, Organization $org, Device $device): bool
+    {
+        if (! $actor) {
+            return false;
+        }
+        try {
+            app(DagAuthorization::class)->authorize($actor, $org, 'activate');
+            app(DeviceAuthorization::class)->authorize($actor, DevicePermission::COMMAND, $org, $device);
+        } catch (HttpExceptionInterface) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Keeps on the running deployment why its commands are not being sent (spec 040
+     * FR-035), or clears it once one is sent again. Nothing about the deployment's
+     * snapshot changes.
+     */
+    private function hold(Deployment $deployment, ?string $reason, ?string $message = null): void
+    {
+        $query = DB::table('automation_deployments')->where('id', $deployment->id);
+        if ($reason === null) {
+            $query->whereNotNull('commands_held')->update(['commands_held' => null]);
+
+            return;
+        }
+        $query->update(['commands_held' => json_encode(['reason' => $reason, 'message' => $message, 'at' => now()->toIso8601String()], JSON_THROW_ON_ERROR)]);
     }
 
     /** Grants without an expiry stay current; the approver's Device.command is checked separately. */

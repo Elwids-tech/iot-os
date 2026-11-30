@@ -77,7 +77,9 @@ final class DeviceCommandService
             // release one (spec 040 FR-019): kept on the command, not sent to the runtime.
             $asked = $values['override'] ?? null;
             $origin = $values['origin'] ?? null;
-            unset($values['override'], $values['origin']);
+            // The automation that sends it, so the override it makes is listed with it (FR-034).
+            $automation = $values['automation_workflow_id'] ?? null;
+            unset($values['override'], $values['origin'], $values['automation_workflow_id']);
             $locked = Device::whereKey($device->id)->lockForUpdate()->firstOrFail();
             $this->expire($locked);
             $configuration = $this->configuration($locked, $values['configuration_uuid'], $values['parameter_uuid'], $values['value']);
@@ -91,7 +93,7 @@ final class DeviceCommandService
             $this->runtime->request('POST', '/internal/command-check', ['organization_uuid' => $locked->organization->uuid, 'device_uuid' => $locked->uuid, ...$values]);
             $command = $locked->commands()->create(['device_configuration_id' => $configuration->id, 'parameter_uuid' => $values['parameter_uuid'],
                 'idempotency_key' => $values['idempotency_key'], 'value' => $values['value'], 'created_by' => $actor,
-                'outstanding_key' => $locked->uuid.':'.$values['parameter_uuid'], 'expires_at' => now()->addMinutes(5), 'origin' => $origin,
+                'outstanding_key' => $locked->uuid.':'.$values['parameter_uuid'], 'expires_at' => now()->addMinutes(5), 'origin' => $origin, 'automation_workflow_id' => $automation,
                 ...app(Overrides::class)->forCommand($locked, $configuration, $values['parameter_uuid'], $values['value'], $asked)]);
             DeviceAudit::record('command.prepared', $locked->organization_id, $actor, $command->uuid, ['device_uuid' => $locked->uuid, 'parameter_uuid' => $command->parameter_uuid, 'value' => $command->value]);
 

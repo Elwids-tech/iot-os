@@ -244,6 +244,8 @@ export type DeviceOverride = {
   value: number | boolean
   automatic: number | boolean
   made_by: OverridePerson | null
+  /** The automation that made it; `made_by` is then the person who approved its commands (FR-034). */
+  automation: {uuid: string; name: string} | null
   command_uuid: string | null
   started_at: string | null
   seen_at: string | null

@@ -1573,11 +1573,14 @@ The portal is a progressive web app (spec 033,
   temporary folder mounted at the same paths, both ports published, and `--host 0.0.0.0
   --control-host 0.0.0.0` added; the tests then run against it unchanged.
 - **`IOT_BUILDING_WRITES_ENABLED` reaches only the services `compose.adapters.yml` names**
-  (`api`, `assistant-worker`, and the `scheduler`, which sends the release of an override
-  whose duration ended). A worker without it reads the deployment's switch as off and
-  refuses, which is the safe side; a worker that sends commands to collected devices
-  needs it added there. The scheduler without it would mark every due override as not
-  released and raise an alert for each. In the development stack the scheduler also
+  (`api`, `assistant-worker`, the `scheduler`, which sends the release of an override
+  whose duration ended, and the `automation-worker`, which sends an automation's
+  commands). A worker without it reads the deployment's switch as off and refuses,
+  which is the safe side; a worker that sends commands to collected devices needs it
+  added there. The scheduler without it would mark every due override as not released
+  and raise an alert for each; the automation worker without it refused every
+  automation's command as "turned off for this platform" while people's commands from
+  the API went through (found in spec 040's automation check). In the development stack the scheduler also
   needs the runtime's address and token, which `compose.devices.yml` gives it.
 - **An alert that is not an automation's is not therefore an offline alert.**
   `Device::openConnectivityAlerts` took every open alert whose kind was not `workflow`,
