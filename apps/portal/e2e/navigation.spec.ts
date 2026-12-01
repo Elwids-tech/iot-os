@@ -23,6 +23,7 @@ async function setup(
   options: {
     organizations?: (typeof acme)[]
     platformAdministration?: boolean
+    superAdmin?: boolean
     unacknowledgedAlerts?: number
   } = {},
 ) {
@@ -57,6 +58,7 @@ async function setup(
               name: "Operator",
               email: "operator@example.test",
               email_verified_at: "2026-01-01",
+              is_super_admin: options.superAdmin ?? false,
               capabilities: {
                 platform_administration: options.platformAdministration ?? false,
               },
@@ -97,9 +99,9 @@ test("desktop navigation collapses to icon tooltips", async ({ page }) => {
     await expect(label).toHaveCSS("width", "1px")
     await expect(label).toHaveCSS("clip-path", "inset(50%)")
   }
-  const switcher = sidebar.getByRole("button", { name: "Organization: Acme" })
-  await expect(switcher).toHaveCSS("width", "32px")
-  await expect(switcher.locator("svg:visible")).toHaveCount(0)
+  // One organization: the header keeps its initial and there is nothing to switch to.
+  await expect(sidebar.locator('[data-sidebar="header"]').getByText("A", { exact: true })).toBeVisible()
+  await expect(sidebar.getByRole("button", { name: /^Organization: / })).toHaveCount(0)
   await page.getByRole("link", { name: "Devices" }).hover()
   await expect(page.getByRole("tooltip", { name: "Devices" })).toBeVisible()
   expect(errors).toEqual([])
@@ -168,7 +170,7 @@ test("mobile page header opens the sidebar to choose an organization", async ({ 
   await expect(page.getByRole("link", { name: /Northstar/ })).toHaveAttribute("href", `/organizations/${northstar}/home`)
   await page.getByRole("button", { name: "Toggle Sidebar" }).click()
   await page.getByRole("button", { name: "Choose organization" }).click()
-  await page.getByRole("menuitemradio", { name: "Northstar" }).click()
+  await page.getByRole("option", { name: "Northstar" }).click()
   await expect(page).toHaveURL(`/organizations/${northstar}/home`)
   expect(errors).toEqual([])
 })
@@ -179,11 +181,28 @@ test("organization switcher keeps the section and marks the current organization
   })
   await page.goto(`/organizations/${organization}/devices`)
   await page.getByRole("button", { name: "Organization: Acme" }).click()
-  await expect(page.getByRole("menuitemradio", { name: "Acme" })).toHaveAttribute("aria-checked", "true")
-  await expect(page.getByRole("menuitemradio", { name: "Northstar" })).toHaveAttribute("aria-checked", "false")
-  await page.getByRole("menuitemradio", { name: "Northstar" }).click()
+  await expect(page.getByRole("option", { name: "Acme" })).toHaveAttribute("data-checked", "true")
+  await expect(page.getByRole("option", { name: "Northstar" })).toHaveAttribute("data-checked", "false")
+  await page.getByRole("option", { name: "Northstar" }).click()
   await expect(page).toHaveURL(`/organizations/${northstar}/devices`)
   await expect(page.getByRole("button", { name: "Organization: Northstar" })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("one organization has no switcher", async ({ page }) => {
+  const { errors } = await setup(page)
+  await page.goto(`/organizations/${organization}/devices`)
+  const sidebar = page.locator('[data-slot="sidebar"][data-state]')
+  await expect(sidebar.getByRole("navigation", { name: "Workspace" })).toBeVisible()
+  await expect(sidebar.getByRole("button", { name: /^Organization: / })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("a super administrator always has the switcher", async ({ page }) => {
+  const { errors } = await setup(page, { superAdmin: true })
+  await page.goto(`/organizations/${organization}/devices`)
+  await page.getByRole("button", { name: "Organization: Acme" }).click()
+  await expect(page.getByRole("option", { name: "Acme" })).toHaveAttribute("data-checked", "true")
   expect(errors).toEqual([])
 })
 

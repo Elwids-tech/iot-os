@@ -403,12 +403,12 @@ async function setup(page: Page, options: Options = {}) {
   return state
 }
 
-/** The sidebar menu, organization switcher, bell and user menu are all reachable (FR-001). */
+/** The sidebar menu, organization, bell and user menu are all reachable (FR-001). */
 async function expectShellReachable(page: Page) {
   await expect(page.getByRole("button", { name: /^Notifications/ })).toBeVisible()
   await page.getByRole("button", { name: "Toggle Sidebar" }).click()
   const menu = page.getByRole("dialog", { name: "Sidebar" })
-  await expect(menu.getByRole("button", { name: "Organization: Acme Plant Operations" })).toBeVisible()
+  await expect(menu.getByRole("link", { name: "Acme Plant Operations" })).toBeVisible()
   await expect(menu.getByRole("button", { name: "Manager" })).toBeVisible()
   await expect(menu.getByRole("link", { name: "Alerts" })).toBeVisible()
   await expectPhoneFit(page)

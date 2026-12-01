@@ -18,7 +18,7 @@ async function openProfiles(page: Page) {
 }
 async function switchOrganization(page: Page, name: string) {
   await page.getByRole("button", { name: /^Organization: / }).click()
-  await page.getByRole("menuitemradio", { name, exact: true }).click()
+  await page.getByRole("option", { name, exact: true }).click()
 }
 async function userMenu(page: Page, user: string) {
   await page.getByRole("button", { name: user }).click()

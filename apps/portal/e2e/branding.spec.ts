@@ -152,10 +152,10 @@ test("an organization shows its provider's logo until it has its own", async ({ 
   const { errors } = await setup(page, { allowed: true, organization: shop(true, provider) })
   await page.goto(`/organizations/${shop(true).uuid}/settings/general`)
 
-  // The sidebar shows the provider's logo with the organization's name under it.
-  const switcher = page.getByRole("button", { name: "Organization: Corner Shop" })
+  // The sidebar header shows the provider's logo, named for the organization.
+  const switcher = page.locator('[data-sidebar="header"]')
   await expect(switcher.locator("img").first()).toHaveAttribute("src", providerPixel)
-  await expect(switcher.getByText("Corner Shop")).toBeVisible()
+  await expect(switcher.getByRole("img", { name: "Corner Shop" }).first()).toBeVisible()
 
   const panel = page.getByRole("region", { name: "Organization logo" })
   await expect(panel.getByText("Without one, the logo of the organization's provider is shown.", { exact: false })).toBeVisible()
@@ -181,7 +181,7 @@ test("without a logo the sidebar keeps the initial, and a member cannot change t
   const { errors, sent } = await setup(page, { organization: shop(false) })
   await page.goto(`/organizations/${shop(false).uuid}/settings/general`)
 
-  const switcher = page.getByRole("button", { name: "Organization: Corner Shop" })
+  const switcher = page.locator('[data-sidebar="header"]')
   await expect(switcher.locator("img")).toHaveCount(0)
   await expect(switcher.getByText("Corner Shop")).toBeVisible()
 
