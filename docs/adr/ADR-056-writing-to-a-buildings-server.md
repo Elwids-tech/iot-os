@@ -1,6 +1,6 @@
 # ADR-056: Writing to a Building's Server
 
-**Status:** Proposed
+**Status:** Accepted (spec 040, pull requests 1–7)
 **Date:** 2026-11-28
 **Amends:** [ADR-052](ADR-052-server-connections-and-point-maps.md) ("Read only. Writes and method calls need their own decision.")
 **Relates to:** [ADR-033](ADR-033-partner-applications-act-for-a-person.md), [ADR-028](ADR-028-activity-log.md), spec 038 (research R20), [spec 040](../../specs/040-commands-to-collected-devices/spec.md)
@@ -77,3 +77,27 @@ Three shapes were considered:
 - The acts are separate permissions a role holds or does not: giving a connection its
   write sign-in, sending a command, releasing somebody else's override. An organization
   administrator holds them by default and no other built-in role does.
+
+## Acceptance notes
+
+Built across spec 040, pull requests 1 to 7. Where the build is more specific than the
+decision:
+
+- **The state point.** A command point names the reading that shows what it is set to
+  (`command.state_key`). On the simulated building and the servers seen so far that is
+  the written point itself.
+- **The device type follows the map.** Marking a reading as a command publishes the
+  device type's next revision, with that parameter accepting commands and the limits as
+  display hints. What may be sent is checked against the deployed map, not the device
+  type.
+- **Devices follow at deployment and at birth.** A deployment reconfigures each
+  collected device for the revision's command points. A point added in the same save
+  only reaches a device at the adapter's next birth, so devices are checked again at
+  every birth from their adapter (pull request 7).
+- **Senders.** The person in the portal, an automation through command grants (pull
+  request 4), and a partner application acting for a person
+  ([ADR-033](ADR-033-partner-applications-act-for-a-person.md), pull request 5) all
+  reach the building through `DeviceCommandService`.
+- **The simulated building** writes as the operator only, refuses everything else with
+  the OPC UA status a real server would give, and can start with writing off. Its write
+  contract is tested (`tooling/simulators/test_bms_server.py`).

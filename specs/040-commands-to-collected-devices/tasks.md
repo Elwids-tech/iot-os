@@ -157,18 +157,18 @@ Accepts ADR-033.
 
 ## Phase 8: The simulated building, and close out (pull request 7) — User Story 5 (P3)
 
-- [ ] T052 [US5] tooling/setup-twin-demo.mjs `--commands`: the write sign-in, command
+- [x] T052 [US5] tooling/setup-twin-demo.mjs `--commands`: the write sign-in, command
   points for the seven kinds, a partner application
-- [ ] T053 [US5] A test of the simulator's write contract: who may write, and each
+- [x] T053 [US5] A test of the simulator's write contract: who may write, and each
   refusal (FR-031)
-- [ ] T054 [US5] Run the script on the local stack; set a blind group from the portal
+- [x] T054 [US5] Run the script on the local stack; set a blind group from the portal
   and from the SDK and see it on the simulator's control page (SC-002)
-- [ ] T055 A person who has not used the feature follows the docs to make one point
+- [x] T055 A person who has not used the feature follows the docs to make one point
   controllable and command it (SC-007); fix what stopped them
-- [ ] T056 Move lasting behaviour into docs/features/devices.md,
+- [x] T056 Move lasting behaviour into docs/features/devices.md,
   docs/features/integrations.md and docs/features/automation.md; accept ADR-056; add
   what surprised us to docs/dev/gotchas.md
-- [ ] T057 Run `speckit-converge`; freeze the spec folder when it reports no gaps
+- [x] T057 Run `speckit-converge`; freeze the spec folder when it reports no gaps
 
 ## Dependencies
 
@@ -187,3 +187,12 @@ write in pull request 2; the docs guide beside the SDK in pull request 6.
 Pull requests 1 and 2 are the feature: after them an operator can set a setpoint in a
 building from the portal. Pull request 3 makes that safe to leave on. Everything after
 widens who can do it. Stop after any pull request and what is on `main` works.
+
+## Phase 9: Convergence
+
+- [x] T058 Control tab: on a point that only takes effect out of automatic, say the equipment must be taken out of automatic first and offer to do both, the override and the value as two logged commands, per US2/AC5 (missing)
+- [x] T059 Rebuild the stack with pull request 7, run `setup-twin-demo.mjs --commands`, set a blind group from the portal and from the SDK and see it on the simulator's control page, per Constitution IX and SC-002 (missing)
+- [x] T060 `setup-twin-demo.mjs --commands`: the remaining command points of the five kinds (air handling units' duct pressure and minimum outdoor air, room cooling units' humidity setpoint, zone boxes' minimum airflow), per FR-030 (partial)
+- [x] T061 Script header and docs: the platform's two writing switches and `--partner-file` as prerequisites of `--commands`, per US5/AC1 (partial)
+- [x] T062 A command refused because another is outstanding names who holds it (a person, an automation or an application), per Edge case "two people command the same point" (partial)
+- [x] T063 After a setpoint is observed, the control shows the equipment still moving while its reading differs from the setpoint, per Edge case "a state point is not the command point" (partial)

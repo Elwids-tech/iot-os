@@ -1471,6 +1471,34 @@ The portal is a progressive web app (spec 033,
   `Variant` holding `None`, which its deadband check cannot subtract, and a status change
   at the same value counted as inside the band. The simulator replaces the check so a
   status change is always reported, as OPC UA Part 4 requires.
+- **Hand mode takes a write and stores it.** Equipment in hand at its panel accepts a
+  command and keeps the written value; what it ignores is acting on it (a blind in hand
+  stays where it is). Test the outcome (the position), not the setpoint.
+
+## Commands to collected devices (spec 040)
+
+- **A point added and made a command in one save is not in the device's last birth.**
+  A deployment carries each collected device to the revision's command points with the
+  readings its last birth named, and the adapter announces the new reading only when it
+  starts again on the revision. Devices therefore also follow at each birth from an
+  adapter (`PointMaps::carryAfterBirth`, after the runtime batch commits). Before that, a
+  device on the new device type had no mapping for the new point and nothing to
+  command.
+- **Carrying devices moves them to a new generation, and automations bound to them are
+  suspended** (`binding_changed`). Rebinding to the applied configuration and generation
+  and activating again is what the editor's "pick the device again" does;
+  `setup-twin-demo.mjs` does it for the twin demo's automations.
+- **Rerunning an activation loop brings archived equipment back.** On a data source
+  that keeps collecting, a candidate whose device was archived is free again and has no
+  device, so "activate everything waiting" re-creates it as a new device under a new
+  name. Activate only on a data source you have just made.
+- **The integration SDK's `detail` is empty on a debug stack.** It reads at most 16 KB
+  of a refused write's body, and a local stack with `APP_DEBUG` on adds a trace that is
+  longer, so a 404 there has no `detail`. A release answers with the message alone.
+- **The API job's limit is 30 minutes.** The PostgreSQL suite alone took about 17–19
+  minutes by the end of spec 040, and the 20-minute limit cancelled #348's first run
+  partway through. `contract:coverage` runs after it and fails a new operation whose
+  2xx no feature test calls successfully.
 
 ## OPC UA client (node-opcua)
 

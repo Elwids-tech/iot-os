@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-28
 
-**Status**: Draft
+**Status**: Built and frozen (2026-12-01). Lasting behaviour: [adapters](../../docs/features/adapters.md) (command points, delivering a command), [devices](../../docs/features/devices.md) (commands, overrides), [automation](../../docs/features/automation.md) (commands to a building), [integrations](../../docs/features/integrations.md) (applications acting for a person), [ADR-056](../../docs/adr/ADR-056-writing-to-a-buildings-server.md), [ADR-033](../../docs/adr/ADR-033-partner-applications-act-for-a-person.md)
 
 **Input**: Owner request, on seeing the simulated building in a digital twin: "Blinds
 should be controllable, ACs should be controllable." Asked whether that should be a

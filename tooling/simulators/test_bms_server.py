@@ -416,6 +416,95 @@ class CommandLineTest(unittest.TestCase):
             self.assertEqual((root / 'certs').stat().st_mode & 0o777, 0o700)
 
 
+DEMO = build(load(), 'demo')
+# The command points the twin demo's --commands makes controllable (spec 040 FR-030), one
+# piece of equipment of each kind, with a value inside its limits or one of its states.
+COMMAND_POINTS = {
+    'L03-BLD-1.position_setpoint': double(60), 'L03-BLD-1.mode': ua.Variant(1, ua.VariantType.UInt32),
+    'L03-VAV-2.temperature_setpoint': double(22),
+    'L03-AHU-1.supply_air_temperature_setpoint': double(14), 'L03-AHU-1.mode': ua.Variant(2, ua.VariantType.UInt32),
+    'L02-CRAC-1.temperature_setpoint': double(22), 'L02-CRAC-1.humidity_setpoint': double(45),
+    'L03-AHU-1.duct_static_pressure_setpoint': double(250), 'L03-AHU-1.minimum_outdoor_air': double(30),
+    'L03-LTG-1.level': double(40), 'L03-LTG-1.mode': ua.Variant(1, ua.VariantType.UInt32),
+    'L04-CR-1.temperature_setpoint': double(3), 'L04-FR-1.temperature_setpoint': double(-20),
+    'L04-GL-1.level': double(70), 'L04-GL-1.mode': ua.Variant(1, ua.VariantType.UInt32),
+}
+
+
+class DemoServerTest(ServerTest):
+    """The server at the demo size, which has every kind the twin demo commands."""
+
+    async def asyncSetUp(self):
+        asyncio.get_running_loop().slow_callback_duration = 5.0
+        self.port = free_port()
+        self.bms = bms_server.BmsServer(DEMO, SimpleBuilding(DEMO), self.credentials, '127.0.0.1', self.port, **self.options)
+        await self.bms.start()
+        self.url = f'opc.tcp://127.0.0.1:{self.port}/'
+
+
+class WriteContractTest(DemoServerTest):
+    """Who may write the demo's command points, and each refusal (spec 040 FR-031)."""
+
+    async def test_the_operator_writes_every_command_point_of_the_seven_kinds(self):
+        client = await self.client(operator=True)
+        for point, value in COMMAND_POINTS.items():
+            with self.subTest(point=point):
+                self.assertEqual(await self.write(client, point, value), 'Good')
+        values = self.bms.physics.read()
+        self.assertEqual((values['L03-BLD-1.position_setpoint'], values['L03-BLD-1.mode']), (60.0, 'Manual'))
+        self.assertEqual(values['L04-FR-1.temperature_setpoint'], -20.0)
+
+    async def test_nobody_else_writes_them(self):
+        anonymous = await self.client()
+        reader = await self.client(certificate='client', encrypted=True)
+        for point, value in COMMAND_POINTS.items():
+            with self.subTest(point=point):
+                self.assertEqual(await self.write(anonymous, point, value), 'BadUserAccessDenied')
+                self.assertEqual(await self.write(reader, point, value), 'BadUserAccessDenied')
+
+    async def test_each_refusal_leaves_the_building_unchanged(self):
+        client = await self.client(operator=True)
+        before = self.bms.physics.read()
+        self.assertEqual(await self.write(client, 'L03-BLD-1.position_setpoint', double(180)), 'BadOutOfRange')
+        self.assertEqual(await self.write(client, 'L04-FR-1.temperature_setpoint', double(5)), 'BadOutOfRange')
+        self.assertEqual(await self.write(client, 'L03-BLD-1.mode', ua.Variant(2, ua.VariantType.UInt32)), 'BadOutOfRange')
+        self.assertEqual(await self.write(client, 'L03-LTG-1.level', ua.Variant('bright', ua.VariantType.String)), 'BadTypeMismatch')
+        self.assertEqual(await self.write(client, 'L03-BLD-1.position', double(60)), 'BadNotWritable')
+        after = self.bms.physics.read()
+        for point in ('L03-BLD-1.position_setpoint', 'L04-FR-1.temperature_setpoint', 'L03-BLD-1.mode', 'L03-LTG-1.level'):
+            self.assertEqual(after[point], before[point], point)
+
+    async def test_equipment_in_hand_accepts_a_write_and_does_not_follow_it(self):
+        client = await self.client(operator=True)
+        self.bms.scenarios.switch('hand_mode', True, 'L03-BLD-1')
+        position = self.bms.physics.read()['L03-BLD-1.position']
+        target = 0.0 if position > 50 else 100.0
+        self.assertEqual(await self.write(client, 'L03-BLD-1.mode', ua.Variant(1, ua.VariantType.UInt32)), 'Good')
+        self.assertEqual(await self.write(client, 'L03-BLD-1.position_setpoint', double(target)), 'Good')
+        self.bms.physics.step(600)
+        values = self.bms.physics.read()
+        # The command is taken, as a panel in hand takes it; the blind stays where it was.
+        self.assertEqual(values['L03-BLD-1.position_setpoint'], target)
+        self.assertEqual(values['L03-BLD-1.position'], position)
+
+
+class WritesOffTest(DemoServerTest):
+    """Started with --writes off, the server refuses every write, even the operator's (US5 scenario 2)."""
+    options = {'writes': False}
+
+    async def test_even_the_operator_is_refused_and_nothing_changes(self):
+        client = await self.client(operator=True)
+        before = self.bms.physics.read()
+        for point, value in COMMAND_POINTS.items():
+            with self.subTest(point=point):
+                self.assertEqual(await self.write(client, point, value), 'BadNotWritable')
+        self.assertEqual({k: self.bms.physics.read()[k] for k in COMMAND_POINTS}, {k: before[k] for k in COMMAND_POINTS})
+
+    async def test_an_anonymous_session_is_told_the_point_is_not_writable(self):
+        anonymous = await self.client()
+        self.assertEqual(await self.write(anonymous, 'L03-BLD-1.position_setpoint', double(60)), 'BadNotWritable')
+
+
 class EngineeringUnitTest(unittest.TestCase):
     def test_every_unit_of_the_largest_building_has_an_engineering_unit(self):
         # A unit the tests' standard size does not use must not stop the server at a larger size.

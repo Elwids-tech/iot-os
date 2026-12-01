@@ -10,6 +10,7 @@ use App\Domain\Automation\Services\WorkflowDeploymentService;
 use App\Domain\Billing\Services\DataPointReports;
 use App\Domain\Billing\Services\DeviceLimit;
 use App\Domain\Connectivity\Services\ConnectivitySettings;
+use App\Domain\DeviceAdapters\Services\PointMaps;
 use App\Domain\Devices\Jobs\ContinueDeviceMove;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Models\DeviceConfiguration;
@@ -322,6 +323,20 @@ final class RuntimeController
                     };
                     $changed = $candidate->birth_revision === 0 || $shape($candidate->metrics) !== $shape($p['metrics']);
                     $candidate->update(['presence' => 'online', 'session_id' => $p['session_id'], 'birth_revision' => $candidate->birth_revision + ($changed ? 1 : 0), 'metrics' => $p['metrics'], 'last_seen_at' => $p['received_at']]);
+                    // A collected device whose birth names a reading its data source's map made a
+                    // command follows it now (spec 040), after this batch commits. Every birth is
+                    // checked, not only a changed one: the birth may have been stored before.
+                    $collected = str_starts_with($connection->group_id, 'adapters-')
+                        ? Device::where('device_discovery_candidate_id', $candidate->id)->where('lifecycle', 'active')->first() : null;
+                    if ($collected) {
+                        DB::afterCommit(function () use ($collected): void {
+                            try {
+                                app(PointMaps::class)->carryAfterBirth($collected->fresh());
+                            } catch (Throwable $exception) {
+                                Log::warning('A collected device did not follow its command points after a new birth.', ['device_uuid' => $collected->uuid, 'reason' => $exception->getMessage()]);
+                            }
+                        });
+                    }
                 }
 
                 return ['ok' => true];

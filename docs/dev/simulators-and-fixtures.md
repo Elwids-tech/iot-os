@@ -344,6 +344,55 @@ total with `BadNotWritable`, and a session that may not write with
 `BadUserAccessDenied`. With `--strict-trust`, a client certificate the server has not
 seen lands in `rejected/`; move it to `trusted/` and connect again.
 
+### Make one point controllable
+
+From nothing to a zone box's setpoint commanded from the portal, on the local stack with
+the simulator running (spec 040, [command points](../features/adapters.md#opc-ua)). In
+order, because each step needs the one before it.
+
+1. **The deployment's switch** (whoever runs the stack): set
+   `IOT_BUILDING_WRITES_ENABLED=true` in the root `.env`, then recreate the API family and
+   the adapter manager with the usual compose command and its overlays
+   ([rebuild one service](local-setup.md#rebuild-one-service)). The simulator must be in
+   that command too (`compose.bms-simulator.yml`).
+2. **The organization's switch** (platform staff): in the admin app, open
+   **Organizations**, then the organization's ⋯ menu, then **Writing to buildings**, and
+   turn it on. The seeded platform accounts set up two-step sign-in first.
+3. **The connection** (an organization administrator, who holds `Device.manage` and
+   `Adapter.write-access`): in the portal, open **Device adapters**, choose a new data
+   source and pick **OPC UA server**.
+   - Connect to `opc.tcp://bms-simulator:4840`, trust the server's certificate, and read
+     with any sign-in.
+   - Under **Writing to the building**, give it the write sign-in: user name `operator`
+     and the password from `.local/devices/bms-simulator.json`.
+   - Then turn on **Allow writing through this connection**. The sign-in comes first:
+     without one the switch stays off.
+   - The section then shows all three switches on.
+4. **The point map**: browse to `L03-VAV-2` and include `temperature_setpoint`.
+   - In the readings table its **Command** column is offered, because the server marks
+     it writable. Mark it.
+   - The limits fill from the server (18 to 28 °C) and may only be narrowed.
+   - The reading that shows what it is set to is `temperature_setpoint` itself: the
+     server reports the written value on the same point.
+   - It is not an override point.
+5. **Save, review, deploy, activate.** Saving publishes the device type's next revision
+   with that parameter accepting commands. This is refused while the device type has
+   unpublished changes: publish or discard them first. Then run the review, deploy, and
+   activate the zone box on the data source's **Devices** tab.
+6. **Command it** (anyone with `Device.command`, the organization administrator by
+   default): open the device's **Control** tab, type `22` into the temperature setpoint
+   and press Enter.
+   - The command list shows it pending, then **Confirmed** when the zone box reports
+     22.
+   - The simulator's controls page shows the same: watch
+     `L03-VAV-2.temperature_setpoint`.
+   - A freshly activated device can be commanded once its first report is in.
+
+If a control says why it cannot send (`deployment_off`, `organization_off`,
+`no_write_sign_in`, `connection_off`), the step with that switch was missed.
+`node tooling/setup-twin-demo.mjs --commands` does steps 4 and 5 for seven kinds at
+once ([a twin of the building](#a-twin-of-the-building)).
+
 ### Scenarios and the controls page
 
 The control port serves a controls page at `http://localhost:4841/`
@@ -437,6 +486,58 @@ minutes, most of it waiting: the API limits how often one person may deploy, and
 device is activated only once it has reported every reading, which for a value that
 is not changing is the next full report, five minutes on. The script waits for both,
 and a run that is stopped carries on where it left off.
+
+A rerun activates devices only on a data source it makes or carries on. On a data
+source that is already collecting, equipment without a device is equipment somebody
+archived, and it stays archived.
+
+**Commands (spec 040).** With `--commands` the script also makes the building
+controllable, each part only where it is not already done:
+
+```sh
+node tooling/setup-twin-demo.mjs --commands --partner-file <a path git ignores> \
+  [--redirect-uri http://localhost:3000/oauth/callback]
+```
+
+- **Command points** on the data sources of seven kinds:
+  - blind groups (`position_setpoint`, `mode`);
+  - zone boxes (`temperature_setpoint`);
+  - air handling units (`supply_air_temperature_setpoint`, `duct_static_pressure_setpoint`,
+    `minimum_outdoor_air`, `mode`);
+  - room cooling units (`temperature_setpoint`, `humidity_setpoint`);
+  - lighting zones (`level`, `mode`);
+  - cold and freezer rooms (`temperature_setpoint`);
+  - grow lights (`level`, `mode`).
+
+  Each point is added to its device type and marked as a command on the map, with
+  the server's limits or states; a `mode` is an override point whose automatic state
+  is `Auto`. The data source is deployed again. Its devices move to the new
+  configuration once the adapter's new birth names the points, a minute or so after
+  the deployment.
+- **Automations bound again.** A twin-demo automation whose device moved to a new
+  configuration is suspended (`binding_changed`). The script points it at the device's
+  applied configuration and activates it again.
+- **A partner application.** `Twin Studio demo` becomes one: partner connections are
+  switched on for the organization, and its OAuth client is made for the redirect
+  address. With `--partner-file` the client id, secret and redirect address are
+  written there, never printed. Without it, no client is made, because the secret is
+  shown only once. A client is made once: making another would disconnect everybody
+  who connected the first.
+
+Where the connection has no write sign-in, the script gives it the simulator's
+`operator` from `.local/devices/bms-simulator.json` and turns on its writing. The
+deployment's and the organization's switches are the platform's: the script checks
+them before it changes any data source, and stops naming the one that is off (steps 1
+and 2 of [make one point controllable](#make-one-point-controllable)).
+
+The simulator's write contract is tested in `test_bms_server.py`
+(`WriteContractTest`, `WritesOffTest`):
+- the operator writes each kind's command points;
+- an anonymous or other-certificate session cannot;
+- a value out of range, of the wrong type, or for a read-only point is refused, and
+  the building is left unchanged;
+- equipment in hand mode takes a write but does not follow it;
+- with `--writes off` even the operator is refused.
 
 `--level L02` sets the automations on Level 2. With the leak switched on
 (`POST /scenarios/water_leak`, target `L03`) the reading is stored within about ten

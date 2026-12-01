@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\DeviceAdapters\Services;
 
+use App\Domain\DeviceAdapters\Models\AdapterCandidate;
 use App\Domain\DeviceAdapters\Models\AdapterConnection;
+use App\Domain\DeviceAdapters\Models\AdapterOperation;
 use App\Domain\DeviceAdapters\Models\AdapterRevision;
 use App\Domain\DeviceAdapters\Models\DeviceAdapter;
 use App\Domain\DeviceAdapters\Models\DeviceInstallation;
@@ -558,43 +560,83 @@ final class PointMaps
     {
         $map = $revision->definition['source']['point_map'] ?? [];
         $artifact = DeviceProfileArtifact::where('uuid', $revision->definition['artifact_uuid'])->firstOrFail();
-        $parameters = collect($artifact->definition['parameters'])->keyBy('uuid');
-        $commands = self::commands($map);
-        $service = app(DeviceConfigurationService::class);
         $carried = 0;
         $waiting = [];
         $devices = Device::whereIn('id', DeviceInstallation::whereIn('device_adapter_candidate_id', $adapter->candidates()->select('id'))->whereNull('ended_at')->select('device_id'))
             ->where('organization_id', $adapter->organization_id)->where('lifecycle', 'active')->whereNotNull('applied_configuration_uuid')->get();
         foreach ($devices as $device) {
-            $applied = $device->configurations()->where('uuid', $device->applied_configuration_uuid)->first();
-            if (! $applied || ! $device->candidate) {
-                continue;
-            }
-            $commanding = fn (array $mappings) => collect($mappings)->filter(fn ($m) => filled($m['command_metric'] ?? null))->pluck('parameter_uuid')->sort()->values()->all();
-            $wanted = self::mappings($artifact, collect($device->candidate->metrics)->pluck('name'), $map);
-            $sameType = ($applied->definition['profile_artifact_uuid'] ?? null) === $artifact->uuid;
-            if ($commanding($applied->definition['mappings'] ?? []) === $commanding($wanted) && ($commands === [] || $sameType)) {
-                continue;
-            }
-            // Mappings a person chose are kept; a reading they have not mapped is added as an activation would.
-            $kept = collect($applied->definition['mappings'] ?? [])->filter(fn ($m) => $parameters->has($m['parameter_uuid']))->keyBy('parameter_uuid');
-            $mappings = collect($wanted)->map(function (array $mapping) use ($kept) {
-                $own = $kept->get($mapping['parameter_uuid']);
-
-                return $own ? [...array_intersect_key($own, array_flip(['parameter_uuid', 'metric', 'conversion_mode', 'ingress_conversion'])), 'command_metric' => isset($mapping['command_metric']) ? $own['metric'] : null] : $mapping;
-            })->values()->all();
-            try {
-                $draft = ['artifact_uuid' => $artifact->uuid, 'candidate_uuid' => $device->candidate->uuid, 'birth_revision' => $device->candidate->birth_revision, 'mappings' => $mappings];
-                $saved = $service->saveDraft($device, $draft, $device->draft_revision, $actor);
-                $service->activate($saved, $saved->draft_revision, $actor);
-                $carried++;
-            } catch (HttpExceptionInterface|ValidationException $exception) {
+            $outcome = $this->carryDevice($adapter, $device, $artifact, $map, $actor);
+            $carried += $outcome === true ? 1 : 0;
+            if ($outcome === null) {
                 $waiting[] = $device->uuid;
-                Log::warning("A device keeps its configuration after its data source's command points changed.", ['adapter_uuid' => $adapter->uuid, 'device_uuid' => $device->uuid, 'reason' => $exception->getMessage()]);
             }
         }
 
         return ['carried' => $carried, 'waiting' => $waiting];
+    }
+
+    /**
+     * When a collected device's source announces a new birth, it follows its data source's
+     * deployed command points (spec 040). A deployment carries each device with the
+     * readings its last birth named, so a reading the same revision adds is reported only
+     * after it, when the adapter starts again: the device is carried again then, so a point
+     * added and marked as a command in one save becomes commandable without another deploy.
+     */
+    public function carryAfterBirth(Device $device): void
+    {
+        $installation = DeviceInstallation::where('device_id', $device->id)->whereNull('ended_at')->first();
+        $adapter = $installation ? AdapterCandidate::find($installation->device_adapter_candidate_id)?->adapter : null;
+        $revision = $adapter?->applied_revision_uuid ? AdapterRevision::where('uuid', $adapter->applied_revision_uuid)->first() : null;
+        $map = ($revision?->definition['source']['type'] ?? null) === 'opcua' ? ($revision->definition['source']['point_map'] ?? []) : [];
+        if ($map === [] || self::commands($map) === [] || $device->lifecycle !== 'active' || ! $device->applied_configuration_uuid) {
+            return;
+        }
+        $artifact = DeviceProfileArtifact::where('uuid', $revision->definition['artifact_uuid'])->first();
+        // Done for whoever deployed the revision, as the deployment's own carrying is; else whoever saved it.
+        $actor = AdapterOperation::where('device_adapter_id', $adapter->id)->where('revision_uuid', $revision->uuid)->where('status', 'applied')->latest('id')->value('created_by') ?? $revision->created_by;
+        if ($artifact) {
+            $this->carryDevice($adapter, $device, $artifact, $map, (int) $actor);
+        }
+    }
+
+    /**
+     * Reconfigures one device for the revision's command points as an activation would.
+     *
+     * @return bool|null true when carried, false when it already follows them, null when it waits (logged)
+     */
+    private function carryDevice(DeviceAdapter $adapter, Device $device, DeviceProfileArtifact $artifact, array $map, int $actor): ?bool
+    {
+        $applied = $device->configurations()->where('uuid', $device->applied_configuration_uuid)->first();
+        if (! $applied || ! $device->candidate) {
+            return false;
+        }
+        $parameters = collect($artifact->definition['parameters'])->keyBy('uuid');
+        $commands = self::commands($map);
+        $commanding = fn (array $mappings) => collect($mappings)->filter(fn ($m) => filled($m['command_metric'] ?? null))->pluck('parameter_uuid')->sort()->values()->all();
+        $wanted = self::mappings($artifact, collect($device->candidate->metrics)->pluck('name'), $map);
+        $sameType = ($applied->definition['profile_artifact_uuid'] ?? null) === $artifact->uuid;
+        if ($commanding($applied->definition['mappings'] ?? []) === $commanding($wanted) && ($commands === [] || $sameType)) {
+            return false;
+        }
+        // Mappings a person chose are kept; a reading they have not mapped is added as an activation would.
+        $kept = collect($applied->definition['mappings'] ?? [])->filter(fn ($m) => $parameters->has($m['parameter_uuid']))->keyBy('parameter_uuid');
+        $mappings = collect($wanted)->map(function (array $mapping) use ($kept) {
+            $own = $kept->get($mapping['parameter_uuid']);
+
+            return $own ? [...array_intersect_key($own, array_flip(['parameter_uuid', 'metric', 'conversion_mode', 'ingress_conversion'])), 'command_metric' => isset($mapping['command_metric']) ? $own['metric'] : null] : $mapping;
+        })->values()->all();
+        $service = app(DeviceConfigurationService::class);
+        try {
+            $draft = ['artifact_uuid' => $artifact->uuid, 'candidate_uuid' => $device->candidate->uuid, 'birth_revision' => $device->candidate->birth_revision, 'mappings' => $mappings];
+            $saved = $service->saveDraft($device, $draft, $device->draft_revision, $actor);
+            $service->activate($saved, $saved->draft_revision, $actor);
+
+            return true;
+        } catch (HttpExceptionInterface|ValidationException $exception) {
+            Log::warning("A device keeps its configuration after its data source's command points changed.", ['adapter_uuid' => $adapter->uuid, 'device_uuid' => $device->uuid, 'reason' => $exception->getMessage()]);
+
+            return null;
+        }
     }
 
     /** "Reading 4 (occupancy): " for a pointer into the map, so the person knows which. */

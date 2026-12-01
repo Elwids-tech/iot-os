@@ -658,6 +658,21 @@ Every command keeps `previous_value`: what the parameter read when the command w
 confirmed, where the runtime had a usable reading. The command list shows it under the
 value sent, and the activity log records it with the confirmation.
 
+**Three senders, one path.** A command comes from:
+
+- a person in the portal;
+- an automation, through the command grants a person approved
+  ([automation](automation.md#commands-to-a-building));
+- a partner application acting for the person who connected it
+  ([integrations](integrations.md#applications-acting-for-a-person),
+  [ADR-033](../adr/ADR-033-partner-applications-act-for-a-person.md)).
+
+All three go through `DeviceCommandService`, with the same rules, deadline, refusals
+and audit. A command an application sent records the application
+(`device_commands.integration_application_id`), and the command list reads
+"A. Person through Twin Studio". Each status after confirmation is also a
+`command.status.v1` event for applications granted the device.
+
 ### Overrides
 
 An **override point** is a command point whose map names the value that means

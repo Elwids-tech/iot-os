@@ -209,6 +209,15 @@ final class PartnerApplicationsTest extends CollectedDeviceTestCase
         $this->assertSame('application_changed', AgentConnection::where('user_id', $operator->id)->latest('id')->firstOrFail()->revoked_reason->value);
     }
 
+    public function test_a_second_command_is_told_who_holds_the_outstanding_one(): void
+    {
+        $operator = $this->operator();
+        $token = $this->connect($operator);
+        $this->command($token, $this->device, 0)->assertCreated();
+        $refused = $this->command($token, $this->device, 1)->assertStatus(409)->json('message');
+        $this->assertSame("A command for this parameter is already outstanding, sent by {$operator->name} through Twin Studio. Wait for its outcome.", $refused);
+    }
+
     public function test_removing_the_client_disconnects_everybody_who_connected_it(): void
     {
         $operator = $this->operator();
