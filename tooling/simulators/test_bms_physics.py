@@ -170,6 +170,23 @@ class ValuesTest(unittest.TestCase):
         self.assertTrue(20 < values['B1-TNK-1.level'] < 100)
         self.assertTrue(values['B1-BP-1.status'])
 
+    def test_a_dry_working_day_raises_no_alarm_on_the_water_plant(self):
+        p = at(0, TOWER)
+        p.tank['B2-TNK-1'] = 16.0  # a tank the dry weather has nearly emptied
+        lowest, coldest = 100.0, 100.0
+        for _ in range(24 * 12):
+            p.step(300)
+            values = p.read()
+            self.assertFalse(values['B2-TNK-1.low_level_alarm'])
+            self.assertFalse(values['B1-DHW-1.low_temperature_alarm'])
+            lowest = min(lowest, values['B2-TNK-1.level'])
+            coldest = min(coldest, values['B1-DHW-1.tank_temperature'])
+        # The mains tops the rainwater tank up before its alarm level, and stops well short of full.
+        self.assertTrue(10 < lowest < 16)
+        self.assertLess(p.read()['B2-TNK-1.level'], 30)
+        # The heater is sized to the building, so the stored water stays hot through the day.
+        self.assertGreater(coldest, 50)
+
 
 if __name__ == '__main__':
     unittest.main()
