@@ -57,9 +57,10 @@ limit})` to reconcile and resume. Each page returns `data`, `next_cursor` and
 for empty pages. Do not advance it after a failed request. Rotation preserves a
 cursor; grant changes return 409 and require rebuilding your projection.
 
-The feed also carries geofence events and `automation.triggered.v1`, whose `data`
-is `workflow_uuid`, `action_id`, `name` and `node_id`. Check `event.type` before
-reading `data`.
+The feed also carries geofence events, `automation.triggered.v1`, whose `data`
+is `workflow_uuid`, `action_id`, `name` and `node_id`, and `command.status.v1` (0.7.1),
+each status a command to a granted device reaches after it was confirmed (`data` is
+`CommandStatus`). Check `event.type` before reading `data`.
 
 The packed `examples/project.mjs` demonstrates bootstrap, single-writer locking,
 atomic file replacement and restart across separate Node processes. Run it with
@@ -249,6 +250,12 @@ placed, or was last placed when archived) and `points` (`parameter_uuid`, `leaf_
 `path`) only when the application holds `entities:read`; both are validated when present.
 
 ## Changelog
+
+### 0.7.1
+
+- The event feed and webhooks accept `command.status.v1` (spec 040, ADR-033). 0.7.0
+  refused a page holding one, which the platform writes for every command to a granted
+  device. Nothing else changed.
 
 ### 0.7.0
 

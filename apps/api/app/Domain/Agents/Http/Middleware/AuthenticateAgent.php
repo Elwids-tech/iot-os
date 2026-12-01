@@ -40,6 +40,10 @@ final class AuthenticateAgent
             return $this->disconnected();
         }
 
+        // An application acting for a person never reaches the MCP server (ADR-033).
+        if (! $connection->access_level->forAgents()) {
+            return $this->refuse($request, 'This connection is for an application acting for you, not for an AI agent.');
+        }
         $organization = $connection->organization;
         if (! $this->access->organizationEnabled($organization)) {
             return $this->refuse($request, "Agent access is switched off for {$organization->name}. An organization administrator can switch it on in Settings → AI apps.");

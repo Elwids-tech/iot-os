@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Integrations\Http;
 
 use App\Domain\Automation\Models\Alert;
+use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\Devices\Models\Device;
+use App\Domain\Devices\Services\DeviceAuthorization;
 use App\Domain\Devices\Services\DeviceView;
 use App\Domain\Entities\Models\Entity;
 use App\Domain\Entities\Models\EntityPlacement;
@@ -39,6 +41,11 @@ final class ReadController
         $view = [...$this->deviceView($device), 'profile' => DeviceView::profile($device), 'site' => DeviceView::site($device), 'parameters' => $this->parameters($device)];
         if (in_array('entities:read', $request->attributes->get('integration_abilities', []), true)) {
             $view = [...$view, ...$this->place($device)];
+        }
+        // Read with a person's token, an application acting for them learns what they
+        // could command on this device now (ADR-033, spec 040 FR-029).
+        if ($request->attributes->has('partner_connection')) {
+            $view['commandable_parameters'] = $this->commandable($request, $organization, $device);
         }
 
         return ['data' => $view];
@@ -138,6 +145,36 @@ final class ReadController
             'decimals' => isset($parameter['display']['precision']) ? (int) $parameter['display']['precision'] : null,
             'accepts_command' => (bool) ($parameter['accepts_command'] ?? false), 'reports_state' => (bool) ($parameter['reports_state'] ?? false),
         ])->values()->all();
+    }
+
+    /**
+     * The parameters the connected person could command on the device now: their
+     * permission, a parameter that accepts commands and reports state through the applied
+     * mapping, and for a collected device writing on and the point marked a command, with
+     * its limits or states.
+     *
+     * @return list<array{uuid: string, key: string, limits: array{0: int|float, 1: int|float}|null, states: list<int>|null}>
+     */
+    private function commandable(Request $request, Organization $organization, Device $device): array
+    {
+        if (! app(DeviceAuthorization::class)->capabilities($request->user(), $organization)['command']
+            || $device->lifecycle !== 'active' || ! in_array($device->deployment_status, ['applied', 'failed'], true)) {
+            return [];
+        }
+        $configuration = $device->configurations()->where('uuid', $device->applied_configuration_uuid)->first();
+        $canonical = $configuration?->definition['profile_canonical_json'] ?? null;
+        $profile = is_string($canonical) ? json_decode($canonical, true) : $canonical;
+        $mappings = collect($configuration?->definition['mappings'] ?? []);
+        $points = app(BuildingWrites::class)->commandPoints($device);
+
+        return collect(is_array($profile) ? ($profile['parameters'] ?? []) : [])
+            ->filter(fn (array $parameter) => ($parameter['accepts_command'] ?? false) && ($parameter['reports_state'] ?? false)
+                && ($mappings->firstWhere('parameter_uuid', $parameter['uuid'])['command_metric'] ?? null)
+                && ($points === null || isset($points[$parameter['key']])))
+            ->map(fn (array $parameter) => [
+                'uuid' => $parameter['uuid'], 'key' => $parameter['key'],
+                'limits' => $points[$parameter['key']]['limits'] ?? null, 'states' => $points[$parameter['key']]['states'] ?? null,
+            ])->values()->all();
     }
 
     private function alertView(Alert $alert): array

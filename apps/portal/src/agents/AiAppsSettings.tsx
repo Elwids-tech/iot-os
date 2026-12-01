@@ -35,7 +35,10 @@ import { RequestError } from "../components/forms"
 import { useAdministration } from "../members/shared"
 import { connectSteps, revocationLabel } from "./model"
 
-/** Connected AI apps: the organization's switch, how to connect an agent, and connections. */
+/**
+ * Connected AI apps: the organization's switches for AI agents and for applications acting
+ * for a person (ADR-033), how to connect an agent, and connections of both kinds.
+ */
 export function AiAppsSettings() {
   const { org } = useAdministration()
   const client = useQueryClient()
@@ -57,47 +60,93 @@ export function AiAppsSettings() {
       toast.success(data.enabled ? "AI agents can now connect to this organization" : "AI agent access is off for this organization")
     },
   })
-  const activeHere = (all.data ?? []).filter((connection) => connection.state === "active").length
+  const partners = useMutation({
+    mutationFn: (enabled: boolean) => api.setPartnerConnections(org, enabled),
+    onSuccess: (data) => {
+      client.setQueryData(["agent-access", org], data)
+      void client.invalidateQueries({ queryKey: ["agent-connections"] })
+      toast.success(
+        data.partner_connections.enabled
+          ? "Applications can now act for people in this organization"
+          : "Applications acting for a person are off for this organization",
+      )
+    },
+  })
+  const activeHere = (all.data ?? []).filter((connection) => connection.state === "active" && connection.application === null).length
   const data = settings.data
   return (
     <div className="flex max-w-form flex-col gap-(--panel-gap)">
       <h2 className="text-title">Connected AI apps</h2>
-      <RequestError error={settings.error ?? toggle.error} />
-      <Panel>
-        <PanelHeader>
-          <PanelTitle>Agent access</PanelTitle>
-          <PanelDescription>
-            Members can connect Claude and other MCP clients to investigate devices and prepare changes. Agents act with
-            each member's own permissions. They never publish, activate, deploy, send device commands or delete, and
-            prepared changes wait for a person to apply them here.
-          </PanelDescription>
-        </PanelHeader>
-        <PanelContent>
-          {!data ? (
-            <Skeleton className="h-10 w-full" />
-          ) : data.can_manage ? (
-            <SwitchField
-              align="end"
-              label="Allow AI agents in this organization"
-              description="Switching this off stops every connection at its next request."
-              checked={data.enabled}
-              disabled={toggle.isPending}
-              onCheckedChange={(enabled) => (!enabled && activeHere > 0 ? setConfirmOff(true) : toggle.mutate(enabled))}
-            />
-          ) : (
-            <p className="text-body text-muted-foreground">
-              {data.enabled
-                ? "Agent access is on for this organization."
-                : "Agent access is off for this organization. An organization administrator can switch it on."}
-            </p>
-          )}
-        </PanelContent>
-      </Panel>
-      {data?.enabled && <ConnectPanel url={data.connector_url} />}
+      <RequestError error={settings.error ?? toggle.error ?? partners.error} />
+      {data?.agents_available !== false && (
+        <Panel>
+          <PanelHeader>
+            <PanelTitle>Agent access</PanelTitle>
+            <PanelDescription>
+              Members can connect Claude and other MCP clients to investigate devices and prepare changes. Agents act with
+              each member's own permissions. They never publish, activate, deploy, send device commands or delete, and
+              prepared changes wait for a person to apply them here.
+            </PanelDescription>
+          </PanelHeader>
+          <PanelContent>
+            {!data ? (
+              <Skeleton className="h-10 w-full" />
+            ) : data.can_manage ? (
+              <SwitchField
+                align="end"
+                label="Allow AI agents in this organization"
+                description="Switching this off stops every connection at its next request."
+                checked={data.enabled}
+                disabled={toggle.isPending}
+                onCheckedChange={(enabled) => (!enabled && activeHere > 0 ? setConfirmOff(true) : toggle.mutate(enabled))}
+              />
+            ) : (
+              <p className="text-body text-muted-foreground">
+                {data.enabled
+                  ? "Agent access is on for this organization."
+                  : "Agent access is off for this organization. An organization administrator can switch it on."}
+              </p>
+            )}
+          </PanelContent>
+        </Panel>
+      )}
+      {data?.agents_available !== false && data?.enabled && <ConnectPanel url={data.connector_url} />}
+      {data?.partner_connections?.available && (
+        <Panel>
+          <PanelHeader>
+            <PanelTitle>Applications acting for a person</PanelTitle>
+            <PanelDescription>
+              A member who may command devices can connect an application of this organization, such as a digital twin, to
+              send commands and acknowledge alerts for them, only for the devices it was granted. The activity log names the
+              member, through the application.
+            </PanelDescription>
+          </PanelHeader>
+          <PanelContent>
+            {data.can_manage ? (
+              <SwitchField
+                align="end"
+                label="Allow applications to act for members"
+                description="Switching this off stops every application acting for a member at its next request."
+                checked={data.partner_connections.enabled}
+                disabled={partners.isPending}
+                onCheckedChange={(enabled) => partners.mutate(enabled)}
+              />
+            ) : (
+              <p className="text-body text-muted-foreground">
+                {data.partner_connections.enabled
+                  ? "Applications may act for members of this organization."
+                  : "Applications acting for a member are off for this organization. An organization administrator can switch them on."}
+              </p>
+            )}
+          </PanelContent>
+        </Panel>
+      )}
       <Panel>
         <PanelHeader>
           <PanelTitle>Your connections</PanelTitle>
-          <PanelDescription>Agents you connected, in every organization. Disconnecting stops them at their next request.</PanelDescription>
+          <PanelDescription>
+            Agents and applications you connected, in every organization. Disconnecting stops them at their next request.
+          </PanelDescription>
         </PanelHeader>
         <PanelContent>
           <Connections id="agent-connections-mine" query={mine} personal />
@@ -107,7 +156,7 @@ export function AiAppsSettings() {
         <Panel>
           <PanelHeader>
             <PanelTitle>Connections to this organization</PanelTitle>
-            <PanelDescription>Every member's connected agents, with what they did.</PanelDescription>
+            <PanelDescription>Every member's connected agents and applications, with what the agents did.</PanelDescription>
           </PanelHeader>
           <PanelContent>
             <Connections id="agent-connections-organization" query={all} />
@@ -140,6 +189,12 @@ export function AiAppsSettings() {
   )
 }
 
+const accessLabels: Record<AgentConnection["access_level"], string> = {
+  read: "Read",
+  draft: "Read and drafts",
+  operate: "Operate, for you",
+}
+
 function Connections({
   id,
   query,
@@ -158,14 +213,14 @@ function Connections({
       personal ? api.disconnectMyAgent(connection.uuid) : api.disconnectAgent(org, connection.uuid),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["agent-connections"] })
-      toast.success("Disconnected. The agent stops at its next request.")
+      toast.success("Disconnected. It stops at its next request.")
     },
   })
   const columns = useMemo<DataColumn<AgentConnection>[]>(
     () => [
       {
         id: "agent",
-        header: "Agent",
+        header: "App",
         mobile: "title",
         value: (connection) => connection.agent.name,
         cell: (connection) => (
@@ -201,7 +256,7 @@ function Connections({
         id: "access",
         header: "Access",
         value: (connection) => connection.access_level,
-        cell: (connection) => (connection.access_level === "draft" ? "Read and drafts" : "Read"),
+        cell: (connection) => accessLabels[connection.access_level],
       },
       {
         id: "last-used",
@@ -248,7 +303,8 @@ function Connections({
         empty={<EmptyState inset icon={<BotIcon />} title="No connected apps yet" description={personal ? "Connect an agent with the address above." : undefined} />}
         rowActions={(connection) => (
           <>
-            <DropdownMenuItem onSelect={() => setActivityOf(connection)}>Activity</DropdownMenuItem>
+            {/* Activity lists an agent's tool calls; an application's acts are in the activity log. */}
+            {connection.application === null && <DropdownMenuItem onSelect={() => setActivityOf(connection)}>Activity</DropdownMenuItem>}
             {connection.state !== "revoked" && (
               <DropdownMenuItem variant="destructive" onSelect={() => setDisconnecting(connection)}>
                 Disconnect
@@ -262,7 +318,8 @@ function Connections({
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect {disconnecting?.agent.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It stops at its next request. To use it again, connect it again from the agent.
+              It stops at its next request. To use it again, connect it again from the{" "}
+              {disconnecting?.application ? "application" : "agent"}.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -22,7 +22,7 @@ final class ControlPermissionBackfill
 {
     public function run(): void
     {
-        $guards = array_values(array_diff(array_keys(config('auth.guards')), ['mcp']));
+        $guards = array_values(array_diff(array_keys(config('auth.guards')), ['mcp', 'partner']));
         foreach (DevicePermission::control() as $permission) {
             foreach ($guards as $guard) {
                 Permission::query()->updateOrCreate(

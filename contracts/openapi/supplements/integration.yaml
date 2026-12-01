@@ -171,6 +171,94 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/IntegrationSite'
+    PartnerCommand:
+      type: object
+      description: >-
+        A command to a granted device, as an application sees it (ADR-033): no names of
+        people. `status` moves from `pending` to `sent` and then `observed` (the device
+        reported the value), `already_at_target`, `failed`, `timed_out`, `uncertain` or
+        `cancelled`; each change after `pending` is also a `command.status.v1` event.
+      required: [uuid, device_uuid, parameter_uuid, value, previous_value, status, diagnostic, reason, override, created_at, confirmed_at, sent_at, completed_at, expires_at]
+      properties:
+        uuid:
+          type: string
+          format: uuid
+        device_uuid:
+          type: string
+          format: uuid
+        parameter_uuid:
+          type: string
+          format: uuid
+        value:
+          type: [number, boolean, string]
+        previous_value:
+          type: [number, boolean, string, 'null']
+          description: What the parameter read before the command, where known.
+        status:
+          type: string
+          enum: [prepared, pending, sent, observed, already_at_target, failed, timed_out, uncertain, cancelled]
+        diagnostic:
+          type: [string, 'null']
+        reason:
+          type: [string, 'null']
+          description: Why a building's server or its adapter refused it (spec 040).
+        override:
+          type: [object, 'null']
+          description: For a command that takes equipment out of automatic, how long for.
+          properties:
+            duration:
+              type: [string, 'null']
+              enum: [one_hour, four_hours, next_morning, until_released, custom, null]
+            release_at:
+              type: [string, 'null']
+              format: date-time
+        created_at:
+          type: [string, 'null']
+          format: date-time
+        confirmed_at:
+          type: [string, 'null']
+          format: date-time
+        sent_at:
+          type: [string, 'null']
+          format: date-time
+        completed_at:
+          type: [string, 'null']
+          format: date-time
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+    CommandableParameters:
+      type: object
+      description: >-
+        Present only when the device is read with a person's token (`partnerToken`,
+        ADR-033, spec 040 FR-029): the parameters that person could command on it now.
+        Each accepts commands and reports state through the applied mapping; for a device
+        collected from a building's server, writing is on and the point is a command, with
+        its limits or states. Empty when the person may not command devices.
+      properties:
+        commandable_parameters:
+          type: array
+          items:
+            type: object
+            required: [uuid, key, limits, states]
+            properties:
+              uuid:
+                type: string
+                format: uuid
+              key:
+                type: string
+              limits:
+                type: [array, 'null']
+                items:
+                  type: number
+                minItems: 2
+                maxItems: 2
+                description: The lowest and highest value the point accepts.
+              states:
+                type: [array, 'null']
+                items:
+                  type: integer
+                description: The states the point may be set to.
     DevicePlace:
       type: object
       description: >-
@@ -937,8 +1025,9 @@ operations:
     description: >-
       The device with its profile, site and parameters, so an application can learn
       what it can bind (spec 030). With `entities:read` as well, also its place in the
-      hierarchy and its points (spec 009). 404 when the device is not granted to the
-      application.
+      hierarchy and its points (spec 009). Read with a person's token for a partner
+      application (ADR-033), it also says which parameters that person could command
+      now. 404 when the device is not granted to the application.
     responses:
       '200':
         description: The device with its profile, site and parameters.
@@ -956,6 +1045,7 @@ operations:
                     - $ref: '#/components/schemas/IntegrationDevice'
                     - $ref: '#/components/schemas/DeviceParameters'
                     - $ref: '#/components/schemas/DevicePlace'
+                    - $ref: '#/components/schemas/CommandableParameters'
             example:
               data:
                 uuid: 3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b
@@ -2034,3 +2124,116 @@ operations:
         $ref: '#/components/responses/GrantChanged'
       '422':
         $ref: '#/components/responses/Unprocessable'
+  POST /integration/v1/organizations/{organization}/devices/{uuid}/commands/send:
+    summary: Send a command for a person
+    description: >-
+      A partner application sends a command for the person who connected it (ADR-033,
+      level `operate`), exactly as that person would from the portal: one outstanding
+      command per parameter, a 30-second deadline, and completion when the device reports
+      the value. The device must be in the application's grant (otherwise 404) and the
+      person must hold `Device.command` (otherwise 403). `configuration_uuid` defaults to
+      the applied configuration. Send an `idempotency_key` to make a retry return the same
+      command. A command that takes equipment out of automatic may say how long in
+      `override`. The activity log names the person and the application.
+    responses:
+      '201':
+        description: The command, confirmed and on its way.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/PartnerCommand'
+            example:
+              data:
+                uuid: 6d5c4b3a-2f1e-4d0c-9b8a-7f6e5d4c3b2a
+                device_uuid: 3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b
+                parameter_uuid: 8e7d6c5b-4a3f-4e2d-9c1b-0a9f8e7d6c5b
+                value: 60
+                previous_value: 100
+                status: pending
+                diagnostic: null
+                reason: null
+                override: null
+                created_at: '2026-12-01T09:00:00+00:00'
+                confirmed_at: '2026-12-01T09:00:00+00:00'
+                sent_at: null
+                completed_at: null
+                expires_at: '2026-12-01T09:00:30+00:00'
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
+  GET /integration/v1/organizations/{organization}/commands/{uuid}:
+    summary: Read a command
+    description: >-
+      A command to a device in the application's grant, whoever sent it, read for the
+      person who connected the application (`Device.view`). 404 outside the grant.
+    responses:
+      '200':
+        description: The command.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/PartnerCommand'
+            example:
+              data:
+                uuid: 6d5c4b3a-2f1e-4d0c-9b8a-7f6e5d4c3b2a
+                device_uuid: 3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b
+                parameter_uuid: 8e7d6c5b-4a3f-4e2d-9c1b-0a9f8e7d6c5b
+                value: 60
+                previous_value: 100
+                status: pending
+                diagnostic: null
+                reason: null
+                override: null
+                created_at: '2026-12-01T09:00:00+00:00'
+                confirmed_at: '2026-12-01T09:00:00+00:00'
+                sent_at: null
+                completed_at: null
+                expires_at: '2026-12-01T09:00:30+00:00'
+  POST /integration/v1/organizations/{organization}/alerts/{uuid}/acknowledge:
+    summary: Acknowledge an alert for a person
+    description: >-
+      A partner application acknowledges a workflow alert for the person who connected
+      it (ADR-033). The alert must be one the application may read (every device it
+      lists granted; otherwise 404) and the person must be allowed to manage devices
+      (otherwise 403). Acknowledging an acknowledged alert changes nothing.
+    responses:
+      '200':
+        description: The alert.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/IntegrationAlert'
+            example:
+              data:
+                uuid: 7c9e2a41-1d3b-4f5e-8a6c-2b4d6f8a0c1e
+                episode: 3
+                condition: active
+                activated_at: '2026-12-01T07:58:10.000000Z'
+                cleared_at: null
+                acknowledged_at: '2026-12-01T08:02:00.000000Z'
+                workflow_uuid: 5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                workflow_name: Level 3 — Blind group east
+                device_uuid: 3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b
+                execution_stopped_reason: null

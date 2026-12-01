@@ -1591,6 +1591,14 @@ The portal is a progressive web app (spec 033,
   closes one whose point reads automatic again. It compares the reading's receipt time
   with the override's last change, both on the platform's clock, because the time a
   building's server stamps on a value is its own.
+- **The integration journal keeps one event per resource and type.** `integration_events`
+  is unique on `(resource_uuid, type)`, so `command.status.v1`, which a command reaches
+  several times, names each status as its own resource (a UUIDv5 of the command and the
+  status); the command's own UUID is in `data.command_uuid`.
+- **A new Passport guard must be left out of the permission seeding.** `PermissionSeeder`
+  and the permission backfills create permissions for every guard in `auth.guards` except
+  the ones they name; the `partner` guard (spec 040) was added to `mcp` there. Both use the
+  person's web-guard roles.
 - **Validated input drops an array whose members have rules and none is present.**
   `'readings.*.command' => 'sometimes|array'` beside `readings.*.command.limits` returned
   no `command` at all for a true or false command sent as `{}`. The device-type route

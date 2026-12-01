@@ -57,7 +57,8 @@ final class AgentAccessSettingsTest extends TestCase
         $admin = $this->person('shared.operator@example.test');
 
         $this->actingAs($member)->getJson($this->url)->assertOk()
-            ->assertExactJson(['data' => ['enabled' => false, 'can_manage' => false, 'connector_url' => config('agents.resource')]]);
+            ->assertExactJson(['data' => ['enabled' => false, 'agents_available' => true, 'can_manage' => false, 'connector_url' => config('agents.resource'),
+                'partner_connections' => ['available' => false, 'enabled' => false]]]);
         $this->actingAs($member)->putJson($this->url, ['enabled' => true])->assertForbidden();
         $this->assertFalse((bool) $this->acme->fresh()->agent_access_enabled);
 

@@ -41,8 +41,12 @@ final class RouteInventoryTest extends TestCase
         $mismatched = [];
         foreach ($this->routes() as $key => $route) {
             $middleware = $this->middleware($route);
+            // A read a partner application may also make with a person's token (ADR-033).
+            $alsoPartner = str_ends_with($middleware[AuthenticateApplication::class] ?? '', ',partner');
             $expected = match (true) {
                 isset($middleware[Authenticate::class]) && $middleware[Authenticate::class] === 'sanctum' => [['session' => []]],
+                isset($middleware[Authenticate::class]) && $middleware[Authenticate::class] === 'partner' => [['partnerToken' => []]],
+                isset($middleware[AuthenticateApplication::class]) && $alsoPartner => [['applicationToken' => []], ['partnerToken' => []]],
                 isset($middleware[AuthenticateApplication::class]) => [['applicationToken' => []]],
                 default => [],
             };
@@ -64,6 +68,7 @@ final class RouteInventoryTest extends TestCase
             if ($ability === null || ! isset($operations[$key])) {
                 continue;
             }
+            $ability = explode(',', $ability)[0];
             if (! in_array($ability, $operations[$key]['x-abilities']['all'] ?? [], true)) {
                 $mismatched[] = "{$key}: x-abilities.all lacks {$ability}, the ability its middleware requires";
             }

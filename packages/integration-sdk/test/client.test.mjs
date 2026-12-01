@@ -159,6 +159,15 @@ test('geofence events are accepted by the shared event stream contract', async()
   assert.equal(page.data[0].type,'geofence.exited.v1')
 })
 
+test('command status events are accepted by the feed, and a malformed one is refused', async()=>{
+  const event={id,schema_version:'integration-event.v1',type:'command.status.v1',occurred_at:'2026-12-01T00:00:00Z',recorded_at:'2026-12-01T00:00:01Z',
+    data:{command_uuid:id,device_uuid:id,parameter_uuid:id,value:60,status:'observed',diagnostic:null,reason:null,application_uuid:id}}
+  const page=await make(async()=>Response.json({data:[event],next_cursor:'next',has_more:false})).events()
+  assert.equal(page.data[0].data.value,60)
+  assert.equal(page.data[0].data.status,'observed')
+  await assert.rejects(make(async()=>Response.json({data:[{...event,data:{...event.data,value:null}}],next_cursor:'next',has_more:false})).events(),IotContractError)
+})
+
 test('automation events from the contract example are accepted by the feed and webhooks', async()=>{
   const {readFile}=await import('node:fs/promises')
   const {createHmac}=await import('node:crypto')

@@ -397,6 +397,8 @@ export type CounterIncrease = {
 }
 export type DeviceCommand = {
   actor_name: string
+  /** The application the person sent it through (ADR-033), or null. Older payloads omit it. */
+  application?: { uuid: string; name: string } | null
   uuid: string
   configuration_uuid: string
   parameter_uuid: string

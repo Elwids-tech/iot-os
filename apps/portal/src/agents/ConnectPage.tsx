@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { BotIcon, CornerDownLeftIcon, ShieldAlertIcon } from "lucide-react"
+import { AppWindowIcon, BotIcon, CornerDownLeftIcon, ShieldAlertIcon } from "lucide-react"
 import { ApiError, type AgentAccessLevel, type AgentAuthorization } from "@iot-os/api-client"
 import { Alert, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert"
 import { Badge } from "@iot-os/ui/components/badge"
@@ -24,8 +24,9 @@ import { api, apiBaseUrl } from "../lib/api"
 import { isAgentAuthorizeUrl } from "./model"
 
 /**
- * /connect: an AI agent asked to act for the signed-in person. Signed-out people see
- * the portal's sign-in first (Session) and come back here.
+ * /connect: an AI agent, or a partner application (ADR-033), asked to act for the
+ * signed-in person. Signed-out people see the portal's sign-in first (Session) and come
+ * back here.
  */
 export default function ConnectPage() {
   const [params] = useSearchParams()
@@ -95,6 +96,10 @@ function NothingPending() {
 const levels: Record<AgentAccessLevel, { title: string; description: string }> = {
   read: { title: "Read", description: "Investigate devices, readings, alerts and dashboards." },
   draft: { title: "Read and drafts", description: "Also prepare changes that you review and apply here." },
+  operate: {
+    title: "Operate",
+    description: "Send commands and acknowledge alerts as you, for the devices the application was granted.",
+  },
 }
 
 function Decision({ request }: { request: AgentAuthorization }) {
@@ -102,7 +107,9 @@ function Decision({ request }: { request: AgentAuthorization }) {
   const unavailable = request.organizations.filter((organization) => !organization.available)
   const [organization, setOrganization] = useState(available.length === 1 ? available[0].uuid : "")
   const [search, setSearch] = useState("")
-  const [level, setLevel] = useState<AgentAccessLevel>("read")
+  const [level, setLevel] = useState<AgentAccessLevel>(request.access_levels[0] ?? "read")
+  // Older payloads omit it: an AI agent.
+  const application = request.application ?? null
   const [done, setDone] = useState<"approved" | "denied" | null>(null)
   const options = useMemo(
     () =>
@@ -131,16 +138,18 @@ function Decision({ request }: { request: AgentAuthorization }) {
         <CardTitle>
           <h1>{done === "approved" ? "Connected" : "Connection refused"}</h1>
         </CardTitle>
-        <CardDescription>Returning to your agent at {request.redirect_host}…</CardDescription>
+        <CardDescription>
+          Returning to {application ? application.name : "your agent"} at {request.redirect_host}…
+        </CardDescription>
       </CardHeader>
     )
   const busy = approve.isPending || deny.isPending
   return (
     <>
       <CardHeader>
-        <BotIcon className="mb-2 text-primary" aria-hidden />
+        {application ? <AppWindowIcon className="mb-2 text-primary" aria-hidden /> : <BotIcon className="mb-2 text-primary" aria-hidden />}
         <CardTitle>
-          <h1>Connect an AI agent</h1>
+          <h1>{application ? "Let an application act for you" : "Connect an AI agent"}</h1>
         </CardTitle>
         <CardDescription className="flex flex-wrap items-center gap-2">
           <CornerDownLeftIcon className="size-4" aria-hidden />
@@ -152,20 +161,42 @@ function Decision({ request }: { request: AgentAuthorization }) {
       <CardContent className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-heading">{request.client.name}</span>
-          <Badge variant="secondary">Self-declared name</Badge>
+          {request.client.self_declared ? (
+            <Badge variant="secondary">Self-declared name</Badge>
+          ) : (
+            <Badge variant="secondary">Application of {request.organizations[0]?.name ?? "an organization"}</Badge>
+          )}
         </div>
-        <Alert>
-          <ShieldAlertIcon />
-          <AlertTitle>The agent acts with your permissions</AlertTitle>
-          <AlertDescription>
-            Approve only if you just started this from your agent. It can never publish, activate, deploy, send device
-            commands or delete, and it never sees passwords or device credentials.
-          </AlertDescription>
-        </Alert>
+        {application ? (
+          <Alert>
+            <ShieldAlertIcon />
+            <AlertTitle>It acts as you</AlertTitle>
+            <AlertDescription>
+              Approve only if you just started this from {application.name}. It can send commands to the devices it was
+              granted and acknowledge their alerts, with your permissions, and the activity log names you, through{" "}
+              {application.name}. You can disconnect it at any time under Settings → AI apps.
+            </AlertDescription>
+          </Alert>
+        ) : (
+          <Alert>
+            <ShieldAlertIcon />
+            <AlertTitle>The agent acts with your permissions</AlertTitle>
+            <AlertDescription>
+              Approve only if you just started this from your agent. It can never publish, activate, deploy, send device
+              commands or delete, and it never sees passwords or device credentials.
+            </AlertDescription>
+          </Alert>
+        )}
         {available.length === 0 ? (
           <Alert variant="destructive">
-            <AlertTitle>No organization allows agents yet</AlertTitle>
-            <AlertDescription>An organization administrator switches agent access on under Settings → AI apps.</AlertDescription>
+            <AlertTitle>{application ? "You cannot connect it now" : "No organization allows agents yet"}</AlertTitle>
+            <AlertDescription>
+              {application
+                ? unavailable[0]?.reason === "no_permission"
+                  ? `You may not command devices in ${unavailable[0].name}, so ${application.name} cannot act for you there.`
+                  : "An organization administrator switches applications acting for a person on under Settings → AI apps."
+                : "An organization administrator switches agent access on under Settings → AI apps."}
+            </AlertDescription>
           </Alert>
         ) : (
           <SearchableSelect
@@ -177,10 +208,10 @@ function Decision({ request }: { request: AgentAuthorization }) {
             onSearchChange={setSearch}
             onChange={setOrganization}
             placeholder="Choose an organization"
-            help="The agent works in this organization only."
+            help={application ? "The application works in this organization only." : "The agent works in this organization only."}
           />
         )}
-        {unavailable.length > 0 && (
+        {unavailable.length > 0 && !application && (
           <div className="flex flex-col gap-1 text-meta text-muted-foreground">
             <span>Agent access is off in:</span>
             <ul className="flex flex-col gap-1">

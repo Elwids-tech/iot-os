@@ -20,7 +20,7 @@ final class DeviceMovePermissionBackfill
 {
     public function run(): void
     {
-        $guards = array_values(array_diff(array_keys(config('auth.guards')), ['mcp']));
+        $guards = array_values(array_diff(array_keys(config('auth.guards')), ['mcp', 'partner']));
         foreach ($guards as $guard) {
             Permission::query()->updateOrCreate(
                 ['name' => DevicePermission::MOVE->value, 'guard_name' => $guard],

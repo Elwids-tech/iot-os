@@ -31,7 +31,7 @@ final class EntityPermissionBackfill
     {
         $registrar = app(PermissionRegistrar::class);
         // Every guard but the agent guard, as PermissionSeeder does: agents act with the person's web permissions.
-        $guards = array_values(array_diff(array_keys(config('auth.guards')), ['mcp']));
+        $guards = array_values(array_diff(array_keys(config('auth.guards')), ['mcp', 'partner']));
         $ids = [];
         foreach ([...EntityPermission::cases(), ...EntityTypePermission::cases()] as $permission) {
             foreach ($guards as $guard) {

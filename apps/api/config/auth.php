@@ -48,6 +48,13 @@ return [
             'driver' => 'passport',
             'provider' => 'users',
         ],
+
+        // Partner applications acting for a person (ADR-033): the integration API's
+        // command routes, behind AuthenticatePartner.
+        'partner' => [
+            'driver' => 'passport',
+            'provider' => 'users',
+        ],
     ],
 
     /*

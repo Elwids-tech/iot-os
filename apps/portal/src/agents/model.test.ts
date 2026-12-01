@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { Organization } from "@iot-os/api-client"
-import { agentAccessOffered, canManageAgents, connectSteps, isAgentAuthorizeUrl } from "./model"
+import { agentAccessOffered, canManageAgents, connectSteps, isAgentAuthorizeUrl, revocationLabel } from "./model"
 
 const organization = (capabilities: Organization["capabilities"]): Organization => ({
   uuid: "org",
@@ -19,6 +19,15 @@ describe("agent access visibility", () => {
     expect(
       agentAccessOffered(organization({ manage_administration: false, features: { device_adapters: false, agent_access: true } })),
     ).toBe(true)
+  })
+
+  it("is shown for applications acting for a person alone (ADR-033)", () => {
+    expect(
+      agentAccessOffered(
+        organization({ manage_administration: false, features: { device_adapters: false, agent_access: false, partner_connections: true } }),
+      ),
+    ).toBe(true)
+    expect(revocationLabel("application_changed")).toBe("Its application was changed or revoked")
   })
 
   it("lets only administrators switch it", () => {

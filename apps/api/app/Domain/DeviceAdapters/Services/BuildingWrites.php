@@ -199,6 +199,27 @@ final class BuildingWrites
         }
     }
 
+    /**
+     * The command points a collected device may be sent to now, by key, with their limits
+     * or states: none while writing is off. Null for a device that is not collected from a
+     * server. What a partner application reads, so it shows a control only where one would
+     * work (spec 040 FR-029).
+     *
+     * @return array<string, array<string, mixed>>|null
+     */
+    public function commandPoints(Device $device): ?array
+    {
+        $adapter = $this->adapterOf($device);
+        if (! $adapter) {
+            return null;
+        }
+        if ($this->switchedOff(AdapterConnection::findOrFail($adapter->adapter_connection_id))) {
+            return [];
+        }
+
+        return PointMaps::commands(AdapterRevision::where('uuid', $adapter->applied_revision_uuid)->value('definition')['source']['point_map'] ?? []);
+    }
+
     /** @param  array{key: string, label?: string}  $parameter */
     private function ensureInside(DeviceAdapter $adapter, array $parameter, mixed $value): void
     {

@@ -78,21 +78,30 @@ final class SecurityTransformer
 
         $session = false;
         $ability = null;
+        // A person's token for a partner application (ADR-033): alone on its command
+        // routes, or beside the application token on a read that accepts either.
+        $partner = false;
         $permission = null;
         $limits = [];
         foreach ($middleware as [$class, $parameters]) {
             if ($class === Authenticate::class) {
+                if ($parameters === ['partner']) {
+                    $partner = true;
+
+                    continue;
+                }
                 if ($parameters !== ['sanctum']) {
                     throw new ContractException("{$key} uses authentication middleware the contract does not know (auth:".implode(',', $parameters).'); describe the scheme in SecurityTransformer.');
                 }
                 $session = true;
             } elseif ($class === AuthenticateApplication::class) {
                 $ability = $parameters[0] ?? throw new ContractException("{$key} uses AuthenticateApplication without an ability.");
+                $partner = $partner || ($parameters[1] ?? null) === 'partner';
             } elseif ($class === Authorize::class) {
                 $permission = $parameters[0] ?? null;
             }
         }
-        if ($session && $ability !== null) {
+        if ($session && ($ability !== null || $partner)) {
             throw new ContractException("{$key} accepts both a session and an application token; the contract describes one scheme per operation.");
         }
         foreach ($middleware as [$class, $parameters]) {
@@ -103,10 +112,17 @@ final class SecurityTransformer
         if ($ability !== null) {
             $limits[] = ['limit' => AuthenticateApplication::REQUESTS_PER_MINUTE, 'per' => 'minute', 'key' => 'application'];
         }
+        if ($partner) {
+            // AuthenticatePartner counts each connection as an agent's (ADR-033).
+            $limits[] = ['limit' => (int) config('agents.rate_per_minute'), 'per' => 'minute', 'key' => 'connection'];
+            $limits[] = ['limit' => (int) config('agents.rate_per_hour'), 'per' => 'hour', 'key' => 'connection'];
+        }
 
         $operation['security'] = match (true) {
             $session => [['session' => []]],
+            $ability !== null && $partner => [['applicationToken' => []], ['partnerToken' => []]],
             $ability !== null => [['applicationToken' => []]],
+            $partner => [['partnerToken' => []]],
             default => [],
         };
         $operation['x-audience'] = $this->audience($path);
@@ -126,12 +142,12 @@ final class SecurityTransformer
 
         $responses = $this->remapScrambleResponses($operation['responses'] ?? []);
         $shared = array_filter([
-            401 => $session || $ability !== null ? 'Unauthenticated' : null,
+            401 => $session || $ability !== null || $partner ? 'Unauthenticated' : null,
             // A session route also answers 403 two_step_setup_required (spec 034, RequireTwoStep),
             // and 403 not_available_here on a portal address the person may not use (spec 036,
             // EnsurePortalAccess), which only signing out is spared.
-            403 => $ability !== null || $permission !== null || ($session && $route->getName() !== 'api.v1.auth.logout') ? 'Forbidden' : null,
-            404 => $organizationScoped || $ability !== null || str_contains($path, '{') ? 'NotFound' : null,
+            403 => $ability !== null || $partner || $permission !== null || ($session && $route->getName() !== 'api.v1.auth.logout') ? 'Forbidden' : null,
+            404 => $organizationScoped || $ability !== null || $partner || str_contains($path, '{') ? 'NotFound' : null,
             419 => in_array($method, self::UNSAFE_METHODS, true) && str_starts_with($path, '/v1/') ? 'CsrfExpired' : null,
             429 => $limits !== [] ? 'TooManyRequests' : null,
         ]);
@@ -169,8 +185,8 @@ final class SecurityTransformer
             }
             [$class, $parameters] = array_pad(explode(':', $middleware, 2), 2, '');
 
-            // An ability such as "events:read" contains a colon, so it stays one parameter.
-            return [$class, $parameters === '' ? [] : ($class === AuthenticateApplication::class ? [$parameters] : explode(',', $parameters))];
+            // An ability such as "events:read" contains a colon, which explode() leaves alone.
+            return [$class, $parameters === '' ? [] : explode(',', $parameters)];
         }, $this->router->gatherRouteMiddleware($route));
     }
 

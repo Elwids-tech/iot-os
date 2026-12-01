@@ -16,17 +16,24 @@ use Laravel\Passport\Http\Controllers\AccessTokenController;
 
 /*
  * AI agents (spec 004, ADR-018). laravel/mcp serves discovery, Passport issues codes
- * and tokens, and the portal's /connect page takes consent. Everything here answers
- * 404 while IOT_AGENTS_ENABLED is false.
+ * and tokens, and the portal's /connect page takes consent. The agent routes answer 404
+ * while IOT_AGENTS_ENABLED is false. Partner applications acting for a person (ADR-033)
+ * share the authorize and token endpoints, which stay while either switch is on.
  */
 Route::middleware(RequireAgentAccess::class)->group(function (): void {
     Mcp::oauthRoutes(registration: false);
 
     // Dynamic client registration, rate limited (clients register once per connection).
+    // A partner application's client is made with its integration application instead.
     Route::post('oauth/register', OAuthRegisterController::class)
         ->middleware('throttle:10,1')
         ->name('mcp.oauth.register');
 
+    // The MCP endpoint: Passport validates the token, AuthenticateAgent the connection.
+    Mcp::web('/mcp', PlatformServer::class)->middleware(['auth:mcp', AuthenticateAgent::class]);
+});
+
+Route::middleware(RequireAgentAccess::class.':any')->group(function (): void {
     // Passport's endpoints under the names laravel/mcp's metadata points at. Consent is
     // always asked, and Passport's own approve and deny routes are not registered: the
     // portal completes consent. A person who must set up two-step does that first (spec 034).
@@ -36,7 +43,4 @@ Route::middleware(RequireAgentAccess::class)->group(function (): void {
     Route::post('oauth/token', [AccessTokenController::class, 'issueToken'])
         ->middleware(['throttle:60,1', RequireMcpResource::class])
         ->name('passport.token');
-
-    // The MCP endpoint: Passport validates the token, AuthenticateAgent the connection.
-    Mcp::web('/mcp', PlatformServer::class)->middleware(['auth:mcp', AuthenticateAgent::class]);
 });

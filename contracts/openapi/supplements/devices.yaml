@@ -44,6 +44,15 @@ components:
         reason:
           type: [string, 'null']
           description: Why a building's server or its adapter refused it (spec 040).
+        application:
+          type: [object, 'null']
+          description: The application the person sent it through (ADR-033), or null.
+          properties:
+            uuid:
+              type: string
+              format: uuid
+            name:
+              type: string
         previous_value:
           type: [number, boolean, string, 'null']
           description: What the parameter read before the command, where known.

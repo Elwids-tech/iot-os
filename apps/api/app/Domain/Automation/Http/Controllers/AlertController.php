@@ -54,7 +54,7 @@ final class AlertController
         $this->authorization->authorize($request->user(), DevicePermission::MANAGE, $organization, $alert);
         $alert = DB::transaction(function () use ($alert, $request) {
             $locked = Alert::whereKey($alert->id)->lockForUpdate()->firstOrFail();
-            $this->acknowledgeLocked($locked, $request->user()->id);
+            self::acknowledgeLocked($locked, $request->user()->id);
 
             return $locked;
         });
@@ -92,7 +92,7 @@ final class AlertController
             $acknowledged += DB::transaction(function () use ($chunk, $request): int {
                 $alerts = Alert::whereIn('id', $chunk)->whereNull('acknowledged_at')->orderBy('id')->lockForUpdate()->get()->load(['workflow', 'deployment']);
                 foreach ($alerts as $alert) {
-                    $this->acknowledgeLocked($alert, $request->user()->id, ['bulk' => true]);
+                    self::acknowledgeLocked($alert, $request->user()->id, ['bulk' => true]);
                 }
 
                 return $alerts->count();
@@ -103,7 +103,8 @@ final class AlertController
     }
 
     // The caller holds the alert row lock inside the transaction.
-    private function acknowledgeLocked(Alert $locked, int $user, array $details = []): void
+    /** Also used by a partner application acknowledging for a person (ADR-033). Hold the alert's row lock. */
+    public static function acknowledgeLocked(Alert $locked, int $user, array $details = []): void
     {
         if ($locked->acknowledged_at) {
             return;

@@ -292,6 +292,7 @@ each type's `data` (`IntegrationEvent`) and the signed delivery
 | `geofence.entered.v1`, `geofence.exited.v1` | Geofence membership transitions ([`GeofenceEventJournal`](../../apps/api/app/Domain/Geospatial/Services/GeofenceEventJournal.php)) | `uuid`, `geofence_uuid`, `geofence_name`, `assignment_uuid`, `device_uuid`, `type`, `source_event_uuid`, `occurred_at` |
 | `geofence.wandering_started.v1`, `geofence.wandering_resolved.v1` | Geofence rule activated / cleared | Same as above |
 | `automation.triggered.v1` | DAG `action.event.v1` ([`DagActions`](../../apps/api/app/Domain/Automation/Services/DagActions.php)) | `workflow_uuid`, `action_id`, `name`, `node_id` |
+| `command.status.v1` | A command's status after confirmation ([`EventJournal`](../../apps/api/app/Domain/Integrations/Services/EventJournal.php), ADR-033) | `command_uuid`, `device_uuid`, `parameter_uuid`, `value`, `status`, `diagnostic`, `reason`, `application_uuid` |
 
 Journal order is commit order, not event time: apply `data` as the authoritative
 snapshot. Comments, people, email deliveries and private configuration are never

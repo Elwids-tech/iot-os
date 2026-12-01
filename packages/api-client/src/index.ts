@@ -109,7 +109,7 @@ export type Organization = {
     /** Automation permissions (Workflow.*). Older payloads omit it. */
     automation?: import("./alerts").AutomationCapabilities
     /** Optional platform features enabled for this organization. */
-    features?: { device_adapters: boolean; agent_access?: boolean }
+    features?: { device_adapters: boolean; agent_access?: boolean; partner_connections?: boolean }
     /** AI agent access. Older payloads omit it. */
     agents?: import("./agents").AgentCapabilities
   }
@@ -2497,6 +2497,10 @@ export class ApiClient {
   }
   setAgentAccess(org: string, enabled: boolean) {
     return this.data<import("./agents").AgentAccessSettings>(`/api/v1/organizations/${encodeURIComponent(org)}/agent-access`, "PUT", { enabled })
+  }
+  /** Switch applications acting for a person (ADR-033) on or off for the organization. */
+  setPartnerConnections(org: string, enabled: boolean) {
+    return this.data<import("./agents").AgentAccessSettings>(`/api/v1/organizations/${encodeURIComponent(org)}/agent-access`, "PUT", { partner_connections_enabled: enabled })
   }
   /** The agent connection waiting for the signed-in person's decision (404 when none). */
   currentAgentAuthorization() {
