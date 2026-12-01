@@ -209,6 +209,22 @@ final class PartnerApplicationsTest extends CollectedDeviceTestCase
         $this->assertSame('application_changed', AgentConnection::where('user_id', $operator->id)->latest('id')->firstOrFail()->revoked_reason->value);
     }
 
+    public function test_removing_the_client_disconnects_everybody_who_connected_it(): void
+    {
+        $operator = $this->operator();
+        $token = $this->connect($operator);
+        $this->bearer($token, 'GET', '/devices/'.$this->device->uuid)->assertOk();
+
+        $this->signOutEverywhere();
+        $this->actingAs($this->mover, 'sanctum');
+        $revision = $this->deleteJson($this->in($this->a).'/applications/'.$this->application['uuid'].'/partner-client', ['revision' => $this->application['revision']])
+            ->assertOk()->json('data.revision');
+        $this->assertGreaterThan($this->application['revision'], $revision);
+        $this->assertNull(IntegrationApplication::where('uuid', $this->application['uuid'])->value('oauth_client_id'));
+        $this->bearer($token, 'GET', '/devices/'.$this->device->uuid)->assertUnauthorized();
+        $this->assertNotNull(AgentConnection::where('user_id', $operator->id)->firstOrFail()->revoked_at);
+    }
+
     public function test_it_acknowledges_an_alert_for_a_person_who_may(): void
     {
         $workflow = Workflow::create(['organization_id' => $this->a->id, 'name' => 'Valve watch', 'updated_by' => $this->mover->id, 'workflow' => [], 'definition' => [], 'definition_hash' => str_repeat('a', 64)]);
