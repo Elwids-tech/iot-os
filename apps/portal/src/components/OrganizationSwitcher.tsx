@@ -1,0 +1,78 @@
+import { useState } from "react"
+import { Building2Icon, ChevronsUpDownIcon } from "lucide-react"
+import type { Organization } from "@iot-os/api-client"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@iot-os/ui/components/command"
+import { Popover, PopoverContent, PopoverTrigger } from "@iot-os/ui/components/popover"
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@iot-os/ui/components/sidebar"
+
+/**
+ * Moves between organizations. Only shown when there is somewhere to go: the person
+ * belongs to more than one organization, or is a super administrator (who reaches
+ * every one), so the sidebar header is left to the organization's logo.
+ */
+export function OrganizationSwitcher({
+  organizations,
+  current,
+  onChoose,
+}: {
+  organizations: Organization[]
+  current?: Organization
+  onChoose: (uuid: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const label = current?.name ?? "Choose organization"
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <SidebarMenuButton
+              tooltip={current ? `Switch organization (${current.name})` : "Choose organization"}
+              aria-label={current ? `Organization: ${current.name}` : "Choose organization"}
+              aria-expanded={open}
+              aria-haspopup="dialog"
+              className="font-medium"
+            >
+              <Building2Icon className="text-muted-foreground" />
+              <span className="truncate group-data-[collapsible=icon]:sr-only">{label}</span>
+              <ChevronsUpDownIcon className="ml-auto text-muted-foreground group-data-[collapsible=icon]:hidden" />
+            </SidebarMenuButton>
+          </PopoverTrigger>
+          <PopoverContent align="start" side="bottom" className="w-64 max-w-[calc(100vw-2rem)] p-0" aria-label="Organizations">
+            <Command defaultValue={current?.uuid}>
+              {organizations.length > 5 && (
+                <CommandInput aria-label="Search organizations" placeholder="Search organizations…" />
+              )}
+              <CommandList aria-label="Organizations">
+                <CommandEmpty>No organizations match.</CommandEmpty>
+                <CommandGroup>
+                  {organizations.map((item) => (
+                    <CommandItem
+                      key={item.uuid}
+                      value={item.uuid}
+                      keywords={[item.name]}
+                      data-checked={item.uuid === current?.uuid}
+                      onSelect={() => {
+                        setOpen(false)
+                        if (item.uuid !== current?.uuid) onChoose(item.uuid)
+                      }}
+                    >
+                      <span className="min-w-0 truncate">{item.name}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  )
+}

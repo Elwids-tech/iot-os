@@ -56,8 +56,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@iot-os/ui/components/dropdown-menu"
@@ -97,7 +95,6 @@ import {
   BoxesIcon,
   CableIcon,
   ChevronRightIcon,
-  ChevronsUpDownIcon,
   CpuIcon,
   DownloadIcon,
   HouseIcon,
@@ -122,6 +119,7 @@ import {
 import { api } from "./lib/api"
 import { adminUrl } from "./lib/admin"
 import { useSupportUnread } from "./support/model"
+import { OrganizationSwitcher } from "./components/OrganizationSwitcher"
 import { UnsavedProvider, useDirtyContext } from "./lib/unsaved"
 import { PanelProvider, usePanel } from "./panel/context"
 import { TextField, RequestError, Confirm } from "./components/forms"
@@ -804,66 +802,44 @@ function PortalSidebar({
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="h-14 justify-center border-b border-sidebar-border">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton
-                  tooltip={organization?.name ?? "Choose organization"}
-                  aria-label={
-                    organization
-                      ? `Organization: ${organization.name}`
-                      : "Choose organization"
-                  }
-                  size={organization?.brand?.logo ? "lg" : "default"}
-                  className="font-medium group-data-[collapsible=icon]:p-1.5!"
-                >
-                  {/* The logo (spec 036) sits above the name, which says which organization
-                      this is when the logo is its provider's. The rail keeps the initial. */}
-                  <Mark
-                    text={organization ? initials(organization.name, 1) : "?"}
-                    className={cn(
-                      "bg-foreground text-micro text-background",
-                      organization?.brand?.logo && "hidden group-data-[collapsible=icon]:grid",
-                    )}
-                  />
-                  {organization?.brand?.logo ? (
-                    <span className="grid min-w-0 flex-1 gap-0.5 group-data-[collapsible=icon]:sr-only">
-                      <BrandMark name={organization.name} logo={organization.brand.logo} logoDark={organization.brand.logo_dark} aria-hidden="true" />
-                      <span className="truncate text-meta font-normal text-muted-foreground">{organization.name}</span>
-                    </span>
-                  ) : (
-                    <span className="truncate group-data-[collapsible=icon]:sr-only">
-                      {organization?.name ?? "Choose organization"}
-                    </span>
-                  )}
-                  <ChevronsUpDownIcon className="ml-auto text-muted-foreground group-data-[collapsible=icon]:hidden" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="min-w-56">
-                {user.organizations.length ? (
-                  <DropdownMenuRadioGroup
-                    value={organization?.uuid ?? ""}
-                    onValueChange={(uuid) => {
-                      onOrganization(uuid)
-                      closeMobile()
-                    }}
-                  >
-                    {user.organizations.map((item) => (
-                      <DropdownMenuRadioItem key={item.uuid} value={item.uuid}>
-                        <span className="truncate">{item.name}</span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                ) : (
-                  <DropdownMenuItem disabled>No organizations</DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        {/* The organization's logo (spec 036) gets the whole header; moving between
+            organizations is the switcher below, shown only when there is a choice. */}
+        <div className="flex min-w-0 items-center gap-2 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0" title={organization?.name}>
+          <Mark
+            text={organization ? initials(organization.name, 1) : "?"}
+            className={cn(
+              "bg-foreground text-micro text-background",
+              organization?.brand?.logo && "hidden group-data-[collapsible=icon]:grid",
+            )}
+          />
+          {organization?.brand?.logo ? (
+            <BrandMark
+              name={organization.name}
+              logo={organization.brand.logo}
+              logoDark={organization.brand.logo_dark}
+              size="lg"
+              className="group-data-[collapsible=icon]:hidden"
+            />
+          ) : (
+            <span className="truncate font-medium group-data-[collapsible=icon]:sr-only">
+              {organization?.name ?? "Workspace"}
+            </span>
+          )}
+        </div>
       </SidebarHeader>
       <SidebarContent>
+        {(user.is_super_admin || user.organizations.length > 1) && (
+          <SidebarGroup className="pb-0">
+            <OrganizationSwitcher
+              organizations={user.organizations}
+              current={organization}
+              onChoose={(uuid) => {
+                onOrganization(uuid)
+                closeMobile()
+              }}
+            />
+          </SidebarGroup>
+        )}
         {organization && (
           <SidebarGroup className="pb-0" role="search" aria-label="Workspace search">
             <SidebarMenu>
