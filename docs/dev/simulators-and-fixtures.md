@@ -539,6 +539,38 @@ The simulator's write contract is tested in `test_bms_server.py`
 - equipment in hand mode takes a write but does not follow it;
 - with `--writes off` even the operator is refused.
 
+#### The garden floor
+
+With `--garden` the platform runs the `demo` size's garden floor, each part only where
+it is not already done:
+
+```sh
+node tooling/setup-twin-demo.mjs --garden [--light-dose 15]
+```
+
+- **Command points** on the rest of the floor, as `--commands` makes them: planting
+  beds (`moisture_setpoint`, `valve_mode`), the nutrient station
+  (`conductivity_setpoint`, `ph_setpoint`), the misting system (`humidity_setpoint`,
+  `mode`), and the grow lights (`level`, `mode`) where `--commands` has not run. The
+  lights' ultraviolet switch is left out: its lockout while people are in the room is
+  the lights' own interlock.
+- **Automations that command the floor.** Each piece of equipment keeps its own control
+  loop; the platform sets a mode, as a supervisor does, and every setting is an
+  override approved by the person the script signs in as.
+
+| Automation | When | It sets | Held | Try it |
+| --- | --- | --- | --- | --- |
+| `Twin demo: garden, blocked irrigation line (L04-BED-n)`, one for each bed | the bed's `no_flow_alarm` | the bed's `valve_mode` to Closed, and raises an alert | until released | `irrigation_blocked`, then raise the bed's `moisture_setpoint` so its valve opens; the alarm follows a minute later |
+| `Twin demo: garden, day's light given` | a light bank's `daily_light` reaches the dose (15 mol/m², or `--light-dose`) | that bank's `mode` to Off | until the next morning | wait for the evening, or make it again with a dose the banks have passed |
+| `Twin demo: garden, leak on the floor` | `L04-GDN-1`'s `leak_detector` | every bed's `valve_mode` to Closed and the misting's `mode` to Off, and raises an alert | until released | `water_leak`, target `L04` |
+
+On the local stack each setting was observed at the simulator within fifteen seconds
+of its reading. Closing a blocked bed's valve clears its `no_flow_alarm`, so that alert
+resolves at once; the override stays on the Overrides page with the automation and its
+approver until somebody releases it. An automation raises one alert, which is why the
+beds have one each. The light dose is compared as it was when the automation was made:
+archive `Twin demo: garden, day's light given` and run the script again to change it.
+
 `--level L02` sets the automations on Level 2. With the leak switched on
 (`POST /scenarios/water_leak`, target `L03`) the reading is stored within about ten
 seconds and the application's `GET alerts?condition=active` lists the alert a few
