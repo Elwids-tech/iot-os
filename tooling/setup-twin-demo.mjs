@@ -36,10 +36,24 @@
 //      the client id and secret are written there; they are never printed. A client is
 //      made once: making another would disconnect everybody who connected the first.
 //
+// With --garden, the garden floor is run by the platform (the simulator's `demo` size):
+//   6. The command points of its planting beds, nutrient station and misting system, as
+//      step 4 makes them, and the grow lights' where --commands has not. Each piece of
+//      equipment keeps its own control loop: the platform sets a setpoint or a mode, as a
+//      supervisor does, and a mode it takes out of automatic is an override.
+//   7. Automations that command the floor, each approved by the person signed in: a bed
+//      whose line is blocked has its valve closed until somebody releases it (one for
+//      each bed, since an automation raises one alert); a
+//      light bank that has given the day's light is switched off until the next morning;
+//      a leak on the floor closes every bed's valve and stops the misting. Try them with
+//      the simulator's `irrigation_blocked` and `water_leak` scenarios
+//      (docs/dev/simulators-and-fixtures.md, "The garden floor").
+//
 // Usage, with the stack up, the bms-simulator service running and its connection
 // connected (docs/dev/simulators-and-fixtures.md, "Building management simulator"):
 //   node tooling/setup-twin-demo.mjs [--token-file <path>]
 //     [--commands [--redirect-uri http://localhost:3000/oauth/callback] [--partner-file <path>]]
+//     [--garden [--light-dose 15]]
 //     [--api http://127.0.0.1:8001] [--origin http://localhost:5173] [--org acme-manufacturing]
 //     [--email shared.operator@example.test] [--password <seed password>]
 //     [--connection "Example Tower BMS"] [--application "Twin Studio demo"] [--level L03]
@@ -161,6 +175,40 @@ const COMMANDS = {
   "Grow lights": LIGHTS,
 }
 const commands = process.argv.includes("--commands")
+// What --garden adds to them: the rest of the garden floor.
+const garden = process.argv.includes("--garden")
+const GARDEN_COMMANDS = {
+  "Grow lights": LIGHTS,
+  "Planting beds": [point("moisture_setpoint"), point("valve_mode", true)],
+  "Nutrient stations": [point("conductivity_setpoint"), point("ph_setpoint")],
+  "Misting systems": [point("humidity_setpoint"), point("mode", true)],
+}
+const WANTED = { ...(commands ? COMMANDS : {}), ...(garden ? GARDEN_COMMANDS : {}) }
+// The garden's automations (--garden). Each is a set of chains: one reading, compared where
+// it is a number, that raises an alert and sets points. A mode is set by its state's place
+// in the server's list (Auto, then On or Open, then Off or Closed), and held for `hold`.
+const CLOSED = 2
+const OFF = 2
+const BEDS = [1, 2, 3, 4, 5, 6].map((n) => `L04-BED-${n}`)
+const dose = Number(arg("light-dose", "15"))
+const GARDEN_AUTOMATIONS = [
+  // An automation raises one alert, so each bed has its own.
+  ...BEDS.map((bed) => ({
+    name: `Twin demo: garden, blocked irrigation line (${bed})`,
+    hold: "until_released",
+    chains: [{ device: bed, key: "no_flow_alarm", title: `No water reaching ${bed}`, set: [{ device: bed, key: "valve_mode", value: CLOSED }] }],
+  })),
+  {
+    name: "Twin demo: garden, day's light given",
+    hold: "next_morning",
+    chains: [1, 2, 3, 4, 5, 6].map((n) => `L04-GL-${n}`).map((bank) => ({ device: bank, key: "daily_light", compare: { operator: "gte", value: dose }, set: [{ device: bank, key: "mode", value: OFF }] })),
+  },
+  {
+    name: "Twin demo: garden, leak on the floor",
+    hold: "until_released",
+    chains: [{ device: "L04-GDN-1", key: "leak_detector", title: "Leak on the garden floor", set: [...BEDS.map((bed) => ({ device: bed, key: "valve_mode", value: CLOSED })), { device: "L04-MST-1", key: "mode", value: OFF }] }],
+  },
+]
 // One automation: a reading of one device, compared where it is a number, raising an alert.
 const AUTOMATIONS = [
   { name: `Twin demo: zone too warm (${level}-VAV-2)`, device: `${level}-VAV-2`, key: "zone_temperature", compare: { operator: "gt", value: 25 }, title: "Zone too warm" },
@@ -327,11 +375,11 @@ for (const spec of SOURCES) {
   }
   done(`${collecting[0] ? "collecting already" : started ? "carried on" : "created"}: ${adapter.name ?? spec.name}, ${active.length} devices, readings ${spec.readings.join(", ")}`)
   const base = spec.name.replace(/ \(twin demo\)$/, "")
-  if (COMMANDS[base]) controllable.push({ kind: base, adapter: adapter.uuid })
+  if (WANTED[base]) controllable.push({ kind: base, adapter: adapter.uuid })
 }
 
-// 4. Command points (--commands): added to the data sources of seven kinds, then deployed.
-if (commands) {
+// 4 and 6. Command points (--commands, --garden): added to their kinds' data sources, then deployed.
+if (commands || garden) {
   const writing = async () => (await api("GET", `${path}/adapter-connections`)).data.find((c) => c.uuid === connection.uuid)?.write ?? {}
   let write = await writing()
   // The connection's own part: the simulator's operator as its write sign-in, and its switch.
@@ -355,7 +403,7 @@ if (commands) {
 
 /** Adds a kind's command points to its data source and its device type, and deploys it again. */
 async function controllablePoints(name, uuid) {
-  const wanted = COMMANDS[name]
+  const wanted = WANTED[name]
   const adapterPath = `${path}/device-adapters/${uuid}`
   let adapter = (await api("GET", adapterPath)).data
   let map = adapter.source.point_map
@@ -443,7 +491,7 @@ async function controllablePoints(name, uuid) {
  * is pointed at the device's applied configuration and generation, and it is activated
  * again. One that still holds is left as it is.
  */
-async function rebind(listed) {
+async function rebind(listed, hold = null) {
   const current = (await api("GET", `${path}/workflows/${listed.uuid}`)).data
   if (current.deployment_status === "inactive") return false
   let changed = false
@@ -456,10 +504,19 @@ async function rebind(listed) {
   }
   if (!changed) return false
   const saved = (await api("PUT", `${path}/workflows/${current.uuid}`, { draft_revision: current.draft_revision, name: current.name, workflow: { ...current.workflow, bindings } })).data
-  await api("POST", `${path}/workflows/${current.uuid}/deployments`, { operation_uuid: randomUUID(), draft_revision: saved.draft_revision, expected_generation: current.deployment_generation, target_state: "active", command_grants: [] }, 202)
+  await api("POST", `${path}/workflows/${current.uuid}/deployments`, { operation_uuid: randomUUID(), draft_revision: saved.draft_revision, expected_generation: current.deployment_generation, target_state: "active", command_grants: grants(current.workflow, hold) }, 202)
   const applied = await until(`${current.name} applied`, () => api("GET", `${path}/workflows/${current.uuid}`), (r) => ["applied", "failed", "suspended"].includes(r.data.deployment_status) && r.data.pending_operation_uuid === null, 120)
   assert.equal(applied.data.deployment_status, "applied", `${current.name} did not activate again: ${applied.data.deployment_diagnostic ?? applied.data.deployment_status}`)
   return true
+}
+
+/**
+ * One grant for each setting an automation makes, as its reviewer approves them: the
+ * value the step names and no other, at most once a minute, with no end date. A mode
+ * that takes equipment out of automatic is held for `hold`.
+ */
+function grants(workflow, hold) {
+  return workflow.nodes.filter((n) => n.type === "action.command.v1").map((n) => ({ node_id: n.id, binding: n.config.binding, value: n.config.value, cooldown_seconds: n.config.cooldown_seconds, max_per_minute: 1, ...(hold ? { override_duration: hold } : {}) }))
 }
 
 // 2. Automations.
@@ -498,6 +555,58 @@ for (const spec of AUTOMATIONS) {
   const applied = await until(`${spec.name} applied`, () => api("GET", `${path}/workflows/${saved.uuid}`), (r) => ["applied", "failed"].includes(r.data.deployment_status), 120)
   assert.equal(applied.data.deployment_status, "applied", `${spec.name} failed to deploy`)
   done(`automation applied: ${spec.name}`)
+}
+
+// 7. The garden's automations (--garden): they command, so each setting is granted.
+if (garden) {
+  for (const spec of GARDEN_AUTOMATIONS) {
+    const existing = workflows.find((w) => w.name === spec.name && !w.archived_at)
+    if (existing) {
+      done(`automation ${await rebind(existing, spec.hold) ? "bound again to its devices' new configuration" : "already there"}: ${spec.name}`)
+      continue
+    }
+    const bindings = []
+    // One binding for each point read or set, whichever chains use it.
+    const bind = async (name, key) => {
+      const role = `${name}.${key}`.toLowerCase().replace(/[^a-z0-9]+/g, "_")
+      if (bindings.some((b) => b.role === role)) return role
+      const uuid = devices[name]
+      assert.ok(uuid, `${name} is not collected: the garden floor is in the simulator's demo size`)
+      const device = (await api("GET", `${path}/devices/${uuid}`)).data
+      const reading = await until(`${name} reporting ${key}`, () => api("GET", `${path}/devices/${uuid}/measurements/latest`), (r) => r.data.some((m) => m.key === key), 400).then((r) => r.data.find((m) => m.key === key))
+      bindings.push({ role, device_uuid: uuid, configuration_uuid: device.applied_configuration_uuid, generation: device.deployment_generation, parameter_uuid: reading.parameter_uuid, data_type: reading.data_type === "integer" ? "number" : reading.data_type, unit: reading.unit ?? "", fresh_seconds: 900 })
+      return role
+    }
+    const nodes = []
+    const edges = []
+    const edge = (source, target) => edges.push({ source, source_port: "out", target, target_port: "in" })
+    for (const [index, chain] of spec.chains.entries()) {
+      const id = (part) => `${part}_${index + 1}`
+      nodes.push({ id: id("reading"), type: "source.parameter.v1", config: { binding: await bind(chain.device, chain.key) } })
+      let from = id("reading")
+      if (chain.compare) {
+        nodes.push({ id: id("reached"), type: "compare.v1", config: chain.compare })
+        edge(from, id("reached"))
+        from = id("reached")
+      }
+      if (chain.title) {
+        nodes.push({ id: id("alert"), type: "action.alert.v1", config: { title: chain.title } })
+        edge(from, id("alert"))
+      }
+      for (const [n, set] of chain.set.entries()) {
+        nodes.push({ id: `set_${index + 1}_${n + 1}`, type: "action.command.v1", config: { binding: await bind(set.device, set.key), value: set.value, cooldown_seconds: 3600, ttl_seconds: 60 } })
+        edge(from, `set_${index + 1}_${n + 1}`)
+      }
+    }
+    const workflow = { schema_version: "automation-workflow.v2", uuid: randomUUID(), version_uuid: randomUUID(), organization_uuid: organization.uuid, bindings, nodes, edges }
+    const validation = await api("POST", `${path}/workflows/dag/validate`, { workflow })
+    assert.equal(validation.valid, true, `${spec.name} is not valid: ${JSON.stringify(validation).slice(0, 400)}`)
+    const saved = (await api("POST", `${path}/workflows`, { name: spec.name, workflow }, 201)).data
+    await api("POST", `${path}/workflows/${saved.uuid}/deployments`, { operation_uuid: randomUUID(), draft_revision: saved.draft_revision, expected_generation: 0, target_state: "active", command_grants: grants(workflow, spec.hold) }, 202)
+    const applied = await until(`${spec.name} applied`, () => api("GET", `${path}/workflows/${saved.uuid}`), (r) => ["applied", "failed"].includes(r.data.deployment_status), 120)
+    assert.equal(applied.data.deployment_status, "applied", `${spec.name} failed to deploy`)
+    done(`automation applied: ${spec.name}, ${grants(workflow, spec.hold).length} settings approved`)
+  }
 }
 
 // 3. The application: exactly these devices, read-only. A grant names up to 100 devices;
