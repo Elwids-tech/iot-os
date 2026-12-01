@@ -198,6 +198,30 @@ final class BuildingWritesTest extends MoveTestCase
         $this->assertSame($revisions, $device->configurations()->count());
     }
 
+    public function test_a_birth_that_arrives_while_the_deployment_is_pending_is_followed_once_it_is_applied(): void
+    {
+        [$device] = $this->collected($this->map(null));
+        $candidate = $device->candidate;
+        $mappings = fn () => collect($device->fresh()->configurations()->where('uuid', $device->fresh()->desired_configuration_uuid)->firstOrFail()->definition['mappings'])->pluck('command_metric', 'metric')->all();
+        $candidate->update(['metrics' => [['name' => 'total_volume', 'datatype' => 'Double', 'value' => 8400]]]);
+        $this->deployMap($this->adapter(), $this->map());
+        $this->assertSame('pending', $device->fresh()->deployment_status);
+
+        // The adapter is quicker than the runtime: its birth names the point before the device's deployment is applied.
+        $this->runtimeEvent('discovery.birth.v1', ['connection_uuid' => $candidate->gateway->connection->uuid, 'edge_node_id' => $candidate->gateway->edge_node_id, 'device_id' => $candidate->source_device_id,
+            'session_id' => 'session-early', 'received_at' => now()->toIso8601String(),
+            'metrics' => [['name' => 'flow_rate', 'datatype' => 'Double', 'value' => 12], ['name' => 'total_volume', 'datatype' => 'Double', 'value' => 8400]]])->assertOk();
+        $this->assertSame(['total_volume' => null], $mappings());
+
+        // No other birth comes. The device follows when the deployment in its way is applied.
+        $this->applied($device);
+        $this->assertSame(['flow_rate' => 'flow_rate', 'total_volume' => null], $mappings());
+        $this->applied($device);
+        $revisions = $device->configurations()->count();
+        $this->assertSame('applied', $device->fresh()->deployment_status);
+        $this->assertSame($revisions, $device->configurations()->count());
+    }
+
     public function test_a_device_left_behind_follows_at_the_next_birth_even_one_already_stored(): void
     {
         [$device] = $this->collected($this->map(null));
