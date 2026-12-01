@@ -397,7 +397,7 @@ test("all sections offer Help; navigation retains an article and organization sw
   await help.getByRole("button", { name: /^Ask how to use the portal/ }).click();
   await help.getByLabel("Ask a usage question").fill("Private Acme draft");
   await page.getByRole("button", { name: "Organization: Acme" }).click();
-  await page.getByRole("menuitemradio", { name: "Northstar" }).click();
+  await page.getByRole("option", { name: "Northstar" }).click();
   await expect(page).toHaveURL(`/organizations/${other}/devices`);
   await help.getByRole("tab", { name: "Ask", exact: true }).click();
   await expect(help.getByLabel("Ask a usage question")).toHaveValue("");

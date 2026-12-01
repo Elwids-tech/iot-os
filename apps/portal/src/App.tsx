@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react"
 import {
   ApiError,
   NOT_AVAILABLE_HERE_EVENT,
@@ -756,6 +756,26 @@ const footerItems: NavigationItem[] = [
   { path: "settings", label: "Settings", icon: SettingsIcon, also: ["members", "roles"] },
 ]
 
+/**
+ * The sidebar header's identity: a link to the organization's Home once one is open. The
+ * header has no landmark of its own, so this one names it (axe's region rule).
+ */
+function OrganizationHome({ organization, onNavigate, children }: { organization?: Organization; onNavigate: () => void; children: ReactNode }) {
+  const className =
+    "flex h-11 min-w-0 items-center gap-2 rounded-md px-2 outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+  return (
+    <nav aria-label="Organization" className="min-w-0">
+      {organization ? (
+        <Link to={sectionPath(organization.uuid, "home")} onClick={onNavigate} title={organization.name} className={className}>
+          {children}
+        </Link>
+      ) : (
+        <div className={className}>{children}</div>
+      )}
+    </nav>
+  )
+}
+
 function PortalSidebar({
   user,
   organization,
@@ -804,7 +824,8 @@ function PortalSidebar({
       <SidebarHeader className="h-14 justify-center border-b border-sidebar-border">
         {/* The organization's logo (spec 036) gets the whole header; moving between
             organizations is the switcher below, shown only when there is a choice. */}
-        <div className="flex min-w-0 items-center gap-2 px-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0" title={organization?.name}>
+        {/* A link to Home, as a logo usually is. */}
+        <OrganizationHome organization={organization} onNavigate={closeMobile}>
           <Mark
             text={organization ? initials(organization.name, 1) : "?"}
             className={cn(
@@ -825,7 +846,7 @@ function PortalSidebar({
               {organization?.name ?? "Workspace"}
             </span>
           )}
-        </div>
+        </OrganizationHome>
       </SidebarHeader>
       <SidebarContent>
         {(user.is_super_admin || user.organizations.length > 1) && (
