@@ -250,6 +250,15 @@ class SimpleBuilding(Physics):
         self.tank_filling = False
         self.pit = {x.key: 20 + 30 * unit(self.seed, 'pit', x.key) for x in self.b.equipment_of_type('sump_pump')}
         self.pit_running = {x.key: False for x in self.b.equipment_of_type('sump_pump')}
+        self.rain_topup = False
+        # The hot water plant is sized to the building, as a designer sizes it. People are
+        # never all in at once and never all at a tap, so the heater carries six tenths of
+        # what a full building would draw, from cold, with a fifth to spare; the storage
+        # rides an hour of that. A small building keeps the smallest unit made.
+        design_people = sum(z.area * PEOPLE_PER_M2.get(z.use, 0.05) for z in self.b.zones.values())
+        sized_draw = (design_people * 0.12 + 15) * 0.3 * 0.6  # litres of hot water a minute
+        self.dhw_kw = max(18.0, math.ceil(sized_draw / 60 * 4.186 * 45 * 1.2 / 6) * 6.0)
+        self.dhw_litres = max(500.0, math.ceil(sized_draw * 60 / 250) * 250.0)
         self.dhw_t = 61.0
         self.dhw_heating = False
         self.engine_t = 40.0
@@ -1068,6 +1077,24 @@ class SimpleBuilding(Physics):
                 shop_use[wm.key] = flow
                 self._set(wm.key, 'flow', flow)
                 self._add(wm.key, 'volume', flow * dt / 60 / 1000)
+        # Rainwater serves the flushing. A harvesting tank is never let run dry: below a
+        # low level the mains tops it up, and stops a little above, leaving the room for
+        # the next rain. So its low level alarm means the top-up has failed.
+        rain_tank = self.b.equipment.get('B2-TNK-1')
+        flushing = use * 0.3
+        topup = 0.0
+        if rain_tank:
+            if self.tank['B2-TNK-1'] < 15:
+                self.rain_topup = True
+            elif self.tank['B2-TNK-1'] >= 25:
+                self.rain_topup = False
+            topup = max(200.0, 2 * flushing) if self.rain_topup else 0.0
+            inflow = w.rain * 1440 / 3600  # litres a second from the roof
+            level = self.tank['B2-TNK-1'] + (inflow + (topup - flushing) / 60) * dt / 40_000 * 100
+            self.tank['B2-TNK-1'] = clamp(level, 0, 100)
+            self._set(rain_tank.key, 'level', self.tank['B2-TNK-1'])
+            self._set(rain_tank.key, 'low_level_alarm', self.tank['B2-TNK-1'] < 10)
+            self._set(rain_tank.key, 'high_level_alarm', self.tank['B2-TNK-1'] > 95)
         tank = self.b.equipment.get('B1-TNK-1')
         if tank:
             level = self.tank['B1-TNK-1']
@@ -1083,18 +1110,10 @@ class SimpleBuilding(Physics):
             self._set(tank.key, 'high_level_alarm', self.tank['B1-TNK-1'] > 98)
             main = self.b.equipment.get('B1-WM-1')
             if main:
-                self._set(main.key, 'flow', refill)
-                self._add(main.key, 'volume', refill * dt / 60 / 1000)
+                self._set(main.key, 'flow', refill + topup)
+                self._add(main.key, 'volume', (refill + topup) * dt / 60 / 1000)
         for i, bp in enumerate(x for x in self.pumps if x.kind == 'BP'):
             self._pump(bp, dt, use > 1 and (i == 0 or use > 150), 3 + use / 60, 420.0)
-        rain_tank = self.b.equipment.get('B2-TNK-1')
-        if rain_tank:
-            inflow = w.rain * 1440 / 3600  # litres a second from the roof
-            level = self.tank['B2-TNK-1'] + (inflow - use * 0.3 / 60) * dt / 40_000 * 100
-            self.tank['B2-TNK-1'] = clamp(level, 5, 100)
-            self._set(rain_tank.key, 'level', self.tank['B2-TNK-1'])
-            self._set(rain_tank.key, 'low_level_alarm', self.tank['B2-TNK-1'] < 10)
-            self._set(rain_tank.key, 'high_level_alarm', self.tank['B2-TNK-1'] > 95)
         for sump in self.b.equipment_of_type('sump_pump'):
             if self.pit[sump.key] > 70:
                 self.pit_running[sump.key] = True
@@ -1115,7 +1134,8 @@ class SimpleBuilding(Physics):
             elif self.dhw_t >= setpoint:
                 self.dhw_heating = False
             draw = use * 0.3
-            change = (18_000 / (500 * 4186) if self.dhw_heating else 0.0) - draw / 60 * (self.dhw_t - 15) / 500 - (self.dhw_t - 20) * 0.00002
+            heat = self.dhw_kw * 1000 / (self.dhw_litres * 4186) if self.dhw_heating else 0.0
+            change = heat - draw / 60 * (self.dhw_t - 15) / self.dhw_litres - (self.dhw_t - 20) * 0.00002
             self.dhw_t += change * dt
             pump = 6 <= hour < 22
             self._set(heater.key, 'tank_temperature', self.dhw_t)
@@ -1123,8 +1143,8 @@ class SimpleBuilding(Physics):
             self._set(heater.key, 'effective_setpoint', setpoint)
             self._set(heater.key, 'pump_status', pump)
             self._set(heater.key, 'low_temperature_alarm', self.dhw_t < 50)
-            self._add(heater.key, 'energy', (18.0 if self.dhw_heating else 0.0) * self._hours(dt))
-            self.electric[heater.key] = (18.0 if self.dhw_heating else 0.0) + (0.4 if pump else 0.0)
+            self._add(heater.key, 'energy', (self.dhw_kw if self.dhw_heating else 0.0) * self._hours(dt))
+            self.electric[heater.key] = (self.dhw_kw if self.dhw_heating else 0.0) + (0.4 if pump else 0.0)
 
         for fire in self.b.equipment_of_type('fire_systems'):
             for level in ('B2', 'B1', 'G', 'L01', 'L02', 'L03', 'L04', 'L05', 'L06', 'L07', 'L08', 'L09', 'L10', 'RF'):
