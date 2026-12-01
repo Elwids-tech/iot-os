@@ -24,9 +24,14 @@ Artisan::command('overrides:release {--wait=0 : Seconds to stay and release the 
     $sent = $overrides->releaseDue();
     // Run once a minute, it stays for most of that minute, so an override is released
     // at the second it is due and not at the next run (spec 040 SC-006).
-    $until = microtime(true) + (int) $this->option('wait');
+    // One clock, the application's: an override's times are on it, and a frozen clock
+    // (tests) must not leave the run waiting for a time that never comes.
+    $until = now()->getTimestamp() + (int) $this->option('wait');
     while (($next = $overrides->nextDue()) && $next->getTimestamp() < $until) {
-        usleep((int) max(0, ($next->getTimestamp() + 0.2 - microtime(true)) * 1_000_000));
+        usleep((int) max(0, ($next->getTimestamp() + 0.2 - (float) now()->format('U.u')) * 1_000_000));
+        if (now()->lt($next)) {
+            break;
+        }
         $sent += $overrides->releaseDue();
     }
     $this->info("Sent {$sent} override releases.");
