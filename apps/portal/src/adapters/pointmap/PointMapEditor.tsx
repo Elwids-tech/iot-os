@@ -125,7 +125,7 @@ export function PointMapEditor({
       <ReadingsTable map={map} onChange={onChange} disabled={!canEdit} points={points} write={write} asking={ask.isPending} onAsk={unasked || ask.isError ? () => ask.mutate(map) : undefined} />
       <RequestError error={ask.error} />
       <SimilarEquipment org={org} connection={connection} map={map} onChange={onChange} disabled={!canEdit} />
-      <DeviceType org={org} map={map} name={name} onName={onName} profiles={profiles} artifactUuid={artifactUuid} onArtifact={onArtifact} canEdit={canEdit} />
+      <DeviceType org={org} map={map} name={name} onName={onName} profiles={profiles} artifactUuid={artifactUuid} onArtifact={onArtifact} canEdit={canEdit} points={points} />
     </div>
   );
 }
@@ -139,6 +139,7 @@ function DeviceType({
   artifactUuid,
   onArtifact,
   canEdit,
+  points,
 }: {
   org: string;
   map: PointMap;
@@ -148,6 +149,8 @@ function DeviceType({
   artifactUuid: string;
   onArtifact: (uuid: string) => void;
   canEdit: boolean;
+  /** What the server says of each point: a state's names become the new parameter's labels. */
+  points: ServerPoints;
 }) {
   const cache = useQueryClient();
   const [search, setSearch] = useState("");
@@ -159,7 +162,7 @@ function DeviceType({
   const accepting = new Set(selected?.definition.parameters.filter((p) => p.accepts_command).map((p) => p.key) ?? []);
   const toAccept = selected ? map.readings.filter((r) => r.command && published.has(r.key) && !accepting.has(r.key)) : [];
   const create = useMutation({
-    mutationFn: () => api.createPointMapDeviceType(org, { name: typeName.trim(), readings: map.readings.map((r) => ({ key: r.key, name: r.name, data_type: r.data_type, unit: r.unit ?? null, ...(r.command ? { command: r.command } : {}) })) }),
+    mutationFn: () => api.createPointMapDeviceType(org, { name: typeName.trim(), readings: map.readings.map((r) => ({ key: r.key, name: r.name, data_type: r.data_type, unit: r.unit ?? null, ...(r.command ? { command: r.command, ...(points[pointOf(r)]?.states ? { state_names: points[pointOf(r)]?.states } : {}) } : {}) })) }),
     onSuccess: async (created) => {
       await cache.invalidateQueries({ queryKey: ["adapter-profiles", org] });
       onArtifact(created.artifact_uuid);

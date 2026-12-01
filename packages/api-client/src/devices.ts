@@ -243,6 +243,9 @@ export type DeviceOverride = {
   parameter_name: string
   value: number | boolean
   automatic: number | boolean
+  /** The parameter's labels for these values (Manual, Auto); null when it has none. */
+  value_label: string | null
+  automatic_label: string | null
   made_by: OverridePerson | null
   /** The automation that made it; `made_by` is then the person who approved its commands (FR-034). */
   automation: {uuid: string; name: string} | null

@@ -297,6 +297,28 @@ final class OverridesTest extends CollectedDeviceTestCase
         $this->assertSame(['building', null], [DeviceOverride::firstOrFail()->ended, DeviceOverride::firstOrFail()->released_by]);
     }
 
+    public function test_an_override_reads_its_points_state_labels(): void
+    {
+        $device = $this->collected();
+        $open = fn () => array_map(fn ($o) => [$o['made'], $o['value'], $o['value_label'], $o['automatic'], $o['automatic_label']], $this->open());
+        $this->observed($device, 20);
+        // Without labels the values are all there is.
+        $this->assertSame([['platform', 20, null, 0, null]], $open());
+
+        // Labelled as a building's mode is (Auto for 0): the label is read beside the value, which stays.
+        $configuration = $device->configurations()->where('uuid', $device->applied_configuration_uuid)->firstOrFail();
+        $profile = json_decode($configuration->definition['profile_canonical_json'], true);
+        $profile['parameters'] = array_map(fn ($p) => $p['key'] === 'flow_rate' ? [...$p, 'display' => [...($p['display'] ?? []), 'states' => [['value' => 0, 'label' => 'Auto'], ['value' => 20, 'label' => 'Held']]]] : $p, $profile['parameters']);
+        // Snapshots are immutable through the model; this stands in for a configuration made from a labelled revision.
+        DB::table('device_configurations')->where('id', $configuration->id)->update(['definition' => json_encode([...$configuration->definition, 'profile_canonical_json' => json_encode($profile)])]);
+        $this->assertSame([['platform', 20, 'Held', 0, 'Auto']], $open());
+
+        // One made at the building is labelled the same way; a value with no label has none.
+        DeviceOverride::query()->delete();
+        $this->latest = [$device->uuid => [['parameter_uuid' => $this->parameter($device), 'key' => 'flow_rate', 'value' => 35, 'quality' => 'good', 'observed_at' => now()->toJSON(), 'received_at' => now()->toJSON()]]];
+        $this->assertSame([['building', 35, null, 0, 'Auto']], $open());
+    }
+
     public function test_overrides_stay_inside_their_organization(): void
     {
         $device = $this->collected();

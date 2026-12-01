@@ -63,7 +63,7 @@ export function OverridesPage() {
         <span>
           {o.parameter_name}
           <span className="block text-meta text-muted-foreground">
-            Set to {formatValue(o.value)} · automatic is {formatValue(o.automatic)}
+            Set to {o.value_label ?? formatValue(o.value)} · automatic is {o.automatic_label ?? formatValue(o.automatic)}
           </span>
         </span>
       ),
@@ -190,7 +190,7 @@ export function OverridesPage() {
         title={`Release ${releasing?.device.name ?? "this override"}?`}
         description={
           releasing
-            ? `Sends ${formatValue(releasing.automatic)} to ${releasing.parameter_name}, which puts the equipment back in automatic. The override ends when the building reports it.`
+            ? `Sends ${releasing.automatic_label ?? formatValue(releasing.automatic)} to ${releasing.parameter_name}, which puts the equipment back in automatic. The override ends when the building reports it.`
             : ""
         }
         action="Release"

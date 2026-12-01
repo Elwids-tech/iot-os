@@ -309,6 +309,11 @@ final class PointMapTest extends TestCase
         $this->assertEquals(['min' => 0, 'max' => 100, 'widget' => 'slider'], $parameters['position_setpoint']['display']);
         $this->assertEquals(['min' => 18, 'max' => 28], $parameters['temperature_setpoint']['display']);
         $this->assertSame(['options' => [0, 1]], $parameters['mode']['display']);
+        // The server's names for a state's numbers become its labels: the control reads Auto, and sends 0.
+        $labelled = $this->parameters($this->postJson("{$this->prefix}/device-adapters/point-map/device-type", ['name' => 'Blind mode', 'readings' => [
+            ['key' => 'mode', 'name' => 'Mode', 'data_type' => 'state', 'command' => ['states' => [0, 1]], 'state_names' => ['Auto', 'Manual', 'Off']],
+        ]])->assertOk()->json('data.artifact_uuid'));
+        $this->assertEquals(['options' => [0, 1], 'states' => [['value' => 0, 'label' => 'Auto'], ['value' => 1, 'label' => 'Manual']]], $labelled['mode']['display']);
         $this->assertSame('boolean', $parameters['enable']['data_type']);
         // The reading that is no command is exactly as a read-only device type has it.
         $plain = $this->parameters($this->postJson("{$this->prefix}/device-adapters/point-map/device-type", ['name' => 'Blind position', 'readings' => [['key' => 'position', 'name' => 'Position', 'data_type' => 'number', 'unit' => '%']]])->json('data.artifact_uuid'));
@@ -345,6 +350,57 @@ final class PointMapTest extends TestCase
         DB::table('device_profiles')->where('name', 'Zone controller')->update(['status' => 'draft']);
         $this->putJson($base, [...$this->body($connection, $narrowed['artifact_uuid'], $this->commandMap(['limits' => [21, 23]])), 'draft_revision' => $narrowed['draft_revision']])
             ->assertUnprocessable()->assertJsonPath('message', 'Marking Temperature Setpoint as a command publishes a new revision of the device type Zone controller, which has unpublished changes. Publish or discard them first.');
+    }
+
+    public function test_a_state_command_is_labelled_with_the_servers_names_for_its_states(): void
+    {
+        $connection = $this->connection()->uuid;
+        $artifact = $this->postJson("{$this->prefix}/device-adapters/point-map/device-type", ['name' => 'Blind group', 'readings' => [
+            ['key' => 'zone_temperature', 'name' => 'Zone temperature', 'data_type' => 'number', 'unit' => '°C'],
+            ['key' => 'mode', 'name' => 'Mode', 'data_type' => 'state'],
+        ]])->assertOk()->json('data.artifact_uuid');
+        $state = fn (array $names) => ['key' => 'mode', 'value' => 0, 'unit' => null, 'data_type' => 'state', 'quality' => 'good', 'status' => 'Good', 'reason' => null, 'source_time' => null, 'writable' => true, 'range' => null, 'states' => $names, 'problem' => null];
+        $this->answers['/opcua/check']['equipment'][0]['readings'] = [$this->answers['/opcua/check']['equipment'][0]['readings'][0], $state(['Auto', 'Manual'])];
+        $mode = [...$this->reading('mode'), 'data_type' => 'state', 'unit' => null, 'command' => ['state_key' => 'mode', 'states' => [0, 1], 'override' => ['automatic' => 0]]];
+        $map = $this->map(['readings' => [$this->reading('zone_temperature'), $mode]]);
+
+        $saved = $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $map))->assertCreated()->json('data');
+        $this->assertEquals(['options' => [0, 1], 'states' => [['value' => 0, 'label' => 'Auto'], ['value' => 1, 'label' => 'Manual']]], $this->parameters($saved['artifact_uuid'])['mode']['display']);
+        // The server is asked about the map's points without the commands; the map saved keeps its numbers.
+        $this->assertArrayNotHasKey('command', $this->last('/opcua/check')['point_map']['readings'][1]);
+        $this->assertSame([0, 1], $saved['source']['point_map']['readings'][1]['command']['states']);
+
+        // Labelled already: saving again neither asks the server nor publishes a revision.
+        $asked = count($this->manager);
+        $base = "{$this->prefix}/device-adapters/{$saved['uuid']}";
+        $again = $this->putJson($base, [...$this->body($connection, $saved['artifact_uuid'], $map), 'draft_revision' => $saved['draft_revision']])->assertOk()->json('data');
+        $this->assertSame($saved['artifact_uuid'], $again['artifact_uuid']);
+        $this->assertCount($asked, $this->manager);
+
+        // A label a person gave stays; a state no longer sent loses its label, and a new one takes the server's name.
+        $profile = DB::table('device_profiles')->where('name', 'Blind group')->value('uuid');
+        $profilePath = "{$this->prefix}/device-profiles/{$profile}";
+        $parameter = collect($this->getJson($profilePath)->assertOk()->json('data.parameters'))->firstWhere('key', 'mode');
+        $this->patchJson("{$profilePath}/parameters/{$parameter['uuid']}", ['draft_revision' => $this->getJson($profilePath)->json('data.draft_revision'), 'display_config' => ['options' => [0, 1], 'states' => [['value' => 0, 'label' => 'Automatic', 'tone' => 'good'], ['value' => 1, 'label' => 'Manual']]]])->assertOk();
+        $this->postJson("{$profilePath}/publish", ['draft_revision' => $this->getJson($profilePath)->json('data.draft_revision')])->assertSuccessful();
+        $current = DB::table('device_profile_artifacts')->where('device_profile_id', DB::table('device_profiles')->where('uuid', $profile)->value('id'))->orderByDesc('revision')->value('uuid');
+        $this->answers['/opcua/check']['equipment'][0]['readings'][1] = $state(['Auto', 'Manual', 'Off']);
+        $wider = $this->map(['readings' => [$this->reading('zone_temperature'), [...$mode, 'command' => [...$mode['command'], 'states' => [0, 2]]]]]);
+        $moved = $this->putJson($base, [...$this->body($connection, $current, $wider), 'draft_revision' => $again['draft_revision']])->assertOk()->json('data');
+        $this->assertEquals(['options' => [0, 2], 'states' => [['value' => 0, 'label' => 'Automatic', 'tone' => 'good'], ['value' => 2, 'label' => 'Off']]], $this->parameters($moved['artifact_uuid'])['mode']['display']);
+    }
+
+    public function test_a_state_command_is_saved_without_labels_when_the_server_cannot_say(): void
+    {
+        $connection = $this->connection()->uuid;
+        $artifact = $this->postJson("{$this->prefix}/device-adapters/point-map/device-type", ['name' => 'Blind group', 'readings' => [
+            ['key' => 'zone_temperature', 'name' => 'Zone temperature', 'data_type' => 'number', 'unit' => '°C'],
+            ['key' => 'mode', 'name' => 'Mode', 'data_type' => 'state'],
+        ]])->assertOk()->json('data.artifact_uuid');
+        unset($this->answers['/opcua/check']);
+        $mode = [...$this->reading('mode'), 'data_type' => 'state', 'unit' => null, 'command' => ['state_key' => 'mode', 'states' => [0, 1]]];
+        $saved = $this->postJson("{$this->prefix}/device-adapters", $this->body($connection, $artifact, $this->map(['readings' => [$this->reading('zone_temperature'), $mode]])))->assertCreated()->json('data');
+        $this->assertSame(['options' => [0, 1]], $this->parameters($saved['artifact_uuid'])['mode']['display']);
     }
 
     public function test_a_command_point_is_checked_against_the_contract_and_its_rules(): void

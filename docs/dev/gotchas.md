@@ -1638,3 +1638,8 @@ The portal is a progressive web app (spec 033,
   `'readings.*.command' => 'sometimes|array'` beside `readings.*.command.limits` returned
   no `command` at all for a true or false command sent as `{}`. The device-type route
   keeps it through its `state_key` rule.
+- **A command that waits must wait on the application's clock.** `overrides:release`
+  compared an override's due time (`now()`) with `microtime(true)`: under a test's
+  frozen clock, once the real day passed the frozen one, the due time was "inside the
+  wait" yet never due, and the suite spun forever (12-01). It now uses `now()` for both
+  and stops when waiting did not bring the clock to the due time.
