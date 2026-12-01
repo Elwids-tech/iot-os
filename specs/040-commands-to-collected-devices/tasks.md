@@ -150,10 +150,10 @@ Accepts ADR-033.
 
 ## Phase 7: The SDK (pull request 6) — User Story 3
 
-- [ ] T049 [US3] `@iot-os/integration-sdk` 0.8: bearer mode, `sendCommand()`,
+- [x] T049 [US3] `@iot-os/integration-sdk` 0.8: bearer mode, `sendCommand()`,
   `command()`, `acknowledgeAlert()`, the status event's type; tests
-- [ ] T050 [P] [US3] apps/docs: a guide for a partner application
-- [ ] T051 [US3] Run the SDK's tests against the local stack
+- [x] T050 [P] [US3] apps/docs: a guide for a partner application
+- [x] T051 [US3] Run the SDK's tests against the local stack
 
 ## Phase 8: The simulated building, and close out (pull request 7) — User Story 5 (P3)
 

@@ -1,0 +1,85 @@
+---
+title: Acting for a person
+description: Connect an application as the person in front of it, send commands to granted devices, follow their outcome and acknowledge alerts.
+draft: true
+---
+
+import Config from '../../../../components/docs/Config.astro'
+
+An application that people work in, such as a digital twin, sometimes needs to do what they would do in the portal: set a blind group to 60 %, start a fan, acknowledge an alarm. An application's own token never can, whatever its abilities. Instead, the person connects the application to their account, and the application then acts **as that person**, within its own grant. Every request needs both: the device in the application's grant, and the person's own permission, checked again on every request. The log records the person as the one who acted, "through" the application.
+
+## Before you start
+
+- **Both switches on.** Applications acting for a person are off by default for the deployment and for each organization. An administrator turns the organization's on under **Settings → AI apps**.
+- **An integration application with a grant.** Create it under **Connect → Integrations** and grant it the devices it may command. The person's token never reaches past this grant.
+- **The application's client.** A manager of the application makes it an OAuth client with `POST /api/v1/organizations/{organization}/applications/{application}/partner-client` and the addresses the person returns to (`redirect_uris`, https, or http on localhost). The answer carries `client_id` and `client_secret`; the secret is shown once and belongs on your server. Making a new client, removing it or revoking the application disconnects everybody who connected it.
+
+## Connect a person
+
+Connecting is the OAuth authorization code flow with PKCE (S256):
+
+1. Send the person's browser to `<Config key="apiBaseUrl" />/oauth/authorize` with `response_type=code`, your `client_id`, a `redirect_uri` you registered, a `state` and a `code_challenge`.
+2. The person signs in, and the portal's **Connect** page names your application and its organization and asks them to approve the access level **Operate**. Only people of the application's own organization who may command devices can approve it.
+3. The browser comes back to your `redirect_uri` with a `code`. Exchange it on your server at `POST <Config key="apiBaseUrl" />/oauth/token` with `grant_type=authorization_code`, the `code`, your `client_id`, `client_secret`, `redirect_uri` and the `code_verifier`.
+
+You get a one-hour access token and a 90-day refresh token that rotates on every use; refresh with `grant_type=refresh_token`. Keep both on your server, one pair for each person. A connection unused for 90 days ends, and the person or an administrator can disconnect it from **Settings → AI apps** at any time; your next request then gets 401, and the person connects again.
+
+## What the person's token reaches
+
+On the integration API, under `/api/integration/v1/organizations/{organization}/`:
+
+| Request | Needs |
+| --- | --- |
+| `GET devices/{uuid}` | The application's `devices:read`. Adds `commandable_parameters`. |
+| `POST devices/{uuid}/commands/send` | The device in the grant, and the person may command devices |
+| `GET commands/{uuid}` | The command's device in the grant, and the person may see devices |
+| `POST alerts/{uuid}/acknowledge` | Every device of the alert in the grant, and the person may manage devices |
+
+Nothing else accepts it: read telemetry, alerts and events with the application's own token as before. Outside the grant the answer is 404, as for every integration read; inside it, without the person's permission, 403.
+
+## Show a control only where it works
+
+Read the device with the person's token. `commandable_parameters` lists the parameters this person could command on it now, each with `uuid` and `key`, and for a point on a building's server its `limits` (lowest and highest value) or `states`. A parameter missing from the list would be refused, so show no control for it. The list is empty when the person may not command devices.
+
+## Send a command
+
+`POST devices/{uuid}/commands/send` with `parameter_uuid` and `value`. The command goes through the same checks as one sent from the portal: one outstanding command per parameter (409 while another is), a 30-second deadline, the building's writing switches, and the point's limits and states (422 with the field errors). For equipment that runs in automatic, add `override` with a `duration` (`one_hour`, `four_hours`, `next_morning` or `until_released`) or a `release_at` time to take it out of automatic for that long.
+
+Send an `idempotency_key` (a UUID) and reuse it when you retry after a timeout: the same key returns the same command. Without one, every request is a new command.
+
+The answer (201) is the command with status `pending`. It then becomes `sent`, and ends `observed` (the device reported the value), `already_at_target`, `failed`, `timed_out`, `uncertain` or `cancelled`.
+
+## Learn the outcome
+
+Each status after `pending` is also a `command.status.v1` event on the application's [event feed](/docs/developers/events/) and webhooks, for every command to a granted device, sent by anybody. `data` carries `command_uuid`, `device_uuid`, `parameter_uuid`, `value`, `status`, `diagnostic`, `reason`, and `application_uuid`, which names the application a person sent it through, or is null. Follow the feed with the application's own token, or read one command with `GET commands/{uuid}` and the person's token.
+
+## With the integration SDK
+
+The SDK (0.8.0) has a mode for a person's token. Pass `personToken`, either the token or a function that returns a current one; the SDK calls it before every request, so you can refresh there.
+
+```ts
+const asPerson = new IotClient({
+  baseUrl: process.env.API_BASE_URL!,
+  organization: process.env.ORGANIZATION_UUID!,
+  personToken: () => tokens.accessTokenFor(personId), // refreshes when it expires
+})
+
+const device = await asPerson.device(blindsUuid)
+const setpoint = device.commandable_parameters?.find((p) => p.key === 'position_setpoint')
+if (setpoint) {
+  const command = await asPerson.sendCommand(blindsUuid, {
+    parameterUuid: setpoint.uuid,
+    value: 60,
+    idempotencyKey: crypto.randomUUID(),
+  })
+  console.log(command.status) // "pending"; follow command.status.v1 events for the outcome
+}
+```
+
+`command(uuid)` reads one command and `acknowledgeAlert(uuid)` acknowledges an alert. A client made with the application's `token` refuses these three calls, and one made with `personToken` refuses every read but `device()`, before any request. A refused write throws `IotApiError` with `status` and `detail`, the platform's `message` and, for a 422, the field `errors`.
+
+## Limits and refusals
+
+- **401**: the connection was disconnected, expired or its application revoked. Connect the person again.
+- **403**: partner connections are off for the organization, the person left it, or they may not do this.
+- **429**: past 120 requests a minute or 2,000 an hour for one connection, with `Retry-After`.
