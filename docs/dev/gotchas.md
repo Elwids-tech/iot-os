@@ -1484,6 +1484,13 @@ The portal is a progressive web app (spec 033,
   adapter (`PointMaps::carryAfterBirth`, after the runtime batch commits). Before that, a
   device on the new device type had no mapping for the new point and nothing to
   command.
+- **That birth can arrive while the deployment's own carrying is still pending.** The
+  adapter starts again within a second or two; the runtime may not have applied the
+  device's new configuration yet, so the carry at the birth is refused ("Wait for the
+  pending deployment to finish") and no other birth is coming. On the local stack this
+  happened every time, and the devices never became commandable. A collected device is
+  therefore carried once more when its deployment is applied
+  (`RuntimeController`, `device.applied.v1`); one that already follows is left alone.
 - **Carrying devices moves them to a new generation, and automations bound to them are
   suspended** (`binding_changed`). Rebinding to the applied configuration and generation
   and activating again is what the editor's "pick the device again" does;
