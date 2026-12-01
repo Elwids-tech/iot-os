@@ -433,6 +433,18 @@ final class RuntimeController
                 }
                 $device->increment('state_revision');
                 DeviceAudit::record($event['type'], $device->organization_id, null, $device->uuid, ['generation' => $device->deployment_generation, 'operation_uuid' => $operation->uuid, 'configuration_uuid' => $operation->configuration_uuid]);
+                // A collected device whose birth named new command points while this deployment
+                // was pending was refused then, and no other birth is coming: it follows now
+                // (spec 040). One that already follows them is left as it is.
+                if ($event['type'] === 'device.applied.v1' && $device->device_discovery_candidate_id) {
+                    DB::afterCommit(function () use ($device): void {
+                        try {
+                            app(PointMaps::class)->carryAfterBirth($device->fresh());
+                        } catch (Throwable $exception) {
+                            Log::warning('A collected device did not follow its command points after its deployment was applied.', ['device_uuid' => $device->uuid, 'reason' => $exception->getMessage()]);
+                        }
+                    });
+                }
             }
 
             return ['ok' => true];
