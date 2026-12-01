@@ -15,6 +15,7 @@ import {
 } from "@iot-os/ui/components/segmented-control"
 import { SearchableSelect } from "@iot-os/ui/components/searchable-select"
 import { Button } from "@iot-os/ui/components/button"
+import { stateLabel } from "../dashboards/profileDisplay"
 import { controlSpec, parseControlValue, type ControlValue } from "./model"
 
 /** Presentation only: edits never overwrite reported state or initiate network reads. */
@@ -138,9 +139,9 @@ export function ParameterControl({
                 <SegmentedControlItem
                   key={JSON.stringify(option)}
                   value={JSON.stringify(option)}
-                  aria-label={String(option)}
+                  aria-label={stateLabel(parameter, option)}
                 >
-                  {String(option)}
+                  {stateLabel(parameter, option)}
                 </SegmentedControlItem>
               ))}
             </SegmentedControl>
@@ -151,11 +152,12 @@ export function ParameterControl({
               disabled={blocked}
               search={search}
               onSearchChange={setSearch}
+              selectedLabel={value === "" ? undefined : stateLabel(parameter, parseOption(value))}
               options={spec
                 .options!.filter((o) =>
-                  String(o).toLowerCase().includes(search.toLowerCase()),
+                  stateLabel(parameter, o).toLowerCase().includes(search.toLowerCase()),
                 )
-                .map((o) => ({ value: String(o), label: String(o) }))}
+                .map((o) => ({ value: String(o), label: stateLabel(parameter, o) }))}
               onChange={(next) => {
                 committed.current = null
                 void commit(next)

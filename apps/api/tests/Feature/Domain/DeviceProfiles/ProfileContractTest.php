@@ -83,6 +83,16 @@ final class ProfileContractTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('display_config.aggregation');
         $this->postJson($this->path('/parameters'), ['key' => 'flow', 'label' => 'Flow', 'kind' => 'measurement', 'data_type' => 'number', 'display_config' => ['states' => [['value' => 1, 'label' => 'One']]], 'draft_revision' => $this->revision()])
             ->assertUnprocessable()->assertJsonValidationErrors('display_config.states');
+        // A whole number's listed choices (a building's mode) may be labelled; the number is still what is stored and sent.
+        $building = ['label' => 'Mode', 'kind' => 'state', 'data_type' => 'integer'];
+        $this->postJson($this->path('/parameters'), [...$building, 'key' => 'bms_mode', 'display_config' => ['options' => [0, 1], 'states' => [['value' => 0, 'label' => 'Auto', 'tone' => 'good'], ['value' => 1, 'label' => 'Manual']]], 'draft_revision' => $this->revision()])
+            ->assertCreated()->assertJsonPath('data.display_config.states.1.label', 'Manual');
+        $this->postJson($this->path('/parameters'), [...$building, 'key' => 'bms_mode2', 'display_config' => ['options' => [0, 1], 'states' => [['value' => 2, 'label' => 'Off']]], 'draft_revision' => $this->revision()])
+            ->assertUnprocessable()->assertJsonValidationErrors('display_config.states.0.value');
+        $this->postJson($this->path('/parameters'), [...$building, 'key' => 'bms_mode2', 'display_config' => ['options' => [0, 1], 'states' => [['value' => '0', 'label' => 'Auto']]], 'draft_revision' => $this->revision()])
+            ->assertUnprocessable()->assertJsonValidationErrors('display_config.states.0.value');
+        $this->postJson($this->path('/parameters'), [...$building, 'key' => 'bms_mode2', 'display_config' => ['states' => [['value' => 0, 'label' => 'Auto'], ['value' => 0, 'label' => 'Automatic']]], 'draft_revision' => $this->revision()])
+            ->assertUnprocessable()->assertJsonValidationErrors('display_config.states');
         $this->postJson($this->path('/parameters'), ['key' => 'volume', 'label' => 'Volume', 'kind' => 'counter', 'data_type' => 'number', 'display_config' => ['aggregation' => 'increase', 'min' => 0, 'max' => 100, 'visualization' => 'consumption'], 'draft_revision' => $this->revision()])
             ->assertCreated();
         $this->postJson($this->path('/parameters'), ['key' => 'level', 'label' => 'Level', 'kind' => 'measurement', 'data_type' => 'number', 'display_config' => ['max' => 100], 'draft_revision' => $this->revision()])

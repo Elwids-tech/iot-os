@@ -100,6 +100,8 @@ final class PointMapController
             // A reading marked as a command makes its parameter accept one (spec 040).
             'readings.*.command' => 'sometimes|array', 'readings.*.command.state_key' => 'sometimes|string|max:255', 'readings.*.command.limits' => 'sometimes|array|size:2', 'readings.*.command.limits.*' => 'numeric',
             'readings.*.command.states' => 'sometimes|array|max:64', 'readings.*.command.states.*' => 'integer|min:0',
+            // The server's names for a state's numbers (command_points states), kept as the parameter's labels.
+            'readings.*.state_names' => 'sometimes|nullable|array|max:64', 'readings.*.state_names.*' => 'nullable|string|max:255',
         ]);
         $artifact = $this->pointMaps->deviceType($organization, $r->user(), $v['name'], $v['readings']);
 

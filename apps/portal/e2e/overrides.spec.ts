@@ -20,6 +20,8 @@ const override = (values: Record<string, unknown>) => ({
   parameter_name: "Mode",
   value: 1,
   automatic: 0,
+  value_label: null,
+  automatic_label: null,
   made_by: { user_id: 7, name: "Ada Operator" },
   automation: null,
   command_uuid: "e0000000-0000-4000-8000-000000000001",
@@ -37,7 +39,8 @@ const override = (values: Record<string, unknown>) => ({
 })
 
 const open = [
-  override({}),
+  // The building's server names the mode's states: the device type labels them.
+  override({ value_label: "Manual", automatic_label: "Auto" }),
   override({
     uuid: "d0000000-0000-4000-8000-000000000002",
     device: { uuid: unit, name: "L05 air handling unit" },
@@ -105,7 +108,9 @@ test("lists what is out of automatic, why one was not released, and what was ove
   const row = (name: string) => table.getByRole("row").filter({ hasText: name })
   await expect(row("L03 blind group east")).toContainText("Overridden")
   await expect(row("L03 blind group east")).toContainText("Ada Operator")
-  await expect(row("L03 blind group east")).toContainText("Set to 1 · automatic is 0")
+  await expect(row("L03 blind group east")).toContainText("Set to Manual · automatic is Auto")
+  // A point whose device type has no labels shows its numbers.
+  await expect(row("L05 air handling unit")).toContainText("Set to 1 · automatic is 0")
   // The release that failed says why, and somebody else's override offers this person no Release.
   await expect(row("L05 air handling unit")).toContainText("Not released")
   await expect(row("L05 air handling unit")).toContainText("Writing is turned off on the connection Example Tower BMS.")
@@ -124,7 +129,7 @@ test("lists what is out of automatic, why one was not released, and what was ove
   await row("L03 blind group east").getByRole("button", { name: "Actions for L03 blind group east, Mode" }).click()
   await page.getByRole("menuitem", { name: "Release to automatic" }).click()
   const dialog = page.getByRole("alertdialog")
-  await expect(dialog).toContainText("Sends 0 to Mode, which puts the equipment back in automatic.")
+  await expect(dialog).toContainText("Sends Auto to Mode, which puts the equipment back in automatic.")
   await dialog.getByRole("button", { name: "Release" }).click()
   await expect(row("L03 blind group east")).toHaveCount(0)
   expect(calls).toContainEqual({ method: "POST", path: `/api/v1/organizations/${org}/devices/${blind}/overrides/release`, body: { parameter_uuid: mode } })
