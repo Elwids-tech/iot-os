@@ -4,7 +4,7 @@ import { booleanValue } from "../history/model"
 
 /** Profile display hints, read at render time so profile edits flow into panels. */
 export type StateTone = "good" | "info" | "warning" | "critical" | "muted"
-export type StateLabel = { value: string | boolean; label: string; tone?: StateTone }
+export type StateLabel = { value: string | boolean | number; label: string; tone?: StateTone }
 
 const TONES: StateTone[] = ["good", "info", "warning", "critical", "muted"]
 
@@ -21,26 +21,51 @@ function display(parameter?: Pick<DeviceProfileParameter, "display">) {
   return (parameter?.display ?? {}) as Record<string, unknown>
 }
 
-/** Labels and tones the profile defines for enum and boolean values. */
+/** Labels and tones the profile defines for enum, boolean and numbered-state values. */
 export function displayStates(parameter?: Pick<DeviceProfileParameter, "display">): StateLabel[] {
   const states = display(parameter).states
   if (!Array.isArray(states)) return []
   return states.flatMap((state) => {
     if (!state || typeof state !== "object") return []
     const { value, label, tone } = state as Record<string, unknown>
-    if ((typeof value !== "string" && typeof value !== "boolean") || typeof label !== "string" || !label.trim())
+    if (
+      (typeof value !== "string" && typeof value !== "boolean" && !(typeof value === "number" && Number.isFinite(value))) ||
+      typeof label !== "string" ||
+      !label.trim()
+    )
       return []
     return [{ value, label, tone: TONES.includes(tone as StateTone) ? (tone as StateTone) : undefined }]
   })
 }
 
-/** The profile label (or panel colour) for a reported value; booleans also match 1/0 and "true"/"false". */
-export function stateFor<T extends { value: string | boolean }>(states: T[], value: unknown): T | undefined {
+/**
+ * The profile label (or panel colour) for a reported value; booleans also match 1/0 and
+ * "true"/"false", and a numbered state also matches its number written as text ("1").
+ */
+export function stateFor<T extends { value: string | boolean | number }>(states: T[], value: unknown): T | undefined {
   if (!states.length) return undefined
   const asBoolean = booleanValue(value)
+  const asNumber = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN
   return states.find((state) =>
-    typeof state.value === "boolean" ? asBoolean === state.value : state.value === value,
+    typeof state.value === "boolean"
+      ? asBoolean === state.value
+      : typeof state.value === "number"
+        ? asNumber === state.value
+        : state.value === value,
   )
+}
+
+/**
+ * What a person reads for a parameter's value: its state label (Auto for a building's
+ * mode 0) when the profile gives one, else the value itself. Controls show this and
+ * still send the value.
+ */
+export function stateLabel(
+  parameter: Pick<DeviceProfileParameter, "display"> | undefined,
+  value: unknown,
+  otherwise: (value: unknown) => string = String,
+): string {
+  return stateFor(displayStates(parameter), value)?.label ?? otherwise(value)
 }
 
 /**

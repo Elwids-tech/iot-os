@@ -77,8 +77,10 @@ final class AdapterService
         if ($v['source']['type'] === 'opcua') {
             $v['source'] = app(PointMaps::class)->source($organization, $v['source'], $artifact, $adapter);
             // A command point's parameter accepts commands: the device type gets a revision
-            // with exactly that, published here, when it does not have one (spec 040 FR-005).
-            $artifact = app(PointMaps::class)->deviceTypeFor($artifact, $v['source']['point_map'], User::findOrFail($actor));
+            // with exactly that, published here, when it does not have one (spec 040 FR-005),
+            // and a state's choices are labelled with the server's names for them.
+            $pointMaps = app(PointMaps::class);
+            $artifact = $pointMaps->deviceTypeFor($artifact, $v['source']['point_map'], User::findOrFail($actor), $pointMaps->connection($organization, $v['source']['connection_uuid']));
             $v['artifact_uuid'] = $artifact->uuid;
         }
         $saved = $this->persist($organization, $v, $actor, $adapter, $expected, $artifact);

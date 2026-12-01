@@ -16,6 +16,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { api } from "../lib/api"
 import { RequestError } from "../components/forms"
 import { controlSpec, parseControlValue } from "../controls/model"
+import { stateLabel } from "../dashboards/profileDisplay"
 import { overrideDurations } from "../controls/overrides"
 import { commandSettings, initialSetting, outOfAutomatic, takesOutOfAutomatic, updateDeviceSettings, type ControlParameter, type ControlResource } from "./device-state"
 
@@ -98,11 +99,11 @@ function SettingValue({ parameter, value, onChange }: { parameter: DeviceProfile
   const searchable = spec.kind === "options" && (spec.optionControl === "searchable_select" || (spec.optionControl !== "toggle_group" && spec.options!.length > 7))
   return <Field data-invalid={Boolean(error)}>
     {searchable ?
-      <SearchableSelect label={label} value={text} search={search} onSearchChange={setSearch} options={spec.options!.filter(o => String(o).toLowerCase().includes(search.toLowerCase())).map(o => ({ value: String(o), label: String(o) }))} onChange={edit} /> :
+      <SearchableSelect label={label} value={text} selectedLabel={text === "" ? undefined : stateLabel(parameter, value)} search={search} onSearchChange={setSearch} options={spec.options!.filter(o => stateLabel(parameter, o).toLowerCase().includes(search.toLowerCase())).map(o => ({ value: String(o), label: stateLabel(parameter, o) }))} onChange={edit} /> :
       <FieldLabel htmlFor={id}>{label}</FieldLabel>}
     {spec.kind === "switch" && <div className="flex items-center gap-3"><Switch id={id} checked={value === true} onCheckedChange={onChange} /><span>{value === true ? "On" : "Off"}</span></div>}
     {spec.kind === "options" && !searchable &&
-      <SegmentedControl aria-label={parameter.label} value={text} onValueChange={next => { if (next) edit(next) }} wrap>{spec.options!.map(o => <SegmentedControlItem key={String(o)} value={String(o)} aria-label={String(o)}>{String(o)}</SegmentedControlItem>)}</SegmentedControl>}
+      <SegmentedControl aria-label={parameter.label} value={text} onValueChange={next => { if (next) edit(next) }} wrap>{spec.options!.map(o => <SegmentedControlItem key={String(o)} value={String(o)} aria-label={stateLabel(parameter, o)}>{stateLabel(parameter, o)}</SegmentedControlItem>)}</SegmentedControl>}
     {spec.kind === "slider" && <Slider aria-label={`${parameter.label} slider`} min={spec.min} max={spec.max} step={spec.step} value={[typeof value === "number" ? value : spec.min!]} onValueChange={([next]) => onChange(next)} />}
     {spec.kind === "color" && <Input type="color" aria-label={`${parameter.label} picker`} value={/^#[0-9a-f]{6}$/i.test(text) ? text : "#000000"} onChange={e => edit(e.target.value.toUpperCase())} />}
     {["slider", "number", "color", "text"].includes(spec.kind) && <Input id={id} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} type={["slider", "number"].includes(spec.kind) ? "number" : "text"} min={spec.min} max={spec.max} step={spec.step ?? "any"} value={text} onChange={e => edit(e.target.value)} />}
@@ -130,7 +131,7 @@ export function DeviceStateReview({ org, node, graph, durations, onDuration }: {
       const label = parameter?.label ?? b.role
       // How long an automation's override lasts is part of what is approved (spec 040 FR-034).
       return <li key={b.role} className="grid gap-1">
-        <span>{label} → {String(settings[b.role])}</span>
+        <span>{label} → {stateLabel(parameter, settings[b.role])}</span>
         {takesOutOfAutomatic(parameter, settings[b.role]) && !onDuration && <span className="text-meta text-muted-foreground">Takes the equipment out of automatic; how long is chosen at activation.</span>}
         {takesOutOfAutomatic(parameter, settings[b.role]) && onDuration && <span className="flex flex-wrap items-center gap-2">
           <span className="text-meta text-muted-foreground">Out of automatic for</span>

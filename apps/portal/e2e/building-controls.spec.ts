@@ -13,7 +13,7 @@ const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a",
 const parameter = (uuid: string, key: string, label: string, extra: Record<string, unknown>) => ({
   uuid, key, label, kind: "measurement", data_type: "number", unit: null, reports_state: true, accepts_command: false, display: null, ...extra,
 })
-const profile = {
+const blindProfile = {
   schema_version: "device-profile.v2",
   profile: { uuid: "p0000000-0000-4000-8000-000000000001", code: "blind-groups", name: "Blind groups", revision: 2 },
   parameters: [
@@ -25,7 +25,7 @@ const profile = {
   alarm_templates: [],
 }
 
-async function setup(page: Page) {
+async function setup(page: Page, profile = blindProfile) {
   const state: Record<string, number> = { position: 0, position_setpoint: 0, mode: 0 }
   const sent: Array<Record<string, unknown>> = []
   const commands: Array<Record<string, unknown>> = []
@@ -82,6 +82,7 @@ async function setup(page: Page) {
 
 test("a setpoint set in automatic offers to take the equipment out of automatic and set it, as two commands", async ({ page }) => {
   const { state, sent, errors } = await setup(page)
+  const profile = blindProfile
   await page.goto(`/organizations/${org}/devices/${deviceId}/control`)
   const setpoint = page.getByRole("spinbutton", { name: "Position setpoint" })
   await expect(setpoint).toBeEnabled()
@@ -110,6 +111,7 @@ test("a setpoint set in automatic offers to take the equipment out of automatic 
 
 test("set only sends the value alone, and out of automatic nothing is asked", async ({ page }) => {
   const { state, sent } = await setup(page)
+  const profile = blindProfile
   await page.goto(`/organizations/${org}/devices/${deviceId}/control`)
   const setpoint = page.getByRole("spinbutton", { name: "Position setpoint" })
   await setpoint.fill("30")
@@ -124,4 +126,25 @@ test("set only sends the value alone, and out of automatic nothing is asked", as
   await setpoint.press("Enter")
   await expect.poll(() => sent.length).toBe(2)
   await expect(page.getByRole("alert").filter({ hasText: "is in automatic" })).toHaveCount(0)
+})
+
+test("a mode the building names reads Auto and Manual, and still sends its number", async ({ page }) => {
+  // The device type labels the server's states (display.states); the choices stay 0 and 1.
+  const labelled = {
+    ...blindProfile,
+    parameters: blindProfile.parameters.map((p) =>
+      p.key === "mode" ? { ...p, display: { options: [0, 1], states: [{ value: 0, label: "Auto" }, { value: 1, label: "Manual" }] } } : p),
+  }
+  const { state, sent, errors } = await setup(page, labelled)
+  await page.goto(`/organizations/${org}/devices/${deviceId}/control`)
+  const mode = page.getByRole("radiogroup", { name: "Mode" })
+  await expect(mode.getByRole("radio", { name: "Auto" })).toBeChecked()
+  await expect(mode.getByRole("radio", { name: "0" })).toHaveCount(0)
+  await expect(page.getByRole("spinbutton", { name: "Position setpoint" })).toBeEnabled()
+  await mode.getByRole("radio", { name: "Manual" }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ parameter_uuid: labelled.parameters[2].uuid, value: 1, override: { duration: "one_hour" } })
+  await expect.poll(() => state.mode).toBe(1)
+  await expect(mode.getByRole("radio", { name: "Manual" })).toBeChecked()
+  expect(errors).toEqual([])
 })

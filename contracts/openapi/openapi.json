@@ -23899,6 +23899,21 @@
                               "maxItems": 64
                             }
                           }
+                        },
+                        "state_names": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "description": "The server's names for a state's numbers (command_points states), kept as the parameter's labels.",
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "maxLength": 255
+                          },
+                          "maxItems": 64
                         }
                       },
                       "required": [
@@ -51813,6 +51828,8 @@
           "parameter_name",
           "value",
           "automatic",
+          "value_label",
+          "automatic_label",
           "made_by",
           "automation",
           "command_uuid",
@@ -51881,6 +51898,20 @@
               "boolean"
             ],
             "description": "The value that puts the equipment back in automatic."
+          },
+          "value_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The parameter's label for `value` (`display_config.states`), such as Manual for 1; null when it has none."
+          },
+          "automatic_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The parameter's label for `automatic`, such as Auto for 0; null when it has none."
           },
           "made_by": {
             "oneOf": [

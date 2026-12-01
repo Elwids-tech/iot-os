@@ -2,7 +2,7 @@ import type { JsonValue } from "@iot-os/api-client"
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@iot-os/ui/components/field"
 import { Choice, TextField } from "../components/forms"
 
-type StateLabel = { value: string | boolean; label: string; tone?: string }
+type StateLabel = { value: string | boolean | number; label: string; tone?: string }
 
 const TONES = [
   { value: "", label: "No colour" },
@@ -16,7 +16,8 @@ const TONES = [
 /**
  * Display metadata that dashboards read to choose and configure panels: the
  * display range, the preferred aggregation, a visualization hint, and labels and
- * tones for enum and boolean values.
+ * tones for enum and boolean values and for a whole number's listed choices (a
+ * building's mode 0 and 1, labelled Auto and Manual).
  */
 export function DisplayFields({
   dataType,
@@ -36,14 +37,21 @@ export function DisplayFields({
 }) {
   const numeric = dataType === "number" || dataType === "integer"
   const stateful = dataType === "enum" || dataType === "boolean"
-  const values: Array<string | boolean> =
+  // A whole number with listed choices is a numbered state: each choice may have a label.
+  const choices =
+    dataType === "integer" && Array.isArray(display.options)
+      ? display.options.filter((value): value is number => Number.isSafeInteger(value))
+      : []
+  const values: Array<string | boolean | number> =
     dataType === "boolean"
       ? [true, false]
-      : allowedValues.filter((value): value is string => typeof value === "string")
+      : dataType === "integer"
+        ? choices
+        : allowedValues.filter((value): value is string => typeof value === "string")
   const states: StateLabel[] = Array.isArray(display.states)
     ? (display.states as StateLabel[])
     : []
-  function setState(value: string | boolean, patch: Partial<StateLabel>) {
+  function setState(value: string | boolean | number, patch: Partial<StateLabel>) {
     const current = states.find((state) => state.value === value) ?? { value, label: "" }
     const next = { ...current, ...patch }
     const rest = states.filter((state) => state.value !== value)
@@ -136,11 +144,12 @@ export function DisplayFields({
             onChange={(value) => onChange("visualization", value || undefined)}
           />
         </div>
-        {stateful && values.length > 0 && (
+        {(stateful || choices.length > 0) && values.length > 0 && (
           <FieldSet title="display_config.states">
             <FieldLegend variant="label">State labels</FieldLegend>
             <FieldDescription>
-              Shown on state cards, timelines and tables instead of the raw value.
+              Shown on state cards, timelines, tables and controls instead of the
+              raw value. Commands still send the value.
             </FieldDescription>
             {values.map((value) => {
               const state = states.find((candidate) => candidate.value === value)

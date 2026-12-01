@@ -84,9 +84,15 @@ converts stored values.
 display range (`display_config.min`/`max`, separate from validation), a preferred
 aggregation (`avg`, `min`, `max`, `last`, `sum`, or `increase` for counters), a
 suggested visualization, and labels with tones (`good`, `info`, `warning`,
-`critical`, `muted`) for enum and boolean values. `display.widget` picks a control
-for writable parameters (for example `color` with `format: "hex_color"`). Hints
-never change stored values.
+`critical`, `muted`) for enum, boolean and numbered-state values
+(`display_config.states`: `[{value, label, tone?}]`). A whole-number parameter
+whose choices are listed in `display_config.options` (a building's mode, `0` and
+`1`) may label each choice (`Auto`, `Manual`); controls, automation steps and the
+Overrides page then show the label and still send the number. Marking a state
+reading of a building's server as a command fills these labels from the server's
+own state names, keeping any label a person already gave. `display.widget` picks
+a control for writable parameters (for example `color` with
+`format: "hex_color"`). Hints never change stored values.
 
 ## Incoming conversions and calculations
 

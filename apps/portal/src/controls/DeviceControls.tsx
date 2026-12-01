@@ -18,6 +18,7 @@ import { useDevices } from "../dashboards/panelData"
 import { useUnsavedContribution } from "../lib/unsaved"
 import { RequestError } from "../components/forms"
 import { formatValue } from "../devices/shared"
+import { stateLabel } from "../dashboards/profileDisplay"
 import { ParameterControl } from "./ParameterControl"
 import { durationLabel, overrideBy, overrideDurations, overrideState, overrideUntil } from "./overrides"
 import { outOfAutomatic } from "../automation/device-state"
@@ -366,7 +367,7 @@ export function DeviceControls({
               )}
               {pending && command && (
                 <p role="status" className="text-sm text-muted-foreground">
-                  Applying {formatValue(command.value)}…
+                  Applying {stateLabel(parameter, command.value, formatValue)}…
                 </p>
               )}
               {Object.hasOwn(waiting, parameter.uuid) && (() => {
@@ -385,14 +386,14 @@ export function DeviceControls({
                       <div className="mt-2 flex flex-wrap gap-2">
                         {automatic && duration && (
                           <Button type="button" size="sm" disabled={!ready} onClick={() => void sendBoth(parameter.uuid, value)}>
-                            Take out of automatic for {durationLabel(duration).toLowerCase()} and set {formatValue(value)}
+                            Take out of automatic for {durationLabel(duration).toLowerCase()} and set {stateLabel(parameter, value, formatValue)}
                           </Button>
                         )}
                         <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={() => {
                           setWaiting(({ [parameter.uuid]: _sent, ...rest }) => rest)
                           void send(parameter.uuid, value).catch((reason) => setBothError((current) => ({ ...current, [parameter.uuid]: reason instanceof Error ? reason.message : "Could not send." })))
                         }}>
-                          Set {formatValue(value)} only
+                          Set {stateLabel(parameter, value, formatValue)} only
                         </Button>
                         <Button type="button" variant="ghost" size="sm" onClick={() => setWaiting(({ [parameter.uuid]: _gone, ...rest }) => rest)}>
                           Cancel

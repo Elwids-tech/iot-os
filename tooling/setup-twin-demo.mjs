@@ -26,8 +26,9 @@
 //      blind groups, zone boxes, air handling units, room cooling units, lighting zones,
 //      cold stores and grow lights. Each point is added to its device type and marked a
 //      command on the map, with the server's limits or states; a mode that takes the
-//      equipment out of automatic is an override point. The data source is deployed
-//      again and its devices follow. The connection gets the simulator's operator as its
+//      equipment out of automatic is an override point, and a state's numbers are
+//      labelled with the server's names (a map marked before labels existed is saved
+//      again for them). The data source is deployed again and its devices follow. The connection gets the simulator's operator as its
 //      write sign-in and its writing switch where it has neither; the deployment's and the
 //      organization's switches must already be on (docs/dev/simulators-and-fixtures.md,
 //      "Make one point controllable").
@@ -360,7 +361,14 @@ async function controllablePoints(name, uuid) {
   let adapter = (await api("GET", adapterPath)).data
   let map = adapter.source.point_map
   const has = (key) => map.readings.find((r) => r.address?.relative_path?.at(-1)?.name === key)
-  if (wanted.every((p) => has(p.key)?.command)) {
+  // A state's numbers are labelled with the server's names (Auto, Manual) when the map is
+  // saved: a device type made before that has none, and saving the same map again labels them.
+  const labelled = (reading) => {
+    const states = adapter.profile.parameters.find((p) => p.key === reading.key)?.display?.states ?? []
+    return reading.command.states.every((value) => states.some((state) => state.value === value))
+  }
+  const unlabelled = map.readings.filter((r) => r.command?.states && !labelled(r))
+  if (wanted.every((p) => has(p.key)?.command) && !unlabelled.length) {
     done(`commands already: ${adapter.name}, ${wanted.map((p) => p.key).join(", ")}`)
     return
   }
