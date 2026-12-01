@@ -7,6 +7,7 @@ import type {
   Measurement,
   OverrideDuration,
 } from "@iot-os/api-client"
+import { Alert, AlertDescription } from "@iot-os/ui/components/alert"
 import { Button } from "@iot-os/ui/components/button"
 import { DurationPicker } from "@iot-os/ui/components/duration-picker"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
@@ -18,7 +19,8 @@ import { useUnsavedContribution } from "../lib/unsaved"
 import { RequestError } from "../components/forms"
 import { formatValue } from "../devices/shared"
 import { ParameterControl } from "./ParameterControl"
-import { overrideBy, overrideDurations, overrideState, overrideUntil } from "./overrides"
+import { durationLabel, overrideBy, overrideDurations, overrideState, overrideUntil } from "./overrides"
+import { outOfAutomatic } from "../automation/device-state"
 import {
   controlSpec,
   outstandingCommand,
@@ -56,6 +58,10 @@ export function DeviceControls({
   // How long each override point is taken out of automatic for; the organization's default until changed.
   const [durations, setDurations] = useState<Record<string, OverrideDuration>>({})
   const [releasing, setReleasing] = useState<Record<string, string | boolean>>({})
+  // A value set on equipment that is in automatic waits for the person to choose
+  // (spec 040 US2 scenario 5): take it out of automatic and set it, or set it only.
+  const [waiting, setWaiting] = useState<Record<string, ControlValue>>({})
+  const [bothError, setBothError] = useState<Record<string, string>>({})
   useUnsavedContribution(Object.values(dirty).some(Boolean))
   // Device metadata (profile, lifecycle, deployment) changes slowly and is
   // shared with dashboard panels; commands and reported state poll every
@@ -153,6 +159,34 @@ export function DeviceControls({
       void cache.invalidateQueries({ queryKey: ["device-overrides", org, deviceUuid] })
     }
   }
+  /**
+   * The override point that keeps this point's equipment in automatic now, if any: a
+   * device with an override point at its automatic value and no override standing.
+   * A setpoint such equipment may ignore until it is taken out of automatic.
+   */
+  function automaticFor(parameterUuid: string) {
+    const parameter = parameters.find((p) => p.uuid === parameterUuid)
+    if (!parameter || overridePoints.some((p) => p.parameter_key === parameter.key)) return null
+    for (const point of overridePoints) {
+      const modeParameter = parameters.find((p) => p.key === point.parameter_key)
+      if (!modeParameter || overrides.data?.some((o) => o.parameter_uuid === modeParameter.uuid)) continue
+      const now = snapshot?.latest.data.find((r) => r.parameter_uuid === modeParameter.uuid)?.value
+      if (now === point.automatic) return { parameter: modeParameter, point }
+    }
+    return null
+  }
+  /** The override point's command, then the value: two commands, each in the log. */
+  async function sendBoth(parameterUuid: string, value: ControlValue) {
+    const automatic = automaticFor(parameterUuid)
+    setBothError(({ [parameterUuid]: _gone, ...rest }) => rest)
+    try {
+      if (automatic) await send(automatic.parameter.uuid, outOfAutomatic({ ...automatic.parameter, override: { automatic: automatic.point.automatic } }) as ControlValue)
+      await send(parameterUuid, value)
+      setWaiting(({ [parameterUuid]: _sent, ...rest }) => rest)
+    } catch (reason) {
+      setBothError((current) => ({ ...current, [parameterUuid]: reason instanceof Error ? reason.message : "Could not send." }))
+    }
+  }
   async function release(override: DeviceOverride) {
     setReleasing((current) => ({ ...current, [override.parameter_uuid]: true }))
     try {
@@ -248,7 +282,13 @@ export function DeviceControls({
                   !fresh ||
                   controlSpec(parameter).kind === "unsupported"
                 }
-                onCommit={(value) => send(parameter.uuid, value)}
+                onCommit={async (value) => {
+                  if (automaticFor(parameter.uuid)) {
+                    setWaiting((current) => ({ ...current, [parameter.uuid]: value }))
+                    return
+                  }
+                  await send(parameter.uuid, value)
+                }}
                 onDirty={(value) =>
                   setDirty((current) => ({
                     ...current,
@@ -329,6 +369,56 @@ export function DeviceControls({
                   Applying {formatValue(command.value)}…
                 </p>
               )}
+              {Object.hasOwn(waiting, parameter.uuid) && (() => {
+                const automatic = automaticFor(parameter.uuid)
+                const value = waiting[parameter.uuid]
+                const name = device?.name ?? "This equipment"
+                const duration = automatic ? durations[automatic.parameter.uuid] ?? device?.override_default_duration ?? "four_hours" : null
+                return (
+                  <Alert>
+                    <AlertDescription>
+                      <p>
+                        {automatic
+                          ? `${name} is in automatic (${automatic.parameter.label}), and may not follow ${source.label || parameter.label} until it is taken out of automatic.`
+                          : `${name} is no longer in automatic.`}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {automatic && duration && (
+                          <Button type="button" size="sm" disabled={!ready} onClick={() => void sendBoth(parameter.uuid, value)}>
+                            Take out of automatic for {durationLabel(duration).toLowerCase()} and set {formatValue(value)}
+                          </Button>
+                        )}
+                        <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={() => {
+                          setWaiting(({ [parameter.uuid]: _sent, ...rest }) => rest)
+                          void send(parameter.uuid, value).catch((reason) => setBothError((current) => ({ ...current, [parameter.uuid]: reason instanceof Error ? reason.message : "Could not send." })))
+                        }}>
+                          Set {formatValue(value)} only
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setWaiting(({ [parameter.uuid]: _gone, ...rest }) => rest)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </AlertDescription>
+                  </Alert>
+                )
+              })()}
+              {bothError[parameter.uuid] && (
+                <p role="alert" className="text-sm text-destructive">{bothError[parameter.uuid]}</p>
+              )}
+              {command && ["observed", "already_at_target"].includes(command.status) && (() => {
+                // The setpoint is reached; the equipment may still be getting there (spec 040
+                // edge case): the reading named after the setpoint, while it differs.
+                const follows = parameter.key.endsWith("_setpoint")
+                  ? snapshot?.latest.data.find((r) => r.key === parameter.key.slice(0, -"_setpoint".length))
+                  : undefined
+                const target = Number(command.value), now = Number(follows?.value)
+                if (!follows || !Number.isFinite(target) || !Number.isFinite(now) || Math.abs(now - target) < 0.5) return null
+                return (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {follows.label} is at {formatValue(now)}{follows.unit ? ` ${follows.unit}` : ""}, still moving to {formatValue(target)}{follows.unit ? ` ${follows.unit}` : ""}.
+                  </p>
+                )
+              })()}
               {command &&
                 ["failed", "timed_out", "uncertain"].includes(
                   command.status,

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Devices\Services;
 
+use App\Domain\Automation\Models\Workflow;
 use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Models\DeviceCommand;
 use App\Domain\Devices\Models\DeviceConfiguration;
+use App\Domain\Integrations\Models\IntegrationApplication;
 use App\Domain\Integrations\Services\EventJournal;
+use App\Domain\Shared\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -55,6 +58,21 @@ final class DeviceCommandService
         }));
     }
 
+    /**
+     * Who sent an outstanding command, for the refusal of a second one (spec 040 edge
+     * case): the automation, else the person, through the application they used.
+     */
+    private static function sender(DeviceCommand $command): string
+    {
+        if ($command->automation_workflow_id) {
+            return 'the automation '.(Workflow::query()->whereKey($command->automation_workflow_id)->value('name') ?? 'that was removed');
+        }
+        $person = User::query()->whereKey($command->created_by)->value('name') ?? 'a former user';
+        $application = $command->integration_application_id ? IntegrationApplication::query()->whereKey($command->integration_application_id)->value('name') : null;
+
+        return $application ? "{$person} through {$application}" : $person;
+    }
+
     private function configuration(Device $device, string $uuid, string $parameterUuid, mixed $value): DeviceConfiguration
     {
         abort_unless($device->lifecycle === 'active' && in_array($device->deployment_status, ['applied', 'failed'], true) && $device->applied_configuration_uuid === $uuid, 409, 'The applied device configuration changed or is unavailable.');
@@ -94,7 +112,10 @@ final class DeviceCommandService
 
                 return $existing;
             }
-            abort_if($locked->commands()->where('parameter_uuid', $values['parameter_uuid'])->whereNotNull('outstanding_key')->exists(), 409, 'A command for this parameter is already outstanding.');
+            $held = $locked->commands()->where('parameter_uuid', $values['parameter_uuid'])->whereNotNull('outstanding_key')->first();
+            if ($held !== null) {
+                abort(409, 'A command for this parameter is already outstanding, sent by '.self::sender($held).'. Wait for its outcome.');
+            }
             $this->runtime->request('POST', '/internal/command-check', ['organization_uuid' => $locked->organization->uuid, 'device_uuid' => $locked->uuid, ...$values]);
             $command = $locked->commands()->create(['device_configuration_id' => $configuration->id, 'parameter_uuid' => $values['parameter_uuid'],
                 'idempotency_key' => $values['idempotency_key'], 'value' => $values['value'], 'created_by' => $actor,

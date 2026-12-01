@@ -10,16 +10,36 @@
 //      at its `tower` size (BMS_SIMULATOR_SIZE=tower), all 193 at its `demo` size. A kind
 //      the running size has none of is skipped.
 //   2. Three automations that raise the platform's own alerts when a simulator scenario
-//      is switched on: a zone too warm, a water leak on a level, a filter alarm.
+//      is switched on: a zone too warm, a water leak on a level, a filter alarm. One whose
+//      device was reconfigured since is bound to it again and activated.
+// A rerun activates devices only on a data source it makes or carries on: equipment of a
+// collecting data source that has no device was archived by somebody and stays so.
 //   3. An integration application granted exactly those devices, read-only. A grant
 //      names at most 100 devices, so a bigger building is granted as a place: one
 //      Site, "Example Tower (twin demo)", that every device is placed in. With
 //      --token-file its token is issued and written there with the two other settings a
 //      client needs. The token is never printed.
 //
+//
+// With --commands (spec 040), two more, each only where it is not already done:
+//   4. The command points of seven kinds of equipment, on the data sources step 1 made:
+//      blind groups, zone boxes, air handling units, room cooling units, lighting zones,
+//      cold stores and grow lights. Each point is added to its device type and marked a
+//      command on the map, with the server's limits or states; a mode that takes the
+//      equipment out of automatic is an override point. The data source is deployed
+//      again and its devices follow. The connection gets the simulator's operator as its
+//      write sign-in and its writing switch where it has neither; the deployment's and the
+//      organization's switches must already be on (docs/dev/simulators-and-fixtures.md,
+//      "Make one point controllable").
+//   5. The application is made a partner application, so a person can connect a twin to
+//      act for them (ADR-033): its OAuth client, for --redirect-uri. With --partner-file
+//      the client id and secret are written there; they are never printed. A client is
+//      made once: making another would disconnect everybody who connected the first.
+//
 // Usage, with the stack up, the bms-simulator service running and its connection
 // connected (docs/dev/simulators-and-fixtures.md, "Building management simulator"):
 //   node tooling/setup-twin-demo.mjs [--token-file <path>]
+//     [--commands [--redirect-uri http://localhost:3000/oauth/callback] [--partner-file <path>]]
 //     [--api http://127.0.0.1:8001] [--origin http://localhost:5173] [--org acme-manufacturing]
 //     [--email shared.operator@example.test] [--password <seed password>]
 //     [--connection "Example Tower BMS"] [--application "Twin Studio demo"] [--level L03]
@@ -30,7 +50,7 @@ import { createRequire } from "node:module"
 import { resolve, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { randomUUID } from "node:crypto"
-import { writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const require = createRequire(join(root, "apps/portal/package.json"))
@@ -120,6 +140,27 @@ const SOURCES = [
   kind("Misting systems", "L04-MST-1", ["humidity", "water_flow", "mist_valve_open"]),
   kind("Auditorium systems", "L01-AUD-1", ["people_count", "event_active", "stage_lighting_power", "av_power"]),
 ]
+// The command points of --commands, by the kind (as SOURCES names it) whose data source
+// gains them. `override` marks a mode whose first state, Auto, is the equipment running by
+// itself; writing any other state takes it out of automatic for the override's time.
+// Setpoints and modes, each with a reading of what it is set to. Zone boxes take only the
+// temperature setpoint: the core type has no minimum airflow. A request (enable, an
+// occupancy or schedule override) is a momentary act with no such reading, and is left out.
+const point = (key, override = false) => ({ key, override })
+const BLINDS = [point("position_setpoint"), point("mode", true)]
+const ZONES = [point("temperature_setpoint")]
+const AIR = [point("supply_air_temperature_setpoint"), point("duct_static_pressure_setpoint"), point("minimum_outdoor_air"), point("mode", true)]
+const LIGHTS = [point("level"), point("mode", true)]
+const COMMANDS = {
+  "Blind groups": BLINDS, "Blind groups, other floors": BLINDS,
+  "Zone boxes": ZONES, "Zone boxes, other floors": ZONES,
+  "Air handling units": AIR, "Air handling units, other floors": AIR,
+  "Room cooling units": [point("temperature_setpoint"), point("humidity_setpoint")],
+  "Lighting zones": LIGHTS, "Lighting zones, other floors": LIGHTS,
+  "Cold rooms": [point("temperature_setpoint")], "Freezer rooms": [point("temperature_setpoint")],
+  "Grow lights": LIGHTS,
+}
+const commands = process.argv.includes("--commands")
 // One automation: a reading of one device, compared where it is a number, raising an alert.
 const AUTOMATIONS = [
   { name: `Twin demo: zone too warm (${level}-VAV-2)`, device: `${level}-VAV-2`, key: "zone_temperature", compare: { operator: "gt", value: 25 }, title: "Zone too warm" },
@@ -171,6 +212,8 @@ assert.equal((await api("POST", `${conn}/test`)).data.connected, true, "The conn
 const devices = {}
 // Each collected device's kind and name, by its id: a place names every reading of every device in it.
 const kinds = {}
+// The data sources of the kinds --commands makes controllable.
+const controllable = []
 // The running sources and their maps, read once and again only after this run starts one:
 // with fifty kinds, reading every source for every kind would be thousands of requests.
 let running = null
@@ -263,7 +306,10 @@ for (const spec of SOURCES) {
   // that has not changed since the source started arrives with the next full report
   // (the map's rhythm, five minutes), so a refusal is tried again until then.
   const deadline = Date.now() + 8 * 60 * 1000
-  for (;;) {
+  // Only a data source this run made or carried on is activated: on one that was already
+  // collecting, equipment without a device is equipment somebody archived, and a rerun
+  // must not bring it back as a new device.
+  for (; !collecting[0];) {
     const waiting = (await api("GET", candidates)).data.filter((c) => !c.device && !c.in_use_in)
     if (!waiting.length) break
     const activation = (await api("POST", `${candidates}/activate`, { sources: waiting.map((c) => ({ candidate_uuid: c.uuid })) }, 202)).data
@@ -280,6 +326,140 @@ for (const spec of SOURCES) {
     kinds[c.device.uuid] = { kind: spec.name, name: c.name ?? c.device.name }
   }
   done(`${collecting[0] ? "collecting already" : started ? "carried on" : "created"}: ${adapter.name ?? spec.name}, ${active.length} devices, readings ${spec.readings.join(", ")}`)
+  const base = spec.name.replace(/ \(twin demo\)$/, "")
+  if (COMMANDS[base]) controllable.push({ kind: base, adapter: adapter.uuid })
+}
+
+// 4. Command points (--commands): added to the data sources of seven kinds, then deployed.
+if (commands) {
+  const writing = async () => (await api("GET", `${path}/adapter-connections`)).data.find((c) => c.uuid === connection.uuid)?.write ?? {}
+  let write = await writing()
+  // The connection's own part: the simulator's operator as its write sign-in, and its switch.
+  // The deployment's and the organization's switches are the platform's to turn.
+  if (!write.switches?.sign_in) {
+    const secrets = join(root, ".local/devices/bms-simulator.json")
+    assert.ok(existsSync(secrets), `No write sign-in, and the simulator's sign-in file ${secrets} is not there`)
+    const { username, password } = JSON.parse(readFileSync(secrets, "utf8")).operator
+    await api("PUT", `${conn}/write-sign-in`, { identity: "username", username, password })
+    done("write sign-in: the simulator's operator")
+    write = await writing()
+  }
+  if (write.switches?.sign_in && !write.switches?.connection) {
+    await api("PUT", `${conn}/writing`, { enabled: true })
+    done("writing turned on for the connection")
+    write = await writing()
+  }
+  assert.ok(write.allowed, `The connection does not write: ${write.message ?? write.reason} (docs/dev/simulators-and-fixtures.md, "Make one point controllable")`)
+  for (const { kind: name, adapter: uuid } of controllable) await controllablePoints(name, uuid)
+}
+
+/** Adds a kind's command points to its data source and its device type, and deploys it again. */
+async function controllablePoints(name, uuid) {
+  const wanted = COMMANDS[name]
+  const adapterPath = `${path}/device-adapters/${uuid}`
+  let adapter = (await api("GET", adapterPath)).data
+  let map = adapter.source.point_map
+  const has = (key) => map.readings.find((r) => r.address?.relative_path?.at(-1)?.name === key)
+  if (wanted.every((p) => has(p.key)?.command)) {
+    done(`commands already: ${adapter.name}, ${wanted.map((p) => p.key).join(", ")}`)
+    return
+  }
+  // The new readings, as the server describes them on the map's first equipment.
+  const first = map.equipment[0]
+  const children = (await api("GET", `${conn}/nodes?parent=${encodeURIComponent(`nsu=${first.address.namespace_uri};${first.address.node_id}`)}`)).data.items
+  const missing = wanted.filter((p) => !has(p.key)).map((p) => {
+    const node = children.find((n) => n.name === p.key)
+    assert.ok(node, `${first.display_name} has no ${p.key}`)
+    return node
+  })
+  if (missing.length) {
+    const suggested = (await api("POST", `${conn}/point-map/suggest`, { points: missing.map((n) => ({ node: `nsu=${n.namespace_uri};${n.node_id}`, name: n.name, display_name: n.display_name })) })).data
+    assert.equal(suggested.refused.length, 0, "A command point cannot be stored: " + suggested.refused.map((r) => r.node).join(", "))
+    map = { ...map, readings: [...map.readings, ...suggested.readings.map((r, i) => ({ ...r, scale: 1, offset: 0, address: { relative_path: [{ namespace_uri: NS, name: missing[i].name }] } }))] }
+  }
+  // What the server lets be written, with its limits or states.
+  const offered = (await api("POST", `${conn}/point-map/command-points`, { point_map: map })).data.command_points
+  map = {
+    ...map,
+    readings: map.readings.map((reading) => {
+      const want = wanted.find((p) => p.key === reading.address?.relative_path?.at(-1)?.name)
+      if (!want || reading.command) return reading
+      const server = offered[reading.key]
+      assert.ok(server?.writable !== false, `${first.display_name} does not let ${want.key} be written`)
+      const command = { state_key: reading.key }
+      if (server?.states?.length) {
+        command.states = server.states.map((_, index) => index)
+        if (want.override) command.override = { automatic: Math.max(0, server.states.indexOf("Auto")) }
+      } else {
+        command.limits = server?.limits ?? reading.range
+        assert.ok(command.limits, `${want.key} has no limits`)
+      }
+      // A command point is written as it is: no scale or offset.
+      const { scale: _scale, offset: _offset, ...plain } = reading
+      return { ...plain, command }
+    }),
+  }
+  // The device type gains the new readings first: the data source must run on a revision that has them.
+  const profileUuid = adapter.profile.profile.uuid
+  const profilePath = `${path}/device-profiles/${profileUuid}`
+  const known = new Set(adapter.profile.parameters.map((p) => p.key))
+  let artifact = adapter.artifact_uuid
+  const added = map.readings.filter((r) => !known.has(r.key))
+  if (added.length) {
+    let profile = (await api("GET", profilePath)).data
+    for (const reading of added) {
+      const [kind, type] = reading.data_type === "number" ? ["measurement", "number"] : reading.data_type === "boolean" ? ["state", "boolean"] : ["state", "integer"]
+      const created = await api("POST", `${profilePath}/parameters`, { draft_revision: profile.draft_revision, key: reading.key, label: reading.name, kind, data_type: type, unit: type === "number" ? (reading.unit ?? null) : null, reports_state: true, accepts_command: false }, 201)
+      profile = (await api("GET", profilePath)).data
+      assert.ok(created.data?.uuid, `${reading.key} was not added to the device type`)
+    }
+    artifact = (await api("POST", `${profilePath}/publish`, { draft_revision: profile.draft_revision }, 201)).data.uuid
+  }
+  // Saving the map publishes the revision whose new parameters accept commands, and the
+  // deployment carries every device of the data source to it.
+  adapter = (await api("PUT", adapterPath, { draft_revision: adapter.draft_revision, name: adapter.name, artifact_uuid: artifact, source: { ...adapter.source, point_map: map } })).data
+  const review = (await api("POST", `${adapterPath}/test`, { draft_revision: adapter.draft_revision })).data
+  assert.equal(review.valid, true, `${adapter.name}: the review found problems: ` + JSON.stringify(review.problems).slice(0, 400))
+  await api("POST", `${adapterPath}/deploy`, { request_uuid: randomUUID(), draft_revision: adapter.draft_revision }, 202)
+  await until(`${adapter.name} deployed`, () => api("GET", adapterPath), (r) => r.data.status === "running" && r.data.applied_revision_uuid === r.data.desired_revision_uuid || r.data.status === "failed", 300)
+    .then((r) => assert.equal(r.data.status, "running", `${adapter.name} failed to deploy`))
+  // Its devices follow when the adapter's new birth names the points, a minute or so on:
+  // wait for one, so the automations are bound again after they moved, not before.
+  const one = (await api("GET", `${adapterPath}/candidates`)).data.find((c) => c.device)?.device.uuid
+  if (one) {
+    const commanding = async () => {
+      const device = (await api("GET", `${path}/devices/${one}`)).data
+      const applied = device.configurations?.find((c) => c.uuid === device.applied_configuration_uuid)
+      return new Set((applied?.definition?.mappings ?? []).filter((m) => m.command_metric).map((m) => m.metric))
+    }
+    await until(`${adapter.name}'s devices following`, commanding, (keys) => wanted.every((p) => keys.has(p.key)), 240)
+  }
+  done(`commands: ${adapter.name}, ${wanted.map((p) => p.key).join(", ")}`)
+}
+
+/**
+ * An automation whose device was reconfigured (step 4 deploys a data source again, and its
+ * devices move to a new configuration) is suspended with `binding_changed`: each binding
+ * is pointed at the device's applied configuration and generation, and it is activated
+ * again. One that still holds is left as it is.
+ */
+async function rebind(listed) {
+  const current = (await api("GET", `${path}/workflows/${listed.uuid}`)).data
+  if (current.deployment_status === "inactive") return false
+  let changed = false
+  const bindings = []
+  for (const binding of current.workflow.bindings) {
+    const device = (await api("GET", `${path}/devices/${binding.device_uuid}`)).data
+    const fresh = device.applied_configuration_uuid !== binding.configuration_uuid || device.deployment_generation !== binding.generation
+    changed ||= fresh
+    bindings.push(fresh ? { ...binding, configuration_uuid: device.applied_configuration_uuid, generation: device.deployment_generation } : binding)
+  }
+  if (!changed) return false
+  const saved = (await api("PUT", `${path}/workflows/${current.uuid}`, { draft_revision: current.draft_revision, name: current.name, workflow: { ...current.workflow, bindings } })).data
+  await api("POST", `${path}/workflows/${current.uuid}/deployments`, { operation_uuid: randomUUID(), draft_revision: saved.draft_revision, expected_generation: current.deployment_generation, target_state: "active", command_grants: [] }, 202)
+  const applied = await until(`${current.name} applied`, () => api("GET", `${path}/workflows/${current.uuid}`), (r) => ["applied", "failed", "suspended"].includes(r.data.deployment_status) && r.data.pending_operation_uuid === null, 120)
+  assert.equal(applied.data.deployment_status, "applied", `${current.name} did not activate again: ${applied.data.deployment_diagnostic ?? applied.data.deployment_status}`)
+  return true
 }
 
 // 2. Automations.
@@ -287,8 +467,9 @@ const settings = (await api("GET", `${path}/workflows/dag/settings`)).data
 if (!settings.enabled || settings.stopped) await api("PUT", `${path}/workflows/dag/settings`, { revision: settings.revision, enabled: true, stopped: false })
 const workflows = (await api("GET", `${path}/workflows?kind=all&search=${encodeURIComponent("Twin demo")}`)).data
 for (const spec of AUTOMATIONS) {
-  if (workflows.some((w) => w.name === spec.name && !w.archived_at)) {
-    done(`automation already there: ${spec.name}`)
+  const existing = workflows.find((w) => w.name === spec.name && !w.archived_at)
+  if (existing) {
+    done(`automation ${await rebind(existing) ? "bound again to its device's new configuration" : "already there"}: ${spec.name}`)
     continue
   }
   const uuid = devices[spec.device]
@@ -364,6 +545,29 @@ if (!application) {
   done(`application granted again: ${name}, ${granted.length} devices (its earlier token no longer works)`)
 } else {
   done(`application already granted: ${name}, ${granted.length} devices`)
+}
+// 5. A partner application (--commands): a person connects the twin to act for them.
+if (commands) {
+  const access = (await api("GET", `${path}/agent-access`)).data
+  assert.ok(access.partner_connections?.available, "This deployment does not offer partner applications: set IOT_PARTNER_CONNECTIONS_ENABLED=true")
+  if (!access.partner_connections.enabled) {
+    await api("PUT", `${path}/agent-access`, { partner_connections_enabled: true })
+    done("partner applications switched on for the organization")
+  }
+  const current = (await api("GET", `${path}/applications`)).data.find((a) => a.uuid === application.uuid)
+  if (current.partner) {
+    application = current
+    done(`partner application already: ${name} (its client is kept; making another would disconnect everybody)`)
+  } else if (!arg("partner-file", null)) {
+    // The secret is shown once: without a file to keep it in, the client is not made.
+    console.log("     No partner client made: pass --partner-file <path> to make one and keep its secret there.")
+  } else {
+    const made = (await api("POST", `${path}/applications/${application.uuid}/partner-client`, { revision: current.revision, redirect_uris: [arg("redirect-uri", "http://localhost:3000/oauth/callback")] }, 201)).data
+    application = { ...current, revision: made.revision }
+    const partnerFile = arg("partner-file", null)
+    writeFileSync(partnerFile, `IOT_API_ORIGIN=${base}\nIOT_ORGANIZATION=${organization.uuid}\nIOT_PARTNER_CLIENT_ID=${made.client_id}\nIOT_PARTNER_CLIENT_SECRET=${made.client_secret}\nIOT_PARTNER_REDIRECT_URI=${made.redirect_uris[0]}\n`, { mode: 0o600 })
+    done(`partner application: ${name}, its client written to ${partnerFile}`)
+  }
 }
 const tokenFile = arg("token-file", null)
 if (tokenFile) {

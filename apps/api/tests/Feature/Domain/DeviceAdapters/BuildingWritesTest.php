@@ -173,6 +173,49 @@ final class BuildingWritesTest extends MoveTestCase
         $this->assertSame(['flow_rate' => null, 'total_volume' => null], $mappings());
     }
 
+    public function test_a_command_point_the_source_reports_only_after_the_deployment_is_carried_at_its_birth(): void
+    {
+        [$device] = $this->collected($this->map(null));
+        $candidate = $device->candidate;
+        $mappings = fn () => collect($device->fresh()->configurations()->where('uuid', $device->fresh()->desired_configuration_uuid)->firstOrFail()->definition['mappings'])->pluck('command_metric', 'metric')->all();
+        // A point added and marked a command in one save: the device's last birth does not name it yet.
+        $candidate->update(['metrics' => [['name' => 'total_volume', 'datatype' => 'Double', 'value' => 8400]]]);
+        $this->deployMap($this->adapter(), $this->map());
+        $this->applied($device);
+        $this->assertSame(['total_volume' => null], $mappings());
+
+        // The adapter starts again on the revision and its birth names the point: the device follows.
+        $birth = ['connection_uuid' => $candidate->gateway->connection->uuid, 'edge_node_id' => $candidate->gateway->edge_node_id, 'device_id' => $candidate->source_device_id,
+            'session_id' => 'session-after-deploy', 'received_at' => now()->toIso8601String(),
+            'metrics' => [['name' => 'flow_rate', 'datatype' => 'Double', 'value' => 12], ['name' => 'total_volume', 'datatype' => 'Double', 'value' => 8400]]];
+        $this->runtimeEvent('discovery.birth.v1', $birth)->assertOk();
+        $this->applied($device);
+        $this->assertSame(['flow_rate' => 'flow_rate', 'total_volume' => null], $mappings());
+
+        // The same birth again changes nothing.
+        $revisions = $device->configurations()->count();
+        $this->runtimeEvent('discovery.birth.v1', [...$birth, 'session_id' => 'session-again'])->assertOk();
+        $this->assertSame($revisions, $device->configurations()->count());
+    }
+
+    public function test_a_device_left_behind_follows_at_the_next_birth_even_one_already_stored(): void
+    {
+        [$device] = $this->collected($this->map(null));
+        $candidate = $device->candidate;
+        $mappings = fn () => collect($device->fresh()->configurations()->where('uuid', $device->fresh()->desired_configuration_uuid)->firstOrFail()->definition['mappings'])->pluck('command_metric', 'metric')->all();
+        $candidate->update(['metrics' => [['name' => 'total_volume', 'datatype' => 'Double', 'value' => 8400]]]);
+        $this->deployMap($this->adapter(), $this->map());
+        $this->applied($device);
+        // The new birth was stored before the platform carried devices at births.
+        $metrics = [['name' => 'flow_rate', 'datatype' => 'Double', 'value' => 12], ['name' => 'total_volume', 'datatype' => 'Double', 'value' => 8400]];
+        $candidate->update(['metrics' => $metrics, 'birth_revision' => $candidate->birth_revision + 1]);
+        $this->assertSame(['total_volume' => null], $mappings());
+
+        $this->runtimeEvent('discovery.birth.v1', ['connection_uuid' => $candidate->gateway->connection->uuid, 'edge_node_id' => $candidate->gateway->edge_node_id,
+            'device_id' => $candidate->source_device_id, 'session_id' => 'session-restart', 'received_at' => now()->toIso8601String(), 'metrics' => $metrics])->assertOk();
+        $this->assertSame(['flow_rate' => 'flow_rate', 'total_volume' => null], $mappings());
+    }
+
     public function test_a_collected_device_is_commanded_only_with_all_three_switches_on_and_says_why_not(): void
     {
         [$device, , $connection] = $this->collected();

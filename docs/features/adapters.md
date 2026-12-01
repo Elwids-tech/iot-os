@@ -279,7 +279,12 @@ the building's server by the organization's adapter runtime
   the map marks is reconfigured as an activation would configure it (the same
   mappings, with the command metric added or removed). A device that is being moved,
   commanded or reconfigured keeps its configuration and is named in the API log; open
-  it and activate its configuration, or deploy again.
+  it and activate its configuration, or deploy again. A point added to the map in the
+  same save is not in the device's last birth yet: the adapter announces it when it
+  starts on the revision, and each device is checked again at every birth from its
+  adapter, so it follows then (a minute or so after the deployment). A device that
+  moves to a new configuration this way leaves automations bound to it suspended with
+  `binding_changed` ([automation](automation.md#when-a-binding-no-longer-holds)).
 
 <a id="delivering-a-command"></a>**Delivering a command.** A command to a collected
 device is the platform's ordinary [device command](devices.md#commands-and-controls): the runtime
