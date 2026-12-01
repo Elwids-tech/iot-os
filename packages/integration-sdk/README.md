@@ -9,7 +9,7 @@ published to a registry.
 pnpm --filter @iot-os/integration-sdk build
 pnpm --filter @iot-os/integration-sdk pack --pack-destination /tmp
 # In an independent application:
-npm install /tmp/iot-os-integration-sdk-0.7.0.tgz
+npm install /tmp/iot-os-integration-sdk-0.8.0.tgz
 ```
 
 ```ts
@@ -249,7 +249,60 @@ places of its devices and their ancestors. The device read gains `entity` (where
 placed, or was last placed when archived) and `points` (`parameter_uuid`, `leaf_name`,
 `path`) only when the application holds `entities:read`; both are validated when present.
 
+## Acting for a person (0.8.0)
+
+A partner application, such as a digital twin, can send a command and acknowledge an
+alert for the person who connected it at the access level `operate`
+([ADR-033](../../docs/adr/ADR-033-partner-applications-act-for-a-person.md),
+[applications acting for a person](../../docs/features/integrations.md#applications-acting-for-a-person)).
+Make a client with that person's access token instead of the application's:
+
+```ts
+const asPerson = new IotClient({
+  baseUrl: 'https://api.example.com',
+  organization: process.env.IOT_ORGANIZATION!,
+  // The token, or a function returning a current one; it is called before every request.
+  personToken: () => tokens.accessTokenFor(personId),
+})
+const device = await asPerson.device(deviceUuid)
+const setpoint = device.commandable_parameters?.find(p => p.key === 'position_setpoint')
+if (setpoint) {
+  const sent = await asPerson.sendCommand(deviceUuid, { parameterUuid: setpoint.uuid, value: 60, idempotencyKey: crypto.randomUUID() })
+  const now = await asPerson.command(sent.uuid) // or follow command.status.v1 on the event feed
+}
+await asPerson.acknowledgeAlert(alertUuid)
+```
+
+- `mode` is `application` or `person`. A client takes exactly one of `token` and
+  `personToken`.
+- `sendCommand(device, {parameterUuid, value, idempotencyKey?, configurationUuid?,
+  override?})` returns the command with status `pending`. `override` is `{duration}`
+  (`one_hour`, `four_hours`, `next_morning`, `until_released`) or `{releaseAt}`. Reuse
+  the idempotency key when you retry; without one every call is a new command.
+- `command(uuid)` reads one command to a granted device; `FINAL_COMMAND_STATUSES` are
+  the statuses it does not leave.
+- `acknowledgeAlert(uuid)` returns the alert.
+- `device(uuid)` with a person's token adds `commandable_parameters`: what that person
+  could command now, with a building point's `limits` or `states`.
+- An application client refuses the three calls, and a person's client refuses every
+  read but `device()`, with a `TypeError` before any request: the platform answers them
+  only to the other token.
+- A refused write (403, 404, 409, 422) carries `IotApiError.detail`: the platform's
+  `message` and, for a 422, the field `errors`. The error's own message still never
+  holds a response body.
+
 ## Changelog
+
+### 0.8.0
+
+Additions, for applications acting for a person (spec 040, ADR-033); nothing from 0.7
+changed for an application token:
+
+- `personToken` (a token or a function) and `mode`.
+- `sendCommand()`, `command()` and `acknowledgeAlert()`, with the `Command`,
+  `SendCommandInput`, `CommandOverride` and `CommandableParameter` types.
+- `device()` validates `commandable_parameters` when present.
+- `IotApiError.detail` for refused writes.
 
 ### 0.7.1
 

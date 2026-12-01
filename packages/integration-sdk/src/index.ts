@@ -67,6 +67,8 @@ export interface Device {
   profile?: DeviceProfileSummary | null; site?: DeviceSite | null; parameters?: DeviceParameter[];
   /** With `entities:read` as well (0.7.0): where the device is placed, or was last placed when archived, and its points. */
   entity?: { uuid: string; path: string } | null; points?: DevicePoint[];
+  /** Read with a person's token only (0.8.0): the parameters that person could command now. */
+  commandable_parameters?: CommandableParameter[];
 }
 /**
  * An entity of the hierarchy the application may see (0.7.0, `entities:read`).
@@ -127,8 +129,46 @@ export interface EventPage { data: IntegrationEvent[]; next_cursor: string; has_
 export interface EventOptions { cursor?: string; limit?: number; signal?: AbortSignal }
 export interface PageOptions { page?: number; perPage?: number; signal?: AbortSignal }
 export interface AlertOptions extends PageOptions { condition?: "active" | "cleared" }
+/**
+ * A command's parameter the person could command now (0.8.0), on a device read with a
+ * person's token: `limits` is the lowest and highest value a building point accepts,
+ * `states` the states it may be set to; both are null where the point sets none.
+ */
+export interface CommandableParameter { uuid: string; key: string; limits: [number, number] | null; states: number[] | null }
+export type CommandOverride = { duration: "one_hour" | "four_hours" | "next_morning" | "until_released" } | { releaseAt: string };
+/**
+ * A command to a granted device as an application sees it (0.8.0): no names of people.
+ * `status` moves from `pending` to `sent` and then to one of the final statuses; each
+ * change after `pending` is also a `command.status.v1` event.
+ */
+export interface Command {
+  uuid: string; device_uuid: string; parameter_uuid: string; value: number | boolean | string;
+  previous_value: number | boolean | string | null;
+  status: "prepared" | "pending" | "sent" | CommandStatus["status"];
+  diagnostic: string | null; reason: string | null;
+  override: { duration: string | null; release_at: string | null } | null;
+  created_at: string | null; confirmed_at: string | null; sent_at: string | null; completed_at: string | null; expires_at: string | null;
+}
+export interface SendCommandInput {
+  parameterUuid: string; value: number | boolean | string;
+  /** A retry with the same key returns the same command instead of sending it twice. */
+  idempotencyKey?: string;
+  /** Defaults to the device's applied configuration. */
+  configurationUuid?: string;
+  /** For a command that takes equipment out of automatic: how long for. */
+  override?: CommandOverride;
+  signal?: AbortSignal;
+}
+/** Statuses a command does not leave. */
+export const FINAL_COMMAND_STATUSES: readonly Command["status"][] = ["observed", "already_at_target", "failed", "timed_out", "uncertain", "cancelled"];
+/**
+ * What the platform said about a refused write (0.8.0), read only from a 403, 404, 409 or
+ * 422 answer to a write: `message` is the platform's sentence, `errors` the field errors
+ * of a 422. Neither is part of the error's own `message`.
+ */
+export interface IotApiErrorDetail { message: string | null; errors: Record<string, string[]> | null }
 export class IotApiError extends Error {
-  constructor(public readonly status: number, public readonly retryAfterSeconds: number | null) {
+  constructor(public readonly status: number, public readonly retryAfterSeconds: number | null, public readonly detail: IotApiErrorDetail | null = null) {
     super(`IoT API request failed (${status}).`);
     this.name = "IotApiError";
   }
@@ -174,7 +214,27 @@ function device(value: unknown): Device {
     if (!Array.isArray(result.points)) throw new IotContractError();
     result.points.forEach(point => fields(point, ["parameter_uuid", "leaf_name", "path"], []));
   }
+  if (result.commandable_parameters !== undefined) {
+    if (!Array.isArray(result.commandable_parameters)) throw new IotContractError();
+    result.commandable_parameters.forEach(commandable);
+  }
   return result as unknown as Device;
+}
+const finite = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value);
+function commandable(item: unknown): CommandableParameter {
+  const result = fields(item, ["uuid", "key"], []);
+  const limits = result.limits, states = result.states;
+  if ((limits !== null && (!Array.isArray(limits) || limits.length !== 2 || !limits.every(finite) || Number(limits[0]) > Number(limits[1])))
+    || (states !== null && (!Array.isArray(states) || !states.every(Number.isSafeInteger)))) throw new IotContractError();
+  return result as unknown as CommandableParameter;
+}
+const SCALAR = ["number", "boolean", "string"];
+function command(value: unknown): Command {
+  const result = fields(value, ["uuid", "device_uuid", "parameter_uuid", "status"], ["diagnostic", "reason", "created_at", "confirmed_at", "sent_at", "completed_at", "expires_at"]);
+  const statuses = ["prepared", "pending", "sent", ...FINAL_COMMAND_STATUSES];
+  if (!SCALAR.includes(typeof result.value) || (result.previous_value !== null && !SCALAR.includes(typeof result.previous_value)) || !statuses.includes(String(result.status))) throw new IotContractError();
+  if (result.override !== null) fields(result.override, [], ["duration", "release_at"]);
+  return result as unknown as Command;
 }
 function entity(item: unknown): Entity {
   const result = fields(item, ["uuid", "name", "path", "type_key"], ["parent_uuid"]);
@@ -336,6 +396,22 @@ function streamClosed(frame: SseFrame): { reason: string; position: string } {
   if (typeof data.reason !== "string") throw new IotContractError();
   return { reason: data.reason, position: data.position as string };
 }
+/** The platform's sentence and field errors of a refused write; null for other statuses or another body. */
+async function refusal(response: Response): Promise<IotApiErrorDetail | null> {
+  if (![403, 404, 409, 422].includes(response.status)) return null;
+  try {
+    const text = await response.text();
+    if (text.length > 16384) return null;
+    const body = record(JSON.parse(text));
+    const message = typeof body.message === "string" ? body.message.slice(0, 500) : null;
+    let errors: Record<string, string[]> | null = null;
+    if (body.errors && typeof body.errors === "object" && !Array.isArray(body.errors)) {
+      errors = {};
+      for (const [field, list] of Object.entries(body.errors).slice(0, 50)) if (Array.isArray(list)) errors[field] = list.filter(item => typeof item === "string").slice(0, 10).map(item => item.slice(0, 500));
+    }
+    return { message, errors };
+  } catch { return null; }
+}
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise(resolve => {
     const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
@@ -343,18 +419,89 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     signal?.addEventListener("abort", done, { once: true });
   });
 }
+/** A person's access token, or a function that returns a current one (called before every request). */
+export type PersonToken = string | (() => string | Promise<string>);
+interface ClientOptions { baseUrl: string; organization: string; timeoutMs?: number; fetch?: typeof fetch; allowInsecureLocalhost?: boolean }
+const UUID_PART = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const PERSON_PATHS = [`devices/${UUID_PART}`, `devices/${UUID_PART}/commands/send`, `commands/${UUID_PART}`, `alerts/${UUID_PART}/acknowledge`].map(path => new RegExp(`^${path}$`, "i"));
+const validToken = (token: unknown): token is string => typeof token === "string" && token.length > 0 && !/[\r\n]/.test(token);
 export class IotClient {
-  #base: string; #token: string; #fetch: typeof fetch; #timeout: number;
-  constructor(options: { baseUrl: string; organization: string; token: string; timeoutMs?: number; fetch?: typeof fetch; allowInsecureLocalhost?: boolean }) {
+  #base: string; #token: PersonToken; #fetch: typeof fetch; #timeout: number;
+  /**
+   * `application` with the application's own token, which reads; `person` with the
+   * access token of a person who connected the application at `operate` (ADR-033,
+   * 0.8.0), which sends and reads commands, acknowledges alerts and reads a device.
+   */
+  readonly mode: "application" | "person";
+  constructor(options: ClientOptions & ({ token: string; personToken?: never } | { personToken: PersonToken; token?: never })) {
     const url = new URL(options.baseUrl);
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     if (url.username || url.password || url.search || url.hash || (url.protocol !== "https:" && !(url.protocol === "http:" && local && options.allowInsecureLocalhost))) throw new TypeError("Use HTTPS, or explicitly allow HTTP on loopback for local development.");
     if (url.pathname !== "/") throw new TypeError("baseUrl must be an API origin without a path.");
-    if (!options.token || /[\r\n]/.test(options.token)) throw new TypeError("A valid application token is required.");
+    if ((options.token !== undefined) === (options.personToken !== undefined)) throw new TypeError("Pass either an application token or a person's token.");
+    if (options.token !== undefined && !validToken(options.token)) throw new TypeError("A valid application token is required.");
+    if (options.personToken !== undefined && typeof options.personToken !== "function" && !validToken(options.personToken)) throw new TypeError("A valid person's token is required.");
     const timeout = options.timeoutMs ?? 15000;
     if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 120000) throw new TypeError("timeoutMs must be between 1 and 120000.");
     this.#base = `${url.origin}/api/integration/v1/organizations/${uuid(options.organization)}`;
-    this.#token = options.token; this.#fetch = options.fetch ?? globalThis.fetch; this.#timeout = timeout;
+    this.mode = options.token !== undefined ? "application" : "person";
+    this.#token = (options.token ?? options.personToken)!; this.#fetch = options.fetch ?? globalThis.fetch; this.#timeout = timeout;
+  }
+  /**
+   * Sends a command to one parameter of a granted device for the person (0.8.0, person
+   * mode). The device must be in the application's grant (else 404) and the person must
+   * be allowed to command it (else 403). A value outside the point's limits or states is
+   * a 422 with `detail.errors`. Resolves when the platform accepted the command, with
+   * status `pending`; follow it with `command()` or the `command.status.v1` events.
+   */
+  async sendCommand(device: string, input: SendCommandInput): Promise<Command> {
+    this.#need("person", "sendCommand");
+    if (!SCALAR.includes(typeof input.value) || (typeof input.value === "number" && !Number.isFinite(input.value))) throw new TypeError("A number, boolean or string value is required.");
+    const body: Record<string, unknown> = { parameter_uuid: uuid(input.parameterUuid), value: input.value };
+    if (input.idempotencyKey !== undefined) body.idempotency_key = uuid(input.idempotencyKey);
+    if (input.configurationUuid !== undefined) body.configuration_uuid = uuid(input.configurationUuid);
+    if (input.override !== undefined) {
+      const override = input.override as Record<string, unknown>;
+      if ("duration" in override && !("releaseAt" in override) && ["one_hour", "four_hours", "next_morning", "until_released"].includes(String(override.duration))) body.override = { duration: override.duration };
+      else if ("releaseAt" in override && !("duration" in override) && typeof override.releaseAt === "string" && Number.isFinite(Date.parse(override.releaseAt))) body.override = { release_at: override.releaseAt };
+      else throw new TypeError("An override is a duration or a release time.");
+    }
+    const response = record(await this.#write(`devices/${uuid(device)}/commands/send`, "POST", body, input.signal));
+    const result = command(response.data);
+    if (result.device_uuid !== device || result.parameter_uuid !== input.parameterUuid) throw new IotContractError();
+    return result;
+  }
+  /** One command to a granted device, sent by anybody, as it stands now (0.8.0, person mode). */
+  async command(id: string, signal?: AbortSignal): Promise<Command> {
+    this.#need("person", "command");
+    const result = command(record(await this.#request(`commands/${uuid(id)}`, signal)).data);
+    if (result.uuid !== id) throw new IotContractError();
+    return result;
+  }
+  /**
+   * Acknowledges a workflow alert for the person (0.8.0, person mode). Every device the
+   * alert lists must be in the grant (else 404), and the person must be allowed to
+   * manage devices (else 403). Acknowledging again is harmless.
+   */
+  async acknowledgeAlert(id: string, signal?: AbortSignal): Promise<Alert> {
+    this.#need("person", "acknowledgeAlert");
+    const result = alert(record(await this.#write(`alerts/${uuid(id)}/acknowledge`, "POST", {}, signal)).data);
+    if (result.uuid !== id) throw new IotContractError();
+    return result;
+  }
+  /** An application token never commands (ADR-033). */
+  #need(mode: "person", method: string): void {
+    if (this.mode !== mode) throw new TypeError(`${method}() needs a person's token: an application token never commands.`);
+  }
+  async #bearer(): Promise<string> {
+    let token: unknown;
+    try { token = typeof this.#token === "function" ? await this.#token() : this.#token; } catch { throw new TypeError("The person's token could not be obtained."); }
+    if (!validToken(token)) throw new TypeError("A valid person's token is required.");
+    return token;
+  }
+  /** What a person's token may reach; anything else is refused before a request. */
+  #allowed(path: string): void {
+    if (this.mode === "person" && !PERSON_PATHS.some(pattern => pattern.test(path))) throw new TypeError("A person's token reads only device(); use the application's token for the other reads.");
   }
   async eventCheckpoint(signal?: AbortSignal): Promise<string> {
     const response = record(await this.#request("events/checkpoint", signal));
@@ -607,13 +754,15 @@ export class IotClient {
     }
   }
   async #openStream(path: string, position: string | undefined, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; release: () => void }> {
+    this.#allowed(path);
+    const bearer = await this.#bearer();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.#timeout); // the handshake only; the body follows the caller's signal
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) controller.abort();
     const release = () => { signal?.removeEventListener("abort", abort); controller.abort(); };
-    const headers: Record<string, string> = { Accept: "text/event-stream", Authorization: `Bearer ${this.#token}` };
+    const headers: Record<string, string> = { Accept: "text/event-stream", Authorization: `Bearer ${bearer}` };
     if (position !== undefined) headers["Last-Event-ID"] = position;
     try {
       const response = await this.#fetch(`${this.#base}/${path}`, { method: "GET", headers, credentials: "omit", redirect: "error", signal: controller.signal });
@@ -630,6 +779,8 @@ export class IotClient {
     } finally { clearTimeout(timer); }
   }
   async #request(path: string, signal?: AbortSignal): Promise<unknown> {
+    this.#allowed(path.split("?")[0]);
+    const bearer = await this.#bearer();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.#timeout);
     const abort = () => controller.abort();
@@ -637,7 +788,7 @@ export class IotClient {
     if (signal?.aborted) controller.abort();
     try {
       const response = await this.#fetch(`${this.#base}/${path}`, {
-        method: "GET", headers: { Accept: "application/json", Authorization: `Bearer ${this.#token}` },
+        method: "GET", headers: { Accept: "application/json", Authorization: `Bearer ${bearer}` },
         credentials: "omit", redirect: "error", signal: controller.signal,
       });
       if (!response.ok) {
@@ -653,12 +804,14 @@ export class IotClient {
     } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
   }
   async #write(path: string, method: "POST" | "PUT", body: unknown, signal?: AbortSignal): Promise<unknown> {
+    this.#allowed(path);
+    const bearer = await this.#bearer();
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), this.#timeout); const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true }); if (signal?.aborted) controller.abort();
     try {
-      const response = await this.#fetch(`${this.#base}/${path}`, { method, headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${this.#token}` },
+      const response = await this.#fetch(`${this.#base}/${path}`, { method, headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
         credentials: "omit", redirect: "error", body: JSON.stringify(body), signal: controller.signal });
-      if (!response.ok) { const raw = response.headers.get("Retry-After"); throw new IotApiError(response.status, raw !== null && /^\d+$/.test(raw) ? Number(raw) : null); }
+      if (!response.ok) { const raw = response.headers.get("Retry-After"); throw new IotApiError(response.status, raw !== null && /^\d+$/.test(raw) ? Number(raw) : null, await refusal(response)); }
       try { return await response.json(); } catch { throw new IotContractError(); }
     } catch (error) {
       if (error instanceof IotApiError || error instanceof IotContractError) throw error;

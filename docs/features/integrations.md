@@ -446,14 +446,18 @@ verification flag ([testing](../dev/testing.md#verification-scripts)).
 
 ## SDK and sample host
 
-[`@iot-os/integration-sdk`](../../packages/integration-sdk/README.md) (0.6.0, Node
+[`@iot-os/integration-sdk`](../../packages/integration-sdk/README.md) (0.8.0, Node
 22.12+, not published to a registry) covers devices (the device read includes
-`profile`, `site` and `parameters`), sites, alerts, the event feed, webhook
-verification, telemetry (one device with `latestTelemetry()`, up to 100 with
-`latestQuery()`), records, location bindings and fixes, the location map and
-geofences. It validates responses at runtime, rejects redirects, has a
-15-second default timeout and never retries automatically. It accepts every event
-type in the contract, `automation.triggered.v1` included.
+`profile`, `site` and `parameters`), sites, the hierarchy, alerts, the event feed,
+webhook verification, telemetry (one device with `latestTelemetry()`, up to 100 with
+`latestQuery()`, the stream with `telemetryStream()`), records, location bindings and
+fixes, the location map and geofences. It validates responses at runtime, rejects
+redirects, has a 15-second default timeout and never retries automatically. It accepts
+every event type in the contract, `automation.triggered.v1` and `command.status.v1`
+included. With a person's token (`personToken`, a token or a function that returns a
+current one) it sends and reads commands and acknowledges alerts
+([acting for a person](#applications-acting-for-a-person)); a client refuses, before
+any request, what its kind of token would be refused.
 
 [`apps/vertical-demo`](../../apps/vertical-demo/README.md) is a server-rendered
 sample host that uses only the SDK and `@iot-os/ui`, proving that portable
