@@ -36,7 +36,7 @@ class PermissionSeeder extends Seeder
             PlatformAdministrationPermission::getPermissionGroup() => PlatformAdministrationPermission::cases(),
         ];
         // The agent guard carries no roles: agents act with the person's web permissions.
-        $guards = array_values(array_diff(array_keys(config('auth.guards')), ['mcp']));
+        $guards = array_values(array_diff(array_keys(config('auth.guards')), ['mcp', 'partner']));
 
         foreach ($permissionGroups as $group => $permissions) {
             foreach ($permissions as $permission) {

@@ -19,10 +19,25 @@ final class AuthenticateApplication
      */
     public const REQUESTS_PER_MINUTE = 60;
 
-    public function handle(Request $request, Closure $next, string $ability)
+    /**
+     * `$people` is `partner` on a read that a partner application may also make with a
+     * person's token (ADR-033): the read then runs with the application's grant and
+     * abilities, and may add what that person could do.
+     */
+    public function handle(Request $request, Closure $next, string $ability, ?string $people = null)
     {
         // Neither cookies nor personal user tokens grant machine access.
         $plain = $request->bearerToken();
+        // A Passport access token is a JWT; an application token is `id|secret`.
+        if ($people === 'partner' && is_string($plain) && substr_count($plain, '.') === 2) {
+            return app(AuthenticatePartner::class)->handle($request, function (Request $request) use ($ability, $next) {
+                $application = $request->attributes->get('integration_application');
+                abort_unless(in_array($ability, $application->abilities, true), 403, 'Application ability is not granted.');
+                $request->attributes->set('integration_abilities', $application->abilities);
+
+                return $next($request);
+            });
+        }
         abort_unless($plain && strlen($plain) <= 256, 401, 'Application token required.');
         $token = PersonalAccessToken::findToken($plain);
         $application = $token?->tokenable;

@@ -13,7 +13,10 @@ use App\Domain\Shared\Models\Organization;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
-/** Connected AI apps: a person's own connections, and an administrator's view of an organization's. */
+/**
+ * Connected AI apps and partner applications (ADR-033): a person's own connections, and
+ * an administrator's view of an organization's.
+ */
 final class ConnectionController
 {
     public function __construct(private readonly AgentAccess $access) {}
@@ -26,7 +29,7 @@ final class ConnectionController
     public function mine(Request $request): array
     {
         return ['data' => AgentConnection::query()->where('user_id', $request->user()->id)
-            ->with(['organization', 'client'])->latest('id')->limit(100)->get()
+            ->with(['organization', 'client', 'application'])->latest('id')->limit(100)->get()
             ->map(fn (AgentConnection $connection): array => $this->present($connection))->values()->all()];
     }
 
@@ -49,7 +52,7 @@ final class ConnectionController
         abort_unless($this->access->canManage($request->user(), $organization), 403);
 
         return ['data' => AgentConnection::query()->where('organization_id', $organization->id)
-            ->with(['organization', 'client', 'user'])->latest('id')->limit(200)->get()
+            ->with(['organization', 'client', 'user', 'application'])->latest('id')->limit(200)->get()
             ->map(fn (AgentConnection $connection): array => [...$this->present($connection), 'user' => ['id' => $connection->user->id, 'name' => $connection->user->name, 'email' => $connection->user->email]])
             ->values()->all()];
     }
@@ -102,6 +105,8 @@ final class ConnectionController
             'agent' => ['name' => $connection->clientName(), 'redirect_host' => (string) parse_url((string) ($redirects[0] ?? ''), PHP_URL_HOST)],
             'organization' => ['uuid' => $connection->organization->uuid, 'name' => $connection->organization->name],
             'access_level' => $connection->access_level->value,
+            // A partner application acting for the person (ADR-033); null for an AI agent.
+            'application' => $connection->application ? ['uuid' => (string) $connection->application->uuid, 'name' => (string) $connection->application->name] : null,
             'created_at' => $connection->created_at->toIso8601String(),
             'last_used_at' => $connection->last_used_at?->toIso8601String(),
             'expires_at' => $connection->expires_at->toIso8601String(),
@@ -115,7 +120,8 @@ final class ConnectionController
         return match (true) {
             $connection->revoked_at !== null => 'revoked',
             $connection->isExpired() => 'expired',
-            ! $this->access->organizationEnabled($connection->organization) => 'unavailable',
+            $connection->application !== null && ($connection->application->revoked_at !== null || ! $this->access->partnersEnabled($connection->organization)) => 'unavailable',
+            $connection->application === null && ! $this->access->organizationEnabled($connection->organization) => 'unavailable',
             default => 'active',
         };
     }

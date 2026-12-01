@@ -3,7 +3,8 @@
 # signed webhook delivery. The feed operations themselves are in integration.yaml.
 # Writers: App\Domain\Integrations\Services\EventJournal (alerts),
 # App\Domain\Geospatial\Services\GeofenceEventJournal (geofences),
-# App\Domain\Automation\Services\DagActions (automation.triggered.v1); readers:
+# App\Domain\Automation\Services\DagActions (automation.triggered.v1), EventJournal
+# (command.status.v1, ADR-033); readers:
 # EventController (feed) and WebhookDispatch (webhooks), which build the same envelope.
 # Format: ../meta/supplement.schema.json.
 components:
@@ -20,6 +21,7 @@ components:
         - geofence.wandering_started.v1
         - geofence.wandering_resolved.v1
         - automation.triggered.v1
+        - command.status.v1
     IntegrationEvent:
       type: object
       description: >-
@@ -49,6 +51,7 @@ components:
         - $ref: '#/components/schemas/AlertIntegrationEvent'
         - $ref: '#/components/schemas/GeofenceIntegrationEvent'
         - $ref: '#/components/schemas/AutomationTriggeredIntegrationEvent'
+        - $ref: '#/components/schemas/CommandStatusIntegrationEvent'
       discriminator:
         propertyName: type
         mapping:
@@ -60,6 +63,7 @@ components:
           geofence.wandering_started.v1: '#/components/schemas/GeofenceIntegrationEvent'
           geofence.wandering_resolved.v1: '#/components/schemas/GeofenceIntegrationEvent'
           automation.triggered.v1: '#/components/schemas/AutomationTriggeredIntegrationEvent'
+          command.status.v1: '#/components/schemas/CommandStatusIntegrationEvent'
     AlertIntegrationEvent:
       type: object
       description: An alert was activated, cleared or acknowledged; `data` is the alert snapshot.
@@ -91,6 +95,45 @@ components:
           const: automation.triggered.v1
         data:
           $ref: '#/components/schemas/AutomationTriggered'
+    CommandStatusIntegrationEvent:
+      type: object
+      description: >-
+        A command to a granted device reached a status after it was confirmed: `sent`,
+        `observed`, `already_at_target`, `failed`, `timed_out`, `uncertain` or `cancelled`
+        (ADR-033). One event per status a command reaches.
+      required: [type, data]
+      properties:
+        type:
+          const: command.status.v1
+        data:
+          $ref: '#/components/schemas/CommandStatus'
+    CommandStatus:
+      type: object
+      required: [command_uuid, device_uuid, parameter_uuid, value, status, diagnostic, reason, application_uuid]
+      properties:
+        command_uuid:
+          type: string
+          format: uuid
+        device_uuid:
+          type: string
+          format: uuid
+        parameter_uuid:
+          type: string
+          format: uuid
+        value:
+          type: [number, boolean, string]
+        status:
+          type: string
+          enum: [sent, observed, already_at_target, failed, timed_out, uncertain, cancelled]
+        diagnostic:
+          type: [string, 'null']
+        reason:
+          type: [string, 'null']
+          description: Why a building's server or its adapter refused it (spec 040).
+        application_uuid:
+          type: [string, 'null']
+          format: uuid
+          description: The application a person sent it through, or null.
     GeofenceEventSnapshot:
       type: object
       required: [uuid, geofence_uuid, geofence_name, assignment_uuid, device_uuid, type, source_event_uuid, occurred_at]

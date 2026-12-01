@@ -43,14 +43,19 @@ application tokens.
 
 - **Separate guard.** `User` uses Passport's `HasApiTokens`, because the two packages
   cannot share the trait and people never hold Sanctum tokens. The `mcp` guard
-  (driver `passport`) is the only guard that accepts agent tokens.
+  (driver `passport`) is the only guard that accepts agent tokens. The `partner` guard
+  accepts a person's token for a partner application, on the integration API's
+  command routes only ([integrations](integrations.md#applications-acting-for-a-person)).
 - **No default routes.** `Passport::ignoreRoutes()` keeps Passport's default routes
   off; the agent routes register only what agents need.
-- **No roles on the agent guard.** `PermissionSeeder` skips the `mcp` guard. Agents
-  use the person's web-guard roles.
+- **No roles on the agent guards.** `PermissionSeeder` and the permission backfills skip
+  the `mcp` and `partner` guards. Both use the person's web-guard roles.
 
 A connection binds one person's agent (a Passport client) to one organization and an
-access level (`read` or `draft`). Every tool today needs only `read`
+access level (`read` or `draft`). The third level, `operate`, is never an agent's: it
+belongs to a partner application acting for a person (ADR-033), an agent's client cannot
+be connected at it, the database refuses an `operate` connection without an application,
+and `/mcp` refuses a connection at it. Every tool today needs only `read`
 ([`PlatformServer::TOOLS`](../../apps/api/app/Domain/Agents/Mcp/PlatformServer.php)), so
 `draft` grants nothing more yet: no tool prepares changes. It ends when any of these
 happens:

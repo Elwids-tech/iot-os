@@ -47,7 +47,7 @@ final class DeviceMovePermissionTest extends TestCase
 
         app(DeviceMovePermissionBackfill::class)->run();
 
-        $this->assertEqualsCanonicalizing(array_values(array_diff(array_keys(config('auth.guards')), ['mcp'])), Permission::where('name', DevicePermission::MOVE->value)->pluck('guard_name')->all());
+        $this->assertEqualsCanonicalizing(array_values(array_diff(array_keys(config('auth.guards')), ['mcp', 'partner'])), Permission::where('name', DevicePermission::MOVE->value)->pluck('guard_name')->all());
         $after = $this->grants();
         foreach ([$a, $b] as $organization) {
             $this->assertContains(DevicePermission::MOVE->value, $after[$organization->id][OrganizationRoleName::ORGANIZATION_ADMIN->value]);

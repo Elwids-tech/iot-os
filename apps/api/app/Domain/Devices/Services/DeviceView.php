@@ -18,6 +18,7 @@ use App\Domain\Devices\Models\DeviceOperation;
 use App\Domain\Devices\Models\DiscoveryCandidate;
 use App\Domain\Devices\Models\SparkplugGateway;
 use App\Domain\Entities\Models\ParameterPlacement;
+use App\Domain\Integrations\Models\IntegrationApplication;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 
@@ -303,6 +304,8 @@ final class DeviceView
     {
         return [...$command->only(['uuid', 'parameter_uuid', 'value', 'status', 'confirmed_at', 'expires_at', 'sent_at', 'completed_at', 'diagnostic', 'reason', 'previous_value', 'override_duration', 'override_release_at', 'origin', 'created_at']),
             'actor_name' => User::find($command->created_by)?->name ?? 'Former user',
+            // The application the person sent it through (ADR-033), or null.
+            'application' => $command->integration_application_id ? IntegrationApplication::query()->find($command->integration_application_id)?->only(['uuid', 'name']) : null,
             'configuration_uuid' => $command->configuration->uuid];
     }
 }

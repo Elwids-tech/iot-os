@@ -33,6 +33,30 @@ components:
         401 when the token is missing, invalid, expired or revoked; 403 when an ability
         the operation needs is not granted on both the application and the token; 404
         for another organization or a resource not granted to the application.
+    partnerToken:
+      type: oauth2
+      description: |-
+        A person's token for a partner application acting for them (ADR-033), sent as
+        `Authorization: Bearer <token>` on the integration API. The application is an
+        integration application of the organization with an OAuth client; a person who
+        may command devices there connects it from the portal at access level `operate`
+        (authorization code with PKCE). Access tokens last one hour; refresh tokens last
+        90 days, rotate on use, and belong on the application's server, never in a
+        browser. Both the deployment (`IOT_PARTNER_CONNECTIONS_ENABLED`) and the
+        organization switch partner connections on.
+
+        Every request needs the device in the application's grant and the person's own
+        permission, checked afresh. 401 when the token is missing or invalid, or the
+        connection was disconnected, has been idle 90 days, or its application was revoked;
+        403 when connections are switched off, the person left the organization or lacks
+        the permission; 404 for another organization or a resource outside the grant.
+        Application tokens are refused on the operations that need this token.
+      flows:
+        authorizationCode:
+          authorizationUrl: /oauth/authorize
+          tokenUrl: /oauth/token
+          refreshUrl: /oauth/token
+          scopes: {}
   schemas:
     ErrorMessage:
       type: object

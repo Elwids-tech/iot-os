@@ -12,7 +12,9 @@ use App\Domain\Shared\Permissions\OrganizationPermission;
 
 /**
  * The two switches for AI agent access: the deployment's (IOT_AGENTS_ENABLED) and
- * each organization's, which starts off and only its administrators change.
+ * each organization's, which starts off and only its administrators change. Partner
+ * applications acting for a person (ADR-033) have two switches of their own,
+ * IOT_PARTNER_CONNECTIONS_ENABLED and the organization's.
  */
 final class AgentAccess
 {
@@ -38,6 +40,31 @@ final class AgentAccess
         }
         $organization->forceFill(['agent_access_enabled' => $enabled, 'agent_access_changed_at' => now()])->save();
         DeviceAudit::record($enabled ? 'agents.access_enabled' : 'agents.access_disabled', $organization->id, $actor->id, $organization->uuid);
+    }
+
+    public function partnersDeploymentEnabled(): bool
+    {
+        return (bool) config('agents.partners_enabled');
+    }
+
+    /** Whether either kind of connection exists on this deployment. */
+    public function anyDeploymentEnabled(): bool
+    {
+        return $this->deploymentEnabled() || $this->partnersDeploymentEnabled();
+    }
+
+    public function partnersEnabled(Organization $organization): bool
+    {
+        return $this->partnersDeploymentEnabled() && (bool) $organization->partner_connections_enabled;
+    }
+
+    public function setPartnersEnabled(User $actor, Organization $organization, bool $enabled): void
+    {
+        if ((bool) $organization->partner_connections_enabled === $enabled) {
+            return;
+        }
+        $organization->forceFill(['partner_connections_enabled' => $enabled, 'partner_connections_changed_at' => now()])->save();
+        DeviceAudit::record($enabled ? 'partners.access_enabled' : 'partners.access_disabled', $organization->id, $actor->id, $organization->uuid);
     }
 
     /** The address people give their agent. */

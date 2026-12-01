@@ -103,6 +103,8 @@ final class OrganizationResource extends JsonResource
             'features' => [
                 'device_adapters' => (bool) config('adapters.enabled'),
                 'agent_access' => app(AgentAccess::class)->deploymentEnabled(),
+                // Applications acting for a person (ADR-033).
+                'partner_connections' => app(AgentAccess::class)->partnersDeploymentEnabled(),
             ],
             // AI agent access (spec 004): the organization's switch and who may change it.
             'agents' => [

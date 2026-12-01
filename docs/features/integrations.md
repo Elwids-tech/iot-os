@@ -96,7 +96,8 @@ Management API under `/api/v1/organizations/{organization}/applications`
 | `GET /`, `POST /` | List (never tokens); create `{name, abilities, device_uuids}` or `{name, abilities, entity_uuids}` (`site_uuids` for Site entities, never with `entity_uuids`) |
 | `PUT /{application}` | Replace grants with `{revision, name, abilities, device_uuids \| entity_uuids \| site_uuids}`; the view carries `device_uuids`, `entity_uuids`, `devices[]` and `entities[]` (`uuid`, `name`, `path`, `type_key`), and `site_uuids` and `sites[]` while every scoped entity is a site (else null) |
 | `POST /{application}/token` | Issue or rotate `{revision, abilities, expires_in_days}` |
-| `POST /{application}/revoke` | Revoke permanently `{revision}` |
+| `POST /{application}/revoke` | Revoke permanently `{revision}`; disconnects everybody who connected it as a partner application |
+| `POST /{application}/partner-client`, `DELETE ...` | Make it a [partner application](#applications-acting-for-a-person) `{revision, redirect_uris}` (the secret once), or stop it acting for anybody `{revision}` |
 | `GET/PUT /{application}/webhook`, `POST .../webhook/disable` | Webhook endpoint |
 | `GET .../webhook/deliveries`, `POST .../deliveries/{d}/retry` | Delivery history and manual retry |
 
@@ -348,12 +349,66 @@ no gaps visible to readers.
 - Pages skip events for ungranted devices, and the alert events of an alert the
   application may not see ([above](#which-alerts-an-application-sees)); save
   `next_cursor` even for empty pages. The feed filters by device, not by event type.
+- `command.status.v1` reports each status a command to a granted device reaches after
+  it was confirmed (`sent`, then `observed`, `already_at_target`, `failed`,
+  `timed_out`, `uncertain` or `cancelled`), whoever sent it; `application_uuid` names
+  the application a person sent it through.
 - To build a projection: take a checkpoint, read all current alert pages, then
   apply events after the checkpoint in order. Apply `data` as an authoritative
   snapshot. Record processed event IDs with your projection; the feed is
   at-least-once.
 - Events are retained indefinitely for now; there is no retention floor or 410
   contract yet.
+
+## Applications acting for a person
+
+A partner application, such as a digital twin, can act for the person in front of it
+([ADR-033](../adr/ADR-033-partner-applications-act-for-a-person.md), spec 040): send a
+command, read a command and acknowledge an alert, logged as that person "through" the
+application. An application token never can, whatever its abilities.
+
+- **Off by default, twice.** `IOT_PARTNER_CONNECTIONS_ENABLED` for the deployment, and
+  each organization's switch beside agent access in **Settings → AI apps**
+  (administrators).
+- **The application's client.** A manager of the application calls
+  `POST .../applications/{application}/partner-client` with its return addresses (https,
+  or http on localhost). That makes a confidential OAuth client (authorization code with
+  PKCE) named after the application; the secret is shown once and belongs on the
+  application's server. Calling it again gives a new client; `DELETE` removes it. Both,
+  and revoking the application, disconnect everybody who connected it.
+- **Connecting.** The application sends the person to `/oauth/authorize` with its client
+  id; the portal's **Connect** page names the application and its organization and
+  offers only the access level `operate`. A person can connect it only in the
+  application's organization, only while partner connections are on there, and only
+  when they hold `Device.command`. The connection is listed with the person's AI apps and
+  revoked there, by the person or an administrator. Tokens last as agents' do: one-hour
+  access tokens and 90-day rotating refresh tokens; 90 idle days end the connection.
+- **What `operate` permits**, on the integration API with the person's token
+  (`partnerToken` in the OpenAPI description):
+
+  | Method and path | Needs |
+  | --- | --- |
+  | `POST devices/{uuid}/commands/send` | The device in the application's grant, and `Device.command` |
+  | `GET commands/{uuid}` | The command's device in the grant, and `Device.view` |
+  | `POST alerts/{uuid}/acknowledge` | Every device the alert lists in the grant, and `Device.manage` |
+  | `GET devices/{uuid}` | The application's own `devices:read`; adds `commandable_parameters` |
+
+  Each is checked on every request, through the services the portal uses: a command
+  keeps one outstanding command per parameter, the 30-second deadline, the building's
+  writing switches and limits, and the override rules. Outside the grant the answer is
+  404, as for every integration read; inside it, without the permission, 403.
+  `commandable_parameters` lists what the person could command on that device now
+  (with a building point's limits or states), so a twin shows a control only where one
+  would work. A send without `idempotency_key` is a new command every time.
+- **The log** has the person as the one who acted and the application's UUID and name in
+  the entry, and a device's command list shows the application beside the person.
+- **Outcomes**: `command.status.v1` joins the event feed and webhooks for granted devices
+  (below), so the application learns what happened to its command without polling.
+- **Refusals**: 401 when the connection was disconnected, has expired or its application
+  was revoked (connect again); 403 when partner connections are off for the organization
+  or the person left it; 429 past 120 requests a minute or 2,000 an hour per connection.
+  `/mcp` refuses a connection at `operate`, and an AI agent's client cannot be connected
+  at it.
 
 ## Webhooks
 

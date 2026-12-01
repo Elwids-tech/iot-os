@@ -8,6 +8,7 @@ use App\Domain\Agents\Enums\ProposalStatus;
 use App\Domain\Agents\Models\AgentActivity;
 use App\Domain\Agents\Models\AgentConnection;
 use App\Domain\Agents\Models\AgentProposal;
+use App\Domain\Integrations\Models\IntegrationApplication;
 use Illuminate\Console\Command;
 use Laravel\Passport\Passport;
 
@@ -26,6 +27,8 @@ final class PruneAgents extends Command
         $clients = Passport::client()->newQuery()
             ->where('created_at', '<', now()->subHours((int) config('agents.unused_client_hours')))
             ->whereNotIn('id', AgentConnection::query()->select('oauth_client_id'))
+            // A partner application's client waits for people to connect it (ADR-033).
+            ->whereNotIn('id', IntegrationApplication::query()->whereNotNull('oauth_client_id')->select('oauth_client_id'))
             ->whereJsonContains('grant_types', 'authorization_code')
             ->delete();
         $activity = AgentActivity::query()->where('created_at', '<', now()->subDays((int) config('agents.activity_days')))->delete();

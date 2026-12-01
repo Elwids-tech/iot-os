@@ -24,6 +24,7 @@ use App\Domain\Devices\Services\DeviceConfigurationService;
 use App\Domain\Devices\Services\Moves\CarriedItems;
 use App\Domain\Devices\Services\Overrides;
 use App\Domain\Devices\Services\RetentionService;
+use App\Domain\Integrations\Services\EventJournal;
 use App\Domain\Shared\Models\Organization;
 use ErrorException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -344,6 +345,7 @@ final class RuntimeController
                 $command->update(['status' => $p['status'], 'sent_at' => $p['sent_at'] ?? $command->sent_at, 'diagnostic' => $p['diagnostic'] ?? null, 'reason' => $reason,
                     'completed_at' => $terminal ? now() : null, 'outstanding_key' => $terminal ? null : $command->outstanding_key]);
                 DeviceAudit::record('command.'.$p['status'], $device->organization_id, $command->created_by, $command->uuid, ['diagnostic' => $p['diagnostic'] ?? null, ...($reason ? ['reason' => $reason] : [])]);
+                EventJournal::command($command);
                 if ($terminal) {
                     // An observed command to an override point starts or ends an override (spec 040 FR-018).
                     app(Overrides::class)->settled($command);

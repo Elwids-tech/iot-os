@@ -289,7 +289,7 @@ export function CommandsSection({
                         <RelativeTime at={c.created_at} />
                         <p className="text-xs text-muted-foreground">
                           {/* The platform's release of an override whose time ended is sent for the person who made it. */}
-                          {c.origin === "override_release" ? `The platform, for ${c.actor_name}` : c.actor_name}
+                          {c.origin === "override_release" ? `The platform, for ${c.actor_name}` : c.application ? `${c.actor_name} through ${c.application.name}` : c.actor_name}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           Configuration {config?.revision ?? "historical"}

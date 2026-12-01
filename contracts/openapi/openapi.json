@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "IoT OS API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "The public HTTP API of IoT OS: the integration API (`/integration/v1`, application tokens) and the first-party API (`/v1`, browser sessions). `info.version` follows `1.MINOR.PATCH`, the integration API version. Generated from the Laravel application by `php artisan contract:export`; never edit `openapi.json` by hand."
   },
   "servers": [
@@ -269,6 +269,224 @@
         "description": "404 when the alert's device is not granted to the application."
       }
     },
+    "/integration/v1/organizations/{organization}/alerts/{uuid}/acknowledge": {
+      "post": {
+        "operationId": "partner.acknowledge",
+        "summary": "Acknowledge an alert for a person",
+        "tags": [
+          "Partner"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "A value that does not match returns 404."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The alert.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/IntegrationAlert"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "uuid": "7c9e2a41-1d3b-4f5e-8a6c-2b4d6f8a0c1e",
+                    "episode": 3,
+                    "condition": "active",
+                    "activated_at": "2026-12-01T07:58:10.000000Z",
+                    "cleared_at": null,
+                    "acknowledged_at": "2026-12-01T08:02:00.000000Z",
+                    "workflow_uuid": "5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+                    "workflow_name": "Level 3 — Blind group east",
+                    "device_uuid": "3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+                    "execution_stopped_reason": null
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "partnerToken": []
+          }
+        ],
+        "x-audience": "integration",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 240,
+            "per": "minute",
+            "key": "ip"
+          },
+          {
+            "limit": 120,
+            "per": "minute",
+            "key": "connection"
+          },
+          {
+            "limit": 2000,
+            "per": "hour",
+            "key": "connection"
+          }
+        ],
+        "description": "A partner application acknowledges a workflow alert for the person who connected it (ADR-033). The alert must be one the application may read (every device it lists granted; otherwise 404) and the person must be allowed to manage devices (otherwise 403). Acknowledging an acknowledged alert changes nothing."
+      }
+    },
+    "/integration/v1/organizations/{organization}/commands/{uuid}": {
+      "get": {
+        "operationId": "partner.show",
+        "summary": "Read a command",
+        "tags": [
+          "Partner"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "A value that does not match returns 404."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The command.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PartnerCommand"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "uuid": "6d5c4b3a-2f1e-4d0c-9b8a-7f6e5d4c3b2a",
+                    "device_uuid": "3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+                    "parameter_uuid": "8e7d6c5b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+                    "value": 60,
+                    "previous_value": 100,
+                    "status": "pending",
+                    "diagnostic": null,
+                    "reason": null,
+                    "override": null,
+                    "created_at": "2026-12-01T09:00:00+00:00",
+                    "confirmed_at": "2026-12-01T09:00:00+00:00",
+                    "sent_at": null,
+                    "completed_at": null,
+                    "expires_at": "2026-12-01T09:00:30+00:00"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "partnerToken": []
+          }
+        ],
+        "x-audience": "integration",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 240,
+            "per": "minute",
+            "key": "ip"
+          },
+          {
+            "limit": 120,
+            "per": "minute",
+            "key": "connection"
+          },
+          {
+            "limit": 2000,
+            "per": "hour",
+            "key": "connection"
+          }
+        ],
+        "description": "A command to a device in the application's grant, whoever sent it, read for the person who connected the application (`Device.view`). 404 outside the grant."
+      }
+    },
     "/integration/v1/organizations/{organization}/devices": {
       "get": {
         "operationId": "read.devices",
@@ -460,6 +678,9 @@
                         },
                         {
                           "$ref": "#/components/schemas/DevicePlace"
+                        },
+                        {
+                          "$ref": "#/components/schemas/CommandableParameters"
                         }
                       ]
                     }
@@ -526,6 +747,9 @@
         "security": [
           {
             "applicationToken": []
+          },
+          {
+            "partnerToken": []
           }
         ],
         "x-audience": "integration",
@@ -545,9 +769,189 @@
             "limit": 60,
             "per": "minute",
             "key": "application"
+          },
+          {
+            "limit": 120,
+            "per": "minute",
+            "key": "connection"
+          },
+          {
+            "limit": 2000,
+            "per": "hour",
+            "key": "connection"
           }
         ],
-        "description": "The device with its profile, site and parameters, so an application can learn what it can bind (spec 030). With `entities:read` as well, also its place in the hierarchy and its points (spec 009). 404 when the device is not granted to the application."
+        "description": "The device with its profile, site and parameters, so an application can learn what it can bind (spec 030). With `entities:read` as well, also its place in the hierarchy and its points (spec 009). Read with a person's token for a partner application (ADR-033), it also says which parameters that person could command now. 404 when the device is not granted to the application."
+      }
+    },
+    "/integration/v1/organizations/{organization}/devices/{uuid}/commands/send": {
+      "post": {
+        "operationId": "partner.send",
+        "summary": "Send a command for a person",
+        "tags": [
+          "Partner"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "A value that does not match returns 404."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "parameter_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "configuration_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "override": {
+                    "type": "object",
+                    "properties": {
+                      "duration": {
+                        "type": "string",
+                        "enum": [
+                          "one_hour",
+                          "four_hours",
+                          "next_morning",
+                          "until_released"
+                        ]
+                      },
+                      "release_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "duration",
+                      "release_at"
+                    ]
+                  }
+                },
+                "required": [
+                  "parameter_uuid",
+                  "value"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The command, confirmed and on its way.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PartnerCommand"
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "uuid": "6d5c4b3a-2f1e-4d0c-9b8a-7f6e5d4c3b2a",
+                    "device_uuid": "3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b",
+                    "parameter_uuid": "8e7d6c5b-4a3f-4e2d-9c1b-0a9f8e7d6c5b",
+                    "value": 60,
+                    "previous_value": 100,
+                    "status": "pending",
+                    "diagnostic": null,
+                    "reason": null,
+                    "override": null,
+                    "created_at": "2026-12-01T09:00:00+00:00",
+                    "confirmed_at": "2026-12-01T09:00:00+00:00",
+                    "sent_at": null,
+                    "completed_at": null,
+                    "expires_at": "2026-12-01T09:00:30+00:00"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "partnerToken": []
+          }
+        ],
+        "x-audience": "integration",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 240,
+            "per": "minute",
+            "key": "ip"
+          },
+          {
+            "limit": 120,
+            "per": "minute",
+            "key": "connection"
+          },
+          {
+            "limit": 2000,
+            "per": "hour",
+            "key": "connection"
+          }
+        ],
+        "description": "A partner application sends a command for the person who connected it (ADR-033, level `operate`), exactly as that person would from the portal: one outstanding command per parameter, a 30-second deadline, and completion when the device reports the value. The device must be in the application's grant (otherwise 404) and the person must hold `Device.command` (otherwise 403). `configuration_uuid` defaults to the applied configuration. Send an `idempotency_key` to make a retry return the same command. A command that takes equipment out of automatic may say how long in `override`. The activity log names the person and the application."
       }
     },
     "/integration/v1/organizations/{organization}/devices/{uuid}/location-bindings": {
@@ -11866,6 +12270,24 @@
                           "items": {
                             "type": "string"
                           }
+                        },
+                        "application": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "uuid": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "uuid",
+                            "name"
+                          ]
                         }
                       },
                       "required": [
@@ -11873,7 +12295,8 @@
                         "client",
                         "redirect_host",
                         "organizations",
-                        "access_levels"
+                        "access_levels",
+                        "application"
                       ]
                     }
                   },
@@ -14332,6 +14755,25 @@
                           "access_level": {
                             "type": "string"
                           },
+                          "application": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "A partner application acting for the person (ADR-033); null for an AI agent.",
+                            "properties": {
+                              "uuid": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "uuid",
+                              "name"
+                            ]
+                          },
                           "created_at": {
                             "type": "string"
                           },
@@ -14365,6 +14807,7 @@
                           "agent",
                           "organization",
                           "access_level",
+                          "application",
                           "created_at",
                           "last_used_at",
                           "expires_at",
@@ -17808,17 +18251,39 @@
                         "enabled": {
                           "type": "boolean"
                         },
+                        "agents_available": {
+                          "type": "boolean",
+                          "description": "Whether the deployment offers agents at all; the page also serves partner connections."
+                        },
                         "can_manage": {
                           "type": "boolean"
                         },
                         "connector_url": {
                           "type": "string"
+                        },
+                        "partner_connections": {
+                          "type": "object",
+                          "description": "Applications acting for a person (ADR-033): `available` is the deployment's switch.",
+                          "properties": {
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "available",
+                            "enabled"
+                          ]
                         }
                       },
                       "required": [
                         "enabled",
+                        "agents_available",
                         "can_manage",
-                        "connector_url"
+                        "connector_url",
+                        "partner_connections"
                       ]
                     }
                   },
@@ -17849,7 +18314,7 @@
       },
       "put": {
         "operationId": "agentAccess.update",
-        "summary": "Switch agent access on or off for the organization. Switching it off stops every connection at its next call",
+        "summary": "Switch agent access, or partner connections (ADR-033), on or off for the organization.\nSwitching either off stops its connections at their next call",
         "tags": [
           "AgentAccess"
         ],
@@ -17866,7 +18331,6 @@
           }
         ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -17874,11 +18338,11 @@
                 "properties": {
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "partner_connections_enabled": {
+                    "type": "boolean"
                   }
-                },
-                "required": [
-                  "enabled"
-                ]
+                }
               }
             }
           }
@@ -17897,17 +18361,39 @@
                         "enabled": {
                           "type": "boolean"
                         },
+                        "agents_available": {
+                          "type": "boolean",
+                          "description": "Whether the deployment offers agents at all; the page also serves partner connections."
+                        },
                         "can_manage": {
                           "type": "boolean"
                         },
                         "connector_url": {
                           "type": "string"
+                        },
+                        "partner_connections": {
+                          "type": "object",
+                          "description": "Applications acting for a person (ADR-033): `available` is the deployment's switch.",
+                          "properties": {
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "available",
+                            "enabled"
+                          ]
                         }
                       },
                       "required": [
                         "enabled",
+                        "agents_available",
                         "can_manage",
-                        "connector_url"
+                        "connector_url",
+                        "partner_connections"
                       ]
                     }
                   },
@@ -18011,6 +18497,25 @@
                           "access_level": {
                             "type": "string"
                           },
+                          "application": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "A partner application acting for the person (ADR-033); null for an AI agent.",
+                            "properties": {
+                              "uuid": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "uuid",
+                              "name"
+                            ]
+                          },
                           "created_at": {
                             "type": "string"
                           },
@@ -18063,6 +18568,7 @@
                           "agent",
                           "organization",
                           "access_level",
+                          "application",
                           "created_at",
                           "last_used_at",
                           "expires_at",
@@ -19645,6 +20151,278 @@
           }
         ],
         "x-schema-status": "pending"
+      }
+    },
+    "/v1/organizations/{organization}/applications/{application}/partner-client": {
+      "post": {
+        "operationId": "application.partnerClient",
+        "summary": "Let people connect the application to act for them",
+        "tags": [
+          "Application"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "application",
+            "in": "path",
+            "required": true,
+            "description": "The application UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "revision",
+                  "redirect_uris"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The client, with its secret shown this once.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "client_id",
+                        "client_secret",
+                        "redirect_uris",
+                        "revision"
+                      ],
+                      "properties": {
+                        "client_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "client_secret": {
+                          "type": "string",
+                          "description": "Keep it on the application's server."
+                        },
+                        "redirect_uris": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uri"
+                          }
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "description": "The application's new revision."
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "client_id": "0f8e7d6c-5b4a-4c3d-9e2f-1a0b9c8d7e6f",
+                    "client_secret": "example-secret-shown-once",
+                    "redirect_uris": [
+                      "https://twin.example.com/oauth/callback"
+                    ],
+                    "revision": 4
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "description": "Makes the application a partner application (ADR-033): a confidential OAuth client, authorization code with PKCE, named after the application, that a person who may command devices connects from the portal at access level `operate`. Calling it again gives a new client and disconnects everybody who connected the old one. The secret is shown once. 404 while partner connections are off for the deployment.",
+        "x-concurrency": {
+          "field": "revision"
+        }
+      },
+      "delete": {
+        "operationId": "application.removePartnerClient",
+        "summary": "Stop the application acting for anybody",
+        "tags": [
+          "Application"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "application",
+            "in": "path",
+            "required": true,
+            "description": "The application UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The application's new revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "revision"
+                      ],
+                      "properties": {
+                        "revision": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "revision": 5
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "description": "Disconnects everybody who connected the application and retires its OAuth client. 404 while partner connections are off for the deployment.",
+        "x-concurrency": {
+          "field": "revision"
+        }
       }
     },
     "/v1/organizations/{organization}/applications/{application}/revoke": {
@@ -46446,9 +47224,11 @@
       },
       "AccessLevel": {
         "type": "string",
+        "description": "How far a connection may act. `read` and `draft` are for AI agents (ADR-018); `operate` is for a partner application acting for a person (ADR-033) and is never an agent's: an agent client cannot be connected at it, and /mcp refuses a connection at it.\n",
         "enum": [
           "read",
-          "draft"
+          "draft",
+          "operate"
         ],
         "title": "AccessLevel"
       },
@@ -49530,6 +50310,138 @@
           }
         }
       },
+      "CommandStatus": {
+        "type": "object",
+        "required": [
+          "command_uuid",
+          "device_uuid",
+          "parameter_uuid",
+          "value",
+          "status",
+          "diagnostic",
+          "reason",
+          "application_uuid"
+        ],
+        "properties": {
+          "command_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parameter_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "value": {
+            "type": [
+              "number",
+              "boolean",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "observed",
+              "already_at_target",
+              "failed",
+              "timed_out",
+              "uncertain",
+              "cancelled"
+            ]
+          },
+          "diagnostic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a building's server or its adapter refused it (spec 040)."
+          },
+          "application_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The application a person sent it through, or null."
+          }
+        }
+      },
+      "CommandStatusIntegrationEvent": {
+        "type": "object",
+        "description": "A command to a granted device reached a status after it was confirmed: `sent`, `observed`, `already_at_target`, `failed`, `timed_out`, `uncertain` or `cancelled` (ADR-033). One event per status a command reaches.",
+        "required": [
+          "type",
+          "data"
+        ],
+        "properties": {
+          "type": {
+            "const": "command.status.v1"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CommandStatus"
+          }
+        }
+      },
+      "CommandableParameters": {
+        "type": "object",
+        "description": "Present only when the device is read with a person's token (`partnerToken`, ADR-033, spec 040 FR-029): the parameters that person could command on it now. Each accepts commands and reports state through the applied mapping; for a device collected from a building's server, writing is on and the point is a command, with its limits or states. Empty when the person may not command devices.",
+        "properties": {
+          "commandable_parameters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "uuid",
+                "key",
+                "limits",
+                "states"
+              ],
+              "properties": {
+                "uuid": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "limits": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "The lowest and highest value the point accepts."
+                },
+                "states": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "integer"
+                  },
+                  "description": "The states the point may be set to."
+                }
+              }
+            }
+          }
+        }
+      },
       "CompactPage": {
         "type": "object",
         "description": "Compact page metadata used by most paginated lists. Combine with `allOf` and an object that describes `data`. Some operations add fields to `meta`.",
@@ -49925,6 +50837,22 @@
               "null"
             ],
             "description": "Why a building's server or its adapter refused it (spec 040)."
+          },
+          "application": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The application the person sent it through (ADR-033), or null.",
+            "properties": {
+              "uuid": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
           },
           "previous_value": {
             "type": [
@@ -52510,6 +53438,9 @@
           },
           {
             "$ref": "#/components/schemas/AutomationTriggeredIntegrationEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CommandStatusIntegrationEvent"
           }
         ],
         "discriminator": {
@@ -52522,7 +53453,8 @@
             "geofence.exited.v1": "#/components/schemas/GeofenceIntegrationEvent",
             "geofence.wandering_started.v1": "#/components/schemas/GeofenceIntegrationEvent",
             "geofence.wandering_resolved.v1": "#/components/schemas/GeofenceIntegrationEvent",
-            "automation.triggered.v1": "#/components/schemas/AutomationTriggeredIntegrationEvent"
+            "automation.triggered.v1": "#/components/schemas/AutomationTriggeredIntegrationEvent",
+            "command.status.v1": "#/components/schemas/CommandStatusIntegrationEvent"
           }
         }
       },
@@ -52537,7 +53469,8 @@
           "geofence.exited.v1",
           "geofence.wandering_started.v1",
           "geofence.wandering_resolved.v1",
-          "automation.triggered.v1"
+          "automation.triggered.v1",
+          "command.status.v1"
         ]
       },
       "IntegrationGeofence": {
@@ -54760,6 +55693,148 @@
           "ended_at"
         ],
         "title": "ParameterPlacementResource"
+      },
+      "PartnerCommand": {
+        "type": "object",
+        "description": "A command to a granted device, as an application sees it (ADR-033): no names of people. `status` moves from `pending` to `sent` and then `observed` (the device reported the value), `already_at_target`, `failed`, `timed_out`, `uncertain` or `cancelled`; each change after `pending` is also a `command.status.v1` event.",
+        "required": [
+          "uuid",
+          "device_uuid",
+          "parameter_uuid",
+          "value",
+          "previous_value",
+          "status",
+          "diagnostic",
+          "reason",
+          "override",
+          "created_at",
+          "confirmed_at",
+          "sent_at",
+          "completed_at",
+          "expires_at"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parameter_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "value": {
+            "type": [
+              "number",
+              "boolean",
+              "string"
+            ]
+          },
+          "previous_value": {
+            "type": [
+              "number",
+              "boolean",
+              "string",
+              "null"
+            ],
+            "description": "What the parameter read before the command, where known."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "prepared",
+              "pending",
+              "sent",
+              "observed",
+              "already_at_target",
+              "failed",
+              "timed_out",
+              "uncertain",
+              "cancelled"
+            ]
+          },
+          "diagnostic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a building's server or its adapter refused it (spec 040)."
+          },
+          "override": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "For a command that takes equipment out of automatic, how long for.",
+            "properties": {
+              "duration": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "one_hour",
+                  "four_hours",
+                  "next_morning",
+                  "until_released",
+                  "custom",
+                  null
+                ]
+              },
+              "release_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "confirmed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
       },
       "Passkey": {
         "type": "object",
@@ -59795,6 +60870,18 @@
         "type": "http",
         "scheme": "bearer",
         "description": "Application token for the integration API (`/integration/v1`) only, sent as\n`Authorization: Bearer <token>`. An organization administrator issues it for one\napplication; each application has one active token, valid for 1 to 90 days, whose\nabilities are a subset of the application's grants. Session cookies and personal\nuser tokens are ignored on integration operations.\n\n401 when the token is missing, invalid, expired or revoked; 403 when an ability\nthe operation needs is not granted on both the application and the token; 404\nfor another organization or a resource not granted to the application."
+      },
+      "partnerToken": {
+        "type": "oauth2",
+        "description": "A person's token for a partner application acting for them (ADR-033), sent as\n`Authorization: Bearer <token>` on the integration API. The application is an\nintegration application of the organization with an OAuth client; a person who\nmay command devices there connects it from the portal at access level `operate`\n(authorization code with PKCE). Access tokens last one hour; refresh tokens last\n90 days, rotate on use, and belong on the application's server, never in a\nbrowser. Both the deployment (`IOT_PARTNER_CONNECTIONS_ENABLED`) and the\norganization switch partner connections on.\n\nEvery request needs the device in the application's grant and the person's own\npermission, checked afresh. 401 when the token is missing or invalid, or the\nconnection was disconnected, has been idle 90 days, or its application was revoked;\n403 when connections are switched off, the person left the organization or lacks\nthe permission; 404 for another organization or a resource outside the grant.\nApplication tokens are refused on the operations that need this token.",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "/oauth/authorize",
+            "tokenUrl": "/oauth/token",
+            "refreshUrl": "/oauth/token",
+            "scopes": {}
+          }
+        }
       },
       "session": {
         "type": "apiKey",

@@ -21,3 +21,83 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+  POST /v1/organizations/{organization}/applications/{application}/partner-client:
+    summary: Let people connect the application to act for them
+    description: >-
+      Makes the application a partner application (ADR-033): a confidential OAuth client,
+      authorization code with PKCE, named after the application, that a person who may
+      command devices connects from the portal at access level `operate`. Calling it
+      again gives a new client and disconnects everybody who connected the old one. The
+      secret is shown once. 404 while partner connections are off for the deployment.
+    x-concurrency:
+      field: revision
+    responses:
+      '201':
+        description: The client, with its secret shown this once.
+        headers:
+          Cache-Control:
+            $ref: '#/components/headers/NoStore'
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  required: [client_id, client_secret, redirect_uris, revision]
+                  properties:
+                    client_id:
+                      type: string
+                      format: uuid
+                    client_secret:
+                      type: string
+                      description: Keep it on the application's server.
+                    redirect_uris:
+                      type: array
+                      items:
+                        type: string
+                        format: uri
+                    revision:
+                      type: integer
+                      description: The application's new revision.
+            example:
+              data:
+                client_id: 0f8e7d6c-5b4a-4c3d-9e2f-1a0b9c8d7e6f
+                client_secret: example-secret-shown-once
+                redirect_uris: ['https://twin.example.com/oauth/callback']
+                revision: 4
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
+  DELETE /v1/organizations/{organization}/applications/{application}/partner-client:
+    summary: Stop the application acting for anybody
+    description: >-
+      Disconnects everybody who connected the application and retires its OAuth client.
+      404 while partner connections are off for the deployment.
+    x-concurrency:
+      field: revision
+    responses:
+      '200':
+        description: The application's new revision.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  required: [revision]
+                  properties:
+                    revision:
+                      type: integer
+            example:
+              data:
+                revision: 5
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
+

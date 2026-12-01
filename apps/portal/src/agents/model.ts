@@ -1,8 +1,12 @@
 import type { Organization } from "@iot-os/api-client"
 
-/** The deployment offers agent access; the organization's own switch may still be off. */
+/**
+ * The deployment offers agent access or applications acting for a person (ADR-033); the
+ * organization's own switches may still be off.
+ */
 export function agentAccessOffered(organization?: Organization) {
-  return organization?.capabilities?.features?.agent_access === true
+  const features = organization?.capabilities?.features
+  return features?.agent_access === true || features?.partner_connections === true
 }
 
 /** Organization administrators switch agent access on and off. */
@@ -67,6 +71,7 @@ const revocations: Record<string, string> = {
   password_reset: "Password was reset",
   refresh_reuse: "Its sign-in was reused",
   replaced: "Replaced by a newer connection",
+  application_changed: "Its application was changed or revoked",
 }
 
 /** Why a connection ended, in words. */

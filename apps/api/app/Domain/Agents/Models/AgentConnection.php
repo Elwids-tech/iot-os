@@ -6,6 +6,7 @@ namespace App\Domain\Agents\Models;
 
 use App\Domain\Agents\Enums\AccessLevel;
 use App\Domain\Agents\Enums\RevocationReason;
+use App\Domain\Integrations\Models\IntegrationApplication;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +18,9 @@ use Laravel\Passport\Passport;
 
 /**
  * One person's agent (a Passport client) acting in one organization at one access
- * level. Passport issues the tokens; this row decides whether they may be used.
+ * level. Passport issues the tokens; this row decides whether they may be used. At
+ * level `operate` it is a partner application acting for the person (ADR-033), and
+ * names the integration application whose grant bounds it.
  */
 final class AgentConnection extends AgentModel
 {
@@ -45,6 +48,12 @@ final class AgentConnection extends AgentModel
     public function client(): BelongsTo
     {
         return $this->belongsTo(Passport::clientModel(), 'oauth_client_id');
+    }
+
+    /** The integration application a partner connection acts through (ADR-033); null for an agent. */
+    public function application(): BelongsTo
+    {
+        return $this->belongsTo(IntegrationApplication::class, 'integration_application_id');
     }
 
     public function activity(): HasMany

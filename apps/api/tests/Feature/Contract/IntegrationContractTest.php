@@ -176,14 +176,22 @@ final class IntegrationContractTest extends TestCase
     {
         $document = ContractDocument::committed();
         $listed = array_map(static fn (string $operation): string => self::contractKey($operation), array_keys(self::OPERATIONS));
-        $contract = array_values(array_filter(
-            $this->operationKeys(),
-            static fn (string $key): bool => str_contains($key, ' /integration/'),
-        ));
+        // A partner application's operations take a person's token, not an application
+        // token (ADR-033); PartnerApplicationsTest checks their statuses.
+        $partnerOnly = static fn (string $key): bool => ($document->operation($key)['security'] ?? null) === [['partnerToken' => []]];
+        $integration = array_values(array_filter($this->operationKeys(), static fn (string $key): bool => str_contains($key, ' /integration/')));
+        $contract = array_values(array_filter($integration, static fn (string $key): bool => ! $partnerOnly($key)));
+        $partner = array_values(array_filter($integration, $partnerOnly));
         sort($listed);
         sort($contract);
+        sort($partner);
 
         $this->assertSame($contract, $listed, 'OPERATIONS must list every integration operation in the contract.');
+        $this->assertSame([
+            'GET /integration/v1/organizations/{organization}/commands/{uuid}',
+            'POST /integration/v1/organizations/{organization}/alerts/{uuid}/acknowledge',
+            'POST /integration/v1/organizations/{organization}/devices/{uuid}/commands/send',
+        ], $partner, 'Only the operations ADR-033 names take a person\'s token alone.');
         foreach (array_keys(self::OPERATIONS) as $operation) {
             $takesInput = $this->takesInput($document->operation(self::contractKey($operation)) ?? []);
             $this->assertSame($takesInput, isset(self::INVALID_INPUT[$operation]), "{$operation}: INVALID_INPUT must have a case exactly when the operation takes input.");

@@ -1,6 +1,6 @@
 # ADR-033: Partner Applications Act for a Person
 
-**Status:** Proposed
+**Status:** Accepted (spec 040 pull request 5)
 **Date:** 2026-11-07
 **Amends:** [ADR-018](ADR-018-agent-access-oauth.md), [ADR-008](ADR-008-laravel-sanctum-authentication.md)
 **Relates to:** [ADR-028](ADR-028-activity-log.md), [ADR-032](ADR-032-applications-follow-a-plant.md), spec 030
@@ -86,3 +86,22 @@ Three shapes were considered:
   and `docs/features/agents.md` records that `operate` is not an agent level.
 - Rate limits for these routes follow the agent limits (120 a minute, 2,000 an hour per
   connection), on top of the command service's own one-outstanding rule.
+
+## Acceptance notes
+
+Built in spec 040 pull request 5. Where the build is more specific than the decision:
+
+- **The client is made by the application's organization.** Instead of dynamic
+  registration or a platform administrator, a manager of the integration application
+  makes its OAuth client (`POST .../applications/{application}/partner-client`), so the
+  client and the grant that bounds it are created together and only that organization's
+  people can connect it. Agents still register dynamically.
+- **A device read adds what the person could command.** `GET devices/{uuid}` also
+  accepts the person's token and then adds `commandable_parameters` (spec 040 FR-029),
+  still bounded by the application's `devices:read`. No other read accepts it.
+- **One event per status.** `command.status.v1` is written once for each status a
+  command reaches after confirmation, `already_at_target` and `cancelled` included, for
+  every command to a granted device, with `application_uuid` naming the application a
+  person sent it through.
+- **The SDK** gains the bearer mode and the three calls in pull request 6 (version 0.8).
+

@@ -38,7 +38,7 @@ final class ContractCoverageTest extends TestCase
         // query parameter also need a 422 (the telemetry stream's parameters are optional).
         $this->artisan('contract:coverage', ['--file' => $this->record([])])
             ->expectsOutputToContain('contract G4: '.self::LOCATION_MAP.' 422: never checked by the suite')
-            ->expectsOutputToContain('95 required pairs, 95 never checked.')
+            ->expectsOutputToContain('108 required pairs, 108 never checked.')
             ->assertExitCode(1);
     }
 

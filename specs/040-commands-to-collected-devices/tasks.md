@@ -129,22 +129,22 @@ Nothing reaches a building in this pull request.
 
 Accepts ADR-033.
 
-- [ ] T039 [US3] The `operate` level, refused for an agent client by the enum and a
+- [x] T039 [US3] The `operate` level, refused for an agent client by the enum and a
   test (FR-023)
-- [ ] T040 [US3] The `auth:partner` guard; the deployment and organization switches for
+- [x] T040 [US3] The `auth:partner` guard; the deployment and organization switches for
   partner connections
-- [ ] T041 [US3] Integration routes: send a command, read a command, acknowledge an
+- [x] T041 [US3] Integration routes: send a command, read a command, acknowledge an
   alert; device in the grant and the person's permission, checked on every request
   (FR-024). Refusals that reveal nothing
-- [ ] T042 [US3] Refuse every command route for an application token (FR-025)
-- [ ] T043 [US3] Log the person as the one who acted, with the application (FR-026)
-- [ ] T044 [US3] `command.status.v1` in the integration feed and webhooks for granted
+- [x] T042 [US3] Refuse every command route for an application token (FR-025)
+- [x] T043 [US3] Log the person as the one who acted, with the application (FR-026)
+- [x] T044 [US3] `command.status.v1` in the integration feed and webhooks for granted
   devices (FR-027)
-- [ ] T045 [US3] `commandable_parameters` on a device read for a partner token (FR-029)
-- [ ] T046 [US3] OpenAPI: the routes, the `partnerToken` scheme, the event; the drift
+- [x] T045 [US3] `commandable_parameters` on a device read for a partner token (FR-029)
+- [x] T046 [US3] OpenAPI: the routes, the `partnerToken` scheme, the event; the drift
   check
-- [ ] T047 [P] [US3] Portal: partner connections on the connect page, with revoke
-- [ ] T048 [US3] Rebuild; connect a test client as a person, send a command for a
+- [x] T047 [P] [US3] Portal: partner connections on the connect page, with revoke
+- [x] T048 [US3] Rebuild; connect a test client as a person, send a command for a
   granted device, and find it observed, the event delivered and the log naming both;
   repeat outside the grant and without the permission
 

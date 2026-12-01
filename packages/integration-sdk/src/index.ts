@@ -109,13 +109,19 @@ export interface Page<T> {
 }
 /** A workflow's `action.event.v1` node fired. `action_id` is stable across retries. */
 export interface AutomationTriggered { workflow_uuid: string; action_id: string; name: string; node_id: string }
+/**
+ * A command to a granted device reached a status after it was confirmed (ADR-033).
+ * `application_uuid` names the application a person sent it through, or is null.
+ */
+export interface CommandStatus { command_uuid: string; device_uuid: string; parameter_uuid: string; value: number | boolean | string;
+  status: "sent" | "observed" | "already_at_target" | "failed" | "timed_out" | "uncertain" | "cancelled"; diagnostic: string | null; reason: string | null; application_uuid: string | null }
 export interface IntegrationEvent {
   id: string;
   schema_version: "integration-event.v1";
-  type: "alert.activated.v1" | "alert.cleared.v1" | "alert.acknowledged.v1" | "geofence.entered.v1" | "geofence.exited.v1" | "geofence.wandering_started.v1" | "geofence.wandering_resolved.v1" | "automation.triggered.v1";
+  type: "alert.activated.v1" | "alert.cleared.v1" | "alert.acknowledged.v1" | "geofence.entered.v1" | "geofence.exited.v1" | "geofence.wandering_started.v1" | "geofence.wandering_resolved.v1" | "automation.triggered.v1" | "command.status.v1";
   occurred_at: string;
   recorded_at: string;
-  data: Alert | GeofenceEvent | AutomationTriggered;
+  data: Alert | GeofenceEvent | AutomationTriggered | CommandStatus;
 }
 export interface EventPage { data: IntegrationEvent[]; next_cursor: string; has_more: boolean }
 export interface EventOptions { cursor?: string; limit?: number; signal?: AbortSignal }
@@ -204,13 +210,20 @@ function historyWindow(options: Pick<HistoryOptions, "from" | "to">): void {
 
 function integrationEvent(item: unknown): IntegrationEvent {
   const value = fields(item, ["id", "schema_version", "type", "occurred_at", "recorded_at"], []);
-  const types = ["alert.activated.v1", "alert.cleared.v1", "alert.acknowledged.v1", "geofence.entered.v1", "geofence.exited.v1", "geofence.wandering_started.v1", "geofence.wandering_resolved.v1", "automation.triggered.v1"];
+  const types = ["alert.activated.v1", "alert.cleared.v1", "alert.acknowledged.v1", "geofence.entered.v1", "geofence.exited.v1", "geofence.wandering_started.v1", "geofence.wandering_resolved.v1", "automation.triggered.v1", "command.status.v1"];
   const type = String(value.type);
   if (value.schema_version !== "integration-event.v1" || !types.includes(type)) throw new IotContractError();
   const data = type.startsWith("alert.") ? alert(value.data)
     : type.startsWith("geofence.") ? fields(value.data, ["uuid", "geofence_uuid", "geofence_name", "assignment_uuid", "device_uuid", "type", "occurred_at"], ["source_event_uuid"])
+    : type === "command.status.v1" ? commandStatus(value.data)
     : fields(value.data, ["workflow_uuid", "action_id", "name", "node_id"], []);
   return { ...value, data } as unknown as IntegrationEvent;
+}
+
+function commandStatus(value: unknown): CommandStatus {
+  const result = fields(value, ["command_uuid", "device_uuid", "parameter_uuid", "status"], ["diagnostic", "reason", "application_uuid"]);
+  if (!["number", "boolean", "string"].includes(typeof result.value)) throw new IotContractError();
+  return result as unknown as CommandStatus;
 }
 
 /** Verify raw request bytes before parsing. Receivers must also deduplicate IDs. */

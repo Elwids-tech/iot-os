@@ -14,7 +14,8 @@ jobs:
   api:
     name: API (PostgreSQL)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The suite alone takes about 17-19 minutes; 20 cut it off (#348).
+    timeout-minutes: 30
     services:
       timescaledb:
         image: timescale/timescaledb:2.29.2-pg17
