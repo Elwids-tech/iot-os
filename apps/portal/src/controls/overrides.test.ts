@@ -10,6 +10,8 @@ const override = (values: Partial<DeviceOverride> = {}): DeviceOverride => ({
   parameter_uuid: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
   parameter_key: "mode",
   parameter_name: "Mode",
+  value_label: null,
+  automatic_label: null,
   value: 1,
   automatic: 0,
   made_by: { user_id: 7, name: "Ada" },

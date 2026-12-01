@@ -12,6 +12,7 @@ use App\Domain\DeviceAdapters\Models\DeviceAdapter;
 use App\Domain\DeviceAdapters\Models\DeviceInstallation;
 use App\Domain\DeviceAdapters\Services\BuildingWrites;
 use App\Domain\DeviceAdapters\Services\PointMaps;
+use App\Domain\DeviceProfiles\Support\StateLabels;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Models\DeviceCommand;
 use App\Domain\Devices\Models\DeviceConfiguration;
@@ -418,7 +419,7 @@ final class Overrides
                 $state = $parameters[$point['state_key']] ?? null;
                 if ($command && $state) {
                     $found[$device->id.'|'.$command['uuid']] = ['device' => $device, 'parameter_uuid' => $command['uuid'], 'parameter_key' => $key, 'parameter_name' => (string) ($command['label'] ?? $key),
-                        'state_uuid' => $state['uuid'], 'automatic' => $point['automatic'], 'value' => null, 'quality' => null, 'observed_at' => null, 'read_at' => null];
+                        'state_uuid' => $state['uuid'], 'display' => is_array($command['display'] ?? null) ? $command['display'] : [], 'automatic' => $point['automatic'], 'value' => null, 'quality' => null, 'observed_at' => null, 'read_at' => null];
                 }
             }
         }
@@ -456,19 +457,24 @@ final class Overrides
         $command = $capabilities[strtolower(DevicePermission::COMMAND->name)];
         $others = $capabilities[strtolower(DevicePermission::RELEASE_OVERRIDE->name)];
         $names = User::whereIn('id', $rows->flatMap(fn (DeviceOverride $override) => [$override->made_by, $override->released_by])->filter()->unique())->pluck('name', 'id');
-        $labels = [];
-        $label = function (DeviceOverride $override) use (&$labels): string {
-            $labels[$override->device_id] ??= collect(self::parameters($override->device->configurations()->where('uuid', $override->device->applied_configuration_uuid)->first()))->pluck('label', 'uuid');
+        $parameters = [];
+        $parameter = function (DeviceOverride $override) use (&$parameters): ?array {
+            $parameters[$override->device_id] ??= collect(self::parameters($override->device->configurations()->where('uuid', $override->device->applied_configuration_uuid)->first()))->keyBy('uuid');
 
-            return (string) ($labels[$override->device_id][$override->parameter_uuid] ?? $override->parameter_key);
+            return $parameters[$override->device_id][$override->parameter_uuid] ?? null;
         };
+        $label = fn (DeviceOverride $override): string => (string) ($parameter($override)['label'] ?? $override->parameter_key);
+        // What a person reads for a value (Manual for 1), from the parameter's state labels.
+        $display = fn (DeviceOverride $override): array => is_array($parameter($override)['display'] ?? null) ? $parameter($override)['display'] : [];
         $person = fn (?int $id) => $id === null ? null : ['user_id' => $id, 'name' => $names[$id] ?? 'Former user'];
         $automations = Workflow::whereIn('id', $rows->pluck('automation_workflow_id')->filter()->unique())->get(['id', 'uuid', 'name'])->keyBy('id');
         $automation = fn (?int $id) => $id !== null && isset($automations[$id]) ? $automations[$id]->only(['uuid', 'name']) : null;
         $views = $rows->map(fn (DeviceOverride $override) => [
             'uuid' => $override->uuid, 'made' => 'platform', 'device' => $override->device->only(['uuid', 'name']),
             'parameter_uuid' => $override->parameter_uuid, 'parameter_key' => $override->parameter_key, 'parameter_name' => $label($override),
-            'value' => $override->value, 'automatic' => $override->automatic, 'made_by' => $person($override->made_by), 'automation' => $automation($override->automation_workflow_id), 'command_uuid' => $override->command?->uuid,
+            'value' => $override->value, 'automatic' => $override->automatic,
+            'value_label' => StateLabels::for($display($override), $override->value), 'automatic_label' => StateLabels::for($display($override), $override->automatic),
+            'made_by' => $person($override->made_by), 'automation' => $automation($override->automation_workflow_id), 'command_uuid' => $override->command?->uuid,
             'started_at' => $override->started_at->toJSON(), 'seen_at' => null, 'release_at' => $override->release_at?->toJSON(),
             'releasing' => $override->release_command_id !== null && $override->release_failed_at === null && $override->released_at === null,
             'release_failed_at' => $override->release_failed_at?->toJSON(), 'release_failure' => $override->release_failure,
@@ -479,7 +485,9 @@ final class Overrides
             $views[] = [
                 'uuid' => null, 'made' => 'building', 'device' => $state['device']->only(['uuid', 'name']),
                 'parameter_uuid' => $state['parameter_uuid'], 'parameter_key' => $state['parameter_key'], 'parameter_name' => $state['parameter_name'],
-                'value' => $state['value'], 'automatic' => $state['automatic'], 'made_by' => null, 'automation' => null, 'command_uuid' => null,
+                'value' => $state['value'], 'automatic' => $state['automatic'],
+                'value_label' => StateLabels::for($state['display'], $state['value']), 'automatic_label' => StateLabels::for($state['display'], $state['automatic']),
+                'made_by' => null, 'automation' => null, 'command_uuid' => null,
                 'started_at' => null, 'seen_at' => $state['observed_at'], 'release_at' => null, 'releasing' => false,
                 'release_failed_at' => null, 'release_failure' => null, 'released_at' => null, 'ended' => null, 'released_by' => null,
                 // Nobody of the platform made it: whoever may command the device may put it back.

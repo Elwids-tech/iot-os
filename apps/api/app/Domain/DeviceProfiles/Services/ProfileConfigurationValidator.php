@@ -19,7 +19,8 @@ final class ProfileConfigurationValidator
             'display_config.max' => ['sometimes', 'numeric'],
             'display_config.widget' => ['sometimes', 'string', 'max:255'],
             'display_config.options' => ['sometimes', 'array'],
-            // Labels and tones for enum and boolean values, used by state cards, timelines and tables.
+            // Labels and tones for enum, boolean and numbered-state values, used by state cards,
+            // timelines, tables and controls.
             'display_config.states' => ['sometimes', 'array', 'max:64'],
             'display_config.states.*' => ['array:value,label,tone'],
             'display_config.states.*.value' => ['present'],
@@ -54,10 +55,12 @@ final class ProfileConfigurationValidator
                 $allowed = match ($dataType) {
                     ProfileParameterDataType::BOOLEAN->value => [true, false],
                     ProfileParameterDataType::ENUM->value => $attributes['validation_logic']['rule']['in'][1] ?? [],
+                    // A numbered state (a building's Auto = 0, Manual = 1): the choices it lists, else any whole number.
+                    ProfileParameterDataType::INTEGER->value => self::integerStates($attributes['display_config'], $states),
                     default => null,
                 };
                 if ($allowed === null) {
-                    $validator->errors()->add('display_config.states', 'State labels apply to boolean and enum parameters.');
+                    $validator->errors()->add('display_config.states', 'State labels apply to boolean, enum and whole-number parameters.');
                 } else {
                     $values = array_map(fn ($state) => is_array($state) ? ($state['value'] ?? null) : null, $states);
                     foreach ($values as $index => $value) {
@@ -89,5 +92,21 @@ final class ProfileConfigurationValidator
         });
 
         return $validator->errors()->messages();
+    }
+
+    /**
+     * The values a whole-number parameter's states may label: its listed choices when it
+     * has them, otherwise every whole number among the labelled values.
+     *
+     * @return list<int>
+     */
+    private static function integerStates(array $display, array $states): array
+    {
+        $options = $display['options'] ?? null;
+        if (is_array($options) && $options !== []) {
+            return array_values(array_filter($options, 'is_int'));
+        }
+
+        return array_values(array_filter(array_map(fn ($state) => is_array($state) ? ($state['value'] ?? null) : null, $states), 'is_int'));
     }
 }

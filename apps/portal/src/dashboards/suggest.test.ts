@@ -13,7 +13,7 @@ import {
   type PanelType,
   type Suggestion,
 } from "./suggest"
-import { displayRange, displayStates, stateFor } from "./profileDisplay"
+import { displayRange, displayStates, stateFor, stateLabel } from "./profileDisplay"
 
 type SuggestionCase = {
   id: string
@@ -99,6 +99,20 @@ describe("profile display hints", () => {
     expect(states).toEqual([{ value: true, label: "Running", tone: "good" }])
     expect(stateFor(states, 1)?.label).toBe("Running")
     expect(stateFor(states, false)).toBeUndefined()
+  })
+
+  it("labels a numbered state and falls back to the value", () => {
+    // A building's mode: 0 is Auto, 1 Manual; 2 has no label.
+    const mode: Pick<DeviceProfileParameter, "display"> = { display: { options: [0, 1, 2], states: [{ value: 0, label: "Auto", tone: "good" }, { value: 1, label: "Manual" }] } }
+    expect(displayStates(mode)).toEqual([{ value: 0, label: "Auto", tone: "good" }, { value: 1, label: "Manual", tone: undefined }])
+    expect(stateLabel(mode, 0)).toBe("Auto")
+    expect(stateLabel(mode, "1")).toBe("Manual")
+    expect(stateLabel(mode, 2)).toBe("2")
+    expect(stateLabel(mode, 2, (value) => `#${String(value)}`)).toBe("#2")
+    expect(stateFor(displayStates(mode), "")).toBeUndefined()
+    // A device type without labels shows the number, as before.
+    expect(stateLabel({ display: { options: [0, 1] } }, 1)).toBe("1")
+    expect(stateLabel({ display: null }, true)).toBe("true")
   })
 
   it("prefers the display range over validation limits", () => {

@@ -19,6 +19,7 @@ use App\Domain\DeviceProfiles\Permissions\DeviceProfilePermission;
 use App\Domain\DeviceProfiles\Services\DeviceProfileAuthoring;
 use App\Domain\DeviceProfiles\Services\DeviceProfileAuthorization;
 use App\Domain\DeviceProfiles\Services\ProfileConfigurationValidator;
+use App\Domain\DeviceProfiles\Support\StateLabels;
 use App\Domain\Devices\Models\Device;
 use App\Domain\Devices\Services\DeviceConfigurationService;
 use App\Domain\Shared\Models\Organization;
@@ -31,6 +32,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 /**
  * Point maps of OPC UA data sources (spec 038 US3, contracts/pointmaps/v1): their
@@ -445,7 +447,7 @@ final class PointMaps
         return ['key' => $key, 'label' => Str::limit((string) ($reading['name'] ?? $key), 255, ''), 'kind' => $kind, 'data_type' => $type,
             'unit' => $type === 'number' ? ($reading['unit'] ?? null) : null, 'reports_state' => true, 'accepts_command' => false, 'sort_order' => $order,
             // Only a reading marked as a command accepts one; every other parameter is as before (spec 040 FR-005).
-            ...(is_array($reading['command'] ?? null) && $type !== 'string' ? self::commandAttributes($reading, []) : [])];
+            ...(is_array($reading['command'] ?? null) && $type !== 'string' ? self::commandAttributes($reading, [], $reading['state_names'] ?? null) : [])];
     }
 
     /**
@@ -455,9 +457,14 @@ final class PointMaps
      * is checked against the deployed map (BuildingWrites), and a reading outside the
      * limits stays a good reading.
      *
+     * A state's choices are numbers (the server's state indices); `$names` are the server's
+     * names for them (Auto, Manual), kept as the parameter's state labels so a control
+     * reads Auto, not 0. A label a person already gave stays.
+     *
+     * @param  list<string|null>|null  $names
      * @return array{reports_state: true, accepts_command: true, display_config: array<string, mixed>}
      */
-    private static function commandAttributes(array $reading, array $display): array
+    private static function commandAttributes(array $reading, array $display, ?array $names = null): array
     {
         $command = $reading['command'];
         if (isset($command['limits'])) {
@@ -467,7 +474,14 @@ final class PointMaps
             }
         }
         if (isset($command['states'])) {
-            $display = [...$display, 'options' => array_values($command['states'])];
+            $values = array_values($command['states']);
+            $display = [...$display, 'options' => $values];
+            $labels = StateLabels::fromServer($values, $names, is_array($display['states'] ?? null) ? $display['states'] : []);
+            if ($labels !== []) {
+                $display['states'] = $labels;
+            } else {
+                unset($display['states']);
+            }
         }
 
         return ['reports_state' => true, 'accepts_command' => true, 'display_config' => $display];
@@ -479,16 +493,16 @@ final class PointMaps
      * map's limits, otherwise a new revision published with exactly that change. A device
      * type with unpublished changes is refused, so nothing else is published with it.
      */
-    public function deviceTypeFor(DeviceProfileArtifact $artifact, array $map, User $actor): DeviceProfileArtifact
+    public function deviceTypeFor(DeviceProfileArtifact $artifact, array $map, User $actor, ?AdapterConnection $connection = null): DeviceProfileArtifact
     {
         $readings = collect($map['readings'] ?? [])->filter(fn ($r) => is_array($r['command'] ?? null))->keyBy('key');
+        $parameters = collect($artifact->definition['parameters'] ?? [])
+            ->filter(fn ($p) => $readings->has($p['key']) && ($p['kind'] ?? null) !== 'derived');
+        $names = $connection ? $this->stateNames($connection, $map, $readings, $parameters) : [];
         $changes = [];
-        foreach ($artifact->definition['parameters'] ?? [] as $parameter) {
+        foreach ($parameters as $parameter) {
             $reading = $readings->get($parameter['key']);
-            if (! $reading || ($parameter['kind'] ?? null) === 'derived') {
-                continue;
-            }
-            $want = self::commandAttributes($reading, $parameter['display'] ?? []);
+            $want = self::commandAttributes($reading, $parameter['display'] ?? [], $names[$parameter['key']] ?? null);
             if (! ($parameter['accepts_command'] ?? false) || ! ($parameter['reports_state'] ?? false) || ($parameter['display'] ?? []) != $want['display_config']) {
                 $changes[$parameter['uuid']] = $want;
             }
@@ -517,6 +531,34 @@ final class PointMaps
 
             return app(PublishDeviceProfile::class)->handle($draft, $actor, $draft->draft_revision);
         });
+    }
+
+    /**
+     * The server's names for the states of each state command whose parameter does not yet
+     * label every state it may be set to, by reading key. Asked of the server only then,
+     * and an answer it cannot give leaves the numbers unlabelled: saving does not wait on it.
+     *
+     * @param  Collection<string, array>  $readings  the command readings, by key
+     * @param  Collection<int, array>  $parameters  their parameters
+     * @return array<string, list<string|null>>
+     */
+    private function stateNames(AdapterConnection $connection, array $map, Collection $readings, Collection $parameters): array
+    {
+        $unlabelled = $parameters->contains(function (array $parameter) use ($readings): bool {
+            $states = $readings[$parameter['key']]['command']['states'] ?? null;
+
+            return is_array($states) && collect($states)->contains(fn ($state) => StateLabels::for($parameter['display'] ?? [], $state) === null);
+        });
+        if (! $unlabelled) {
+            return [];
+        }
+        try {
+            $points = $this->commandPointsOf($connection, $map);
+        } catch (Throwable) {
+            return [];
+        }
+
+        return collect($points)->map(fn ($point) => is_array($point['states'] ?? null) ? $point['states'] : null)->filter()->all();
     }
 
     /**
