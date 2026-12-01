@@ -593,8 +593,10 @@ if (garden) {
         nodes.push({ id: id("alert"), type: "action.alert.v1", config: { title: chain.title } })
         edge(from, id("alert"))
       }
+      // An action fires when its condition turns true, not while it stays so. The cooldown is
+      // short so that a fault cleared and tripped again a minute later is acted on again.
       for (const [n, set] of chain.set.entries()) {
-        nodes.push({ id: `set_${index + 1}_${n + 1}`, type: "action.command.v1", config: { binding: await bind(set.device, set.key), value: set.value, cooldown_seconds: 3600, ttl_seconds: 60 } })
+        nodes.push({ id: `set_${index + 1}_${n + 1}`, type: "action.command.v1", config: { binding: await bind(set.device, set.key), value: set.value, cooldown_seconds: 60, ttl_seconds: 60 } })
         edge(from, `set_${index + 1}_${n + 1}`)
       }
     }
