@@ -4,6 +4,31 @@
 const METHODS = ['get', 'put', 'post', 'delete', 'patch', 'options', 'head', 'trace']
 const PREFIX = '/integration/v1'
 
+// An operation a person's token reaches (ADR-033): with application abilities it takes
+// either token; without them only a person's, so the person's permission is what decides.
+function describeAccess(operation, label) {
+  const schemes = new Set((operation.security ?? []).flatMap((requirement) => Object.keys(requirement)))
+  const person = schemes.has('partnerToken')
+  if (!operation['x-abilities'] && person && schemes.size === 1) {
+    return "**Requires:** a person's connection (`partnerToken`); the person's own permission decides"
+  }
+  const abilities = describeAbilities(operation['x-abilities'], label)
+  return person ? `${abilities}, or a person's connection (\`partnerToken\`)` : abilities
+}
+
+// The contract gives OAuth addresses relative to the API host (`/oauth/token`); on the
+// docs site a relative address would point into the docs, so they are made absolute.
+function withAbsoluteUrls(scheme, apiBaseUrl) {
+  if (!scheme.flows) return scheme
+  const copy = structuredClone(scheme)
+  for (const flow of Object.values(copy.flows)) {
+    for (const key of ['authorizationUrl', 'tokenUrl', 'refreshUrl']) {
+      if (typeof flow[key] === 'string' && flow[key].startsWith('/')) flow[key] = `${apiBaseUrl}${flow[key]}`
+    }
+  }
+  return copy
+}
+
 function describeAbilities(abilities, label) {
   if (!abilities || typeof abilities !== 'object') throw new Error(`${label} has no x-abilities`)
   const parts = []
@@ -19,7 +44,7 @@ function describeAbilities(abilities, label) {
 
 function describeLimits(limits, label) {
   if (!Array.isArray(limits) || !limits.length) throw new Error(`${label} has no x-rate-limits`)
-  const keys = { ip: 'address', application: 'application' }
+  const keys = { ip: 'address', application: 'application', connection: "person's connection" }
   const text = limits
     .map(({ limit, per, key }) => `${limit} a ${per} per ${keys[key] ?? key}`)
     .join(', ')
@@ -109,7 +134,7 @@ export function filterIntegrationContract(contract, { apiBaseUrl, productName, r
       const operation = item[method]
       if (!operation) continue
       const label = `${method.toUpperCase()} ${path}`
-      const lines = [describeAbilities(operation['x-abilities'], label), describeLimits(operation['x-rate-limits'], label)]
+      const lines = [describeAccess(operation, label), describeLimits(operation['x-rate-limits'], label)]
       operation.description = [...lines, operation.description].filter(Boolean).join('\n\n')
       for (const requirement of operation.security ?? []) for (const name of Object.keys(requirement)) schemes.add(name)
     }
@@ -120,7 +145,7 @@ export function filterIntegrationContract(contract, { apiBaseUrl, productName, r
     const scheme = contract.components?.securitySchemes?.[name]
     if (!scheme) throw new Error(`unknown security scheme ${name}`)
     components.securitySchemes ??= {}
-    components.securitySchemes[name] = scheme
+    components.securitySchemes[name] = withAbsoluteUrls(scheme, apiBaseUrl)
   }
 
   const usedTags = new Set(

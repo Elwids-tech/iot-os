@@ -81,6 +81,35 @@ describe('filterIntegrationContract', () => {
     expect(() => filterIntegrationContract(source, options)).toThrow('unresolved $ref #/components/schemas/Missing')
   })
 
+  it("describes an operation only a person's token reaches, and makes its OAuth addresses absolute", () => {
+    const source = contract()
+    const partnerToken = { type: 'oauth2', flows: { authorizationCode: { authorizationUrl: '/oauth/authorize', tokenUrl: '/oauth/token', refreshUrl: '/oauth/token', scopes: {} } } }
+    source.components.securitySchemes = { ...source.components.securitySchemes, partnerToken } as typeof source.components.securitySchemes
+    source.paths['/integration/v1/devices'].get = operation({
+      security: [{ partnerToken: [] }],
+      'x-abilities': undefined,
+      'x-rate-limits': [{ key: 'connection', limit: 120, per: 'minute' }],
+    })
+    const filtered = filterIntegrationContract(source, options)
+    const description = filtered.paths['/integration/v1/devices'].get.description
+    expect(description).toContain("**Requires:** a person's connection (`partnerToken`)")
+    expect(description).toContain("**Rate limits:** 120 a minute per person's connection")
+    expect(filtered.components.securitySchemes.partnerToken.flows.authorizationCode).toMatchObject({
+      authorizationUrl: 'https://api.example.com/oauth/authorize',
+      tokenUrl: 'https://api.example.com/oauth/token',
+      refreshUrl: 'https://api.example.com/oauth/token',
+    })
+    expect(partnerToken.flows.authorizationCode.tokenUrl).toBe('/oauth/token')
+  })
+
+  it('names the person token beside the abilities of an operation that takes either', () => {
+    const source = contract()
+    source.paths['/integration/v1/devices'].get = operation({ security: [{ applicationToken: [] }, { partnerToken: [] }] })
+    source.components.securitySchemes = { ...source.components.securitySchemes, partnerToken: { type: 'oauth2' } } as typeof source.components.securitySchemes
+    const description = filterIntegrationContract(source, options).paths['/integration/v1/devices'].get.description
+    expect(description).toContain("**Requires:** `devices:read`, or a person's connection (`partnerToken`)")
+  })
+
   it('fails on an operation without x-abilities', () => {
     const source = contract()
     delete (source.paths['/integration/v1/devices'].get as Record<string, unknown>)['x-abilities']

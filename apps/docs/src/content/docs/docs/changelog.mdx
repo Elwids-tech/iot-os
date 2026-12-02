@@ -5,6 +5,14 @@ description: Changes to the integration API, its event types and the integration
 
 Each entry lists what changed for applications: the integration API version, its operations and event types, and the SDK version. The build checks that the newest versions have an entry here.
 
+## Integration API 1.2.0 · SDK 0.8.0
+
+Applications can act for a person. Someone working in an application, such as a digital twin, connects it to their account, and the application can then send commands to granted devices and acknowledge alerts as that person, within its own grant. A developer guide, "Acting for a person", is published with this release.
+
+- **Integration API 1.2.0**: three operations a person's token reaches (`partnerToken`; the application's own token never can): `POST devices/{uuid}/commands/send` sends a command as the person would from the portal, `GET commands/{uuid}` reads one, and `POST alerts/{uuid}/acknowledge` acknowledges an alert. Each needs the device in the application's grant and the person's own permission. With a person's token, `GET devices/{uuid}` adds `commandable_parameters`, what that person could command now. Nothing in 1.1.0 changed for an application token.
+- **Event types**: `command.status.v1`, each status a command to a granted device reaches after it was confirmed, whoever sent it.
+- **Integration SDK 0.8.0**: `personToken` (a token, or a function called before every request) and `mode`; `sendCommand()`, `command()` and `acknowledgeAlert()`; `FINAL_COMMAND_STATUSES`; `IotApiError.detail` carries the platform's message and field errors for a refused write. Every 0.7.0 method is unchanged.
+
 ## SDK 0.7.0 · the hierarchy
 
 Applications can follow any place in the hierarchy (a zone, a line, a feeder or a site), not only a site. A grant may name entities, and the application sees every device placed in their branches.
