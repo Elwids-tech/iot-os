@@ -50,6 +50,8 @@ export default defineConfig({
           label: 'Developers',
           items: [
             { label: 'Events and the event feed', link: '/docs/developers/events/' },
+            { label: 'Following a plant', link: '/docs/developers/following-a-plant/' },
+            { label: 'Acting for a person', link: '/docs/developers/acting-for-a-person/' },
             { label: 'Firmware and the embedded SDK', link: '/docs/developers/embedded-sdk/' },
             apiReference,
           ],
