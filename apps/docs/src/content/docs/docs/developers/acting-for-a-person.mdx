@@ -27,12 +27,10 @@ You get a one-hour access token and a 90-day refresh token that rotates on every
 
 On the integration API, under `/api/integration/v1/organizations/{organization}/`:
 
-| Request | Needs |
-| --- | --- |
-| `GET devices/{uuid}` | The application's `devices:read`. Adds `commandable_parameters`. |
-| `POST devices/{uuid}/commands/send` | The device in the grant, and the person may command devices |
-| `GET commands/{uuid}` | The command's device in the grant, and the person may see devices |
-| `POST alerts/{uuid}/acknowledge` | Every device of the alert in the grant, and the person may manage devices |
+- `GET devices/{uuid}` needs the application's `devices:read`, and adds `commandable_parameters`.
+- `POST devices/{uuid}/commands/send` needs the device in the grant, and the person may command devices.
+- `GET commands/{uuid}` needs the command's device in the grant, and the person may see devices.
+- `POST alerts/{uuid}/acknowledge` needs every device of the alert in the grant, and the person may manage devices.
 
 Nothing else accepts it: read telemetry, alerts and events with the application's own token as before. Outside the grant the answer is 404, as for every integration read; inside it, without the person's permission, 403.
 
