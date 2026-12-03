@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/openapi/unlisted-routes.schema.json",
+  "title": "Routes outside the public contract",
+  "description": "Every route the PHP API serves that openapi.json does not describe. Written by php artisan contract:export and never edited by hand; CI fails when it is not a fresh export. With openapi.json it is the whole list another build of the API is measured against (spec 041).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "routes"],
+  "properties": {
+    "version": { "const": 1 },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "methods", "path", "where", "middleware"],
+        "properties": {
+          "id": {
+            "description": "The route's name, or its methods and path for a route without one. Unique in the list.",
+            "type": "string",
+            "minLength": 1
+          },
+          "name": { "type": ["string", "null"] },
+          "methods": {
+            "description": "Every method the route answers except HEAD, sorted.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "enum": ["DELETE", "GET", "OPTIONS", "PATCH", "POST", "PUT"] }
+          },
+          "path": {
+            "description": "The request path from the root, with parameters in braces.",
+            "type": "string",
+            "pattern": "^/"
+          },
+          "where": {
+            "description": "The pattern each constrained parameter must match. `.*` lets a parameter take the rest of the path.",
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
+          "middleware": {
+            "description": "The middleware the route declares: group names, aliases and class names with their parameters. A controller's own middleware is not listed, because it can depend on configuration.",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

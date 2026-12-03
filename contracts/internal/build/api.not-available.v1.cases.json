@@ -20,6 +20,16 @@
     }
   },
   {
+    "description": "a route outside the public contract that has no name",
+    "valid": true,
+    "data": {
+      "message": "This operation is not available in this build of the API.",
+      "code": "not_available_in_this_build",
+      "operation": "POST /api/internal/devices/outbox/{event}/ack",
+      "reason": "not_ported"
+    }
+  },
+  {
     "description": "a part of an open operation that is not ported yet",
     "valid": true,
     "data": {

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "part": { "type": "object", "properties": { "size": { "$ref": "#/$defs/size" } } },
+    "size": { "type": "integer", "minimum": 0 }
+  }
+}

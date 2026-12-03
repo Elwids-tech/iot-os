@@ -16,9 +16,9 @@
       "const": "not_available_in_this_build"
     },
     "operation": {
-      "description": "The operationId, or the route name for a route outside the public contract. For an open operation that meets a case it cannot serve yet, the name of the missing part.",
+      "description": "The operationId, or for a route outside the public contract its id in contracts/openapi/unlisted-routes.json: the route name, or the methods and path of a route without one (`GET /health/ready`). For an open operation that meets a case it cannot serve yet, the name of the missing part.",
       "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:{}|/ -]*$",
       "maxLength": 255
     },
     "reason": {

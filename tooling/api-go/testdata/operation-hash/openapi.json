@@ -1,0 +1,68 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Fixture", "version": "1" },
+  "servers": [{ "url": "/api" }],
+  "security": [{ "session": [] }],
+  "paths": {
+    "/v1/things": {
+      "get": {
+        "operationId": "things.index",
+        "responses": {
+          "200": {
+            "description": "A page of things",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Thing" } }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "things.store",
+        "security": [],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Thing" } } }
+        },
+        "responses": { "201": { "description": "Created" } }
+      }
+    },
+    "/v1/things/{thing}": {
+      "parameters": [{ "$ref": "#/components/parameters/thing" }],
+      "get": {
+        "operationId": "things.show",
+        "responses": {
+          "200": {
+            "description": "One thing",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Tree" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "thing": { "name": "thing", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+    },
+    "schemas": {
+      "Thing": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": ["string", "null"] },
+          "part": { "$ref": "#/components/schemas/Elsewhere" }
+        }
+      },
+      "Tree": {
+        "type": "object",
+        "properties": {
+          "thing": { "$ref": "#/components/schemas/Thing" },
+          "children": { "type": "array", "items": { "$ref": "#/components/schemas/Tree" } }
+        }
+      },
+      "Elsewhere": { "$ref": "elsewhere.schema.json#/$defs/part" },
+      "Unused": { "type": "string" }
+    }
+  }
+}

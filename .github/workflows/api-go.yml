@@ -30,7 +30,8 @@ jobs:
     env:
       # The application is its own module, outside the repository's go.work.
       GOWORK: 'off'
-      # A superuser: the tests create their own databases and the application's role.
+      # A superuser: the template database, each test package's copy of it and the
+      # application's role are created on this server.
       API_GO_TEST_DATABASE_URL: postgres://api_go_ci:api_go_ci@127.0.0.1:5432/api_go_ci?sslmode=disable
     defaults:
       run:
@@ -43,7 +44,26 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: apps/api-go/go.mod
-          cache-dependency-path: apps/api-go/go.sum
+          cache-dependency-path: |
+            apps/api-go/go.sum
+            services/runtime/go.sum
+      # The tests run on a database the PHP migrations and seeders prepared.
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, pcntl, bcmath, gd
+          coverage: none
+      - name: Locate the Composer cache
+        id: composer-cache
+        working-directory: apps/api
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('apps/api/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+      - working-directory: apps/api
+        run: composer install --no-interaction --no-progress --prefer-dist
       # Nothing compiles without what this writes (internal/buildinfo/buildinfo.json).
       - name: Pre-build step
         working-directory: .
@@ -61,7 +81,33 @@ jobs:
       - run: go mod verify
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: The operation hash and the progress check's own tests
+        working-directory: .
+        run: node --test tooling/api-go/operation-hash.test.mjs tooling/api-conformance.test.mjs
+      - name: Build the template test database
+        working-directory: .
+        run: tooling/api-go/prepare-test-db
       - run: go test -count=1 ./...
+      # The progress check (specs/041-laravel-go-api/contracts/conformance.md): fails on
+      # an operation that is open and wrong and, in a pull request, on one that left
+      # the gate list. One whose contract moved is closed, not wrong, and is let through.
+      - name: Progress check
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git fetch --depth=1 origin main
+            node tooling/api-conformance.mjs --report --against origin/main --allow-behind
+          else
+            node tooling/api-conformance.mjs --report
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: api-go-conformance
+          path: apps/api-go/storage/conformance/
+          if-no-files-found: ignore
       - name: The image builds
         working-directory: .
         run: docker build -f deploy/docker/api-go/Dockerfile -t iot-api-go:ci .

@@ -14,7 +14,8 @@ Passing tests and typechecks do not update what Docker serves.
 | Laravel tests | `cd apps/api && php artisan test --compact` | Not part of `./taskw test`. Use `--filter=DashboardTest` etc. for one area. Responses are checked against the API contract ([below](#api-contract-checks)) |
 | API contract coverage | `cd apps/api && php artisan contract:coverage` | After a full `php artisan test`; reads the record the suite wrote |
 | Go only | `./taskw runtime:test` | |
-| Go build of the API | `cd apps/api-go && GOWORK=off go test -count=1 ./...` | After `node tooling/api-go/prebuild.mjs`. Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server ([its rules](../../apps/api-go/AGENTS.md)). Not part of `./taskw test` |
+| Go build of the API | `tooling/api-go/prepare-test-db`, then `cd apps/api-go && GOWORK=off go test -count=1 ./...` | Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server with TimescaleDB. Not part of `./taskw test` ([below](#go-build-of-the-api)) |
+| Progress of the Go build | `node tooling/api-conformance.mjs --report` | After the Go tests. `--stack http://127.0.0.1:8001` probes a running build of either kind |
 | Portal/admin only | `pnpm --filter @iot-os/portal lint`, `pnpm --filter @iot-os/portal test` | Same for `@iot-os/admin` |
 | Help articles | `cd apps/api && php artisan help:validate` | Also runs in API image builds |
 | Contracts | `.local/devices/python/bin/python tooling/verify-devices-contracts.py` | Schemas, fixtures, cases and catalogues ([contract checker](#contract-checker)) |
@@ -30,9 +31,10 @@ TypeScript typechecks, lint, unit tests and builds, the portal specs that mock t
 API, the adapter sandbox, and the Python tooling tests, contract checker and
 documentation link check. The Go build of the API
 ([`api-go.yml`](../../.github/workflows/api-go.yml): gofmt, `go vet`, module drift,
-`govulncheck`, its tests on TimescaleDB and an image build) runs when a change touches
-what it is made from (`apps/api-go`, `tooling/api-go`, its Dockerfile, a PHP migration,
-`contracts/internal` or the exported contract), and every night.
+`govulncheck`, its tests on a database the PHP migrations prepared, the progress
+check and an image build) runs when a change touches the Go application, its tooling,
+its image or the claim both applications share, and every night. A change to the PHP
+application alone does not run it.
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) runs on `v*`
 tags and manual dispatch: it runs CI, then the live adapter protocol test and the
 Mosquitto acceptance check, then builds the release images. Run the relevant
@@ -163,6 +165,43 @@ operation, and a 2xx, 401, 403 and 404 (plus 422 with input) for every integrati
 operation once `scramble.contract.require_integration_coverage` is on. It prints the
 opt-outs with their reasons. Run it after the full suite; a filtered run records
 only what it ran.
+
+## Go build of the API
+
+The Laravel Go application in `apps/api-go` ([spec 041](../../specs/041-laravel-go-api/spec.md))
+is tested on the schema a stack has, and measured against the public contract.
+
+```sh
+export API_GO_TEST_DATABASE_URL='postgres://<superuser>@127.0.0.1:<port>/postgres?sslmode=disable'
+tooling/api-go/prepare-test-db
+(cd apps/api-go && GOWORK=off go test -count=1 ./...)
+node --test tooling/api-go/operation-hash.test.mjs tooling/api-conformance.test.mjs
+node tooling/api-conformance.mjs --report
+```
+
+- **The test database.** [`prepare-test-db`](../../tooling/api-go/prepare-test-db)
+  builds the template `api_go_template` on a throwaway server: the PHP migrations,
+  the permission seeders, the runtime's migrations and the Go application's role. It
+  does nothing when the template already matches the checkout. Each test package
+  copies it with `CREATE DATABASE ... TEMPLATE`. Never point it at a stack's server.
+- **The contract check.** Every response a test receives for an operation the build
+  serves is validated against `contracts/openapi/openapi.json`; a wrong body or an
+  undocumented status fails the test. Each response is also written to
+  `apps/api-go/storage/conformance/` (ignored by git).
+- **The progress check.** [`tooling/api-conformance.mjs`](../../tooling/api-conformance.mjs)
+  joins the contract, the routes outside it
+  (`contracts/openapi/unlisted-routes.json`), the gate list
+  (`apps/api-go/conformance/ported.json`) and that record
+  ([contract](../../specs/041-laravel-go-api/contracts/conformance.md)). Each operation
+  is `correct`, `wrong`, `behind` (its contract changed after it was ported, so it is
+  closed) or `not_ported`. `--report` exits 1 on any `wrong`; `--against <ref>` also
+  fails when an operation that was on the gate list at that commit is no longer
+  correct.
+- **A running build.** `node tooling/api-conformance.mjs --stack <url>` reads
+  `/health/build` and requests every operation without credentials: a closed one must
+  answer the not-available response, an open one anything else. Run it against both
+  builds after a switch; on a PHP build nothing may be closed. Writes to an open
+  operation are not sent.
 
 ## Go runtime
 

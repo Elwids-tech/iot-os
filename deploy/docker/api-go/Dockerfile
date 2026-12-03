@@ -6,8 +6,10 @@
 # The pre-build step: what the application embeds about the rest of the repository.
 FROM node:22-alpine AS prebuild
 WORKDIR /src
-COPY tooling/api-go/prebuild.mjs tooling/api-go/prebuild.mjs
-COPY contracts/openapi/openapi.json contracts/openapi/openapi.json
+COPY tooling/api-go/prebuild.mjs tooling/api-go/operation-hash.mjs tooling/api-go/
+# The contract refers to schemas in other contract folders, and they are part of an
+# operation's hash.
+COPY contracts contracts
 COPY apps/api/database/migrations apps/api/database/migrations
 RUN node tooling/api-go/prebuild.mjs
 

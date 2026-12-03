@@ -20,6 +20,22 @@ type Operation struct {
 	Method string `json:"method"`
 	// Path is the request path, with the contract's server prefix: /api/v1/...
 	Path string `json:"path"`
+	// Hash is what the gate list must hold for the operation to be open: it changes
+	// when the operation's contract does (tooling/api-go/operation-hash.mjs).
+	Hash string `json:"hash"`
+}
+
+// Route is one route the PHP application serves outside the public contract
+// (contracts/openapi/unlisted-routes.json).
+type Route struct {
+	// ID is the route's name, or its methods and path when it has none.
+	ID      string   `json:"id"`
+	Methods []string `json:"methods"`
+	Path    string   `json:"path"`
+	// Rest names the parameters that take the rest of the path, as `storage/{path}`
+	// does in the PHP application.
+	Rest []string `json:"rest"`
+	Hash string   `json:"hash"`
 }
 
 type Info struct {
@@ -28,6 +44,7 @@ type Info struct {
 	// Contract is the hash of contracts/openapi/openapi.json, as "sha256:<hex>".
 	Contract   string      `json:"contract"`
 	Operations []Operation `json:"operations"`
+	Unlisted   []Route     `json:"unlisted"`
 }
 
 // Load returns the embedded build information.

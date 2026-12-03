@@ -1,0 +1,9 @@
+{
+  "operations": {
+    "things.index": "sha256:9bc60ecd1c1d0ab5cb0bd21c19059bf569a7fbc7c6e7dea498cdfc24f907a7c6",
+    "things.store": "sha256:0599f32c6bc460f04d4e5509265f16d757dab5e24af1d8fee49abcdbca83bb65",
+    "things.show": "sha256:763f5523a0bfe7847dd42a5e18aa2fc415fe9b8085acd3eaeba5ed5013b3f9ee"
+  },
+  "route": "sha256:db95d05fc46f71485711e79f122f54eb6ae21777119a31f5af2aa2256ef4e764",
+  "rest": "sha256:9c48ca294f471f1888a121e39b49b31dddd7d31e2e3bb38b0c8f871d6ee1130a"
+}

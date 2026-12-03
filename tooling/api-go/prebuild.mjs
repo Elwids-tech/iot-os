@@ -6,7 +6,8 @@
 // apps/api-go/internal/buildinfo/buildinfo.json, which git ignores:
 //
 //   - the newest PHP migration's name, compared with the database at boot (FR-016);
-//   - the hash of the public contract and its operations, which the gate answers for.
+//   - the hash of the public contract, and each operation and each route outside the
+//     contract with its own hash, which the gate answers for.
 //
 // ./taskw, the image and CI run it before `go build`; a build without it does not compile.
 //
@@ -18,8 +19,9 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { operations, routeHash } from './operation-hash.mjs'
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const METHODS = ['get', 'put', 'post', 'delete', 'patch', 'head', 'options', 'trace']
 
 export function buildInformation(repository = root) {
   const migrations = readdirSync(join(repository, 'apps/api/database/migrations'))
@@ -34,24 +36,26 @@ export function buildInformation(repository = root) {
   const document = JSON.parse(bytes.toString('utf8'))
   const prefix = (document.servers?.[0]?.url ?? '').replace(/\/$/, '')
 
-  const operations = []
-  for (const [path, item] of Object.entries(document.paths ?? {})) {
-    for (const method of METHODS) {
-      const operation = item[method]
-      if (operation === undefined) continue
-      if (typeof operation.operationId !== 'string' || operation.operationId === '') {
-        throw new Error(`${method.toUpperCase()} ${path} has no operationId`)
-      }
-      operations.push({ id: operation.operationId, method: method.toUpperCase(), path: prefix + path })
-    }
-  }
-  operations.sort((a, b) => (a.path === b.path ? a.method.localeCompare(b.method) : a.path < b.path ? -1 : 1))
+  const unlisted = JSON.parse(readFileSync(join(repository, 'contracts/openapi/unlisted-routes.json'), 'utf8'))
 
   return {
     schema: migrations.at(-1),
     // The same hash the PHP application reports: of the committed file's bytes.
     contract: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
-    operations,
+    // `path` is the request path, with the contract's server prefix; `hash` is what the
+    // gate list must hold for the operation to be open (operation-hash.mjs).
+    operations: operations(document, join(repository, 'contracts/openapi')).map((operation) => ({ ...operation, path: prefix + operation.path })),
+    // The routes the PHP application serves outside the contract.
+    unlisted: unlisted.routes.map((route) => ({
+      id: route.id,
+      methods: route.methods,
+      path: route.path,
+      // Parameters that take the rest of the path, as `storage/{path}` does.
+      rest: Object.entries(route.where ?? {})
+        .filter(([, pattern]) => pattern === '.*')
+        .map(([name]) => name),
+      hash: routeHash(route),
+    })),
   }
 }
 
@@ -63,7 +67,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const target = join(root, 'apps/api-go/internal/buildinfo/buildinfo.json')
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, text)
-    const { schema, operations } = JSON.parse(text)
-    console.log(`wrote ${target.slice(root.length + 1)}: schema ${schema}, ${operations.length} operations`)
+    const { schema, operations: listed, unlisted } = JSON.parse(text)
+    console.log(
+      `wrote ${target.slice(root.length + 1)}: schema ${schema}, ${listed.length} operations, ${unlisted.length} routes outside the contract`,
+    )
   }
 }

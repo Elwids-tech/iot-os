@@ -5,11 +5,14 @@ package conformance
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"go.laravel.com/web"
 
+	ported "app/conformance"
 	"app/internal/buildinfo"
 )
 
@@ -45,35 +48,109 @@ func Refuse(operation, reason string) *web.Response {
 // Gate is the global middleware that answers closed operations before authentication,
 // validation or rate limiting.
 //
-// A path that matches no operation of the contract passes through, and gets the
-// ordinary 404 unless the application has a route for it.
+// A path that matches no operation of the contract and no route the PHP application
+// serves outside it passes through, and gets the ordinary 404.
 type Gate struct{}
 
 func (Gate) Handle(r *web.Request, next web.Next) *web.Response {
-	if id, known := Operation(r.Method, r.URL.Path); known && !Open(id) {
-		return Refuse(id, NotPorted)
+	if id, known := Operation(r.Method, r.URL.Path); known {
+		if state := StateOf(id); state != Open {
+			return Refuse(id, string(state))
+		}
 	}
 
 	return next(r)
 }
 
-// Open reports whether this build serves an operation. Nothing is ported yet, so
-// nothing is open; the gate list (conformance/ported.json) decides from Phase 2.
-func Open(string) bool { return false }
+// State is whether this build serves an operation.
+type State string
 
-// OpenCount is how many operations this build serves.
-func OpenCount() int { return 0 }
+const (
+	// Open: on the gate list with the hash of the contract this build was made from.
+	Open State = "open"
+	// Closed for the reasons the not-available response gives.
+	ClosedNotPorted State = NotPorted
+	ClosedBehind    State = Behind
+)
 
-// Operation finds the contract operation a request is for. A HEAD request is for the
-// GET operation of its path, as the router answers it.
+// StateOf says whether this build serves an operation, by operationId or by the id of
+// a route outside the contract. Absent from the gate list it was never ported; there
+// with another hash, its contract changed after it was ported.
+func StateOf(id string) State {
+	entry, listed := list.Load().Operations[id]
+	if !listed {
+		return ClosedNotPorted
+	}
+	if hash, known := hashes()[id]; !known || hash != entry.Contract {
+		return ClosedBehind
+	}
+
+	return Open
+}
+
+// OpenCount is how many operations of the public contract this build serves. Routes
+// outside the contract are not counted: the total it is reported beside is the
+// contract's.
+func OpenCount() int {
+	open := 0
+	for _, operation := range buildinfo.Load().Operations {
+		if StateOf(operation.ID) == Open {
+			open++
+		}
+	}
+
+	return open
+}
+
+var list atomic.Pointer[ported.List]
+
+func init() { UseList(nil) }
+
+// UseList replaces the gate list, for tests; nil restores the committed one.
+func UseList(with *ported.List) {
+	if with == nil {
+		committed := ported.Load()
+		with = &committed
+	}
+	list.Store(with)
+}
+
+var hashes = sync.OnceValue(func() map[string]string {
+	info := buildinfo.Load()
+	out := make(map[string]string, len(info.Operations)+len(info.Unlisted))
+	for _, operation := range info.Operations {
+		out[operation.ID] = operation.Hash
+	}
+	for _, route := range info.Unlisted {
+		out[route.ID] = route.Hash
+	}
+
+	return out
+})
+
+// Operation finds what a request is for: an operation of the contract, by its
+// operationId, or a route the PHP application serves outside it, by its id. A HEAD
+// request is for the GET of its path, as the router answers it.
 func Operation(method, path string) (id string, known bool) {
 	if method == http.MethodHead {
 		method = http.MethodGet
 	}
 	segments := split(path)
 	best, bestScore := "", -1
-	for _, candidate := range index()[key{method, len(segments)}] {
+	for _, candidate := range index().exact[key{method, len(segments)}] {
 		if score, ok := candidate.match(segments); ok && score > bestScore {
+			best, bestScore = candidate.id, score
+		}
+	}
+	if bestScore >= 0 {
+		return best, true
+	}
+	// A route whose last parameter takes the rest of the path.
+	for _, candidate := range index().rest[method] {
+		if len(segments) < len(candidate.segments) {
+			continue
+		}
+		if score, ok := candidate.match(segments[:len(candidate.segments)]); ok && score > bestScore {
 			best, bestScore = candidate.id, score
 		}
 	}
@@ -131,19 +208,38 @@ func (p pattern) match(segments []string) (score int, ok bool) {
 	return score, true
 }
 
-var index = sync.OnceValue(func() map[key][]pattern {
-	patterns := map[key][]pattern{}
-	for _, operation := range buildinfo.Load().Operations {
-		parts := split(operation.Path)
+type table struct {
+	// exact holds patterns by method and number of segments.
+	exact map[key][]pattern
+	// rest holds, by method, patterns whose last parameter takes the rest of the path.
+	rest map[string][]pattern
+}
+
+var index = sync.OnceValue(func() table {
+	t := table{exact: map[key][]pattern{}, rest: map[string][]pattern{}}
+	add := func(id, method, path string, rest []string) {
+		parts := split(path)
 		segments := make([]segment, len(parts))
 		for i, part := range parts {
 			segments[i] = parse(part)
 		}
-		k := key{operation.Method, len(parts)}
-		patterns[k] = append(patterns[k], pattern{operation.ID, segments})
+		k := key{method, len(parts)}
+		t.exact[k] = append(t.exact[k], pattern{id, segments})
+		if last := parts[len(parts)-1]; len(last) > 2 && slices.Contains(rest, last[1:len(last)-1]) {
+			t.rest[method] = append(t.rest[method], pattern{id, segments})
+		}
+	}
+	info := buildinfo.Load()
+	for _, operation := range info.Operations {
+		add(operation.ID, operation.Method, operation.Path, nil)
+	}
+	for _, route := range info.Unlisted {
+		for _, method := range route.Methods {
+			add(route.ID, method, route.Path, route.Rest)
+		}
 	}
 
-	return patterns
+	return t
 })
 
 func split(path string) []string {

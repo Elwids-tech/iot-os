@@ -1,0 +1,410 @@
+{
+  "version": 1,
+  "routes": [
+    {
+      "id": "GET /",
+      "name": null,
+      "methods": [
+        "GET"
+      ],
+      "path": "/",
+      "where": {},
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "id": "mcp.oauth.authorization-server",
+      "name": "mcp.oauth.authorization-server",
+      "methods": [
+        "GET"
+      ],
+      "path": "/.well-known/oauth-authorization-server",
+      "where": {},
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess"
+      ]
+    },
+    {
+      "id": "mcp.oauth.authorization-server.nested",
+      "name": "mcp.oauth.authorization-server.nested",
+      "methods": [
+        "GET"
+      ],
+      "path": "/.well-known/oauth-authorization-server/{path}",
+      "where": {
+        "path": ".*"
+      },
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess"
+      ]
+    },
+    {
+      "id": "mcp.oauth.protected-resource",
+      "name": "mcp.oauth.protected-resource",
+      "methods": [
+        "GET"
+      ],
+      "path": "/.well-known/oauth-protected-resource",
+      "where": {},
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess"
+      ]
+    },
+    {
+      "id": "mcp.oauth.protected-resource.nested",
+      "name": "mcp.oauth.protected-resource.nested",
+      "methods": [
+        "GET"
+      ],
+      "path": "/.well-known/oauth-protected-resource/{path}",
+      "where": {
+        "path": ".*"
+      },
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess"
+      ]
+    },
+    {
+      "id": "POST /api/internal/adapters/events",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/adapters/events",
+      "where": {},
+      "middleware": [
+        "api"
+      ]
+    },
+    {
+      "id": "POST /api/internal/adapters/receiver-reports",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/adapters/receiver-reports",
+      "where": {},
+      "middleware": [
+        "api"
+      ]
+    },
+    {
+      "id": "POST /api/internal/devices/automation-command-check",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/devices/automation-command-check",
+      "where": {},
+      "middleware": [
+        "api",
+        "App\\Domain\\Devices\\Http\\Middleware\\AuthenticateDeviceRuntime"
+      ]
+    },
+    {
+      "id": "POST /api/internal/devices/events",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/devices/events",
+      "where": {},
+      "middleware": [
+        "api",
+        "App\\Domain\\Devices\\Http\\Middleware\\AuthenticateDeviceRuntime"
+      ]
+    },
+    {
+      "id": "POST /api/internal/devices/events/batch",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/devices/events/batch",
+      "where": {},
+      "middleware": [
+        "api",
+        "App\\Domain\\Devices\\Http\\Middleware\\AuthenticateDeviceRuntime"
+      ]
+    },
+    {
+      "id": "POST /api/internal/devices/outbox/ack",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/devices/outbox/ack",
+      "where": {},
+      "middleware": [
+        "api",
+        "App\\Domain\\Devices\\Http\\Middleware\\AuthenticateDeviceRuntime"
+      ]
+    },
+    {
+      "id": "POST /api/internal/devices/outbox/claim",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/devices/outbox/claim",
+      "where": {},
+      "middleware": [
+        "api",
+        "App\\Domain\\Devices\\Http\\Middleware\\AuthenticateDeviceRuntime"
+      ]
+    },
+    {
+      "id": "POST /api/internal/devices/outbox/{event}/ack",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/devices/outbox/{event}/ack",
+      "where": {},
+      "middleware": [
+        "api",
+        "App\\Domain\\Devices\\Http\\Middleware\\AuthenticateDeviceRuntime"
+      ]
+    },
+    {
+      "id": "GET /api/internal/devices/state",
+      "name": null,
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/internal/devices/state",
+      "where": {},
+      "middleware": [
+        "api",
+        "App\\Domain\\Devices\\Http\\Middleware\\AuthenticateDeviceRuntime"
+      ]
+    },
+    {
+      "id": "POST /api/internal/notifications/alertmanager",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/notifications/alertmanager",
+      "where": {},
+      "middleware": [
+        "api"
+      ]
+    },
+    {
+      "id": "POST /api/internal/notifications/watchdog",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/internal/notifications/watchdog",
+      "where": {},
+      "middleware": [
+        "api"
+      ]
+    },
+    {
+      "id": "GET /api/internal/notifications/watchdog-preferences",
+      "name": null,
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/internal/notifications/watchdog-preferences",
+      "where": {},
+      "middleware": [
+        "api"
+      ]
+    },
+    {
+      "id": "api.internal.portal-addresses.ask",
+      "name": "api.internal.portal-addresses.ask",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/internal/portal-addresses/ask",
+      "where": {},
+      "middleware": [
+        "api"
+      ]
+    },
+    {
+      "id": "stripe.webhook",
+      "name": "stripe.webhook",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/stripe/webhook",
+      "where": {},
+      "middleware": [
+        "api"
+      ]
+    },
+    {
+      "id": "GET /health/build",
+      "name": null,
+      "methods": [
+        "GET"
+      ],
+      "path": "/health/build",
+      "where": {},
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "id": "GET /health/ready",
+      "name": null,
+      "methods": [
+        "GET"
+      ],
+      "path": "/health/ready",
+      "where": {},
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "id": "GET /internal/ops/metrics",
+      "name": null,
+      "methods": [
+        "GET"
+      ],
+      "path": "/internal/ops/metrics",
+      "where": {},
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "id": "DELETE /mcp",
+      "name": null,
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/mcp",
+      "where": {},
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess"
+      ]
+    },
+    {
+      "id": "GET /mcp",
+      "name": null,
+      "methods": [
+        "GET"
+      ],
+      "path": "/mcp",
+      "where": {},
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess"
+      ]
+    },
+    {
+      "id": "POST /mcp",
+      "name": null,
+      "methods": [
+        "POST"
+      ],
+      "path": "/mcp",
+      "where": {},
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess",
+        "Laravel\\Mcp\\Server\\Middleware\\ReorderJsonAccept",
+        "Laravel\\Mcp\\Server\\Middleware\\ValidateMcpHeaders",
+        "Laravel\\Mcp\\Server\\Middleware\\AddWwwAuthenticateHeader",
+        "auth:mcp",
+        "App\\Domain\\Agents\\Http\\Middleware\\AuthenticateAgent"
+      ]
+    },
+    {
+      "id": "passport.authorizations.authorize",
+      "name": "passport.authorizations.authorize",
+      "methods": [
+        "GET"
+      ],
+      "path": "/oauth/authorize",
+      "where": {},
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess:any",
+        "web",
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireMcpResource",
+        "App\\Domain\\Authentication\\Http\\Middleware\\RequireTwoStep",
+        "App\\Domain\\Authentication\\Http\\Middleware\\RestrictImpersonation"
+      ]
+    },
+    {
+      "id": "mcp.oauth.register",
+      "name": "mcp.oauth.register",
+      "methods": [
+        "POST"
+      ],
+      "path": "/oauth/register",
+      "where": {},
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess",
+        "throttle:10,1"
+      ]
+    },
+    {
+      "id": "passport.token",
+      "name": "passport.token",
+      "methods": [
+        "POST"
+      ],
+      "path": "/oauth/token",
+      "where": {},
+      "middleware": [
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireAgentAccess:any",
+        "throttle:60,1",
+        "App\\Domain\\Agents\\Http\\Middleware\\RequireMcpResource"
+      ]
+    },
+    {
+      "id": "sanctum.csrf-cookie",
+      "name": "sanctum.csrf-cookie",
+      "methods": [
+        "GET"
+      ],
+      "path": "/sanctum/csrf-cookie",
+      "where": {},
+      "middleware": [
+        "web"
+      ]
+    },
+    {
+      "id": "storage.local",
+      "name": "storage.local",
+      "methods": [
+        "GET"
+      ],
+      "path": "/storage/{path}",
+      "where": {
+        "path": ".*"
+      },
+      "middleware": []
+    },
+    {
+      "id": "storage.local.upload",
+      "name": "storage.local.upload",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/storage/{path}",
+      "where": {
+        "path": ".*"
+      },
+      "middleware": []
+    },
+    {
+      "id": "GET /up",
+      "name": null,
+      "methods": [
+        "GET"
+      ],
+      "path": "/up",
+      "where": {},
+      "middleware": []
+    }
+  ]
+}
