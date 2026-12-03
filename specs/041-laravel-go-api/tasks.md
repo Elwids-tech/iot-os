@@ -74,7 +74,7 @@ is the Go application and the choice of build (T007, T011 to T020).
   lands with the gate that sends it (T015)
 - [x] T006 [US1] PHP migration in apps/api/database/migrations: the single-row
   `api_build` table (owner `php`) and the empty schema `api_go`
-- [ ] T007 [US1] A database role for the Go application with structure rights on
+- [x] T007 [US1] A database role for the Go application with structure rights on
   `api_go` only: created in the development stack's database setup, with a documented
   step for a database that already exists (FR-014)
 - [x] T008 [US1] `php artisan api:claim` in apps/api/app/Support/Build: status, refusal
@@ -87,35 +87,55 @@ is the Go application and the choice of build (T007, T011 to T020).
   that the API waits for, so both builds prepare a database the same way. The PHP
   image keeps migrating when its API starts (nothing is left to do after
   `api-migrate`), so `up --no-deps api` still applies a new migration
-- [ ] T011 [P] [US1] Create apps/api-go from the official skeleton without its front
+- [x] T011 [P] [US1] Create apps/api-go from the official skeleton without its front
   end, as its own module outside go.work: Go 1.27.3 and an exact framework version in
   go.mod, committed go.sum, DEPENDENCIES.md with the first rows, an AGENTS.md for the
   application, and tooling/api-go/prebuild.mjs writing internal/buildinfo/ (FR-023)
-- [ ] T012 [US1] Go connection with `search_path = api_go, public` and housekeeping
+- [x] T012 [US1] Go connection with `search_path = api_go, public` and housekeeping
   migrations; tests that they land in `api_go`, that the role cannot create a table
   in `public`, and that `migrate:fresh` leaves `public` untouched (FR-014, FR-015)
-- [ ] T013 [US1] Schema check at boot against the migration name the pre-build step
+- [x] T013 [US1] Schema check at boot against the migration name the pre-build step
   embedded; tests for a newer and an older database (FR-016)
-- [ ] T014 [US1] The Go `api:claim` command, the process guard and `GET /health/build`
+- [x] T014 [US1] The Go `api:claim` command, the process guard and `GET /health/build`
   in apps/api-go/support/build, passing the same contract cases as T008 and T009
-- [ ] T015 [US1] Gate middleware that answers every known route with the
+- [x] T015 [US1] Gate middleware that answers every known route with the
   not-available response and unknown paths with the ordinary 404; add
   `api.not-available.v1` to contracts/internal/build/ and the catalogue, and test
   against its cases (FR-004)
-- [ ] T016 [P] [US1] deploy/docker/api-go/Dockerfile: staged, module- and
+- [x] T016 [P] [US1] deploy/docker/api-go/Dockerfile: staged, module- and
   build-cached, pre-build step first, `GOWORK=off`, non-root, amd64 and arm64
-- [ ] T017 [US1] deploy/compose/compose.api-go.yml and
+- [x] T017 [US1] deploy/compose/compose.api-go.yml and
   compose.adapters.api-go.yml; Taskfile.yml reads `IOT_API_BUILD`, adds the
   overlays and runs the claim when the build changes; `./taskw doctor` names the
   build (FR-001, FR-002, FR-003)
-- [ ] T018 [US1] `api-go` job in .github/workflows/ci.yml, path-filtered and nightly:
+- [x] T018 [US1] `api-go` job in .github/workflows/ci.yml, path-filtered and nightly:
   gofmt, go vet, `go mod tidy` drift, govulncheck, tests on TimescaleDB; confirm every
   other job's results, the runtime's among them, are unchanged (SC-001)
-- [ ] T019 [P] [US1] Docs: choosing a build and rebuilding one Go service in
+- [x] T019 [P] [US1] Docs: choosing a build and rebuilding one Go service in
   docs/dev/local-setup.md; the shared table names, the claim and `GOWORK=off` in
   docs/dev/gotchas.md; the repository map and commands in AGENTS.md
-- [ ] T020 [US1] Verify quickstart steps 1 to 4 from one commit: default build
+- [x] T020 [US1] Verify quickstart steps 1 to 4 from one commit: default build
   unchanged, Go build up, never both, back to PHP
+
+As built in pull request 1b, where it differs from the lines above:
+
+- T012: the search path is set on the role as well as on the connection, because the
+  framework's test connection ignores the connection setting.
+- T011: `go.mod` keeps `go 1.27.3` and adds `toolchain go1.27.4`; `govulncheck` reports
+  GO-2026-6859 in `net/http` of 1.27.3. The runtime's pin is a separate change.
+- T015: the gate knows the public contract's operations. A route outside the contract
+  (`/sanctum/csrf-cookie`, `/api/internal/devices/*`, `/health/ready`) answers 404 on
+  a Go build until T021 lists them.
+- T014: `automation:work` and `integrations:webhooks-work` hold the claim and do
+  nothing until their phases; `./taskw devices:up` skips `devices:reprovision-broker`
+  on a Go build.
+- T012: the tests build their database from a hand-kept copy of the few PHP tables
+  Phase 1 reads (apps/api-go/tests/testdata/public.sql) until T024 exports the schema.
+- T018: the job is its own workflow (.github/workflows/api-go.yml) so it can run
+  nightly; ci.yml calls it when the change touches its paths. It also builds the image.
+- T020: run on 2026-12-03 in the development stack. PHP to Go took about 35 seconds;
+  PHP's claim was refused while the Go queue held a job and succeeded once cleared;
+  a worker of either build started on the other's database exited with the refusal.
 
 ## Phase 2: The progress check (pull request 2) — User Story 2 (P1)
 

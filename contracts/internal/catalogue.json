@@ -164,10 +164,29 @@
     "reading": "tolerant",
     "live_check": "none",
     "producer_tests": [
-      "apps/api/tests/Feature/Support/Build/BuildInformationTest.php"
+      "apps/api/tests/Feature/Support/Build/BuildInformationTest.php",
+      "apps/api-go/tests/feature/build_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Support/Build/BuildInformationTest.php"
+      "apps/api/tests/Feature/Support/Build/BuildInformationTest.php",
+      "apps/api-go/tests/feature/build_test.go"
+    ]
+  },
+  {
+    "id": "api.not-available.v1",
+    "group": "state",
+    "schema": "internal/build/api.not-available.v1.schema.json",
+    "producer": "control_plane",
+    "consumer": "control_plane",
+    "dedup": "none",
+    "fences": [],
+    "reading": "tolerant",
+    "live_check": "none",
+    "producer_tests": [
+      "apps/api-go/tests/feature/gate_test.go"
+    ],
+    "consumer_tests": [
+      "apps/api-go/tests/feature/gate_test.go"
     ]
   }
 ]

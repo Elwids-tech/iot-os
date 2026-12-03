@@ -1,0 +1,28 @@
+#!/usr/bin/env sh
+# Creates the Go API's database role, or brings its rights up to date (spec 041, FR-014).
+#
+# Connects as the role that owns the database, through DATABASE_URL when it is set and
+# through the libpq variables (PGHOST, PGUSER, PGPASSWORD, PGDATABASE) otherwise. The
+# role's password comes from API_GO_DB_PASSWORD. Safe to run again.
+#
+#   DATABASE_URL=postgres://owner@db.example.com/iot_os API_GO_DB_PASSWORD=... tooling/api-go/ensure-db-role
+set -eu
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+: "${API_GO_DB_PASSWORD:?Set API_GO_DB_PASSWORD to the password the Go API connects with}"
+
+run() {
+  if [ -n "${DATABASE_URL:-}" ]; then
+    psql "$DATABASE_URL" --quiet --no-psqlrc -v ON_ERROR_STOP=1 "$@"
+  else
+    psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 "$@"
+  fi
+}
+
+run -f "$here/role.sql"
+# The password travels as a psql variable, so it is quoted by psql and never part of a
+# command line another process could read.
+run -v password="$API_GO_DB_PASSWORD" <<'SQL'
+ALTER ROLE iot_api_go LOGIN PASSWORD :'password';
+SQL
+echo "the role iot_api_go is ready"

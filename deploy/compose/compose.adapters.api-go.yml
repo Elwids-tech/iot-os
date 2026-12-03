@@ -1,0 +1,18 @@
+# The Laravel Go build of the adapter worker (spec 041). Add it after
+# compose.adapters.yml when the stack runs with compose.api-go.yml; ./taskw has no task
+# for the adapters overlay, so name both files in the command you run by hand
+# (docs/dev/local-setup.md).
+services:
+  adapter-worker:
+    # The same tag as compose.api-go.yml gives the rest of the Go build.
+    image: ${COMPOSE_PROJECT_NAME}-api-go
+    build:
+      context: ../..
+      dockerfile: deploy/docker/api-go/Dockerfile
+    environment:
+      DATABASE_URL: postgres://iot_api_go:${IOT_API_GO_DB_PASSWORD:-iot_api_go_dev_only}@timescaledb:5432/${IOT_POSTGRES_DATABASE:-iot_os}?sslmode=disable
+      DB_CONNECTION: ""
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      MAIL_MAILER: log
+    command: ["/app/api", "queue:work", "--queue=device-adapters", "--sleep=1", "--max-time=3600"]

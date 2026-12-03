@@ -1,0 +1,102 @@
+# The Laravel Go build of the API (spec 041, ADR-057). `IOT_API_BUILD=go ./taskw ...`
+# adds this file after compose.app.yml and any devices overlay.
+#
+# It swaps the application behind the existing service names and changes nothing else:
+# ports, networks, health checks and what depends on the API stay as compose.app.yml
+# has them (FR-003). The PHP image still runs once, as `api-migrate`: the PHP
+# migrations own the schema in either build.
+#
+# One database has one owner. ./taskw changes it (tooling/api-build); a container of
+# the other build exits with "this database is claimed by ...".
+
+x-api-go-build: &api-go-build
+  context: ../..
+  dockerfile: deploy/docker/api-go/Dockerfile
+
+# One tag of its own for every service. Without it the Go image would take the PHP
+# services' default tags (`<project>-api` and so on), and a later `up` without
+# `--build` would start it under PHP's name.
+x-api-go-image: &api-go-image ${COMPOSE_PROJECT_NAME}-api-go
+
+# Merged over the PHP application's environment, which the Go application ignores
+# except for the names below.
+x-api-go-environment: &api-go-environment
+  # The Go application's own role: rows in `public`, structure in `api_go` only.
+  # The password is part of a URL, so keep it to letters, digits, `-` and `_`.
+  DATABASE_URL: postgres://iot_api_go:${IOT_API_GO_DB_PASSWORD:-iot_api_go_dev_only}@timescaledb:5432/${IOT_POSTGRES_DATABASE:-iot_os}?sslmode=disable
+  # PHP's value names its driver; here it would name a connection that does not exist.
+  DB_CONNECTION: ""
+  # Its sessions, cache and queue live in the schema `api_go`.
+  SESSION_DRIVER: database
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  # No SMTP transport until the phase that ports mail; nothing sends mail before then.
+  MAIL_MAILER: log
+  SERVER_HOST: 0.0.0.0
+  SERVER_PORT: "8000"
+
+services:
+  api:
+    image: *api-go-image
+    build: *api-go-build
+    environment: *api-go-environment
+    depends_on:
+      api-go-role:
+        condition: service_completed_successfully
+
+  # Creates the Go application's database role, or brings its rights up to date, after
+  # the PHP migrations have created the schema `api_go`. Runs once and exits.
+  api-go-role:
+    image: ${IOT_POSTGRES_IMAGE}
+    environment:
+      PGHOST: timescaledb
+      PGDATABASE: ${IOT_POSTGRES_DATABASE:-iot_os}
+      PGUSER: ${IOT_POSTGRES_USER:-iot_os}
+      PGPASSWORD: ${IOT_POSTGRES_PASSWORD:-iot_os_dev_only}
+      API_GO_DB_PASSWORD: ${IOT_API_GO_DB_PASSWORD:-iot_api_go_dev_only}
+    volumes:
+      - ../../tooling/api-go:/api-go:ro
+    entrypoint: ["sh", "/api-go/ensure-db-role"]
+    depends_on:
+      api-migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    networks:
+      - internal
+
+  # Not ported yet: these two hold the claim and do nothing (apps/api-go/commands/idle.go).
+  automation-worker:
+    image: *api-go-image
+    build: *api-go-build
+    environment: *api-go-environment
+    command: ["/app/api", "automation:work"]
+
+  webhooks-worker:
+    image: *api-go-image
+    build: *api-go-build
+    environment: *api-go-environment
+    command: ["/app/api", "integrations:webhooks-work"]
+
+  default-worker:
+    image: *api-go-image
+    build: *api-go-build
+    environment: *api-go-environment
+    command: ["/app/api", "queue:work", "--queue=default", "--sleep=2", "--max-time=3600"]
+
+  alerts-worker:
+    image: *api-go-image
+    build: *api-go-build
+    environment: *api-go-environment
+    command: ["/app/api", "queue:work", "--queue=alerts", "--sleep=1", "--max-time=3600"]
+
+  assistant-worker:
+    image: *api-go-image
+    build: *api-go-build
+    environment: *api-go-environment
+    command: ["/app/api", "queue:work", "--queue=assistant", "--sleep=1", "--max-time=3600"]
+
+  scheduler:
+    image: *api-go-image
+    build: *api-go-build
+    environment: *api-go-environment
+    command: ["/app/api", "schedule:work"]

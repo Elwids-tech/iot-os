@@ -74,6 +74,39 @@ jobs:
       - run: php artisan test --compact
       - run: php artisan contract:coverage
 
+  # The Laravel Go build of the API (spec 041) is checked when a change touches what
+  # it is made from, and every night (api-go.yml). A release checks it always.
+  api-go-changes:
+    name: API (Go) changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # A pull request is checked out as its merge commit, and a push to main is
+          # the merged commit: the first parent is what the change is compared with.
+          fetch-depth: 2
+      - id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; }; then
+            paths='^(apps/api-go/|tooling/api-go/|deploy/docker/api-go/|apps/api/database/migrations/|contracts/internal/|contracts/openapi/openapi\.json$|\.github/workflows/(ci|api-go)\.yml$)'
+            if ! git diff --name-only HEAD^1 HEAD | grep -Eq "$paths"; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  api-go:
+    needs: api-go-changes
+    if: needs.api-go-changes.outputs.run == 'true'
+    uses: ./.github/workflows/api-go.yml
+
   runtime:
     name: Runtime (Go)
     runs-on: ubuntu-latest

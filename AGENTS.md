@@ -10,6 +10,7 @@ disagrees with it, fix the doc. New features follow Spec Kit
 ## Repository map
 
 - `apps/api` Laravel API and workers (`app/Domain/<Domain>`); `apps/portal`, `apps/admin` React apps
+- `apps/api-go` the Laravel Go build of the API, an experiment: PHP stays the default (spec 041, ADR-057; [its rules](apps/api-go/AGENTS.md))
 - `apps/docs` the platform's public landing page and developer docs (Astro, Starlight, GitHub Pages; ADR-021)
 - `services/runtime` Go runtime (Sparkplug, storage, rules, DAGs, commands); `services/adapters` adapter manager
 - `packages/ui` design-system kit; `packages/charts`, `api-client`, `workflow-editor`, `integration-sdk`
@@ -23,6 +24,9 @@ disagrees with it, fix the doc. New features follow Spec Kit
 - Setup: `./tooling/bootstrap`, `./taskw devices:setup`, `./taskw devices:up` (full stack); `./taskw doctor`.
 - Checks: `./taskw lint`, `./taskw test`, `cd apps/api && php artisan test --compact`,
   `pnpm --filter @iot-os/portal lint` (and admin), `./taskw devices:test`.
+- Go build of the API: `IOT_API_BUILD=go ./taskw devices:up`
+  ([choosing a build](docs/dev/local-setup.md#choose-a-build-of-the-api)); its checks run from
+  `apps/api-go` with `GOWORK=off`.
 - Rebuild one service, keeping the stack's env files and overlays:
   `rtk proxy docker compose --env-file .env --env-file .local/devices/devices.env -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml -f deploy/compose/compose.devices.yml up -d --build --no-deps <services>`
   ([which services](docs/dev/local-setup.md#rebuild-one-service)).

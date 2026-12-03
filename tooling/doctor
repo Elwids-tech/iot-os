@@ -100,6 +100,13 @@ else
   fail ".env is missing; run ./tooling/bootstrap"
 fi
 
+# Which build of the API ./taskw starts (spec 041): PHP unless IOT_API_BUILD says go.
+case "${IOT_API_BUILD:-php}" in
+  php) pass "API build: php (the default; IOT_API_BUILD=go starts the Laravel Go build)" ;;
+  go) pass "API build: go (the Laravel Go build, from IOT_API_BUILD; not released)" ;;
+  *) fail "IOT_API_BUILD is '${IOT_API_BUILD}'; it must be php or go" ;;
+esac
+
 command_version node "v$NODE_VERSION" --version
 command_version pnpm "$PNPM_VERSION" --version
 command_version php "PHP $PHP_VERSION" --version
