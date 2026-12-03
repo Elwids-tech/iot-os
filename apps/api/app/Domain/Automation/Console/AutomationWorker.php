@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Automation\Console;
 
 use App\Domain\Automation\Services\DagActions;
+use App\Support\Build\BuildGuard;
 use App\Support\Operations;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ final class AutomationWorker extends Command
             });
         }
         do {
+            BuildGuard::tick();
             Operations::heartbeat();
             foreach (DB::table('automation_actions')->whereIn('status', ['accepted', 'dispatched'])->orderBy('updated_at')->limit(100)->pluck('id') as $id) {
                 try {

@@ -1,0 +1,132 @@
+[
+  {
+    "description": "the PHP application on its own database",
+    "valid": true,
+    "data": {
+      "implementation": "php",
+      "owner": "php",
+      "schema": "2026_12_18_000100_create_api_build",
+      "contract": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "operations": {
+        "open": 524,
+        "total": 524
+      }
+    }
+  },
+  {
+    "description": "a Go build that serves three operations so far",
+    "valid": true,
+    "data": {
+      "implementation": "go",
+      "owner": "go",
+      "schema": "2026_12_18_000100_create_api_build",
+      "contract": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "operations": {
+        "open": 3,
+        "total": 555
+      }
+    }
+  },
+  {
+    "description": "the PHP application on a database the Go application owns (sent with 503)",
+    "valid": true,
+    "data": {
+      "implementation": "php",
+      "owner": "go",
+      "schema": "2026_12_18_000100_create_api_build",
+      "contract": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "operations": {
+        "open": 524,
+        "total": 524
+      }
+    }
+  },
+  {
+    "description": "an implementation that does not exist",
+    "valid": false,
+    "data": {
+      "implementation": "rust",
+      "owner": "php",
+      "schema": "2026_12_18_000100_create_api_build",
+      "contract": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "operations": {
+        "open": 524,
+        "total": 524
+      }
+    },
+    "error": {
+      "keyword": "enum",
+      "instance_location": "/implementation"
+    }
+  },
+  {
+    "description": "no owner",
+    "valid": false,
+    "data": {
+      "implementation": "php",
+      "schema": "2026_12_18_000100_create_api_build",
+      "contract": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "operations": {
+        "open": 524,
+        "total": 524
+      }
+    },
+    "error": {
+      "keyword": "required",
+      "instance_location": ""
+    }
+  },
+  {
+    "description": "a contract hash without its algorithm",
+    "valid": false,
+    "data": {
+      "implementation": "php",
+      "owner": "php",
+      "schema": "2026_12_18_000100_create_api_build",
+      "contract": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "operations": {
+        "open": 524,
+        "total": 524
+      }
+    },
+    "error": {
+      "keyword": "pattern",
+      "instance_location": "/contract"
+    }
+  },
+  {
+    "description": "a schema that is not a migration name",
+    "valid": false,
+    "data": {
+      "implementation": "php",
+      "owner": "php",
+      "schema": "latest",
+      "contract": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "operations": {
+        "open": 524,
+        "total": 524
+      }
+    },
+    "error": {
+      "keyword": "pattern",
+      "instance_location": "/schema"
+    }
+  },
+  {
+    "description": "a count of operations without the total",
+    "valid": false,
+    "data": {
+      "implementation": "php",
+      "owner": "php",
+      "schema": "2026_12_18_000100_create_api_build",
+      "contract": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+      "operations": {
+        "open": 3
+      }
+    },
+    "error": {
+      "keyword": "required",
+      "instance_location": "/operations"
+    }
+  }
+]

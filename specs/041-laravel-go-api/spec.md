@@ -433,3 +433,27 @@ lost or unreadable.
 - **Out of scope**: any change to what the API does; the portal and admin apps; the Go
   runtime and adapter runtimes; hosting on Laravel Cloud; dividing requests between
   the two APIs; sharing sessions; removing the PHP application.
+
+## After the switch *(not part of this spec)*
+
+Raised by the owner on 2026-12-03, once the API was planned in Go: bring the
+ingestion services into the same codebase. It is recorded here so that it is not
+lost; it is decided, if at all, by its own specification and ADR after the switch.
+
+- **The idea**: one Go codebase and one image for the API, its workers, its scheduler
+  and the runtime, each still started as its own process. The aims are code shared
+  between them (the shapes in `contracts/` written once) and fewer images and
+  containers to build and run.
+- **Why not before the switch**: while the PHP API is the default, the runtime must
+  stay a service either API can run against over the same internal contract.
+  Folding it in earlier would break the way back to PHP and would change two things at
+  once in the measurement of SC-005.
+- **Separate processes either way**: ingestion must not share a restart or a crash
+  with request handling. The division of duties in constitution principle I stays;
+  only the packaging would change.
+- **Not covered**: the per-tenant adapter runtimes, which are isolated per tenant on
+  purpose.
+- **Open question, hosting**: whether a managed Laravel host could run any of this.
+  It depends on that host running Laravel Go applications and on what the runtime
+  needs beside it (TimescaleDB, NATS JetStream, an MQTT broker reachable by devices
+  over TLS, and the adapter containers). Nothing is assumed here.

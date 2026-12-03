@@ -152,5 +152,22 @@
       "apps/api/tests/Feature/Domain/Integrations/TelemetryStreamTest.php",
       "packages/integration-sdk/test/stream.test.mjs"
     ]
+  },
+  {
+    "id": "api.build.v1",
+    "group": "state",
+    "schema": "internal/build/api.build.v1.schema.json",
+    "producer": "control_plane",
+    "consumer": "control_plane",
+    "dedup": "none",
+    "fences": [],
+    "reading": "tolerant",
+    "live_check": "none",
+    "producer_tests": [
+      "apps/api/tests/Feature/Support/Build/BuildInformationTest.php"
+    ],
+    "consumer_tests": [
+      "apps/api/tests/Feature/Support/Build/BuildInformationTest.php"
+    ]
   }
 ]

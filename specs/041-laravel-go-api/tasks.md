@@ -62,26 +62,31 @@ Phases 5 to 13 port domains. "Port *X* by the recipe" means all of:
 
 ## Phase 1: Either build (pull request 1) — User Story 1 (P1)
 
-After this pull request a Go build starts and answers every operation with the
+After this phase a Go build starts and answers every operation with the
 not-available response. Nothing is ported yet.
 
-- [ ] T005 [US1] Add `api.build.v1` and `api.not-available.v1` to
-  contracts/internal/build/ (schema, fixture, cases) and register them in
-  contracts/internal/catalogue.json
-- [ ] T006 [US1] PHP migration in apps/api/database/migrations: the single-row
+It lands as two pull requests, each from `main`: 1a is the PHP application's side of
+the claim (T005, T006, T008 to T010), which changes nothing a default stack does; 1b
+is the Go application and the choice of build (T007, T011 to T020).
+
+- [x] T005 [US1] Add `api.build.v1` to contracts/internal/build/ (schema, fixture,
+  cases) and register it in contracts/internal/catalogue.json; `api.not-available.v1`
+  lands with the gate that sends it (T015)
+- [x] T006 [US1] PHP migration in apps/api/database/migrations: the single-row
   `api_build` table (owner `php`) and the empty schema `api_go`
 - [ ] T007 [US1] A database role for the Go application with structure rights on
   `api_go` only: created in the development stack's database setup, with a documented
   step for a database that already exists (FR-014)
-- [ ] T008 [US1] `php artisan api:claim` in apps/api/app/Support/Build: status, refusal
+- [x] T008 [US1] `php artisan api:claim` in apps/api/app/Support/Build: status, refusal
   on a fresh heartbeat or unfinished queued work, `--clear`, deleting the other
   application's sessions; tests for each row of contracts/build.md (FR-005, FR-017)
-- [ ] T009 [US1] PHP process guard for the API, queue workers, the two long-running
+- [x] T009 [US1] PHP process guard for the API, queue workers, the two long-running
   commands and the scheduler, and `GET /health/build`; tests against the contract
   cases (SC-010)
-- [ ] T010 [US1] Move the migration step out of the API container's start command into
-  a one-shot `api-migrate` service in deploy/compose/compose.app.yml, so both builds
-  prepare a database the same way
+- [x] T010 [US1] A one-shot `api-migrate` service in deploy/compose/compose.app.yml
+  that the API waits for, so both builds prepare a database the same way. The PHP
+  image keeps migrating when its API starts (nothing is left to do after
+  `api-migrate`), so `up --no-deps api` still applies a new migration
 - [ ] T011 [P] [US1] Create apps/api-go from the official skeleton without its front
   end, as its own module outside go.work: Go 1.27.3 and an exact framework version in
   go.mod, committed go.sum, DEPENDENCIES.md with the first rows, an AGENTS.md for the
@@ -94,8 +99,9 @@ not-available response. Nothing is ported yet.
 - [ ] T014 [US1] The Go `api:claim` command, the process guard and `GET /health/build`
   in apps/api-go/support/build, passing the same contract cases as T008 and T009
 - [ ] T015 [US1] Gate middleware that answers every known route with the
-  not-available response and unknown paths with the ordinary 404; tests against the
-  contract cases (FR-004)
+  not-available response and unknown paths with the ordinary 404; add
+  `api.not-available.v1` to contracts/internal/build/ and the catalogue, and test
+  against its cases (FR-004)
 - [ ] T016 [P] [US1] deploy/docker/api-go/Dockerfile: staged, module- and
   build-cached, pre-build step first, `GOWORK=off`, non-root, amd64 and arm64
 - [ ] T017 [US1] deploy/compose/compose.api-go.yml and

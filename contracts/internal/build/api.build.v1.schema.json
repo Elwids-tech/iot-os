@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/internal/build/api.build.v1.schema.json",
+  "title": "api.build.v1",
+  "description": "Which application answers as the API and whether it owns the database, GET /health/build (spec 041, ADR-057). Producer: the control plane, in either build (the PHP application today; the Laravel Go application answers the same shape). Consumers: stack tooling and the progress check. Read on demand, not delivered: no deduplication and no fences. Sent with status 200 when the application owns the database and 503 when the other one does. It names no operation and carries nothing a signed-out visitor could not read in the public contract.",
+  "type": "object",
+  "properties": {
+    "implementation": {
+      "description": "The application answering.",
+      "enum": [
+        "php",
+        "go"
+      ]
+    },
+    "owner": {
+      "description": "The implementation named in api_build. When it differs from `implementation` the status is 503 and the application is stopping.",
+      "enum": [
+        "php",
+        "go"
+      ]
+    },
+    "schema": {
+      "description": "The newest PHP migration the application was built with.",
+      "type": "string",
+      "pattern": "^[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{6}_[a-z0-9_]+$",
+      "maxLength": 255
+    },
+    "contract": {
+      "description": "SHA-256 of the contracts/openapi/openapi.json the application was built with.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "operations": {
+      "description": "How much of the API this build serves.",
+      "type": "object",
+      "properties": {
+        "open": {
+          "description": "Operations and routes it serves; for the PHP application always the total.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "description": "Operations and routes the API has.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "open",
+        "total"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "implementation",
+    "owner",
+    "schema",
+    "contract",
+    "operations"
+  ],
+  "additionalProperties": false
+}

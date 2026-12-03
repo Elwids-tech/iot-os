@@ -13,9 +13,13 @@ use App\Domain\Branding\Services\SystemDnsResolver;
 use App\Domain\DeviceProfiles\Services\PublishedParameters;
 use App\Domain\DeviceProfiles\Services\UnitCatalogue;
 use App\Domain\Shared\Models\User;
+use App\Support\Build\ApiBuild;
+use App\Support\Build\BuildGuard;
 use App\Support\Operations;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
@@ -98,7 +102,19 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('support-tickets', static fn (Request $request) => Limit::perHour(10)->by('support-tickets-user:'.$request->user()?->getAuthIdentifier()));
         RateLimiter::for('support-messages', static fn (Request $request) => Limit::perHour(60)->by('support-messages-user:'.$request->user()?->getAuthIdentifier()));
 
-        Queue::looping(static fn () => Operations::heartbeat());
+        Queue::looping(static function (): void {
+            BuildGuard::tick();
+            Operations::heartbeat();
+        });
+        // Spec 041: one application per database. A worker, scheduler or API server of
+        // this application stops on a database the Go application owns, and the health
+        // probe fails there.
+        Event::listen(CommandStarting::class, static fn (CommandStarting $event) => BuildGuard::starting($event->command));
+        Event::listen(DiagnosingHealth::class, static function (): void {
+            if (($owner = BuildGuard::probe()) !== null) {
+                throw new \RuntimeException(ApiBuild::refusal($owner));
+            }
+        });
 
         Gate::before(static fn (?User $user): ?bool => $user?->is_super_admin ? true : null);
 

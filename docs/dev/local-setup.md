@@ -131,6 +131,10 @@ rtk proxy docker compose --env-file .env --env-file .local/devices/devices.env \
 | `services/runtime` | `runtime` (it also builds `broker-admin` in release) |
 | `services/adapters` | `adapter-manager` and `adapter-runtime-image` (adapter overlay) |
 
+A full `up` also runs `api-migrate`, a one-shot service that applies the PHP
+migrations and exits; it shows as `Exited (0)` in `docker compose ps -a`, which is
+its healthy state.
+
 Before rebuilding, check how the running stack was started (the env files and
 overlays may differ from the above) and preserve them
 ([gotchas](gotchas.md#local-stack)). Then verify the change in the running app

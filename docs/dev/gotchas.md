@@ -436,6 +436,21 @@ Things that have cost time before. Add to this list when something surprises you
   and password. Start it with the main checkout's compose files (or an override that
   mounts the main `.local/devices`), then accept the new certificate and set the
   connection's password from `.local/devices/bms-simulator.json`.
+- **A database belongs to one application.** The single row in `api_build` names the
+  owner, `php` unless a Go build of the API has claimed it
+  ([spec 041](../../specs/041-laravel-go-api/contracts/build.md), ADR-057). A PHP worker,
+  scheduler or `artisan serve` started on a database the Go application owns logs
+  `this database is claimed by go; run api:claim to change it` and exits, and `/up`,
+  `/health/ready` and `/health/build` fail. `php artisan api:claim --status` prints the
+  row; `php artisan api:claim` takes the database back, and refuses while the other
+  application has a process seen in the last 30 seconds or queued work of its own.
+  The check costs each long-running process one read every few seconds and one row in
+  `operation_heartbeats` named `build:php:<role>@<host>`; `migrate` and every other
+  one-off command run on any database.
+- **`api-migrate` runs the migrations on a full `up`; the PHP API still migrates when
+  it starts.** The one-shot service is the step both builds of the API share. The API
+  container's own `migrate` then finds nothing to do, and is what keeps
+  `up -d --build --no-deps api` applying a new migration.
 - **Containers build from source with no bind mounts.** A source edit does
   nothing to the served app until you rebuild the affected service
   ([local setup](local-setup.md#rebuild-one-service)).

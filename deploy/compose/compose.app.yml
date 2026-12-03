@@ -82,12 +82,31 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+      api-migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8000/up >/dev/null"]
       interval: 5s
       timeout: 5s
       retries: 30
     restart: unless-stopped
+    networks:
+      - internal
+
+  # Runs the PHP migrations once and exits, as the release's migrate service does. The
+  # PHP migrations own the schema in either build of the API (spec 041, FR-014), so this
+  # is the step both builds share. The PHP image still migrates when its API starts,
+  # which finds nothing left to do here and keeps `up --no-deps api` migrating.
+  api-migrate:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/api/Dockerfile
+    environment: *api-environment
+    command: ["php", "artisan", "migrate", "--force"]
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    restart: "no"
     networks:
       - internal
 

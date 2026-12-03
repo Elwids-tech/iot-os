@@ -1,0 +1,10 @@
+{
+  "implementation": "php",
+  "owner": "php",
+  "schema": "2026_12_18_000100_create_api_build",
+  "contract": "sha256:3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+  "operations": {
+    "open": 524,
+    "total": 524
+  }
+}
