@@ -476,7 +476,8 @@ jobs:
   tooling:
     name: Tooling (Python)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The simulator tests alone take 7 to 9 minutes; 10 cut the job off after they passed (#359).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Release hosts run Ubuntu 24.04's Python 3.12.
