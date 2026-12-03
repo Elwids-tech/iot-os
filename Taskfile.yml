@@ -6,6 +6,11 @@ dotenv:
 vars:
   COMPOSE_FILE: deploy/compose/compose.dev.yml
   APP_COMPOSE_FILE: deploy/compose/compose.app.yml
+  # Which build of the API the stack runs (spec 041): php, the default, or go. The Go
+  # build is an overlay on the same service names; tooling/api-build changes the
+  # database's owner when the build changes.
+  API_BUILD: '{{.IOT_API_BUILD | default "php"}}'
+  API_BUILD_COMPOSE: '{{if eq (.IOT_API_BUILD | default "php") "go"}}-f deploy/compose/compose.api-go.yml{{end}}'
 
 tasks:
   default:
@@ -84,14 +89,15 @@ tasks:
       - sh: test -f .env
         msg: Run ./tooling/bootstrap to create .env first.
     cmds:
-      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} config --quiet
+      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} {{.API_BUILD_COMPOSE}} config --quiet
 
   stack:up:
     desc: Build and start the complete local Docker development stack
     deps:
       - stack:config
     cmds:
-      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} up -d --build --wait
+      - tooling/api-build {{.API_BUILD}} --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} {{.API_BUILD_COMPOSE}}
+      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} {{.API_BUILD_COMPOSE}} up -d --build --wait
 
   stack:status:
     desc: Show the complete local Docker development stack
@@ -99,7 +105,7 @@ tasks:
       - sh: test -f .env
         msg: Run ./tooling/bootstrap to create .env first.
     cmds:
-      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} ps
+      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} {{.API_BUILD_COMPOSE}} ps
 
   stack:logs:
     desc: Follow API/portal/admin and infrastructure logs
@@ -107,7 +113,7 @@ tasks:
       - sh: test -f .env
         msg: Run ./tooling/bootstrap to create .env first.
     cmds:
-      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} logs --follow --tail=200
+      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} {{.API_BUILD_COMPOSE}} logs --follow --tail=200
 
   stack:down:
     desc: Stop the complete local Docker development stack
@@ -115,7 +121,7 @@ tasks:
       - sh: test -f .env
         msg: Run ./tooling/bootstrap to create .env first.
     cmds:
-      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} down
+      - docker compose --env-file .env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} {{.API_BUILD_COMPOSE}} down
 
   runtime:test:
     desc: Run Go runtime tests
@@ -161,13 +167,15 @@ tasks:
   devices:config:
     desc: Validate the opt-in Devices overlay (Mosquitto over TLS, the Go runtime)
     cmds:
-      - docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml config --quiet
+      - docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml {{.API_BUILD_COMPOSE}} config --quiet
 
   devices:up:
     desc: Start the opt-in local Devices stack with Mosquitto over TLS
     deps:
       - devices:config
     cmds:
-      - docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml up -d --build --wait
+      - tooling/api-build {{.API_BUILD}} --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml {{.API_BUILD_COMPOSE}}
+      - docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml {{.API_BUILD_COMPOSE}} up -d --build --wait
       # Reapply every connection's credentials and ACLs; a new or reset broker volume has none.
-      - docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml exec -T api php artisan devices:reprovision-broker
+      # Not ported to the Go build yet (spec 041): there the broker keeps what it has.
+      - '{{if eq .API_BUILD "go"}}echo "Skipping devices:reprovision-broker: not ported to the Go build of the API yet."{{else}}docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml exec -T api php artisan devices:reprovision-broker{{end}}'

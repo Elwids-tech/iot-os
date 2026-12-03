@@ -1,0 +1,72 @@
+#!/usr/bin/env sh
+# Makes a stack's database belong to the build of the API that is about to start
+# (spec 041, FR-005, FR-017). ./taskw runs it before `up`.
+#
+#   tooling/api-build <php|go> <docker compose arguments for the stack>
+#
+# One database has one owner, named in the table api_build. When the owner is already
+# the build asked for, this does nothing. Otherwise it stops the other build's API,
+# workers and scheduler, and runs the new build's `api:claim`, which:
+#
+#   - waits for the stopped processes' heartbeats to go stale (up to a minute);
+#   - refuses while the other build has unfinished queued work. Let it finish, or
+#     discard it by running again with IOT_API_CLAIM_CLEAR=1;
+#   - signs everyone out.
+set -eu
+
+want=${1:-}
+case "$want" in
+  php | go) shift ;;
+  *)
+    echo "IOT_API_BUILD is '${want}'; it must be php or go." >&2
+    exit 2
+    ;;
+esac
+
+family="api automation-worker webhooks-worker default-worker alerts-worker assistant-worker scheduler adapter-worker"
+
+# The owner, when the database is up and the PHP migrations have reached it.
+owner=$(docker compose "$@" exec -T timescaledb sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select implementation from public.api_build where id = 1"' \
+  2>/dev/null | tr -d '[:space:]' || true)
+
+if [ "$owner" = "$want" ]; then
+  exit 0
+fi
+# A database that has no claim yet starts as PHP's when the migrations reach it.
+if [ -z "$owner" ] && [ "$want" = php ]; then
+  exit 0
+fi
+
+echo "Changing the API build of this stack: ${owner:-php} to $want."
+
+# Each step names the one service it needs, so nothing else in the stack is touched.
+docker compose "$@" up -d --no-recreate --wait timescaledb
+
+running=$(docker compose "$@" ps --services --status running 2>/dev/null || true)
+to_stop=""
+for service in $family; do
+  if printf '%s\n' "$running" | grep -Fxq "$service"; then
+    to_stop="$to_stop $service"
+  fi
+done
+if [ -n "$to_stop" ]; then
+  # shellcheck disable=SC2086
+  docker compose "$@" stop $to_stop
+fi
+
+# The PHP migrations own the schema in either build, and create the claim's table.
+docker compose "$@" run --rm --no-deps --build api-migrate
+
+clear=""
+if [ -n "${IOT_API_CLAIM_CLEAR:-}" ]; then
+  clear="--clear"
+fi
+if [ "$want" = go ]; then
+  docker compose "$@" run --rm --no-deps api-go-role
+  # shellcheck disable=SC2086
+  docker compose "$@" run --rm --no-deps --build api /app/api api:claim --by=taskw --wait=60 $clear
+else
+  # shellcheck disable=SC2086
+  docker compose "$@" run --rm --no-deps --build api php artisan api:claim --by=taskw --wait=60 $clear
+fi

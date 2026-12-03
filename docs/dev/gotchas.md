@@ -447,6 +447,31 @@ Things that have cost time before. Add to this list when something surprises you
   The check costs each long-running process one read every few seconds and one row in
   `operation_heartbeats` named `build:php:<role>@<host>`; `migrate` and every other
   one-off command run on any database.
+- **Change the build with `IOT_API_BUILD`, not by adding the overlay to `up` by hand.**
+  `tooling/api-build` stops the other build and runs the claim first. A Go container
+  started on a database PHP owns exits with the same line, and the other way round;
+  that is the guard working, not a broken image. The Go services share one image
+  tag of their own (`<project>-api-go`), so building them never replaces the PHP
+  services' images.
+- **A Go build answers 404 to routes outside the public contract** until the phase that
+  lists them: `/sanctum/csrf-cookie`, `/api/internal/devices/*` (the runtime's calls)
+  and `/health/ready`. The `automation:work` and `integrations:webhooks-work` services
+  hold the claim and do nothing, and `devices:up` skips `devices:reprovision-broker`.
+  Do not leave a stack with devices on the Go build.
+- **Both applications have tables named `jobs`, `sessions`, `cache`, `failed_jobs` and
+  `migrations`.** PHP's are in `public`, the Go application's in `api_go`, and the Go
+  role's search path is `api_go, public`, so an unqualified `jobs` in Go code is the
+  Go table. Name the schema when you mean PHP's (`public.jobs`). The search path is set
+  twice on purpose: on the connection (`Database.Init`) and on the role
+  (`tooling/api-go/role.sql`), because the framework's test connection
+  (`laraveltest` with `RefreshDatabase`) ignores `Database.Init` and would otherwise
+  try to create the housekeeping tables in `public`.
+- **`apps/api-go` is outside `go.work`.** Run its `go` commands with `GOWORK=off`, and
+  run `node tooling/api-go/prebuild.mjs` first: `internal/buildinfo/buildinfo.json` is
+  ignored by git and nothing compiles without it. A stale one fails the schema check
+  rather than the build, so run the step again after pulling a PHP migration.
+  `./taskw lint` and `./taskw test` do not cover this module; CI's `API (Go)` job
+  does.
 - **`api-migrate` runs the migrations on a full `up`; the PHP API still migrates when
   it starts.** The one-shot service is the step both builds of the API share. The API
   container's own `migrate` then finds nothing to do, and is what keeps

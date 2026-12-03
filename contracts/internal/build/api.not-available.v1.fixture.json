@@ -1,0 +1,6 @@
+{
+  "message": "This operation is not available in this build of the API.",
+  "code": "not_available_in_this_build",
+  "operation": "devices.index",
+  "reason": "not_ported"
+}

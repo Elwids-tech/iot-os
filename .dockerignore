@@ -36,3 +36,8 @@ apps/api/bootstrap/cache/*.php
 *.log
 
 apps/api/storage/app/public/**
+
+# The Go API (spec 041): its binary and the pre-build step's output are made in the image.
+apps/api-go/api
+apps/api-go/internal/buildinfo/buildinfo.json
+apps/api-go/storage/logs/*

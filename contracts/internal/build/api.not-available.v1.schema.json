@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/internal/build/api.not-available.v1.schema.json",
+  "title": "api.not-available.v1",
+  "description": "The one answer a Go build of the API gives for an operation it does not serve (spec 041, ADR-057, FR-004). Producer: the control plane, in a Go build only; the PHP application never sends it. Consumers: stack tooling and the progress check. Sent with status 501, `X-Api-Build: go` and `Cache-Control: no-store`, before authentication, validation or rate limiting, and never with a partial body. It is not part of the public contract: no release contains a build that can send it until every operation is open. Read on demand, not delivered: no deduplication and no fences.",
+  "type": "object",
+  "properties": {
+    "message": {
+      "description": "For a person reading the response.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "code": {
+      "description": "What a client checks.",
+      "const": "not_available_in_this_build"
+    },
+    "operation": {
+      "description": "The operationId, or the route name for a route outside the public contract. For an open operation that meets a case it cannot serve yet, the name of the missing part.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+      "maxLength": 255
+    },
+    "reason": {
+      "description": "`not_ported`: nobody has ported it. `behind`: it was ported against an older contract and is closed until it is caught up.",
+      "enum": [
+        "not_ported",
+        "behind"
+      ]
+    }
+  },
+  "required": [
+    "message",
+    "code",
+    "operation",
+    "reason"
+  ],
+  "additionalProperties": false
+}

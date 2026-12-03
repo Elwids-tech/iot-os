@@ -1,0 +1,89 @@
+[
+  {
+    "description": "an operation nobody has ported",
+    "valid": true,
+    "data": {
+      "message": "This operation is not available in this build of the API.",
+      "code": "not_available_in_this_build",
+      "operation": "devices.index",
+      "reason": "not_ported"
+    }
+  },
+  {
+    "description": "an operation ported against an older contract",
+    "valid": true,
+    "data": {
+      "message": "This operation is not available in this build of the API.",
+      "code": "not_available_in_this_build",
+      "operation": "v1.me",
+      "reason": "behind"
+    }
+  },
+  {
+    "description": "a part of an open operation that is not ported yet",
+    "valid": true,
+    "data": {
+      "message": "This operation is not available in this build of the API.",
+      "code": "not_available_in_this_build",
+      "operation": "auth.two-step",
+      "reason": "not_ported"
+    }
+  },
+  {
+    "description": "another code",
+    "valid": false,
+    "data": {
+      "message": "This operation is not available in this build of the API.",
+      "code": "not_implemented",
+      "operation": "devices.index",
+      "reason": "not_ported"
+    },
+    "error": {
+      "keyword": "const",
+      "instance_location": "/code"
+    }
+  },
+  {
+    "description": "a reason that does not exist",
+    "valid": false,
+    "data": {
+      "message": "This operation is not available in this build of the API.",
+      "code": "not_available_in_this_build",
+      "operation": "devices.index",
+      "reason": "disabled"
+    },
+    "error": {
+      "keyword": "enum",
+      "instance_location": "/reason"
+    }
+  },
+  {
+    "description": "no operation named",
+    "valid": false,
+    "data": {
+      "message": "This operation is not available in this build of the API.",
+      "code": "not_available_in_this_build",
+      "reason": "not_ported"
+    },
+    "error": {
+      "keyword": "required",
+      "instance_location": ""
+    }
+  },
+  {
+    "description": "a partial result beside the refusal",
+    "valid": false,
+    "tolerant_valid": true,
+    "data": {
+      "message": "This operation is not available in this build of the API.",
+      "code": "not_available_in_this_build",
+      "operation": "devices.index",
+      "reason": "not_ported",
+      "data": []
+    },
+    "error": {
+      "keyword": "additionalProperties",
+      "instance_location": ""
+    }
+  }
+]

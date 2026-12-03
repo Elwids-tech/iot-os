@@ -1,0 +1,67 @@
+name: API (Go)
+# The Laravel Go build of the API (spec 041, ADR-057). CI calls this when a pull
+# request touches what the build is made from; the nightly run catches a new advisory
+# against a dependency nobody changed.
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * *'
+permissions:
+  contents: read
+jobs:
+  api-go:
+    name: API (Go)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      timescaledb:
+        image: timescale/timescaledb:2.29.2-pg17
+        env:
+          POSTGRES_DB: api_go_ci
+          POSTGRES_USER: api_go_ci
+          POSTGRES_PASSWORD: api_go_ci
+          TIMESCALEDB_TELEMETRY: 'off'
+        ports: ['5432:5432']
+        # TCP, not the socket: the image's init server answers on the socket before the real server starts.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U api_go_ci -d api_go_ci"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      # The application is its own module, outside the repository's go.work.
+      GOWORK: 'off'
+      # A superuser: the tests create their own databases and the application's role.
+      API_GO_TEST_DATABASE_URL: postgres://api_go_ci:api_go_ci@127.0.0.1:5432/api_go_ci?sslmode=disable
+    defaults:
+      run:
+        working-directory: apps/api-go
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: apps/api-go/go.mod
+          cache-dependency-path: apps/api-go/go.sum
+      # Nothing compiles without what this writes (internal/buildinfo/buildinfo.json).
+      - name: Pre-build step
+        working-directory: .
+        run: node tooling/api-go/prebuild.mjs
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            printf 'Run gofmt -w on:\n%s\n' "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - run: go mod verify
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - run: go test -count=1 ./...
+      - name: The image builds
+        working-directory: .
+        run: docker build -f deploy/docker/api-go/Dockerfile -t iot-api-go:ci .

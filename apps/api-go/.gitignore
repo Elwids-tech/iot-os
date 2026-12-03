@@ -1,0 +1,5 @@
+/api
+/internal/buildinfo/buildinfo.json
+/database/schema/*.sql
+/storage/conformance
+.env

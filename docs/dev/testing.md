@@ -14,6 +14,7 @@ Passing tests and typechecks do not update what Docker serves.
 | Laravel tests | `cd apps/api && php artisan test --compact` | Not part of `./taskw test`. Use `--filter=DashboardTest` etc. for one area. Responses are checked against the API contract ([below](#api-contract-checks)) |
 | API contract coverage | `cd apps/api && php artisan contract:coverage` | After a full `php artisan test`; reads the record the suite wrote |
 | Go only | `./taskw runtime:test` | |
+| Go build of the API | `cd apps/api-go && GOWORK=off go test -count=1 ./...` | After `node tooling/api-go/prebuild.mjs`. Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server ([its rules](../../apps/api-go/AGENTS.md)). Not part of `./taskw test` |
 | Portal/admin only | `pnpm --filter @iot-os/portal lint`, `pnpm --filter @iot-os/portal test` | Same for `@iot-os/admin` |
 | Help articles | `cd apps/api && php artisan help:validate` | Also runs in API image builds |
 | Contracts | `.local/devices/python/bin/python tooling/verify-devices-contracts.py` | Schemas, fixtures, cases and catalogues ([contract checker](#contract-checker)) |
@@ -27,7 +28,11 @@ Passing tests and typechecks do not update what Docker serves.
 on PostgreSQL with TimescaleDB), Go tests against TimescaleDB and NATS, the
 TypeScript typechecks, lint, unit tests and builds, the portal specs that mock the
 API, the adapter sandbox, and the Python tooling tests, contract checker and
-documentation link check.
+documentation link check. The Go build of the API
+([`api-go.yml`](../../.github/workflows/api-go.yml): gofmt, `go vet`, module drift,
+`govulncheck`, its tests on TimescaleDB and an image build) runs when a change touches
+what it is made from (`apps/api-go`, `tooling/api-go`, its Dockerfile, a PHP migration,
+`contracts/internal` or the exported contract), and every night.
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) runs on `v*`
 tags and manual dispatch: it runs CI, then the live adapter protocol test and the
 Mosquitto acceptance check, then builds the release images. Run the relevant
