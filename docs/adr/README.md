@@ -17,7 +17,7 @@ the code as evidence.
 | ADR | Decision | Status |
 | --- | --- | --- |
 | [ADR-001](ADR-001-react-experience-layer.md) | React for customer and administration experiences | Accepted |
-| [ADR-002](ADR-002-laravel-control-plane.md) | Laravel for public APIs, domain control and AI | Accepted |
+| [ADR-002](ADR-002-laravel-control-plane.md) | Laravel for public APIs, domain control and AI | Accepted (ADR-057 proposed) |
 | [ADR-003](ADR-003-go-data-plane.md) | Go for deterministic high-throughput execution | Accepted |
 | [ADR-004](ADR-004-node-red-adapter-runtime.md) | Node-RED as the initial isolated adapter runtime | Superseded by ADR-010 |
 | [ADR-005](ADR-005-sparkplug-b-boundary.md) | Sparkplug B as the external MQTT interoperability contract | Accepted; amended by ADR-009 and ADR-019 |
@@ -31,7 +31,7 @@ the code as evidence.
 | [ADR-013](ADR-013-integer-user-ids.md) | Users are identified by integer id in API contracts | Accepted |
 | [ADR-014](ADR-014-control-plane-data-plane-http-integration.md) | Laravel and Go integrate over internal HTTP with outboxes; JetStream stays inside Go | Accepted; amended by ADR-031 |
 | [ADR-015](ADR-015-internal-contract-validation.md) | Internal messages are read tolerantly and the canonical envelope strictly; live contract checks only log and count | Accepted |
-| [ADR-016](ADR-016-public-api-contract.md) | The public API contract is generated from Laravel, supplemented by hand and enforced in CI | Accepted |
+| [ADR-016](ADR-016-public-api-contract.md) | The public API contract is generated from Laravel, supplemented by hand and enforced in CI | Accepted (ADR-057 proposed) |
 | [ADR-018](ADR-018-agent-access-oauth.md) | AI agents sign in through Passport and act through connections; amends ADR-008 | Accepted |
 | [ADR-019](ADR-019-mosquitto-only-broker.md) | Mosquitto is the only MQTT broker, in releases and development; supersedes ADR-009 | Accepted |
 | [ADR-020](ADR-020-public-website.md) | Public website and developer docs: a static Astro site on Cloudflare, outside the product's deployment profiles | Accepted; amended by ADR-021 |
@@ -52,7 +52,7 @@ the code as evidence.
 | [ADR-035](ADR-035-plans-and-allowances.md) | Plans carry allowances (alerts, SMS, devices, data points, retention, organizations) as rows keyed by kind; accounts get one plan at a time plus overrides; usage is counted per account with organization shares; the organization limit becomes an allowance; amends ADR-026 | Accepted |
 | [ADR-036](ADR-036-runtime-counts-data-points.md) | The runtime counts stored readings in the storage transaction and reports cumulative hourly counts with a watermark; Laravel applies only increases | Accepted |
 | [ADR-037](ADR-037-invoices-and-card-payments.md) | The platform issues its own monthly invoices (unbroken numbering, admin-set tax, credit notes) and takes card payments through Stripe and Laravel Cashier; non-payment never restricts an account | Accepted |
-| [ADR-038](ADR-038-octane-on-frankenphp.md) | The API runs on Laravel Octane under FrankenPHP instead of php-fpm and nginx, after a state-safety audit and an alternating-organization CI test; canary on the pilot with the fpm image kept as fallback | Proposed |
+| [ADR-038](ADR-038-octane-on-frankenphp.md) | The API runs on Laravel Octane under FrankenPHP instead of php-fpm and nginx, after a state-safety audit and an alternating-organization CI test; canary on the pilot with the fpm image kept as fallback | Proposed (ADR-057 proposed) |
 | [ADR-039](ADR-039-hosted-devices-and-moves.md) | Devices move between organizations of one billing account as an archived predecessor and a linked successor; a device can be hosted by another organization's pipe (adapter or gateway), which stays with its owner; history follows only by the mover's choice; amends ADR-026 | Accepted (built in spec 031); amended by ADR-040 and ADR-041 |
 | [ADR-040](ADR-040-moved-back-devices-read-their-own-readings.md) | A device moved back reads the readings its earlier predecessors recorded in its own organization, as its own, whatever each move shared; readings from other organizations stay per link; amends ADR-039 | Accepted (built in spec 031); amended by ADR-041 |
 | [ADR-041](ADR-041-shared-history-follows-every-move.md) | Sharing a move's history shares the whole history the device had, earlier moves included; each part is read where it was recorded; stopping a move ends what crossed it for every device after it; amends ADR-039 and ADR-040 | Accepted (built in spec 031) |
@@ -70,6 +70,7 @@ the code as evidence.
 | [ADR-054](ADR-054-organization-hierarchy.md) | Each organization has one tree of typed entities with rules and presets; sites become its top-level Site entities behind a deprecated compatibility view; devices carry a derived place and site; grant scopes follow any entity's branch; moves re-make the place in the target; the hierarchy holds nothing about protocols and other features change it only through its own operations | Accepted (spec 009 PR 2 built sites as entities) |
 | [ADR-055](ADR-055-one-adapter-draft-until-deployed.md) | An adapter has one draft, edited in place until a deployment uses it; deployed revisions are frozen; `draft_revision` stays the save counter; amends ADR-010 | Proposed |
 | [ADR-056](ADR-056-writing-to-a-buildings-server.md) | A collected device is commanded through the existing command path: point maps declare command points with limits and a state point, a connection writes with its own sign-in, writing is off per deployment, organization and connection, the adapter delivers and reports the server's answer, overrides are listed and released; amends ADR-052 | Accepted (spec 040) |
+| [ADR-057](ADR-057-laravel-go-api-build.md) | The API may be built from a Laravel Go application, chosen over Laravel Rust: a stack runs the PHP API or the Go API, never both; PHP stays the default and the only one released; one contract, one schema owner, one database and key, separate sessions and queues; pinned and reviewed dependencies; accepting the ADR is the switch | Proposed (spec 041) |
 
 ## Template
 
