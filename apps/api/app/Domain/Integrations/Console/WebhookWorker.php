@@ -6,6 +6,7 @@ namespace App\Domain\Integrations\Console;
 
 use App\Domain\Integrations\Models\Webhook;
 use App\Domain\Integrations\Services\WebhookDispatch;
+use App\Support\Build\BuildGuard;
 use App\Support\Operations;
 use Illuminate\Console\Command;
 
@@ -30,6 +31,7 @@ final class WebhookWorker extends Command
             });
         }
         do {
+            BuildGuard::tick();
             Operations::heartbeat();
             $ids = Webhook::where('enabled', true)->where('id', '>', $last)->orderBy('id')->limit(50)->pluck('id');
             foreach ($ids as $id) {

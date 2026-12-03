@@ -33,6 +33,7 @@ use App\Domain\SignUp\Console\PruneSignUps;
 use App\Http\Middleware\NoStorePrivateResponses;
 use App\Http\Middleware\OperationRequestLog;
 use App\Http\Middleware\TrustDeploymentProxies;
+use App\Support\Build\Console\ClaimBuild;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -47,7 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withCommands([StarterFixtures::class, WebhookWorker::class, AutomationWorker::class, PruneAlertNotifications::class, ValidateHelp::class, PruneAgents::class, ExportToolCatalogue::class, PruneAdapterRecords::class, CheckConnectionCertificates::class, TimestampAudit::class, PruneBilling::class, RecordDevicePeaks::class, RetentionWarnings::class, DraftInvoices::class, PaymentReminders::class, EndTrials::class, PruneKeptSignIns::class, ResetTwoStepCommand::class, PruneSignUps::class, PruneBrandAssets::class, CheckPortalAddresses::class, ServingName::class, SeedScale::class])
+    ->withCommands([ClaimBuild::class, StarterFixtures::class, WebhookWorker::class, AutomationWorker::class, PruneAlertNotifications::class, ValidateHelp::class, PruneAgents::class, ExportToolCatalogue::class, PruneAdapterRecords::class, CheckConnectionCertificates::class, TimestampAudit::class, PruneBilling::class, RecordDevicePeaks::class, RetentionWarnings::class, DraftInvoices::class, PaymentReminders::class, EndTrials::class, PruneKeptSignIns::class, ResetTwoStepCommand::class, PruneSignUps::class, PruneBrandAssets::class, CheckPortalAddresses::class, ServingName::class, SeedScale::class])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
         // Keep me signed in (spec 033, R11): after Sanctum has started the session, and
