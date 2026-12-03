@@ -1,0 +1,319 @@
+---
+
+description: "Tasks for spec 041, a Laravel Go build of the API"
+---
+
+# Tasks: A Laravel Go Build of the API
+
+**Input**: Design documents from `/specs/041-laravel-go-api/`
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md),
+[data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md),
+[ADR-057](../../docs/adr/ADR-057-laravel-go-api-build.md)
+
+**Tests**: included, because the constitution and the spec require them:
+
+- cross-organization tests for every ported domain, and the leak test on a Go build
+  (III, SC-006);
+- schemas, fixtures and cases for the build information and the not-available
+  response, and every Go response validated against the public contract (IV);
+- verification in the rebuilt stack, in the build the pull request touches (IX).
+
+Tests run on PostgreSQL with TimescaleDB only. In a worktree, follow the worktree API
+test recipe for the PHP side.
+
+**Organization**: phases are the plan's phases. Each lands as one or more pull
+requests based on `main`, opened after the one before merges, never stacked. Story
+labels map tasks to the spec's user stories (US1 to US5).
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: can be done in parallel with its neighbours (different files, no
+  dependency).
+- **[Story]**: the user story the task serves.
+
+## The domain recipe
+
+Phases 5 to 13 port domains. "Port *X* by the recipe" means all of:
+
+1. List the domain's operations, unlisted routes, jobs, notifications, console
+   commands and scheduled tasks from the PHP application; put the list in the pull
+   request.
+2. Port models, policies, handlers and jobs into `apps/api-go/domain/<domain>/`.
+3. Port the domain's PHP feature tests, including its permission and
+   cross-organization cases, named for each `operationId` (FR-020).
+4. Add a check for each row of [carried-over data](data-model.md#carried-over-data)
+   the domain owns, in both directions (FR-012, FR-013).
+5. Compare every email, notification and activity log entry the domain produces with
+   the PHP application's (FR-011).
+6. Add the operations to `conformance/ported.json`; the report shows them `correct`.
+7. Record any new module in `DEPENDENCIES.md` under the review rule (FR-023, FR-024).
+8. Rebuild the stack with `IOT_API_BUILD=go`, exercise the domain in the portal or
+   admin app, and run the verification scripts that cover it.
+
+## Phase 0: Documents (pull request 0)
+
+- [x] T001 Write specs/041-laravel-go-api/spec.md with the owner's decisions of
+  2026-12-02
+- [x] T002 Write docs/adr/ADR-057-laravel-go-api-build.md (Proposed) and index it in
+  docs/adr/README.md
+- [x] T003 Write plan.md, research.md, data-model.md, contracts/ and quickstart.md
+- [x] T004 Write this tasks.md
+
+## Phase 1: Either build (pull request 1) — User Story 1 (P1)
+
+After this pull request a Go build starts and answers every operation with the
+not-available response. Nothing is ported yet.
+
+- [ ] T005 [US1] Add `api.build.v1` and `api.not-available.v1` to
+  contracts/internal/build/ (schema, fixture, cases) and register them in
+  contracts/internal/catalogue.json
+- [ ] T006 [US1] PHP migration in apps/api/database/migrations: the single-row
+  `api_build` table (owner `php`) and the empty schema `api_go`
+- [ ] T007 [US1] A database role for the Go application with structure rights on
+  `api_go` only: created in the development stack's database setup, with a documented
+  step for a database that already exists (FR-014)
+- [ ] T008 [US1] `php artisan api:claim` in apps/api/app/Support/Build: status, refusal
+  on a fresh heartbeat or unfinished queued work, `--clear`, deleting the other
+  application's sessions; tests for each row of contracts/build.md (FR-005, FR-017)
+- [ ] T009 [US1] PHP process guard for the API, queue workers, the two long-running
+  commands and the scheduler, and `GET /health/build`; tests against the contract
+  cases (SC-010)
+- [ ] T010 [US1] Move the migration step out of the API container's start command into
+  a one-shot `api-migrate` service in deploy/compose/compose.app.yml, so both builds
+  prepare a database the same way
+- [ ] T011 [P] [US1] Create apps/api-go from the official skeleton without its front
+  end, as its own module outside go.work: Go 1.27.3 and an exact framework version in
+  go.mod, committed go.sum, DEPENDENCIES.md with the first rows, an AGENTS.md for the
+  application, and tooling/api-go/prebuild.mjs writing internal/buildinfo/ (FR-023)
+- [ ] T012 [US1] Go connection with `search_path = api_go, public` and housekeeping
+  migrations; tests that they land in `api_go`, that the role cannot create a table
+  in `public`, and that `migrate:fresh` leaves `public` untouched (FR-014, FR-015)
+- [ ] T013 [US1] Schema check at boot against the migration name the pre-build step
+  embedded; tests for a newer and an older database (FR-016)
+- [ ] T014 [US1] The Go `api:claim` command, the process guard and `GET /health/build`
+  in apps/api-go/support/build, passing the same contract cases as T008 and T009
+- [ ] T015 [US1] Gate middleware that answers every known route with the
+  not-available response and unknown paths with the ordinary 404; tests against the
+  contract cases (FR-004)
+- [ ] T016 [P] [US1] deploy/docker/api-go/Dockerfile: staged, module- and
+  build-cached, pre-build step first, `GOWORK=off`, non-root, amd64 and arm64
+- [ ] T017 [US1] deploy/compose/compose.api-go.yml and
+  compose.adapters.api-go.yml; Taskfile.yml reads `IOT_API_BUILD`, adds the
+  overlays and runs the claim when the build changes; `./taskw doctor` names the
+  build (FR-001, FR-002, FR-003)
+- [ ] T018 [US1] `api-go` job in .github/workflows/ci.yml, path-filtered and nightly:
+  gofmt, go vet, `go mod tidy` drift, govulncheck, tests on TimescaleDB; confirm every
+  other job's results, the runtime's among them, are unchanged (SC-001)
+- [ ] T019 [P] [US1] Docs: choosing a build and rebuilding one Go service in
+  docs/dev/local-setup.md; the shared table names, the claim and `GOWORK=off` in
+  docs/dev/gotchas.md; the repository map and commands in AGENTS.md
+- [ ] T020 [US1] Verify quickstart steps 1 to 4 from one commit: default build
+  unchanged, Go build up, never both, back to PHP
+
+## Phase 2: The progress check (pull request 2) — User Story 2 (P1)
+
+- [ ] T021 [US2] `php artisan contract:export` also writes
+  contracts/openapi/unlisted-routes.json, with a schema in contracts/openapi/meta and
+  the drift check extended in the `api` CI job; that check is also what keeps the
+  contract generated from the PHP application and out of the Go application's hands
+  (FR-010)
+- [ ] T022 [US2] Define the operation hash once (references resolved, keys sorted) and
+  implement it in tooling/api-go/prebuild.mjs and tooling/api-conformance.mjs from
+  one shared function, with a fixture it must reproduce
+- [ ] T023 [US2] The gate reads apps/api-go/conformance/ported.json: closed when
+  absent or when the hash differs, with `reason` `not_ported` or `behind`; tests
+- [ ] T024 [US2] tooling/api-go/prepare-test-db and the test setup in
+  apps/api-go/tests/tests.go; prove the framework loads a schema exported from
+  TimescaleDB or build the template-copy harness, and record which in research.md R8
+  (FR-019)
+- [ ] T025 [US2] Test client wrapper that validates every response against
+  contracts/openapi/openapi.json, fails the test on a violation and records to
+  storage/conformance/; a test with a deliberately wrong body proves it bites (FR-007)
+- [ ] T026 [US2] Static route check: the Go route list against the contract's
+  method, path, authentication, abilities and rate limits
+- [ ] T027 [US2] tooling/api-conformance.mjs with `--report`, `--against`, `--stack`
+  and `--skip-filter`, per contracts/conformance.md; tests with fixtures for each
+  state (FR-018, SC-002)
+- [ ] T028 [US2] `api-go` CI job runs the report, fails on `wrong` or an unlisted
+  regression, and uploads the report; the nightly run on `main` does the same
+  (FR-019, SC-003)
+- [ ] T029 [P] [US2] Response layer in apps/api-go/support/api: timestamps, error
+  bodies, rate-limit headers and the paginator envelope, each compared with a
+  recorded PHP example
+- [ ] T030 [P] [US2] PHP class-name table in apps/api-go/support/php, with a test
+  against the prepared database
+- [ ] T031 [US2] Sign-in, sign-out, the CSRF cookie route and the person's own account,
+  with sessions in `api_go`; prove the portal's CSRF handshake (research R12); a
+  person with two-step sign-in is refused with the not-available response; tests
+  ported from the PHP ones; password check in both directions
+- [ ] T032 [US2] API token guard over `personal_access_tokens`: abilities, expiry,
+  last-used time; tests; a token issued by PHP is accepted
+- [ ] T033 [US2] Add those operations to ported.json; rebuild the Go stack, sign in
+  on the portal, run `--stack` against both builds; describe the check in
+  docs/dev/testing.md
+
+## Phase 3: A first slice, measured (pull request 3) — User Story 3 (P2)
+
+- [ ] T034 [US3] Organization context and membership middleware; the permission
+  constants with a test against the seeded `permissions` table; policy helpers that
+  refuse what is not ported yet (staff access, impersonation); the review of the
+  maintainers' permission port recorded in DEPENDENCIES.md (FR-009, FR-024)
+- [ ] T035 [US3] Device list by the recipe: filters, search, pagination, tests and
+  cross-organization cases
+- [ ] T036 [US3] A device's latest measurement by the recipe, with the same
+  TimescaleDB query the PHP application runs
+- [ ] T037 [US3] Dashboard show by the recipe, with its access rules
+- [ ] T038 [P] [US3] tooling/verify-api-isolation.mjs: two people in different
+  organizations, at least 10,000 requests for the other's data, expects none answered;
+  runs against either build (SC-006)
+- [ ] T039 [P] [US3] A bench-only Octane image in deploy/docker/api, used by no Compose
+  file and leaving composer.json untouched (research R16)
+- [ ] T040 [US3] tooling/measure-api.mjs for the three targets under one CPU cap,
+  writing a dated table to specs/041-laravel-go-api/measurements.md (FR-022)
+- [ ] T041 [US3] Rebuild the Go stack; walk the portal (sign in, device list, device,
+  dashboard); run the isolation check and the measurement; write the SC-005 verdict
+  into measurements.md (SC-004)
+- [ ] T042 [US3] **Stop.** Give measurements.md to the owner. Phase 4 starts only on
+  their word. On a no: one pull request removes apps/api-go, its overlays, image, CI
+  job and tooling, and marks ADR-057 rejected (SC-005)
+
+## Phase 4: Authentication (pull request 4) — User Story 4 (P2)
+
+- [ ] T043 [US4] Codec for values PHP serialized before encrypting, in
+  apps/api-go/support/php; two-step secrets and recovery codes read and written
+  in PHP's form, checked in both directions
+- [ ] T044 [US4] Two-step sign-in: challenge, enrolment, recovery codes, reset; remove
+  the Phase 2 refusal
+- [ ] T045 [US4] Passkeys, with a module chosen under the review rule: a passkey
+  registered on PHP signs in on Go and the reverse
+- [ ] T046 [US4] Password reset and confirmation, kept sign-ins, ending other
+  sign-ins, the security-changed notification
+- [ ] T047 [US4] Mail: an SMTP transport (research R14), ported templates, and a PHP
+  command that exports each message's HTML and text as fixtures for comparison
+- [ ] T048 [P] [US4] Activity log writer in the shape the PHP application reads
+- [ ] T049 [US4] The `default` queue worker on a Go build: jobs, failures, and the
+  heartbeat the operations metrics read
+- [ ] T050 [US4] Rebuild the Go stack; sign in with two-step and with a passkey set
+  up on PHP; reset a password and read the mail in the development mailbox
+
+## Phase 5: Organizations — User Story 4 (P2)
+
+- [ ] T051 [US4] Port Administration by the recipe (organizations, members,
+  invitations, the admin routes)
+- [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
+- [ ] T053 [P] [US4] Port Audit by the recipe
+- [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the
+  Phase 3 refusals
+
+## Phase 6: Places and reference — User Story 4 (P2)
+
+- [ ] T055 [US4] Port Entities by the recipe
+- [ ] T056 [P] [US4] Port Geospatial by the recipe
+- [ ] T057 [P] [US4] Port Overview, Help and Connectivity by the recipe
+
+## Phase 7: Devices — User Story 4 (P2)
+
+- [ ] T058 [US4] Port Devices by the recipe (the rest of it, commands and overrides
+  included)
+- [ ] T059 [US4] Port DeviceProfiles by the recipe
+- [ ] T060 [P] [US4] Port Firmware by the recipe
+- [ ] T061 [US4] Device moves and their continuing job, with history following the
+  device as on PHP
+
+## Phase 8: Runtime — User Story 4 (P2)
+
+- [ ] T062 [US4] The internal API the runtime and adapter manager call, tested against
+  every case in contracts/internal (FR-008)
+- [ ] T063 [US4] Outbox, inbox ledgers, the control claim and their pruning, with the
+  idempotency tests ported
+- [ ] T064 [US4] On a Go build: `./taskw devices:test` and the device verification
+  scripts pass unedited (FR-021)
+
+## Phase 9: Adapters — User Story 4 (P2)
+
+- [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked
+  in both directions
+- [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
+  routes, follow write switches
+- [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
+  scripts pass unedited
+
+## Phase 10: Automation and alerts — User Story 4 (P2)
+
+- [ ] T068 [US4] Port Automation by the recipe, with the `automation:work` command
+- [ ] T069 [US4] The `alerts` worker and alert emails
+- [ ] T070 [US4] Port Notifications by the recipe; web push with a module chosen under
+  the review rule, against the push subscriptions PHP stored
+- [ ] T071 [US4] On a Go build: the automation verification script passes and an
+  alert reaches the bell, the mailbox and a subscribed browser
+
+## Phase 11: Dashboards and integrations — User Story 4 (P2)
+
+- [ ] T072 [US4] Port the rest of Dashboards by the recipe
+- [ ] T073 [US4] Port Integrations by the recipe: applications, the integration API,
+  the event stream and the `integrations:webhooks-work` command
+- [ ] T074 [US4] On a Go build: the integration and SDK verification scripts pass
+  unedited, with a token issued by PHP
+
+## Phase 12: Agents and assistant — User Story 4 (P2)
+
+- [ ] T075 [US4] The OAuth server by the recipe, with a module chosen under the review
+  rule: clients, grants, access and refresh tokens issued by PHP keep working
+- [ ] T076 [US4] The MCP endpoint and contracts/agents/tools.json
+- [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
+  keys and recovery; proposals still wait for a person's approval
+
+## Phase 13: Money and growth — User Story 4 (P2)
+
+- [ ] T078 [US4] Port Billing by the recipe: accounts, plans, allowances, the payment
+  provider and its webhooks, in test mode
+- [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
+  the PHP one
+- [ ] T080 [P] [US4] Port SignUp by the recipe
+- [ ] T081 [P] [US4] Port Support by the recipe
+- [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
+- [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
+  application accounted for in a parity test, each running once and on time
+- [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
+  assemble one while switch-record.md is incomplete (FR-006)
+
+## Phase 14: Switch readiness — User Story 5 (P3)
+
+- [ ] T085 [US5] tooling/verify-api-carry-over.mjs: every row of the carried-over data
+  table, checked after a claim in each direction (SC-008)
+- [ ] T086 [US5] The report shows every operation `correct`; every verification script,
+  `./taskw devices:test`, both end-to-end suites and the isolation check pass on a
+  Go build (FR-025)
+- [ ] T087 [US5] Rehearse on a copy of the pilot's database: claim for Go, use it,
+  claim back; evidence stays in the private operations folder and a summary goes in
+  switch-record.md (SC-008, SC-009, FR-027)
+- [ ] T088 [US5] Seven days on a Go build with live devices, compared with the PHP
+  build's seven days before (SC-007)
+- [ ] T089 [US5] Write specs/041-laravel-go-api/switch-record.md and the operations
+  guide for the switch and the way back
+- [ ] T090 [US5] Give the switch record to the owner. The switch itself is their
+  decision and a pull request outside these tasks (FR-026, FR-028)
+
+## Dependencies
+
+- Phases run in order. Phase 1 and Phase 2 are needed by everything.
+- Phase 3 ends in a stop; nothing after it starts without the owner's decision.
+- Phase 4 is needed by every later phase (mail, queue, activity log).
+- Phases 5 to 13 each need the ones before for the models they share; within Phase 13
+  the three [P] domains need only Phase 5.
+- Phase 14 needs all of them.
+
+## Parallel opportunities
+
+Within a pull request, tasks marked [P] touch different files: the Go skeleton, the
+image and the docs beside the PHP claim in Phase 1; the response layer and the
+class-name table beside the tooling in Phase 2; the isolation check and the Octane
+image beside the slice in Phase 3.
+
+## Implementation strategy
+
+Phases 1 and 2 are safe to merge and useful alone: the stack can be built either way
+and everyone can see what the Go build serves. Phase 3 answers the question the
+experiment asks. Stop after any pull request and `main` works: the default build is
+untouched, and a Go build serves only what it has proved.
