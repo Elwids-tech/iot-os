@@ -62,7 +62,7 @@ func TestTheApplicationsOwnTablesLandInItsOwnSchema(t *testing.T) {
 			t.Errorf("api_go has no table %s (it has: %s)", table, own)
 		}
 	}
-	if public := strings.Join(tables(t, "public"), " "); public != "api_build jobs migrations operation_heartbeats sessions" {
+	if public := strings.Join(tables(t, "public"), " "); public != tests.AtStart(t).PublicTables {
 		t.Errorf("public now holds: %s", public)
 	}
 }
@@ -70,7 +70,7 @@ func TestTheApplicationsOwnTablesLandInItsOwnSchema(t *testing.T) {
 func TestItsMigrationRecordsAreNotThePHPApplications(t *testing.T) {
 	client := tests.New(t)
 
-	client.AssertDatabaseCount("public.migrations", 1)
+	client.AssertDatabaseCount("public.migrations", int(tests.AtStart(t).Migrations))
 	client.AssertDatabaseHas("public.migrations", map[string]any{"migration": buildinfo.Load().Schema})
 	if own := value[int64](t, client, "select count(*) from api_go.migrations"); own < 3 {
 		t.Fatalf("api_go.migrations holds %d rows", own)
@@ -155,5 +155,21 @@ func TestTheSchemaCheckIsForGuardedCommandsOnly(t *testing.T) {
 
 	if err := build.Starting(client.Context(), "api:claim"); err != nil {
 		t.Fatalf("api:claim: %v", err)
+	}
+}
+
+// The tests run on what a stack runs on (FR-019): the PHP migrations, the permission
+// seeders and the runtime's migrations, hypertables included. Nothing is kept by hand.
+func TestTheTestDatabaseIsPreparedAsAStackIs(t *testing.T) {
+	client := tests.New(t)
+
+	for what, sql := range map[string]string{
+		"permission rows the application's role can read": "select count(*) from public.permissions",
+		"runtime tables it can read":                      "select count(*) from information_schema.tables where table_schema = 'device_runtime' and has_table_privilege(quote_ident(table_schema) || '.' || quote_ident(table_name), 'select')",
+		"hypertables":                                     "select count(*) from timescaledb_information.hypertables",
+	} {
+		if count := value[int64](t, client, sql); count == 0 {
+			t.Errorf("the test database has no %s", what)
+		}
 	}
 }

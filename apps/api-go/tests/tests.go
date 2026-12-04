@@ -1,11 +1,18 @@
 // Package tests builds the application for a test, on a database prepared the way the
-// stack prepares one: the PHP application's tables in `public`, the empty schema
-// `api_go`, and the Go application's own role, which every test connects as.
+// stack prepares one: the PHP application's and the runtime's tables, the permission
+// rows, the empty schema `api_go`, and the Go application's own role, which every
+// test connects as.
 //
-// The tests need PostgreSQL. Point API_GO_TEST_DATABASE_URL at a server, as a role
-// that may create databases and roles:
+// The tests need a throwaway PostgreSQL server with TimescaleDB. Point
+// API_GO_TEST_DATABASE_URL at it as a superuser, build the template once (and again
+// after a new PHP migration), then run the tests:
 //
-//	API_GO_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable go test ./...
+//	export API_GO_TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
+//	../../tooling/api-go/prepare-test-db
+//	GOWORK=off go test ./...
+//
+// Each test package gets its own copy of the template, and each test runs in a
+// transaction that is rolled back.
 package tests
 
 import (
@@ -16,16 +23,20 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
 
+	"go.laravel.com/routing"
+
 	"app/bootstrap"
-	"app/internal/buildinfo"
+	ported "app/conformance"
+	"app/support/conformance"
+	"app/tests/template"
 )
 
 const (
@@ -36,6 +47,31 @@ const (
 // New returns a client for the application on the test database. Each test runs in a
 // transaction that is rolled back when it ends.
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+
+	return build(t, nil, with...)
+}
+
+// Probe is an application changed for one test of the test tooling itself: routes
+// that exist nowhere else, behind a gate list of the test's own.
+type Probe struct {
+	// Open lists the operations the gate lets through, by operationId; each gets the
+	// hash of the committed contract.
+	Open []string
+	// Routes registers the routes that answer them.
+	Routes func(route *routing.Router)
+}
+
+// NewProbe returns a client for a probe. Its responses are checked against the
+// contract like any other, and are not written to the record: they are evidence of
+// nothing.
+func NewProbe(t testing.TB, probe Probe, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+
+	return build(t, &probe, with...)
+}
+
+func build(t testing.TB, probe *Probe, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
 	options := bootstrap.Options()
@@ -51,6 +87,36 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 		"SESSION_DRIVER":    "memory",
 	})
 	options.Config = config.FromEnv(env)
+
+	// Outermost, so it sees every response as a client would (tests/conformance.go).
+	check := newChecker(t)
+	application := options.Middleware
+	options.Middleware = func(m *laravel.Middleware, cfg *config.Config) {
+		if application != nil {
+			application(m, cfg)
+		}
+		m.Global.Prepend(check)
+	}
+
+	if probe != nil {
+		list := ported.List{Version: 1, Operations: map[string]ported.Entry{}}
+		for _, id := range probe.Open {
+			operation, ok := contract().operations[id]
+			if !ok {
+				t.Fatalf("the contract has no operation %s", id)
+			}
+			list.Operations[id] = ported.Entry{Contract: operation.hash, PortedIn: "probe"}
+		}
+		conformance.UseList(&list)
+		t.Cleanup(func() { conformance.UseList(nil) })
+		check.list, check.silent = &list, true
+
+		bare := options.Routes.Bare
+		options.Routes.Bare = func(route *routing.Router, cfg *config.Config) {
+			bare(route, cfg)
+			probe.Routes(route)
+		}
+	}
 
 	with = append([]laraveltest.Option{laraveltest.RefreshDatabase}, with...)
 
@@ -75,16 +141,30 @@ func AppURL(t testing.TB) string {
 }
 
 // Root is the repository's root, for reading the shared contracts.
-func Root() string {
-	_, file, _, _ := runtime.Caller(0)
-
-	return filepath.Join(filepath.Dir(file), "..", "..", "..")
-}
+func Root() string { return template.Root() }
 
 var prepared struct {
 	sync.Once
 	admin, app string
+	start      Start
 	err        error
+}
+
+// Start is the PHP application's side of the test database as the template left it,
+// for a test that proves this application changed none of it.
+type Start struct {
+	// PublicTables are the tables of `public`, sorted and joined by spaces.
+	PublicTables string
+	// Migrations is how many PHP migrations the database has run.
+	Migrations int64
+}
+
+// AtStart returns the test database's state before any test ran.
+func AtStart(t testing.TB) Start {
+	t.Helper()
+	database(t)
+
+	return prepared.start
 }
 
 // database prepares this test binary's database once and returns its URL for the Go
@@ -92,7 +172,7 @@ var prepared struct {
 func database(t testing.TB) string {
 	t.Helper()
 
-	prepared.Do(func() { prepared.admin, prepared.app, prepared.err = prepare() })
+	prepared.Do(func() { prepared.admin, prepared.app, prepared.start, prepared.err = prepare() })
 	if prepared.err != nil {
 		t.Fatalf("preparing the test database: %v", prepared.err)
 	}
@@ -100,21 +180,21 @@ func database(t testing.TB) string {
 	return prepared.app
 }
 
-func prepare() (admin, app string, err error) {
+func prepare() (admin, app string, start Start, err error) {
 	server := os.Getenv("API_GO_TEST_DATABASE_URL")
 	if server == "" {
-		return "", "", fmt.Errorf("API_GO_TEST_DATABASE_URL is not set; see apps/api-go/tests/tests.go")
+		return "", "", start, fmt.Errorf("API_GO_TEST_DATABASE_URL is not set; see apps/api-go/tests/tests.go")
 	}
 	base, err := url.Parse(server)
 	if err != nil {
-		return "", "", err
+		return "", "", start, err
 	}
 
 	// One database per test package (a test runs in its package's folder), so packages
 	// can run side by side and a run replaces the database of the one before.
 	folder, err := os.Getwd()
 	if err != nil {
-		return "", "", err
+		return "", "", start, err
 	}
 	sum := sha256.Sum256([]byte(folder))
 	name := "api_go_test_" + hex.EncodeToString(sum[:6])
@@ -122,20 +202,23 @@ func prepare() (admin, app string, err error) {
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, server)
 	if err != nil {
-		return "", "", err
+		return "", "", start, err
 	}
 	defer conn.Close(ctx)
 
-	// Roles belong to the whole server, so test binaries take turns here.
-	if _, err := conn.Exec(ctx, "select pg_advisory_lock(41041)"); err != nil {
-		return "", "", err
+	// Roles and the template belong to the whole server, so test binaries take turns.
+	if _, err := conn.Exec(ctx, "select pg_advisory_lock($1)", template.Lock); err != nil {
+		return "", "", start, err
+	}
+	if err := template.Check(ctx, conn); err != nil {
+		return "", "", start, err
 	}
 	for _, statement := range []string{
 		"drop database if exists " + name + " with (force)",
-		"create database " + name,
+		"create database " + name + " template " + template.Name,
 	} {
 		if _, err := conn.Exec(ctx, statement); err != nil {
-			return "", "", err
+			return "", "", start, err
 		}
 	}
 
@@ -143,32 +226,33 @@ func prepare() (admin, app string, err error) {
 	adminURL.Path = "/" + name
 	target, err := pgx.Connect(ctx, adminURL.String())
 	if err != nil {
-		return "", "", err
+		return "", "", start, err
 	}
 	defer target.Close(ctx)
 
-	for _, file := range []string{
-		filepath.Join(Root(), "apps", "api-go", "tests", "testdata", "public.sql"),
-		filepath.Join(Root(), "tooling", "api-go", "role.sql"),
-	} {
-		sql, err := os.ReadFile(file)
-		if err != nil {
-			return "", "", err
-		}
-		if _, err := target.Exec(ctx, string(sql)); err != nil {
-			return "", "", fmt.Errorf("%s: %w", filepath.Base(file), err)
-		}
+	// The role's search path is set per database, and a copy does not carry it over.
+	sql, err := os.ReadFile(filepath.Join(Root(), "tooling", "api-go", "role.sql"))
+	if err != nil {
+		return "", "", start, err
 	}
-	// The database looks as if the PHP migrations of this commit had run.
-	if _, err := target.Exec(ctx, "insert into public.migrations (migration, batch) values ($1, 1)", buildinfo.Load().Schema); err != nil {
-		return "", "", err
+	if _, err := target.Exec(ctx, string(sql)); err != nil {
+		return "", "", start, fmt.Errorf("role.sql: %w", err)
 	}
 	if _, err := target.Exec(ctx, "alter role "+role+" login password '"+rolePassword+"'"); err != nil {
-		return "", "", err
+		return "", "", start, err
+	}
+
+	if err := target.QueryRow(ctx,
+		"select coalesce(string_agg(tablename::text, ' ' order by tablename), '') from pg_tables where schemaname = 'public'").
+		Scan(&start.PublicTables); err != nil {
+		return "", "", start, err
+	}
+	if err := target.QueryRow(ctx, "select count(*) from public.migrations").Scan(&start.Migrations); err != nil {
+		return "", "", start, err
 	}
 
 	appURL := adminURL
 	appURL.User = url.UserPassword(role, rolePassword)
 
-	return adminURL.String(), appURL.String(), nil
+	return adminURL.String(), appURL.String(), start, nil
 }

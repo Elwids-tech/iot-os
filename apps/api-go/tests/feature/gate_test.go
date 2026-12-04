@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	ported "app/conformance"
 	"app/internal/buildinfo"
 	"app/support/conformance"
 	"app/tests"
@@ -39,6 +40,8 @@ func TestEveryOperationOfTheContractIsRefusedByName(t *testing.T) {
 		t.Fatalf("the build knows %d operations; the contract has more than 500", len(operations))
 	}
 
+	// The list as it was before anything was ported: every operation is refused.
+	listed(t, nil)
 	for _, operation := range operations {
 		res := client.Do(httptest.NewRequest(operation.Method, example(operation.Path), nil))
 
@@ -122,4 +125,133 @@ func TestTheProbesAreNotBehindTheGate(t *testing.T) {
 
 func TestTheNotAvailableContractCases(t *testing.T) {
 	tests.AssertCases(t, notAvailable, "build/api.not-available.v1.cases.json")
+}
+
+// The gate list (spec 041, specs/041-laravel-go-api/data-model.md "Gate list").
+
+// listed swaps the gate list for one test.
+func listed(t *testing.T, operations map[string]ported.Entry) {
+	t.Helper()
+	conformance.UseList(&ported.List{Version: 1, Operations: operations})
+	t.Cleanup(func() { conformance.UseList(nil) })
+}
+
+func operation(t *testing.T, id string) buildinfo.Operation {
+	t.Helper()
+	for _, operation := range buildinfo.Load().Operations {
+		if operation.ID == id {
+			return operation
+		}
+	}
+	t.Fatalf("the contract has no operation %s", id)
+
+	return buildinfo.Operation{}
+}
+
+func TestAnOperationOnTheListWithTheCurrentHashIsOpen(t *testing.T) {
+	me := operation(t, "v1.me")
+	listed(t, map[string]ported.Entry{me.ID: {Contract: me.Hash, PortedIn: "0"}})
+	client := tests.New(t)
+
+	// Nothing serves it in this test, so past the gate it is the router's 404.
+	res := client.GetJSON(me.Path)
+
+	res.AssertStatus(http.StatusNotFound)
+	if conformance.StateOf(me.ID) != conformance.Open || conformance.OpenCount() != 1 {
+		t.Fatalf("%s is %s and %d operations are open", me.ID, conformance.StateOf(me.ID), conformance.OpenCount())
+	}
+	// Its neighbours stay closed.
+	client.PostBody("/api/v1/auth/login", "application/json", nil).AssertStatus(http.StatusNotImplemented)
+}
+
+func TestAnOperationWhoseContractChangedSincePortingIsBehind(t *testing.T) {
+	me := operation(t, "v1.me")
+	listed(t, map[string]ported.Entry{me.ID: {Contract: "sha256:" + strings.Repeat("0", 64), PortedIn: "0"}})
+	client := tests.New(t)
+
+	res := client.GetJSON(me.Path)
+
+	res.AssertStatus(http.StatusNotImplemented)
+	tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)
+	var body conformance.NotAvailable
+	if err := json.Unmarshal([]byte(res.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Reason != conformance.Behind || *body.Operation != me.ID {
+		t.Fatalf("refused as %s", res.Body)
+	}
+	if conformance.OpenCount() != 0 {
+		t.Fatalf("%d operations are open", conformance.OpenCount())
+	}
+}
+
+func TestAnEntryForAnOperationTheContractNoLongerHasOpensNothing(t *testing.T) {
+	listed(t, map[string]ported.Entry{"v1.removed": {Contract: "sha256:" + strings.Repeat("0", 64)}})
+
+	if conformance.StateOf("v1.removed") != conformance.ClosedBehind || conformance.OpenCount() != 0 {
+		t.Fatalf("v1.removed is %s", conformance.StateOf("v1.removed"))
+	}
+}
+
+func TestARouteOutsideTheContractIsRefusedByItsName(t *testing.T) {
+	client := tests.New(t)
+
+	for path, id := range map[string]string{
+		"/sanctum/csrf-cookie":        "sanctum.csrf-cookie",
+		"/health/ready":               "GET /health/ready",
+		"/api/internal/devices/state": "GET /api/internal/devices/state",
+	} {
+		res := client.GetJSON(path)
+
+		res.AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
+		tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)
+		var body conformance.NotAvailable
+		if err := json.Unmarshal([]byte(res.Body), &body); err != nil {
+			t.Fatal(err)
+		}
+		if *body.Operation != id || body.Reason != conformance.NotPorted {
+			t.Fatalf("%s is refused as %s: it is %s", path, res.Body, id)
+		}
+	}
+	client.PostBody("/api/internal/devices/events", "application/json", nil).AssertStatus(http.StatusNotImplemented)
+}
+
+// The PHP application's `storage/{path}` takes the rest of the path. The framework
+// mounts its own disks under /storage, so without this a nested path would go round
+// the gate and be served.
+func TestAParameterThatTakesTheRestOfThePathIsRefusedAtAnyDepth(t *testing.T) {
+	client := tests.New(t)
+
+	for _, path := range []string{"/storage/a.txt", "/storage/a/b/c.txt", "/.well-known/oauth-protected-resource/mcp/x"} {
+		res := client.GetJSON(path)
+
+		res.AssertStatus(http.StatusNotImplemented)
+		tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)
+	}
+	if id, _ := conformance.Operation(http.MethodPut, "/storage/a/b"); id != "storage.local.upload" {
+		t.Fatalf("PUT /storage/a/b resolved to %q", id)
+	}
+}
+
+func TestTheCommittedListOpensTheProbesAndNamesOnlyWhatExists(t *testing.T) {
+	known := map[string]bool{}
+	for _, operation := range buildinfo.Load().Operations {
+		known[operation.ID] = true
+	}
+	for _, route := range buildinfo.Load().Unlisted {
+		known[route.ID] = true
+	}
+	for id, entry := range ported.Load().Operations {
+		if !known[id] {
+			t.Errorf("conformance/ported.json lists %s, which is neither an operation of the contract nor a route outside it", id)
+		}
+		if !strings.HasPrefix(entry.Contract, "sha256:") || entry.PortedIn == "" {
+			t.Errorf("conformance/ported.json: %s needs a contract hash and the pull request that ported it", id)
+		}
+	}
+	for _, id := range []string{"GET /up", "GET /health/build"} {
+		if _, ok := ported.Load().Operations[id]; !ok {
+			t.Errorf("conformance/ported.json does not list %s, which the stack's health check reads", id)
+		}
+	}
 }

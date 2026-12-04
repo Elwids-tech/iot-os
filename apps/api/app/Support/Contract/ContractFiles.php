@@ -26,6 +26,11 @@ final class ContractFiles
         return self::directory().'/openapi.json';
     }
 
+    public static function unlistedRoutes(): string
+    {
+        return self::directory().'/unlisted-routes.json';
+    }
+
     public static function supplements(): string
     {
         return self::directory().'/supplements';

@@ -4,6 +4,7 @@ package process_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,7 +85,7 @@ func TestMigrateCreatesTheApplicationsTablesInItsOwnSchema(t *testing.T) {
 			t.Errorf("api_go has no table %s (it has:%s)", table, own)
 		}
 	}
-	if public := strings.Join(query(t, publicTables), " "); public != "api_build jobs migrations operation_heartbeats sessions" {
+	if public := strings.Join(query(t, publicTables), " "); public != tests.AtStart(t).PublicTables {
 		t.Errorf("public now holds: %s", public)
 	}
 }
@@ -95,13 +96,13 @@ func TestMigrateFreshLeavesPublicUntouched(t *testing.T) {
 	out, err := run(t, "migrate:fresh", "--force")
 	t.Logf("migrate:fresh: %v\n%s", err, out)
 
-	if public := strings.Join(query(t, publicTables), " "); public != "api_build jobs migrations operation_heartbeats sessions" {
+	if public := strings.Join(query(t, publicTables), " "); public != tests.AtStart(t).PublicTables {
 		t.Fatalf("public now holds: %s", public)
 	}
 	if rows := query(t, "select implementation from public.api_build"); len(rows) != 1 || rows[0] != "php" {
 		t.Fatalf("api_build now holds %v", rows)
 	}
-	if rows := query(t, "select migration::text from public.migrations"); len(rows) != 1 {
+	if rows := query(t, "select migration::text from public.migrations"); int64(len(rows)) != tests.AtStart(t).Migrations {
 		t.Fatalf("public.migrations now holds %v", rows)
 	}
 }
@@ -126,5 +127,39 @@ func TestAOneOffCommandRunsOnADatabaseThePHPApplicationOwns(t *testing.T) {
 
 	if err != nil || !strings.Contains(out, "owner: php") {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// The routes the built application serves, written down for the progress check's
+// static comparison with the contract (spec 041, T026,
+// specs/041-laravel-go-api/contracts/conformance.md).
+func TestTheRouteListIsRecordedForTheProgressCheck(t *testing.T) {
+	out, err := run(t, "route:list", "--json", "--middleware")
+	if err != nil {
+		t.Fatalf("route:list: %v\n%s", err, out)
+	}
+	var routes []struct {
+		Methods []string `json:"methods"`
+		URI     string   `json:"uri"`
+	}
+	if err := json.Unmarshal([]byte(out), &routes); err != nil {
+		t.Fatalf("route:list --json did not print JSON: %v\n%s", err, out)
+	}
+	served := map[string]bool{}
+	for _, route := range routes {
+		served[route.URI] = true
+	}
+	for _, uri := range []string{"/up", "/health/build"} {
+		if !served[uri] {
+			t.Errorf("the application has no route %s (it has %v)", uri, routes)
+		}
+	}
+
+	directory := filepath.Join(tests.Root(), "apps", "api-go", "storage", "conformance")
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "routes.json"), []byte(out), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

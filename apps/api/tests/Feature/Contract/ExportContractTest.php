@@ -6,7 +6,10 @@ namespace Tests\Feature\Contract;
 
 use App\Support\Contract\ContractException;
 use App\Support\Contract\ContractExporter;
+use App\Support\Contract\ContractFiles;
 use App\Support\Contract\ContractJson;
+use App\Support\Contract\ContractRoutes;
+use App\Support\Contract\UnlistedRoutes;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Process;
 use Tests\TestCase;
@@ -77,6 +80,62 @@ final class ExportContractTest extends TestCase
 
         $this->artisan('contract:export', ['--check' => true])
             ->expectsOutputToContain('contract G1: GET /v1/me: changed')
+            ->assertExitCode(1);
+    }
+
+    /**
+     * Spec 041: with the document, the list of everything the application answers.
+     */
+    public function test_the_unlisted_routes_are_every_route_outside_the_contract(): void
+    {
+        $export = UnlistedRoutes::export();
+
+        $this->assertSame([], ContractFiles::validate(ContractJson::decodeObjects(UnlistedRoutes::encode()), 'unlisted-routes.schema.json'));
+        $paths = array_column($export['routes'], 'path');
+        $this->assertSame([], array_values(array_filter($paths, static fn (string $path): bool => (bool) preg_match('#^/api/(v1|integration/v1)(/|$)#', $path))));
+        $routes = array_column($export['routes'], null, 'id');
+        $this->assertSame(['GET'], $routes['sanctum.csrf-cookie']['methods']);
+        $this->assertSame('/sanctum/csrf-cookie', $routes['sanctum.csrf-cookie']['path']);
+        $this->assertContains('web', $routes['sanctum.csrf-cookie']['middleware']);
+        $this->assertArrayHasKey('GET /health/build', $routes);
+        $this->assertArrayHasKey('POST /api/internal/devices/events', $routes);
+
+        $served = array_filter(app(Router::class)->getRoutes()->getRoutes(), static fn ($route): bool => ! UnlistedRoutes::development($route));
+        $inContract = count(array_filter($served, ContractRoutes::inScope(...)));
+        $this->assertCount(count($served) - $inContract, $export['routes']);
+    }
+
+    /**
+     * Laravel Boost adds its browser log receiver only on a developer's machine, and
+     * the list must be the same there as in CI.
+     */
+    public function test_a_development_tool_route_is_left_out_of_the_unlisted_routes(): void
+    {
+        $before = UnlistedRoutes::encode();
+
+        app(Router::class)->post('_boost/browser-logs', static fn (): string => '')->name('boost.browser-logs');
+
+        $this->assertSame($before, UnlistedRoutes::encode());
+    }
+
+    public function test_the_committed_unlisted_routes_are_a_fresh_export(): void
+    {
+        $this->assertSame(
+            UnlistedRoutes::encode(),
+            (string) file_get_contents(ContractFiles::unlistedRoutes()),
+            'run php artisan contract:export and commit contracts/openapi/unlisted-routes.json',
+        );
+    }
+
+    public function test_check_mode_names_an_unlisted_route_edited_by_hand(): void
+    {
+        $copy = $this->useContractCopy();
+        $document = ContractJson::decode((string) file_get_contents($copy.'/unlisted-routes.json'));
+        $document['routes'] = array_values(array_filter($document['routes'], static fn (array $route): bool => $route['id'] !== 'sanctum.csrf-cookie'));
+        file_put_contents($copy.'/unlisted-routes.json', ContractJson::encode($document));
+
+        $this->artisan('contract:export', ['--check' => true])
+            ->expectsOutputToContain('contract G1: unlisted route sanctum.csrf-cookie: added')
             ->assertExitCode(1);
     }
 

@@ -139,29 +139,34 @@ As built in pull request 1b, where it differs from the lines above:
 
 ## Phase 2: The progress check (pull request 2) — User Story 2 (P1)
 
-- [ ] T021 [US2] `php artisan contract:export` also writes
+It lands as two pull requests, each from `main`: 2a is the check itself with nothing
+ported behind it but the two probes (T021 to T025, T027, T028, and the first part of
+T026); 2b is the first operations, which give the rest of T026 something to compare
+(T026, T029 to T033).
+
+- [x] T021 [US2] `php artisan contract:export` also writes
   contracts/openapi/unlisted-routes.json, with a schema in contracts/openapi/meta and
   the drift check extended in the `api` CI job; that check is also what keeps the
   contract generated from the PHP application and out of the Go application's hands
   (FR-010)
-- [ ] T022 [US2] Define the operation hash once (references resolved, keys sorted) and
+- [x] T022 [US2] Define the operation hash once (references resolved, keys sorted) and
   implement it in tooling/api-go/prebuild.mjs and tooling/api-conformance.mjs from
   one shared function, with a fixture it must reproduce
-- [ ] T023 [US2] The gate reads apps/api-go/conformance/ported.json: closed when
+- [x] T023 [US2] The gate reads apps/api-go/conformance/ported.json: closed when
   absent or when the hash differs, with `reason` `not_ported` or `behind`; tests
-- [ ] T024 [US2] tooling/api-go/prepare-test-db and the test setup in
+- [x] T024 [US2] tooling/api-go/prepare-test-db and the test setup in
   apps/api-go/tests/tests.go; prove the framework loads a schema exported from
   TimescaleDB or build the template-copy harness, and record which in research.md R8
   (FR-019)
-- [ ] T025 [US2] Test client wrapper that validates every response against
+- [x] T025 [US2] Test client wrapper that validates every response against
   contracts/openapi/openapi.json, fails the test on a violation and records to
   storage/conformance/; a test with a deliberately wrong body proves it bites (FR-007)
 - [ ] T026 [US2] Static route check: the Go route list against the contract's
   method, path, authentication, abilities and rate limits
-- [ ] T027 [US2] tooling/api-conformance.mjs with `--report`, `--against`, `--stack`
+- [x] T027 [US2] tooling/api-conformance.mjs with `--report`, `--against`, `--stack`
   and `--skip-filter`, per contracts/conformance.md; tests with fixtures for each
   state (FR-018, SC-002)
-- [ ] T028 [US2] `api-go` CI job runs the report, fails on `wrong` or an unlisted
+- [x] T028 [US2] `api-go` CI job runs the report, fails on `wrong` or an unlisted
   regression, and uploads the report; the nightly run on `main` does the same
   (FR-019, SC-003)
 - [ ] T029 [P] [US2] Response layer in apps/api-go/support/api: timestamps, error
@@ -178,6 +183,27 @@ As built in pull request 1b, where it differs from the lines above:
 - [ ] T033 [US2] Add those operations to ported.json; rebuild the Go stack, sign in
   on the portal, run `--stack` against both builds; describe the check in
   docs/dev/testing.md
+
+As built in pull request 2a, where it differs from the lines above:
+
+- T021: the list records each route's parameter patterns too, because `storage/{path}`
+  takes the rest of the path and the gate has to refuse it at any depth; and the
+  middleware a route declares, not a controller's own, which depends on configuration.
+- T022: the hash also takes in the contract files the document refers to
+  (`../events/v1/...`), so the pre-build step reads all of `contracts/`.
+- T023: routes outside the contract are behind the gate as well, by their id in the
+  list; `GET /up` and `GET /health/build` are the first two entries of ported.json.
+  The not-available contract's `operation` now allows an unnamed route's id.
+- T024: the template-copy harness (research R8 has why). CI installs PHP for it.
+- T025: the check is a middleware around the application in tests, so no client
+  method goes round it. It covers operations on the committed gate list.
+- T026, in part: the built application's route list is recorded and compared by
+  method and path. Authentication, abilities and rate limits are not compared yet,
+  and the report calls an operation that needs them `wrong` until they are: 2b ports
+  the first such operation and finishes the comparison.
+- T028: CI passes `--allow-behind`, and its path filter no longer includes PHP
+  migrations or the contract: a change to the PHP application alone does not run the
+  job (plan, "The gate and the progress check"), and the nightly run shows what moved.
 
 ## Phase 3: A first slice, measured (pull request 3) — User Story 3 (P2)
 

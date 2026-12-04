@@ -136,6 +136,15 @@ development database), and this repository.
   read-only and did not try it. **Fallback**: a small harness of our own that copies
   the template with `CREATE DATABASE ... TEMPLATE`, one numbered copy per test
   package.
+- **Outcome (Phase 2, 2026-12-03)**: the fallback was built, and the schema-file route
+  was not tried. A dump of a TimescaleDB database restores only between the
+  extension's own pre-restore and post-restore calls, which the framework's loader has
+  no place for; a template copy is a file copy and needs none of that. It takes about
+  0.3 seconds per test package, hypertables included. Two things it needs: the
+  template's TimescaleDB workers stopped and its connections disallowed (a database
+  with a connection cannot be copied), and the role's search path set again in each
+  copy (it is stored per database). The template carries a fingerprint of the
+  migrations and seeders it was built from, so a stale one stops the tests.
 
 ## R9. What "correct" means
 
