@@ -10,7 +10,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@iot-os/ui/components/alert"
-import { SignInFooter, SignInMark } from "./SignInBrand"
+import { SignInFooter, SignInMark, signInHeader } from "./SignInBrand"
 import { Button } from "@iot-os/ui/components/button"
 import {
   Card,
@@ -237,8 +237,8 @@ export function AcceptInvitationPage({
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 bg-muted/30 px-6 py-12 max-md:px-4">
       <Card className="w-full max-w-md">
-        <CardHeader>
-          <SignInMark />
+        <CardHeader className={signInHeader}>
+          <SignInMark className="mb-2" />
           <CardTitle>
             <h1>
               {isExistingAccount

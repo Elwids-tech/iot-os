@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { runtimeAddress, runtimeApiUrl, runtimeBrand, runtimeConfig } from "./runtime-config"
+import { PLATFORM_NAME, platformName, runtimeAddress, runtimeApiUrl, runtimeBrand, runtimeConfig } from "./runtime-config"
 
 // The one fixture the portal's inline bootstrap also tests against (spec 036). It is a
 // script that sets window.__IOT_CONFIG__, so it is run, not parsed.
@@ -38,6 +38,17 @@ describe("runtime config", () => {
     expect(runtimeAddress()).toBeNull()
     expect(runtimeBrand()).toBeNull()
     expect(runtimeApiUrl("http://build.example")).toBe("http://build.example")
+  })
+
+  it("draws the deployment's platform name, else the built-in one", () => {
+    load('window.__IOT_CONFIG__ = {"VITE_API_URL":"","environment":"local","platform_name":"Northwind Cloud"};', "http://localhost:5173")
+    expect(platformName()).toBe("Northwind Cloud")
+
+    load('window.__IOT_CONFIG__ = {"VITE_API_URL":"","environment":"local","platform_name":"  "};', "http://localhost:5173")
+    expect(platformName()).toBe(PLATFORM_NAME)
+
+    load('window.__IOT_CONFIG__ = {"VITE_API_URL":"","environment":"local"};', "http://localhost:5173")
+    expect(platformName()).toBe(PLATFORM_NAME)
   })
 
   it("has no brand on a host that is not in use", () => {

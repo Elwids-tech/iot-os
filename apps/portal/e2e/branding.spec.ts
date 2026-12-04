@@ -100,11 +100,11 @@ test("an owner sets the brand, sees the preview, and a refused image says why", 
 
   const panel = page.getByRole("region", { name: "Branding" })
   await expect(panel.getByText("Not shown until it has a product name")).toBeVisible()
-  await expect(panel.getByText("Sign in to IoT OS")).toBeVisible()
+  await expect(panel.getByRole("figure").locator("[data-slot=brand-mark]")).toContainText("IoT OS")
   await expect(panel.getByRole("button", { name: "Save" })).toBeDisabled()
 
   await panel.getByRole("textbox", { name: "Product name" }).fill("Acme Monitor")
-  await expect(panel.getByText("Sign in to Acme Monitor")).toBeVisible()
+  await expect(panel.getByRole("figure").locator("[data-slot=brand-mark]")).toContainText("Acme Monitor")
   await expect(panel.getByRole("textbox", { name: "Short name" })).toHaveAttribute("placeholder", "Acme Monitor")
   await panel.getByRole("textbox", { name: "Short name" }).fill("Acme")
   await panel.getByRole("textbox", { name: "Support link" }).fill("mailto:help@example.org")

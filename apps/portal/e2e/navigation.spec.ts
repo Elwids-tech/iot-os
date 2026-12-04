@@ -229,7 +229,7 @@ test("the last organization is remembered while signed in, and signing out forge
   await page.evaluate(() => localStorage.setItem("iot-skin", "instrument"))
   await page.getByRole("button", { name: "Operator" }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
-  await expect(page.getByRole("heading", { name: "Welcome to your workspace" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
   // Nothing about the person stays in the browser; display choices do (FR-015).
   const kept = await page.evaluate(() => Object.keys(localStorage).sort())
   expect(kept.filter((key) => key.startsWith("iot-os"))).toEqual([])
@@ -275,7 +275,7 @@ test("user menu changes theme and skin, then signs out", async ({ page }) => {
   ).toContain("B612")
   await page.getByRole("button", { name: "Operator" }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
-  await expect(page.getByRole("heading", { name: "Welcome to your workspace" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -286,7 +286,7 @@ test("session recovery offers sign out", async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new Event("iot-session-expired")))
   const dialog = page.getByRole("dialog", { name: "Restore your session" })
   await dialog.getByRole("button", { name: "Sign out" }).click()
-  await expect(page.getByRole("heading", { name: "Welcome to your workspace" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
   await expect(dialog).toHaveCount(0)
   expect(errors).toEqual([])
 })

@@ -9,6 +9,7 @@ import { Input } from "@iot-os/ui/components/input"
 import { SixDigitCode } from "@iot-os/ui/components/input-otp"
 import { CheckCircle2Icon, TriangleAlertIcon } from "lucide-react"
 import { PasskeySignInButton } from "./PasskeySignInButton"
+import { signInHeader } from "./SignInBrand"
 
 type Answer = "code" | "recovery_code"
 
@@ -103,12 +104,14 @@ export function TwoStepChallenge({
   const Description = variant === "card" ? CardDescription : DialogDescription
   const Footer = variant === "card" ? CardFooter : DialogFooter
   const Body = variant === "card" ? CardContent : "div"
+  // On a sign-in card the steps are centred like the password step; a dialog keeps its own.
+  const headerClass = variant === "card" ? signInHeader : undefined
 
   if (finished) {
     const none = finished.remaining === 0
     return (
       <>
-        <Header>
+        <Header className={headerClass}>
           {top}
           <Title>{variant === "card" ? <h1>Signed in</h1> : "Signed in"}</Title>
           <Description>That recovery code no longer works.</Description>
@@ -143,7 +146,7 @@ export function TwoStepChallenge({
   if (problem?.kind === "start_again")
     return (
       <>
-        <Header>
+        <Header className={headerClass}>
           {top}
           <Title>{variant === "card" ? <h1>Start again</h1> : "Start again"}</Title>
           <Description>{problem.message}</Description>
@@ -163,7 +166,7 @@ export function TwoStepChallenge({
   if (offersPasskey && !offersCode && !offersRecovery)
     return (
       <>
-        <Header>
+        <Header className={headerClass}>
           {top}
           <Title>{variant === "card" ? <h1>Continue with your passkey</h1> : "Continue with your passkey"}</Title>
           <Description>Your password was right. Use your passkey to finish signing in.</Description>
@@ -194,7 +197,7 @@ export function TwoStepChallenge({
 
   return (
     <>
-      <Header>
+      <Header className={headerClass}>
         {top}
         <Title>{variant === "card" ? <h1>{title}</h1> : title}</Title>
         <Description>{mode === "code" ? description : recoveryDescription}</Description>

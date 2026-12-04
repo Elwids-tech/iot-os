@@ -3574,5 +3574,5 @@ export const apiClient = new ApiClient()
 
 export type { DeviceOnboarding, OnboardingInput, DeviceConnectionKit } from './onboarding'
 
-export { PLATFORM_NAME, productName, runtimeAddress, runtimeApiUrl, runtimeBrand, runtimeConfig, type RuntimeAddress, type RuntimeBrand, type RuntimeConfig } from "./runtime-config"
+export { PLATFORM_NAME, platformName, productName, runtimeAddress, runtimeApiUrl, runtimeBrand, runtimeConfig, type RuntimeAddress, type RuntimeBrand, type RuntimeConfig } from "./runtime-config"
 export * from "./connection"

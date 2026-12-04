@@ -84,6 +84,8 @@ final class PortalBootstrap
                 'touch_icon' => $image($brand->icon, '180'),
                 'powered_by' => $this->allowances->allows($account, AllowanceKind::HidePoweredBy) ? null : (string) config('branding.platform_name'),
             ],
+            // The platform's wordmark stands in for an account with no brand in effect.
+            'platform_name' => (string) config('branding.platform_name'),
             'sign_up' => false,
         ];
     }

@@ -177,6 +177,7 @@ window.__IOT_CONFIG__ = {
     "touch_icon": "/api/v1/brand-assets/…/180",
     "powered_by": "IoT OS"                  // the platform's name, or null when the line is hidden
   },
+  "platform_name": "IoT OS",                // the platform's name (PLATFORM_NAME): its wordmark where `brand` is null
   "sign_up": false
 };
 ```
@@ -194,7 +195,8 @@ Rules:
 - **Unchanged keys** keep their meaning, so a portal that ignores `brand` and
   `address` behaves as today.
 - The static file on the platform's host has neither `brand` nor `address`; both
-  absent means "the platform's own address".
+  absent means "the platform's own address". It carries `platform_name` when the
+  deployment sets `PLATFORM_NAME`; absent, the portal uses its built-in name.
 - Values are JSON-encoded with `JSON_HEX_TAG`, so a product name cannot close the
   script.
 - The portal keeps an address's object in `localStorage` (`iot-runtime-config`) and
