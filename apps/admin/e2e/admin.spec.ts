@@ -905,7 +905,7 @@ for (const account of [superAdmin, platformAdmin]) {
     await mockApi(page, { initiallyAuthenticated: false, user: account })
     await page.goto("/")
 
-    await expect(page.getByRole("heading", { name: "Sign in to IoT OS" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
     await page.getByRole("textbox", { name: "Email" }).fill(account.email)
     await page.getByRole("textbox", { name: "Password" }).fill("password")
     await page.getByRole("button", { name: "Sign in", exact: true }).click()

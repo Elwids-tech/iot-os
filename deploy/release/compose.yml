@@ -9,6 +9,9 @@ x-service: &service
 
 x-api-env: &api-env
   APP_NAME: "IoT OS"
+  # The deployment's name for the platform: its wordmark on the sign-in pages and the
+  # **Powered by** line under an account's brand. Empty keeps the built-in name.
+  PLATFORM_NAME: ${PLATFORM_NAME:-}
   APP_ENV: ${DEPLOY_ENVIRONMENT:?}
   APP_DEBUG: "false"
   APP_KEY: ${APP_KEY:?}
@@ -149,6 +152,7 @@ services:
       PUBLIC_ADMIN_URL: https://admin.${DOMAIN}
       PUBLIC_MAP_STYLE_URL: ${PUBLIC_MAP_STYLE_URL:-}
       DEPLOY_ENVIRONMENT: ${DEPLOY_ENVIRONMENT}
+      PLATFORM_NAME: ${PLATFORM_NAME:-}
       # Read by the portal image only (spec 036): which hosts are portal addresses, and
       # where their runtime-config.js comes from. The admin image ignores them.
       PORTAL_ADDRESSES: ${PORTAL_ADDRESSES:-off}

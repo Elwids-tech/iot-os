@@ -193,6 +193,9 @@ tab, sets the tab icon and draws the brand's logo or name while the app loads.
 - Inside the portal, tab titles end with the brand's product name.
 - An address whose brand has no product name yet shows the platform's name. The
   portal asks for the product name before it lets an owner claim a name.
+- Where no brand is in effect (the platform's own address, or an address without one),
+  the sign-in pages draw the platform's wordmark: its name in the logo's face and shade
+  (`Wordmark` in `@iot-os/ui`), as the deployment's `PLATFORM_NAME` spells it.
 - The installed app is the address's own: its manifest and icons are answered per
   host ([the installed app](#the-installed-app)).
 - A brand without an icon keeps the platform's tab icon, touch icon and installed-app
@@ -401,7 +404,7 @@ Brands and logos need no setting. Portal addresses read, in `config/branding.php
 | `PORTAL_ADDRESSES_DNS_CHECK` | `off` only in development: every custom domain's record counts as found, and a deeper name under the platform's domain (`portal.acme.localhost`) may stand in for a customer's domain |
 | `PORTAL_ADDRESSES_CERTIFICATE_PROBE` | The proxy to read custom domains' certificates from, as `host:port`: `caddy:443` in a release. Empty reads nothing |
 | `PORTAL_ADDRESSES_SAME_ORIGIN` | Development only: a name's portal calls the API on its own host ([local setup](../dev/local-setup.md#portal-addresses)) |
-| `PLATFORM_NAME` | The name in the **Powered by** line. `IoT OS` by default |
+| `PLATFORM_NAME` | The platform's name in its sign-in wordmark and the **Powered by** line. Set on the API and on the web images, which write it into `runtime-config.js`. `IoT OS` by default |
 
 The portal image reads `PORTAL_ADDRESSES`, `PORTAL_ADDRESSES_DOMAIN` and
 `API_UPSTREAM` to decide which hosts are addresses and where their requests go.
