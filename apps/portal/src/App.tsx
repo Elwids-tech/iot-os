@@ -5,7 +5,6 @@ import {
   TWO_STEP_SETUP_REQUIRED_EVENT,
   TwoStepRequiredError,
   isNotAvailableHere,
-  runtimeBrand,
   type AdministrationCapabilities,
   type AuthenticatedUser,
   type Organization,
@@ -26,7 +25,7 @@ import { Controller, useForm } from "react-hook-form"
 import { AcceptInvitationPage } from "@iot-os/auth/AcceptInvitationPage"
 import { PasswordRecoveryPage } from "@iot-os/auth/PasswordRecoveryPage"
 import { PasskeySignInButton } from "@iot-os/auth/PasskeySignInButton"
-import { SignInFooter, SignInMark } from "@iot-os/auth/SignInBrand"
+import { SignInFooter, SignInMark, signInHeader } from "@iot-os/auth/SignInBrand"
 import { TwoStepChallenge } from "@iot-os/auth/TwoStepChallenge"
 import { Button } from "@iot-os/ui/components/button"
 import { ErrorBoundary } from "@iot-os/ui/components/error-boundary"
@@ -196,8 +195,6 @@ const SECURITY_PATH = "/account/security"
 const SETUP_PATH = "/account/security/setup"
 
 function Login({ recovered = false, notAvailableHere = false }: { recovered?: boolean; notAvailableHere?: boolean }) {
-  // On a billing account's address the page carries its brand (spec 036, FR-006).
-  const brand = runtimeBrand()
   const cache = useQueryClient()
   const [error, setError] = useState<unknown>(null)
   // The password was right and two-step sign-in is on (spec 034): the code step replaces
@@ -213,9 +210,10 @@ function Login({ recovered = false, notAvailableHere = false }: { recovered?: bo
     cache.setQueryData(["session"], user)
   }
   const top = (
-    <div className="mb-4 flex items-center justify-between">
-      <SignInMark fallback={<CpuIcon className="text-primary" />} />
-      <ThemePicker />
+    // The mark is centred; the theme picker keeps to the right edge.
+    <div className="relative mb-4 flex w-full items-center justify-center justify-self-stretch">
+      <SignInMark />
+      <div className="absolute inset-y-0 right-0 flex items-center"><ThemePicker /></div>
     </div>
   )
   return (
@@ -238,10 +236,11 @@ function Login({ recovered = false, notAvailableHere = false }: { recovered?: bo
           />
         ) : (
         <>
-        <CardHeader>
+        <CardHeader className={signInHeader}>
           {top}
           <CardTitle>
-            <h1>{brand ? `Sign in to ${brand.product_name}` : "Welcome to your workspace"}</h1>
+            {/* The mark above names the product. */}
+            <h1>Sign in</h1>
           </CardTitle>
           <CardDescription>
             {notAvailableHere

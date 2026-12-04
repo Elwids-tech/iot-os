@@ -248,8 +248,8 @@ export function BrandEditor({
             <span className="truncate">{name}</span>
           </div>
           <div className="flex flex-col items-center gap-3 rounded-lg border bg-card px-4 py-6 text-center shadow-panel">
-            <BrandMark name={name} logo={brand.logo} logoDark={brand.logo_dark} size="lg" />
-            <p className="text-heading">Sign in to {name}</p>
+            <BrandMark name={name} logo={brand.logo} logoDark={brand.logo_dark} size="lg" showName />
+            <p className="text-heading">Sign in</p>
             <div aria-hidden="true" className="flex w-full flex-col gap-2">
               <span className="h-8 rounded-md border bg-background" />
               <span className="h-8 rounded-md border bg-background" />

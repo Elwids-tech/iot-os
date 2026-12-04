@@ -452,14 +452,14 @@ for (const viewport of viewports) {
     test("a signed-out alert link signs in on the same path and opens the alert", async ({ page }) => {
       const state = await setup(page, { signedOut: true })
       await page.goto(`${alertsPath}/${alertIds.latest}`)
-      await expect(page.getByRole("heading", { name: "Welcome to your workspace" })).toBeVisible()
+      await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
       await expectPhoneFit(page)
       // Password reset fits too, and leads back to the same link.
       await page.getByRole("link", { name: "Forgot password?" }).click()
       await expect(page.getByLabel("Email address")).toBeVisible()
       await expectPhoneFit(page)
       await page.goBack()
-      await expect(page.getByRole("heading", { name: "Welcome to your workspace" })).toBeVisible()
+      await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
       await page.getByLabel("Email address").fill("manager@example.test")
       await page.getByLabel("Password").fill("correct horse battery staple")
       await page.getByRole("button", { name: "Sign in", exact: true }).click()

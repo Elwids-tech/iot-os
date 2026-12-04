@@ -5,6 +5,8 @@ services:
       dockerfile: deploy/docker/api/Dockerfile
     environment: &api-environment
       APP_NAME: IoT OS API
+      # The deployment's name for the platform (sign-in wordmark, Powered by); empty keeps the built-in one.
+      PLATFORM_NAME: ${PLATFORM_NAME:-}
       APP_ENV: local
       APP_DEBUG: "true"
       APP_KEY: ${IOT_API_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
@@ -188,6 +190,8 @@ services:
       args:
         VITE_API_URL: ${IOT_API_URL:-http://127.0.0.1:8001}
         VITE_PORTAL_URL: ${IOT_PORTAL_URL:-}
+    environment:
+      PLATFORM_NAME: ${PLATFORM_NAME:-}
     ports:
       - "${IOT_ADMIN_PORT:-5174}:80"
     depends_on:
@@ -211,6 +215,7 @@ services:
       PORTAL_ADDRESSES: ${PORTAL_ADDRESSES:-off}
       PORTAL_ADDRESSES_DOMAIN: ${PORTAL_ADDRESSES_DOMAIN:-localhost}
       API_UPSTREAM: api:8000
+      PLATFORM_NAME: ${PLATFORM_NAME:-}
     ports:
       - "${IOT_PORTAL_PORT:-5173}:80"
     depends_on:

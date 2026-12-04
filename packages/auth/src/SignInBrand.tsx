@@ -1,18 +1,21 @@
-import { runtimeBrand } from "@iot-os/api-client"
+import { platformName, runtimeBrand } from "@iot-os/api-client"
 import { BrandMark } from "@iot-os/ui/components/brand-mark"
+import { Wordmark } from "@iot-os/ui/components/wordmark"
 import { cn } from "@iot-os/ui/lib/utils"
-import type { ReactNode } from "react"
+
+/** A sign-in card's header: the mark, title and description centred, as in the brand's preview. */
+export const signInHeader = "justify-items-center text-center"
 
 /**
  * The brand of the address a sign-in page is opened on (spec 036): a billing account's
- * logo or name where the platform shows its own mark. `fallback` is what the page shows
- * on the platform's own address, where nothing changes.
+ * logo or name, else the platform's own wordmark in the deployment's name.
  */
-export function SignInMark({ fallback = null }: { fallback?: ReactNode }) {
+export function SignInMark({ className }: { className?: string } = {}) {
   const brand = runtimeBrand()
-  if (!brand) return <>{fallback}</>
+  if (!brand) return <Wordmark name={platformName()} size="lg" className={className} />
   return (
     <BrandMark
+      className={className}
       name={brand.product_name}
       logo={brand.logo ? { url: brand.logo } : null}
       logoDark={brand.logo_dark ? { url: brand.logo_dark } : null}

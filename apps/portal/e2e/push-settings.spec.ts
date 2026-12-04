@@ -327,7 +327,7 @@ test("a push service that never answers: turning on says so, and signing out nei
   await page.getByRole("button", { name: "Operator" }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await page.clock.fastForward(3_500)
-  await expect(page.getByRole("heading", { name: "Welcome to your workspace" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
   expect((await pushState(page)).closed).toBe(2)
   expect(state.errors).toEqual([])
 })

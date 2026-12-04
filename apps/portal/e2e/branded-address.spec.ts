@@ -77,7 +77,7 @@ test("the sign-in page carries the account's brand from the first paint", async 
   const { errors } = await open(page)
   await page.goto(`${address}/`)
 
-  await expect(page.getByRole("heading", { name: "Sign in to Acme Monitor" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
   await expect(page).toHaveTitle("Acme Monitor")
   expect(await page.evaluate(() => (window as unknown as { __titles: string[] }).__titles)).toEqual(["Acme Monitor"])
   await expect(page.locator("[data-slot=brand-mark]").first()).toContainText("Acme Monitor")
@@ -160,7 +160,7 @@ test("a person outside the account is told so only after a right password", asyn
 
   await signIn(page, "bo@example.test")
   await expect(page.getByText("This account cannot sign in at this address.")).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Sign in to Acme Monitor" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -174,7 +174,7 @@ test("losing the last organization there returns the person to the sign-in page"
   // The next request is refused. A background poll can get there before the click and
   // take the page, link and all, to the sign-in page; either way ends there.
   await page.getByRole("link", { name: "Devices" }).first().click({ timeout: 5000 }).catch(() => undefined)
-  await expect(page.getByRole("heading", { name: "Sign in to Acme Monitor" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
   await expect(page.getByText("This account cannot sign in at this address. Sign in with an account that belongs here.")).toBeVisible()
   expect(errors).toEqual([])
 })
@@ -199,10 +199,12 @@ test("the platform's own address looks as it did", async ({ page }) => {
   await page.route("**/api/v1/me", (route) => route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ message: "Unauthenticated." }) }))
   await page.goto("/")
 
-  await expect(page.getByRole("heading", { name: "Welcome to your workspace" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
   await expect(page).toHaveTitle("IoT OS")
   await expect(page.locator("[data-slot=sign-in-footer]")).toHaveCount(0)
   await expect(page.locator("[data-slot=brand-mark]")).toHaveCount(0)
+  // The platform's wordmark, in the built-in name when the deployment sets none.
+  await expect(page.locator("[data-slot=wordmark]")).toHaveText("IoT OS")
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1)
   expect(errors).toEqual([])
 })

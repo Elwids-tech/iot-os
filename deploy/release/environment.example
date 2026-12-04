@@ -68,6 +68,9 @@ WEBPUSH_VAPID_SUBJECT=
 PASSKEYS_USER_HANDLE_SECRET=
 BILLING_CURRENCY=USD
 PUBLIC_MAP_STYLE_URL=
+# The deployment's name for the platform: the wordmark on the sign-in pages and the
+# **Powered by** line under a billing account's brand. Empty keeps the built-in name.
+PLATFORM_NAME=
 # Images are provided by the digest-pinned release manifest, never mutable tags.
 # Brevo SMTP credentials, AI provider keys and backup credentials are private inputs.
 
