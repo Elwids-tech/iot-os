@@ -2,12 +2,29 @@
   "version": 1,
   "operations": {
     "GET /health/build": {
-      "contract": "sha256:da99a8452a2074169ac659e225a10eb833561165ca0e59f606676a89b90545de",
+      "contract": "sha256:466b08f285cdf46b7ef06ceb4d46ef3b674308fa0402b2d624c87395b4e4009d",
       "ported_in": "359"
     },
     "GET /up": {
       "contract": "sha256:8e7bbec5e670cc93ee2c39c4c80d91d654f19c92565178fd9634ba71fdb3f6e7",
       "ported_in": "359"
+    },
+    "sanctum.csrf-cookie": {
+      "contract": "sha256:db95d05fc46f71485711e79f122f54eb6ae21777119a31f5af2aa2256ef4e764",
+      "ported_in": "365"
+    },
+    "v1.auth.login": {
+      "contract": "sha256:6ce9934570e21df40751dcfd05c302df1d94a1b00d8056819b7be5509b5f6281",
+      "ported_in": "365",
+      "not_yet": { "202": "two-step sign-in" }
+    },
+    "v1.auth.logout": {
+      "contract": "sha256:3108ca1dbeecac909bf8b8a3cfd9a68d5931397bb0e7daaadabf066cbf88a864",
+      "ported_in": "365"
+    },
+    "v1.me": {
+      "contract": "sha256:38a304c4c2bd3cd6a7aa745ef683d250fd7df7254683f46ed7b296c9f8e3210a",
+      "ported_in": "365"
     }
   }
 }

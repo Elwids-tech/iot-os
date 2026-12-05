@@ -1,10 +1,79 @@
 package routes
 
 import (
+	"net/http"
+
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
+
+	"app/domain/authentication"
+	"app/support/api"
 )
 
-// API registers the operations this build serves, under /api. None is ported yet: the
-// gate answers every operation of the contract before a route is looked for.
-func API(route *routing.Router, cfg *config.Config) {}
+// Operation is one operation of the public contract as this build serves it: the
+// route, and what guards it. The table below is both what registers the routes and
+// what the progress check compares with the contract (tooling/api-conformance.mjs),
+// so what is declared is what runs.
+type Operation struct {
+	Method string
+	// Path is the contract's path, under /api.
+	Path    string
+	Handler web.Handler
+	// SignedIn: only for a signed-in person (the contract's `session` security).
+	SignedIn bool
+	// Throttle is the operation's rate limit (the contract's `x-rate-limits`), or nil.
+	Throttle *api.Throttle
+}
+
+// Operations is every operation this build has a route for. A route here is open only
+// once its operation is on the gate list (conformance/ported.json); everything else
+// in the contract is answered by the gate before a route is looked for.
+var Operations = []Operation{
+	{Method: http.MethodPost, Path: "/v1/auth/login", Handler: authentication.Login, Throttle: &authentication.LoginLimiter},
+	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
+}
+
+// API registers the operations, under /api.
+func API(route *routing.Router, cfg *config.Config) {
+	for _, operation := range Operations {
+		var guards []web.Middleware
+		// Counted before anything else, so a refused sign-in costs a try too.
+		if operation.Throttle != nil {
+			guards = append(guards, *operation.Throttle)
+		}
+		if operation.SignedIn {
+			guards = append(guards, authentication.Required{})
+		}
+		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
+	}
+}
+
+// Guards is the table as the progress check reads it.
+type Guards struct {
+	Method         string   `json:"method"`
+	Path           string   `json:"path"`
+	Authentication []string `json:"authentication"`
+	// Abilities is the contract's `x-abilities` for a token: none of the operations
+	// here takes one yet.
+	Abilities  map[string][]string `json:"abilities"`
+	RateLimits []api.Described     `json:"rate_limits"`
+}
+
+// Declared describes every operation's guards in the contract's own words.
+func Declared() []Guards {
+	declared := make([]Guards, len(Operations))
+	for i, operation := range Operations {
+		guards := Guards{Method: operation.Method, Path: "/api" + operation.Path, Authentication: []string{}, RateLimits: []api.Described{}}
+		if operation.SignedIn {
+			guards.Authentication = append(guards.Authentication, "session")
+		}
+		if operation.Throttle != nil {
+			guards.RateLimits = operation.Throttle.Describe()
+		}
+		declared[i] = guards
+	}
+
+	return declared
+}

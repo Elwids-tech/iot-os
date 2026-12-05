@@ -109,6 +109,10 @@ func run(ctx context.Context, force bool) error {
 	for _, seeder := range seeders {
 		steps = append(steps, step{"the seeder " + seeder, filepath.Join(root, "apps", "api"), php, []string{"php", "artisan", "db:seed", "--class=" + seeder, "--force", "--no-interaction"}})
 	}
+	// The cast and what the PHP application answers them, for the tests to match
+	// (tooling/api-go/record-examples.php). After the seeders: the cast's roles come
+	// from them.
+	steps = append(steps, step{"the recorded PHP examples", root, php, []string{"php", filepath.Join("tooling", "api-go", "record-examples.php")}})
 	steps = append(steps, step{"the runtime's migrations", filepath.Join(root, "services", "runtime"),
 		[]string{"DEVICE_DATABASE_URL=" + target.String()}, []string{"go", "run", "./cmd/runtime", "--migrate"}})
 	for _, step := range steps {
@@ -125,15 +129,17 @@ func run(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
-	for name, statement := range map[string]string{
-		"role.sql": string(role),
+	for _, statement := range []struct{ name, sql string }{
+		{"role.sql", string(role)},
+		// The recorded examples are read by the tests, as the application's own role.
+		{"granting the examples", "grant usage on schema api_go_test to iot_api_go; grant select on all tables in schema api_go_test to iot_api_go"},
 		// A template cannot be copied while a TimescaleDB worker is connected to it.
-		"stopping the TimescaleDB workers": "select _timescaledb_functions.stop_background_workers()",
+		{"stopping the TimescaleDB workers", "select _timescaledb_functions.stop_background_workers()"},
 	} {
-		if _, err := prepared.Exec(ctx, statement); err != nil {
+		if _, err := prepared.Exec(ctx, statement.sql); err != nil {
 			prepared.Close(ctx)
 
-			return fmt.Errorf("%s: %w", name, err)
+			return fmt.Errorf("%s: %w", statement.name, err)
 		}
 	}
 	if err := prepared.Close(ctx); err != nil {

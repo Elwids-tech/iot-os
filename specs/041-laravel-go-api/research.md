@@ -189,6 +189,14 @@ development database), and this repository.
   without the six fractional digits PHP emits, and in the spike a raw query returned
   times in the machine's zone, so the layer converts to UTC and formats them.
 - **Rationale**: the spec treats any client-observable difference as a defect.
+- **As built (pull request 2b)**: matching is by recorded example, not by reading the
+  PHP code. `tooling/api-go/record-examples.php` sends the PHP application real
+  requests on the template test database and keeps each answer; a Go test replays the
+  request and compares status, headers, cookie names and body. The layer counts
+  tries in PHP's fixed window, on the cache, so the rate-limit headers and the wait
+  match to the second. A difference only the running portal showed: the framework answers `/api` to every origin
+  with `*` where PHP names the allowed origin and allows cookies (the layer has its
+  own rules, read from `CORS_ALLOWED_ORIGINS`).
 
 ## R12. Signing in, tokens and permissions
 
@@ -198,7 +206,12 @@ development database), and this repository.
 - **CSRF**: the framework sets an `XSRF-TOKEN` cookie on its `web` routes and accepts
   it back in `X-XSRF-TOKEN`, which is what the portal sends after
   `/sanctum/csrf-cookie`; the application serves that path. Proved with the portal in
-  Phase 2.
+  Phase 2: sign-in, a reload and sign-out on a Go build of the development stack.
+- **A session only for our own pages**: as Sanctum does, a request to `/api` gets the
+  session stack only when its `Referer` or `Origin` names a host in
+  `SANCTUM_STATEFUL_DOMAINS` (`apps/api-go/support/stateful`). The framework's CSRF
+  check passes a request the browser marks `Sec-Fetch-Site: same-origin` without a
+  token; the portal is on another origin, so its requests carry the token.
 - **Two-step from the first day**: until Phase 4 ports two-step sign-in, a person who
   has it enabled is refused on a Go build with the not-available response. A Go build
   never lets someone in on a password alone when PHP would ask for more.

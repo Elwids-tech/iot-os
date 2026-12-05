@@ -4,6 +4,15 @@ import { test } from 'node:test'
 
 import { everything, probe, regressions, report, skipFilter, summary, testPrefix } from './api-conformance.mjs'
 
+// What the Go application declares for the fixture's routes: nothing guards them.
+const OPEN = [
+  { method: 'GET', path: '/api/v1/status', authentication: [], abilities: null, rate_limits: [] },
+  { method: 'GET', path: '/api/v1/things/{uuid}', authentication: [], abilities: null, rate_limits: [] },
+  { method: 'DELETE', path: '/api/v1/things/{uuid}', authentication: [], abilities: null, rate_limits: [] },
+]
+const SIGNED_IN = 'app/domain/authentication.Required'
+const THROTTLE = 'app/support/api.Throttle'
+
 // A contract of three operations and one route outside it.
 function fixture() {
   const document = {
@@ -30,7 +39,7 @@ function fixture() {
     },
   }
   const unlisted = [{ id: 'GET /up', name: null, methods: ['GET'], path: '/up', where: {}, middleware: [] }]
-  const input = { document, directory: null, unlisted, ported: { version: 1, operations: {} }, records: [], routes: [], examples: [] }
+  const input = { document, directory: null, unlisted, ported: { version: 1, operations: {} }, records: [], routes: [], guards: OPEN }
   const hashes = Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash]))
 
   return { input, hashes }
@@ -133,20 +142,107 @@ test('wrong: no Go route, or a route for another method', () => {
   assert.equal(state(report(input), 'things.destroy').state, 'correct')
 })
 
-test('wrong: an operation that needs sign-in cannot be called correct before that is compared', () => {
+test('sign-in: the Go application must declare it and its route must carry it', () => {
   const { input, hashes } = fixture()
   port(input, hashes, 'things.show')
-  input.routes = [{ methods: ['GET'], uri: '/api/v1/things/{thing}' }]
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/things/{thing}', middleware: [] }]
   input.records = [{ test: 'T', operation: 'things.show', status: 200, result: 'validated' }]
 
-  const row = state(report(input), 'things.show')
-
+  let row = state(report(input), 'things.show')
   assert.equal(row.state, 'wrong')
-  assert.equal(row.evidence.route, 'unverified')
-  assert.match(row.problems[0], /authentication cannot be compared/)
+  assert.equal(row.evidence.route, 'mismatch')
+  assert.match(row.problems[0], /its authentication are \[\] in the Go application and \["session"\] in the contract/)
+
+  // Declared, and not on the route the application was built with.
+  input.guards = OPEN.map((guard) => (guard.method === 'GET' && guard.path.includes('things') ? { ...guard, authentication: ['session'] } : guard))
+  row = state(report(input), 'things.show')
+  assert.deepEqual(row.problems, [`the built application's route lacks the sign-in middleware (${SIGNED_IN})`])
+
+  input.routes[0].middleware = [SIGNED_IN]
+  assert.equal(state(report(input), 'things.show').state, 'correct')
 })
 
-test('wrong: a response that is not described yet needs a recorded PHP example', () => {
+test('sign-in: a route that asks for it where the contract does not is wrong', () => {
+  const { input, hashes } = fixture()
+  port(input, hashes, 'status.show')
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status', middleware: [SIGNED_IN] }]
+  input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
+
+  assert.deepEqual(state(report(input), 'status.show').problems, [
+    `the built application's route has the sign-in middleware (${SIGNED_IN})`,
+  ])
+})
+
+test('rate limits: compared whatever their order, and the route must carry the limiter', () => {
+  const { input, hashes } = fixture()
+  const limits = [
+    { limit: 5, per: 'minute', key: 'email+ip', name: 'login' },
+    { limit: 30, per: 'minute', key: 'ip', name: 'login' },
+  ]
+  input.document.paths['/v1/status'].get['x-rate-limits'] = limits
+  Object.assign(hashes, Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash])))
+  port(input, hashes, 'status.show')
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status', middleware: [THROTTLE] }]
+  input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
+
+  assert.match(state(report(input), 'status.show').problems[0], /its rate limits are \[\] in the Go application/)
+
+  const declare = (rate_limits) => (input.guards = OPEN.map((guard) => (guard.path.endsWith('/status') ? { ...guard, rate_limits } : guard)))
+  declare([{ ...limits[0], limit: 6 }, limits[1]])
+  assert.equal(state(report(input), 'status.show').state, 'wrong')
+
+  declare([{ name: 'login', key: 'ip', per: 'minute', limit: 30 }, limits[0]])
+  assert.equal(state(report(input), 'status.show').state, 'correct')
+
+  input.routes[0].middleware = []
+  assert.deepEqual(state(report(input), 'status.show').problems, [
+    `the built application's route lacks the rate limit middleware (${THROTTLE})`,
+  ])
+})
+
+test('a token or abilities cannot be called correct before this check can compare them', () => {
+  const { input, hashes } = fixture()
+  input.document.paths['/v1/status'].get.security = [{ token: [] }]
+  input.document.paths['/v1/status'].get['x-abilities'] = { token: ['read'] }
+  Object.assign(hashes, Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash])))
+  port(input, hashes, 'status.show')
+  input.guards = OPEN.map((guard) => (guard.path.endsWith('/status') ? { ...guard, authentication: ['token'], abilities: { token: ['read'] } } : guard))
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status', middleware: [] }]
+  input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
+
+  assert.deepEqual(state(report(input), 'status.show').problems, [
+    'this check does not know how the Go application spells token, abilities yet',
+  ])
+})
+
+test('without the recorded guards no operation of the contract is correct', () => {
+  const { input, hashes } = fixture()
+  port(input, hashes, 'status.show')
+  input.guards = null
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status' }]
+  input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
+
+  assert.match(state(report(input), 'status.show').problems[0], /guards were not recorded: run the Go tests first/)
+})
+
+test('a refusal, an expected failure and a match are no statuses of the contract', () => {
+  const { input, hashes } = fixture()
+  port(input, hashes, 'status.show')
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status' }]
+  input.records = [
+    { test: 'T', operation: 'status.show', status: 200, result: 'validated' },
+    { test: 'T', operation: 'status.show', status: 200, result: 'matched' },
+    { test: 'T', operation: 'status.show', status: 501, result: 'refused' },
+    { test: 'T', operation: 'status.show', status: 500, result: 'server_error' },
+  ]
+
+  const row = state(report(input), 'status.show')
+
+  assert.equal(row.state, 'correct')
+  assert.deepEqual(row.evidence.statuses, { 200: 'validated' })
+})
+
+test('wrong: a response that is not described yet must have matched a recorded PHP example', () => {
   const { input, hashes } = fixture()
   input.document.paths['/v1/status'].get['x-schema-status'] = 'pending'
   Object.assign(hashes, Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash])))
@@ -154,9 +250,64 @@ test('wrong: a response that is not described yet needs a recorded PHP example',
   input.routes = [{ methods: ['GET'], uri: '/api/v1/status' }]
   input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
 
-  assert.equal(state(report(input), 'status.show').evidence.example, 'missing')
-  input.examples = ['status.show.json']
+  const row = state(report(input), 'status.show')
+  assert.equal(row.evidence.example, 'missing')
+  assert.match(row.problems[0], /no test matched a 200 with a recorded PHP example/)
+
+  input.records.push({ test: 'T', operation: 'status.show', status: 200, result: 'matched' })
   assert.equal(state(report(input), 'status.show').state, 'correct')
+  assert.equal(state(report(input), 'status.show').evidence.example, 'matched')
+})
+
+test('a route outside the contract has a session where the PHP application gives it one', () => {
+  const { input } = fixture()
+  input.unlisted.push({ id: 'cookie', name: 'cookie', methods: ['GET', 'HEAD'], path: '/cookie', where: {}, middleware: ['web'] })
+  const hashes = Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash]))
+  port(input, hashes, 'cookie', 'GET /up')
+  input.routes = [
+    { methods: ['GET', 'HEAD'], uri: '/cookie', middleware: [] },
+    { methods: ['GET', 'HEAD'], uri: '/up', middleware: ['go.laravel.com/middleware.StartSession'] },
+  ]
+  input.records = [
+    { test: 'T', operation: 'cookie', kind: 'unlisted', status: 204, result: 'unchecked' },
+    { test: 'T', operation: 'GET /up', kind: 'unlisted', status: 200, result: 'unchecked' },
+  ]
+
+  assert.match(state(report(input), 'cookie').problems[0], /GET \/cookie has no session in the Go application and has one in the PHP application/)
+  assert.match(state(report(input), 'GET /up').problems[0], /has a session in the Go application and none in the PHP application/)
+
+  input.routes[0].middleware = ['go.laravel.com/middleware.StartSession']
+  input.routes[1].middleware = []
+  assert.equal(state(report(input), 'cookie').state, 'correct')
+  assert.equal(state(report(input), 'GET /up').state, 'correct')
+})
+
+test('a part not served yet: named on the gate list, refused in a test, and reported', () => {
+  const { input, hashes } = fixture()
+  input.document.paths['/v1/status'].get.responses[202] = { description: 'another step' }
+  Object.assign(hashes, Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash])))
+  port(input, hashes, 'status.show')
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status' }]
+  input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
+
+  assert.deepEqual(state(report(input), 'status.show').problems, ['no test received the documented status 202'])
+
+  input.ported.operations['status.show'].not_yet = { 202: 'another step' }
+  assert.deepEqual(state(report(input), 'status.show').problems, ['no test received the refusal of another step (202)'])
+
+  input.records.push({ test: 'T', operation: 'status.show', status: 501, result: 'refused' })
+  const result = report(input)
+  assert.equal(state(result, 'status.show').state, 'correct')
+  assert.deepEqual(state(result, 'status.show').evidence.statuses, { 200: 'validated', 202: 'not_yet' })
+  assert.deepEqual(result.partial, ['status.show'])
+  assert.match(summary(result), /partly served: status\.show refuses another step \(202\) until that is ported/)
+
+  // Once it is served, the entry must say so.
+  input.records.push({ test: 'T', operation: 'status.show', status: 202, result: 'validated' })
+  assert.match(state(report(input), 'status.show').problems[0], /remove it from not_yet/)
+
+  input.ported.operations['status.show'].not_yet = { 404: 'nothing' }
+  assert.match(state(report(input), 'status.show').problems.join(' '), /names 404, which is no success status/)
 })
 
 test('behind: the contract changed after it was ported', () => {

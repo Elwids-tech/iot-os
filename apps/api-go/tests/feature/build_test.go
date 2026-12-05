@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	"app/support/build"
+	"app/support/conformance"
 	"app/tests"
 )
 
@@ -67,8 +68,8 @@ func TestTheGoApplicationReportsItselfAsTheOwner(t *testing.T) {
 	if info.Implementation != "go" || info.Owner != "go" {
 		t.Fatalf("got %+v", info)
 	}
-	if info.Operations.Open != 0 || info.Operations.Total < 500 {
-		t.Fatalf("nothing is ported yet and the contract has more than 500 operations: %+v", info.Operations)
+	if open := info.Operations.Open; open != conformance.OpenCount() || open < 3 || open >= info.Operations.Total || info.Operations.Total < 500 {
+		t.Fatalf("the gate has %d operations open and the contract has more than 500: %+v", conformance.OpenCount(), info.Operations)
 	}
 }
 

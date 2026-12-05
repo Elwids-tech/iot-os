@@ -30,6 +30,13 @@ final class BuildInformationTest extends TestCase
         $this->assertSame('sha256:'.hash_file('sha256', base_path('../../contracts/openapi/openapi.json')), $response->json('contract'));
     }
 
+    public function test_a_probe_starts_no_session(): void
+    {
+        $response = $this->get('/health/build')->assertOk();
+
+        $this->assertSame([], $response->headers->getCookies(), 'a probe is no visit: it sets no cookies');
+    }
+
     public function test_it_names_the_newest_migration_as_the_schema(): void
     {
         $newest = DB::table('migrations')->orderByDesc('migration')->value('migration');

@@ -1,0 +1,14 @@
+// Package php holds the PHP class names the database stores: a row that can belong to
+// more than one kind of thing names its owner's class in a `*_type` column, and the
+// PHP application wrote those names (spec 041, research R12). The Go application
+// reads and writes the same text.
+package php
+
+// The classes this build reads or writes by name.
+const (
+	User = `App\Domain\Shared\Models\User`
+)
+
+// Classes is every name in the table, for the test that compares it with what the
+// database holds.
+var Classes = []string{User}

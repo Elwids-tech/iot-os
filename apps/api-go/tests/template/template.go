@@ -37,10 +37,17 @@ func Root() string {
 }
 
 // sources are what the template is built from, relative to the repository's root. A
-// change to any file under them makes the template stale.
+// change to any file under them makes the template stale. The PHP application's code
+// is among them because the template holds what it answers (the recorded examples).
 var sources = []string{
+	"apps/api/app",
+	"apps/api/bootstrap/app.php",
+	"apps/api/composer.lock",
+	"apps/api/config",
 	"apps/api/database/migrations",
 	"apps/api/database/seeders",
+	"apps/api/routes",
+	"tooling/api-go/record-examples.php",
 	"services/runtime/internal/storage/schema.sql",
 	"tooling/api-go/role.sql",
 }
@@ -80,7 +87,7 @@ func Fingerprint() (string, error) {
 // running tooling/api-go/prepare-test-db.
 var (
 	ErrMissing = errors.New("the test server has no template database: run tooling/api-go/prepare-test-db")
-	ErrStale   = errors.New("the template database was built from other migrations or seeders than this checkout has: run tooling/api-go/prepare-test-db")
+	ErrStale   = errors.New("the template database was built from another PHP application than this checkout has (its code, migrations or seeders changed): run tooling/api-go/prepare-test-db")
 )
 
 // Built returns the fingerprint the template on the server was built from, and

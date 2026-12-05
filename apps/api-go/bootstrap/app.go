@@ -1,33 +1,40 @@
 package bootstrap
 
 import (
+	"slices"
+
 	laravel "go.laravel.com"
+	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
+	fw "go.laravel.com/middleware"
+	"go.laravel.com/str"
+	"go.laravel.com/web"
 
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
+	"app/domain/authentication"
+	"app/domain/branding"
 	"app/routes"
 	"app/services"
+	"app/support/api"
 	"app/support/build"
 	"app/support/conformance"
+	"app/support/stateful"
 )
 
 func Options() laravel.Options {
 	return laravel.Options{
 		Configure: configure,
 		Routes: laravel.Routes{
+			Web:  routes.Web,
 			API:  routes.API,
 			Bare: routes.Health,
 		},
-		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			// The mark goes on every response, so it is outermost. The gate sits inside
-			// the CORS middleware, so a browser can read the not-available response.
-			m.Global.Prepend(conformance.Mark{})
-			m.Global.Append(conformance.Gate{})
-		},
+		Middleware: middleware,
+		Users:      []laravel.UserProvider{laravel.Users[authentication.User](authentication.Users{})},
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,
@@ -41,9 +48,41 @@ func Options() laravel.Options {
 	}
 }
 
+func middleware(m *laravel.Middleware, cfg *config.Config) {
+	// The mark goes on every response, so it is outermost; the default Cache-Control
+	// goes on whatever chose none. The gate sits inside the CORS middleware, so a
+	// browser can read the not-available response.
+	m.Global.Prepend(conformance.Mark{}, api.CacheControl{}, api.Errors{})
+	replace(&m.Global, fw.HandleCORS{}, api.CORS{})
+	m.Global.Append(conformance.Gate{}, branding.RefuseAddresses{})
+
+	// Routes that always have a session sign the person in from it.
+	m.Web.Append(auth.Session[authentication.User]{})
+
+	// An API request has a session only when it comes from one of the application's own
+	// pages; then it runs the session stack too, and a signed-in person's answers are
+	// kept out of the browser's cache.
+	session := append(slices.Clone(m.Web), api.NoStore{SignedIn: authentication.SignedIn})
+	m.API.Append(api.BrokenJSON{}, stateful.Frontend{Stack: session})
+}
+
 // The PHP migrations own the schema `public`. This application's own tables (its
 // sessions, queue, cache and migration records) live in `api_go`, which comes first on
 // the search path so their unqualified names resolve there (spec 041, research R6).
+//
+// The session cookie has the PHP application's name (`SESSION_COOKIE`, else the slug
+// of `APP_NAME` and `-session`), so a browser holds one session cookie whichever build
+// set it; the other build finds no session under it and starts a new one.
 func configure(cfg *config.Config, env *config.Env) {
 	cfg.Database.Init = []string{"set search_path to api_go, public"}
+	cfg.Session.Cookie = env.String("SESSION_COOKIE", str.Slug(cfg.App.Name)+"-session")
+}
+
+// replace puts a middleware of ours where one of the framework's stands.
+func replace(stack *web.Stack, theirs, ours web.Middleware) {
+	position := slices.Index(stack.Names(), (&web.Stack{theirs}).Names()[0])
+	if position < 0 {
+		panic("the framework's middleware stack has no " + (&web.Stack{theirs}).Names()[0])
+	}
+	(*stack)[position] = ours
 }

@@ -67,7 +67,7 @@ func TestARefusalNeedsNoSignInAndComesBeforeValidation(t *testing.T) {
 
 	// No credentials and a body that validates nowhere: the answer is still the refusal,
 	// not 401, 419 or 422.
-	res := client.PostBody("/api/v1/auth/login", "application/json", []byte(`{"email": 7`))
+	res := client.PostBody("/api/v1/auth/two-step", "application/json", []byte(`{"code": 7`))
 
 	res.AssertStatus(http.StatusNotImplemented)
 	tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)
@@ -76,7 +76,7 @@ func TestARefusalNeedsNoSignInAndComesBeforeValidation(t *testing.T) {
 func TestAHeadRequestIsRefusedAsItsGetOperation(t *testing.T) {
 	client := tests.New(t)
 
-	client.Head("/api/v1/me").AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
+	client.Head("/api/v1/me/security").AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
 }
 
 func TestAnUnknownPathGetsTheOrdinary404(t *testing.T) {
@@ -149,7 +149,7 @@ func operation(t *testing.T, id string) buildinfo.Operation {
 }
 
 func TestAnOperationOnTheListWithTheCurrentHashIsOpen(t *testing.T) {
-	me := operation(t, "v1.me")
+	me := operation(t, "v1.me.security")
 	listed(t, map[string]ported.Entry{me.ID: {Contract: me.Hash, PortedIn: "0"}})
 	client := tests.New(t)
 
@@ -197,7 +197,7 @@ func TestARouteOutsideTheContractIsRefusedByItsName(t *testing.T) {
 	client := tests.New(t)
 
 	for path, id := range map[string]string{
-		"/sanctum/csrf-cookie":        "sanctum.csrf-cookie",
+		"/oauth/authorize":            "passport.authorizations.authorize",
 		"/health/ready":               "GET /health/ready",
 		"/api/internal/devices/state": "GET /api/internal/devices/state",
 	} {

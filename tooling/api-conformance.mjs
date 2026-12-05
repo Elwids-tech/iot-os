@@ -43,6 +43,7 @@ export function inputs(repository = root) {
 
   const records = []
   let routes = null
+  let guards = null
   if (existsSync(recorded)) {
     for (const name of readdirSync(recorded).sort()) {
       if (name.endsWith('.jsonl')) {
@@ -52,9 +53,9 @@ export function inputs(repository = root) {
       }
     }
     if (existsSync(join(recorded, 'routes.json'))) routes = json(join(recorded, 'routes.json'))
+    if (existsSync(join(recorded, 'guards.json'))) guards = json(join(recorded, 'guards.json'))
   }
 
-  const examples = join(application, 'tests/testdata/php')
   return {
     document: json(join(openapi, 'openapi.json')),
     directory: openapi,
@@ -62,7 +63,7 @@ export function inputs(repository = root) {
     ported: json(join(application, 'conformance/ported.json')),
     records,
     routes,
-    examples: existsSync(examples) ? readdirSync(examples) : [],
+    guards,
   }
 }
 
@@ -90,7 +91,7 @@ export function everything({ document, directory, unlisted }) {
     }
   })
   for (const route of unlisted) {
-    all.push({ id: route.id, kind: 'unlisted', methods: route.methods, path: route.path, domain: null, hash: routeHash(route) })
+    all.push({ id: route.id, kind: 'unlisted', methods: route.methods, path: route.path, domain: null, hash: routeHash(route), middleware: route.middleware })
   }
   return all
 }
@@ -100,43 +101,102 @@ function successes(described) {
   return Object.keys(described.responses ?? {}).filter((status) => /^2\d\d$/.test(status))
 }
 
-function judge(entry, { ported, records, routes, examples }) {
+/** The same value whatever order its keys and items came in. */
+function canonical(value) {
+  if (Array.isArray(value)) return JSON.stringify(value.map(canonical).sort())
+  if (value !== null && typeof value === 'object') {
+    return JSON.stringify(Object.keys(value).sort().map((key) => [key, canonical(value[key])]))
+  }
+  return JSON.stringify(value ?? null)
+}
+
+// How the Go application spells a guard in its route list (`route:list --json`).
+const SIGNED_IN = 'app/domain/authentication.Required'
+const THROTTLE = 'app/support/api.Throttle'
+const SESSION = 'go.laravel.com/middleware.StartSession'
+
+/** What the contract says guards an operation, in the words of the Go application's table. */
+function guardsOf(described) {
+  return {
+    authentication: [...new Set((described.security ?? []).flatMap((scheme) => Object.keys(scheme)))].sort(),
+    abilities: described['x-abilities'] ?? null,
+    rate_limits: described['x-rate-limits'] ?? [],
+  }
+}
+
+function judge(entry, { ported, records, routes, guards }) {
   const listed = ported.operations?.[entry.id]
   if (listed === undefined) return { state: 'not_ported' }
   if (listed.contract !== entry.hash) return { state: 'behind' }
 
   const evidence = { route: 'match', statuses: {} }
   const problems = []
+  const mismatch = (problem) => {
+    evidence.route = evidence.route === 'match' ? 'mismatch' : evidence.route
+    problems.push(problem)
+  }
+  const routesFor = (method) =>
+    (routes ?? []).filter(
+      (route) => shape(route.uri) === shape(entry.path) && (route.methods.length === 0 || route.methods.includes(method)),
+    )
 
   // 2. The Go application has a route for it, with the same method and path.
   if (routes === null) {
     evidence.route = 'unknown'
     problems.push('the Go route list was not recorded: run the Go tests first')
   } else {
-    const missing = entry.methods.filter(
-      (method) =>
-        !routes.some(
-          (route) => shape(route.uri) === shape(entry.path) && (route.methods.length === 0 || route.methods.includes(method)),
-        ),
-    )
+    const missing = entry.methods.filter((method) => routesFor(method).length === 0)
     if (missing.length > 0) {
       evidence.route = 'missing'
       problems.push(`the Go application has no route for ${missing.join(', ')} ${entry.path}`)
     }
   }
-  if (entry.kind === 'contract') {
-    // Authentication, abilities and rate limits are compared from the phase that ports
-    // the first operation needing them; until this table knows how the Go application
-    // spells one, an operation that needs it cannot be called correct.
-    const security = entry.described.security ?? []
-    const needs = [
-      security.length > 0 ? 'authentication' : null,
-      entry.described['x-abilities'] ? 'abilities' : null,
-      entry.described['x-rate-limits'] ? 'rate limits' : null,
-    ].filter(Boolean)
-    if (needs.length > 0) {
-      evidence.route = evidence.route === 'match' ? 'unverified' : evidence.route
-      problems.push(`the route's ${needs.join(', ')} cannot be compared with the contract yet`)
+  if (entry.kind === 'contract' && evidence.route === 'match') {
+    // And the same authentication, abilities and rate limits. The Go application
+    // declares them in the table its routes are registered from (routes.Declared),
+    // and the built application's route list must show the middleware that table
+    // stands for.
+    const method = entry.methods[0]
+    const want = guardsOf(entry.described)
+    const declared = (guards ?? []).find((row) => row.method === method && shape(row.path) === shape(entry.path))
+    if (guards === null) {
+      evidence.route = 'unknown'
+      problems.push("the Go routes' guards were not recorded: run the Go tests first")
+    } else if (declared === undefined) {
+      mismatch(`the Go application declares no guards for ${method} ${entry.path}`)
+    } else {
+      for (const [key, what] of [
+        ['authentication', 'authentication'],
+        ['abilities', 'abilities'],
+        ['rate_limits', 'rate limits'],
+      ]) {
+        const got = key === 'abilities' ? (declared[key] ?? null) : (declared[key] ?? [])
+        if (canonical(got) !== canonical(want[key])) {
+          mismatch(`its ${what} are ${JSON.stringify(got)} in the Go application and ${JSON.stringify(want[key])} in the contract`)
+        }
+      }
+      const middleware = routesFor(method)[0]?.middleware ?? []
+      for (const [name, wanted, what] of [
+        [SIGNED_IN, want.authentication.includes('session'), 'sign-in'],
+        [THROTTLE, want.rate_limits.length > 0, 'rate limit'],
+      ]) {
+        if (middleware.includes(name) !== wanted) {
+          mismatch(`the built application's route ${wanted ? 'lacks' : 'has'} the ${what} middleware (${name})`)
+        }
+      }
+      const other = want.authentication.filter((scheme) => scheme !== 'session')
+      if (other.length > 0 || want.abilities !== null) {
+        mismatch(`this check does not know how the Go application spells ${[...other, ...(want.abilities === null ? [] : ['abilities'])].join(', ')} yet`)
+      }
+    }
+  }
+  if (entry.kind === 'unlisted' && evidence.route === 'match') {
+    // A route outside the contract is compared by the one thing its entry says about
+    // its middleware that a client can tell: whether it has a session (`web`).
+    const wanted = (entry.middleware ?? []).includes('web')
+    for (const method of entry.methods) {
+      const has = (routesFor(method)[0]?.middleware ?? []).includes(SESSION)
+      if (has !== wanted) mismatch(`${method} ${entry.path} ${wanted ? 'has no session in the Go application and has one' : 'has a session in the Go application and none'} in the PHP application`)
     }
   }
 
@@ -152,21 +212,41 @@ function judge(entry, { ported, records, routes, examples }) {
       if (record.result === 'violation') {
         evidence.statuses[status] = 'violation'
         problems.push(`${record.test} received ${status} against the contract: ${record.detail}`)
-      } else if (evidence.statuses[status] !== 'violation') {
+      } else if (record.result === 'validated' && evidence.statuses[status] !== 'violation') {
         evidence.statuses[status] = 'validated'
       }
+      // `refused` (a part not ported yet), `server_error` (a failure the test expected)
+      // and `matched` (below) are no statuses of the contract's.
     }
+    // A part of an open operation this build does not serve yet is named on the gate
+    // list (`not_yet`: status, and the part). It is refused with the not-available
+    // response, a test must have received that refusal, and the report says so.
+    const notYet = listed.not_yet ?? {}
+    const refusals = mine.filter((record) => record.result === 'refused').length
     for (const status of successes(entry.described)) {
-      if (evidence.statuses[status] === undefined) {
+      if (notYet[status] !== undefined && evidence.statuses[status] !== undefined) {
+        problems.push(`the gate list says ${status} (${notYet[status]}) is not served yet, and a test received it: remove it from not_yet`)
+      } else if (notYet[status] !== undefined) {
+        evidence.statuses[status] = 'not_yet'
+        if (refusals === 0) problems.push(`no test received the refusal of ${notYet[status]} (${status})`)
+      } else if (evidence.statuses[status] === undefined) {
         evidence.statuses[status] = 'untested'
         problems.push(`no test received the documented status ${status}`)
       }
     }
+    for (const status of Object.keys(notYet).filter((status) => !successes(entry.described).includes(status))) {
+      problems.push(`the gate list's not_yet names ${status}, which is no success status of the contract's`)
+    }
+    if (Object.keys(notYet).length > 0) evidence.not_yet = notYet
     if (entry.described['x-schema-status'] === 'pending') {
-      // Its body is not described yet, so a recorded PHP example stands in for the schema.
-      evidence.example = examples.includes(`${entry.id}.json`) ? 'present' : 'missing'
-      if (evidence.example === 'missing') {
-        problems.push(`its response is not described yet and apps/api-go/tests/testdata/php/${entry.id}.json is missing`)
+      // Its body is not described yet, so what the PHP application answers stands in for
+      // the schema: for each success status a test must have received an answer equal
+      // to a recorded PHP example (apps/api-go/tests/examples.go).
+      const matched = new Set(mine.filter((record) => record.result === 'matched').map((record) => String(record.status)))
+      const unmatched = successes(entry.described).filter((status) => evidence.statuses[status] === 'validated' && !matched.has(status))
+      evidence.example = unmatched.length === 0 ? 'matched' : 'missing'
+      for (const status of unmatched) {
+        problems.push(`its response is not described yet and no test matched a ${status} with a recorded PHP example`)
       }
     }
   } else {
@@ -204,6 +284,8 @@ export function report(input, now = new Date()) {
     implementation: 'go',
     totals,
     stale,
+    // Correct in what they serve, with a part still refused (the gate list's `not_yet`).
+    partial: rows.filter((row) => row.state === 'correct' && row.evidence.not_yet !== undefined).map((row) => row.id),
     operations: rows,
   }
 }
@@ -240,6 +322,10 @@ export function summary(result) {
   }
   for (const row of result.operations.filter((row) => row.state === 'behind')) {
     lines.push('', `behind: ${row.id}: its contract changed after it was ported; it is closed until it is caught up`)
+  }
+  for (const row of result.operations.filter((row) => (result.partial ?? []).includes(row.id))) {
+    const parts = Object.entries(row.evidence.not_yet).map(([status, part]) => `${part} (${status})`)
+    lines.push('', `partly served: ${row.id} refuses ${parts.join(', ')} until that is ported`)
   }
   for (const id of result.stale) {
     lines.push('', `apps/api-go/conformance/ported.json lists ${id}, which no longer exists: remove the entry`)
