@@ -24,15 +24,28 @@ func (CacheControl) Handle(r *web.Request, next web.Next) *web.Response {
 // SC-005). A response that chose its own lifetime keeps it. SignedIn says whether
 // someone is signed in when the response is ready: after sign-in yes, after sign-out
 // no.
+//
+// In the PHP application some refusals are made before this middleware is reached (a
+// second step owed, an organization that does not exist): those keep the default, and
+// here they say so with Early.
 type NoStore struct {
 	SignedIn func(r *web.Request) bool
 }
 
 func (m NoStore) Handle(r *web.Request, next web.Next) *web.Response {
 	res := next(r)
-	if m.SignedIn(r) && !strings.Contains(res.Header.Get("Cache-Control"), "max-age") {
+	chosen := res.Header.Get("Cache-Control")
+	if m.SignedIn(r) && chosen != early && !strings.Contains(chosen, "max-age") {
 		res.Header.Set("Cache-Control", "no-store, private")
 	}
 
 	return res
+}
+
+const early = "no-cache, private"
+
+// Early marks a refusal the PHP application makes before its no-store middleware: it
+// keeps the default Cache-Control even for a signed-in person.
+func Early(res *web.Response) *web.Response {
+	return res.WithHeader("Cache-Control", early)
 }

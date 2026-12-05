@@ -23,6 +23,14 @@ use App\Domain\Authorization\Permissions\PlatformAdministrationPermission;
 use App\Domain\Billing\Models\BillingAccount;
 use App\Domain\Branding\Models\Brand;
 use App\Domain\Branding\Models\BrandAsset;
+use App\Domain\DeviceProfiles\Models\DeviceProfile;
+use App\Domain\DeviceProfiles\Models\DeviceProfileArtifact;
+use App\Domain\Devices\Models\Device;
+use App\Domain\Devices\Models\DeviceConfiguration;
+use App\Domain\Devices\Models\DiscoveryCandidate;
+use App\Domain\Devices\Models\Site;
+use App\Domain\Devices\Models\SparkplugConnection;
+use App\Domain\Devices\Models\SparkplugGateway;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
@@ -182,6 +190,159 @@ DB::table('sign_ups')->insert([
     'password' => Hash::make(PASSWORD), 'state' => 'waiting', 'token_hash' => hash('sha256', 'recorded'), 'token_expires_at' => now()->addDay(),
     'sends' => 1, 'last_sent_at' => now(), 'created_at' => now(), 'updated_at' => now(),
 ]);
+
+
+/* ------------------------------------------------------------- the devices */
+
+// Times that stay on one side of "now" for as long as the examples are replayed.
+const LONG_AGO = '2026-01-10 09:00:00+00';
+const FAR_AHEAD = '2099-01-01 00:00:00+00';
+
+$connection = static function (Organization $organization, string $name, string $group): SparkplugConnection {
+    return SparkplugConnection::create(['organization_id' => $organization->getKey(), 'name' => $name, 'group_id' => $group, 'host_id' => $group.'-host', 'username' => $group.'-user', 'password' => 'recorded-secret', 'status' => 'ready']);
+};
+$gateway = static function (SparkplugConnection $connection, string $name, string $edge, array $more = []): SparkplugGateway {
+    $created = SparkplugGateway::create(['organization_id' => $connection->organization_id, 'sparkplug_connection_id' => $connection->getKey(), 'name' => $name, 'edge_node_id' => $edge]);
+    $created->forceFill(['presence' => 'online', 'runtime_seen_at' => FAR_AHEAD, 'last_seen_at' => LONG_AGO, ...$more])->save();
+
+    return $created;
+};
+$source = static function (SparkplugGateway $gateway, string $id, array $more = []): DiscoveryCandidate {
+    $created = DiscoveryCandidate::create(['organization_id' => $gateway->organization_id, 'sparkplug_gateway_id' => $gateway->getKey(), 'source_device_id' => $id, 'birth_revision' => 1,
+        'metrics' => [['name' => 'temperature', 'datatype' => 'Double']]]);
+    $created->forceFill(['status' => 'available', 'presence' => 'online', 'session_id' => 'session-'.$id, 'last_seen_at' => LONG_AGO, ...$more])->save();
+
+    return $created;
+};
+$device = static function (Organization $organization, string $code, string $name, array $more = []) use ($admin): Device {
+    $created = new Device;
+    $created->forceFill(['organization_id' => $organization->getKey(), 'code' => $code, 'name' => $name, 'lifecycle' => 'active', 'deployment_status' => 'applied',
+        'deployment_generation' => 1, 'applied_generation' => 1, 'presence' => 'online', 'runtime_seen_at' => FAR_AHEAD, 'last_seen_at' => LONG_AGO,
+        'created_by' => $admin->getKey(), ...$more])->save();
+
+    return $created;
+};
+$configure = static function (Device $device, DeviceProfileArtifact $artifact, bool $applied = true): DeviceConfiguration {
+    $configuration = DeviceConfiguration::create(['device_id' => $device->getKey(), 'device_profile_artifact_id' => $artifact->getKey(), 'revision' => 1, 'definition_hash' => str_repeat('b', 64),
+        'definition' => ['device_uuid' => $device->uuid], 'created_at' => LONG_AGO]);
+    $device->forceFill(['last_applied_configuration_uuid' => $configuration->uuid, ...($applied ? ['applied_configuration_uuid' => $configuration->uuid, 'desired_configuration_uuid' => $configuration->uuid] : [])])->save();
+
+    return $configuration;
+};
+$offline = static function (Organization $organization, string $kind, array $subject, array $devices, array $more = []): void {
+    $id = DB::table('automation_alerts')->insertGetId(['uuid' => (string) Str::uuid(), 'organization_id' => $organization->getKey(), 'episode' => 1, 'kind' => $kind, 'severity' => 'warning',
+        'episode_key' => (string) Str::uuid(), 'activated_at' => LONG_AGO, 'offline_since' => LONG_AGO, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO, ...$subject, ...$more]);
+    foreach ($devices as $listed) {
+        DB::table('automation_alert_devices')->insert(['automation_alert_id' => $id, 'device_id' => $listed->getKey()]);
+    }
+};
+
+$plant = $gateway($connection($acme, 'Plant broker', 'plant'), 'Line gateway', 'line-1');
+$yard = $gateway($connection($acme, 'Yard broker', 'yard'), 'Yard gateway', 'yard-1', ['presence' => 'offline']);
+$hall = Site::create(['organization_id' => $acme->getKey(), 'name' => 'Packaging hall', 'timezone' => 'America/Toronto']);
+$annex = Site::create(['organization_id' => $acme->getKey(), 'name' => 'Annex', 'timezone' => 'UTC']);
+
+$meter = DeviceProfile::create(['organization_id' => $acme->getKey(), 'code' => 'meter', 'name' => 'Meter']);
+$meterArtifact = DeviceProfileArtifact::create(['device_profile_id' => $meter->getKey(), 'revision' => 3, 'definition' => [], 'definition_hash' => str_repeat('a', 64), 'status' => 'active', 'compiled_at' => LONG_AGO, 'compiled_by' => $admin->getKey()]);
+$sensor = DeviceProfile::create(['organization_id' => $acme->getKey(), 'code' => 'sensor', 'name' => 'Sensor']);
+$sensorArtifact = DeviceProfileArtifact::create(['device_profile_id' => $sensor->getKey(), 'revision' => 1, 'definition' => [], 'definition_hash' => str_repeat('c', 64), 'status' => 'active', 'compiled_at' => LONG_AGO, 'compiled_by' => $admin->getKey()]);
+
+// Online behind a live gateway, with everything a row can carry.
+$pump = $device($acme, 'pump-01', 'Pump 01', ['serial_number' => 'SN-0001', 'description' => 'Feeds line A.', 'site_id' => $hall->getKey(), 'entity_id' => $hall->getKey(),
+    'tags' => ['line-a', 'critical'], 'custom_attributes' => ['floor' => 2, 'vendor' => 'Northwind'], 'state_revision' => 7, 'draft_revision' => 2,
+    'device_discovery_candidate_id' => $source($plant, 'src-pump-01', ['status' => 'assigned'])->getKey()]);
+$pumpConfiguration = $configure($pump, $meterArtifact);
+DB::table('device_operations')->insert(['uuid' => (string) Str::uuid(), 'device_id' => $pump->getKey(), 'actor_id' => $admin->getKey(), 'target_state' => 'active', 'kind' => 'activate',
+    'expected_generation' => 0, 'generation' => 1, 'configuration_uuid' => $pumpConfiguration->uuid, 'status' => 'applied', 'created_at' => LONG_AGO, 'completed_at' => LONG_AGO]);
+// Reported online, and the runtime has not heard of it lately: unknown.
+$device($acme, 'pump-02', 'Pump 02', ['runtime_seen_at' => LONG_AGO, 'site_id' => $hall->getKey(), 'entity_id' => $hall->getKey(), 'tags' => ['line-a'],
+    'device_discovery_candidate_id' => $source($plant, 'src-pump-02', ['status' => 'assigned'])->getKey()]);
+// Offline with its own open alert.
+$silent = $device($acme, 'meter-03', 'Meter 03', ['presence' => 'offline', 'site_id' => $annex->getKey(), 'entity_id' => $annex->getKey()]);
+$configure($silent, $sensorArtifact);
+$offline($acme, 'device_offline', ['subject_device_id' => $silent->getKey()], [$silent], ['cause' => 'missed_checkin']);
+// Online, behind a gateway with an open alert of its own.
+$behind = $device($acme, 'meter-04', 'Meter 04', ['device_discovery_candidate_id' => $source($yard, 'src-meter-04', ['status' => 'assigned'])->getKey()]);
+$offline($acme, 'gateway_offline', ['subject_gateway_id' => $yard->getKey()], [$behind], ['cause' => 'gateway_offline']);
+// Never configured, never seen.
+$device($acme, 'valve-05', 'Valve 05', ['lifecycle' => 'registered', 'deployment_status' => 'inactive', 'presence' => 'unseen', 'runtime_seen_at' => null, 'last_seen_at' => null, 'deployment_generation' => 0, 'applied_generation' => null]);
+// Deactivated: its profile is the last one applied.
+$resting = $device($acme, 'fan-06', 'Fan 06', ['lifecycle' => 'deactivated', 'deployment_status' => 'inactive', 'presence' => 'offline', 'applied_generation' => null]);
+$configure($resting, $sensorArtifact, applied: false);
+$device($acme, 'old-07', 'Old 07', ['lifecycle' => 'archived', 'deployment_status' => 'inactive', 'presence' => 'offline', 'applied_generation' => null]);
+$device($acme, 'fail-08', 'Fail 08', ['deployment_status' => 'failed', 'diagnostic' => 'The gateway refused the configuration.']);
+$device($acme, 'wait-09', 'Wait 09', ['deployment_status' => 'pending', 'deployment_generation' => 2]);
+// Online and quiet: no reading for a long time.
+$device($acme, 'quiet-10', 'Quiet 10', ['last_seen_at' => null, 'tags' => ['Line-A']]);
+
+
+// A data source (an adapter) of Acme's that collects from a building's server, publishing
+// through a gateway of its own; a second one that is paused.
+$adapter = static function (string $name, string $edge, string $status, array $source, array $units) use ($acme, $admin, $meterArtifact, $gateway, $connection): array {
+    static $managed = null;
+    $managed ??= $connection($acme, 'Data sources', 'adapters-acme');
+    $publisher = $gateway($managed, $name.' publisher', $edge);
+    $id = DB::table('device_adapters')->insertGetId(['uuid' => (string) Str::uuid(), 'organization_id' => $acme->getKey(), 'device_profile_artifact_id' => $meterArtifact->getKey(),
+        'sparkplug_gateway_id' => $publisher->getKey(), 'name' => $name, 'code' => '', 'fixtures' => '[]', 'source' => json_encode($source), 'status' => $status,
+        'created_by' => $admin->getKey(), 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    $physical = [];
+    foreach ($units as $published => $serial) {
+        $physical[$published] = DB::table('device_adapter_candidates')->insertGetId(['uuid' => (string) Str::uuid(), 'organization_id' => $acme->getKey(), 'device_adapter_id' => $id,
+            'source_device_id' => $serial, 'sparkplug_device_id' => $published, 'preview' => '{}', 'last_seen_at' => LONG_AGO, 'status' => 'installed', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    }
+
+    return [$id, $publisher, $physical];
+};
+$install = static function (Device $device, int $physical) use ($acme, $admin): void {
+    DB::table('device_installations')->insert(['uuid' => (string) Str::uuid(), 'organization_id' => $acme->getKey(), 'device_id' => $device->getKey(), 'device_adapter_candidate_id' => $physical,
+        'adapter_revision_uuid' => (string) Str::uuid(), 'manufacturer_serial' => 'serial', 'started_at' => LONG_AGO, 'created_by' => $admin->getKey(), 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+};
+[$building, $buildingPublisher, $buildingUnits] = $adapter('Building server', 'building-1', 'running',
+    ['type' => 'opcua', 'point_map' => ['equipment' => [['source_id' => 'L03/Z2/VAV-2'], ['source_id' => 'L04/Z2/VAV-2'], ['source_id' => 'L03/AHU-1', 'display_name' => 'Air handler']]]],
+    ['vav-a' => 'L03/Z2/VAV-2', 'vav-b' => 'L04/Z2/VAV-2', 'ahu' => 'L03/AHU-1']);
+[$feed, $feedPublisher, $feedUnits] = $adapter('Vendor feed', 'feed-1', 'paused', ['type' => 'http'], ['tracker-1' => 'TRK-1']);
+// Installed on the building's server: named as its equipment is, twice the same name told apart by its floor.
+$install($device($acme, 'vav-11', 'VAV 11', ['device_discovery_candidate_id' => $source($buildingPublisher, 'vav-a', ['status' => 'assigned'])->getKey()]), $buildingUnits['vav-a']);
+// Reported by the data source's gateway, with no installation: the gateway's data source is its pipe.
+$device($acme, 'ahu-12', 'AHU 12', ['device_discovery_candidate_id' => $source($buildingPublisher, 'ahu', ['status' => 'assigned'])->getKey()]);
+// A source the data source never listed.
+$device($acme, 'odd-13', 'Odd 13', ['device_discovery_candidate_id' => $source($buildingPublisher, 'unlisted', ['status' => 'assigned'])->getKey()]);
+// Behind a paused data source that was restarting: unknown, never offline.
+$install($device($acme, 'track-14', 'Tracker 14', ['presence' => 'offline', 'diagnostic' => 'Adapter restarting; waiting for it to reconnect.',
+    'device_discovery_candidate_id' => $source($feedPublisher, 'tracker-1', ['status' => 'assigned'])->getKey()]), $feedUnits['tracker-1']);
+// The vendor's connection is lost: unknown, and the list says to what.
+$lost = $device($acme, 'lost-15', 'Lost 15');
+$offline($acme, 'connection_lost', ['subject_adapter_id' => $feed], [$lost]);
+// Two open alerts: the newest is the one shown.
+$twice = $device($acme, 'twice-16', 'Twice 16');
+$offline($acme, 'device_offline', ['subject_device_id' => $twice->getKey()], [$twice], ['cause' => 'missed_checkin']);
+$offline($acme, 'device_offline', ['subject_device_id' => $twice->getKey()], [$twice], ['cause' => 'death_certificate', 'offline_since' => null]);
+// In guided setup, on the gateway setup made for it: no pipe yet, and the source names the device being set up.
+$setupGateway = $gateway($connection($acme, 'Setup', 'onboarding-acme'), 'Setup gateway', 'setup-1');
+$setup = $device($acme, 'new-17', 'New 17', ['lifecycle' => 'registered', 'deployment_status' => 'inactive', 'presence' => 'unseen', 'runtime_seen_at' => null, 'last_seen_at' => null,
+    'device_discovery_candidate_id' => $source($setupGateway, 'src-new-17', ['status' => 'pending'])->getKey()]);
+DB::table('device_onboardings')->insert(['uuid' => (string) Str::uuid(), 'organization_id' => $acme->getKey(), 'device_id' => $setup->getKey(), 'sparkplug_gateway_id' => $setupGateway->getKey(),
+    'device_profile_artifact_id' => $meterArtifact->getKey(), 'mode' => 'guided', 'source_device_id' => 'src-new-17', 'request_hash' => str_repeat('d', 64), 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+// The pump holds its source: the source names the device it is assigned to.
+$pump->forceFill(['reserved_source_uuid' => DiscoveryCandidate::whereKey($pump->device_discovery_candidate_id)->value('uuid')])->save();
+
+// A device Harbour Shop holds on Acme's gateway: hosted, in one billing account.
+$tillSource = $source($plant, 'src-till-01', ['status' => 'assigned']);
+$till = $device($harbour, 'till-01', 'Till 01', ['device_discovery_candidate_id' => $tillSource->getKey(), 'reserved_source_uuid' => $tillSource->uuid]);
+$moved = $device($harbour, 'till-02', 'Till 02', ['presence' => 'offline']);
+// The device Acme had on that source before: it sees where the source is in use now, and nothing of the device.
+$device($acme, 'till-18', 'Till 18', ['lifecycle' => 'deactivated', 'deployment_status' => 'inactive', 'presence' => 'offline', 'device_discovery_candidate_id' => $tillSource->getKey()]);
+// Till 02 moved from Acme, where it was Old 07; its history stopped being shared.
+DB::table('device_links')->insert(['uuid' => (string) Str::uuid(), 'predecessor_device_id' => Device::where('code', 'old-07')->value('id'), 'successor_device_id' => $moved->getKey(),
+    'source_organization_id' => $acme->getKey(), 'target_organization_id' => $harbour->getKey(), 'cutover_at' => LONG_AGO, 'history_included' => true,
+    'history_stopped_at' => LONG_AGO, 'history_stopped_reason' => 'stopped', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+// A gateway of Acme's with an open alert, as Harbour Shop's hosted device sees it: by name alone.
+$offline($harbour, 'gateway_offline', ['subject_gateway_id' => $plant->getKey()], [$till], ['cause' => 'gateway_offline']);
+// Another organization's devices, which nobody in Acme may see.
+$device($beacon, 'pump-01', 'Beacon pump', ['tags' => ['line-a']]);
+
+// A member with no role at all: belongs, and may do nothing.
+$nobody->organizations()->attach($harbour->getKey());
 
 app(PermissionRegistrar::class)->forgetCachedPermissions();
 
@@ -358,6 +519,67 @@ foreach (range(1, 5) as $try) {
     $expect($guesser->send("throttle.{$try}", 'POST', $login, ['email' => 'viewer@example.test', 'password' => 'guess'], []), 422, "guess {$try}");
 }
 $expect($guesser->send('throttle.6', 'POST', $login, ['email' => ' Viewer@example.test', 'password' => 'guess'], []), 429, 'the sixth guess');
+
+
+/* ------------------------------------------------- an organization's devices */
+
+$devices = "/api/v1/organizations/{$acme->uuid}/devices";
+$expect($guest->send('devices.guest', 'GET', $devices), 401, 'the device list for a guest');
+
+$session = $browser();
+$session->signIn('devices.login.admin', $admin->email);
+$expect($session->send('devices.index', 'GET', $devices), 200, 'the device list');
+$expect($session->send('devices.page-2', 'GET', $devices.'?per_page=3&page=2'), 200, 'the second page');
+$expect($session->send('devices.page-beyond', 'GET', $devices.'?per_page=3&page=9'), 200, 'a page past the last');
+foreach (['name', '-name', 'code', '-code', 'last_seen', '-last_seen', 'created', '-created'] as $sort) {
+    $expect($session->send("devices.sort.{$sort}", 'GET', $devices.'?per_page=100&sort='.$sort), 200, "the list sorted by {$sort}");
+}
+foreach (['registered', 'active', 'deactivated', 'archived', 'current'] as $lifecycle) {
+    $expect($session->send("devices.lifecycle.{$lifecycle}", 'GET', $devices.'?lifecycle='.$lifecycle), 200, "the {$lifecycle} devices");
+}
+foreach (['online', 'offline', 'unseen', 'unknown', 'unconfigured', 'updating', 'failed', 'deactivated', 'archived', 'offline_alert'] as $status) {
+    $expect($session->send("devices.status.{$status}", 'GET', $devices.'?status[]='.$status), 200, "the {$status} devices");
+}
+$expect($session->send('devices.status.two', 'GET', $devices.'?status[]=failed&status[]=updating&sort=-code'), 200, 'two statuses');
+$expect($session->send('devices.search', 'GET', $devices.'?search=PUMP'), 200, 'a search by name');
+$expect($session->send('devices.search.code', 'GET', $devices.'?search=er-0'), 200, 'a search by code');
+$expect($session->send('devices.search.like', 'GET', $devices.'?search='.rawurlencode('%_')), 200, 'a search with wildcards');
+$expect($session->send('devices.search.empty', 'GET', $devices.'?search=&lifecycle=&sort='), 200, 'empty filters');
+$expect($session->send('devices.tag', 'GET', $devices.'?tag=line-a'), 200, 'a tag');
+$expect($session->send('devices.tag.none', 'GET', $devices.'?tag=line'), 200, 'part of a tag');
+$expect($session->send('devices.site', 'GET', $devices.'?site_uuid='.$hall->uuid), 200, 'a site');
+$expect($session->send('devices.entity', 'GET', $devices.'?entity_uuid='.$annex->uuid), 200, 'a place');
+$expect($session->send('devices.entity.unknown', 'GET', $devices.'?entity_uuid='.Str::uuid()), 200, 'a place nobody has');
+$expect($session->send('devices.gateway', 'GET', $devices.'?gateway_uuid='.$plant->uuid), 200, 'a gateway');
+$expect($session->send('devices.profile', 'GET', $devices.'?profile_uuid='.$sensor->uuid), 200, 'a profile');
+$expect($session->send('devices.combined', 'GET', $devices.'?lifecycle=active&tag=line-a&site_uuid='.$hall->uuid.'&search=pump&sort=-code&per_page=1'), 200, 'filters together');
+$expect($session->send('devices.invalid', 'GET', $devices.'?lifecycle=gone&status=online&profile_uuid=abc&site_uuid=abc&entity_uuid=abc&gateway_uuid=abc&sort=size&page=0&per_page=101&tag='.str_repeat('t', 33).'&search='.str_repeat('s', 256)), 422, 'invalid filters');
+$expect($session->send('devices.invalid.empty', 'GET', $devices.'?page=&per_page=&status=&tag=&profile_uuid='), 422, 'filters left empty');
+$expect($session->send('devices.invalid.shapes', 'GET', $devices.'?page=1.5&per_page=%2B5&status[a]=online&page[]=1&lifecycle[]=active&sort[]=name&site_uuid[]=x'), 422, 'filters of other shapes');
+$expect($session->send('devices.per-page.signed', 'GET', $devices.'?per_page=%2B5&page=01'), 422, 'numbers written another way');
+$expect($session->send('devices.gateway.other', 'GET', $devices.'?gateway_uuid='.$buildingPublisher->uuid.'&sort=code'), 200, 'a data source\'s gateway');
+$expect($session->send('devices.invalid.types', 'GET', $devices.'?status[]=gone&status[]=online&page=two&per_page=0&search[]=a&tag[]=a'), 422, 'filters of the wrong kind');
+// Harbour Shop's own list, with a device on Acme's gateway.
+$expect($session->send('devices.hosted', 'GET', "/api/v1/organizations/{$harbour->uuid}/devices"), 200, 'a list with a hosted device');
+// An organization the person is no member of, one that does not exist, and no organization at all.
+$expect($session->send('devices.other-organization', 'GET', "/api/v1/organizations/{$beacon->uuid}/devices"), 403, 'another organization');
+$expect($session->send('devices.unknown-organization', 'GET', '/api/v1/organizations/'.Str::uuid().'/devices'), 404, 'an unknown organization');
+$expect($session->send('devices.not-a-uuid', 'GET', '/api/v1/organizations/acme-manufacturing/devices'), 404, 'a slug where the uuid goes');
+
+// A member who may only look, a member with no role, a super administrator, and someone who owes a second step.
+$session = $browser();
+$session->signIn('devices.login.viewer', $viewer->email);
+$expect($session->send('devices.viewer', 'GET', $devices.'?per_page=2'), 200, 'the list for a member');
+$session = $browser();
+$session->signIn('devices.login.nobody', $nobody->email);
+$expect($session->send('devices.no-permission', 'GET', "/api/v1/organizations/{$harbour->uuid}/devices"), 403, 'the list without the permission');
+$session = $browser();
+$session->signIn('devices.login.super', $super->email);
+// A super administrator owes a second step too, so on a password alone they reach nothing.
+$expect($session->send('devices.super', 'GET', "/api/v1/organizations/{$beacon->uuid}/devices"), 403, 'the list for a super administrator without two-step');
+$session = $browser();
+$session->signIn('devices.login.required', $strict->email);
+$expect($session->send('devices.two-step-owed', 'GET', "/api/v1/organizations/{$vault->uuid}/devices"), 403, 'the list for someone who must set up two-step');
 
 /* ------------------------------------------------------------- keeping them */
 

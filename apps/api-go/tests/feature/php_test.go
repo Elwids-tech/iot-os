@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"app/domain/authorization"
 	"app/support/php"
 	"app/tests"
 )
@@ -58,5 +59,21 @@ func TestTheTableHasEveryClassThePreparedDatabaseNames(t *testing.T) {
 	}
 	if met == 0 {
 		t.Error("the prepared database names no class at all: the recorded examples should have given people roles")
+	}
+}
+
+// A permission this build asks for by a name the PHP application never seeded would
+// refuse everyone, silently.
+func TestEveryPermissionNamedHereIsOneThePHPApplicationSeeds(t *testing.T) {
+	client := tests.New(t)
+
+	seeded, err := db.Select[string](client.Context(), "select name from public.permissions where guard_name = 'web'")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range authorization.Names {
+		if !slices.Contains(seeded, name) {
+			t.Errorf("the prepared database has no permission %q", name)
+		}
 	}
 }

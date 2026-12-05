@@ -2,12 +2,15 @@ package routes
 
 import (
 	"net/http"
+	"strings"
 
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/domain/access"
 	"app/domain/authentication"
+	"app/domain/devices"
 	"app/support/api"
 )
 
@@ -24,6 +27,9 @@ type Operation struct {
 	SignedIn bool
 	// Throttle is the operation's rate limit (the contract's `x-rate-limits`), or nil.
 	Throttle *api.Throttle
+	// Organization: the path names an organization the person must belong to, and a
+	// person who owes a second step is refused until they set one up.
+	Organization bool
 }
 
 // Operations is every operation this build has a route for. A route here is open only
@@ -33,6 +39,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/auth/login", Handler: authentication.Login, Throttle: &authentication.LoginLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 }
 
 // API registers the operations, under /api.
@@ -45,6 +52,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		}
 		if operation.SignedIn {
 			guards = append(guards, authentication.Required{})
+		}
+		if operation.Organization {
+			guards = append(guards, authentication.SetUp{}, access.Organization{})
 		}
 		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
 	}
@@ -76,4 +86,37 @@ func Declared() []Guards {
 	}
 
 	return declared
+}
+
+// WellFormed answers a path whose organization is no UUID as the PHP application does:
+// it is no route at all, whoever asks, so it gets no session either. It runs before
+// the API's own middleware.
+type WellFormed struct{}
+
+func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
+	asked := strings.Split(r.URL.Path, "/")
+	for _, operation := range Operations {
+		if !operation.Organization || operation.Method != r.Method {
+			continue
+		}
+		path := strings.Split("/api"+operation.Path, "/")
+		if len(path) != len(asked) {
+			continue
+		}
+		matches, wellFormed := true, true
+		for i, segment := range path {
+			switch {
+			case segment == "{organization}":
+				wellFormed = api.IsUUID(asked[i])
+			case strings.HasPrefix(segment, "{"):
+			default:
+				matches = matches && segment == asked[i]
+			}
+		}
+		if matches && !wellFormed {
+			return api.RouteNotFound(r)
+		}
+	}
+
+	return next(r)
 }

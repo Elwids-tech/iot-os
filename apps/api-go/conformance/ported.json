@@ -1,6 +1,10 @@
 {
   "version": 1,
   "operations": {
+    "device.index": {
+      "contract": "sha256:b341d6251fc454565395eb8c37ce8d03a0d6b2e743c51586d73ad802a4fb5875",
+      "ported_in": "366"
+    },
     "GET /health/build": {
       "contract": "sha256:466b08f285cdf46b7ef06ceb4d46ef3b674308fa0402b2d624c87395b4e4009d",
       "ported_in": "359"
