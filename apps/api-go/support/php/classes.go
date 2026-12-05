@@ -9,8 +9,10 @@ const (
 	User = `App\Domain\Shared\Models\User`
 	// Organization is named in the answer to a path that names no organization.
 	Organization = `App\Domain\Shared\Models\Organization`
+	// Device is named in the answer to a path that names no device.
+	Device = `App\Domain\Devices\Models\Device`
 )
 
 // Classes is every name in the table, for the test that compares it with what the
 // database holds.
-var Classes = []string{User, Organization}
+var Classes = []string{User, Organization, Device}

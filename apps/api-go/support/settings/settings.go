@@ -30,6 +30,10 @@ type Settings struct {
 	// call the API from a browser, with cookies (CORS_ALLOWED_ORIGINS).
 	AllowedOrigins        []string
 	AllowedOriginPatterns []*regexp.Regexp
+	// RuntimeURL and RuntimeToken reach the device runtime's internal API
+	// (DEVICE_RUNTIME_URL, DEVICE_RUNTIME_TOKEN). With no token it is not configured.
+	RuntimeURL   string
+	RuntimeToken string
 }
 
 // Source is how the settings reach a request: the application's services embed it.
@@ -83,7 +87,19 @@ func Read(env *config.Env) Settings {
 		PasskeyOrigins:        origins,
 		AddressesEnabled:      on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
 		AddressesDomain:       domain,
+		RuntimeURL:            strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
+		RuntimeToken:          runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
 	}
+}
+
+// runtimeToken is PHP's `env('DEVICE_RUNTIME_TOKEN')` where the PHP application asks
+// whether it is set: the words for false, empty and null are no token.
+func runtimeToken(value string) string {
+	if !truthy(value) {
+		return ""
+	}
+
+	return value
 }
 
 // stateful is SANCTUM_STATEFUL_DOMAINS, or the PHP application's default: the

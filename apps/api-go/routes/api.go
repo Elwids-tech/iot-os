@@ -40,6 +40,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
 }
 
 // API registers the operations, under /api.
@@ -88,10 +89,17 @@ func Declared() []Guards {
 	return declared
 }
 
-// WellFormed answers a path whose organization is no UUID as the PHP application does:
-// it is no route at all, whoever asks, so it gets no session either. It runs before
-// the API's own middleware.
+// WellFormed answers a path whose organization, device or other record is no UUID as
+// the PHP application does: it is no route at all (`whereUuid`), whoever asks, so it
+// gets no session either. It runs before the API's own middleware.
 type WellFormed struct{}
+
+// uuids are the path parameters the PHP routes constrain to UUIDs
+// (apps/api/app/Domain/Devices/routes/api.php).
+var uuids = map[string]bool{
+	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
+	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true,
+}
 
 func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 	asked := strings.Split(r.URL.Path, "/")
@@ -106,8 +114,8 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 		matches, wellFormed := true, true
 		for i, segment := range path {
 			switch {
-			case segment == "{organization}":
-				wellFormed = api.IsUUID(asked[i])
+			case uuids[segment]:
+				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case strings.HasPrefix(segment, "{"):
 			default:
 				matches = matches && segment == asked[i]

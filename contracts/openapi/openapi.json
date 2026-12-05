@@ -32654,6 +32654,15 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/RangeTimeout"
           }
         },
         "security": [
@@ -32663,6 +32672,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The runtime's latest readings for the device, read with the configuration it runs, or last ran (none for a device never configured). A device hosted on another organization's pipe gets its readings without that organization's `adapter_revision_uuid` (spec 031). 404 for a device of another organization. 422 when the runtime refuses the read, 504 when it takes too long, 503 when it is not configured, unavailable or fails.",
         "x-schema-status": "pending"
       }
     },

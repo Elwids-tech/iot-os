@@ -834,6 +834,15 @@ operations:
             example: {"data": {"direction": "moved_to", "organization_name": "Harbour Shop", "cutover_at": "2026-11-20T09:31:12.000000Z", "history": {"included": true, "stopped_at": "2026-11-21T08:00:00.000000Z", "stopped_reason": "stopped"}}}
       '409':
         $ref: '#/components/responses/Conflict'
+  GET /v1/organizations/{organization}/devices/{device}/measurements/latest:
+    description: The runtime's latest readings for the device, read with the configuration it runs, or last ran (none for a device never configured). A device hosted on another organization's pipe gets its readings without that organization's `adapter_revision_uuid` (spec 031). 404 for a device of another organization. 422 when the runtime refuses the read, 504 when it takes too long, 503 when it is not configured, unavailable or fails.
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+      '504':
+        $ref: '#/components/responses/RangeTimeout'
   GET /v1/organizations/{organization}/devices/{device}/measurements/history:
     description: The parameter's history in buckets, at observed time, joining configuration revisions. Every point carries `recorded_in`. For a device moved here with its readings shared (spec 031 US6, which shares its whole history, earlier moves included, ADR-041), the points before the cutover are its predecessor's, read from the source under the source's retention, with `recorded_in` `source`; the rest are `self`. A bucket that spans the cutover holds both and is `source`. A device moved back also has the readings it recorded in this organization before, first, as `self` (ADR-040).
     responses:

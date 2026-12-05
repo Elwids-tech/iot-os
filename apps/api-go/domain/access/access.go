@@ -23,7 +23,27 @@ type Context struct {
 	OrganizationUUID string
 	OrganizationName string
 	User             *authentication.User
-	held             map[string]bool
+	// Device is the device the path names, wherever it belongs, or nil when the path
+	// names none (Laravel binds it before it looks at the organization).
+	Device *Device
+	held   map[string]bool
+}
+
+// Device is a device a path names.
+type Device struct {
+	ID             int64
+	UUID           string
+	OrganizationID int64
+}
+
+// InThisOrganization answers 404, as DeviceAuthorization does, when the path's device
+// belongs to another organization. Nil means go on.
+func (c *Context) InThisOrganization() *web.Response {
+	if c.Device == nil || c.Device.OrganizationID != c.OrganizationID {
+		return api.Message(http.StatusNotFound, "")
+	}
+
+	return nil
 }
 
 // Can reports whether the person holds a permission in the organization. A super
@@ -74,6 +94,22 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 	organization := found[0]
 
+	// The device is bound with the organization, before anyone's membership is looked at.
+	var device *Device
+	if named := r.PathValue("device"); named != "" {
+		devices, err := db.Select[Device](r.Context(),
+			`select id, uuid::text as uuid, organization_id from public.devices where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(devices) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Device+"] "+named))
+		}
+		device = &devices[0]
+	}
+
 	if !user.IsSuperAdmin {
 		member, err := db.Select[int](r.Context(),
 			`select 1 from public.organization_user where user_id = ? and organization_id = ? limit 1`, user.ID, organization.ID)
@@ -99,6 +135,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		OrganizationUUID: organization.UUID,
 		OrganizationName: organization.Name,
 		User:             user,
+		Device:           device,
 		held:             held[organization.ID],
 	})))
 }
