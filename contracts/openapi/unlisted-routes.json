@@ -248,9 +248,7 @@
       ],
       "path": "/health/build",
       "where": {},
-      "middleware": [
-        "web"
-      ]
+      "middleware": []
     },
     {
       "id": "GET /health/ready",

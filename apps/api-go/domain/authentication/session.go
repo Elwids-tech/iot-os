@@ -1,0 +1,249 @@
+package authentication
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"net/mail"
+	"strings"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/hash"
+	"go.laravel.com/web"
+
+	"app/domain/authorization"
+	"app/support/api"
+	"app/support/conformance"
+	"app/support/stateful"
+)
+
+// The parts of signing in this build does not serve yet. Each is answered with the
+// not-available response, naming the part (contract api.not-available.v1): a Go build
+// never lets someone in on a password alone when the PHP application would ask for
+// more, and never promises what it cannot keep.
+const (
+	// A second step after the password: codes, recovery codes, passkeys (spec 034).
+	TwoStepSignIn = "two-step sign-in"
+	// "Keep me signed in" on this device (spec 033).
+	KeptSignIn = "kept sign-in"
+	// Taking up a sign-up nobody confirmed yet (spec 035).
+	SignUpConfirmation = "sign-up confirmation"
+)
+
+const badCredentials = "These credentials do not match our records."
+
+// LoginLimiter is the PHP application's `login` limiter: five tries a minute for one
+// account from one address, thirty a minute from one address.
+var LoginLimiter = api.Throttle{
+	Name: "login",
+	Rules: []api.Rule{
+		api.PerMinute(5, "email", func(r *web.Request) string {
+			account := "invalid"
+			if email, typed := input(r)["email"].(string); typed {
+				account = strings.ToLower(strings.TrimSpace(email))
+			}
+			sum := sha256.Sum256([]byte(account + "|" + r.IP()))
+
+			return hex.EncodeToString(sum[:])
+		}),
+		api.PerMinute(30, "ip", func(r *web.Request) string { return r.IP() }),
+	},
+	TooMany: TooManySignIns,
+}
+
+// TooManySignIns answers a refused try.
+func TooManySignIns(retryAfter int) *web.Response {
+	return api.Message(http.StatusTooManyRequests, fmt.Sprintf("Too many sign-in attempts. Try again in %d seconds.", retryAfter))
+}
+
+// input is the request's fields: a JSON object, or a form.
+func input(r *web.Request) map[string]any {
+	fields := map[string]any{}
+	if r.IsJSON() {
+		// An empty or broken body is no input (api.BrokenJSON).
+		_ = r.JSONInto(&fields)
+
+		return fields
+	}
+	if r.Request.ParseForm() == nil {
+		for name, values := range r.Request.PostForm {
+			if len(values) > 0 {
+				fields[name] = values[len(values)-1]
+			}
+		}
+	}
+
+	return fields
+}
+
+// Login is the password step (`v1.auth.login`). It signs in a person for whom the
+// password is the whole sign-in; anyone else gets the not-available response.
+func Login(r *web.Request) *web.Response {
+	fields := input(r)
+	invalid := &api.Invalid{}
+
+	// Space around a value is dropped and an empty one counts as missing, except in the
+	// password, which is taken as typed.
+	email, _ := fields["email"].(string)
+	email = strings.TrimSpace(email)
+	switch {
+	case email == "":
+		if value, present := fields["email"]; present && value != nil && value != "" {
+			if _, text := value.(string); !text {
+				invalid.Add("email", "The email field must be a valid email address.")
+
+				break
+			}
+		}
+		invalid.Add("email", "The email field is required.")
+	case !validEmail(email):
+		invalid.Add("email", "The email field must be a valid email address.")
+	}
+
+	password, text := fields["password"].(string)
+	switch value := fields["password"]; {
+	case value == nil || value == "":
+		invalid.Add("password", "The password field is required.")
+	case !text:
+		invalid.Add("password", "The password field must be a string.")
+	}
+
+	remember, known := boolean(fields["remember"])
+	if _, present := fields["remember"]; present && !known {
+		invalid.Add("remember", "The remember field must be true or false.")
+	}
+	if invalid.Any() {
+		return invalid.Response()
+	}
+
+	user, err := Users{}.FindForLogin(r, email)
+	if err != nil {
+		return web.Fail(err)
+	}
+	hashed := ""
+	if user != nil {
+		hashed = user.Password
+	}
+	// The check takes as long for an address nobody has as for a wrong password.
+	if !hash.From(r).CheckLogin(password, hashed) {
+		return failedLogin(r, email, password)
+	}
+
+	// A request that names no page of ours has no session to sign in to.
+	if !stateful.Is(r.Context()) {
+		return api.ServerError()
+	}
+
+	platform, err := authorization.Platform(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	step, err := secondStepOf(r, user, platform)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if step.pending() {
+		return conformance.Refuse(TwoStepSignIn, conformance.NotPorted)
+	}
+	if remember {
+		return conformance.Refuse(KeptSignIn, conformance.NotPorted)
+	}
+
+	if err := auth.Login(r, user, false); err != nil {
+		return web.Fail(err)
+	}
+	// A new sign-in replaces whatever this browser kept before.
+	res, err := endKept(r, accountOf(r, user))
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return res
+}
+
+// failedLogin answers a wrong address or password. A sign-up nobody confirmed yet has
+// no account; with its own password the PHP application lets the browser send the
+// link again, which this build cannot do yet.
+func failedLogin(r *web.Request, email, password string) *web.Response {
+	address := strings.ToLower(email)
+	rows, err := db.Select[struct {
+		Account bool
+		SignUp  *string
+	}](r, `select exists (select 1 from public.users where email = ?) as account,
+		(select password from public.sign_ups where email = ? and state = 'waiting' order by id limit 1) as sign_up`,
+		address, address)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if found := rows[0]; !found.Account && found.SignUp != nil && hash.Check(password, *found.SignUp) {
+		return conformance.Refuse(SignUpConfirmation, conformance.NotPorted)
+	}
+
+	return api.Refused("email", badCredentials)
+}
+
+// Required turns away a request nobody is signed in for. It is the session sign-in
+// the contract's `session` security names.
+type Required struct{}
+
+func (Required) Handle(r *web.Request, next web.Next) *web.Response {
+	if Current(r) == nil {
+		return api.Unauthenticated()
+	}
+
+	return next(r)
+}
+
+// Logout signs the person out of this browser (`v1.auth.logout`).
+func Logout(r *web.Request) *web.Response {
+	user := Current(r)
+
+	// This browser stops getting pushes (spec 033, FR-028); the person's other devices
+	// keep them.
+	if _, err := db.Exec(r, `delete from public.push_devices where user_id = ? and session_id = ?`,
+		user.ID, r.Session().ID()); err != nil {
+		return web.Fail(err)
+	}
+	if err := auth.Logout(r); err != nil {
+		return web.Fail(err)
+	}
+	res, err := endKept(r, web.JSON(map[string]string{"message": "Logged out."}))
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return res
+}
+
+// Me answers who is signed in (`v1.me`).
+func Me(r *web.Request) *web.Response {
+	return accountOf(r, Current(r))
+}
+
+// validEmail is Laravel's `email` rule at its default strictness, as far as a sign-in
+// needs it: one address, a local part and a domain, no display name.
+func validEmail(value string) bool {
+	parsed, err := mail.ParseAddress(value)
+	if err != nil || parsed.Name != "" || parsed.Address != value {
+		return false
+	}
+	at := strings.LastIndex(value, "@")
+
+	return at > 0 && at < len(value)-1 && !strings.ContainsAny(value, " \t\r\n")
+}
+
+// boolean is Laravel's `boolean` rule: true, false, 1, 0, "1" and "0".
+func boolean(value any) (is, known bool) {
+	switch value := value.(type) {
+	case bool:
+		return value, true
+	case float64:
+		return value == 1, value == 0 || value == 1
+	case string:
+		return value == "1", value == "0" || value == "1"
+	}
+
+	return false, false
+}

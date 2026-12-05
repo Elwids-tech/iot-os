@@ -1,0 +1,90 @@
+// Package authorization reads what a person may do from the tables the PHP
+// application's permission package keeps (spec 041, research R12): grants made to the
+// person directly or through a role, each within one organization, and the platform
+// roles of staff. Nothing here is cached: a grant taken away is gone at the next
+// request.
+package authorization
+
+import (
+	"context"
+
+	"go.laravel.com/db"
+
+	"app/support/php"
+)
+
+// The platform permissions, held through a platform role.
+const (
+	PlatformAccess              = "PlatformAdministration.access"
+	PlatformManageOrganizations = "PlatformAdministration.manage-organizations"
+	PlatformManageRetention     = "PlatformAdministration.manage-retention"
+	PlatformResetTwoStep        = "PlatformAdministration.reset-two-step"
+)
+
+// guard is the guard every permission of the application belongs to.
+const guard = "web"
+
+// Held is the permissions a person holds, by organization id.
+type Held map[int64]map[string]bool
+
+// In reports whether the person holds a permission in an organization.
+func (h Held) In(organization int64, permission string) bool {
+	return h[organization][permission]
+}
+
+// HeldBy reads every permission a person holds in every organization: granted
+// directly, or through a role assigned in that organization. A role belongs to the
+// organization it is assigned in, or to none.
+func HeldBy(ctx context.Context, user int64) (Held, error) {
+	rows, err := db.Select[struct {
+		OrganizationID int64
+		Name           string
+	}](ctx, `
+		select direct.organization_id, permission.name
+		  from public.model_has_permissions direct
+		  join public.permissions permission on permission.id = direct.permission_id
+		 where direct.model_type = ? and direct.model_id = ? and permission.guard_name = ?
+		union
+		select assignment.organization_id, permission.name
+		  from public.model_has_roles assignment
+		  join public.roles role on role.id = assignment.role_id
+		  join public.role_has_permissions granted on granted.role_id = assignment.role_id
+		  join public.permissions permission on permission.id = granted.permission_id
+		 where assignment.model_type = ? and assignment.model_id = ? and permission.guard_name = ?
+		   and (role.organization_id is null or role.organization_id = assignment.organization_id)`,
+		php.User, user, guard, php.User, user, guard)
+	if err != nil {
+		return nil, err
+	}
+
+	held := Held{}
+	for _, row := range rows {
+		if held[row.OrganizationID] == nil {
+			held[row.OrganizationID] = map[string]bool{}
+		}
+		held[row.OrganizationID][row.Name] = true
+	}
+
+	return held, nil
+}
+
+// Platform reads the platform permissions a person holds through their platform
+// roles. A super administrator holds all of them without a role; the caller checks.
+func Platform(ctx context.Context, user int64) (map[string]bool, error) {
+	names, err := db.Select[string](ctx, `
+		select permission.name
+		  from public.platform_role_user held
+		  join public.platform_role_permission granted on granted.platform_role_id = held.platform_role_id
+		  join public.permissions permission on permission.id = granted.permission_id
+		 where held.user_id = ?`, user)
+	if err != nil {
+		return nil, err
+	}
+
+	permissions := make(map[string]bool, len(names))
+	for _, name := range names {
+		permissions[name] = true
+	}
+
+	return permissions, nil
+}

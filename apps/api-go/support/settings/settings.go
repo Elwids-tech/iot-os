@@ -1,0 +1,138 @@
+// Package settings reads the deployment's switches, by the names and the rules the
+// PHP application reads them with, so one environment means the same to both builds.
+package settings
+
+import (
+	"context"
+	"net/url"
+	"regexp"
+	"strings"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+)
+
+// Settings is what the application reads from the environment beyond the framework's
+// own configuration.
+type Settings struct {
+	// Stateful lists the hosts whose pages are the application's own: a request that
+	// names one in Referer or Origin gets a session (Sanctum's `stateful`).
+	Stateful []string
+	// Features an organization's clients hide when the deployment has them off.
+	Adapters, Agents, Partners bool
+	// Passkeys can be a second step only where a browser offers them.
+	PasskeyRelyingParty string
+	PasskeyOrigins      []string
+	// Portal addresses (spec 036): on only with a domain to claim names under.
+	AddressesEnabled bool
+	AddressesDomain  string
+	// AllowedOrigins and AllowedOriginPatterns are the pages on other origins that may
+	// call the API from a browser, with cookies (CORS_ALLOWED_ORIGINS).
+	AllowedOrigins        []string
+	AllowedOriginPatterns []*regexp.Regexp
+}
+
+// Source is how the settings reach a request: the application's services embed it.
+type Source interface{ ApplicationSettings() *Settings }
+
+func (s *Settings) ApplicationSettings() *Settings { return s }
+
+// From returns the running application's settings.
+func From(ctx context.Context) *Settings {
+	return laravel.ServicesOf[Source](ctx).ApplicationSettings()
+}
+
+// Read builds the settings from the environment.
+func Read(env *config.Env) Settings {
+	frontend := env.String("FRONTEND_URL", "http://localhost:5173")
+	origins := []string{frontend, env.String("ADMIN_FRONTEND_URL", "http://localhost:5174")}
+	if listed := env.String("PASSKEYS_ALLOWED_ORIGINS", ""); listed != "" {
+		origins = strings.Split(listed, ",")
+	}
+	for i, origin := range origins {
+		origins[i] = strings.TrimRight(strings.TrimSpace(origin), "/")
+	}
+	origins = compact(origins)
+
+	relyingParty := env.String("PASSKEYS_RP_ID", "")
+	if relyingParty == "" {
+		if parsed, err := url.Parse(frontend); err == nil {
+			relyingParty = parsed.Hostname()
+		}
+	}
+
+	domain := strings.ToLower(strings.Trim(env.String("PORTAL_ADDRESSES_DOMAIN", ""), " \t\n."))
+
+	// config/cors.php: the origins listed, and every name under the portal addresses'
+	// domain while those are on.
+	allowed := compact(strings.Split(env.String("CORS_ALLOWED_ORIGINS",
+		"http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://localhost:5175,http://127.0.0.1:5174,http://127.0.0.1:5175"), ","))
+	var allowedPatterns []*regexp.Regexp
+	if on(env.String("PORTAL_ADDRESSES", "off")) && domain != "" {
+		allowedPatterns = append(allowedPatterns, regexp.MustCompile(`^https?://[a-z0-9-]+\.`+regexp.QuoteMeta(domain)+`(:\d+)?$`))
+	}
+
+	return Settings{
+		AllowedOrigins:        allowed,
+		AllowedOriginPatterns: allowedPatterns,
+		Stateful:              stateful(env),
+		Adapters:              truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
+		Agents:                truthy(env.String("IOT_AGENTS_ENABLED", "")),
+		Partners:              truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
+		PasskeyRelyingParty:   relyingParty,
+		PasskeyOrigins:        origins,
+		AddressesEnabled:      on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
+		AddressesDomain:       domain,
+	}
+}
+
+// stateful is SANCTUM_STATEFUL_DOMAINS, or the PHP application's default: the
+// development hosts and the application's own.
+func stateful(env *config.Env) []string {
+	if listed := env.String("SANCTUM_STATEFUL_DOMAINS", ""); listed != "" {
+		return compact(strings.Split(listed, ","))
+	}
+	hosts := []string{
+		"localhost", "localhost:3000", "localhost:5173", "127.0.0.1:5173", "localhost:5174", "localhost:5175",
+		"127.0.0.1", "127.0.0.1:5174", "127.0.0.1:5175", "127.0.0.1:8000", "::1",
+	}
+	if parsed, err := url.Parse(env.String("APP_URL", "http://localhost")); err == nil && parsed.Host != "" {
+		hosts = append(hosts, parsed.Host)
+	}
+
+	return hosts
+}
+
+// truthy is PHP's `(bool) env(...)`: the words for true and false, then any text but
+// "" and "0".
+func truthy(value string) bool {
+	switch strings.ToLower(value) {
+	case "true", "(true)":
+		return true
+	case "false", "(false)", "empty", "(empty)", "null", "(null)", "", "0":
+		return false
+	}
+
+	return true
+}
+
+// on is the PHP application's reading of an on/off switch.
+func on(value string) bool {
+	switch strings.ToLower(value) {
+	case "on", "true", "1":
+		return true
+	}
+
+	return false
+}
+
+func compact(values []string) []string {
+	kept := values[:0]
+	for _, value := range values {
+		if value = strings.TrimSpace(value); value != "" {
+			kept = append(kept, value)
+		}
+	}
+
+	return kept
+}

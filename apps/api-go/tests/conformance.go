@@ -41,7 +41,10 @@ type Record struct {
 	Kind   string `json:"kind,omitempty"`
 	Status int    `json:"status,omitempty"`
 	// Result is "validated", "violation", or "unchecked" for a route outside the
-	// contract. A line without an operation closes a test: Failed says how it ended.
+	// contract; "refused" for the not-available response from an open operation that
+	// met a part it cannot serve yet; "matched" for an answer equal to a recorded PHP
+	// example, named in Detail; "server_error" for a 500 the test expected. A line without an operation closes a test: Failed says
+	// how it ended.
 	Result string `json:"result,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	Failed *bool  `json:"failed,omitempty"`
@@ -57,6 +60,7 @@ type checker struct {
 
 	mu         sync.Mutex
 	expected   bool
+	failure    bool
 	violations []Record
 }
 
@@ -77,6 +81,21 @@ func ExpectViolations(t testing.TB) []Record {
 	c.expected = true
 
 	return append([]Record(nil), c.violations...)
+}
+
+// ExpectServerError lets this test receive a 500, which no operation's contract
+// lists: the PHP application fails in a few places a client can reach, and this
+// application answers the same there until the PHP application answers better.
+func ExpectServerError(t testing.TB) {
+	t.Helper()
+	found, ok := checkers.Load(t)
+	if !ok {
+		t.Fatal("ExpectServerError needs a client from tests.New first")
+	}
+	c := found.(*checker)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.failure = true
 }
 
 func newChecker(t testing.TB) *checker {
@@ -115,11 +134,20 @@ func (c *checker) Handle(r *web.Request, next web.Next) *web.Response {
 
 	operation, inContract := contract().operations[id]
 	switch {
-	case !inContract:
+	case !inContract && !refused(res):
 		record.Kind, record.Result = "unlisted", "unchecked"
 	case operation.hash != entry.Contract:
 		// Behind: the gate has already refused it, and there is nothing to learn.
 		return res
+	case status == http.StatusInternalServerError && c.expectsFailure():
+		record.Kind, record.Result = "contract", "server_error"
+	case refused(res):
+		// A part of the operation this build does not serve yet: the not-available
+		// response, which is no answer of the contract's and no violation of it.
+		record.Kind, record.Result = "contract", "refused"
+		if !inContract {
+			record.Kind = "unlisted"
+		}
 	default:
 		record.Kind = "contract"
 		if r.Method == http.MethodHead {
@@ -147,6 +175,23 @@ func (c *checker) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	return res
+}
+
+func (c *checker) expectsFailure() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.failure
+}
+
+// refused reports whether a response is the not-available response.
+func refused(res *web.Response) bool {
+	if res.Status != http.StatusNotImplemented {
+		return false
+	}
+	var body conformance.NotAvailable
+
+	return json.Unmarshal(res.Body, &body) == nil && body.Code == "not_available_in_this_build"
 }
 
 // The record: one file per test package, started again by each run.

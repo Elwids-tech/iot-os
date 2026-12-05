@@ -1,0 +1,316 @@
+package tests
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"go.laravel.com/webtest"
+
+	"app/support/conformance"
+)
+
+// The PHP application's own answers are the measure of this one's (spec 041, research
+// R11). tooling/api-go/record-examples.php puts a cast of people and organizations in
+// the template database, sends the PHP application requests as them, and keeps each
+// request with its answer beside the cast. A test sends the same request here and
+// compares: the status, the body, the headers a client can act on, and which cookies
+// were set.
+
+// Example is one recorded request and what the PHP application answered.
+type Example struct {
+	Request struct {
+		Method  string            `json:"method"`
+		Path    string            `json:"path"`
+		Body    json.RawMessage   `json:"body"`
+		Headers map[string]string `json:"headers"`
+	} `json:"request"`
+	Response struct {
+		Status  int               `json:"status"`
+		Headers map[string]string `json:"headers"`
+		Cookies []string          `json:"cookies"`
+		Body    json.RawMessage   `json:"body"`
+		// KeptSignIn is the "keep me signed in" cookie the answer set, as the browser
+		// holds it.
+		KeptSignIn string `json:"kept_sign_in"`
+	} `json:"response"`
+}
+
+// The cast's password, and the page their browsers are on.
+const (
+	CastPassword = "password"
+	Origin       = "http://localhost:5173"
+)
+
+var examples struct {
+	sync.Once
+	byName map[string]Example
+	err    error
+}
+
+// Recorded returns a recorded example by name.
+func Recorded(t testing.TB, name string) Example {
+	t.Helper()
+	admin := AdminURL(t)
+	examples.Do(func() {
+		ctx := context.Background()
+		conn, err := pgx.Connect(ctx, admin)
+		if err != nil {
+			examples.err = err
+
+			return
+		}
+		defer conn.Close(ctx)
+		rows, err := conn.Query(ctx, "select name, example from api_go_test.examples")
+		if err != nil {
+			examples.err = err
+
+			return
+		}
+		examples.byName = map[string]Example{}
+		for rows.Next() {
+			var name string
+			var raw []byte
+			var example Example
+			if examples.err = rows.Scan(&name, &raw); examples.err == nil {
+				examples.err = json.Unmarshal(raw, &example)
+			}
+			if examples.err != nil {
+				return
+			}
+			examples.byName[name] = example
+		}
+		examples.err = rows.Err()
+	})
+	if examples.err != nil {
+		t.Fatalf("reading the recorded examples: %v", examples.err)
+	}
+	example, ok := examples.byName[name]
+	if !ok {
+		t.Fatalf("no recorded example %q: see tooling/api-go/record-examples.php", name)
+	}
+
+	return example
+}
+
+// Browser is one browser on the portal's page: it keeps the cookies it is given and
+// sends the anti-forgery token back, as the portal does.
+type Browser struct {
+	t      testing.TB
+	client *webtest.Client
+	// Address is where its requests come from; sign-in tries are counted per address.
+	Address string
+	// Host is the API host its requests go to: the one the recorded requests went to,
+	// which answers carry in their links.
+	Host string
+	// SendToken is whether it sends the anti-forgery token back.
+	SendToken bool
+	token     string
+}
+
+var browsers struct {
+	sync.Mutex
+	opened int
+}
+
+// NewBrowser opens a browser with no cookies, at an address of its own.
+func NewBrowser(t testing.TB, client *webtest.Client) *Browser {
+	browsers.Lock()
+	browsers.opened++
+	address := "198.51.100." + strconv.Itoa(browsers.opened%250+1)
+	browsers.Unlock()
+
+	return &Browser{t: t, client: client.NewBrowser(), Address: address, Host: "localhost", SendToken: true}
+}
+
+// Send sends a request from the browser. A nil header set is the portal's: its page
+// as Origin.
+func (b *Browser) Send(method, path string, body any, headers map[string]string) *webtest.Response {
+	b.t.Helper()
+	if headers == nil {
+		headers = map[string]string{"Origin": Origin}
+	}
+	var content []byte
+	if raw, isRaw := body.(json.RawMessage); isRaw {
+		if !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			content = raw
+		}
+	} else if body != nil {
+		var err error
+		if content, err = json.Marshal(body); err != nil {
+			b.t.Fatal(err)
+		}
+	}
+
+	request := httptest.NewRequest(method, path, bytes.NewReader(content))
+	request.Host = b.Host
+	request.RemoteAddr = b.Address + ":40000"
+	request.Header.Set("Accept", "application/json")
+	// The portal's page is on another port than the API, so a browser calls this a
+	// request from the same site, not the same origin: the token is what lets it in.
+	request.Header.Set("Sec-Fetch-Site", "same-site")
+	if content != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	for name, value := range headers {
+		request.Header.Set(name, value)
+	}
+	if _, fromPage := headers["Origin"]; fromPage && b.SendToken && b.token != "" {
+		request.Header.Set("X-XSRF-TOKEN", b.token)
+	}
+
+	res := b.client.Do(request)
+	for _, cookie := range (&http.Response{Header: res.Header}).Cookies() {
+		if cookie.Name == "XSRF-TOKEN" && cookie.MaxAge >= 0 {
+			b.token, _ = url.QueryUnescape(cookie.Value)
+		}
+	}
+
+	return res
+}
+
+// Hold gives the browser a cookie, as if a response had set it.
+func (b *Browser) Hold(name, value string) { b.client.SetCookie(name, value) }
+
+// SignIn asks for the anti-forgery cookie and signs the person in, as the portal
+// does.
+func (b *Browser) SignIn(email string) *webtest.Response {
+	b.t.Helper()
+	b.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, nil)
+
+	return b.Send(http.MethodPost, "/api/v1/auth/login", map[string]any{"email": email, "password": CastPassword}, nil)
+}
+
+// Replay sends a recorded request from the browser and fails the test where this
+// application's answer differs from the PHP application's.
+func (b *Browser) Replay(name string) *webtest.Response {
+	b.t.Helper()
+	example := Recorded(b.t, name)
+	headers := map[string]string{}
+	for header, value := range example.Request.Headers {
+		if header != "Accept" && header != "Content-Type" {
+			headers[header] = value
+		}
+	}
+	res := b.Send(example.Request.Method, example.Request.Path, example.Request.Body, headers)
+
+	Matches(b.t, name, res)
+
+	return res
+}
+
+// crossOrigin are the headers that tell a browser whether a page on another origin
+// may read the answer.
+var crossOrigin = []string{
+	"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Access-Control-Allow-Methods",
+	"Access-Control-Allow-Headers", "Access-Control-Max-Age", "Access-Control-Expose-Headers",
+}
+
+// listed is a comma-separated header as a sorted list of lower-case names.
+func listed(value string) []string {
+	var names []string
+	for _, name := range strings.Split(value, ",") {
+		if name = strings.ToLower(strings.TrimSpace(name)); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+
+	return names
+}
+
+// timed are the headers that count seconds: equal within a few, not to the second.
+var timed = []string{"Retry-After", "X-RateLimit-Reset"}
+
+// Matches fails the test where a response differs from a recorded example's, and
+// writes down that it matched when it does.
+func Matches(t testing.TB, name string, res *webtest.Response) {
+	t.Helper()
+	example := Recorded(t, name)
+	want := example.Response
+	failed := false
+	differs := func(format string, args ...any) {
+		t.Helper()
+		failed = true
+		t.Errorf("example "+name+": "+format, args...)
+	}
+
+	if res.Status != want.Status {
+		differs("status %d, the PHP application answers %d\n%s", res.Status, want.Status, res.Body)
+	}
+	for header, value := range want.Headers {
+		got := res.Header.Get(header)
+		if slices.Contains(timed, header) {
+			if got == "" {
+				differs("no %s header", header)
+			}
+
+			continue
+		}
+		if header == "Vary" {
+			// A list in no order.
+			if got = strings.Join(res.Header.Values(header), ","); !slices.Equal(listed(got), listed(value)) {
+				differs("Vary is %q, the PHP application sends %q", got, value)
+			}
+
+			continue
+		}
+		if got != value {
+			differs("%s is %q, the PHP application sends %q", header, got, value)
+		}
+	}
+	for _, header := range append([]string{"X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After", "X-RateLimit-Reset", "Allow", "Vary"}, crossOrigin...) {
+		if _, sent := want.Headers[header]; !sent && res.Header.Get(header) != "" {
+			differs("%s is sent (%q), the PHP application sends none", header, res.Header.Get(header))
+		}
+	}
+
+	var set []string
+	for _, cookie := range (&http.Response{Header: res.Header}).Cookies() {
+		if !slices.Contains(set, cookie.Name) {
+			set = append(set, cookie.Name)
+		}
+	}
+	slices.Sort(set)
+	if !slices.Equal(set, want.Cookies) && (len(set) > 0 || len(want.Cookies) > 0) {
+		differs("sets the cookies %v, the PHP application sets %v", set, want.Cookies)
+	}
+
+	// A body that says how long to wait says it in seconds, like the header.
+	body, recorded := res.Body, string(want.Body)
+	if wait, told := want.Headers["Retry-After"]; told && res.Header.Get("Retry-After") != "" {
+		body = strings.ReplaceAll(body, " "+res.Header.Get("Retry-After")+" seconds", " N seconds")
+		recorded = strings.ReplaceAll(recorded, " "+wait+" seconds", " N seconds")
+	}
+
+	var got, expected any
+	if strings.TrimSpace(body) != "" {
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			differs("the body is not JSON: %s", res.Body)
+		}
+	}
+	if len(want.Body) > 0 {
+		if err := json.Unmarshal([]byte(recorded), &expected); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !reflect.DeepEqual(got, expected) {
+		differs("the body differs.\nthis application:     %s\nthe PHP application:  %s", res.Body, want.Body)
+	}
+
+	if !failed {
+		if id, known := conformance.Operation(example.Request.Method, example.Request.Path); known {
+			write(Record{Test: t.Name(), Operation: id, Status: res.Status, Result: "matched", Detail: name})
+		}
+	}
+}

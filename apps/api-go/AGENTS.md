@@ -11,13 +11,16 @@ first.
 
 - `main.go` boots the application and makes the build check before anything runs
 - `bootstrap/app.go` the application's options: routes, middleware, ticks, schedule
-- `routes/` routes; `commands/` console commands and the schedule
+- `routes/` routes: `api.go` is the table of the contract's operations with who must be signed in and which rate limit applies; `commands/` console commands and the schedule
+- `domain/<name>` what the application does, by the PHP application's domains: `authentication`, `authorization`, `organizations`, `branding`
+- `support/api` the response layer: timestamps, error bodies, validation messages, cache headers, rate limits, cross-origin rules
+- `support/stateful` a session only for requests from the application's own pages; `support/settings` the deployment's settings; `support/php` the PHP class names the database stores
 - `support/build` one build at a time: the claim, the process guard, the schema check
 - `support/conformance` the gate that answers what is not ported
 - `conformance/ported.json` the gate list: what this build serves, each with its contract hash
 - `database/migrations` housekeeping tables only (sessions, cache, queue), in schema `api_go`
 - `internal/buildinfo` what the pre-build step embeds: the schema, the contract's operations and the routes outside it, with their hashes
-- `tests/` the harness and the contract check, `tests/feature` in-process tests, `tests/process` tests of the built binary, `tests/template` and `tests/cmd/prepare-test-db` the template database
+- `tests/` the harness, the contract check and the recorded PHP examples (`examples.go`), `tests/feature` in-process tests, `tests/process` tests of the built binary, `tests/template` and `tests/cmd/prepare-test-db` the template database
 - `storage/conformance` what the tests recorded and the report (ignored by git)
 
 ## Commands
@@ -36,27 +39,37 @@ node ../../tooling/api-conformance.mjs --report
 The tests need a throwaway PostgreSQL server with TimescaleDB and a superuser on it,
 never the development stack's. `prepare-test-db` runs the pre-build step and builds
 the template database `api_go_template` there: the PHP migrations, the permission
-seeders, the runtime's migrations and this application's role (it needs PHP with
-`apps/api`'s dependencies installed). Each test package copies the template, and each
-test runs in a transaction that is rolled back. A template built from other
-migrations than the checkout has stops the tests with the command to run.
+seeders, what the PHP application answers to a list of requests
+(`tooling/api-go/record-examples.php`), the runtime's migrations and this application's
+role (it needs PHP with `apps/api`'s dependencies installed). Each test package copies the template, and each
+test runs in a transaction that is rolled back. A template built from
+another PHP application than the checkout has (code, configuration, routes, migrations
+or seeders) stops the tests with the command to run.
 
 Run it in the stack with `IOT_API_BUILD=go ./taskw devices:up`
 ([local setup](../../docs/dev/local-setup.md#choose-a-build-of-the-api)).
 
 ## Porting an operation
 
-1. Write the handler and its tests. Name each test for the operation:
+1. Record what the PHP application answers: add the requests to
+   `tooling/api-go/record-examples.php` (each case a client can meet: the success, each
+   refusal, each validation message) and run `prepare-test-db`.
+2. Write the handler in its domain, add the route to the table in `routes/api.go`, and
+   write tests that replay the examples (`tests.NewBrowser(...).Replay(name)`); a
+   replay fails where the status, headers, cookie names or body differ from PHP's.
+   Name each test for the operation:
    `Test_v1_me_...` for `v1.me` (every run of other characters becomes `_`), so the
    tests of an operation that fell behind can be skipped by name.
-2. Every response a test receives for an open operation is validated against
+3. Every response a test receives for an open operation is validated against
    `contracts/openapi/openapi.json` by the test client, and a violation fails the test.
    Nothing to call: `tests.New` wires it in.
-3. Add the operation to `conformance/ported.json` with the hash that
+4. Add the operation to `conformance/ported.json` with the hash that
    `node ../../tooling/api-conformance.mjs --hash <id>` prints and the pull request's
    number. A route outside the contract goes in by its id in
-   `contracts/openapi/unlisted-routes.json`.
-4. Run the tests, then `node ../../tooling/api-conformance.mjs --report`: the
+   `contracts/openapi/unlisted-routes.json`. A part a later phase ports is refused with
+   `conformance.Refuse(part, conformance.NotPorted)`; when that leaves a success
+   status unserved, name it under `not_yet` and test the refusal.
+5. Run the tests, then `node ../../tooling/api-conformance.mjs --report`: the
    operation must be `correct`. `wrong` fails CI, and the report says why.
 
 When the PHP application changes an operation's contract, its hash changes and the
@@ -72,6 +85,11 @@ hash.
   `api_go` first.
 - An operation opens only through the gate list, with the tests that prove it
   matches the contract. Everything else answers `not_available_in_this_build`.
+- A request from a page uses `tests.NewBrowser`, never the bare test client: the bare
+  client passes the CSRF check as a same-origin page and sends no `Origin`.
+- A setting both builds read (`CORS_ALLOWED_ORIGINS`, `SANCTUM_STATEFUL_DOMAINS`, the
+  feature switches) is read in `support/settings` with the PHP default, and changes in
+  both applications or in neither.
 - Names shared with the PHP application (the refusal line, heartbeat names, claim
   outcomes) change in both or in neither: `apps/api/app/Support/Build`.
 - A new module gets a row in [DEPENDENCIES.md](DEPENDENCIES.md) in the same pull

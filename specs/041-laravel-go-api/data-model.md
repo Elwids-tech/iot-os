@@ -78,7 +78,8 @@ table with the distinct values found in the prepared test database.
   "operations": {
     "<operationId or route name>": {
       "contract": "<sha256 of the operation with every reference resolved>",
-      "ported_in": "<pull request number>"
+      "ported_in": "<pull request number>",
+      "not_yet": { "<success status>": "<the part that is refused until it is ported>" }
     }
   }
 }
@@ -86,6 +87,9 @@ table with the distinct values found in the prepared test database.
 
 - An operation is open when it is present and `contract` equals the hash computed from
   the committed contract at build time. Otherwise it is closed.
+- `not_yet` is optional. It names a success status the open operation does not serve
+  yet; the progress check then asks for a test of the refusal instead, and reports the
+  operation as partly served ([contracts/conformance.md](contracts/conformance.md#a-part-not-served-yet)).
 - Entries are added by the pull request that ports the operation and refreshed by the
   one that catches it up after a contract change.
 

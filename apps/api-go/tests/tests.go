@@ -76,15 +76,28 @@ func build(t testing.TB, probe *Probe, with ...laraveltest.Option) *laraveltest.
 
 	options := bootstrap.Options()
 	env := config.NewEnv(map[string]string{
-		"APP_ENV":           "testing",
-		"APP_DEBUG":         "true",
-		"APP_KEY":           "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-		"DATABASE_URL":      database(t),
-		"CACHE_STORE":       "memory",
-		"MAIL_MAILER":       "log",
-		"OTEL_SDK_DISABLED": "true",
-		"QUEUE_CONNECTION":  "sync",
-		"SESSION_DRIVER":    "memory",
+		"APP_ENV":   "testing",
+		"APP_DEBUG": "true",
+		"APP_KEY":   "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		// As tooling/api-go/record-examples.php sets them for the PHP application, so
+		// the recorded answers are answers to the same deployment.
+		"APP_NAME":                        "Laravel",
+		"APP_URL":                         "http://localhost",
+		"FRONTEND_URL":                    "http://localhost:5173",
+		"ADMIN_FRONTEND_URL":              "http://localhost:5174",
+		"SANCTUM_STATEFUL_DOMAINS":        "localhost:5173,localhost:5174",
+		"CORS_ALLOWED_ORIGINS":            "http://localhost:5173,http://localhost:5174",
+		"IOT_ADAPTERS_ENABLED":            "false",
+		"IOT_AGENTS_ENABLED":              "false",
+		"IOT_PARTNER_CONNECTIONS_ENABLED": "false",
+		"PORTAL_ADDRESSES":                "off",
+		"BCRYPT_ROUNDS":                   "4",
+		"DATABASE_URL":                    database(t),
+		"CACHE_STORE":                     "memory",
+		"MAIL_MAILER":                     "log",
+		"OTEL_SDK_DISABLED":               "true",
+		"QUEUE_CONNECTION":                "sync",
+		"SESSION_DRIVER":                  "memory",
 	})
 	options.Config = config.FromEnv(env)
 

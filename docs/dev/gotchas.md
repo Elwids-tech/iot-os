@@ -476,9 +476,23 @@ Things that have cost time before. Add to this list when something surprises you
   shows. `GET /up` and `GET /health/build` are on the list too, so changing those
   routes' middleware in PHP closes the Go build's health check until the hash is
   refreshed (`node tooling/api-conformance.mjs --hash "GET /up"`).
-- **The Go tests stop with "run tooling/api-go/prepare-test-db"** after a new PHP
-  migration or seeder: the template database carries a fingerprint of the files it
-  was built from. TimescaleDB keeps a worker connected to every database with the
+- **The Go build's cross-origin answers are its own middleware.** The framework's
+  `HandleCORS` with no settings answers `/api` with `Access-Control-Allow-Origin: *`,
+  and a browser refuses that for a request with cookies: the portal showed "Try
+  again" on a Go build whose tests all passed, because no test sent an `Origin` and
+  looked at the answer. `apps/api-go/support/api/cors.go` reads `CORS_ALLOWED_ORIGINS`
+  as `apps/api/config/cors.php` does, and every recorded example is now compared for
+  those headers. Change the rules in both.
+- **A Go test client is not a browser on another origin.** The framework's test
+  client sends `Sec-Fetch-Site: same-origin`, which passes the CSRF check without a
+  token. `tests.NewBrowser` sends `same-site`, as the portal's browser does; use it
+  for anything a page calls.
+- **The Go tests stop with "run tooling/api-go/prepare-test-db"** after a change to
+  the PHP application's code, configuration, routes, migrations or seeders: the
+  template database holds what the PHP application answers (the recorded examples)
+  and carries a fingerprint of the files it was built from. It takes about ten
+  seconds. Do not record a request to `GET /up` there: it writes a heartbeat, and the
+  claim tests then see a PHP process that is still running. TimescaleDB keeps a worker connected to every database with the
   extension, and a database with a connection cannot be copied, so the template has
   its workers stopped and takes no connections; to look inside, connect to a test
   package's copy (`api_go_test_<hash>`).

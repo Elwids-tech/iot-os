@@ -161,7 +161,7 @@ T026); 2b is the first operations, which give the rest of T026 something to comp
 - [x] T025 [US2] Test client wrapper that validates every response against
   contracts/openapi/openapi.json, fails the test on a violation and records to
   storage/conformance/; a test with a deliberately wrong body proves it bites (FR-007)
-- [ ] T026 [US2] Static route check: the Go route list against the contract's
+- [x] T026 [US2] Static route check: the Go route list against the contract's
   method, path, authentication, abilities and rate limits
 - [x] T027 [US2] tooling/api-conformance.mjs with `--report`, `--against`, `--stack`
   and `--skip-filter`, per contracts/conformance.md; tests with fixtures for each
@@ -169,18 +169,16 @@ T026); 2b is the first operations, which give the rest of T026 something to comp
 - [x] T028 [US2] `api-go` CI job runs the report, fails on `wrong` or an unlisted
   regression, and uploads the report; the nightly run on `main` does the same
   (FR-019, SC-003)
-- [ ] T029 [P] [US2] Response layer in apps/api-go/support/api: timestamps, error
-  bodies, rate-limit headers and the paginator envelope, each compared with a
-  recorded PHP example
-- [ ] T030 [P] [US2] PHP class-name table in apps/api-go/support/php, with a test
+- [x] T029 [P] [US2] Response layer in apps/api-go/support/api: timestamps, error
+  bodies and rate-limit headers, each compared with a recorded PHP example (the
+  paginator envelope moved to T035, the first operation that pages)
+- [x] T030 [P] [US2] PHP class-name table in apps/api-go/support/php, with a test
   against the prepared database
-- [ ] T031 [US2] Sign-in, sign-out, the CSRF cookie route and the person's own account,
+- [x] T031 [US2] Sign-in, sign-out, the CSRF cookie route and the person's own account,
   with sessions in `api_go`; prove the portal's CSRF handshake (research R12); a
   person with two-step sign-in is refused with the not-available response; tests
   ported from the PHP ones; password check in both directions
-- [ ] T032 [US2] API token guard over `personal_access_tokens`: abilities, expiry,
-  last-used time; tests; a token issued by PHP is accepted
-- [ ] T033 [US2] Add those operations to ported.json; rebuild the Go stack, sign in
+- [x] T033 [US2] Add those operations to ported.json; rebuild the Go stack, sign in
   on the portal, run `--stack` against both builds; describe the check in
   docs/dev/testing.md
 
@@ -205,14 +203,54 @@ As built in pull request 2a, where it differs from the lines above:
   migrations or the contract: a change to the PHP application alone does not run the
   job (plan, "The gate and the progress check"), and the nightly run shows what moved.
 
+As built in pull request 2b:
+
+- T026: the Go routes of the contract are registered from one table
+  (apps/api-go/routes/api.go) that says who must be signed in and which rate limit
+  applies. The tests write that table to storage/conformance/guards.json; the check
+  compares it with the contract's `security`, `x-abilities` and `x-rate-limits`, and
+  requires the built application's route list to carry the middleware the table stands
+  for. A route outside the contract is compared by whether it has a session. A token
+  and abilities are still called `wrong`, until T032.
+- The comparison found one difference in the PHP application: `GET /health/build` sat
+  in the `web` group, so every probe started a session and set two cookies. It no
+  longer does (apps/api/routes/web.php), which is the one PHP change here.
+- T029: no paginator yet (T035). `X-Request-ID` is the framework's own (32 hex
+  digits, where PHP sends a UUID), and the operations log line is not ported; both
+  belong with the operations metrics (Phase 14). Cross-origin rules are part of the
+  layer (apps/api-go/support/api/cors.go): the framework's default answered every
+  origin with `*`, which the portal's browser refused, and only signing in on the
+  rebuilt stack showed it. The recorded examples now carry those headers.
+- T031: what the PHP application answers is recorded, not hand-copied.
+  tooling/api-go/record-examples.php puts a small cast in the template database,
+  sends the PHP application real requests and keeps each with its answer (56 so far);
+  a Go test replays one and must get the same status, headers, cookie names and body.
+  For an operation whose response the contract does not describe yet
+  (`x-schema-status: pending`, all three here) that match is the evidence the report
+  asks for. The template's fingerprint now takes in the PHP application's code.
+- T031: parts of sign-in that are later phases answer the not-available response
+  with the part named: two-step sign-in (so sign-in's `202` is not served; the gate
+  list says so under `not_yet`, and the report lists the operation as partly served),
+  a kept sign-in ("Keep me signed in"), a sign-up awaiting confirmation, and a request
+  on an organization's own portal address. A browser that holds only a kept sign-in
+  gets `401` from `GET /v1/me` on a Go build, where PHP would sign it in: kept
+  sign-ins are Phase 4 (T046). Signing in or out on a Go build ends the browser's
+  kept sign-in, as PHP does.
+- T031, a PHP behaviour kept on purpose: a correct password sent from no page of the
+  application's (no `Origin` or `Referer` it knows) answers `500` in PHP, because
+  there is no session to sign in to. The Go build answers the same.
+- T032 moved to Phase 11. Every operation that takes a token is an integration
+  operation (25 of 524); a guard with no operation behind it cannot be shown correct.
+
 ## Phase 3: A first slice, measured (pull request 3) — User Story 3 (P2)
 
 - [ ] T034 [US3] Organization context and membership middleware; the permission
   constants with a test against the seeded `permissions` table; policy helpers that
   refuse what is not ported yet (staff access, impersonation); the review of the
   maintainers' permission port recorded in DEPENDENCIES.md (FR-009, FR-024)
-- [ ] T035 [US3] Device list by the recipe: filters, search, pagination, tests and
-  cross-organization cases
+- [ ] T035 [US3] Device list by the recipe: filters, search, pagination (with the
+  paginator envelope in apps/api-go/support/api, compared with a recorded PHP example;
+  from T029), tests and cross-organization cases
 - [ ] T036 [US3] A device's latest measurement by the recipe, with the same
   TimescaleDB query the PHP application runs
 - [ ] T037 [US3] Dashboard show by the recipe, with its access rules
@@ -303,6 +341,10 @@ As built in pull request 2a, where it differs from the lines above:
 ## Phase 11: Dashboards and integrations — User Story 4 (P2)
 
 - [ ] T072 [US4] Port the rest of Dashboards by the recipe
+- [ ] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
+  last-used time; tests; a token issued by PHP is accepted; teach the progress check
+  how the Go application spells a token and its abilities (moved from Phase 2: the 25
+  operations that take a token are all here)
 - [ ] T073 [US4] Port Integrations by the recipe: applications, the integration API,
   the event stream and the `integrations:webhooks-work` command
 - [ ] T074 [US4] On a Go build: the integration and SDK verification scripts pass
