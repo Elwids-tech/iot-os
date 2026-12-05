@@ -82,7 +82,9 @@ rtk node tooling/verify-api-isolation.mjs --requests 10000
 ```
 
 Expect `measurements.md` to gain a dated table with a line stating whether SC-005 is
-met, and the isolation check to report 0 answered of at least 10,000.
+met, and the isolation check to report 0 answered of at least 10,000. Until the Go
+build lists dashboards, run the isolation check on the PHP build first with
+`--save targets.json` and pass `--targets targets.json` on the Go build.
 
 ## 8. The whole product (US4)
 
