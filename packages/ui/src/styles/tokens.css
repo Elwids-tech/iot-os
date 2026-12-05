@@ -16,6 +16,8 @@
 @import "@fontsource/b612/700.css";
 @import "@fontsource/b612-mono/400.css";
 @import "@fontsource/b612-mono/700.css";
+/* The platform's wordmark (Wordmark): an extended geometric face, as on the landing page. */
+@import "@fontsource/michroma/400.css";
 
 @custom-variant dark (&:is(.dark *));
 /*
@@ -128,6 +130,12 @@
   --label-tracking: 0;
   --rail-width: 20rem;
   --split-list-width: 25rem;
+  /* The platform's wordmark: the logo's face and its deep blue to cyan shade, the same in
+     every skin. Light ends stay 3:1 or better on white at display size. */
+  --font-wordmark: "Michroma", ui-sans-serif, sans-serif;
+  --wordmark-from: #0a5fb0;
+  --wordmark-mid: #0077b6;
+  --wordmark-to: #0091cb;
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-slow: 260ms;
@@ -182,6 +190,9 @@
 
 .dark {
   color-scheme: dark;
+  --wordmark-from: #2f8fe0;
+  --wordmark-mid: #1fb2e6;
+  --wordmark-to: #36d6e0;
   --success: #0ca30c;
   --warning: #fab219;
   --info: #7fb0ff;

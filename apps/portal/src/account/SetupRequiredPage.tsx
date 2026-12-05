@@ -4,13 +4,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { AuthenticatedUser, TwoStepSetup as Setup } from "@iot-os/api-client"
 import { ConfirmationCancelled, useConfirmedAction } from "@iot-os/auth/ConfirmIdentityDialog"
 import { passkeysSupported } from "@iot-os/auth/passkeys"
-import { SignInFooter, SignInMark } from "@iot-os/auth/SignInBrand"
+import { SignInFooter, SignInMark, signInHeader } from "@iot-os/auth/SignInBrand"
 import { TwoStepSetup } from "@iot-os/auth/TwoStepSetup"
 import { Button } from "@iot-os/ui/components/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@iot-os/ui/components/card"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { ThemePicker } from "@iot-os/ui/components/theme-picker"
-import { CpuIcon, ShieldCheckIcon } from "lucide-react"
+import { ShieldCheckIcon } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError } from "../components/forms"
 import { api, apiBaseUrl } from "../lib/api"
@@ -77,11 +77,12 @@ export default function SetupRequiredPage() {
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-5 max-md:px-4">
       <Card className="w-full max-w-lg max-md:rounded-none max-md:bg-transparent max-md:shadow-none max-md:[&_[data-slot=card-footer]]:border-0 max-md:[&_[data-slot=card-footer]]:bg-transparent">
-        <CardHeader>
-          <div className="mb-4 flex items-center justify-between">
+        <CardHeader className={signInHeader}>
+          {/* The mark is centred; the theme picker keeps to the right edge. */}
+          <div className="relative mb-4 flex w-full items-center justify-center justify-self-stretch">
             {/* On a billing account's address the page carries its brand, as the sign-in pages do. */}
-            <SignInMark fallback={<CpuIcon className="text-primary" />} />
-            <ThemePicker />
+            <SignInMark />
+            <div className="absolute inset-y-0 right-0 flex items-center"><ThemePicker /></div>
           </div>
           <CardTitle>
             <h1>{satisfied ? "Two-step sign-in is on" : "Set up two-step sign-in"}</h1>

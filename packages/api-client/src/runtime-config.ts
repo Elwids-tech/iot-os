@@ -17,7 +17,14 @@ export type RuntimeAddress =
   | { kind: "name" | "domain"; host: string; state: "active" | "unreachable" }
   | { state: "not_in_use" }
   | { state: "moved"; to: string }
-export type RuntimeConfig = RuntimeUrls & { environment?: string; address?: RuntimeAddress; brand?: RuntimeBrand | null; sign_up?: boolean }
+export type RuntimeConfig = RuntimeUrls & {
+  environment?: string
+  address?: RuntimeAddress
+  brand?: RuntimeBrand | null
+  sign_up?: boolean
+  /** The deployment's name for the platform (`PLATFORM_NAME`), drawn as its wordmark. */
+  platform_name?: string
+}
 declare global { interface Window { __IOT_CONFIG__?: RuntimeConfig } }
 const config = (): RuntimeConfig | undefined => (typeof window !== "undefined" ? window.__IOT_CONFIG__ : undefined)
 export function runtimeConfig(key: keyof RuntimeUrls | "environment", fallback?: string): string | undefined {
@@ -34,6 +41,14 @@ export function runtimeBrand(): RuntimeBrand | null {
 }
 /** The platform's own product name: the one place the web apps spell it (spec 036, FR-009). */
 export const PLATFORM_NAME = "IoT OS"
+/**
+ * The name the deployment gives the platform, for its wordmark where no account's brand is
+ * in effect (the sign-in pages): `PLATFORM_NAME` on the web and API containers, else
+ * PLATFORM_NAME here.
+ */
+export function platformName(): string {
+  return config()?.platform_name?.trim() || PLATFORM_NAME
+}
 /** What the product is called on this page's host: the address's brand, else the platform's name. */
 export function productName(): string {
   return runtimeBrand()?.product_name ?? PLATFORM_NAME

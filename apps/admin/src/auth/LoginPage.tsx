@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react"
-import { ApiError, TwoStepRequiredError, type AuthenticatedUser } from "@iot-os/api-client"
+import { ApiError, platformName, TwoStepRequiredError, type AuthenticatedUser } from "@iot-os/api-client"
 import { PasskeySignInButton } from "@iot-os/auth/PasskeySignInButton"
 import { TwoStepChallenge } from "@iot-os/auth/TwoStepChallenge"
 import { Button } from "@iot-os/ui/components/button"
@@ -18,6 +18,8 @@ import {
   FieldLabel,
 } from "@iot-os/ui/components/field"
 import { Input } from "@iot-os/ui/components/input"
+import { Wordmark } from "@iot-os/ui/components/wordmark"
+import { signInHeader } from "@iot-os/auth/SignInBrand"
 import { apiClient } from "../lib/api-client"
 import { portalUrl, securitySettingsUrl } from "../lib/portal"
 
@@ -79,10 +81,9 @@ export function LoginPage({
           />
         ) : (
         <>
-        <CardHeader>
-          <h1 className="text-2xl font-semibold leading-none tracking-tight">
-            Sign in to IoT OS
-          </h1>
+        <CardHeader className={signInHeader}>
+          <Wordmark name={platformName()} size="lg" className="mb-4" />
+          <h1 className="text-2xl font-semibold leading-none tracking-tight">Sign in</h1>
           <CardDescription>
             Use your platform administration account to manage organizations, users, and roles.
           </CardDescription>

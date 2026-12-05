@@ -464,7 +464,7 @@ test("turns Branding on for an account and edits its brand on the owner's behalf
   // Names and the link are a draft until Save.
   await expect(panel.getByRole("button", { name: "Save" })).toBeDisabled()
   await panel.getByRole("textbox", { name: "Product name" }).fill("Acme Monitor")
-  await expect(panel.getByText("Sign in to Acme Monitor")).toBeVisible()
+  await expect(panel.getByRole("figure").locator("[data-slot=brand-mark]")).toContainText("Acme Monitor")
   await panel.getByRole("textbox", { name: "Support link" }).fill("https://support.example.com")
   await panel.getByRole("button", { name: "Save" }).click()
   await expect(page.getByText("Brand of Corner Shop saved")).toBeVisible()

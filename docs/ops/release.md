@@ -193,7 +193,9 @@ Before telling a customer their domain is ready, for the first one on a deployme
    outside: `dig +short CNAME <their host>` answers the `c-….DOMAIN` name shown in
    the portal.
 6. Within a few minutes, or at once with **Check now**, **Portal addresses** shows the
-   domain **Active** with a recent **Last checked**. A request still waiting after 7
+   domain **Active** with a recent **Last checked**. If it stays waiting while the
+   record resolves, see that `branding:check-addresses` is not being killed
+   ([the scheduler](#the-scheduler)). A request still waiting after 7
    days lapses and the owner asks again.
 7. Open `https://<their host>` in a private window. The first visit waits a few
    seconds for the certificate, then shows the branded sign-in page. Sign in as a
@@ -485,6 +487,27 @@ starts it again and devices announce again. A runtime started with
 `IOT_RUNTIME_STANDBY=true` waits for the lock instead of exiting, answers
 `/health/live`, and answers 503 with `"role":"standby"` on `/health/ready` and
 `/internal/*`. The release profile runs one runtime and no standby.
+
+## The scheduler
+
+The `scheduler` container runs `php artisan schedule:work`
+([`routes/console.php`](../../apps/api/routes/console.php)). At the start of a minute
+it holds several PHP processes at once, each about 40 to 60 MiB: `schedule:work`, the
+`schedule:run` it starts, `overrides:release` in the background and the task being run.
+Its `mem_limit` is 384 MiB for that. At 128 MiB the kernel killed nearly every daily
+task on the pilot (12-02 to 12-04: pruning, invoices, payment reminders and the custom
+domain check), and the scheduler only printed `Killed`.
+
+Every task with `withoutOverlapping` names how long its lock lasts: 10 minutes for
+tasks that run every minute or two, 30 for hourly ones and 120 for daily ones
+(`ScheduleLocksTest` keeps it so). A killed run never releases its lock, and Laravel's
+default of a day made a killed task skip every run until the same time the next day.
+
+To look for kills on a host: `docker logs <scheduler> 2>&1 | grep Killed` and
+`journalctl -k | grep "Memory cgroup out of memory"`. To free a lock held by a killed
+run before it lapses, forget it with the event's mutex (`$event->mutex->forget($event)`
+for the matching event of `Schedule::events()`), after checking no run of the task is
+still going.
 
 ## Production
 

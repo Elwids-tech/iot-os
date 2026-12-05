@@ -107,9 +107,12 @@ final class PortalBootstrapTest extends TestCase
     public function test_an_address_whose_brand_has_no_name_yet_serves_without_a_brand(): void
     {
         Brand::query()->where('billing_account_id', $this->account->id)->update(['product_name' => null]);
+        config(['branding.platform_name' => 'Northwind Cloud']);
         $config = $this->config($this->bootstrap('acme.example.com'));
         $this->assertSame('active', $config['address']['state']);
         $this->assertNull($config['brand']);
+        // Its sign-in page draws the platform's wordmark, in the deployment's name.
+        $this->assertSame('Northwind Cloud', $config['platform_name']);
     }
 
     public function test_a_renamed_name_sends_its_visitors_to_the_new_one(): void

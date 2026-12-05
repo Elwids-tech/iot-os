@@ -47,30 +47,33 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::call(fn () => Operations::heartbeat('scheduler'))->everyMinute();
-Schedule::command('assistant:recover')->everyMinute()->withoutOverlapping();
+// Every overlap lock lapses well inside the task's own interval. Laravel's default is 24
+// hours, so a run the kernel killed (out of memory) or a restart cut short held its lock
+// for a day and the task silently skipped every run until then (docs/dev/gotchas.md).
+Schedule::command('assistant:recover')->everyMinute()->withoutOverlapping(10);
 // An override is released when its duration ends (spec 040 SC-006): the run stays for its
 // minute, in the background so the other minute tasks do not wait for it. Its lock lapses
 // after two minutes, so a run cut short by a restart never holds releases back for long.
 Schedule::command('overrides:release --wait=55')->everyMinute()->withoutOverlapping(2)->runInBackground();
-Schedule::command('devices:prune-ledgers')->dailyAt('03:15')->withoutOverlapping();
-Schedule::command('agents:prune')->dailyAt('03:30')->withoutOverlapping();
-Schedule::command('adapters:prune')->dailyAt('03:40')->withoutOverlapping();
-Schedule::command('adapters:check-certificates')->dailyAt('07:10')->withoutOverlapping();
-Schedule::command('alerts:prune-notifications')->dailyAt('03:45')->withoutOverlapping();
-Schedule::command('integrations:prune-stream-sessions')->dailyAt('03:50')->withoutOverlapping();
-Schedule::command('billing:prune')->dailyAt('03:30')->withoutOverlapping();
+Schedule::command('devices:prune-ledgers')->dailyAt('03:15')->withoutOverlapping(120);
+Schedule::command('agents:prune')->dailyAt('03:30')->withoutOverlapping(120);
+Schedule::command('adapters:prune')->dailyAt('03:40')->withoutOverlapping(120);
+Schedule::command('adapters:check-certificates')->dailyAt('07:10')->withoutOverlapping(120);
+Schedule::command('alerts:prune-notifications')->dailyAt('03:45')->withoutOverlapping(120);
+Schedule::command('integrations:prune-stream-sessions')->dailyAt('03:50')->withoutOverlapping(120);
+Schedule::command('billing:prune')->dailyAt('03:30')->withoutOverlapping(120);
 // Hourly, so a trial that ended while the control plane was down ends soon after it is back.
-Schedule::command('billing:end-trials')->hourlyAt(5)->withoutOverlapping();
-Schedule::command('billing:device-peaks')->dailyAt('00:15')->withoutOverlapping();
-Schedule::command('billing:retention-warnings')->dailyAt('08:00')->withoutOverlapping();
-Schedule::command('billing:draft-invoices')->dailyAt('02:10')->withoutOverlapping();
-Schedule::command('billing:payment-reminders')->dailyAt('09:00')->withoutOverlapping();
-Schedule::command('passport:purge')->dailyAt('03:35')->withoutOverlapping();
-Schedule::command('auth:prune-kept-sign-ins')->dailyAt('03:55')->withoutOverlapping();
-Schedule::command('sign-ups:prune')->dailyAt('04:10')->withoutOverlapping();
-Schedule::command('branding:prune-assets')->dailyAt('04:20')->withoutOverlapping();
+Schedule::command('billing:end-trials')->hourlyAt(5)->withoutOverlapping(30);
+Schedule::command('billing:device-peaks')->dailyAt('00:15')->withoutOverlapping(120);
+Schedule::command('billing:retention-warnings')->dailyAt('08:00')->withoutOverlapping(120);
+Schedule::command('billing:draft-invoices')->dailyAt('02:10')->withoutOverlapping(120);
+Schedule::command('billing:payment-reminders')->dailyAt('09:00')->withoutOverlapping(120);
+Schedule::command('passport:purge')->dailyAt('03:35')->withoutOverlapping(120);
+Schedule::command('auth:prune-kept-sign-ins')->dailyAt('03:55')->withoutOverlapping(120);
+Schedule::command('sign-ups:prune')->dailyAt('04:10')->withoutOverlapping(120);
+Schedule::command('branding:prune-assets')->dailyAt('04:20')->withoutOverlapping(120);
 // Custom domains (spec 036): waiting requests each run, serving ones every 15 minutes.
-Schedule::command('branding:check-addresses')->everyTwoMinutes()->withoutOverlapping();
+Schedule::command('branding:check-addresses')->everyTwoMinutes()->withoutOverlapping(10);
 
 Schedule::call(function (): void {
     if (config('deployment.ops_enabled')) {
