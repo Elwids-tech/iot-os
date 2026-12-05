@@ -10,6 +10,7 @@ import (
 
 	"app/domain/access"
 	"app/domain/authentication"
+	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/support/api"
 )
@@ -41,6 +42,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},
 }
 
 // API registers the operations, under /api.
@@ -95,10 +97,10 @@ func Declared() []Guards {
 type WellFormed struct{}
 
 // uuids are the path parameters the PHP routes constrain to UUIDs
-// (apps/api/app/Domain/Devices/routes/api.php).
+// (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php).
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
-	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true,
+	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 }
 
 func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {

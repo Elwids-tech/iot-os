@@ -528,6 +528,12 @@ Things that have cost time before. Add to this list when something surprises you
   `{}` comes out as `[]`, `{"0":…,"1":…}` as a list, and large integers as floats.
   Use `support/php` `Decode`/`Encode` in Go wherever PHP returns
   `$response->json()`, or the answers differ.
+- **`dashboards.defaults` is `json`, the other dashboard columns `jsonb`.** A `json`
+  column gives back the text as written, keys twice and all, and PHP keeps the last
+  value at the first place; `jsonb` has already sorted and merged it. Read both as
+  text and decode them as PHP does.
+- **An answer that holds "now" cannot match a recording.** List the field in the
+  example's `moments` (recorder) and the replay checks it holds a time instead.
 - **Go's HTTP client sends a GET again when a kept-alive connection drops with no
   answer.** A fake service that closes the connection to stand for "unreachable" is
   asked twice; `tests/runtime.go` refuses every try.

@@ -134,6 +134,71 @@ func decode(decoder *json.Decoder, depth int) (Value, error) {
 	}
 }
 
+// Array is an object as PHP writes it after changing it: a list when its keys are
+// 0..n-1 in order.
+func Array(object *Object) Value { return arrayOf(object) }
+
+// ObjectOf is an array as PHP holds it, with its keys written out: a list's keys are
+// "0".."n-1". It is false for a value that is no array.
+func ObjectOf(value Value) (*Object, bool) {
+	switch value := value.(type) {
+	case *Object:
+		copied := &Object{Keys: append([]string(nil), value.Keys...), Values: make(map[string]Value, len(value.Values))}
+		for key, item := range value.Values {
+			copied.Values[key] = item
+		}
+
+		return copied, true
+	case List:
+		object := &Object{Values: make(map[string]Value, len(value))}
+		for i, item := range value {
+			object.Set(strconv.Itoa(i), item)
+		}
+
+		return object, true
+	}
+
+	return nil, false
+}
+
+// NewObject is an empty PHP array with string keys.
+func NewObject() *Object { return &Object{Values: map[string]Value{}} }
+
+// Delete removes a key, as `unset` does.
+func (o *Object) Delete(key string) {
+	if _, found := o.Values[key]; !found {
+		return
+	}
+	delete(o.Values, key)
+	for i, kept := range o.Keys {
+		if kept == key {
+			o.Keys = append(o.Keys[:i:i], o.Keys[i+1:]...)
+
+			break
+		}
+	}
+}
+
+// IntegerKey reports whether PHP holds a key as an integer: a decimal integer with
+// no sign but a leading minus, no leading zero, within 64 bits.
+func IntegerKey(key string) bool {
+	if key == "0" {
+		return true
+	}
+	digits := strings.TrimPrefix(key, "-")
+	if digits == "" || digits[0] < '1' || digits[0] > '9' {
+		return false
+	}
+	for _, c := range digits {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	_, err := strconv.ParseInt(key, 10, 64)
+
+	return err == nil
+}
+
 // arrayOf is what PHP makes of an object's keys: an array whose keys are 0..n-1 in
 // order is a list when it is written again.
 func arrayOf(object *Object) Value {

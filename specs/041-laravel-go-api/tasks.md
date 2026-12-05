@@ -253,7 +253,7 @@ As built in pull request 2b:
   from T029), tests and cross-organization cases
 - [x] T036 [US3] A device's latest measurement by the recipe, asking the device
   runtime's internal API as the PHP application does (it runs no query of its own)
-- [ ] T037 [US3] Dashboard show by the recipe, with its access rules
+- [x] T037 [US3] Dashboard show by the recipe, with its access rules
 - [ ] T038 [P] [US3] tooling/verify-api-isolation.mjs: two people in different
   organizations, at least 10,000 requests for the other's data, expects none answered;
   runs against either build (SC-006)
@@ -335,6 +335,33 @@ As built in pull request 3b:
   device page still answers "not available" on the Go build: it needs `device.show`,
   which no task in this phase ports, so the walk in T041 has to name a device page
   that is ported or say it is not.
+
+As built in pull request 3c:
+
+- T037: `GET .../dashboards/{dashboard}` in `apps/api-go/domain/dashboards`. The
+  dashboard is bound with the organization, before membership, as the device is. Its
+  rules are DashboardAccess's: Dashboard.view is the floor, Dashboard.manage opens all,
+  the owner may edit, share and delete, a restricted dashboard opens only to the
+  owner and the people and roles it is shared with (the stronger share wins), and an
+  archived one cannot be edited or shared. Without the right to open it the answer is
+  403 "You don't have access to this dashboard."; one of another organization is 404.
+- The read upgrades legacy panels the way DashboardDefinition::normalize does
+  (schema 2, a title, a description, full sources, legacy thresholds moved into the
+  sources) without writing them, and names the panels' devices that moved to another
+  organization (spec 031 FR-034).
+- Opening a dashboard writes when the person last did. The recorder marks that field
+  as a moment, and the replay checks it holds a time rather than the same time.
+- 26 recorded dashboard requests (34 with the sign-ins): the cast gains ten
+  dashboards across Acme Manufacturing, Harbour Shop and Beacon Labs, with user and
+  role shares, archived and ownerless ones, and stored JSON that PHP's decoding changes (the plain-JSON `defaults`
+  column keeps a key written twice).
+- On the rebuilt stack the seeded member opened every dashboard on the Go build, then
+  on the PHP build: 21 requests (each dashboard through both organizations, and one
+  nobody has). The 7 dashboards were the same field for field apart from the moment;
+  the 14 refusals had the same status, cache rule and message (the PHP stack adds its
+  debug trace).
+- The walk in T041 opens a dashboard page: the portal also asks for the dashboard list,
+  which no task in this phase ports.
 
 ## Phase 4: Authentication (pull request 4) — User Story 4 (P2)
 

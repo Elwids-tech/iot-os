@@ -679,6 +679,102 @@ $session = $browser();
 $session->signIn('latest.login.super', $super->email);
 $expect($session->send('latest.super', 'GET', $latest($beacon, $elsewhere->uuid)), 403, 'the latest readings for a super administrator without two-step');
 
+/* -------------------------------------------------------------- a dashboard */
+
+// Stored as the database holds it: the JSON text goes in as written, so the cast
+// carries what PHP's decoding changes (an empty object, keys "0" and "1", a key
+// written twice in the plain-JSON `defaults` column).
+$board = static function (Organization $organization, string $name, array $more = []): string {
+    $uuid = (string) Str::uuid();
+    DB::table('dashboards')->insert(['uuid' => $uuid, 'organization_id' => $organization->getKey(), 'name' => $name, 'widgets' => '[]', 'layouts' => '{}',
+        'created_at' => LONG_AGO, 'updated_at' => LONG_AGO, ...$more]);
+
+    return $uuid;
+};
+$share = static function (string $dashboard, array $target, string $level): void {
+    DB::table('dashboard_shares')->insert(['dashboard_id' => DB::table('dashboards')->where('uuid', $dashboard)->value('id'), ...$target, 'level' => $level, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+};
+$role = static fn (Organization $organization, OrganizationRoleName $name): int => (int) DB::table('roles')->where('organization_id', $organization->getKey())->where('name', $name->value)->value('id');
+$oldSeven = Device::where('code', 'old-07')->value('uuid');
+// Panels of each kind the read keeps or fills in: a current one, a legacy one with its
+// thresholds still beside the sources, one with no title, and devices named in each
+// place a panel names them (Old 07 moved to Harbour Shop; Pump 01 did not).
+$widgets = json_encode([
+    ['id' => 'w-current', 'schema_version' => 2, 'type' => 'stat', 'title' => 'Flow', 'description' => null, 'config' => [
+        'sources' => [['device_uuid' => $pump->uuid, 'parameter_key' => 'flow', 'label' => 'Flow', 'color' => '#0f766e', 'thresholds' => [['value' => 10, 'color' => '#dc2626', 'label' => 'High']]],
+            ['device_uuid' => $oldSeven, 'parameter_key' => 'flow', 'extra' => (object) []]],
+        'devices' => [['device_uuid' => $pump->uuid], ['device_uuid' => 7]],
+        'location_device_uuids' => [$oldSeven, $pump->uuid, null],
+        'options' => (object) [], 'counts' => (object) ['0' => 'a', '1' => 'b'],
+    ]],
+    ['id' => 'w-legacy', 'type' => 'status', 'config' => ['thresholds' => [['value' => 1, 'color' => '#16a34a']], 'sources' => [['device_uuid' => $oldSeven, 'parameter_key' => 'state']]]],
+    ['id' => 'w-old', 'schema_version' => 1, 'type' => 'status', 'title' => 'Kept', 'config' => ['sources' => []]],
+    ['id' => 'w-bare', 'schema_version' => 2, 'type' => 'text'],
+], JSON_UNESCAPED_SLASHES);
+$overview = $board($acme, 'Line overview', ['widgets' => $widgets, 'layouts' => '{"lg":[{"i":"w-current","x":0,"y":0,"w":4,"h":3}],"sm":{}}', 'revision' => 7,
+    'defaults' => '{"range":{"mode":"relative","preset":"24h"},"refresh":10,"refresh":30}', 'tags' => '["line-a","ops"]', 'folder' => 'Plant',
+    'created_by' => $admin->getKey(), 'updated_by' => $viewer->getKey()]);
+// The admin starred it and looked at it long ago.
+DB::table('dashboard_user')->insert(['dashboard_id' => DB::table('dashboards')->where('uuid', $overview)->value('id'), 'user_id' => $admin->getKey(), 'starred' => true, 'last_viewed_at' => LONG_AGO]);
+$private = $board($acme, 'Admin only', ['access' => 'restricted', 'created_by' => $admin->getKey(), 'updated_by' => $admin->getKey()]);
+$sharedView = $board($acme, 'Shared with Vik', ['access' => 'restricted', 'created_by' => $admin->getKey(), 'defaults' => 'null', 'tags' => '[]']);
+$share($sharedView, ['user_id' => $viewer->getKey()], 'view');
+$sharedEdit = $board($acme, 'Members edit', ['access' => 'restricted', 'created_by' => $admin->getKey()]);
+$share($sharedEdit, ['role_id' => $role($acme, OrganizationRoleName::MEMBER)], 'edit');
+$share($sharedEdit, ['user_id' => $viewer->getKey()], 'view');
+$shelved = $board($acme, 'Shelved', ['created_by' => $viewer->getKey(), 'archived_at' => LONG_AGO, 'archived_by' => $admin->getKey()]);
+$orphan = $board($acme, 'Nobody made it', ['archived_at' => LONG_AGO, 'archived_by' => null]);
+// Harbour Shop, where the admin is a moderator: what they own, what a role shares, what nobody shares.
+$theirs = $board($harbour, 'Till board', ['access' => 'restricted', 'created_by' => $admin->getKey()]);
+$byRole = $board($harbour, 'Moderators edit', ['access' => 'restricted', 'created_by' => $nobody->getKey()]);
+$share($byRole, ['role_id' => $role($harbour, OrganizationRoleName::MODERATOR)], 'edit');
+$closed = $board($harbour, 'Closed', ['access' => 'restricted', 'created_by' => $nobody->getKey()]);
+$open = $board($harbour, 'Open to all', ['created_by' => $nobody->getKey()]);
+$beaconBoard = $board($beacon, 'Beacon board');
+
+$dashboard = static fn (Organization $organization, string $uuid): string => "/api/v1/organizations/{$organization->uuid}/dashboards/{$uuid}";
+// A show records when the person last opened it: a moment the replay checks is recent.
+$opened = static function (string $name) use (&$examples): void {
+    $examples[$name]['moments'] = ['data.last_viewed_at'];
+};
+
+$guest = $browser();
+$expect($guest->send('dashboard.guest', 'GET', $dashboard($acme, $overview)), 401, 'a dashboard for a guest');
+
+$session = $browser();
+$session->signIn('dashboard.login.admin', $admin->email);
+foreach (['dashboard' => [$acme, $overview], 'dashboard.restricted' => [$acme, $private], 'dashboard.shared' => [$acme, $sharedView], 'dashboard.archived' => [$acme, $shelved],
+    'dashboard.orphan' => [$acme, $orphan], 'dashboard.owned' => [$harbour, $theirs], 'dashboard.role-share' => [$harbour, $byRole], 'dashboard.open' => [$harbour, $open]] as $name => [$organization, $uuid]) {
+    $expect($session->send($name, 'GET', $dashboard($organization, $uuid)), 200, "the dashboard {$name}");
+    $opened($name);
+}
+// Opened again: the star stays and the moment moves.
+$expect($session->send('dashboard.again', 'GET', $dashboard($acme, $overview)), 200, 'a dashboard opened again');
+$opened('dashboard.again');
+$expect($session->send('dashboard.closed', 'GET', $dashboard($harbour, $closed)), 403, 'a restricted dashboard nobody shared');
+$expect($session->send('dashboard.elsewhere', 'GET', $dashboard($acme, $beaconBoard)), 404, 'a dashboard of another organization');
+$expect($session->send('dashboard.unknown', 'GET', $dashboard($acme, (string) Str::uuid())), 404, 'a dashboard nobody has');
+$expect($session->send('dashboard.not-a-uuid', 'GET', $dashboard($acme, 'line-overview')), 404, 'a name where the uuid goes');
+$expect($session->send('dashboard.unknown-organization', 'GET', '/api/v1/organizations/'.Str::uuid()."/dashboards/{$overview}"), 404, 'an organization nobody has');
+$expect($session->send('dashboard.other-organization', 'GET', $dashboard($beacon, $beaconBoard)), 403, 'another organization');
+$expect($session->send('dashboard.other-organization.unknown', 'GET', $dashboard($beacon, (string) Str::uuid())), 404, 'another organization, a dashboard nobody has');
+
+$session = $browser();
+$session->signIn('dashboard.login.viewer', $viewer->email);
+foreach (['dashboard.viewer' => $overview, 'dashboard.viewer.shared' => $sharedView, 'dashboard.viewer.role-share' => $sharedEdit, 'dashboard.viewer.owned-archived' => $shelved] as $name => $uuid) {
+    $expect($session->send($name, 'GET', $dashboard($acme, $uuid)), 200, "the dashboard {$name}");
+    $opened($name);
+}
+$expect($session->send('dashboard.viewer.restricted', 'GET', $dashboard($acme, $private)), 403, 'a restricted dashboard for a member');
+$session = $browser();
+$session->signIn('dashboard.login.nobody', $nobody->email);
+$expect($session->send('dashboard.no-permission', 'GET', $dashboard($harbour, $open)), 403, 'a dashboard without the permission');
+$expect($session->send('dashboard.no-permission.own', 'GET', $dashboard($harbour, $closed)), 403, 'their own dashboard without the permission');
+$expect($session->send('dashboard.no-permission.elsewhere', 'GET', $dashboard($harbour, $overview)), 404, 'without the permission, a dashboard of another organization');
+$session = $browser();
+$session->signIn('dashboard.login.super', $super->email);
+$expect($session->send('dashboard.super', 'GET', $dashboard($beacon, $beaconBoard)), 403, 'a dashboard for a super administrator without two-step');
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

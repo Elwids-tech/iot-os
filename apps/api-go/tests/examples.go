@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"go.laravel.com/webtest"
@@ -47,6 +48,9 @@ type Example struct {
 	// Runtime is what the PHP application asked the device runtime while answering,
 	// and what the fake runtime answered; nil when it asked nothing.
 	Runtime *RuntimeExchange `json:"runtime"`
+	// Moments are the places in the body (dotted paths) that hold the time the request
+	// was answered: they must hold a time in either answer, not the same one.
+	Moments []string `json:"moments"`
 }
 
 // RuntimeExchange is one request to the device runtime and its answer.
@@ -330,6 +334,12 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 			t.Fatal(err)
 		}
 	}
+	for _, moment := range example.Moments {
+		if !atMoment(got, moment) {
+			differs("%s is not a time: %s", moment, res.Body)
+		}
+		atMoment(expected, moment)
+	}
 	if !reflect.DeepEqual(got, expected) {
 		differs("the body differs.\nthis application:     %s\nthe PHP application:  %s", res.Body, want.Body)
 	}
@@ -339,4 +349,33 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 			write(Record{Test: t.Name(), Operation: id, Status: res.Status, Result: "matched", Detail: name})
 		}
 	}
+}
+
+// atMoment puts one placeholder where a body holds the time it was answered, so two
+// answers given at different times compare equal. It is false when the place holds
+// no time in Laravel's JSON form.
+func atMoment(body any, path string) bool {
+	keys := strings.Split(path, ".")
+	for _, key := range keys[:len(keys)-1] {
+		object, ok := body.(map[string]any)
+		if !ok {
+			return false
+		}
+		body = object[key]
+	}
+	object, ok := body.(map[string]any)
+	if !ok {
+		return false
+	}
+	last := keys[len(keys)-1]
+	text, ok := object[last].(string)
+	if !ok {
+		return false
+	}
+	if _, err := time.Parse("2006-01-02T15:04:05.000000Z", text); err != nil {
+		return false
+	}
+	object[last] = "a moment"
+
+	return true
 }

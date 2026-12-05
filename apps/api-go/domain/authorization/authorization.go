@@ -35,10 +35,19 @@ const (
 	DeviceReleaseOverride = "Device.release-override"
 )
 
+// What a person may do with an organization's dashboards (the PHP application's
+// DashboardPermission).
+const (
+	DashboardView   = "Dashboard.view"
+	DashboardCreate = "Dashboard.create"
+	DashboardManage = "Dashboard.manage"
+)
+
 // Names is every permission this build names, for the test against the seeded table.
 var Names = []string{
 	PlatformAccess, PlatformManageOrganizations, PlatformManageRetention, PlatformResetTwoStep,
 	DeviceView, DeviceManage, DeviceConnections, DeviceActivate, DeviceCommand, DeviceMove, DeviceWriteAccess, DeviceReleaseOverride,
+	DashboardView, DashboardCreate, DashboardManage,
 }
 
 const guard = "web"

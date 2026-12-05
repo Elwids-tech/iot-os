@@ -26,13 +26,21 @@ type Context struct {
 	// Device is the device the path names, wherever it belongs, or nil when the path
 	// names none (Laravel binds it before it looks at the organization).
 	Device *Device
-	held   map[string]bool
+	// Dashboard is the dashboard the path names, wherever it belongs, or nil.
+	Dashboard *Dashboard
+	held      map[string]bool
 }
 
 // Device is a device a path names.
 type Device struct {
 	ID             int64
 	UUID           string
+	OrganizationID int64
+}
+
+// Dashboard is a dashboard a path names.
+type Dashboard struct {
+	ID             int64
 	OrganizationID int64
 }
 
@@ -94,7 +102,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 	organization := found[0]
 
-	// The device is bound with the organization, before anyone's membership is looked at.
+	// The device or dashboard is bound with the organization, before anyone's membership is looked at.
 	var device *Device
 	if named := r.PathValue("device"); named != "" {
 		devices, err := db.Select[Device](r.Context(),
@@ -108,6 +116,21 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Device+"] "+named))
 		}
 		device = &devices[0]
+	}
+
+	var dashboard *Dashboard
+	if named := r.PathValue("dashboard"); named != "" {
+		dashboards, err := db.Select[Dashboard](r.Context(),
+			`select id, organization_id from public.dashboards where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(dashboards) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Dashboard+"] "+named))
+		}
+		dashboard = &dashboards[0]
 	}
 
 	if !user.IsSuperAdmin {
@@ -136,6 +159,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		OrganizationName: organization.Name,
 		User:             user,
 		Device:           device,
+		Dashboard:        dashboard,
 		held:             held[organization.ID],
 	})))
 }
