@@ -365,6 +365,17 @@ Things that have cost time before. Add to this list when something surprises you
   devices through `DeploymentGraph::readDeviceUuids()`, an alert's `devices()` or
   `AlertQuery::device()`.
 
+## Scheduled tasks
+
+- **A killed scheduled task kept its overlap lock for a day.** `withoutOverlapping()`
+  with no argument holds its lock for 24 hours, and a run the kernel kills (out of
+  memory) or a restart cuts short never releases it. On the pilot the scheduler's
+  128 MiB limit killed nearly every daily task, so each ran at most once a day and
+  `branding:check-addresses`, due every two minutes, also ran once a day: a custom
+  domain whose record was in place stayed waiting (12-04). Give every lock a lapse
+  inside the task's interval (`ScheduleLocksTest`), and see
+  [the scheduler](../ops/release.md#the-scheduler) for its memory.
+
 ## Billing
 
 - **An allowance override has no key of its own.** `AllowanceOverride` sets
