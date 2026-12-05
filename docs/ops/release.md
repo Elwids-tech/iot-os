@@ -504,10 +504,13 @@ tasks that run every minute or two, 30 for hourly ones and 120 for daily ones
 default of a day made a killed task skip every run until the same time the next day.
 
 To look for kills on a host: `docker logs <scheduler> 2>&1 | grep Killed` and
-`journalctl -k | grep "Memory cgroup out of memory"`. To free a lock held by a killed
-run before it lapses, forget it with the event's mutex (`$event->mutex->forget($event)`
-for the matching event of `Schedule::events()`), after checking no run of the task is
-still going.
+`journalctl -k | grep "Memory cgroup out of memory"`. `php artisan schedule:list` in
+the scheduler container marks a task whose lock is held with **Has Mutex**. To free
+locks held by killed runs before they lapse, run `php artisan schedule:clear-cache`
+there, after checking no run is still going. A run cannot outlive its container, so
+right after the scheduler is recreated every held lock is stale. A lock keeps the
+expiry it was taken with: after the release that shortened them, 16 tasks on the pilot
+still waited on day-long locks until they were cleared.
 
 ## Production
 
