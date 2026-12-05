@@ -54,7 +54,7 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 	// browser can read the not-available response.
 	m.Global.Prepend(conformance.Mark{}, api.CacheControl{}, api.Errors{})
 	replace(&m.Global, fw.HandleCORS{}, api.CORS{})
-	m.Global.Append(conformance.Gate{}, branding.RefuseAddresses{})
+	m.Global.Append(conformance.Gate{}, branding.RefuseAddresses{}, routes.WellFormed{})
 
 	// Routes that always have a session sign the person in from it.
 	m.Web.Append(auth.Session[authentication.User]{})

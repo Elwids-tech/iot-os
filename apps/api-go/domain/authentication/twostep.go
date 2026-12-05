@@ -3,13 +3,16 @@ package authentication
 import (
 	"context"
 	"net"
+	"net/http"
 	"net/url"
 	"strings"
 
 	"go.laravel.com/db"
+	"go.laravel.com/web"
 
 	"app/domain/authorization"
 	"app/domain/organizations"
+	"app/support/api"
 	"app/support/settings"
 )
 
@@ -76,4 +79,34 @@ func passkeysAvailable(deployment *settings.Settings) bool {
 	}
 
 	return true
+}
+
+// SetUp refuses a signed-in person who owes a second step and has none (spec 034,
+// the PHP application's RequireTwoStep): until they set one up they reach their own
+// account and nothing else. It runs after the sign-in check, on every operation but
+// those a person needs to set a second step up.
+type SetUp struct{}
+
+func (SetUp) Handle(r *web.Request, next web.Next) *web.Response {
+	user := Current(r)
+	platform, err := authorization.Platform(r.Context(), user.ID)
+	if err != nil {
+		r.Report(err)
+
+		return api.ServerError()
+	}
+	step, err := secondStepOf(r.Context(), user, platform)
+	if err != nil {
+		r.Report(err)
+
+		return api.ServerError()
+	}
+	if step.setupRequired() {
+		return api.Early(web.JSON(map[string]string{
+			"code":    "two_step_setup_required",
+			"message": "Set up two-step sign-in to continue.",
+		}).WithStatus(http.StatusForbidden))
+	}
+
+	return next(r)
 }

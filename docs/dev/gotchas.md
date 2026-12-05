@@ -507,6 +507,23 @@ Things that have cost time before. Add to this list when something surprises you
   extension, and a database with a connection cannot be copied, so the template has
   its workers stopped and takes no connections; to look inside, connect to a test
   package's copy (`api_go_test_<hash>`).
+- **Where a PHP refusal is made decides its headers, and the Go build has to say
+  so.** Laravel renders an exception at the middleware that threw it, so an answer
+  carries only what the middleware outside that point add. An unknown organization
+  (route binding) and a second step owed are refused before the no-store rule, and
+  keep `no-cache, private` for a signed-in person: in Go wrap such an answer in
+  `api.Early`. A path that fails a route constraint (`whereUuid`) is no route at all
+  in PHP, so it starts no session and sets no cookie: `routes.WellFormed` answers it
+  before the API's middleware. The recorded examples compare both.
+- **A list and a page of the same thing can differ in PHP, and the port keeps the
+  difference.** The device list loads a data source with six columns, so
+  `candidate.adapter.source_name` is always null there, while the device's own page
+  names OPC UA equipment. Record the PHP answer before porting a field from the code
+  that writes it.
+- **Comparing the two builds on a live stack needs still data.** While the Go build
+  serves, no worker ingests runtime events, so `last_seen_at`, presence and "online"
+  drift from what the PHP build shows minutes later. Compare with those set aside,
+  or on the recorded examples.
 - **Both applications have tables named `jobs`, `sessions`, `cache`, `failed_jobs` and
   `migrations`.** PHP's are in `public`, the Go application's in `api_go`, and the Go
   role's search path is `api_go, public`, so an unqualified `jobs` in Go code is the

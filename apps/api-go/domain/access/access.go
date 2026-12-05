@@ -1,0 +1,104 @@
+// Package access puts a request inside one organization: the PHP application's
+// ResolveOrganizationContext middleware and the authorization its controllers ask for
+// (spec 041, FR-009). Everything an operation reads after it is scoped by the
+// organization found here, and by nothing the client sent.
+package access
+
+import (
+	"context"
+	"net/http"
+
+	"go.laravel.com/db"
+	"go.laravel.com/web"
+
+	"app/domain/authentication"
+	"app/domain/authorization"
+	"app/support/api"
+	"app/support/php"
+)
+
+// Context is the organization a request is in, and the person in it.
+type Context struct {
+	OrganizationID   int64
+	OrganizationUUID string
+	OrganizationName string
+	User             *authentication.User
+	held             map[string]bool
+}
+
+// Can reports whether the person holds a permission in the organization. A super
+// administrator holds every one.
+func (c *Context) Can(permission string) bool {
+	return c.User.IsSuperAdmin || c.held[permission]
+}
+
+type key struct{}
+
+// In returns the request's organization context; the Organization middleware set it.
+func In(ctx context.Context) *Context {
+	found, _ := ctx.Value(key{}).(*Context)
+
+	return found
+}
+
+// Authorize answers 403, as `abort_unless(..., 403)` does, unless the person holds the
+// permission in the request's organization. Nil means go on.
+func Authorize(ctx context.Context, permission string) *web.Response {
+	if !In(ctx).Can(permission) {
+		return api.Message(http.StatusForbidden, "")
+	}
+
+	return nil
+}
+
+// Organization finds the organization the path names and lets in its members and
+// super administrators. It runs after the sign-in check.
+type Organization struct{}
+
+func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
+	user := authentication.Current(r)
+	named := r.PathValue("organization")
+
+	found, err := db.Select[struct {
+		ID   int64
+		UUID string
+		Name string
+	}](r.Context(), `select id, uuid::text as uuid, name from public.organizations where uuid = ? and deleted_at is null limit 1`, named)
+	if err != nil {
+		r.Report(err)
+
+		return api.ServerError()
+	}
+	if len(found) == 0 {
+		return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Organization+"] "+named))
+	}
+	organization := found[0]
+
+	if !user.IsSuperAdmin {
+		member, err := db.Select[int](r.Context(),
+			`select 1 from public.organization_user where user_id = ? and organization_id = ? limit 1`, user.ID, organization.ID)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(member) == 0 {
+			return api.Message(http.StatusForbidden, "You do not belong to this organization.")
+		}
+	}
+
+	held, err := authorization.HeldBy(r.Context(), user.ID)
+	if err != nil {
+		r.Report(err)
+
+		return api.ServerError()
+	}
+
+	return next(r.WithContext(context.WithValue(r.Context(), key{}, &Context{
+		OrganizationID:   organization.ID,
+		OrganizationUUID: organization.UUID,
+		OrganizationName: organization.Name,
+		User:             user,
+		held:             held[organization.ID],
+	})))
+}

@@ -7,6 +7,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.laravel.com/web"
@@ -24,6 +25,22 @@ func TimeOrNull(at *time.Time) *string {
 		return nil
 	}
 	text := Time(*at)
+
+	return &text
+}
+
+// Stamp writes a time as the PHP application's models do in JSON (Carbon's `toJSON()`):
+// in UTC to the microsecond (`2026-01-05T08:30:00.000000Z`).
+func Stamp(at time.Time) string {
+	return at.UTC().Format("2006-01-02T15:04:05.000000Z")
+}
+
+// StampOrNull is Stamp for a column that may be empty.
+func StampOrNull(at *time.Time) *string {
+	if at == nil {
+		return nil
+	}
+	text := Stamp(*at)
 
 	return &text
 }
@@ -92,4 +109,9 @@ func Refused(field, message string) *web.Response {
 	invalid.Add(field, message)
 
 	return invalid.Response()
+}
+
+// RouteNotFound is the answer to a path no route has, in the PHP application's words.
+func RouteNotFound(r *web.Request) *web.Response {
+	return Message(http.StatusNotFound, "The route "+strings.TrimPrefix(r.URL.Path, "/")+" could not be found.")
 }

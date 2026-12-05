@@ -248,7 +248,7 @@ As built in pull request 2b:
   constants with a test against the seeded `permissions` table; policy helpers that
   refuse what is not ported yet (staff access, impersonation); the review of the
   maintainers' permission port recorded in DEPENDENCIES.md (FR-009, FR-024)
-- [ ] T035 [US3] Device list by the recipe: filters, search, pagination (with the
+- [x] T035 [US3] Device list by the recipe: filters, search, pagination (with the
   paginator envelope in apps/api-go/support/api, compared with a recorded PHP example;
   from T029), tests and cross-organization cases
 - [ ] T036 [US3] A device's latest measurement by the recipe, with the same
@@ -267,6 +267,46 @@ As built in pull request 2b:
 - [ ] T042 [US3] **Stop.** Give measurements.md to the owner. Phase 4 starts only on
   their word. On a no: one pull request removes apps/api-go, its overlays, image, CI
   job and tooling, and marks ADR-057 rejected (SC-005)
+
+Phase 3 goes in several pull requests, each from main: 3a is T034 and T035; the
+latest measurement, the dashboard, the isolation check and the measurement follow.
+
+As built in pull request 3a:
+
+- T034: `apps/api-go/domain/access` is the organization context: the organization the
+  path names, membership (or a super administrator), and the permissions the person
+  holds there, read once per request. A handler asks `access.Authorize`. The route
+  table says which operations are inside an organization; those also refuse a person
+  who owes a second step, as the PHP application's routes do. Staff access and
+  impersonation need nothing refused yet: both start from sign-ins this build does not
+  serve (a super administrator owes a second step, and two-step sign-in is Phase 4), so
+  no request can arrive with either. **Still open in T034:** the maintainers'
+  permission port has not been read. It is not adopted (DEPENDENCIES.md says so); the
+  permission tables are read with our own queries, and the recorded examples are what
+  check them.
+- T035: `GET /v1/organizations/{organization}/devices` in
+  `apps/api-go/domain/devices`. One query pages the devices; what a row refers to
+  (alerts, operations, sources, gateways, data sources, installations, profiles,
+  places, moves) is read a table at a time for the page, never per row. The list has
+  its own envelope (`data` and `meta` with `current_page`, `last_page`, `total`,
+  `sort`), so nothing went into `support/api` for it; `support/api/query.go` reads a
+  query string the way PHP does (`name[]` lists, trimmed text, empty text as nothing).
+- The cast grew to 18 devices in one organization and three elsewhere, covering each
+  branch of the PHP view: a stale device, open alerts of each kind, a hosted device, a
+  source in use in another organization, a moved device, guided setup, data sources
+  running and paused. 54 recorded requests replay against the Go list, among them
+  every filter, sort and status, both kinds of invalid input, and the refusals.
+- Kept as PHP has it: the list reads a data source without its settings, so
+  `candidate.adapter.source_name` is always null in the list (the device's own page
+  names OPC UA equipment). `per_page=+5` is accepted and `page=01` is not. A path whose
+  organization is no UUID is no route, so it starts no session; an unknown
+  organization and a second step owed are refused before the no-store rule, so those
+  two answers carry `no-cache, private` even for a signed-in person.
+- On the rebuilt stack the same 13 list requests were sent to the Go build and then
+  to the PHP build as one member of the demo organization (5,199 devices). Twelve
+  were equal once `last_seen_at`, `presence` and `online` were set aside: those moved
+  between the two runs, because no worker ingests runtime events while the Go build
+  serves. The thirteenth sorts by last seen, so its rows differed with them.
 
 ## Phase 4: Authentication (pull request 4) — User Story 4 (P2)
 

@@ -17,6 +17,13 @@ row says who read it.
 | `github.com/jackc/pgx/v5` | v5.12.0 | Jack Christensen | The PostgreSQL driver. The framework already needs it; the tests use it directly to prepare their database as a superuser | No | 2026-12-03, pull request 1b. The runtime uses the same driver | Adopted |
 | `github.com/santhosh-tekuri/jsonschema/v6` | v6.0.3 | Santhosh Kumar Tekuri | JSON Schema validation of responses against `contracts/internal`. Tests only: nothing in the served binary imports it | No | 2026-12-03, pull request 1b | Adopted for tests |
 
+Not adopted: the Go port of the PHP application's permission package, published by
+that package's maintainers. Its source has **not** been read. Pull request 3a reads
+the permission and role tables with its own queries
+([`domain/authorization`](domain/authorization/authorization.go)), checked against
+what the PHP application answers the same people. The port is reviewed before
+anything here depends on it (spec 041, T034).
+
 The Go toolchain is pinned in `go.mod` too: `go 1.27.3` is the language version the
 runtime also uses, and `toolchain go1.27.4` is what builds this application, because
 `govulncheck` reports GO-2026-6859 in `net/http` of 1.27.3.

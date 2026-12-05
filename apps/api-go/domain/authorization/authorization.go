@@ -22,6 +22,25 @@ const (
 )
 
 // guard is the guard every permission of the application belongs to.
+// What a person may do with an organization's devices (the PHP application's
+// DevicePermission). A test compares every name here with the seeded `permissions`.
+const (
+	DeviceView            = "Device.view"
+	DeviceManage          = "Device.manage"
+	DeviceConnections     = "Device.manage-connections"
+	DeviceActivate        = "Device.activate"
+	DeviceCommand         = "Device.command"
+	DeviceMove            = "Device.move"
+	DeviceWriteAccess     = "Adapter.write-access"
+	DeviceReleaseOverride = "Device.release-override"
+)
+
+// Names is every permission this build names, for the test against the seeded table.
+var Names = []string{
+	PlatformAccess, PlatformManageOrganizations, PlatformManageRetention, PlatformResetTwoStep,
+	DeviceView, DeviceManage, DeviceConnections, DeviceActivate, DeviceCommand, DeviceMove, DeviceWriteAccess, DeviceReleaseOverride,
+}
+
 const guard = "web"
 
 // Held is the permissions a person holds, by organization id.
