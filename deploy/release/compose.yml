@@ -204,7 +204,10 @@ services:
     stop_signal: SIGTERM
     environment: {<<: *api-env, IOT_WORKER_NAME: scheduler}
     command: ["php", "artisan", "schedule:work"]
-    mem_limit: 128m
+    # schedule:work, its schedule:run, overrides:release in the background and the task
+    # being run are each a PHP process of about 40 to 60 MiB; 128m killed nearly every
+    # daily task on the pilot (docs/ops/release.md#the-scheduler).
+    mem_limit: 384m
   runtime:
     <<: *service
     image: ${RUNTIME_IMAGE:?}
