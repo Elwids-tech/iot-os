@@ -130,7 +130,11 @@ installed on either server.
    [`import_release_images.py`](../../tooling/release/pilot/import_release_images.py)
    into the local registry `elwids-registry.local` (isolated network, no published
    ports). It writes `release.json` and `release-origin.json` to
-   `/srv/elwids/private`. Keep each archive as an independent backup.
+   `/srv/elwids/private`. Keep the archives of the last three releases as independent
+   backups. For older releases, delete the image files (`release-images.tar.gz` and
+   the image folders unpacked from it, about 0.7 GB each) but keep the small files:
+   manifests, logs and environment backups. Every archive kept until 12-05 had
+   filled the disk to 81%.
 4. Stage the release in a new `/srv/elwids/private/releases/<short>` (the first seven
    characters of the commit): copy `release.json` and `release-origin.json` there,
    and export the source from any clone, so a dirty checkout can never ship:
