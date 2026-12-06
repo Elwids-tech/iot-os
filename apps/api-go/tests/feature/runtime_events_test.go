@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"app/tests"
 )
@@ -66,7 +67,7 @@ func Test_internal_devices_events_of_a_later_phase_are_refused(t *testing.T) {
 	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
 	runtime := tests.NewBrowser(t, client.Client)
 	for _, kind := range []string{
-		"usage.data_points.v1", "device.connectivity.v1", "automation.intent.v1", "workflow.deployment.v1", "workflow.suspended.v1",
+		"automation.intent.v1", "workflow.deployment.v1", "workflow.suspended.v1",
 		"workflow.transition.v1", "workflow.membership.v1",
 	} {
 		later := map[string]any{"uuid": "00000000-0000-4000-8000-ffff00000002", "type": kind, "payload": map[string]any{"any": "thing"}}
@@ -142,5 +143,63 @@ func Test_internal_devices_events_take_a_full_batch(t *testing.T) {
 	res := runtime.Send(http.MethodPost, "/api/internal/devices/events/batch", map[string]any{"events": events}, asRuntime)
 	if res.Status != http.StatusOK || strings.Count(res.Body, `"ignored":"unknown_reference"`) != 500 {
 		t.Fatalf("a full batch answers %d %.300s", res.Status, res.Body)
+	}
+}
+
+// Usage that owes its account's owners an email at 80% of the allowance, and a hosted
+// gateway's episode, belong to later phases: both are held whole.
+func Test_internal_devices_events_refuse_threshold_emails_and_hosted_gateways(t *testing.T) {
+	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+	exec(t, client, `insert into public.billing_allowance_overrides (billing_account_id, kind, value, note)
+		select billing_account_id, 'data_points', 100, 'Tested.' from public.organizations where slug = 'acme-manufacturing'`)
+	acme := value[string](t, client, `select uuid::text from public.organizations where slug = 'acme-manufacturing'`)
+	runtime := tests.NewBrowser(t, client.Client)
+	usage := func(uuid string, count int) map[string]any {
+		return map[string]any{"uuid": uuid, "type": "usage.data_points.v1", "payload": map[string]any{
+			"schema_version": 1, "generated_at": "2026-01-10T10:05:00Z", "final_through": "2026-01-10T09:00:00Z",
+			"buckets": []any{map[string]any{"organization_uuid": acme, "hour": "2026-01-10T09:00:00Z", "count": count, "final": true}},
+		}}
+	}
+	// Below 80% it is counted.
+	if res := runtime.Send(http.MethodPost, "/api/internal/devices/events", usage("00000000-0000-4000-8000-ffff00000011", 79), asRuntime); res.Status != http.StatusOK {
+		t.Fatalf("usage below the threshold answers %d %s", res.Status, res.Body)
+	}
+	for name, report := range map[string]map[string]any{
+		"a usage threshold email": usage("00000000-0000-4000-8000-ffff00000012", 80),
+		"a hosted gateway's episode": {"uuid": "00000000-0000-4000-8000-ffff00000013", "type": "device.connectivity.v1", "payload": map[string]any{
+			"organization_uuid": acme, "transition": "opened", "at": "2026-01-10T09:10:00Z", "episode": 1, "affected_device_uuids": []any{},
+			"subject": map[string]any{"kind": "gateway", "connection_uuid": "00000000-0000-4000-8000-0000000e00c1", "edge_node_id": "evt-edge", "pipe_organization_uuid": acme},
+		}},
+	} {
+		res := runtime.Send(http.MethodPost, "/api/internal/devices/events", report, asRuntime)
+		if res.Status != http.StatusNotImplemented || !strings.Contains(res.Body, name) {
+			t.Errorf("%s answers %d %s", name, res.Status, res.Body)
+		}
+	}
+	if left := value[string](t, client, `select (select count from public.billing_usage) || ' ' || (select count(*) from public.device_inbox) || ' ' ||
+		(select count(*) from public.automation_alerts where episode_key like 'gateway:%@%')`); left != "79 1 0" {
+		t.Errorf("the refused reports left %s", left)
+	}
+}
+
+// A count for the month that is running is held against the account's allowance now,
+// and what goes past it is overage.
+func Test_internal_devices_events_count_this_month(t *testing.T) {
+	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+	exec(t, client, `insert into public.billing_allowance_overrides (billing_account_id, kind, value, note)
+		select billing_account_id, 'data_points', 10, 'Tested.' from public.organizations where slug = 'beacon-labs'`)
+	beacon := value[string](t, client, `select uuid::text from public.organizations where slug = 'beacon-labs'`)
+	hour := time.Now().UTC().Truncate(time.Hour).Format(time.RFC3339)
+	runtime := tests.NewBrowser(t, client.Client)
+	res := runtime.Send(http.MethodPost, "/api/internal/devices/events", map[string]any{"uuid": "00000000-0000-4000-8000-ffff00000021", "type": "usage.data_points.v1", "payload": map[string]any{
+		"schema_version": 1, "generated_at": time.Now().UTC().Add(time.Hour).Format(time.RFC3339), "final_through": hour,
+		"buckets": []any{map[string]any{"organization_uuid": beacon, "hour": hour, "count": 25, "final": false}},
+	}}, asRuntime)
+	if res.Status != http.StatusOK {
+		t.Fatalf("this month's usage answers %d %s", res.Status, res.Body)
+	}
+	if left := value[string](t, client, `select (select count || '/' || overage from public.billing_usage where month = date_trunc('month', now() at time zone 'UTC')::date) || ' ' ||
+		(select quantity from public.billing_overage) || ' ' || (select reported_at <= now() from public.billing_usage_watermarks)`); left != "25/15 15 true" {
+		t.Errorf("this month's usage left %s", left)
 	}
 }
