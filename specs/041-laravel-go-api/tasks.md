@@ -615,6 +615,15 @@ Notes from building Phase 4:
   by name, `assistant recovery`: releasing those reservations is not ported. The
   assistant's files stay with the PHP build's storage, so this build has none to
   remove.
+  Part 5l ported telemetry retention for the platform: the default and an
+  organization's override (read and change, revision-checked, a shorter period
+  confirmed, a billing change's grace ended by a confirmed shorter override) and the
+  settings page's organization picker. On the PHP side the five routes are named (their
+  contract ids were numbered and moved whenever a route was added), the organization
+  ones take only UUIDs (a slug answered 500), numbers and confirmation sent as text no
+  longer answer 500, and the contract lists the message-only 422 of an unconfirmed
+  reduction. A change is queued in the outbox for the runtime; this build does not
+  publish the outbox yet (T063), so the runtime hears of it once PHP's workers run.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

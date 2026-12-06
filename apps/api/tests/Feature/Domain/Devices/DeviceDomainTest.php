@@ -646,6 +646,15 @@ final class DeviceDomainTest extends TestCase
         $this->putJson($global, ['days' => 999, 'revision' => 1])->assertForbidden();
     }
 
+    public function test_retention_takes_numbers_and_confirmation_written_as_text_and_only_organization_uuids(): void
+    {
+        $global = '/api/v1/admin/settings/telemetry-retention';
+        $this->putJson($global, ['days' => '500', 'revision' => '0'])->assertOk()->assertJsonPath('data.days', 500);
+        $this->putJson($global, ['days' => '200', 'revision' => '1', 'confirmed_reduction' => '0'])->assertUnprocessable();
+        $this->putJson($global, ['days' => '200', 'revision' => '1', 'confirmed_reduction' => '1'])->assertOk()->assertJsonPath('data.days', 200);
+        $this->getJson('/api/v1/admin/organizations/'.$this->organization->slug.'/settings/telemetry-retention')->assertNotFound();
+    }
+
     public function test_permission_upgrade_is_additive_and_connection_responses_do_not_expose_credentials(): void
     {
         $device = $this->configured();

@@ -268,6 +268,26 @@
     "v1.admin.organizations.destroy": {
       "contract": "sha256:8b8f6dafc080405807d22cc10a9d25d17049bc25adbf1888ab840f39d628d968",
       "ported_in": "381"
+    },
+    "v1.admin.settings.telemetry-retention.show": {
+      "contract": "sha256:e886693d9e44c1474e564ac3b3d64e28990e366845f79beb056838f52bfa2841",
+      "ported_in": "pending"
+    },
+    "v1.admin.settings.telemetry-retention.update": {
+      "contract": "sha256:717f1b90e5a07283da7c56d55b796c030d5339c49c11198e1f44eec41074ac67",
+      "ported_in": "pending"
+    },
+    "v1.admin.settings.telemetry-retention.organizations": {
+      "contract": "sha256:e93fe311b2be8b83a71443d015b3495817305bcfb7c3d778185e78bd38e6ce3d",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.settings.telemetry-retention.show": {
+      "contract": "sha256:4b52aa09ccdd598e5d3a4f321abb915a2bf57ea378fc1f9368a780d476439a91",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.settings.telemetry-retention.update": {
+      "contract": "sha256:fb8462db759fcb2dd1c436ff7d02704e6985abe01689d964c3b378cbad6f8a9c",
+      "ported_in": "pending"
     }
   }
 }

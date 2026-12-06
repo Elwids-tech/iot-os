@@ -2594,6 +2594,120 @@ DB::table('billing_account_assignments')->where('organization_uuid', '0d0e0000-0
 DB::table('activity_log')->where('event', 'organization.deleted')->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
 
+/* ---------------------------------------------- telemetry retention, for the platform */
+
+// Mona's role may manage retention for this section only. Beacon's billing account
+// keeps 90 days, Harbour has a grace floor running from an earlier billing change, and
+// Acme's last cleanup failed. All of it is undone afterwards.
+$retentionSetup = <<<'SQL'
+    do $$
+    declare
+        managers bigint := (select id from public.platform_roles where key = 'recorded-managers');
+        beacon_account bigint := (select billing_account_id from public.organizations where slug = 'beacon-labs');
+    begin
+        insert into public.platform_role_permission (platform_role_id, permission_id)
+            select managers, id from public.permissions where name = 'PlatformAdministration.manage-retention';
+        insert into public.billing_allowance_overrides (billing_account_id, kind, value, note, created_at, updated_at)
+            values (beacon_account, 'retention_days', 90, 'recorded', '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00');
+        insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at)
+            select id, 700, '2099-01-01 00:00:00+00', 'billing_change', '2026-01-01 00:00:00+00' from public.organizations where slug = 'harbour-shop';
+        insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at)
+            select id, 500, '2098-01-01 00:00:00+00', 'billing_change', '2026-01-01 00:00:00+00' from public.organizations where slug = 'harbour-shop';
+        insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at)
+            select id, 450, '2000-01-01 00:00:00+00', 'billing_change', '2000-01-01 00:00:00+00' from public.organizations where slug = 'harbour-shop';
+        insert into public.activity_log (log_name, description, event, organization_id, properties, created_at, updated_at)
+            select 'default', 'retention.cleanup', 'retention.cleanup', id, '{"status": "succeeded", "deleted": 12}', '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00'
+              from public.organizations where slug = 'acme-manufacturing';
+        insert into public.activity_log (log_name, description, event, organization_id, properties, created_at, updated_at)
+            select 'default', 'retention.cleanup', 'retention.cleanup', id, '{"status": "failed", "error": "timeout"}', '2026-01-02 00:00:00+00', '2026-01-02 00:00:00+00'
+              from public.organizations where slug = 'acme-manufacturing';
+    end
+    $$
+    SQL;
+DB::unprepared($retentionSetup);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+$examples['retention.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $retentionSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$retentionPath = static fn (Organization|string|null $organization = null): string => '/api/v1/admin/'
+    .($organization === null ? '' : 'organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/').'settings/telemetry-retention';
+$retentionMoments = static function (string $name) use (&$examples): void {
+    $examples[$name]['moments'] = ['data.cutoff'];
+};
+
+$expect($guest->send('retention.show.guest', 'GET', $retentionPath()), 401, 'retention for a guest');
+$expect($guest->send('retention.update.guest', 'PUT', $retentionPath(), ['days' => 30, 'revision' => 0]), 401, 'a retention change by a guest');
+$expect($guest->send('retention.organizations.guest', 'GET', $retentionPath().'/organizations'), 401, 'the retention picker for a guest');
+$asha = $browser();
+$asha->signIn('retention.login.admin', $admin->email);
+$expect($asha->send('retention.show.admin', 'GET', $retentionPath()), 403, 'retention for an organization administrator');
+$expect($asha->send('retention.show.admin.organization', 'GET', $retentionPath($acme)), 403, 'an organization\'s retention for its administrator');
+$expect($asha->send('retention.show.admin.unknown', 'GET', $retentionPath((string) Str::uuid())), 404, 'an unknown organization\'s retention for an administrator');
+$expect($asha->send('retention.update.admin', 'PUT', $retentionPath($acme), ['days' => 30, 'revision' => 0]), 403, 'a retention change by an organization administrator');
+$expect($asha->send('retention.organizations.admin', 'GET', $retentionPath().'/organizations'), 403, 'the retention picker for an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('retention.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('retention.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach (['platform' => null, 'acme' => $acme, 'harbour' => $harbour, 'beacon' => $beacon] as $case => $target) {
+    $expect($mona->send("retention.show.{$case}", 'GET', $retentionPath($target)), 200, "the retention of {$case}");
+    $retentionMoments("retention.show.{$case}");
+}
+$expect($mona->send('retention.show.unknown', 'GET', $retentionPath((string) Str::uuid())), 404, 'the retention of an organization nobody has');
+$expect($mona->send('retention.show.not-a-uuid', 'GET', $retentionPath('acme-manufacturing')), 404, 'the retention of an organization by its slug');
+foreach (['all' => '', 'search' => '?search=%20harb%20', 'slug' => '?search=BEACON-la', 'nothing' => '?search=nobody-here', 'page' => '?per_page=1&page=2',
+    'large' => '?per_page=500', 'small' => '?per_page=0', 'words' => '?per_page=many&page=lots'] as $case => $query) {
+    $expect($mona->send("retention.organizations.{$case}", 'GET', $retentionPath().'/organizations'.$query), 200, "the retention picker, {$case}");
+}
+foreach (['empty' => [], 'no-days' => ['revision' => 0], 'no-revision' => ['days' => 30], 'text' => ['days' => 'many', 'revision' => 'first'],
+    'zero' => ['days' => 0, 'revision' => -1], 'long' => ['days' => 36501, 'revision' => 0], 'fraction' => ['days' => 1.5, 'revision' => 0],
+    'confirm' => ['days' => 30, 'revision' => 0, 'confirmed_reduction' => 'maybe'], 'list' => ['days' => [30], 'revision' => [0]]] as $case => $body) {
+    $expect($mona->send("retention.update.check.{$case}", 'PUT', $retentionPath(), $body), 422, "a retention change with {$case}");
+}
+$expect($mona->send('retention.update.unknown', 'PUT', $retentionPath((string) Str::uuid()), ['days' => 30, 'revision' => 0]), 404, 'a retention change for an organization nobody has');
+$expect($mona->send('retention.update.stale', 'PUT', $retentionPath(), ['days' => 500, 'revision' => 3]), 409, 'a retention change from a stale page');
+$expect($mona->send('retention.update.platform.longer', 'PUT', $retentionPath(), ['days' => '500', 'revision' => '0']), 200, 'a longer platform default');
+$retentionMoments('retention.update.platform.longer');
+$expect($mona->send('retention.update.platform.shorter', 'PUT', $retentionPath(), ['days' => 200, 'revision' => 1]), 422, 'a shorter platform default, unconfirmed');
+$expect($mona->send('retention.update.platform.confirmed', 'PUT', $retentionPath(), ['days' => 200, 'revision' => 1, 'confirmed_reduction' => true]), 200, 'a shorter platform default, confirmed');
+$retentionMoments('retention.update.platform.confirmed');
+$expect($mona->send('retention.update.acme', 'PUT', $retentionPath($acme), ['days' => 800, 'revision' => 0]), 200, 'a longer override for Acme');
+$retentionMoments('retention.update.acme');
+$expect($mona->send('retention.update.harbour.shorter', 'PUT', $retentionPath($harbour), ['days' => 30, 'revision' => 0, 'confirmed_reduction' => '1']), 200, 'a confirmed shorter override for Harbour');
+$retentionMoments('retention.update.harbour.shorter');
+$expect($mona->send('retention.update.acme.cleared', 'PUT', $retentionPath($acme), ['days' => null, 'revision' => 1, 'confirmed_reduction' => true]), 200, 'Acme back on the platform default');
+$retentionMoments('retention.update.acme.cleared');
+$expect($mona->send('retention.update.beacon.same', 'PUT', $retentionPath($beacon), ['days' => 90, 'revision' => 0]), 200, 'Beacon given what its billing account keeps');
+$retentionMoments('retention.update.beacon.same');
+$expect($mona->send('retention.update.platform.cleared', 'PUT', $retentionPath(), ['days' => null, 'revision' => 2]), 200, 'the platform back on the default');
+$retentionMoments('retention.update.platform.cleared');
+$retentionEffects = <<<'SQL'
+    select json_build_object(
+        'settings', (select json_agg(json_build_object('scope', scope_key, 'organization', (select slug from public.organizations where id = organization_id),
+            'days', days, 'revision', revision, 'by', (select email from public.users where id = updated_by), 'stamped', created_at is not null and updated_at is not null) order by scope_key)
+            from public.telemetry_retention_settings),
+        'floors', (select json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id), 'days', days) order by days)
+            from public.telemetry_retention_floors),
+        'activity', (select json_agg(json_build_object('event', event, 'organization', (select slug from public.organizations where id = organization_id),
+            'subject_type', subject_type, 'subject_uuid', subject_uuid, 'subject_name', subject_name, 'causer', (select email from public.users where id = causer_id),
+            'properties', properties) order by id) from public.activity_log where event = 'telemetry.retention.updated'),
+        'outbox', (select json_agg(json_build_object('type', type, 'payload', payload, 'stamped', created_at is not null) order by id)
+            from public.device_outbox where type = 'settings.retention.changed.v1')
+    )::text as effects
+    SQL;
+$examples['retention.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $retentionEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($retentionEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+DB::table('platform_role_permission')->where('platform_role_id', $managers->getKey())
+    ->whereIn('permission_id', Permission::query()->where('name', PlatformAdministrationPermission::MANAGE_RETENTION->value)->pluck('id'))->delete();
+DB::table('billing_allowance_overrides')->where('kind', 'retention_days')->where('note', 'recorded')->delete();
+DB::table('telemetry_retention_floors')->delete();
+DB::table('telemetry_retention_settings')->delete();
+DB::table('device_outbox')->where('type', 'settings.retention.changed.v1')->delete();
+DB::table('activity_log')->whereIn('event', ['retention.cleanup', 'telemetry.retention.updated'])->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

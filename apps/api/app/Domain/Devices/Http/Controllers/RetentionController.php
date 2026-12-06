@@ -20,7 +20,9 @@ final class RetentionController
     public function update(Request $request, RetentionService $service, ?Organization $organization = null): array
     {
         $values = $request->validate(['days' => ['present', 'nullable', 'integer', 'min:1', 'max:36500'], 'revision' => ['required', 'integer', 'min:0'], 'confirmed_reduction' => ['sometimes', 'boolean']]);
-        $service->update($organization, $values['days'], $values['revision'], $values['confirmed_reduction'] ?? false, $request->user()->id);
+        // The rules let numbers and booleans through as strings ("30", "1"); the service takes them typed.
+        $service->update($organization, $values['days'] === null ? null : (int) $values['days'], (int) $values['revision'],
+            filter_var($values['confirmed_reduction'] ?? false, FILTER_VALIDATE_BOOLEAN), $request->user()->id);
 
         return ['data' => $service->inspection($organization)];
     }
