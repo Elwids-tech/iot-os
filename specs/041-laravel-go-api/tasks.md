@@ -254,7 +254,7 @@ As built in pull request 2b:
 - [x] T036 [US3] A device's latest measurement by the recipe, asking the device
   runtime's internal API as the PHP application does (it runs no query of its own)
 - [x] T037 [US3] Dashboard show by the recipe, with its access rules
-- [ ] T038 [P] [US3] tooling/verify-api-isolation.mjs: two people in different
+- [x] T038 [P] [US3] tooling/verify-api-isolation.mjs: two people in different
   organizations, at least 10,000 requests for the other's data, expects none answered;
   runs against either build (SC-006)
 - [ ] T039 [P] [US3] A bench-only Octane image in deploy/docker/api, used by no Compose
@@ -362,6 +362,27 @@ As built in pull request 3c:
   debug trace).
 - The walk in T041 opens a dashboard page: the portal also asks for the dashboard list,
   which no task in this phase ports.
+
+As built in pull request 3d:
+
+- T038: `tooling/verify-api-isolation.mjs` signs in two seeded people of different
+  organizations (by default the Acme and Northstar members), reads each one's devices
+  (at most 250 per organization, spread over the list) and dashboards, and sends each
+  other's requests in turn: the other's lists, devices' latest readings and dashboards
+  through the other's organization, the same devices and dashboards through their own,
+  UUIDs in upper case too, and their own device search for the other's UUID. A 2xx for
+  the other's data, or an answer carrying an unasked UUID of the other's, is a leak.
+  Against a fake API that leaks it reported 120 of 200.
+- On the local stack (the seeded Acme member with 7 dashboards and 2,000 devices read;
+  the Northstar member with 1 device and 1 dashboard, added for this run by the
+  seeded Northstar admin): 0 of 10,000 answered on the PHP build (44 s) and 0 of
+  10,000 on the Go build (4 s), with the Go build's 16 dashboard-list requests
+  answered 501 as unported. Statuses otherwise matched: 1,944 × 200 (their own
+  searches), 4,052 × 403, 4,004 × 404.
+- Both builds tell a device or dashboard of another organization (404 with an empty
+  message) from one nobody has (404 naming the model and the UUID). That is how PHP
+  answers, so the Go build does the same; it shows whether a UUID exists somewhere,
+  not what it holds. The owner decides whether to change it in both.
 
 ## Phase 4: Authentication (pull request 4) — User Story 4 (P2)
 

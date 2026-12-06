@@ -16,6 +16,7 @@ Passing tests and typechecks do not update what Docker serves.
 | Go only | `./taskw runtime:test` | |
 | Go build of the API | `tooling/api-go/prepare-test-db`, then `cd apps/api-go && GOWORK=off go test -count=1 ./...` | Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server with TimescaleDB. Not part of `./taskw test` ([below](#go-build-of-the-api)) |
 | Progress of the Go build | `node tooling/api-conformance.mjs --report` | After the Go tests. `--stack http://127.0.0.1:8001` probes a running build of either kind |
+| Leak test of a running build | `node tooling/verify-api-isolation.mjs --requests 10000` | Either build; reads seeded people's data, writes nothing ([below](#go-build-of-the-api)) |
 | Portal/admin only | `pnpm --filter @iot-os/portal lint`, `pnpm --filter @iot-os/portal test` | Same for `@iot-os/admin` |
 | Help articles | `cd apps/api && php artisan help:validate` | Also runs in API image builds |
 | Contracts | `.local/devices/python/bin/python tooling/verify-devices-contracts.py` | Schemas, fixtures, cases and catalogues ([contract checker](#contract-checker)) |
@@ -215,6 +216,13 @@ node tooling/api-conformance.mjs --report
   answer the not-available response, an open one anything else. Run it against both
   builds after a switch; on a PHP build nothing may be closed. Writes to an open
   operation are not sent.
+- **The leak test.** `node tooling/verify-api-isolation.mjs --requests 10000` signs in
+  two seeded people of different organizations, reads each one's devices and
+  dashboards, and has each ask for the other's at least that many times, through the
+  other's organization and through their own (SC-006). Any 2xx for the other's data,
+  or any answer carrying one of the other's UUIDs it was not asked about, fails it. A
+  Go build that does not list dashboards yet needs them from an earlier PHP run:
+  `--save targets.json` there, `--targets targets.json` on the Go build.
 
 ## Go runtime
 
