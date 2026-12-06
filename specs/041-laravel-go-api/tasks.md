@@ -514,6 +514,15 @@ Notes from building Phase 4:
   `kept.*` examples are replayed with the cookie this build set. Ending other
   sign-ins came with two-step enrolment (T044); T046 is otherwise done but for the
   passkey confirmation, which comes with passkeys (T045).
+- T050, first part (PR 4b): the api family rebuilt on the Go build, and the portal,
+  unchanged, signed in with "Keep me signed in". On the security page it asked for the
+  password, set two-step up from the QR code with a code from the authenticator, and
+  showed eight recovery codes. After a sign-out, sign-in asked for the code and let
+  the person in. "Forgot password?" mailed a link to the development mailbox,
+  through the alerts worker. The new password signed in with a recovery code ("7 of 8
+  left"), and two-step was turned off again. Each change of two-step mailed the
+  person and wrote its activity row, as on PHP; a reset writes neither, as on PHP.
+  Left for T050: a passkey set up on PHP, signing in on this build (needs T045).
 
 ## Phase 5: Organizations — User Story 4 (P2)
 
