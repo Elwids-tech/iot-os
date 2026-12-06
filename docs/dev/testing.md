@@ -16,6 +16,7 @@ Passing tests and typechecks do not update what Docker serves.
 | Go only | `./taskw runtime:test` | |
 | Go build of the API | `tooling/api-go/prepare-test-db`, then `cd apps/api-go && GOWORK=off go test -count=1 ./...` | Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server with TimescaleDB. Not part of `./taskw test` ([below](#go-build-of-the-api)) |
 | Progress of the Go build | `node tooling/api-conformance.mjs --report` | After the Go tests. `--stack http://127.0.0.1:8001` probes a running build of either kind |
+| Speed and memory of the first slice | `node tooling/measure-api.mjs --targets php,octane`, switch to Go, `--targets go --write` | Builds and runs bench containers beside the dev stack; writes `specs/041-laravel-go-api/measurements.md` |
 | Leak test of a running build | `node tooling/verify-api-isolation.mjs --requests 10000` | Either build; reads seeded people's data, writes nothing ([below](#go-build-of-the-api)) |
 | Portal/admin only | `pnpm --filter @iot-os/portal lint`, `pnpm --filter @iot-os/portal test` | Same for `@iot-os/admin` |
 | Help articles | `cd apps/api && php artisan help:validate` | Also runs in API image builds |
