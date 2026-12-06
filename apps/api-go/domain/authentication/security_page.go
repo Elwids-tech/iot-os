@@ -3,7 +3,6 @@ package authentication
 import (
 	"context"
 	"net/http"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -67,27 +66,14 @@ func Security(r *web.Request) *web.Response {
 	}
 
 	deployment := settings.From(r)
-	passkeys, err := db.Select[struct {
-		ID             int64
-		Name           string
-		RelyingPartyID string
-		CreatedAt      *time.Time
-		LastUsedAt     *time.Time
-	}](r, `select id, name, relying_party_id, created_at, last_used_at from public.passkeys
+	passkeys, err := db.Select[passkey](r, `select id, name, relying_party_id, created_at, last_used_at from public.passkeys
 		where user_id = ? order by created_at, id`, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
 	items := []map[string]any{}
 	for _, passkey := range passkeys {
-		items = append(items, map[string]any{
-			"id":               passkey.ID,
-			"name":             passkey.Name,
-			"relying_party_id": passkey.RelyingPartyID,
-			"usable_here":      passkey.RelyingPartyID == strings.ToLower(deployment.PasskeyRelyingParty),
-			"created_at":       zuluOrNull(r, passkey.CreatedAt),
-			"last_used_at":     zuluOrNull(r, passkey.LastUsedAt),
-		})
+		items = append(items, passkey.resource(r, deployment))
 	}
 	var unavailable any
 	available := passkeysAvailable(deployment)
