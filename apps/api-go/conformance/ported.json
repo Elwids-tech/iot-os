@@ -79,31 +79,31 @@
     },
     "v1.auth.confirm-passkey": {
       "contract": "sha256:2e8dcb3f2948f3d4bc895f8dfa562a3b94cea6e520a59b05ba2be2b1bcf4457b",
-      "ported_in": "pending"
+      "ported_in": "373"
     },
     "v1.auth.confirm-passkey.options": {
       "contract": "sha256:a1610103de29a3d1a053b838fcb0c57542b9c23b5f692455a36c0aa11ab19b56",
-      "ported_in": "pending"
+      "ported_in": "373"
     },
     "v1.auth.passkeys": {
       "contract": "sha256:7278615d17c1851b017b115a31ef9c621278e12c88a65842991ef9d534bbe620",
-      "ported_in": "pending"
+      "ported_in": "373"
     },
     "v1.auth.passkeys.options": {
       "contract": "sha256:bfaf3f62896715c86c5b2fb3dff9f29620cbc332622f4d05b74dfaf6c2b1fc2a",
-      "ported_in": "pending"
+      "ported_in": "373"
     },
     "v1.me.passkeys.destroy": {
       "contract": "sha256:cd7b34210df70e33ba8a1f7303a4c853ea41038e653424918a10656492f89ad9",
-      "ported_in": "pending"
+      "ported_in": "373"
     },
     "v1.me.passkeys.options": {
       "contract": "sha256:d593f47af07c5e3cd149b06fe76be051717c1ba1484e39bc9f0ab257a97d33e7",
-      "ported_in": "pending"
+      "ported_in": "373"
     },
     "v1.me.passkeys.store": {
       "contract": "sha256:be24e1bdd845ff510f8e3bd9603029044f1f1f87ce2493499610717977a16cd3",
-      "ported_in": "pending"
+      "ported_in": "373"
     }
   }
 }
