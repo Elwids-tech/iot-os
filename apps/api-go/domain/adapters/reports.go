@@ -77,10 +77,7 @@ func (Reporter) Handle(r *web.Request, next web.Next) *web.Response {
 // ReceiveEvent answers POST /internal/adapters/events.
 func ReceiveEvent(r *web.Request) *web.Response {
 	ctx := r.Context()
-	body, err := io.ReadAll(io.LimitReader(r.Body, bodyLimit+1))
-	// A body the framework itself finds too long is over the limit here too.
-	var refused *web.Error
-	tooLong := len(body) > bodyLimit || (errors.As(err, &refused) && refused.Status == http.StatusRequestEntityTooLarge)
+	body, tooLong, err := bodyOf(r, bodyLimit)
 	if !settings.From(ctx).Adapters || tooLong {
 		return api.Message(http.StatusNotFound, "")
 	}
@@ -117,7 +114,7 @@ func ReceiveEvent(r *web.Request) *web.Response {
 	}
 
 	fields := fieldsOf(r, body)
-	if invalid := validate(fields); invalid.Any() {
+	if invalid := validate(fields, eventRules(get(fields, "kind"))); invalid.Any() {
 		return invalid.Response()
 	}
 	err = db.Transaction(ctx, func(ctx context.Context) error {
@@ -132,6 +129,18 @@ func ReceiveEvent(r *web.Request) *web.Response {
 	}
 
 	return web.NoContent()
+}
+
+// bodyOf reads a report, and says whether it is longer than the route takes. A body
+// the framework itself finds too long is too long here too.
+func bodyOf(r *web.Request, limit int64) (body []byte, tooLong bool, err error) {
+	body, err = io.ReadAll(io.LimitReader(r.Body, limit+1))
+	var refused *web.Error
+	if errors.As(err, &refused) && refused.Status == http.StatusRequestEntityTooLarge {
+		return nil, true, nil
+	}
+
+	return body, int64(len(body)) > limit, err
 }
 
 // fieldsOf is a report's fields as the PHP application's middleware leaves them: text
@@ -444,6 +453,17 @@ func (a *reportedAdapter) pollRun(ctx context.Context, fields *php.Object, now t
 	return err
 }
 
+// written is a value as a delivery keeps it: an array as JSON, anything else as PHP
+// gives it to a query.
+func written(value php.Value) any {
+	if isArray(value) {
+		return php.EncodeStored(value, true)
+	}
+	bound, _ := bind(value)
+
+	return bound
+}
+
 // failureDiagnostic is what an adapter says after a message it could not turn into
 // readings.
 const failureDiagnostic = "A message failed decoding or profile validation. Open Activity to see it and add it as a test sample."
@@ -471,14 +491,6 @@ func (a *reportedAdapter) failure(ctx context.Context, fields *php.Object, now t
 		return errors.New("an adapter report's payload is an array")
 	}
 	text, _ := get(fields, "error").(string)
-	written := func(value php.Value) any {
-		if isArray(value) {
-			return php.EncodeStored(value, true)
-		}
-		bound, _ := bind(value)
-
-		return bound
-	}
 	var kept any
 	if input != nil {
 		kept = php.EncodeStored(input, true)
@@ -494,7 +506,12 @@ func (a *reportedAdapter) failure(ctx context.Context, fields *php.Object, now t
 	if err := a.diagnose(ctx, failureDiagnostic, now); err != nil {
 		return err
 	}
-	// The newest hundred of each kind are kept.
+
+	return a.trim(ctx)
+}
+
+// trim keeps an adapter's newest hundred deliveries of each kind.
+func (a *reportedAdapter) trim(ctx context.Context) error {
 	for _, kind := range []string{"sample", "rejected", "failed"} {
 		if _, err := db.Exec(ctx, `delete from public.device_adapter_deliveries where device_adapter_id = ? and kind = ? and id <= (
 			select id from public.device_adapter_deliveries where device_adapter_id = ? and kind = ? order by received_at desc, id desc offset 100 limit 1)`,
@@ -549,21 +566,29 @@ func (a *reportedAdapter) outcomes(ctx context.Context, fields *php.Object, now 
 	if !valid {
 		return errors.New("an adapter report names a time that cannot be read")
 	}
-	first, err := db.Exec(ctx, `insert into public.device_adapter_reports (report_id, created_at) values (?, ?) on conflict do nothing`, "runtime:"+report, now)
+	counts := spread(get(fields, "counts"))
+	for _, outcome := range counts.Keys {
+		if _, isNumber := numeric(counts.Values[outcome]); !isNumber {
+			counts.Delete(outcome)
+		}
+	}
+
+	return a.count(ctx, "runtime:"+report, at, counts, now)
+}
+
+// count adds counts to the adapter's hour, once for each report (the PHP
+// application's AdapterDiagnostics::addCounts).
+func (a *reportedAdapter) count(ctx context.Context, report string, at time.Time, counts *php.Object, now time.Time) error {
+	first, err := db.Exec(ctx, `insert into public.device_adapter_reports (report_id, created_at) values (?, ?) on conflict do nothing`, report, now)
 	if err != nil {
 		return err
 	}
 	if added, err := first.RowsAffected(); err != nil || added == 0 {
 		return err
 	}
-	counts := spread(get(fields, "counts"))
 	for _, outcome := range counts.Keys {
-		value := counts.Values[outcome]
-		if _, isNumber := numeric(value); !isNumber || !contains(outcomes, outcome) {
-			continue
-		}
-		count := min(whole(value), countLimit)
-		if count <= 0 {
+		count := min(whole(counts.Values[outcome]), countLimit)
+		if count <= 0 || !contains(outcomes, outcome) {
 			continue
 		}
 		if _, err := db.Exec(ctx, `insert into public.device_adapter_outcome_counts as counted (device_adapter_id, organization_id, bucket, outcome, count)

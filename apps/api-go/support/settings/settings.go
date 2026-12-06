@@ -47,6 +47,9 @@ type Settings struct {
 	// (DEVICE_RUNTIME_URL, DEVICE_RUNTIME_TOKEN). With no token it is not configured.
 	RuntimeURL   string
 	RuntimeToken string
+	// ReceiverToken is what the webhook receiver signs its reports with
+	// (IOT_WEBHOOK_RECEIVER_TOKEN). With none it reports to nobody.
+	ReceiverToken string
 	// BrokerURL is where the runtime reaches the MQTT broker (`devices.broker_url`).
 	BrokerURL string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
@@ -126,6 +129,7 @@ func Read(env *config.Env) Settings {
 		AddressesDomain:  domain,
 		RuntimeURL:       strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
 		RuntimeToken:     runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
+		ReceiverToken:    env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
 		BrokerURL:        env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
 		OpsEnabled:       truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:       env.String("IOT_WORKER_NAME", ""),
