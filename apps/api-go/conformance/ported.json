@@ -319,7 +319,7 @@
     },
     "POST /api/internal/adapters/receiver-reports": {
       "contract": "sha256:4afeb8a27267802b8d1116f4d95e6e205b21d22927bcce2a28959874cd289706",
-      "ported_in": "pending"
+      "ported_in": "387"
     }
   }
 }
