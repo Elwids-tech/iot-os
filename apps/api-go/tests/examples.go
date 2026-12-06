@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -259,6 +260,9 @@ func listed(value string) []string {
 	return names
 }
 
+// randomKey is a role key made of a ULID, as Str::ulid writes it in lower case.
+var randomKey = regexp.MustCompile(`"key":\s*"custom-[0-9a-hjkmnp-tv-z]{26}"`)
+
 // timed are the headers that count seconds: equal within a few, not to the second.
 var timed = []string{"Retry-After", "X-RateLimit-Reset"}
 
@@ -322,6 +326,9 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 		body = strings.ReplaceAll(body, " "+res.Header.Get("Retry-After")+" seconds", " N seconds")
 		recorded = strings.ReplaceAll(recorded, " "+wait+" seconds", " N seconds")
 	}
+
+	// A role's key is random where the role was made: the same shape is enough.
+	body, recorded = randomKey.ReplaceAllString(body, `"key":"custom-*"`), randomKey.ReplaceAllString(recorded, `"key":"custom-*"`)
 
 	var got, expected any
 	if strings.TrimSpace(body) != "" {

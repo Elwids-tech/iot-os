@@ -9,6 +9,7 @@ use App\Domain\Administration\Http\Resources\OrganizationMemberResource;
 use App\Domain\Administration\Services\OrganizationAdministrationAuthorization;
 use App\Domain\Administration\Services\OrganizationGrants;
 use App\Domain\Administration\Services\OrganizationMembershipManager;
+use App\Domain\Authorization\Models\Role;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use App\Domain\Shared\Permissions\UserPermission;
@@ -30,17 +31,12 @@ final class OrganizationMemberController
      */
     private static function roles(): array
     {
-        return ['roles' => self::rolesInOrder(...), 'roles.permissions' => self::permissionsInOrder(...)];
+        return ['roles' => self::rolesInOrder(...), 'roles.permissions' => Role::permissionsInOrder(...)];
     }
 
-    public static function rolesInOrder(Builder|Relation $query): void
+    private static function rolesInOrder(Builder|Relation $query): void
     {
         $query->orderBy('roles.display_name')->orderBy('roles.id');
-    }
-
-    public static function permissionsInOrder(Builder|Relation $query): void
-    {
-        $query->orderBy('permissions.group')->orderBy('permissions.name');
     }
 
     public function __construct(

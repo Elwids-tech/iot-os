@@ -1366,6 +1366,214 @@ DB::table('activity_log')->where('event', 'like', 'organization.member.%')->dele
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+/* ------------------------------------------ creating, editing and deleting roles */
+
+// Asha makes a role, renames it and deletes it once nobody holds it and no open
+// invitation offers it; Vik, a Role Lead in Acme for the while, may make roles only of
+// what he holds. Roles made here are gone afterwards. A new role's key is random, so
+// the Go tests check its shape.
+$rolePath = static fn (Organization|string $organization, int|string|null $role = null): string => '/api/v1/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/roles'.($role === null ? '' : '/'.$role);
+$roleLead = Role::query()->create(['organization_id' => $acme->getKey(), 'name' => 'custom-role-lead', 'display_name' => 'Role Lead', 'is_default' => false, 'guard_name' => 'web']);
+$roleLead->syncPermissions(['Organization.view', 'Device.view', 'Role.view-any', 'Role.create', 'Role.update', 'Role.delete']);
+DB::table('model_has_roles')->insert(['role_id' => $roleLead->getKey(), 'model_type' => $viewer->getMorphClass(), 'model_id' => $viewer->getKey(), 'organization_id' => $acme->getKey()]);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+$roleEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties, 'changes', attribute_changes) order by id), '[]') from public.activity_log where event like 'organization.role.%'),
+        'roles', (select json_agg(json_build_object('organization', o.slug, 'display_name', r.display_name, 'custom', r.name like 'custom-%', 'default', r.is_default,
+            'guard', r.guard_name, 'permissions', (select coalesce(json_agg(p.name order by p.name), '[]') from public.role_has_permissions g join public.permissions p on p.id = g.permission_id where g.role_id = r.id))
+            order by o.slug, r.display_name) from public.roles r join public.organizations o on o.id = r.organization_id where o.slug in ('acme-manufacturing', 'beacon-labs'))
+    )::text as effects
+    SQL;
+$keepRoleEffects = static function (string $name) use (&$examples, $roleEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $roleEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($roleEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+$expect($guest->send('role.store.guest', 'POST', $rolePath($acme), ['display_name' => 'Viewers', 'permission_names' => []]), 401, 'a role made by a guest');
+$expect($guest->send('role.update.guest', 'PATCH', $rolePath($acme, $memberRole), ['display_name' => 'Member', 'permission_names' => []]), 401, 'a role changed by a guest');
+$expect($guest->send('role.destroy.guest', 'DELETE', $rolePath($acme, $memberRole)), 401, 'a role deleted by a guest');
+
+$session = $browser();
+$session->signIn('role.login.admin', $admin->email);
+foreach ([
+    'empty' => [], 'types' => ['display_name' => 7, 'permission_names' => 'Device.view'], 'blank' => ['display_name' => '  ', 'permission_names' => null],
+    'long' => ['display_name' => str_repeat('r', 256), 'permission_names' => [5, str_repeat('p', 256), '', ['Device.view']]],
+] as $case => $body) {
+    $expect($session->send("role.store.check.{$case}", 'POST', $rolePath($acme), $body), 422, "a role with {$case}");
+}
+$expect($session->send('role.store.unknown-permission', 'POST', $rolePath($acme), ['display_name' => 'Odd', 'permission_names' => ['Device.view', 'Device.fly']]), 422, 'a permission nobody has');
+$expect($session->send('role.store.platform-permission', 'POST', $rolePath($acme), ['display_name' => 'Odd', 'permission_names' => ['PlatformAdministration.access']]), 422, 'a platform permission');
+$expect($session->send('role.store.taken', 'POST', $rolePath($acme), ['display_name' => ' Member ', 'permission_names' => []]), 422, 'a name another role has');
+$expect($session->send('role.store', 'POST', $rolePath($acme), ['display_name' => '  Viewers  ', 'permission_names' => ['Organization.view', 'Device.view', 'Device.view']]), 201, 'a role');
+$viewers = (int) DB::table('roles')->where('organization_id', $acme->getKey())->where('display_name', 'Viewers')->value('id');
+$expect($session->send('role.store.none', 'POST', $rolePath($acme), ['display_name' => 'Nothing', 'permission_names' => []]), 201, 'a role with no permissions');
+$nothing = (int) DB::table('roles')->where('organization_id', $acme->getKey())->where('display_name', 'Nothing')->value('id');
+$expect($session->send('role.store.other', 'POST', $rolePath($beacon), ['display_name' => 'Viewers', 'permission_names' => []]), 403, 'a role in another organization');
+$expect($session->send('role.store.unknown', 'POST', $rolePath((string) Str::uuid()), ['display_name' => 'Viewers', 'permission_names' => []]), 404, 'a role in an unknown organization');
+$expect($session->send('role.update', 'PATCH', $rolePath($acme, $viewers), ['display_name' => 'Watchers', 'permission_names' => ['Device.view', 'Dashboard.view']]), 200, 'a role changed');
+$expect($session->send('role.update.same', 'PATCH', $rolePath($acme, $viewers), ['display_name' => 'Watchers', 'permission_names' => ['Dashboard.view', 'Device.view']]), 200, 'a role changed to what it was');
+$expect($session->send('role.update.taken', 'PATCH', $rolePath($acme, $viewers), ['display_name' => 'Moderator', 'permission_names' => []]), 422, 'a role renamed to a name in use');
+$expect($session->send('role.update.check', 'PATCH', $rolePath($acme, $viewers), ['display_name' => '']), 422, 'a role changed with nothing');
+$expect($session->send('role.update.administrator', 'PATCH', $rolePath($acme, $adminRole), ['display_name' => 'Organization Admin', 'permission_names' => ['Device.view']]), 422, 'the administrator role narrowed');
+$expect($session->send('role.update.foreign', 'PATCH', $rolePath($acme, $roleId($harbour, 'member')), ['display_name' => 'Member', 'permission_names' => []]), 404, 'a role of another organization');
+$expect($session->send('role.update.unknown-role', 'PATCH', $rolePath($acme, 999999), ['display_name' => 'Gone', 'permission_names' => []]), 404, 'a role nobody has');
+$expect($session->send('role.update.not-a-number', 'PATCH', $rolePath($acme, 'viewers'), ['display_name' => 'Gone', 'permission_names' => []]), 404, 'a role by name');
+$expect($session->send('role.update.other', 'PATCH', $rolePath($beacon, $roleId($beacon, 'member')), ['display_name' => 'Member', 'permission_names' => []]), 403, 'a role changed in another organization');
+$expect($session->send('role.destroy.default', 'DELETE', $rolePath($acme, $memberRole)), 422, 'a default role deleted');
+DB::table('model_has_roles')->insert(['role_id' => $viewers, 'model_type' => $twoStep->getMorphClass(), 'model_id' => $twoStep->getKey(), 'organization_id' => $acme->getKey()]);
+$expect($session->send('role.destroy.held', 'DELETE', $rolePath($acme, $viewers)), 422, 'a role someone holds deleted');
+DB::table('model_has_roles')->where('role_id', $viewers)->delete();
+$invitation = DB::table('organization_invitations')->insertGetId(['uuid' => (string) Str::uuid(), 'organization_id' => $acme->getKey(), 'email' => 'invited@example.test',
+    'role_ids' => json_encode([$memberRole, $viewers]), 'token_hash' => hash('sha256', 'role-invitation'), 'invited_by_user_id' => $admin->getKey(),
+    'expires_at' => '2099-01-01 00:00:00', 'grants_super_admin' => false, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+$expect($session->send('role.destroy.invited', 'DELETE', $rolePath($acme, $viewers)), 422, 'a role an open invitation offers deleted');
+DB::table('organization_invitations')->where('id', $invitation)->update(['revoked_at' => LONG_AGO]);
+$expect($session->send('role.destroy', 'DELETE', $rolePath($acme, $viewers)), 204, 'a role deleted');
+$expect($session->send('role.destroy.again', 'DELETE', $rolePath($acme, $viewers)), 404, 'a role deleted twice');
+$expect($session->send('role.destroy.foreign', 'DELETE', $rolePath($acme, $roleId($harbour, 'member'))), 404, 'a role of another organization deleted');
+$keepRoleEffects('role.admin.effects');
+
+// Vik: roles of what he holds, and nothing above him.
+$lead = $browser();
+$lead->signIn('role.login.lead', $viewer->email);
+$expect($lead->send('role.store.lead.escalate', 'POST', $rolePath($acme), ['display_name' => 'Operators', 'permission_names' => ['Device.view', 'Device.manage']]), 422, 'a lead making a role above them');
+$expect($lead->send('role.store.lead', 'POST', $rolePath($acme), ['display_name' => 'Lookers', 'permission_names' => ['Device.view']]), 201, 'a lead making a role');
+$lookers = (int) DB::table('roles')->where('organization_id', $acme->getKey())->where('display_name', 'Lookers')->value('id');
+$expect($lead->send('role.update.lead.above', 'PATCH', $rolePath($acme, $moderatorRole), ['display_name' => 'Moderator', 'permission_names' => ['Device.view']]), 422, 'a lead changing a role above them');
+$expect($lead->send('role.update.lead.escalate', 'PATCH', $rolePath($acme, $lookers), ['display_name' => 'Lookers', 'permission_names' => ['Device.view', 'Device.manage']]), 422, 'a lead raising a role');
+$expect($lead->send('role.destroy.lead.above', 'DELETE', $rolePath($acme, $moderatorRole)), 422, 'a lead deleting a default role');
+$expect($lead->send('role.destroy.lead.empty', 'DELETE', $rolePath($acme, $nothing)), 204, 'a lead deleting a role of nothing');
+$expect($lead->send('role.destroy.lead', 'DELETE', $rolePath($acme, $lookers)), 204, 'a lead deleting their role');
+$nobodyBrowser = $browser();
+$nobodyBrowser->signIn('role.login.nobody', $nobody->email);
+$expect($nobodyBrowser->send('role.store.no-role', 'POST', $rolePath($harbour), ['display_name' => 'Mine', 'permission_names' => []]), 403, 'a role made by someone with no role');
+$expect($nobodyBrowser->send('role.store.no-role.invalid', 'POST', $rolePath($harbour), []), 422, 'an invalid role by someone with no role');
+$expect($nobodyBrowser->send('role.destroy.no-role', 'DELETE', $rolePath($harbour, $roleId($harbour, 'member'))), 403, 'a role deleted by someone with no role');
+
+// The platform, in an organization Mona does not belong to.
+$codesUsed();
+$platform = $browser();
+$expect($platform->signIn('role.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($platform->send('role.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+$expect($platform->send('role.store.manager', 'POST', $rolePath($beacon), ['display_name' => 'Auditors', 'permission_names' => ['Device.manage', 'Organization.view']]), 201, 'a role made by the platform');
+$auditors = (int) DB::table('roles')->where('organization_id', $beacon->getKey())->where('display_name', 'Auditors')->value('id');
+$expect($platform->send('role.update.manager', 'PATCH', $rolePath($beacon, $auditors), ['display_name' => 'Auditors', 'permission_names' => ['Organization.view']]), 200, 'a role changed by the platform');
+$expect($platform->send('role.destroy.manager', 'DELETE', $rolePath($beacon, $auditors)), 204, 'a role deleted by the platform');
+$keepRoleEffects('role.effects');
+
+// Back as they were.
+$roleLead->delete();
+DB::table('organization_invitations')->where('id', $invitation)->delete();
+DB::table('activity_log')->where('event', 'like', 'organization.role.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+/* --------------------------------------- listing and revoking an organization's invitations */
+
+// Acme has invitations of every kind: open ones (one from someone since deleted, one
+// offering a role since deleted), an expired one, an accepted and a revoked one; Beacon
+// and Harbour have one each, and there is a super-administrator invitation. They stay
+// in the template, as they are now, for the Go tests. Vik, an Inviter in Acme for the
+// while, may revoke only what he could have sent.
+$invitationPath = static fn (Organization|string $organization, ?string $invitation = null): string => '/api/v1/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/invitations'.($invitation === null ? '' : '/'.$invitation);
+$gone = $person('Gail Gone', 'gone@example.test');
+$invite = static function (int $n, ?Organization $organization, string $email, array $roles, ?User $by, string $created, string $expires = FAR_AHEAD, array $more = []): string {
+    $uuid = sprintf('0b0e0000-0000-4000-8000-%012d', $n);
+    DB::table('organization_invitations')->insert(['uuid' => $uuid, 'organization_id' => $organization?->getKey(), 'email' => $email, 'role_ids' => json_encode($roles),
+        'token_hash' => hash('sha256', 'invitation-'.$n), 'invited_by_user_id' => $by?->getKey(), 'expires_at' => $expires, 'grants_super_admin' => $organization === null,
+        'created_at' => $created, 'updated_at' => $created, ...$more]);
+
+    return $uuid;
+};
+$beaconModerator = $roleId($beacon, 'moderator');
+$beaconAdmin = $roleId($beacon, 'organization-admin');
+$ann = $invite(1, $acme, 'ann@example.test', [$memberRole], $admin, '2026-01-11 09:00:00');
+$ben = $invite(2, $acme, 'ben@example.test', [$moderatorRole, $memberRole], $admin, '2026-01-12 09:00:00');
+$cat = $invite(3, $acme, 'cat@example.test', [$adminRole], $gone, '2026-01-13 09:00:00');
+$dan = $invite(4, $acme, 'dan@example.test', [$memberRole, 999999], $admin, '2026-01-13 09:00:00');
+$eve = $invite(5, $acme, 'eve@example.test', [$memberRole], $admin, '2026-01-09 09:00:00', '2026-01-10 09:00:00');
+$fay = $invite(6, $acme, 'fay@example.test', [$memberRole], $admin, '2026-01-08 09:00:00', FAR_AHEAD, ['accepted_at' => '2026-01-09 09:00:00']);
+$gus = $invite(7, $acme, 'gus@example.test', [$memberRole], $admin, '2026-01-07 09:00:00', FAR_AHEAD, ['revoked_at' => '2026-01-09 09:00:00']);
+$hal = $invite(8, $beacon, 'hal@example.test', [$beaconModerator], $admin, '2026-01-11 09:00:00');
+$ivy = $invite(9, $beacon, 'ivy@example.test', [$beaconAdmin], $admin, '2026-01-12 09:00:00');
+$jon = $invite(10, $harbour, 'jon@example.test', [$roleId($harbour, 'member')], $admin, '2026-01-11 09:00:00');
+$kim = $invite(11, null, 'kim@example.test', [], $admin, '2026-01-11 09:00:00');
+$gone->delete();
+$inviter = Role::query()->create(['organization_id' => $acme->getKey(), 'name' => 'custom-inviter', 'display_name' => 'Inviter', 'is_default' => false, 'guard_name' => 'web']);
+$inviter->syncPermissions(['Organization.view', 'Device.view', 'User.view-any', 'User.create']);
+DB::table('model_has_roles')->insert(['role_id' => $inviter->getKey(), 'model_type' => $viewer->getMorphClass(), 'model_id' => $viewer->getKey(), 'organization_id' => $acme->getKey()]);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+$invitationEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_uuid', subject_uuid, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties, 'changes', attribute_changes) order by id), '[]') from public.activity_log where event like 'organization.invitation.%'),
+        'invitations', (select json_agg(json_build_object('email', email, 'revoked', revoked_at is not null, 'touched', updated_at > created_at) order by email)
+            from public.organization_invitations where email like '%@example.test' and uuid::text like '0b0e0000-%')
+    )::text as effects
+    SQL;
+$keepInvitationEffects = static function (string $name) use (&$examples, $invitationEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $invitationEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($invitationEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+$expect($guest->send('invitation.index.guest', 'GET', $invitationPath($acme)), 401, 'invitations listed by a guest');
+$expect($guest->send('invitation.destroy.guest', 'DELETE', $invitationPath($acme, $ann)), 401, 'an invitation revoked by a guest');
+
+$session = $browser();
+$session->signIn('invitation.login.admin', $admin->email);
+$expect($session->send('invitation.index', 'GET', $invitationPath($acme)), 200, 'open invitations');
+$expect($session->send('invitation.index.expired', 'GET', $invitationPath($acme).'?status=expired'), 200, 'expired invitations');
+$expect($session->send('invitation.index.pending', 'GET', $invitationPath($acme).'?status=pending&per_page=2&page=2'), 200, 'a page of open invitations');
+$expect($session->send('invitation.index.per-page', 'GET', $invitationPath($acme).'?per_page=&search=x'), 200, 'invitations with an empty page size');
+foreach (['bogus' => '?status=accepted', 'empty' => '?status=', 'list' => '?status[]=pending'] as $case => $query) {
+    $expect($session->send("invitation.index.check.{$case}", 'GET', $invitationPath($acme).$query), 422, "invitations of a {$case} status");
+}
+$expect($session->send('invitation.index.other', 'GET', $invitationPath($beacon)), 403, 'invitations of another organization');
+$expect($session->send('invitation.index.other.invalid', 'GET', $invitationPath($beacon).'?status=accepted'), 403, 'invalid invitations of another organization');
+$expect($session->send('invitation.index.unknown', 'GET', $invitationPath((string) Str::uuid())), 404, 'invitations of an unknown organization');
+$expect($session->send('invitation.destroy.unknown', 'DELETE', $invitationPath($acme, (string) Str::uuid())), 404, 'an unknown invitation revoked');
+$expect($session->send('invitation.destroy.not-a-uuid', 'DELETE', $invitationPath($acme, 'ann')), 404, 'an invitation by name revoked');
+$expect($session->send('invitation.destroy.foreign', 'DELETE', $invitationPath($acme, $jon)), 404, 'another organization\'s invitation revoked');
+$expect($session->send('invitation.destroy.super', 'DELETE', $invitationPath($acme, $kim)), 404, 'a super-administrator invitation revoked');
+$expect($session->send('invitation.destroy.other', 'DELETE', $invitationPath($harbour, $jon)), 403, 'an invitation revoked in another organization');
+$expect($session->send('invitation.destroy.expired', 'DELETE', $invitationPath($acme, $eve)), 422, 'an expired invitation revoked');
+$expect($session->send('invitation.destroy.accepted', 'DELETE', $invitationPath($acme, $fay)), 422, 'an accepted invitation revoked');
+$expect($session->send('invitation.destroy.revoked', 'DELETE', $invitationPath($acme, $gus)), 422, 'a revoked invitation revoked');
+$expect($session->send('invitation.destroy', 'DELETE', $invitationPath($acme, $dan)), 204, 'an invitation revoked');
+$expect($session->send('invitation.destroy.again', 'DELETE', $invitationPath($acme, $dan)), 422, 'an invitation revoked twice');
+$keepInvitationEffects('invitation.admin.effects');
+
+$lead = $browser();
+$lead->signIn('invitation.login.lead', $viewer->email);
+$expect($lead->send('invitation.index.lead', 'GET', $invitationPath($acme)), 200, 'open invitations an inviter sees');
+$expect($lead->send('invitation.index.lead.moderator', 'GET', $invitationPath($beacon)), 200, 'open invitations a moderator sees');
+$expect($lead->send('invitation.destroy.lead.above', 'DELETE', $invitationPath($acme, $cat)), 422, 'an inviter revoking an invitation above them');
+$expect($lead->send('invitation.destroy.lead.moderator', 'DELETE', $invitationPath($beacon, $hal)), 403, 'a moderator revoking an invitation');
+$expect($lead->send('invitation.destroy.lead', 'DELETE', $invitationPath($acme, $ann)), 204, 'an inviter revoking an invitation');
+$nobodyBrowser = $browser();
+$nobodyBrowser->signIn('invitation.login.nobody', $nobody->email);
+$expect($nobodyBrowser->send('invitation.index.no-role', 'GET', $invitationPath($harbour)), 403, 'invitations listed by someone with no role');
+$expect($nobodyBrowser->send('invitation.destroy.no-role', 'DELETE', $invitationPath($harbour, $jon)), 403, 'an invitation revoked by someone with no role');
+
+$codesUsed();
+$platform = $browser();
+$expect($platform->signIn('invitation.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($platform->send('invitation.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+$expect($platform->send('invitation.index.manager', 'GET', $invitationPath($beacon)), 200, 'invitations the platform sees');
+$expect($platform->send('invitation.destroy.manager', 'DELETE', $invitationPath($beacon, $ivy)), 204, 'an invitation the platform revokes');
+$keepInvitationEffects('invitation.effects');
+
+// Back as they were, the invitations kept.
+DB::table('organization_invitations')->whereIn('uuid', [$ann, $dan, $ivy])->update(['revoked_at' => null, 'updated_at' => DB::raw('created_at')]);
+$inviter->delete();
+DB::table('activity_log')->where('event', 'like', 'organization.invitation.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

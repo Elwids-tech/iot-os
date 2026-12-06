@@ -565,6 +565,11 @@ Notes from building Phase 4:
   by name and each role's permissions by group and name; before, the rows came as
   they were stored. Role writes and invitations follow, then the platform admin
   routes.
+  Part 5c ported creating, changing and deleting an organization's roles (the
+  administrator baseline, and the default, held and invited role refusals) and the
+  invitation list and revocation. In PHP open invitations now come newest first with
+  the id breaking ties, and an invitation's roles in the order they were made.
+  Sending and resending invitations (mail) and the public invitation pages follow.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

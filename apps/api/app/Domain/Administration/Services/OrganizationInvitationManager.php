@@ -155,6 +155,7 @@ final class OrganizationInvitationManager
         $roles = Role::query()
             ->where('organization_id', $invitation->organization_id)
             ->whereIn('id', $invitation->role_ids)
+            ->orderBy('id')
             ->get();
         $this->grants->ensureRoles($actor, $invitation->organization, $roles, 'invitation');
 
@@ -170,7 +171,8 @@ final class OrganizationInvitationManager
     }
 
     /**
-     * Attach each invitation's roles for display, with one query.
+     * Attach each invitation's roles for display, with one query, in the order the roles
+     * were made.
      *
      * @param  Collection<int, OrganizationInvitation>  $invitations
      */
@@ -179,6 +181,7 @@ final class OrganizationInvitationManager
         $roles = Role::query()
             ->with('permissions')
             ->whereIn('id', $invitations->flatMap(fn (OrganizationInvitation $invitation) => $invitation->role_ids)->unique()->values())
+            ->orderBy('id')
             ->get()
             ->keyBy('id');
 
