@@ -8,15 +8,17 @@
 // It renders the platform's mail only. A brand's header and footer (spec 036) come
 // with the port of portal addresses, which this build refuses until then.
 //
-// Lines are text. Laravel reads them as Markdown, so a line with Markdown in it (a
-// `*`, a `_`, a backtick, brackets) renders differently here; no line this build
-// sends has any. Laravel also puts the button's text in the subcopy unescaped; it is
-// escaped here.
+// Lines are text with one piece of Markdown: `**strong**`, which the HTML writes as
+// Laravel's theme does. Laravel reads the rest of Markdown too, so a line with other
+// Markdown in it (a lone `*`, a `_`, a backtick, brackets) renders differently here;
+// no line this build sends has any. Laravel also puts the button's text in the
+// subcopy unescaped; it is escaped here.
 package mailmessage
 
 import (
 	_ "embed"
 	"fmt"
+	"regexp"
 	"strings"
 	"text/template"
 )
@@ -57,7 +59,10 @@ var (
 	// escapes `&`, `<` and `>`; a link's address has spaces and anything beyond ASCII
 	// percent-encoded, and `&` and `"` escaped.
 	htmlTemplate = template.Must(template.New("html").Funcs(template.FuncMap{
-		"e": strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace,
+		"e": escape,
+		"md": func(line string) string {
+			return strong.ReplaceAllString(escape(line), `<strong style="`+strongStyle+`">$1</strong>`)
+		},
 		"href": func(url string) string {
 			return attribute(encode(url, func(c byte) bool { return c > ' ' && c < 0x80 }))
 		},
@@ -65,7 +70,8 @@ var (
 	}).Parse(htmlSource))
 	// The text is Laravel's with tags taken out and entities decoded: as written.
 	textTemplate = template.Must(template.New("text").Funcs(template.FuncMap{
-		"e": func(s string) string { return s },
+		"e":  func(s string) string { return s },
+		"md": func(s string) string { return s },
 	}).Parse(textSource))
 )
 
@@ -84,6 +90,13 @@ func (m Message) Render(app App) (html, text string, err error) {
 
 	return html, out.String(), nil
 }
+
+var escape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace
+
+// strong is `**text**` in a line; strongStyle is what the theme inlines on it.
+var strong = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+
+const strongStyle = "box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol'; position: relative;"
 
 var attribute = strings.NewReplacer("&", "&amp;", "\"", "&quot;").Replace
 

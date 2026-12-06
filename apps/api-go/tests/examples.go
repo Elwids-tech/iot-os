@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.laravel.com/webtest"
 
+	"app/support/api"
 	"app/support/conformance"
 )
 
@@ -52,6 +53,9 @@ type Example struct {
 	// Moments are the places in the body (dotted paths) that hold the time the request
 	// was answered: they must hold a time in either answer, not the same one.
 	Moments []string `json:"moments"`
+	// Generated are the places in the body (dotted paths) that hold a UUID made while
+	// answering: they must hold one in either answer, not the same one.
+	Generated []string `json:"generated"`
 }
 
 // RuntimeExchange is one request to the device runtime and its answer.
@@ -347,6 +351,12 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 		}
 		atMoment(expected, moment)
 	}
+	for _, place := range example.Generated {
+		if !generatedAt(got, place) {
+			differs("%s is not a UUID: %s", place, res.Body)
+		}
+		generatedAt(expected, place)
+	}
 	if !reflect.DeepEqual(got, expected) {
 		differs("the body differs.\nthis application:     %s\nthe PHP application:  %s", res.Body, want.Body)
 	}
@@ -356,6 +366,30 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 			write(Record{Test: t.Name(), Operation: id, Status: res.Status, Result: "matched", Detail: name})
 		}
 	}
+}
+
+// generatedAt puts one placeholder where a body holds a UUID made while answering. It
+// is false when the place holds no UUID.
+func generatedAt(body any, path string) bool {
+	keys := strings.Split(path, ".")
+	for _, key := range keys {
+		object, ok := body.(map[string]any)
+		if !ok {
+			return false
+		}
+		if key == keys[len(keys)-1] {
+			text, ok := object[key].(string)
+			if !ok || !api.IsUUID(text) {
+				return false
+			}
+			object[key] = "a UUID"
+
+			return true
+		}
+		body = object[key]
+	}
+
+	return false
 }
 
 // atMoment puts one placeholder where a body holds the time it was answered, so two
@@ -379,7 +413,10 @@ func atMoment(body any, path string) bool {
 	if !ok {
 		return false
 	}
-	if _, err := time.Parse("2006-01-02T15:04:05.000000Z", text); err != nil {
+	// Laravel's serialized dates, or a resource's toIso8601String.
+	_, serialized := time.Parse("2006-01-02T15:04:05.000000Z", text)
+	_, iso := time.Parse("2006-01-02T15:04:05-07:00", text)
+	if serialized != nil && iso != nil {
 		return false
 	}
 	object[last] = "a moment"

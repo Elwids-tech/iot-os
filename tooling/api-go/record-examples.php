@@ -1574,6 +1574,212 @@ DB::table('activity_log')->where('event', 'like', 'organization.invitation.%')->
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+/* ----------------------------------------- sending and resending an organization's invitations */
+
+// Asha invites people, Vik as an Inviter in Acme may offer only what he holds, and Mona
+// invites for the platform. The mail goes out as the request is answered; its words
+// are compared by the Go tests through render-mail.php. A new invitation's UUID, its
+// expiry and its token are made on the spot. Everything made here goes afterwards.
+// Acme Group's brand is off here: the Go build does not write branded mail yet and
+// refuses it by name (its own test), so the answers here are for the plain mail.
+DB::table('billing_allowance_overrides')->where('billing_account_id', $branded->getKey())->where('kind', 'branding')->update(['value' => 0]);
+$inviter = Role::query()->create(['organization_id' => $acme->getKey(), 'name' => 'custom-inviter', 'display_name' => 'Inviter', 'is_default' => false, 'guard_name' => 'web']);
+$inviter->syncPermissions(['Organization.view', 'Device.view', 'User.view-any', 'User.create']);
+DB::table('model_has_roles')->insert(['role_id' => $inviter->getKey(), 'model_type' => $viewer->getMorphClass(), 'model_id' => $viewer->getKey(), 'organization_id' => $acme->getKey()]);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+$tessInvited = $invite(12, $acme, 'twostep@example.test', [$memberRole], $admin, '2026-01-10 09:00:00');
+$invitationsBefore = (int) DB::table('organization_invitations')->max('id');
+$sentEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties, 'changes', attribute_changes) order by id), '[]') from public.activity_log where event like 'organization.invitation.%'),
+        'invitations', (select json_agg(json_build_object('email', invitation.email, 'organization', o.slug, 'roles', invitation.role_ids, 'revoked', invitation.revoked_at is not null,
+            'open', invitation.expires_at > now() + interval '6 days', 'by', (select email from public.users where id = invitation.invited_by_user_id),
+            'kept', invitation.uuid::text like '0b0e0000-%', 'new_token', case when invitation.uuid::text like '0b0e0000-%'
+                then invitation.token_hash <> encode(sha256(('invitation-' || (right(invitation.uuid::text, 12))::int)::bytea), 'hex') end)
+            order by o.slug, invitation.email, invitation.id)
+            from public.organization_invitations invitation join public.organizations o on o.id = invitation.organization_id
+            where invitation.uuid::text not like '0b0e0000-%' or invitation.updated_at > invitation.created_at or invitation.email = 'eve@example.test')
+    )::text as effects
+    SQL;
+$keepSentEffects = static function (string $name) use (&$examples, $sentEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sentEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($sentEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$made = static function (string $name) use (&$examples): void {
+    $examples[$name]['moments'] = ['data.expires_at'];
+    $examples[$name]['generated'] = ['data.uuid'];
+};
+$resendPath = static fn (Organization|string $organization, string $invitation): string => '/api/v1/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/invitations/'.$invitation.'/resend';
+
+$expect($guest->send('invitation.store.guest', 'POST', $invitationPath($acme), ['email' => 'new@example.test', 'role_ids' => [$memberRole]]), 401, 'an invitation sent by a guest');
+$expect($guest->send('invitation.resend.guest', 'POST', $resendPath($acme, $eve)), 401, 'an invitation resent by a guest');
+
+$session = $browser();
+$session->signIn('invitation.send.login.admin', $admin->email);
+foreach ([
+    'empty' => [], 'types' => ['email' => ['a@example.test'], 'role_ids' => 'member'], 'invalid' => ['email' => 'not an address', 'role_ids' => []],
+    'long' => ['email' => str_repeat('a', 250).'@example.test', 'role_ids' => [$memberRole, $memberRole, 'x']], 'number' => ['email' => 7, 'role_ids' => [1.5]],
+] as $case => $body) {
+    $expect($session->send("invitation.store.check.{$case}", 'POST', $invitationPath($acme), $body), 422, "an invitation with {$case}");
+}
+$expect($session->send('invitation.store.member', 'POST', $invitationPath($acme), ['email' => ' TwoStep@Example.TEST ', 'role_ids' => [$memberRole]]), 422, 'an invitation for a member');
+$expect($session->send('invitation.store.foreign-role', 'POST', $invitationPath($acme), ['email' => 'new@example.test', 'role_ids' => [$roleId($harbour, 'member')]]), 422, 'an invitation with another organization\'s role');
+$expect($session->send('invitation.store.missing-role', 'POST', $invitationPath($acme), ['email' => 'new@example.test', 'role_ids' => [$memberRole, 999999]]), 422, 'an invitation with a role nobody has');
+$expect($session->send('invitation.store.other', 'POST', $invitationPath($beacon), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 403, 'an invitation sent in another organization');
+$expect($session->send('invitation.store.other.invalid', 'POST', $invitationPath($beacon), []), 422, 'an invalid invitation sent in another organization');
+$expect($session->send('invitation.store.unknown', 'POST', $invitationPath((string) Str::uuid()), ['email' => 'new@example.test', 'role_ids' => [$memberRole]]), 404, 'an invitation sent in an unknown organization');
+$expect($session->send('invitation.store', 'POST', $invitationPath($acme), ['email' => ' New.Person@Example.TEST ', 'role_ids' => [$moderatorRole, (string) $memberRole]]), 201, 'an invitation');
+$made('invitation.store');
+$expect($session->send('invitation.store.again', 'POST', $invitationPath($acme), ['email' => 'new.person@example.test', 'role_ids' => [$memberRole]]), 201, 'an invitation sent again to the same address');
+$made('invitation.store.again');
+$expect($session->send('invitation.resend.unknown', 'POST', $resendPath($acme, (string) Str::uuid())), 404, 'an unknown invitation resent');
+$expect($session->send('invitation.resend.not-a-uuid', 'POST', $resendPath($acme, 'eve')), 404, 'an invitation by name resent');
+$expect($session->send('invitation.resend.foreign', 'POST', $resendPath($acme, $jon)), 404, 'another organization\'s invitation resent');
+$expect($session->send('invitation.resend.other', 'POST', $resendPath($harbour, $jon)), 403, 'an invitation resent in another organization');
+$expect($session->send('invitation.resend.accepted', 'POST', $resendPath($acme, $fay)), 422, 'an accepted invitation resent');
+$expect($session->send('invitation.resend.revoked', 'POST', $resendPath($acme, $gus)), 422, 'a revoked invitation resent');
+$expect($session->send('invitation.resend.member', 'POST', $resendPath($acme, $tessInvited)), 422, 'an invitation for someone who joined since resent');
+$expect($session->send('invitation.resend', 'POST', $resendPath($acme, $eve)), 200, 'an expired invitation resent');
+$examples['invitation.resend']['moments'] = ['data.expires_at'];
+$keepSentEffects('invitation.send.admin.effects');
+
+$lead = $browser();
+$lead->signIn('invitation.send.login.lead', $viewer->email);
+$expect($lead->send('invitation.store.lead.above', 'POST', $invitationPath($acme), ['email' => 'boss@example.test', 'role_ids' => [$adminRole]]), 422, 'an inviter offering administration');
+$expect($lead->send('invitation.resend.lead.above', 'POST', $resendPath($acme, $cat)), 422, 'an inviter resending an invitation above them');
+$expect($lead->send('invitation.store.lead', 'POST', $invitationPath($acme), ['email' => 'helper@example.test', 'role_ids' => [$memberRole]]), 201, 'an inviter inviting');
+$made('invitation.store.lead');
+$nobodyBrowser = $browser();
+$nobodyBrowser->signIn('invitation.send.login.nobody', $nobody->email);
+$expect($nobodyBrowser->send('invitation.store.no-role', 'POST', $invitationPath($harbour), ['email' => 'new@example.test', 'role_ids' => [$roleId($harbour, 'member')]]), 403, 'an invitation sent by someone with no role');
+$expect($nobodyBrowser->send('invitation.resend.no-role', 'POST', $resendPath($harbour, $jon)), 403, 'an invitation resent by someone with no role');
+
+$codesUsed();
+$platform = $browser();
+$expect($platform->signIn('invitation.send.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($platform->send('invitation.send.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+$expect($platform->send('invitation.store.manager', 'POST', $invitationPath($beacon), ['email' => 'beacon.new@example.test', 'role_ids' => [$beaconAdmin]]), 201, 'an invitation the platform sends');
+$made('invitation.store.manager');
+$expect($platform->send('invitation.resend.manager', 'POST', $resendPath($beacon, $hal)), 200, 'an invitation the platform resends');
+$examples['invitation.resend.manager']['moments'] = ['data.expires_at'];
+$keepSentEffects('invitation.send.effects');
+
+// Back as they were: the invitations made here go, the resent ones get their link and
+// expiry back.
+DB::table('organization_invitations')->where('id', '>', $invitationsBefore)->orWhere('uuid', $tessInvited)->delete();
+foreach ([5 => '2026-01-10 09:00:00', 8 => FAR_AHEAD] as $n => $expires) {
+    DB::table('organization_invitations')->where('uuid', sprintf('0b0e0000-0000-4000-8000-%012d', $n))
+        ->update(['token_hash' => hash('sha256', 'invitation-'.$n), 'expires_at' => $expires, 'updated_at' => DB::raw('created_at')]);
+}
+$inviter->delete();
+DB::table('billing_allowance_overrides')->where('billing_account_id', $branded->getKey())->where('kind', 'branding')->update(['value' => 1]);
+DB::table('activity_log')->where('event', 'like', 'organization.invitation.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+/* ------------------------------------------------- the page an invitation link opens */
+
+// Anyone with the link sees who it is for and where it leads, while it is active. Sam
+// invites a super administrator, and Vik, who has an account, is invited into Beacon;
+// both go again afterwards.
+$superInvited = $invite(13, null, 'new.super@example.test', [], $super, '2026-01-11 09:00:00');
+$vikInvited = $invite(14, $beacon, $nobody->email, [$beaconModerator], $admin, '2026-01-11 09:00:00');
+$shown = static fn (int|string $token): string => '/api/v1/invitations/'.(is_int($token) ? 'invitation-'.$token : $token);
+foreach ([
+    'invitation.show' => [1, 200, 'an invitation'], 'invitation.show.super' => [13, 200, 'a super administrator invitation'],
+    'invitation.show.account' => [14, 200, 'an invitation for someone with an account'], 'invitation.show.beacon' => [8, 200, 'an invitation into Beacon'],
+    'invitation.show.expired' => [5, 404, 'an expired invitation'], 'invitation.show.accepted' => [6, 404, 'an accepted invitation'],
+    'invitation.show.revoked' => [7, 404, 'a revoked invitation'], 'invitation.show.orphaned' => [11, 404, 'a super administrator invitation from someone who is none'],
+    'invitation.show.unknown' => ['not-a-token', 404, 'a token nobody was sent'], 'invitation.show.empty-hash' => [str_repeat('a', 64), 404, 'a long token nobody was sent'],
+] as $name => [$token, $status, $what]) {
+    $expect($guest->send($name, 'GET', $shown($token)), $status, $what);
+}
+$signedIn = $browser();
+$signedIn->signIn('invitation.show.login.admin', $admin->email);
+$expect($signedIn->send('invitation.show.signed-in', 'GET', $shown(2)), 200, 'an invitation seen while signed in');
+
+// Accepting: Hal makes an account and joins Beacon, Nora joins it with hers, Kai
+// becomes a super administrator, and Asha cannot join Acme twice. The welcome mails
+// are compared by the Go tests through render-mail.php. Everything goes afterwards.
+$ashaInvited = $invite(15, $acme, $admin->email, [$memberRole], $super, '2026-01-11 09:00:00');
+$accepted = static fn (int|string $token): string => $shown($token).'/accept';
+$usersBefore = (int) DB::table('users')->max('id');
+$jobsBefore = (int) DB::table('jobs')->max('id');
+$acceptEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties) order by id), '[]') from public.activity_log
+            where event in ('organization.invitation.accepted', 'user.super_admin_granted')),
+        'people', (select json_agg(json_build_object('email', email, 'name', name, 'verified', email_verified_at is not null, 'super', is_super_admin,
+            'password_set', password like '$2y$%') order by email) from public.users where email in ('hal@example.test', 'new.super@example.test', 'nobody@example.test')),
+        'memberships', (select coalesce(json_agg(json_build_object('email', person.email, 'organization', o.slug,
+            'roles', (select json_agg(role.name order by role.name) from public.model_has_roles held join public.roles role on role.id = held.role_id
+                where held.model_id = person.id and held.organization_id = o.id)) order by person.email, o.slug), '[]')
+            from public.organization_user membership join public.users person on person.id = membership.user_id join public.organizations o on o.id = membership.organization_id
+            where person.email in ('hal@example.test', 'new.super@example.test', 'nobody@example.test')),
+        'accepted', (select json_agg(email order by email) from public.organization_invitations where accepted_at is not null)
+    )::text as effects
+    SQL;
+$keepAcceptEffects = static function (string $name) use (&$examples, $acceptEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $acceptEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($acceptEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$account = ['name' => 'Hal Harbor', 'password' => 'a-good-password', 'password_confirmation' => 'a-good-password'];
+
+$hal = $browser();
+$hal->send('invitation.accept.hal.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+foreach ([
+    'short' => ['password' => 'short', 'password_confirmation' => 'short'],
+    'long' => ['name' => str_repeat('a', 256), 'password' => 'a-good-password', 'password_confirmation' => 'another-password'],
+    'types' => ['name' => 5, 'password' => 12345678, 'password_confirmation' => 12345678],
+    'unconfirmed' => ['name' => 'Hal', 'password' => 'a-good-password'],
+] as $case => $body) {
+    $expect($hal->send("invitation.accept.check.{$case}", 'POST', $accepted(8), $body), 422, "an acceptance with {$case}");
+}
+$expect($hal->send('invitation.accept.missing', 'POST', $accepted(8), ['name' => '  ']), 422, 'an acceptance with no name or password');
+$expect($hal->send('invitation.accept.unknown', 'POST', $accepted('not-a-token'), $account), 422, 'an acceptance of a token nobody was sent');
+$expect($hal->send('invitation.accept.expired', 'POST', $accepted(5), $account), 422, 'an acceptance of an expired invitation');
+$expect($hal->send('invitation.accept.revoked', 'POST', $accepted(7), $account), 422, 'an acceptance of a revoked invitation');
+$expect($hal->send('invitation.accept.orphaned', 'POST', $accepted(11), $account), 422, 'an acceptance of an invitation from someone no longer super');
+$expect($hal->send('invitation.accept.someone-else', 'POST', $accepted(14), $account), 422, 'an acceptance for an account by a guest');
+$expect($hal->send('invitation.accept', 'POST', $accepted(8), $account), 200, 'an invitation accepted with a new account');
+$expect($hal->send('invitation.accept.me', 'GET', '/api/v1/me'), 200, 'who is signed in after accepting');
+foreach (['invitation.accept', 'invitation.accept.me'] as $name) {
+    $examples[$name]['moments'] = ['data.email_verified_at'];
+}
+$expect($hal->send('invitation.accept.again', 'POST', $accepted(8), $account), 422, 'an invitation accepted twice');
+
+// Asha is still signed in from looking at the page.
+$expect($signedIn->send('invitation.accept.other-account', 'POST', $accepted(14)), 422, 'an acceptance signed in as someone else');
+$expect($signedIn->send('invitation.accept.new-while-signed-in', 'POST', $accepted(13), $account), 422, 'a new account made while signed in');
+$expect($signedIn->send('invitation.accept.member', 'POST', $accepted(15)), 422, 'an invitation into an organization one belongs to');
+
+$vik = $browser();
+$vik->signIn('invitation.accept.login.nora', $nobody->email);
+$expect($vik->send('invitation.accept.account', 'POST', $accepted(14), ['name' => 'Ignored', 'password' => 'short']), 422, 'an acceptance whose fields fail even with an account');
+$expect($vik->send('invitation.accept.account.ok', 'POST', $accepted(14)), 200, 'an invitation accepted with an account');
+
+$kai = $browser();
+$kai->send('invitation.accept.kai.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$kaiStatus = $kai->send('invitation.accept.super', 'POST', $accepted(13), ['name' => 'Kai Keeper', 'password' => 'a-good-password', 'password_confirmation' => 'a-good-password']);
+$expect($kaiStatus, 200, 'a super administrator invitation accepted');
+$examples['invitation.accept.super']['moments'] = ['data.email_verified_at'];
+$keepAcceptEffects('invitation.accept.effects');
+
+// The welcomes PHP queued are not sent from here.
+DB::table('jobs')->where('id', '>', $jobsBefore)->delete();
+User::query()->where('id', '>', $usersBefore)->delete();
+DB::table('organization_user')->where('user_id', $nobody->getKey())->where('organization_id', $beacon->getKey())->delete();
+DB::table('model_has_roles')->where('model_id', $nobody->getKey())->where('organization_id', $beacon->getKey())->delete();
+DB::table('organization_invitations')->where('uuid', sprintf('0b0e0000-0000-4000-8000-%012d', 8))->update(['accepted_at' => null, 'updated_at' => DB::raw('created_at')]);
+DB::table('activity_log')->whereIn('event', ['organization.invitation.accepted', 'user.super_admin_granted'])->delete();
+DB::table('organization_invitations')->whereIn('uuid', [$superInvited, $vikInvited, $ashaInvited])->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $nobody->getKey()])->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

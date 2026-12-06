@@ -21,23 +21,32 @@ import (
 // the roles offered (those that still exist), who sent it, and whether the person could
 // resend or revoke it without handing out access they lack.
 type InvitationResource struct {
-	UUID             string           `json:"uuid"`
-	Email            string           `json:"email"`
-	RoleIDs          any              `json:"role_ids"`
-	Roles            []InvitationRole `json:"roles"`
-	GrantsSuperAdmin bool             `json:"grants_super_admin"`
-	InvitedBy        *InvitedBy       `json:"invited_by"`
-	Manageable       bool             `json:"manageable"`
-	ExpiresAt        string           `json:"expires_at"`
-	AcceptedAt       *string          `json:"accepted_at"`
-	RevokedAt        *string          `json:"revoked_at"`
-	Status           string           `json:"status"`
+	UUID             string                  `json:"uuid"`
+	Email            string                  `json:"email"`
+	RoleIDs          any                     `json:"role_ids"`
+	Roles            []InvitationRole        `json:"roles"`
+	GrantsSuperAdmin bool                    `json:"grants_super_admin"`
+	Organization     *InvitationOrganization `json:"organization,omitempty"`
+	InvitedBy        *InvitedBy              `json:"invited_by"`
+	Manageable       bool                    `json:"manageable"`
+	ExpiresAt        string                  `json:"expires_at"`
+	AcceptedAt       *string                 `json:"accepted_at"`
+	RevokedAt        *string                 `json:"revoked_at"`
+	Status           string                  `json:"status"`
 }
 
 // InvitationRole is a role an invitation offers.
 type InvitationRole struct {
 	ID          int64  `json:"id"`
 	DisplayName string `json:"display_name"`
+}
+
+// InvitationOrganization is the organization an invitation is to, written where the PHP
+// application has loaded it.
+type InvitationOrganization struct {
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
 }
 
 // InvitedBy is the person who sent an invitation.

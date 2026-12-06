@@ -2,11 +2,11 @@
 
 # {{if .Greeting}}{{e .Greeting}}{{else}}Hello!{{end}}
 
-{{range .Intro}}{{e .}}
+{{range .Intro}}{{md .}}
 
 {{end}}{{if .ActionText}}{{e .ActionText}}: {{e .ActionURL}}
 
-{{end}}{{range .Outro}}{{e .}}
+{{end}}{{range .Outro}}{{md .}}
 
 {{end}}{{if .Salutation}}{{e .Salutation}}{{else}}Regards,
 {{e .App.Name}}{{end}}

@@ -20,7 +20,9 @@ const (
 	RoleViewAny = "Role.view-any"
 	RoleCreate  = "Role.create"
 	RoleUpdate  = "Role.update"
-	RoleDelete  = "Role.delete"
+	// WorkflowManage is WorkflowPermission::MANAGE, which the welcome mail asks about.
+	WorkflowManage = "Workflow.manage"
+	RoleDelete     = "Role.delete"
 )
 
 // administratorRole is the role every organization has that holds exactly its ceiling.
