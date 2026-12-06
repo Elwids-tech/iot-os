@@ -14,5 +14,4 @@ services:
       DB_CONNECTION: ""
       CACHE_STORE: database
       QUEUE_CONNECTION: database
-      MAIL_MAILER: log
     command: ["/app/api", "queue:work", "--queue=device-adapters", "--sleep=1", "--max-time=3600"]

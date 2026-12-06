@@ -406,7 +406,7 @@ As built in pull request 3e:
 
 ## Phase 4: Authentication (pull request 4) — User Story 4 (P2)
 
-- [ ] T043 [US4] Codec for values PHP serialized before encrypting, in
+- [x] T043 [US4] Codec for values PHP serialized before encrypting, in
   apps/api-go/support/php; two-step secrets and recovery codes read and written
   in PHP's form, checked in both directions
 - [ ] T044 [US4] Two-step sign-in: challenge, enrolment, recovery codes, reset; remove
@@ -415,13 +415,47 @@ As built in pull request 3e:
   registered on PHP signs in on Go and the reverse
 - [ ] T046 [US4] Password reset and confirmation, kept sign-ins, ending other
   sign-ins, the security-changed notification
-- [ ] T047 [US4] Mail: an SMTP transport (research R14), ported templates, and a PHP
+- [x] T047 [US4] Mail: an SMTP transport (research R14), ported templates, and a PHP
   command that exports each message's HTML and text as fixtures for comparison
-- [ ] T048 [P] [US4] Activity log writer in the shape the PHP application reads
-- [ ] T049 [US4] The `default` queue worker on a Go build: jobs, failures, and the
+- [x] T048 [P] [US4] Activity log writer in the shape the PHP application reads
+- [x] T049 [US4] The `default` queue worker on a Go build: jobs, failures, and the
   heartbeat the operations metrics read
 - [ ] T050 [US4] Rebuild the Go stack; sign in with two-step and with a passkey set
   up on PHP; reset a password and read the mail in the development mailbox
+
+Notes from building Phase 4:
+
+- T043: PHP's `encrypt()` serializes before it encrypts, Laravel Go's `crypt.Encrypt`
+  writes JSON, so the two-step secret and recovery codes go through
+  `php.Serialize`/`php.Unserialize` and `crypt.EncryptString`. The feature tests run the
+  PHP application's own encrypter with the test key in both directions, and a secret
+  sealed with another key does not open.
+- T048 before T044: the second step records a used recovery code in the activity log
+  and mails the person, so the writer, mail (T047) and the queue worker (T049) come
+  first. `audit.Record` writes the row `ActivityLog::record` writes; the test's rows
+  were read from what PHP wrote for the same calls (an empty `properties` is `[]`, a
+  user's `subject_name` is their name, a server event never carries
+  `impersonated_by`).
+- T047 so far: `support/smtp` is the PHP application's `smtp` mailer on the standard
+  library, with its settings and defaults; the Go stack now mails the stack's mailbox.
+  `support/mailmessage` renders a notification mail in Laravel's theme; its test asks
+  `tooling/api-go/render-mail.php` for PHP's rendering of the same messages and compares
+  byte for byte (escaping, libxml's link encoding, CommonMark's link encoding). Known
+  differences: lines are not read as Markdown, and the button's text is escaped in the
+  subcopy where Laravel leaves it raw. Branded mail waits for portal addresses.
+  The fixtures are rendered on demand rather than exported: `render-mail.php` also
+  renders the application's own SecurityChanged, and the Go mail for every event is
+  compared with it. `authentication.RecordSecurityChange` is SecurityAudit: the
+  activity entry, and the mail on the `alerts` queue the Go alerts worker serves.
+  The password reset mail comes with T046.
+- T049: the four Go workers already run the framework's `queue:work` on their queues
+  in `api_go.jobs`, failures in `api_go.failed_jobs`. Added: the heartbeat
+  (`support/operations`), a tick in every worker and long-running command under
+  IOT_WORKER_NAME and a once-a-minute `scheduler` task, at most every 15 seconds, while
+  IOT_OPS_ENABLED is on, in the row PHP writes. Not yet: the metrics endpoint is not
+  ported, and PHP's reads `public.jobs` and `public.failed_jobs`; on a Go build its
+  queue depth and failures are the `api_go` tables, so the port must read those.
+  Each default-queue job is ported with its domain.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

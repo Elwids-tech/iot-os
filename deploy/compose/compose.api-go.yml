@@ -30,8 +30,6 @@ x-api-go-environment: &api-go-environment
   SESSION_DRIVER: database
   CACHE_STORE: database
   QUEUE_CONNECTION: database
-  # No SMTP transport until the phase that ports mail; nothing sends mail before then.
-  MAIL_MAILER: log
   SERVER_HOST: 0.0.0.0
   SERVER_PORT: "8000"
 

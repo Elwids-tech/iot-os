@@ -34,6 +34,14 @@ type Settings struct {
 	// (DEVICE_RUNTIME_URL, DEVICE_RUNTIME_TOKEN). With no token it is not configured.
 	RuntimeURL   string
 	RuntimeToken string
+	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
+	Portal string
+	// AppName and AppURL are what mail shows of the application (APP_NAME, APP_URL).
+	AppName, AppURL string
+	// Operations: a worker beats in `operation_heartbeats` under its name while
+	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
+	OpsEnabled bool
+	WorkerName string
 }
 
 // Source is how the settings reach a request: the application's services embed it.
@@ -77,6 +85,9 @@ func Read(env *config.Env) Settings {
 	}
 
 	return Settings{
+		Portal:                strings.TrimRight(frontend, "/"),
+		AppName:               env.String("APP_NAME", "Laravel"),
+		AppURL:                env.String("APP_URL", "http://localhost"),
 		AllowedOrigins:        allowed,
 		AllowedOriginPatterns: allowedPatterns,
 		Stateful:              stateful(env),
@@ -89,6 +100,8 @@ func Read(env *config.Env) Settings {
 		AddressesDomain:       domain,
 		RuntimeURL:            strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
 		RuntimeToken:          runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
+		OpsEnabled:            truthy(env.String("IOT_OPS_ENABLED", "")),
+		WorkerName:            env.String("IOT_WORKER_NAME", ""),
 	}
 }
 

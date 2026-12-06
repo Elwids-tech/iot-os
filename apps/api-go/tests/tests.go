@@ -52,6 +52,14 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	return build(t, nil, nil, with...)
 }
 
+// NewWithEnv is New with more environment variables, read as a deployment would set
+// them.
+func NewWithEnv(t testing.TB, env map[string]string, with ...laraveltest.Option) *laraveltest.Client {
+	t.Helper()
+
+	return build(t, nil, env, with...)
+}
+
 // NewWithRuntime returns a client for an application whose device runtime is a fake
 // that answers what the PHP application's fake answered (tests/runtime.go).
 func NewWithRuntime(t testing.TB, with ...laraveltest.Option) (*laraveltest.Client, *Runtime) {

@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
+	"go.laravel.com/mail"
 	fw "go.laravel.com/middleware"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
@@ -22,6 +23,8 @@ import (
 	"app/support/api"
 	"app/support/build"
 	"app/support/conformance"
+	"app/support/operations"
+	"app/support/smtp"
 	"app/support/stateful"
 )
 
@@ -42,9 +45,12 @@ func Options() laravel.Options {
 
 		Commands: commands.All,
 		Schedule: commands.Schedule,
-		Ticks:    []laravel.Tick{build.Tick},
+		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 
 		Services: laravel.BuildServices(services.New),
+
+		// The PHP application's `smtp` mailer, with its settings (research R14).
+		Mailers: map[string]mail.Transport{"smtp": &smtp.Transport{}},
 	}
 }
 

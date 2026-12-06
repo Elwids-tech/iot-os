@@ -558,6 +558,11 @@ Things that have cost time before. Add to this list when something surprises you
   (`tooling/api-go/role.sql`), because the framework's test connection
   (`laraveltest` with `RefreshDatabase`) ignores `Database.Init` and would otherwise
   try to create the housekeeping tables in `public`.
+- **Laravel Go's `crypt.Encrypt` is not PHP's `encrypt()`.** PHP serializes the value
+  before it encrypts it; Laravel Go writes JSON. A two-step secret or recovery codes
+  sealed one way do not open the other. Use `php.Serialize` with
+  `crypt.EncryptString` (as `domain/authentication/secrets.go` does) for anything
+  the PHP application reads with `decrypt()`.
 - **`apps/api-go` is outside `go.work`.** Run its `go` commands with `GOWORK=off`, and
   run `node tooling/api-go/prebuild.mjs` first: `internal/buildinfo/buildinfo.json` is
   ignored by git and nothing compiles without it. A stale one fails the schema check
