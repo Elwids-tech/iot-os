@@ -315,7 +315,7 @@
     },
     "POST /api/internal/adapters/events": {
       "contract": "sha256:cb433d4e714f4eb03108defe2e7b1db0f4f419c3937d375b7b6982fa8a418d8d",
-      "ported_in": "pending"
+      "ported_in": "386"
     }
   }
 }
