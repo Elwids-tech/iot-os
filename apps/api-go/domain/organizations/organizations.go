@@ -281,6 +281,18 @@ func appendSet(ids []int64, more ...*int64) []int64 {
 	return ids
 }
 
+// ByID reads an organization that is not deleted, or nil.
+func ByID(ctx context.Context, id int64) (*Organization, error) {
+	found, err := db.Select[Organization](ctx, `select `+columns+`
+		from public.organizations organization
+		where organization.id = ? and organization.deleted_at is null limit 1`, id)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+
+	return &found[0], nil
+}
+
 // ByUUID reads an organization that is not deleted, or nil.
 func ByUUID(ctx context.Context, uuid string) (*Organization, error) {
 	found, err := db.Select[Organization](ctx, `select `+columns+`

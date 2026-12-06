@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -61,23 +60,12 @@ func ShowInvitation(r *web.Request) *web.Response {
 }
 
 // activeInvitation is OrganizationInvitationManager::findPending: the invitation the
-// token opens while it is pending, and for a super-administrator invitation while the
-// person who sent it is still one. Nil when there is none.
+// token opens while it is active, or nil.
 func activeInvitation(ctx context.Context, token string) (*invitationRow, error) {
 	rows, err := db.Select[invitationRow](ctx, `select `+invitationColumns+` from `+invitationSource+` where invitation.token_hash = ? limit 1`, tokenHash(token))
-	if err != nil || len(rows) == 0 {
+	if err != nil {
 		return nil, err
 	}
-	invitation := rows[0]
-	if !invitation.pending(date.Now(ctx).UTC()) {
-		return nil, nil
-	}
-	if invitation.GrantsSuperAdmin {
-		backed, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.users where id = ? and is_super_admin)`, invitation.InvitedByID)
-		if err != nil || !backed {
-			return nil, err
-		}
-	}
 
-	return &invitation, nil
+	return stillActive(ctx, rows)
 }

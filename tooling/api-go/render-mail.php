@@ -19,17 +19,24 @@ declare(strict_types=1);
  *    "person": {"name": "...", "email": "..."}}
  *   {"password_reset": {"token": "..."}, "person": {"name": "...", "email": "..."}}
  *   {"organization_invitation": {"organization": "...", "token": "...", "expires_at": "2026-01-10 09:00:00"}}
+ *   {"organization_welcome": {"organization": "...", "uuid": "...", "permissions": ["Device.view"]},
+ *    "person": {"name": "...", "email": "..."}}
  *
- * `app.portal` is FRONTEND_URL. No database is needed: nothing here reads one.
+ * `app.portal` is FRONTEND_URL. The database is SQLite in memory: the welcome mail
+ * reads the permissions the person holds, which are written there first.
  */
 
 use App\Domain\Administration\Models\OrganizationInvitation;
 use App\Domain\Administration\Notifications\OrganizationInvitationNotification;
+use App\Domain\Administration\Notifications\OrganizationWelcomeNotification;
 use App\Domain\Authentication\Notifications\PasswordResetNotification;
 use App\Domain\Authentication\Notifications\SecurityChanged;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\Messages\MailMessage;
 
@@ -57,6 +64,45 @@ foreach ($input['messages'] as $spec) {
             ->setRelation('organization', $organization);
         $message = (new OrganizationInvitationNotification($invitation, $spec['organization_invitation']['token']))
             ->toMail(new Illuminate\Notifications\AnonymousNotifiable);
+        $markdown = $app->make(Markdown::class);
+        $rendered[] = [
+            'subject' => $message->subject,
+            'html' => (string) $markdown->render($message->markdown, $message->data()),
+            'text' => (string) $markdown->renderText($message->markdown, $message->data()),
+        ];
+
+        continue;
+    }
+    if (isset($spec['organization_welcome'])) {
+        // What the person holds in the organization, as granted directly.
+        foreach (['permissions', 'model_has_permissions', 'model_has_roles', 'role_has_permissions'] as $table) {
+            Schema::dropIfExists($table);
+        }
+        Schema::create('permissions', static function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+        });
+        foreach (['model_has_permissions' => 'permission_id', 'model_has_roles' => 'role_id'] as $table => $key) {
+            Schema::create($table, static function (Blueprint $table) use ($key): void {
+                $table->unsignedBigInteger($key);
+                $table->string('model_type');
+                $table->unsignedBigInteger('model_id');
+                $table->unsignedBigInteger('organization_id');
+            });
+        }
+        Schema::create('role_has_permissions', static function (Blueprint $table): void {
+            $table->unsignedBigInteger('permission_id');
+            $table->unsignedBigInteger('role_id');
+        });
+        $person = (new User)->forceFill(['id' => 1, 'name' => $spec['person']['name'], 'email' => $spec['person']['email']]);
+        foreach ($spec['organization_welcome']['permissions'] as $i => $name) {
+            DB::table('permissions')->insert(['id' => $i + 1, 'name' => $name, 'guard_name' => 'web']);
+            DB::table('model_has_permissions')->insert(['permission_id' => $i + 1, 'model_type' => $person->getMorphClass(), 'model_id' => 1, 'organization_id' => 1]);
+        }
+        $organization = (new Organization)->forceFill(['id' => 1, 'uuid' => $spec['organization_welcome']['uuid'], 'name' => $spec['organization_welcome']['organization']])
+            ->setRelation('billingAccount', null);
+        $message = (new OrganizationWelcomeNotification($organization))->toMail($person);
         $markdown = $app->make(Markdown::class);
         $rendered[] = [
             'subject' => $message->subject,

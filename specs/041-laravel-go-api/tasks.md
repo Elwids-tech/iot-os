@@ -573,7 +573,10 @@ Notes from building Phase 4:
   Part 5d ported sending and resending invitations with their mail and limits. Mail
   for an organization whose billing account has a brand in effect is refused by name
   (`branded mail`) until the branded template is ported; the recorder answers with the
-  brand off. In PHP the roles an invitation offers are read in id order.
+  brand off. In PHP the roles an invitation offers are read in id order. It also
+  ported the page an invitation link opens and accepting it (a new account, an
+  account signed in, a super administrator invitation), with the welcome mail; the
+  mail renderer now writes `**strong**` as Laravel does.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

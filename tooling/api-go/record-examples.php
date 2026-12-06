@@ -1685,7 +1685,7 @@ app(PermissionRegistrar::class)->forgetCachedPermissions();
 // invites a super administrator, and Vik, who has an account, is invited into Beacon;
 // both go again afterwards.
 $superInvited = $invite(13, null, 'new.super@example.test', [], $super, '2026-01-11 09:00:00');
-$vikInvited = $invite(14, $beacon, $viewer->email, [$beaconModerator], $admin, '2026-01-11 09:00:00');
+$vikInvited = $invite(14, $beacon, $nobody->email, [$beaconModerator], $admin, '2026-01-11 09:00:00');
 $shown = static fn (int|string $token): string => '/api/v1/invitations/'.(is_int($token) ? 'invitation-'.$token : $token);
 foreach ([
     'invitation.show' => [1, 200, 'an invitation'], 'invitation.show.super' => [13, 200, 'a super administrator invitation'],
@@ -1699,8 +1699,86 @@ foreach ([
 $signedIn = $browser();
 $signedIn->signIn('invitation.show.login.admin', $admin->email);
 $expect($signedIn->send('invitation.show.signed-in', 'GET', $shown(2)), 200, 'an invitation seen while signed in');
-DB::table('organization_invitations')->whereIn('uuid', [$superInvited, $vikInvited])->delete();
-DB::table('sessions')->where('user_id', $admin->getKey())->delete();
+
+// Accepting: Hal makes an account and joins Beacon, Nora joins it with hers, Kai
+// becomes a super administrator, and Asha cannot join Acme twice. The welcome mails
+// are compared by the Go tests through render-mail.php. Everything goes afterwards.
+$ashaInvited = $invite(15, $acme, $admin->email, [$memberRole], $super, '2026-01-11 09:00:00');
+$accepted = static fn (int|string $token): string => $shown($token).'/accept';
+$usersBefore = (int) DB::table('users')->max('id');
+$jobsBefore = (int) DB::table('jobs')->max('id');
+$acceptEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties) order by id), '[]') from public.activity_log
+            where event in ('organization.invitation.accepted', 'user.super_admin_granted')),
+        'people', (select json_agg(json_build_object('email', email, 'name', name, 'verified', email_verified_at is not null, 'super', is_super_admin,
+            'password_set', password like '$2y$%') order by email) from public.users where email in ('hal@example.test', 'new.super@example.test', 'nobody@example.test')),
+        'memberships', (select coalesce(json_agg(json_build_object('email', person.email, 'organization', o.slug,
+            'roles', (select json_agg(role.name order by role.name) from public.model_has_roles held join public.roles role on role.id = held.role_id
+                where held.model_id = person.id and held.organization_id = o.id)) order by person.email, o.slug), '[]')
+            from public.organization_user membership join public.users person on person.id = membership.user_id join public.organizations o on o.id = membership.organization_id
+            where person.email in ('hal@example.test', 'new.super@example.test', 'nobody@example.test')),
+        'accepted', (select json_agg(email order by email) from public.organization_invitations where accepted_at is not null)
+    )::text as effects
+    SQL;
+$keepAcceptEffects = static function (string $name) use (&$examples, $acceptEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $acceptEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($acceptEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$account = ['name' => 'Hal Harbor', 'password' => 'a-good-password', 'password_confirmation' => 'a-good-password'];
+
+$hal = $browser();
+$hal->send('invitation.accept.hal.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+foreach ([
+    'short' => ['password' => 'short', 'password_confirmation' => 'short'],
+    'long' => ['name' => str_repeat('a', 256), 'password' => 'a-good-password', 'password_confirmation' => 'another-password'],
+    'types' => ['name' => 5, 'password' => 12345678, 'password_confirmation' => 12345678],
+    'unconfirmed' => ['name' => 'Hal', 'password' => 'a-good-password'],
+] as $case => $body) {
+    $expect($hal->send("invitation.accept.check.{$case}", 'POST', $accepted(8), $body), 422, "an acceptance with {$case}");
+}
+$expect($hal->send('invitation.accept.missing', 'POST', $accepted(8), ['name' => '  ']), 422, 'an acceptance with no name or password');
+$expect($hal->send('invitation.accept.unknown', 'POST', $accepted('not-a-token'), $account), 422, 'an acceptance of a token nobody was sent');
+$expect($hal->send('invitation.accept.expired', 'POST', $accepted(5), $account), 422, 'an acceptance of an expired invitation');
+$expect($hal->send('invitation.accept.revoked', 'POST', $accepted(7), $account), 422, 'an acceptance of a revoked invitation');
+$expect($hal->send('invitation.accept.orphaned', 'POST', $accepted(11), $account), 422, 'an acceptance of an invitation from someone no longer super');
+$expect($hal->send('invitation.accept.someone-else', 'POST', $accepted(14), $account), 422, 'an acceptance for an account by a guest');
+$expect($hal->send('invitation.accept', 'POST', $accepted(8), $account), 200, 'an invitation accepted with a new account');
+$expect($hal->send('invitation.accept.me', 'GET', '/api/v1/me'), 200, 'who is signed in after accepting');
+foreach (['invitation.accept', 'invitation.accept.me'] as $name) {
+    $examples[$name]['moments'] = ['data.email_verified_at'];
+}
+$expect($hal->send('invitation.accept.again', 'POST', $accepted(8), $account), 422, 'an invitation accepted twice');
+
+// Asha is still signed in from looking at the page.
+$expect($signedIn->send('invitation.accept.other-account', 'POST', $accepted(14)), 422, 'an acceptance signed in as someone else');
+$expect($signedIn->send('invitation.accept.new-while-signed-in', 'POST', $accepted(13), $account), 422, 'a new account made while signed in');
+$expect($signedIn->send('invitation.accept.member', 'POST', $accepted(15)), 422, 'an invitation into an organization one belongs to');
+
+$vik = $browser();
+$vik->signIn('invitation.accept.login.nora', $nobody->email);
+$expect($vik->send('invitation.accept.account', 'POST', $accepted(14), ['name' => 'Ignored', 'password' => 'short']), 422, 'an acceptance whose fields fail even with an account');
+$expect($vik->send('invitation.accept.account.ok', 'POST', $accepted(14)), 200, 'an invitation accepted with an account');
+
+$kai = $browser();
+$kai->send('invitation.accept.kai.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$kaiStatus = $kai->send('invitation.accept.super', 'POST', $accepted(13), ['name' => 'Kai Keeper', 'password' => 'a-good-password', 'password_confirmation' => 'a-good-password']);
+$expect($kaiStatus, 200, 'a super administrator invitation accepted');
+$examples['invitation.accept.super']['moments'] = ['data.email_verified_at'];
+$keepAcceptEffects('invitation.accept.effects');
+
+// The welcomes PHP queued are not sent from here.
+DB::table('jobs')->where('id', '>', $jobsBefore)->delete();
+User::query()->where('id', '>', $usersBefore)->delete();
+DB::table('organization_user')->where('user_id', $nobody->getKey())->where('organization_id', $beacon->getKey())->delete();
+DB::table('model_has_roles')->where('model_id', $nobody->getKey())->where('organization_id', $beacon->getKey())->delete();
+DB::table('organization_invitations')->where('uuid', sprintf('0b0e0000-0000-4000-8000-%012d', 8))->update(['accepted_at' => null, 'updated_at' => DB::raw('created_at')]);
+DB::table('activity_log')->whereIn('event', ['organization.invitation.accepted', 'user.super_admin_granted'])->delete();
+DB::table('organization_invitations')->whereIn('uuid', [$superInvited, $vikInvited, $ashaInvited])->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $nobody->getKey()])->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
 
 /* ------------------------------------------------- an organization's devices */
 

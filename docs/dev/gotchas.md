@@ -522,6 +522,10 @@ Things that have cost time before. Add to this list when something surprises you
 - **A role the Go tests make must have the id PHP gave it.** The application's
   database role may not move a sequence; a test that needs `roles_id_seq` at the
   recorded value sets it through `tests.AdminURL`, outside its transaction.
+- **A queued notification in the recorder leaves a job in the template.** A
+  notification that sets its own connection (the welcome mail goes on `alerts`) is
+  queued even with `QUEUE_CONNECTION=sync`, and the claim tests then see PHP's
+  unfinished work. A recorder section that sends one deletes the jobs it made.
 - **The recorder exits 0 when it throws.** Laravel's console exception handler takes
   an uncaught exception in `tooling/api-go/record-examples.php`, prints it and leaves
   the exit status at 0, so `prepare-test-db` only fails later with `schema

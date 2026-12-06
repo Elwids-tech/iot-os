@@ -1,6 +1,7 @@
 package authentication
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -259,3 +260,28 @@ func Size(value any) int { return size(value) }
 
 // RandomString is Laravel's Str::random: letters and digits.
 func RandomString(length int) (string, error) { return randomString(length) }
+
+// SignInAs signs this browser in as the person, as `Auth::login` followed by a new
+// session id: what accepting an invitation does. A kept sign-in is left as it is.
+// Without a session (a request from no page of ours) nothing is signed in.
+func SignInAs(r *web.Request, user *User) error {
+	if !stateful.Is(r.Context()) {
+		return nil
+	}
+	if current := Current(r); current == nil || current.ID != user.ID {
+		if err := auth.Login(r, user, false); err != nil {
+			return err
+		}
+	}
+	r.Session().Regenerate()
+
+	return nil
+}
+
+// Account answers AuthenticatedUserResource for the person, as `v1.me` does.
+func Account(r *web.Request, user *User) *web.Response { return accountOf(r, user) }
+
+// HashPassword is the `hashed` cast: bcrypt of what PHP's bcrypt reads of it.
+func HashPassword(ctx context.Context, password string) (string, error) {
+	return hash.From(ctx).Make(bcryptInput(password))
+}

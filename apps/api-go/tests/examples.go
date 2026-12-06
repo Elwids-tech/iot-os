@@ -413,7 +413,10 @@ func atMoment(body any, path string) bool {
 	if !ok {
 		return false
 	}
-	if _, err := time.Parse("2006-01-02T15:04:05.000000Z", text); err != nil {
+	// Laravel's serialized dates, or a resource's toIso8601String.
+	_, serialized := time.Parse("2006-01-02T15:04:05.000000Z", text)
+	_, iso := time.Parse("2006-01-02T15:04:05-07:00", text)
+	if serialized != nil && iso != nil {
 		return false
 	}
 	object[last] = "a moment"
