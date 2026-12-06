@@ -608,6 +608,13 @@ Notes from building Phase 4:
   IPv4-mapped IPv6 addresses (`::ffff:0:0/96`) are never reachable in the API and the
   adapter service alike; the adapter used to read only the dotted spelling as IPv4.
   No free port for the tenant answers 503, which the contract now lists.
+  Part 5k ported deleting an organization: what deletion means (blockers, counted as
+  `OrganizationDeletion` does, crossings included, and what goes with it) and the
+  deletion itself, confirmed by slug and checked again under the organization's lock.
+  An organization with an assistant reply reserved for over five minutes is refused
+  by name, `assistant recovery`: releasing those reservations is not ported. The
+  assistant's files stay with the PHP build's storage, so this build has none to
+  remove.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the
