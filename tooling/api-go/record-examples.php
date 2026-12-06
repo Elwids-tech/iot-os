@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -173,7 +174,7 @@ $staff->platformRoles()->attach($support->getKey());
 // Two-step sign-in set up and confirmed.
 $twoStep->forceFill([
     'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
-    'two_factor_recovery_codes' => encrypt((string) json_encode(['aaaaaaaaaa-bbbbbbbbbb'])),
+    'two_factor_recovery_codes' => encrypt((string) json_encode(['aaaaaaaaaa-bbbbbbbbbb', 'cccccccccc-dddddddddd'])),
     'two_factor_confirmed_at' => now(),
 ])->save();
 
@@ -549,6 +550,384 @@ foreach (range(1, 5) as $try) {
     $expect($guesser->send("throttle.{$try}", 'POST', $login, ['email' => 'viewer@example.test', 'password' => 'guess'], []), 422, "guess {$try}");
 }
 $expect($guesser->send('throttle.6', 'POST', $login, ['email' => ' Viewer@example.test', 'password' => 'guess'], []), 429, 'the sixth guess');
+
+/* ------------------------------------------------- the second step of sign-in */
+
+// Spec 034's challenge. Codes are the authenticator app's for Tess's secret: a right one
+// is worked out when it is sent (the Go tests work out their own), a wrong one is none
+// of the three the window accepts now.
+$twoStepPath = '/api/v1/auth/two-step';
+$authenticator = new Google2FA;
+$wrongCode = (static function () use ($authenticator): string {
+    $now = $authenticator->getTimestamp();
+    $valid = array_map(static fn (int $at): string => $authenticator->oathTotp('JBSWY3DPEHPK3PXP', $at), [$now - 1, $now, $now + 1]);
+    foreach (['000000', '111111', '222222'] as $code) {
+        if (! in_array($code, $valid, true)) {
+            return $code;
+        }
+    }
+    throw new RuntimeException('no wrong code');
+})();
+
+// What is sent is checked before anything else, a pending sign-in or not. Each browser
+// sends at most five: they all count against one account and address.
+$checks = [
+    'empty' => [], 'short' => ['code' => '12345'], 'letters' => ['code' => 'abcdef'], 'number' => ['code' => 123456],
+    'both' => ['code' => '123456', 'recovery_code' => 'aaaaaaaaaa-bbbbbbbbbb'],
+    'recovery-long' => ['recovery_code' => str_repeat('a', 65)], 'recovery-number' => ['recovery_code' => 12345],
+    'nulls' => ['code' => null, 'recovery_code' => null], 'spaces' => ['code' => '12 456'],
+];
+foreach (array_chunk($checks, 4, true) as $chunk) {
+    $session = $browser();
+    $session->send('two-step.check.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+    foreach ($chunk as $case => $body) {
+        $expect($session->send("two-step.check.{$case}", 'POST', $twoStepPath, $body), 422, "a second step with {$case}");
+    }
+}
+$session = $browser();
+$session->send('two-step.unasked.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($session->send('two-step.unasked', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'a code nobody asked for');
+
+// A wrong code, a wrong recovery code, then the right code.
+$session = $browser();
+$session->signIn('two-step.login', $twoStep->email);
+$expect($session->send('two-step.wrong-code', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'a wrong code');
+$expect($session->send('two-step.wrong-recovery-code', 'POST', $twoStepPath, ['recovery_code' => 'zzzzzzzzzz-zzzzzzzzzz']), 422, 'a wrong recovery code');
+$expect($session->send('two-step.code', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp('JBSWY3DPEHPK3PXP')]), 200, 'the right code');
+$expect($session->send('two-step.code.me', 'GET', '/api/v1/me'), 200, 'me after the second step');
+$expect($session->send('two-step.code.again', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'a second step after signing in');
+
+// A recovery code signs in once, says how many are left and is used up.
+$session = $browser();
+$session->signIn('two-step.recovery.login', $twoStep->email);
+$expect($session->send('two-step.recovery-code', 'POST', $twoStepPath, ['recovery_code' => ' aaaaaaaaaa-bbbbbbbbbb ']), 200, 'a recovery code');
+$session = $browser();
+$session->signIn('two-step.recovery.again.login', $twoStep->email);
+$expect($session->send('two-step.recovery-code.used', 'POST', $twoStepPath, ['recovery_code' => 'aaaaaaaaaa-bbbbbbbbbb']), 422, 'a recovery code already used');
+// The use mailed Tess on the `alerts` queue, which is never the sync one. Nothing sends
+// the template's mail, and queued work would stop the Go tests' claims.
+DB::table('jobs')->where('queue', 'alerts')->delete();
+
+// Five wrong codes start the sign-in again. The sign-in limiter counts the password
+// too, so the last try comes after its minute.
+$session = $browser();
+$session->signIn('two-step.attempts.login', $twoStep->email);
+foreach (range(1, 4) as $try) {
+    $expect($session->send("two-step.attempts.{$try}", 'POST', $twoStepPath, ['code' => $wrongCode]), 422, "wrong code {$try}");
+}
+Carbon\Carbon::setTestNow(now()->addSeconds(61));
+$expect($session->send('two-step.attempts.5', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'the fifth wrong code');
+$expect($session->send('two-step.attempts.after', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'a code after the fifth');
+Carbon\Carbon::setTestNow();
+
+// A pending sign-in lasts five minutes.
+$session = $browser();
+$session->signIn('two-step.expired.login', $twoStep->email);
+Carbon\Carbon::setTestNow(now()->addSeconds(301));
+$expect($session->send('two-step.expired', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp('JBSWY3DPEHPK3PXP')]), 422, 'a code after five minutes');
+Carbon\Carbon::setTestNow();
+
+/* ------------------------------------------------------ a forgotten password */
+
+// Asking for a link answers the same whoever has the address. The link's token is the
+// broker's row; the template keeps none, and the mail is the queue's, not the template's.
+$forgot = '/api/v1/auth/forgot-password';
+$reset = '/api/v1/auth/reset-password';
+$resetPerson = $person('Reese Reset', 'reset@example.test');
+$session = $browser();
+$session->send('forgot.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+foreach ([
+    'empty' => [], 'number' => ['email' => 7], 'invalid' => ['email' => 'not an address'],
+    'long' => ['email' => str_repeat('a', 250).'@example.test'],
+] as $case => $body) {
+    $expect($session->send("forgot.check.{$case}", 'POST', $forgot, $body), 422, "a forgotten password with {$case}");
+}
+$expect($session->send('forgot.unknown', 'POST', $forgot, ['email' => 'nobody-here@example.test']), 200, 'a forgotten password nobody has');
+$expect($session->send('forgot.known', 'POST', $forgot, ['email' => '  Reset@Example.TEST ']), 200, 'a forgotten password');
+if (DB::table('password_reset_tokens')->where('email', $resetPerson->email)->count() !== 1) {
+    fwrite(STDERR, "record-examples: no reset token was made\n");
+    exit(1);
+}
+$expect($session->send('forgot.again', 'POST', $forgot, ['email' => 'reset@example.test']), 200, 'a forgotten password asked for again');
+DB::table('password_reset_tokens')->delete();
+DB::table('jobs')->where('queue', 'alerts')->delete();
+
+// A reset ends every sign-in the person has, and every agent's access: what it changed is
+// kept as an example of its own, read by the query beside it. The person is then put
+// back as they were, so the Go tests reset the same password.
+const RESET_TOKEN = 'recorded-reset-token';
+$resetEffects = <<<'SQL'
+    select json_build_object(
+        'kept', (select json_agg(json_build_object('label', label, 'ended', ended_at is not null, 'reason', end_reason) order by label) from public.kept_sign_ins where user_id = u.id),
+        'push_devices', (select count(*) from public.push_devices where user_id = u.id),
+        'sessions', (select count(*) from public.sessions where user_id = u.id),
+        'agents', (select json_agg(json_build_object('revoked', revoked_at is not null, 'reason', revoked_reason, 'by', revoked_by_user_id)) from public.agent_connections where user_id = u.id),
+        'access_tokens', (select json_agg(revoked) from public.oauth_access_tokens where user_id = u.id),
+        'refresh_tokens', (select json_agg(r.revoked) from public.oauth_refresh_tokens r join public.oauth_access_tokens a on a.id = r.access_token_id where a.user_id = u.id),
+        'reset_tokens', (select count(*) from public.password_reset_tokens where email = u.email),
+        'remember_token', length(u.remember_token)
+    )::text as effects from public.users u where u.email = 'reset@example.test'
+    SQL;
+$resetSignIns = static function () use ($resetPerson, $acme): void {
+    $id = $resetPerson->getKey();
+    foreach (['live' => [null, '+30 days'], 'ended' => [LONG_AGO, '+30 days'], 'lapsed' => [null, '-1 day']] as $label => [$ended, $expires]) {
+        DB::table('kept_sign_ins')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'secret_hash' => hash('sha256', $label), 'label' => $label,
+            'created_at' => LONG_AGO, 'expires_at' => now()->modify($expires), 'ended_at' => $ended, 'end_reason' => $ended === null ? null : 'signed_out']);
+    }
+    DB::table('push_devices')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'endpoint' => 'https://push.example.test/reset', 'endpoint_hash' => hash('sha256', 'reset'),
+        'public_key' => 'key', 'auth_token' => 'auth', 'content_encoding' => 'aes128gcm', 'label' => 'Phone', 'created_at' => LONG_AGO, 'last_synced_at' => LONG_AGO]);
+    DB::table('sessions')->insert(['id' => 'reset-person-php-session', 'user_id' => $id, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+    $client = (string) Str::uuid();
+    DB::table('oauth_clients')->insert(['id' => $client, 'name' => 'Reset agent', 'redirect_uris' => '[]', 'grant_types' => '[]', 'revoked' => false, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('agent_connections')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'organization_id' => $acme->getKey(), 'oauth_client_id' => $client,
+        'access_level' => 'read', 'expires_at' => now()->addYear(), 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('oauth_access_tokens')->insert(['id' => str_repeat('r', 80), 'user_id' => $id, 'client_id' => $client, 'revoked' => false, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('oauth_refresh_tokens')->insert(['id' => str_repeat('s', 80), 'access_token_id' => str_repeat('r', 80), 'revoked' => false]);
+    DB::table('password_reset_tokens')->insert(['email' => $resetPerson->email, 'token' => Hash::make(RESET_TOKEN), 'created_at' => now()]);
+};
+$resetSignIns();
+
+$elsewhere = $browser();
+$expect($elsewhere->signIn('reset.elsewhere.login', $resetPerson->email), 200, 'the person signed in elsewhere');
+$session = $browser();
+$session->send('reset.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$newPassword = 'a much longer password';
+foreach ([
+    'empty' => [], 'types' => ['email' => 7, 'token' => 7, 'password' => 123456789012345, 'password_confirmation' => 123456789012345],
+    'short' => ['email' => 'reset@example.test', 'token' => 'x', 'password' => 'short', 'password_confirmation' => 'other'],
+    'long' => ['email' => 'reset@example.test', 'token' => str_repeat('t', 257), 'password' => str_repeat('p', 257), 'password_confirmation' => str_repeat('p', 257)],
+    'unconfirmed' => ['email' => 'reset@example.test', 'token' => RESET_TOKEN, 'password' => $newPassword],
+    'spaces' => ['email' => 'reset@example.test', 'token' => '   ', 'password' => '            ', 'password_confirmation' => '            '],
+] as $case => $body) {
+    $expect($session->send("reset.check.{$case}", 'POST', $reset, $body), 422, "a reset with {$case}");
+}
+$expect($session->send('reset.wrong-token', 'POST', $reset, ['email' => 'reset@example.test', 'token' => 'not-the-token', 'password' => $newPassword, 'password_confirmation' => $newPassword]), 422, 'a reset with a wrong token');
+$expect($session->send('reset.unknown', 'POST', $reset, ['email' => 'nobody-here@example.test', 'token' => RESET_TOKEN, 'password' => $newPassword, 'password_confirmation' => $newPassword]), 422, 'a reset for nobody');
+$expect($session->send('reset.done', 'POST', $reset, ['email' => ' RESET@example.test', 'token' => RESET_TOKEN, 'password' => $newPassword, 'password_confirmation' => $newPassword]), 200, 'a reset');
+$examples['reset.done.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $resetEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($resetEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$expect($session->send('reset.again', 'POST', $reset, ['email' => 'reset@example.test', 'token' => RESET_TOKEN, 'password' => $newPassword, 'password_confirmation' => $newPassword]), 422, 'a reset token used twice');
+$expect($elsewhere->send('reset.elsewhere.me', 'GET', '/api/v1/me'), 401, 'the other browser after a reset');
+$session = $browser();
+$session->send('reset.signin.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($session->send('reset.signin', 'POST', $login, ['email' => $resetPerson->email, 'password' => $newPassword]), 200, 'a sign-in with the new password');
+
+// Back as they were.
+foreach (['kept_sign_ins', 'push_devices', 'sessions', 'agent_connections', 'oauth_access_tokens'] as $table) {
+    DB::table($table)->where('user_id', $resetPerson->getKey())->delete();
+}
+DB::table('oauth_refresh_tokens')->delete();
+DB::table('oauth_clients')->where('name', 'Reset agent')->delete();
+DB::table('password_reset_tokens')->delete();
+$resetPerson->forceFill(['password' => Hash::make(PASSWORD), 'remember_token' => null])->save();
+$resetSignIns();
+
+/* --------------------------------------------------- confirming the password */
+
+// Before a security change. The route's own limit is six a minute for one person.
+$confirm = '/api/v1/auth/confirm-password';
+$expect($guest->send('confirm.guest', 'POST', $confirm, ['password' => PASSWORD]), 401, 'a confirmation for a guest');
+$session = $browser();
+$session->signIn('confirm.login', $admin->email);
+foreach (['empty' => [], 'number' => ['password' => 123], 'spaces' => ['password' => '   ']] as $case => $body) {
+    $expect($session->send("confirm.check.{$case}", 'POST', $confirm, $body), 422, "a confirmation with {$case}");
+}
+$expect($session->send('confirm.wrong', 'POST', $confirm, ['password' => 'not the password']), 422, 'a wrong password');
+$expect($session->send('confirm.right', 'POST', $confirm, ['password' => PASSWORD]), 204, 'the right password');
+$expect($session->send('confirm.again', 'POST', $confirm, ['password' => PASSWORD]), 204, 'the sixth confirmation');
+$expect($session->send('confirm.limited', 'POST', $confirm, ['password' => PASSWORD]), 429, 'a seventh in the minute');
+
+/* ------------------------------------------------------- keeping a browser */
+
+// Keep me signed in (spec 033): the cookie brings a browser with no session back in, a
+// sign-out ends it for every browser that holds it, and a session it started ends on
+// its next request. The person's kept sign-ins are gone again afterwards.
+$keptPerson = $person('Kim Kept', 'kept@example.test');
+$session = $browser();
+$expect($session->signIn('kept.login', $keptPerson->email, ['remember' => true]), 200, 'a sign-in kept');
+$keptCookie = $examples['kept.login']['response']['kept_sign_in'];
+$holder = static function () use ($browser, $keptCookie): object {
+    $held = $browser();
+    $held->cookies['iot_kept'] = $keptCookie;
+
+    return $held;
+};
+$resumed = $holder();
+$expect($resumed->send('kept.resume.me', 'GET', '/api/v1/me'), 200, 'a browser brought back by its kept sign-in');
+$expect($resumed->send('kept.resume.again', 'GET', '/api/v1/me'), 200, 'the resumed session');
+$leaving = $holder();
+$leaving->send('kept.leave.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($leaving->send('kept.leave', 'POST', '/api/v1/auth/logout'), 200, 'a sign-out from a kept browser');
+$expect($resumed->send('kept.ended.resumed', 'GET', '/api/v1/me'), 401, 'a session its ended kept sign-in started');
+$expect($holder()->send('kept.ended.me', 'GET', '/api/v1/me'), 401, 'a kept sign-in that ended');
+$forged = $browser();
+$forged->cookies['iot_kept'] = 'forged';
+$expect($forged->send('kept.forged.me', 'GET', '/api/v1/me'), 401, 'a forged kept sign-in');
+DB::table('kept_sign_ins')->where('user_id', $keptPerson->getKey())->delete();
+
+/* ----------------------------------------------------- setting up two-step */
+
+// Spec 034's enrolment: set up, confirm, new recovery codes, turn off. Each change
+// needs a confirmed password and ends the person's sign-ins on every other browser.
+// The secret and the codes are random, so the Go tests check those answers' shape;
+// the rest is compared as it is.
+$setupPerson = $person('Sid Setup', 'setup@example.test');
+$setupElsewhere = static function () use ($setupPerson): void {
+    $id = $setupPerson->getKey();
+    DB::table('kept_sign_ins')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'secret_hash' => hash('sha256', 'elsewhere'), 'label' => 'elsewhere',
+        'created_at' => LONG_AGO, 'expires_at' => now()->addDays(30)]);
+    DB::table('push_devices')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'endpoint' => 'https://push.example.test/setup', 'endpoint_hash' => hash('sha256', 'setup'),
+        'public_key' => 'key', 'auth_token' => 'auth', 'content_encoding' => 'aes128gcm', 'label' => 'Phone', 'created_at' => LONG_AGO, 'last_synced_at' => LONG_AGO]);
+    DB::table('sessions')->insert(['id' => 'setup-person-php-session', 'user_id' => $id, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+};
+$setupElsewhere();
+$setupEffects = <<<'SQL'
+    select json_build_object(
+        'elsewhere', (select json_build_object('ended', ended_at is not null, 'reason', end_reason) from public.kept_sign_ins where user_id = u.id and label = 'elsewhere'),
+        'this_browser', (select count(*) from public.kept_sign_ins where user_id = u.id and label <> 'elsewhere' and ended_at is null),
+        'push_devices', (select count(*) from public.push_devices where user_id = u.id),
+        'php_session', (select count(*) from public.sessions where id = 'setup-person-php-session'),
+        'two_step', u.two_factor_secret is not null,
+        'confirmed', u.two_factor_confirmed_at is not null,
+        'activity', (select json_agg(event order by id) from public.activity_log where subject_id = u.id and event like 'person.%')
+    )::text as effects from public.users u where u.email = 'setup@example.test'
+    SQL;
+$twoStepSetup = '/api/v1/me/two-step';
+$expect($guest->send('setup.guest', 'POST', $twoStepSetup), 401, 'a setup for a guest');
+$other = $browser();
+$other->signIn('setup.other.login', $setupPerson->email);
+$session = $browser();
+$session->signIn('setup.login', $setupPerson->email, ['remember' => true]);
+$expect($session->send('setup.unconfirmed', 'POST', $twoStepSetup), 423, 'a setup without a confirmed password');
+$expect($session->send('setup.codes.off', 'POST', $twoStepSetup.'/recovery-codes'), 423, 'new codes without a confirmed password');
+$expect($session->send('setup.confirm-password', 'POST', $confirm, ['password' => PASSWORD]), 204, 'the password confirmed');
+$expect($session->send('setup.codes.not-on', 'POST', $twoStepSetup.'/recovery-codes'), 409, 'new codes with two-step off');
+$expect($session->send('setup.confirm.unstarted', 'POST', $twoStepSetup.'/confirm', ['code' => '123456']), 422, 'a confirmation before setup');
+$expect($session->send('setup.start', 'POST', $twoStepSetup), 200, 'a setup started');
+$expect($session->send('setup.restart', 'POST', $twoStepSetup), 200, 'a setup started again');
+foreach (['empty' => [], 'number' => ['code' => 123456], 'short' => ['code' => '12345'], 'letters' => ['code' => '12345a']] as $case => $body) {
+    $expect($session->send("setup.confirm.check.{$case}", 'POST', $twoStepSetup.'/confirm', $body), 422, "a confirmation with {$case}");
+}
+$setupSecret = decrypt($setupPerson->refresh()->two_factor_secret);
+$setupWrong = (static function () use ($authenticator, $setupSecret): string {
+    $now = $authenticator->getTimestamp();
+    $near = array_map(static fn (int $step): string => $authenticator->oathTotp($setupSecret, $now + $step), [-1, 0, 1]);
+    for ($code = 0; in_array(sprintf('%06d', $code), $near, true); $code++);
+
+    return sprintf('%06d', $code);
+})();
+$expect($session->send('setup.confirm.wrong', 'POST', $twoStepSetup.'/confirm', ['code' => $setupWrong]), 422, 'a wrong code');
+$expect($session->send('setup.confirm.right', 'POST', $twoStepSetup.'/confirm', ['code' => $authenticator->getCurrentOtp($setupSecret)]), 200, 'the right code');
+$expect($other->send('setup.other.me', 'GET', '/api/v1/me'), 401, 'another browser after the setup');
+$expect($session->send('setup.me', 'GET', '/api/v1/me'), 200, 'this browser after the setup');
+$expect($session->send('setup.start.on', 'POST', $twoStepSetup), 409, 'a setup with two-step on');
+$expect($session->send('setup.confirm.on', 'POST', $twoStepSetup.'/confirm', ['code' => '123456']), 409, 'a confirmation with two-step on');
+$expect($session->send('setup.codes', 'POST', $twoStepSetup.'/recovery-codes'), 200, 'new recovery codes');
+$expect($session->send('setup.off', 'DELETE', $twoStepSetup), 204, 'two-step turned off');
+$expect($session->send('setup.off.again', 'DELETE', $twoStepSetup), 204, 'two-step turned off when it is off');
+$examples['setup.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $setupEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($setupEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$expect($session->send('setup.unconfirmed.later', 'POST', $twoStepSetup), 200, 'a setup within the quarter hour');
+$expect($session->send('setup.off.unconfirmed', 'DELETE', $twoStepSetup), 204, 'an unconfirmed setup discarded');
+
+// Someone required to keep it cannot turn it off.
+$strictSecret = 'KRSXG5CTMVRXEZLU';
+$strict->forceFill(['two_factor_secret' => encrypt($strictSecret), 'two_factor_recovery_codes' => encrypt('[]'), 'two_factor_confirmed_at' => now()])->save();
+$session = $browser();
+$expect($session->signIn('setup.required.login', $strict->email), 202, 'the password step for someone required');
+$expect($session->send('setup.required.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($strictSecret)]), 200, 'their second step');
+$expect($session->send('setup.required.confirm-password', 'POST', $confirm, ['password' => PASSWORD]), 204, 'their password confirmed');
+$expect($session->send('setup.required.off', 'DELETE', $twoStepSetup), 409, 'two-step turned off by someone required');
+
+// Back as they were.
+$strict->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+foreach ([$strict, $setupPerson] as $who) {
+    foreach (['kept_sign_ins', 'push_devices', 'sessions'] as $table) {
+        DB::table($table)->where('user_id', $who->getKey())->delete();
+    }
+}
+DB::table('activity_log')->where('event', 'like', 'person.%')->whereIn('subject_id', [$strict->getKey(), $setupPerson->getKey()])->delete();
+$setupPerson->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+$setupElsewhere();
+// The security mails are queued, not sent.
+DB::table('jobs')->where('queue', 'alerts')->delete();
+
+/* ------------------------------------------- the security page and a reset */
+
+// What a person's security page shows (spec 034), and an administrator's reset of
+// someone else's two-step sign-in. Tess gets a passkey for the page, and loses it with
+// the rest in the reset; she is put back afterwards.
+$codesUsed = static function (): void {
+    // Each code works once in its window: the earlier sections used this window's.
+    DB::table('cache')->where('key', 'like', '%two_step.used_codes%')->delete();
+};
+$codesUsed();
+DB::table('passkeys')->insert(['id' => 900, 'user_id' => $twoStep->getKey(), 'name' => 'Work laptop', 'credential_id' => 'recorded-passkey',
+    'credential' => '{}', 'relying_party_id' => 'localhost', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+$security = '/api/v1/me/security';
+$expect($guest->send('security.guest', 'GET', $security), 401, 'the security page for a guest');
+foreach (['admin' => $admin, 'owed' => $staff, 'strict' => $strict] as $who => $user) {
+    $session = $browser();
+    $session->signIn("security.{$who}.login", $user->email);
+    $expect($session->send("security.{$who}", 'GET', $security), 200, "the security page for {$who}");
+}
+$session = $browser();
+$session->signIn('security.twostep.login', $twoStep->email);
+$expect($session->send('security.twostep.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp('JBSWY3DPEHPK3PXP')]), 200, 'the second step for the security page');
+$expect($session->send('security.twostep', 'GET', $security), 200, 'the security page with two-step on and a passkey');
+
+$resetterSecret = 'MFRGGZDFMZTWQ2LK';
+$resetter = $person('Rory Resetter', 'resetter@example.test', [
+    'two_factor_secret' => encrypt($resetterSecret), 'two_factor_recovery_codes' => encrypt('[]'), 'two_factor_confirmed_at' => LONG_AGO,
+]);
+$resetters = PlatformRole::query()->create(['key' => 'recorded-resetters', 'display_name' => 'Recorded resetters']);
+$resetters->permissions()->attach(Permission::query()->whereIn('name', [PlatformAdministrationPermission::ACCESS->value, PlatformAdministrationPermission::RESET_TWO_STEP->value])->pluck('id'));
+$resetter->platformRoles()->attach($resetters->getKey());
+
+$tessBefore = DB::table('users')->where('id', $twoStep->getKey())->first(['two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at']);
+DB::table('kept_sign_ins')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $twoStep->getKey(), 'secret_hash' => hash('sha256', 'tess'), 'label' => 'tess elsewhere',
+    'created_at' => LONG_AGO, 'expires_at' => now()->addDays(30)]);
+DB::table('sessions')->insert(['id' => 'tess-php-session', 'user_id' => $twoStep->getKey(), 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+$resetEffects2 = <<<'SQL'
+    select json_build_object(
+        'two_step', u.two_factor_secret is not null or u.two_factor_recovery_codes is not null or u.two_factor_confirmed_at is not null,
+        'passkeys', (select count(*) from public.passkeys where user_id = u.id),
+        'kept', (select json_agg(json_build_object('ended', ended_at is not null, 'reason', end_reason)) from public.kept_sign_ins where user_id = u.id),
+        'php_sessions', (select count(*) from public.sessions where user_id = u.id),
+        'activity', (select json_agg(json_build_object('event', a.event, 'by', c.email, 'properties', a.properties, 'organization', a.organization_id) order by a.id)
+            from public.activity_log a left join public.users c on c.id = a.causer_id where a.subject_id = u.id and a.event = 'person.two_step_reset')
+    )::text as effects from public.users u where u.email = 'twostep@example.test'
+    SQL;
+
+$reset = "/api/v1/admin/users/{$twoStep->getKey()}/two-step/reset";
+$expect($guest->send('reset-two-step.guest', 'POST', $reset, ['reason' => 'Lost phone']), 401, 'a reset by a guest');
+$session = $browser();
+$session->signIn('reset-two-step.owed.login', $staff->email);
+$expect($session->send('reset-two-step.owed', 'POST', $reset, ['reason' => 'Lost phone']), 403, 'a reset by someone who owes a second step');
+$session = $browser();
+$session->signIn('reset-two-step.forbidden.login', $admin->email);
+$expect($session->send('reset-two-step.forbidden', 'POST', $reset, ['reason' => 'Lost phone']), 403, 'a reset without the permission');
+$expect($session->send('reset-two-step.forbidden.missing', 'POST', '/api/v1/admin/users/999999/two-step/reset', ['reason' => 'Lost phone']), 404, 'a reset of nobody without the permission');
+$session = $browser();
+$expect($session->signIn('reset-two-step.login', $resetter->email), 202, 'the resetter signs in');
+$expect($session->send('reset-two-step.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($resetterSecret)]), 200, 'their second step');
+$expect($session->send('reset-two-step.missing', 'POST', '/api/v1/admin/users/999999/two-step/reset', ['reason' => 'Lost phone']), 404, 'a reset of nobody');
+foreach (['empty' => [], 'number' => ['reason' => 12], 'spaces' => ['reason' => '   '], 'long' => ['reason' => str_repeat('a', 501)]] as $case => $body) {
+    $expect($session->send("reset-two-step.check.{$case}", 'POST', $reset, $body), 422, "a reset with {$case}");
+}
+$expect($session->send('reset-two-step.self', 'POST', "/api/v1/admin/users/{$resetter->getKey()}/two-step/reset", ['reason' => 'Mine']), 403, 'a reset of their own');
+$expect($session->send('reset-two-step.super', 'POST', "/api/v1/admin/users/{$super->getKey()}/two-step/reset", ['reason' => 'Lost phone']), 403, 'a reset of a super administrator');
+$expect($session->send('reset-two-step.done', 'POST', $reset, ['reason' => '  Lost phone  ']), 204, 'a reset');
+$examples['reset-two-step.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $resetEffects2, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($resetEffects2)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+// Back as they were.
+DB::table('users')->where('id', $twoStep->getKey())->update((array) $tessBefore);
+DB::table('kept_sign_ins')->where('user_id', $twoStep->getKey())->delete();
+DB::table('sessions')->whereIn('user_id', [$twoStep->getKey(), $resetter->getKey(), $admin->getKey(), $staff->getKey(), $strict->getKey()])->delete();
+DB::table('activity_log')->where('event', 'person.two_step_reset')->delete();
+DB::table('jobs')->where('queue', 'alerts')->delete();
+$codesUsed();
 
 /* ------------------------------------------------- an organization's devices */
 

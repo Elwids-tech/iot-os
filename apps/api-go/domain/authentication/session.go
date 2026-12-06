@@ -24,10 +24,6 @@ import (
 // never lets someone in on a password alone when the PHP application would ask for
 // more, and never promises what it cannot keep.
 const (
-	// A second step after the password: codes, recovery codes, passkeys (spec 034).
-	TwoStepSignIn = "two-step sign-in"
-	// "Keep me signed in" on this device (spec 033).
-	KeptSignIn = "kept sign-in"
 	// Taking up a sign-up nobody confirmed yet (spec 035).
 	SignUpConfirmation = "sign-up confirmation"
 )
@@ -41,8 +37,13 @@ var LoginLimiter = api.Throttle{
 	Rules: []api.Rule{
 		api.PerMinute(5, "email", func(r *web.Request) string {
 			account := "invalid"
+			// The second step counts against the account its pending sign-in is for.
 			if email, typed := input(r)["email"].(string); typed {
 				account = strings.ToLower(strings.TrimSpace(email))
+			} else if stateful.Is(r.Context()) {
+				if email, typed := r.Session().Value[string](pendingKey + ".email"); typed {
+					account = strings.ToLower(strings.TrimSpace(email))
+				}
 			}
 			sum := sha256.Sum256([]byte(account + "|" + r.IP()))
 
@@ -127,7 +128,7 @@ func Login(r *web.Request) *web.Response {
 		hashed = user.Password
 	}
 	// The check takes as long for an address nobody has as for a wrong password.
-	if !hash.From(r).CheckLogin(password, hashed) {
+	if !checkPassword(r, password, hashed) {
 		return failedLogin(r, email, password)
 	}
 
@@ -145,22 +146,10 @@ func Login(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if step.pending() {
-		return conformance.Refuse(TwoStepSignIn, conformance.NotPorted)
-	}
-	if remember {
-		return conformance.Refuse(KeptSignIn, conformance.NotPorted)
+		return beginSecondStep(r, user, step, remember)
 	}
 
-	if err := auth.Login(r, user, false); err != nil {
-		return web.Fail(err)
-	}
-	// A new sign-in replaces whatever this browser kept before.
-	res, err := endKept(r, accountOf(r, user))
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return res
+	return completeSignIn(r, user, remember, func() *web.Response { return accountOf(r, user) })
 }
 
 // failedLogin answers a wrong address or password. A sign-up nobody confirmed yet has
@@ -196,22 +185,28 @@ func (Required) Handle(r *web.Request, next web.Next) *web.Response {
 	return next(r)
 }
 
-// Logout signs the person out of this browser (`v1.auth.logout`).
+// Logout signs the person out of this browser (`v1.auth.logout`), and ends the kept
+// sign-in it holds; the person's other devices stay signed in.
 func Logout(r *web.Request) *web.Response {
 	user := Current(r)
+	sessionID := r.Session().ID()
+	sessionKept, forget, err := endKept(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	// This browser stops getting pushes (spec 033, FR-028); the person's other devices
 	// keep them.
-	if _, err := db.Exec(r, `delete from public.push_devices where user_id = ? and session_id = ?`,
-		user.ID, r.Session().ID()); err != nil {
+	if _, err := db.Exec(r, `delete from public.push_devices where user_id = ? and (session_id = ? or kept_sign_in_id = ?)`,
+		user.ID, sessionID, sessionKept); err != nil {
 		return web.Fail(err)
 	}
 	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
 	}
-	res, err := endKept(r, web.JSON(map[string]string{"message": "Logged out."}))
-	if err != nil {
-		return web.Fail(err)
+	res := web.JSON(map[string]string{"message": "Logged out."})
+	if forget {
+		res.WithCookie(forgetKept())
 	}
 
 	return res

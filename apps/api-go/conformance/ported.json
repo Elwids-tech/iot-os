@@ -25,10 +25,25 @@
       "contract": "sha256:db95d05fc46f71485711e79f122f54eb6ae21777119a31f5af2aa2256ef4e764",
       "ported_in": "365"
     },
+    "v1.auth.confirm-password": {
+      "contract": "sha256:9c87c4df342e5490e2b1a29706fe56021f88e4e594bdbd04711ee28900915607",
+      "ported_in": "372"
+    },
+    "v1.auth.forgot-password": {
+      "contract": "sha256:26011760cca6620e7e6403f4461e481acc1e00a86adf2cba5d825f2693cae035",
+      "ported_in": "372"
+    },
+    "v1.auth.reset-password": {
+      "contract": "sha256:f73918b5d3c2ed386270cd92ab7a8065d702db2ceaa2312abc45a42d36a8bcb8",
+      "ported_in": "372"
+    },
     "v1.auth.login": {
       "contract": "sha256:6ce9934570e21df40751dcfd05c302df1d94a1b00d8056819b7be5509b5f6281",
-      "ported_in": "365",
-      "not_yet": { "202": "two-step sign-in" }
+      "ported_in": "365"
+    },
+    "v1.auth.two-step": {
+      "contract": "sha256:92db61ecea08da8bed01a630c3781063fc235c101c5eee38e9e04a303f3cc5b2",
+      "ported_in": "372"
     },
     "v1.auth.logout": {
       "contract": "sha256:3108ca1dbeecac909bf8b8a3cfd9a68d5931397bb0e7daaadabf066cbf88a864",
@@ -37,6 +52,30 @@
     "v1.me": {
       "contract": "sha256:38a304c4c2bd3cd6a7aa745ef683d250fd7df7254683f46ed7b296c9f8e3210a",
       "ported_in": "365"
+    },
+    "v1.me.two-step.store": {
+      "contract": "sha256:cbdd52ff1ceac2cf4fc9dd0db3394d3a34e3a3b712dc243b17516185e7060ce7",
+      "ported_in": "372"
+    },
+    "v1.me.two-step.confirm": {
+      "contract": "sha256:71e9cb177787ac8993e5571a98aada11aab83380d78ba478b84be8c6c3eea44d",
+      "ported_in": "372"
+    },
+    "v1.me.two-step.recovery-codes": {
+      "contract": "sha256:55fddc0a557d19943d5d1c3da5f130aba0a8b4d08a3eef9c4af9b15405e829a6",
+      "ported_in": "372"
+    },
+    "v1.me.two-step.destroy": {
+      "contract": "sha256:ce21652628deb8a42ffbd4b0f6a2e8253dfb55cfb977aed97402433a9755c563",
+      "ported_in": "372"
+    },
+    "v1.me.security": {
+      "contract": "sha256:4bace510e1f45eb0b6bed8f56cec97f47be1dfd94e1909e9e3508c55c4d07a5c",
+      "ported_in": "372"
+    },
+    "v1.admin.users.two-step.reset": {
+      "contract": "sha256:ca97ad21658152c7b7bb37d7921c9f7ad9c368f4a32baf8b2381ff23a4d93b05",
+      "ported_in": "372"
     }
   }
 }

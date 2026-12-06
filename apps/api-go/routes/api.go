@@ -28,6 +28,9 @@ type Operation struct {
 	SignedIn bool
 	// Throttle is the operation's rate limit (the contract's `x-rate-limits`), or nil.
 	Throttle *api.Throttle
+	// Confirmed: a security change, which needs a password confirmed in the last 15
+	// minutes (`password.confirm`).
+	Confirmed bool
 	// Organization: the path names an organization the person must belong to, and a
 	// person who owes a second step is refused until they set one up.
 	Organization bool
@@ -37,9 +40,20 @@ type Operation struct {
 // once its operation is on the gate list (conformance/ported.json); everything else
 // in the contract is answered by the gate before a route is looked for.
 var Operations = []Operation{
+	{Method: http.MethodPost, Path: "/v1/auth/forgot-password", Handler: authentication.ForgotPassword, Throttle: &authentication.PasswordRecoveryLimiter},
+	{Method: http.MethodPost, Path: "/v1/auth/reset-password", Handler: authentication.ResetPassword, Throttle: &authentication.PasswordResetLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/login", Handler: authentication.Login, Throttle: &authentication.LoginLimiter},
+	// The second step shares the password step's limiter keys (spec 034).
+	{Method: http.MethodPost, Path: "/v1/auth/two-step", Handler: authentication.TwoStep, Throttle: &authentication.LoginLimiter},
+	{Method: http.MethodPost, Path: "/v1/auth/confirm-password", Handler: authentication.ConfirmPassword, SignedIn: true, Throttle: &authentication.ConfirmLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/me/security", Handler: authentication.Security, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/me/two-step", Handler: authentication.StartTwoStep, SignedIn: true, Confirmed: true},
+	{Method: http.MethodPost, Path: "/v1/me/two-step/confirm", Handler: authentication.ConfirmTwoStep, SignedIn: true, Throttle: &authentication.EnrolmentLimiter},
+	{Method: http.MethodPost, Path: "/v1/me/two-step/recovery-codes", Handler: authentication.NewRecoveryCodes, SignedIn: true, Confirmed: true},
+	{Method: http.MethodDelete, Path: "/v1/me/two-step", Handler: authentication.StopTwoStep, SignedIn: true, Confirmed: true},
+	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/two-step/reset", Handler: authentication.ResetTwoStep, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},
@@ -49,18 +63,42 @@ var Operations = []Operation{
 func API(route *routing.Router, cfg *config.Config) {
 	for _, operation := range Operations {
 		var guards []web.Middleware
+		// A guest is turned away before anything is counted, as `auth:sanctum` comes
+		// before a route's own limit in PHP.
+		if operation.SignedIn {
+			guards = append(guards, authentication.Required{})
+			// Someone who owes a second step reaches only what they need to set one up
+			// (the PHP application's RequireTwoStep, right after the sign-in check).
+			if !setUpExempt(operation.Path) {
+				guards = append(guards, authentication.SetUp{})
+			}
+		}
 		// Counted before anything else, so a refused sign-in costs a try too.
 		if operation.Throttle != nil {
 			guards = append(guards, *operation.Throttle)
 		}
-		if operation.SignedIn {
-			guards = append(guards, authentication.Required{})
+		if operation.Confirmed {
+			guards = append(guards, authentication.PasswordConfirmed{})
 		}
 		if operation.Organization {
-			guards = append(guards, authentication.SetUp{}, access.Organization{})
+			guards = append(guards, access.Organization{})
 		}
 		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
 	}
+}
+
+// setUpExempt are the operations a person who must set up two-step can still reach:
+// RequireTwoStep::ALLOWED.
+func setUpExempt(path string) bool {
+	switch {
+	case path == "/v1/me", path == "/v1/me/security", path == "/v1/auth/confirm-password", path == "/v1/auth/logout":
+		return true
+	case path == "/v1/me/two-step", strings.HasPrefix(path, "/v1/me/two-step/"),
+		strings.HasPrefix(path, "/v1/me/passkeys"), strings.HasPrefix(path, "/v1/auth/confirm-passkey"):
+		return true
+	}
+
+	return false
 }
 
 // Guards is the table as the progress check reads it.
@@ -103,10 +141,23 @@ var uuids = map[string]bool{
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 }
 
+// numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`).
+var numbers = map[string]bool{"{user}": true}
+
+func digits(value string) bool {
+	for _, c := range value {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+
+	return value != ""
+}
+
 func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 	asked := strings.Split(r.URL.Path, "/")
 	for _, operation := range Operations {
-		if !operation.Organization || operation.Method != r.Method {
+		if operation.Method != r.Method {
 			continue
 		}
 		path := strings.Split("/api"+operation.Path, "/")
@@ -118,6 +169,8 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 			switch {
 			case uuids[segment]:
 				wellFormed = wellFormed && api.IsUUID(asked[i])
+			case numbers[segment]:
+				wellFormed = wellFormed && digits(asked[i])
 			case strings.HasPrefix(segment, "{"):
 			default:
 				matches = matches && segment == asked[i]

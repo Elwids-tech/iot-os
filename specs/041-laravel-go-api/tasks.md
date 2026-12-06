@@ -235,7 +235,8 @@ As built in pull request 2b:
   on an organization's own portal address. A browser that holds only a kept sign-in
   gets `401` from `GET /v1/me` on a Go build, where PHP would sign it in: kept
   sign-ins are Phase 4 (T046). Signing in or out on a Go build ends the browser's
-  kept sign-in, as PHP does.
+  kept sign-in, as PHP does. (T046 has since ported kept sign-ins; each build resumes
+  only its own.)
 - T031, a PHP behaviour kept on purpose: a correct password sent from no page of the
   application's (no `Origin` or `Referer` it knows) answers `500` in PHP, because
   there is no session to sign in to. The Go build answers the same.
@@ -409,7 +410,7 @@ As built in pull request 3e:
 - [x] T043 [US4] Codec for values PHP serialized before encrypting, in
   apps/api-go/support/php; two-step secrets and recovery codes read and written
   in PHP's form, checked in both directions
-- [ ] T044 [US4] Two-step sign-in: challenge, enrolment, recovery codes, reset; remove
+- [x] T044 [US4] Two-step sign-in: challenge, enrolment, recovery codes, reset; remove
   the Phase 2 refusal
 - [ ] T045 [US4] Passkeys, with a module chosen under the review rule: a passkey
   registered on PHP signs in on Go and the reverse
@@ -456,6 +457,72 @@ Notes from building Phase 4:
   ported, and PHP's reads `public.jobs` and `public.failed_jobs`; on a Go build its
   queue depth and failures are the `api_go` tables, so the port must read those.
   Each default-queue job is ported with its domain.
+- T044 so far: the challenge. A right password for a person with two-step on leaves a
+  pending sign-in in the session (`two_step.pending`, five minutes, five attempts) and
+  answers 202 with the methods; `v1.auth.two-step` takes an authenticator code
+  (Fortify's window and replay cache, `codes.go`) or an unused recovery code, used up
+  under the person's lock and recorded with the mail. The login limiter counts code
+  attempts against the pending address, as PHP's does. The recorder sends every
+  validation case, wrong codes, a used recovery code, the fifth attempt and an expired
+  sign-in; the tests work out the right code themselves. Enrolment, new recovery
+  codes, reset and `me/security` sit behind `password.confirm`, so they follow T046.
+- T044 then enrolment: `v1.me.two-step.store`, `.confirm`, `.recovery-codes` and
+  `.destroy`, behind `PasswordConfirmed` where PHP has `password.confirm` (the
+  confirmation has its own 10 a minute instead). A setup writes a 16-letter base32
+  secret and eight recovery codes as Fortify does and answers the authenticator
+  address, its setup key and a QR code drawn with `rsc.io/qr` (the picture differs
+  from BaconQrCode's; the address it holds does not). Each change records the
+  security event, queues its mail and ends the person's sign-ins elsewhere
+  (`endSignInsElsewhere`: other kept sign-ins as `two_step_changed`, their push
+  devices, the PHP application's sessions and this build's other sessions). Someone
+  required to keep two-step cannot turn it off (409). The recorder's `setup.*`
+  examples hold random secrets and codes, so the tests check those answers' shape and
+  compare the rest, and `setup.effects` compares what the changes left. The probe
+  tests of the contract check moved to `v1.auth.confirm-passkey`, still unported.
+  Then the rest: `v1.me.security` (two-step state, who requires it, passkeys and
+  whether they can be used here) and `v1.admin.users.two-step.reset` (the authenticator,
+  recovery codes and passkeys go, every sign-in of the person ends, this build's
+  sessions included, and the reset is recorded with its reason and mailed). The
+  "set up two-step first" guard now covers every signed-in operation but
+  RequireTwoStep's allowed list, right after the sign-in check, as in PHP; `{user}` is
+  no route unless it is a number. The gate tests' unported example is now
+  `v1.billing-accounts.index`. T044 is done.
+- T046 so far: password recovery. `v1.auth.forgot-password` and
+  `v1.auth.reset-password` use the broker's own rows in `password_reset_tokens`
+  (bcrypt of the token, an hour to use it, one link a minute), so a link either build
+  mailed works on the other; the broker's 200 ms timebox is kept. A reset sets the
+  password and a new remember token, revokes the person's agent connections and OAuth
+  tokens, ends their live kept sign-ins, push devices and the PHP application's
+  sessions; this build's own sessions end on the password fingerprint they hold. The
+  recorder keeps what the reset changed as an example of its own (`reset.done.effects`,
+  with the query that reads it), and the Go test compares its own result with it. The
+  mail links to the platform's portal; a portal address's link and brand come with
+  portal addresses. Then password confirmation: `v1.auth.confirm-password` keeps
+  `auth.password_confirmed_at` in the session and `PasswordConfirmed` answers 423
+  after 15 minutes, as `password.confirm` does (tested with the first route that uses
+  it). A signed-in route now checks the person before its own limit counts, and a
+  limiter's 429 keeps `no-cache, private`, as PHP renders it before the no-store rule.
+  A password is checked on its first 72 bytes, as PHP's bcrypt reads it. Then kept
+  sign-ins: "Keep me signed in" issues a `kept_sign_ins` row and the `iot_kept`
+  cookie after the password alone or after the second step, `ResumeKept` (in the
+  session stack) signs a browser with no session back in from a live one and ends a
+  session whose kept sign-in has ended, and a sign-out ends the session's and the
+  cookie's and drops the push devices of either. Sessions are not shared between the
+  builds, and neither are kept sign-ins: a row this build issues carries
+  `portal_address = 'build:go'`, which no PHP address has, so each build resumes only
+  its own and tells the browser to drop the other's cookie. The recorder's
+  `kept.*` examples are replayed with the cookie this build set. Ending other
+  sign-ins came with two-step enrolment (T044); T046 is otherwise done but for the
+  passkey confirmation, which comes with passkeys (T045).
+- T050, first part (PR 4b): the api family rebuilt on the Go build, and the portal,
+  unchanged, signed in with "Keep me signed in". On the security page it asked for the
+  password, set two-step up from the QR code with a code from the authenticator, and
+  showed eight recovery codes. After a sign-out, sign-in asked for the code and let
+  the person in. "Forgot password?" mailed a link to the development mailbox,
+  through the alerts worker. The new password signed in with a recovery code ("7 of 8
+  left"), and two-step was turned off again. Each change of two-step mailed the
+  person and wrote its activity row, as on PHP; a reset writes neither, as on PHP.
+  Left for T050: a passkey set up on PHP, signing in on this build (needs T045).
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

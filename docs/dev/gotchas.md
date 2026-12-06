@@ -507,6 +507,18 @@ Things that have cost time before. Add to this list when something surprises you
   extension, and a database with a connection cannot be copied, so the template has
   its workers stopped and takes no connections; to look inside, connect to a test
   package's copy (`api_go_test_<hash>`).
+- **The recorder exits 0 when it throws.** Laravel's console exception handler takes
+  an uncaught exception in `tooling/api-go/record-examples.php`, prints it and leaves
+  the exit status at 0, so `prepare-test-db` only fails later with `schema
+  "api_go_test" does not exist`. Run the recorder by hand on a freshly migrated and
+  seeded scratch database to see the error (in zsh, pass the variables as an array:
+  `env $vars` does not split a string). The template keeps what the recorder left:
+  the Go tests start from the state after the last example, so a section that changes
+  a person (a password reset) puts them back before the next.
+- **The Go tests' memory session store cannot end other sessions.** Laravel Go's
+  `DestroyOtherSessions` works only with a store that indexes sessions by person (the
+  database store, as the stack runs). A test of "ends the person's other sign-ins"
+  runs with `SESSION_DRIVER=database` (`tests.NewWithEnv`), or it passes on nothing.
 - **Where a PHP refusal is made decides its headers, and the Go build has to say
   so.** Laravel renders an exception at the middleware that threw it, so an answer
   carries only what the middleware outside that point add. An unknown organization
