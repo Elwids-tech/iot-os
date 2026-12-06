@@ -67,7 +67,7 @@ func TestARefusalNeedsNoSignInAndComesBeforeValidation(t *testing.T) {
 
 	// No credentials and a body that validates nowhere: the answer is still the refusal,
 	// not 401, 419 or 422.
-	res := client.PostBody("/api/v1/auth/forgot-password", "application/json", []byte(`{"email": 7`))
+	res := client.PostBody("/api/v1/sign-up", "application/json", []byte(`{"email": 7`))
 
 	res.AssertStatus(http.StatusNotImplemented)
 	tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)

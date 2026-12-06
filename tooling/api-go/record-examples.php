@@ -627,6 +627,101 @@ Carbon\Carbon::setTestNow(now()->addSeconds(301));
 $expect($session->send('two-step.expired', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp('JBSWY3DPEHPK3PXP')]), 422, 'a code after five minutes');
 Carbon\Carbon::setTestNow();
 
+/* ------------------------------------------------------ a forgotten password */
+
+// Asking for a link answers the same whoever has the address. The link's token is the
+// broker's row; the template keeps none, and the mail is the queue's, not the template's.
+$forgot = '/api/v1/auth/forgot-password';
+$reset = '/api/v1/auth/reset-password';
+$resetPerson = $person('Reese Reset', 'reset@example.test');
+$session = $browser();
+$session->send('forgot.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+foreach ([
+    'empty' => [], 'number' => ['email' => 7], 'invalid' => ['email' => 'not an address'],
+    'long' => ['email' => str_repeat('a', 250).'@example.test'],
+] as $case => $body) {
+    $expect($session->send("forgot.check.{$case}", 'POST', $forgot, $body), 422, "a forgotten password with {$case}");
+}
+$expect($session->send('forgot.unknown', 'POST', $forgot, ['email' => 'nobody-here@example.test']), 200, 'a forgotten password nobody has');
+$expect($session->send('forgot.known', 'POST', $forgot, ['email' => '  Reset@Example.TEST ']), 200, 'a forgotten password');
+if (DB::table('password_reset_tokens')->where('email', $resetPerson->email)->count() !== 1) {
+    fwrite(STDERR, "record-examples: no reset token was made\n");
+    exit(1);
+}
+$expect($session->send('forgot.again', 'POST', $forgot, ['email' => 'reset@example.test']), 200, 'a forgotten password asked for again');
+DB::table('password_reset_tokens')->delete();
+DB::table('jobs')->where('queue', 'alerts')->delete();
+
+// A reset ends every sign-in the person has, and every agent's access: what it changed is
+// kept as an example of its own, read by the query beside it. The person is then put
+// back as they were, so the Go tests reset the same password.
+const RESET_TOKEN = 'recorded-reset-token';
+$resetEffects = <<<'SQL'
+    select json_build_object(
+        'kept', (select json_agg(json_build_object('label', label, 'ended', ended_at is not null, 'reason', end_reason) order by label) from public.kept_sign_ins where user_id = u.id),
+        'push_devices', (select count(*) from public.push_devices where user_id = u.id),
+        'sessions', (select count(*) from public.sessions where user_id = u.id),
+        'agents', (select json_agg(json_build_object('revoked', revoked_at is not null, 'reason', revoked_reason, 'by', revoked_by_user_id)) from public.agent_connections where user_id = u.id),
+        'access_tokens', (select json_agg(revoked) from public.oauth_access_tokens where user_id = u.id),
+        'refresh_tokens', (select json_agg(r.revoked) from public.oauth_refresh_tokens r join public.oauth_access_tokens a on a.id = r.access_token_id where a.user_id = u.id),
+        'reset_tokens', (select count(*) from public.password_reset_tokens where email = u.email),
+        'remember_token', length(u.remember_token)
+    )::text as effects from public.users u where u.email = 'reset@example.test'
+    SQL;
+$resetSignIns = static function () use ($resetPerson, $acme): void {
+    $id = $resetPerson->getKey();
+    foreach (['live' => [null, '+30 days'], 'ended' => [LONG_AGO, '+30 days'], 'lapsed' => [null, '-1 day']] as $label => [$ended, $expires]) {
+        DB::table('kept_sign_ins')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'secret_hash' => hash('sha256', $label), 'label' => $label,
+            'created_at' => LONG_AGO, 'expires_at' => now()->modify($expires), 'ended_at' => $ended, 'end_reason' => $ended === null ? null : 'signed_out']);
+    }
+    DB::table('push_devices')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'endpoint' => 'https://push.example.test/reset', 'endpoint_hash' => hash('sha256', 'reset'),
+        'public_key' => 'key', 'auth_token' => 'auth', 'content_encoding' => 'aes128gcm', 'label' => 'Phone', 'created_at' => LONG_AGO, 'last_synced_at' => LONG_AGO]);
+    DB::table('sessions')->insert(['id' => 'reset-person-php-session', 'user_id' => $id, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+    $client = (string) Str::uuid();
+    DB::table('oauth_clients')->insert(['id' => $client, 'name' => 'Reset agent', 'redirect_uris' => '[]', 'grant_types' => '[]', 'revoked' => false, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('agent_connections')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'organization_id' => $acme->getKey(), 'oauth_client_id' => $client,
+        'access_level' => 'read', 'expires_at' => now()->addYear(), 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('oauth_access_tokens')->insert(['id' => str_repeat('r', 80), 'user_id' => $id, 'client_id' => $client, 'revoked' => false, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('oauth_refresh_tokens')->insert(['id' => str_repeat('s', 80), 'access_token_id' => str_repeat('r', 80), 'revoked' => false]);
+    DB::table('password_reset_tokens')->insert(['email' => $resetPerson->email, 'token' => Hash::make(RESET_TOKEN), 'created_at' => now()]);
+};
+$resetSignIns();
+
+$elsewhere = $browser();
+$expect($elsewhere->signIn('reset.elsewhere.login', $resetPerson->email), 200, 'the person signed in elsewhere');
+$session = $browser();
+$session->send('reset.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$newPassword = 'a much longer password';
+foreach ([
+    'empty' => [], 'types' => ['email' => 7, 'token' => 7, 'password' => 123456789012345, 'password_confirmation' => 123456789012345],
+    'short' => ['email' => 'reset@example.test', 'token' => 'x', 'password' => 'short', 'password_confirmation' => 'other'],
+    'long' => ['email' => 'reset@example.test', 'token' => str_repeat('t', 257), 'password' => str_repeat('p', 257), 'password_confirmation' => str_repeat('p', 257)],
+    'unconfirmed' => ['email' => 'reset@example.test', 'token' => RESET_TOKEN, 'password' => $newPassword],
+    'spaces' => ['email' => 'reset@example.test', 'token' => '   ', 'password' => '            ', 'password_confirmation' => '            '],
+] as $case => $body) {
+    $expect($session->send("reset.check.{$case}", 'POST', $reset, $body), 422, "a reset with {$case}");
+}
+$expect($session->send('reset.wrong-token', 'POST', $reset, ['email' => 'reset@example.test', 'token' => 'not-the-token', 'password' => $newPassword, 'password_confirmation' => $newPassword]), 422, 'a reset with a wrong token');
+$expect($session->send('reset.unknown', 'POST', $reset, ['email' => 'nobody-here@example.test', 'token' => RESET_TOKEN, 'password' => $newPassword, 'password_confirmation' => $newPassword]), 422, 'a reset for nobody');
+$expect($session->send('reset.done', 'POST', $reset, ['email' => ' RESET@example.test', 'token' => RESET_TOKEN, 'password' => $newPassword, 'password_confirmation' => $newPassword]), 200, 'a reset');
+$examples['reset.done.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $resetEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($resetEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$expect($session->send('reset.again', 'POST', $reset, ['email' => 'reset@example.test', 'token' => RESET_TOKEN, 'password' => $newPassword, 'password_confirmation' => $newPassword]), 422, 'a reset token used twice');
+$expect($elsewhere->send('reset.elsewhere.me', 'GET', '/api/v1/me'), 401, 'the other browser after a reset');
+$session = $browser();
+$session->send('reset.signin.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($session->send('reset.signin', 'POST', $login, ['email' => $resetPerson->email, 'password' => $newPassword]), 200, 'a sign-in with the new password');
+
+// Back as they were.
+foreach (['kept_sign_ins', 'push_devices', 'sessions', 'agent_connections', 'oauth_access_tokens'] as $table) {
+    DB::table($table)->where('user_id', $resetPerson->getKey())->delete();
+}
+DB::table('oauth_refresh_tokens')->delete();
+DB::table('oauth_clients')->where('name', 'Reset agent')->delete();
+DB::table('password_reset_tokens')->delete();
+$resetPerson->forceFill(['password' => Hash::make(PASSWORD), 'remember_token' => null])->save();
+$resetSignIns();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

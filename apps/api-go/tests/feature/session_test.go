@@ -235,7 +235,7 @@ func Test_v1_auth_login_EndsTheKeptSignInOfTheBrowser(t *testing.T) {
 		t.Fatal("the recorded example login.remember has no kept sign-in cookie")
 	}
 	open := func() int {
-		rows, err := db.Select[int](client.Context(), "select count(*) from public.kept_sign_ins where ended_at is null")
+		rows, err := db.Select[int](client.Context(), "select count(*) from public.kept_sign_ins where ended_at is null and user_id <> (select id from public.users where email = ?)", resetEmail)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -285,7 +285,10 @@ func Test_v1_auth_logout_EndsTheKeptSignInOfTheBrowser(t *testing.T) {
 
 	tests.Matches(t, "logout.nobody", cookieless(res, "iot_kept"))
 	client.AssertDatabaseHas("public.kept_sign_ins", db.Values{"end_reason": "signed_out"})
-	client.AssertDatabaseCount("public.kept_sign_ins", 1)
+	// The recovery examples' person keeps sign-ins of their own.
+	if count := value[int](t, client, `select count(*)::int from public.kept_sign_ins where user_id <> (select id from public.users where email = ?)`, resetEmail); count != 1 {
+		t.Errorf("public.kept_sign_ins has %d rows, want 1", count)
+	}
 }
 
 // cookieless drops one cookie from a response's Set-Cookie headers, for comparing

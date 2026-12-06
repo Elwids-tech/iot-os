@@ -25,6 +25,14 @@
       "contract": "sha256:db95d05fc46f71485711e79f122f54eb6ae21777119a31f5af2aa2256ef4e764",
       "ported_in": "365"
     },
+    "v1.auth.forgot-password": {
+      "contract": "sha256:26011760cca6620e7e6403f4461e481acc1e00a86adf2cba5d825f2693cae035",
+      "ported_in": "pending"
+    },
+    "v1.auth.reset-password": {
+      "contract": "sha256:f73918b5d3c2ed386270cd92ab7a8065d702db2ceaa2312abc45a42d36a8bcb8",
+      "ported_in": "pending"
+    },
     "v1.auth.login": {
       "contract": "sha256:6ce9934570e21df40751dcfd05c302df1d94a1b00d8056819b7be5509b5f6281",
       "ported_in": "365"

@@ -37,6 +37,8 @@ type Operation struct {
 // once its operation is on the gate list (conformance/ported.json); everything else
 // in the contract is answered by the gate before a route is looked for.
 var Operations = []Operation{
+	{Method: http.MethodPost, Path: "/v1/auth/forgot-password", Handler: authentication.ForgotPassword, Throttle: &authentication.PasswordRecoveryLimiter},
+	{Method: http.MethodPost, Path: "/v1/auth/reset-password", Handler: authentication.ResetPassword, Throttle: &authentication.PasswordResetLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/login", Handler: authentication.Login, Throttle: &authentication.LoginLimiter},
 	// The second step shares the password step's limiter keys (spec 034).
 	{Method: http.MethodPost, Path: "/v1/auth/two-step", Handler: authentication.TwoStep, Throttle: &authentication.LoginLimiter},

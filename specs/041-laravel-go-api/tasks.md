@@ -465,6 +465,18 @@ Notes from building Phase 4:
   validation case, wrong codes, a used recovery code, the fifth attempt and an expired
   sign-in; the tests work out the right code themselves. Enrolment, new recovery
   codes, reset and `me/security` sit behind `password.confirm`, so they follow T046.
+- T046 so far: password recovery. `v1.auth.forgot-password` and
+  `v1.auth.reset-password` use the broker's own rows in `password_reset_tokens`
+  (bcrypt of the token, an hour to use it, one link a minute), so a link either build
+  mailed works on the other; the broker's 200 ms timebox is kept. A reset sets the
+  password and a new remember token, revokes the person's agent connections and OAuth
+  tokens, ends their live kept sign-ins, push devices and the PHP application's
+  sessions; this build's own sessions end on the password fingerprint they hold. The
+  recorder keeps what the reset changed as an example of its own (`reset.done.effects`,
+  with the query that reads it), and the Go test compares its own result with it. The
+  mail links to the platform's portal; a portal address's link and brand come with
+  portal addresses. Left for T046: password confirmation, kept sign-ins, ending other
+  sign-ins.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

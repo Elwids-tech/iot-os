@@ -17,10 +17,12 @@ declare(strict_types=1);
  *
  *   {"security_changed": {"event": "person.recovery_code_used", "details": {"remaining": 2}},
  *    "person": {"name": "...", "email": "..."}}
+ *   {"password_reset": {"token": "..."}, "person": {"name": "...", "email": "..."}}
  *
  * `app.portal` is FRONTEND_URL. No database is needed: nothing here reads one.
  */
 
+use App\Domain\Authentication\Notifications\PasswordResetNotification;
 use App\Domain\Authentication\Notifications\SecurityChanged;
 use App\Domain\Shared\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
@@ -44,9 +46,11 @@ $app->make(ConsoleKernel::class)->bootstrap();
 
 $rendered = [];
 foreach ($input['messages'] as $spec) {
-    if (isset($spec['security_changed'])) {
+    if (isset($spec['security_changed']) || isset($spec['password_reset'])) {
         $person = new User(['name' => $spec['person']['name'], 'email' => $spec['person']['email']]);
-        $message = (new SecurityChanged($spec['security_changed']['event'], $spec['security_changed']['details'] ?? []))->toMail($person);
+        $message = isset($spec['security_changed'])
+            ? (new SecurityChanged($spec['security_changed']['event'], $spec['security_changed']['details'] ?? []))->toMail($person)
+            : (new PasswordResetNotification($spec['password_reset']['token']))->toMail($person);
         $markdown = $app->make(Markdown::class);
         $rendered[] = [
             'subject' => $message->subject,
