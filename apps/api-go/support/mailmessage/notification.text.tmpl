@@ -1,0 +1,17 @@
+{{e .App.Name}}: {{e .App.URL}}
+
+# {{if .Greeting}}{{e .Greeting}}{{else}}Hello!{{end}}
+
+{{range .Intro}}{{e .}}
+
+{{end}}{{if .ActionText}}{{e .ActionText}}: {{e .ActionURL}}
+
+{{end}}{{range .Outro}}{{e .}}
+
+{{end}}{{if .Salutation}}{{e .Salutation}}{{else}}Regards,
+{{e .App.Name}}{{end}}
+
+{{if .ActionText}}If you're having trouble clicking the "{{e .ActionText}}" button, copy and paste the URL below
+into your web browser: [{{e .ActionURL}}]({{e .ActionURL}})
+
+{{end}}© {{.Year}} {{e .App.Name}}. All rights reserved.

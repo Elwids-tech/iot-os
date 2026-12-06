@@ -436,6 +436,13 @@ Notes from building Phase 4:
   were read from what PHP wrote for the same calls (an empty `properties` is `[]`, a
   user's `subject_name` is their name, a server event never carries
   `impersonated_by`).
+- T047 so far: `support/smtp` is the PHP application's `smtp` mailer on the standard
+  library, with its settings and defaults; the Go stack now mails the stack's mailbox.
+  `support/mailmessage` renders a notification mail in Laravel's theme; its test asks
+  `tooling/api-go/render-mail.php` for PHP's rendering of the same messages and compares
+  byte for byte (escaping, libxml's link encoding, CommonMark's link encoding). Known
+  differences: lines are not read as Markdown, and the button's text is escaped in the
+  subcopy where Laravel leaves it raw. Branded mail waits for portal addresses.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 
