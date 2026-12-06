@@ -1164,6 +1164,83 @@ $beacon->refresh()->forceFill(['name' => 'Beacon Labs'])->save();
 DB::table('activity_log')->where('event', 'organization.updated')->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $strict->getKey(), $manager->getKey()])->delete();
 
+/* ------------------------------------------- an organization's members and roles */
+
+// Who belongs, the roles to choose from, and what roles may grant. Zenith Depot gets a
+// crowd, so its member list runs to enough pages for the page links to leave gaps; Vault
+// Works may grant only a few permissions.
+$crowd = [];
+foreach (range(1, 20) as $number) {
+    $crowd[] = $someone = $person(sprintf('Crowd %02d', $number), sprintf('crowd%02d@example.test', $number));
+    $someone->organizations()->attach(Organization::query()->where('slug', 'zenith-depot')->value('id'));
+}
+$vault->forceFill(['permissions_restricted' => true])->save();
+DB::table('organization_permission')->insert(Permission::query()->whereIn('name', ['Device.view', 'Dashboard.view', 'User.view-any'])
+    ->pluck('id')->map(fn (int $id): array => ['organization_id' => $vault->getKey(), 'permission_id' => $id])->all());
+$zenith = Organization::query()->where('slug', 'zenith-depot')->firstOrFail();
+
+$expect($guest->send('members.guest', 'GET', $organizationPath($acme, 'members')), 401, 'the members for a guest');
+$expect($guest->send('roles.guest', 'GET', $organizationPath($acme, 'roles')), 401, 'the roles for a guest');
+$expect($guest->send('role-permissions.guest', 'GET', $organizationPath($acme, 'role-permissions')), 401, 'the role permissions for a guest');
+
+$session = $browser();
+$session->signIn('members.login.admin', $admin->email);
+foreach ([
+    'members' => '', 'members.search' => '?search=Vik', 'members.search.email' => '?search=twostep@', 'members.search.case' => '?search=vik',
+    'members.search.like' => '?search='.rawurlencode('_'), 'members.search.blank' => '?search=%20%20',
+    'members.page-2' => '?per_page=1&page=2', 'members.page-beyond' => '?per_page=2&page=9',
+    'members.page.text' => '?page=two', 'members.page.zero' => '?page=0&per_page=2', 'members.page.padded' => '?page=%202%20&per_page=2',
+    'members.per-page.text' => '?per_page=many', 'members.per-page.zero' => '?per_page=0', 'members.per-page.large' => '?per_page=500',
+    'members.per-page.fraction' => '?per_page=2.7', 'members.per-page.prefix' => '?per_page=2abc', 'members.per-page.empty' => '?per_page=',
+    'members.carried' => '?sort=name&search=e&per_page=1&tags[]=a&tags[]=b%20c&empty=&page=2',
+] as $name => $query) {
+    $expect($session->send($name, 'GET', $organizationPath($acme, 'members').$query), 200, "the members ({$name})");
+}
+$expect($session->send('members.moderator', 'GET', $organizationPath($harbour, 'members')), 200, 'the members for a moderator');
+$expect($session->send('members.other', 'GET', $organizationPath($beacon, 'members')), 403, 'the members of another organization');
+$expect($session->send('members.unknown', 'GET', $organizationPath((string) Str::uuid(), 'members')), 404, 'the members of an unknown organization');
+$expect($session->send('members.not-a-uuid', 'GET', $organizationPath('acme-manufacturing', 'members')), 404, 'the members by slug');
+$expect($session->send('roles', 'GET', $organizationPath($acme, 'roles')), 200, 'the roles');
+$session->send('roles.moderator', 'GET', $organizationPath($harbour, 'roles'));
+$expect($session->send('roles.other', 'GET', $organizationPath($beacon, 'roles')), 403, 'the roles of another organization');
+$expect($session->send('roles.unknown', 'GET', $organizationPath((string) Str::uuid(), 'roles')), 404, 'the roles of an unknown organization');
+$expect($session->send('role-permissions', 'GET', $organizationPath($acme, 'role-permissions')), 200, 'the role permissions');
+$session->send('role-permissions.moderator', 'GET', $organizationPath($harbour, 'role-permissions'));
+$expect($session->send('role-permissions.other', 'GET', $organizationPath($beacon, 'role-permissions')), 403, 'the role permissions of another organization');
+$expect($session->send('role-permissions.unknown', 'GET', $organizationPath((string) Str::uuid(), 'role-permissions')), 404, 'the role permissions of an unknown organization');
+
+// A member, and a moderator with a direct grant.
+$session = $browser();
+$session->signIn('members.login.viewer', $viewer->email);
+$session->send('members.member', 'GET', $organizationPath($acme, 'members'));
+$session->send('roles.member', 'GET', $organizationPath($acme, 'roles'));
+$session->send('role-permissions.member', 'GET', $organizationPath($acme, 'role-permissions'));
+$session->send('members.direct', 'GET', $organizationPath($beacon, 'members'));
+$session->send('roles.direct', 'GET', $organizationPath($beacon, 'roles'));
+$session = $browser();
+$session->signIn('members.login.nobody', $nobody->email);
+$expect($session->send('members.no-role', 'GET', $organizationPath($harbour, 'members')), 403, 'the members for someone with no role');
+$expect($session->send('roles.no-role', 'GET', $organizationPath($harbour, 'roles')), 403, 'the roles for someone with no role');
+$expect($session->send('role-permissions.no-role', 'GET', $organizationPath($harbour, 'role-permissions')), 403, 'the role permissions for someone with no role');
+
+// The platform: a crowd a page at a time, and a narrowed ceiling.
+$codesUsed();
+$session = $browser();
+$expect($session->signIn('members.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($session->send('members.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([1, 2, 7, 8, 9, 12, 13, 14, 20] as $page) {
+    $expect($session->send("members.crowd.{$page}", 'GET', $organizationPath($zenith, 'members')."?per_page=1&page={$page}"), 200, "the crowd's page {$page}");
+}
+$expect($session->send('members.crowd.short', 'GET', $organizationPath($zenith, 'members').'?per_page=2&page=4'), 200, 'the crowd ten pages long');
+$expect($session->send('roles.manager', 'GET', $organizationPath($vault, 'roles')), 200, 'the roles for the platform');
+$expect($session->send('role-permissions.manager', 'GET', $organizationPath($vault, 'role-permissions')), 200, 'a narrowed ceiling for the platform');
+$expect($session->send('members.manager', 'GET', $organizationPath($vault, 'members')), 200, 'the members for the platform');
+
+// Back as they were, but for the crowd, which stays in Zenith Depot so the Go tests read the same ids.
+DB::table('organization_permission')->where('organization_id', $vault->getKey())->delete();
+$vault->forceFill(['permissions_restricted' => false])->save();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

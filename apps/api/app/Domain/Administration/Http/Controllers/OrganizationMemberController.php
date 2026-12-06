@@ -12,6 +12,9 @@ use App\Domain\Administration\Services\OrganizationMembershipManager;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use App\Domain\Shared\Permissions\UserPermission;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -19,6 +22,27 @@ use Illuminate\Http\Response;
 
 final class OrganizationMemberController
 {
+    /**
+     * A member's roles and what each grants, in an order that does not depend on how the
+     * rows happen to be stored: roles by name, permissions by group and name.
+     *
+     * @return array<string, Closure(Builder|Relation): void>
+     */
+    private static function roles(): array
+    {
+        return ['roles' => self::rolesInOrder(...), 'roles.permissions' => self::permissionsInOrder(...)];
+    }
+
+    public static function rolesInOrder(Builder|Relation $query): void
+    {
+        $query->orderBy('roles.display_name')->orderBy('roles.id');
+    }
+
+    public static function permissionsInOrder(Builder|Relation $query): void
+    {
+        $query->orderBy('permissions.group')->orderBy('permissions.name');
+    }
+
     public function __construct(
         private readonly OrganizationAdministrationAuthorization $authorization,
         private readonly OrganizationMembershipManager $members,
@@ -33,7 +57,7 @@ final class OrganizationMemberController
         $grantable = $this->grants->grantable($actor, $organization);
 
         $members = $this->authorization->withinOrganization($organization, fn () => $organization->users()
-            ->with(['roles.permissions'])
+            ->with(self::roles())
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('name', 'like', "%{$search}%")
@@ -41,6 +65,7 @@ final class OrganizationMemberController
                 });
             })
             ->orderBy('name')
+            ->orderBy('users.id')
             ->paginate($perPage)
             ->withQueryString());
 
@@ -60,7 +85,7 @@ final class OrganizationMemberController
         $validated = $request->validated();
         $this->members->syncRoles($organization, $actor, $member, $validated['role_ids']);
 
-        $this->authorization->withinOrganization($organization, fn () => $member->load('roles.permissions'));
+        $this->authorization->withinOrganization($organization, fn () => $member->load(self::roles()));
 
         return (new OrganizationMemberResource($member))->withGrantable($this->grants->grantable($actor, $organization));
     }

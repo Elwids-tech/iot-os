@@ -46,12 +46,13 @@ final class OrganizationRoleController
 
         $roles = Role::query()
             ->where('organization_id', $organization->getKey())
-            ->with('permissions')
+            ->with(['permissions' => OrganizationMemberController::permissionsInOrder(...)])
             ->addSelect(['members_count' => DB::table(config('permission.table_names.model_has_roles'))
                 ->selectRaw('count(*)')
                 ->whereColumn('role_id', 'roles.id')])
             ->orderByDesc('is_default')
             ->orderBy('display_name')
+            ->orderBy('id')
             ->get();
 
         return OrganizationRoleResource::collection(

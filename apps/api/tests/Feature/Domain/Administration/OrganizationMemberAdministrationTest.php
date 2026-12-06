@@ -172,6 +172,24 @@ final class OrganizationMemberAdministrationTest extends TestCase
             ->assertJsonPath('data.0.email', 'acme.moderator@example.test');
     }
 
+    public function test_a_members_roles_and_their_permissions_are_listed_in_order(): void
+    {
+        $this->assignRoles($this->member, [$this->role('member'), $this->role('custom-people-lead')]);
+
+        $member = collect($this->actingAs($this->administrator, 'sanctum')
+            ->getJson($this->url('members'))
+            ->assertOk()
+            ->json('data'))->keyBy('email')['acme.member@example.test'];
+
+        $this->assertSame(['Member', 'People Lead'], array_column($member['roles'], 'display_name'));
+        foreach ($member['roles'] as $role) {
+            $order = array_map(static fn (array $permission): string => $permission['group'].' '.$permission['name'], $role['permissions']);
+            $sorted = $order;
+            sort($sorted);
+            $this->assertSame($sorted, $order);
+        }
+    }
+
     public function test_invitations_can_be_listed_resent_and_revoked_while_open(): void
     {
         $uuid = $this->actingAs($this->administrator, 'sanctum')

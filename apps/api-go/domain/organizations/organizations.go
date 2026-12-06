@@ -22,11 +22,14 @@ type Organization struct {
 	AgentAccessEnabled bool
 	LogoAssetID        *int64
 	LogoDarkAssetID    *int64
+	// PermissionsRestricted: the organization may grant only the permissions a platform
+	// administrator chose for it (its ceiling), not the whole catalogue.
+	PermissionsRestricted bool
 }
 
 const columns = `organization.id, organization.uuid::text as uuid, organization.name, organization.slug,
 	organization.billing_account_id, organization.two_step_required, organization.agent_access_enabled,
-	organization.logo_asset_id, organization.logo_dark_asset_id`
+	organization.logo_asset_id, organization.logo_dark_asset_id, organization.permissions_restricted`
 
 // All reads every organization, by name: what a super administrator sees.
 func All(ctx context.Context) ([]Organization, error) {

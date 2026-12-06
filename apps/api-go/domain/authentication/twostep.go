@@ -59,6 +59,10 @@ func secondStepOf(ctx context.Context, user *User, platform map[string]bool) (se
 	return step, nil
 }
 
+// PasskeysOffered reports whether browsers offer passkeys on this deployment, for
+// other domains that ask whether a person's passkeys count.
+func PasskeysOffered(deployment *settings.Settings) bool { return passkeysAvailable(deployment) }
+
 // passkeysAvailable reports whether browsers offer passkeys on this deployment: every
 // page that could ask for one is served over HTTPS, or from localhost.
 func passkeysAvailable(deployment *settings.Settings) bool {
