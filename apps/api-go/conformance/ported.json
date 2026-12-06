@@ -156,6 +156,14 @@
     "v1.organizations.invitations.destroy": {
       "contract": "sha256:752497da62ca8d8df5a9ea59b334ae727d48bf561fe59d23eedf0acd57ecbfd9",
       "ported_in": "377"
+    },
+    "v1.organizations.invitations.store": {
+      "contract": "sha256:d38b7baba4ce8c1715c4764d614a8951465e8017228ef409717501d875e1e698",
+      "ported_in": "pending"
+    },
+    "v1.organizations.invitations.resend": {
+      "contract": "sha256:126aacbbefc2119f7f3c95cbbc5d8b1472a13f505befb53eb47faf5b23177990",
+      "ported_in": "pending"
     }
   }
 }

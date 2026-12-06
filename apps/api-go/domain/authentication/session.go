@@ -249,3 +249,13 @@ func Fields(r *web.Request) map[string]any { return trimmed(input(r)) }
 
 // Filled is Laravel's `filled`: present, and not null, a blank string or an empty list.
 func Filled(value any) bool { return filled(value) }
+
+// ValidEmail is Laravel's `email:rfc` rule on text.
+func ValidEmail(value string) bool { return validEmail(value) }
+
+// Size is what Laravel's `max` rule measures of a value with no `numeric` rule: a
+// list's length, else the characters of the value as PHP writes it.
+func Size(value any) int { return size(value) }
+
+// RandomString is Laravel's Str::random: letters and digits.
+func RandomString(length int) (string, error) { return randomString(length) }

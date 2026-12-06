@@ -18,12 +18,16 @@ declare(strict_types=1);
  *   {"security_changed": {"event": "person.recovery_code_used", "details": {"remaining": 2}},
  *    "person": {"name": "...", "email": "..."}}
  *   {"password_reset": {"token": "..."}, "person": {"name": "...", "email": "..."}}
+ *   {"organization_invitation": {"organization": "...", "token": "...", "expires_at": "2026-01-10 09:00:00"}}
  *
  * `app.portal` is FRONTEND_URL. No database is needed: nothing here reads one.
  */
 
+use App\Domain\Administration\Models\OrganizationInvitation;
+use App\Domain\Administration\Notifications\OrganizationInvitationNotification;
 use App\Domain\Authentication\Notifications\PasswordResetNotification;
 use App\Domain\Authentication\Notifications\SecurityChanged;
+use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Mail\Markdown;
@@ -46,6 +50,22 @@ $app->make(ConsoleKernel::class)->bootstrap();
 
 $rendered = [];
 foreach ($input['messages'] as $spec) {
+    if (isset($spec['organization_invitation'])) {
+        // An organization with no billing account: no brand, links on the platform's portal.
+        $organization = (new Organization)->forceFill(['name' => $spec['organization_invitation']['organization']])->setRelation('billingAccount', null);
+        $invitation = (new OrganizationInvitation)->forceFill(['grants_super_admin' => false, 'expires_at' => $spec['organization_invitation']['expires_at']])
+            ->setRelation('organization', $organization);
+        $message = (new OrganizationInvitationNotification($invitation, $spec['organization_invitation']['token']))
+            ->toMail(new Illuminate\Notifications\AnonymousNotifiable);
+        $markdown = $app->make(Markdown::class);
+        $rendered[] = [
+            'subject' => $message->subject,
+            'html' => (string) $markdown->render($message->markdown, $message->data()),
+            'text' => (string) $markdown->renderText($message->markdown, $message->data()),
+        ];
+
+        continue;
+    }
     if (isset($spec['security_changed']) || isset($spec['password_reset'])) {
         $person = new User(['name' => $spec['person']['name'], 'email' => $spec['person']['email']]);
         $message = isset($spec['security_changed'])

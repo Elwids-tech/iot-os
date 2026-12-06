@@ -42,6 +42,7 @@ final class OrganizationRoleManager
         $roles = Role::query()
             ->where('organization_id', $organization->getKey())
             ->whereIn('id', $roleIds)
+            ->orderBy('id')
             ->get();
 
         if ($roles->count() !== count($roleIds)) {

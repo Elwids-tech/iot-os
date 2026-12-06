@@ -570,6 +570,10 @@ Notes from building Phase 4:
   invitation list and revocation. In PHP open invitations now come newest first with
   the id breaking ties, and an invitation's roles in the order they were made.
   Sending and resending invitations (mail) and the public invitation pages follow.
+  Part 5d ported sending and resending invitations with their mail and limits. Mail
+  for an organization whose billing account has a brand in effect is refused by name
+  (`branded mail`) until the branded template is ported; the recorder answers with the
+  brand off. In PHP the roles an invitation offers are read in id order.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

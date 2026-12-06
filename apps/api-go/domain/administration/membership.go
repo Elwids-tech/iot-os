@@ -404,11 +404,22 @@ func revokeConnections(ctx context.Context, member, organization, by int64) erro
 // application's intval leaves them, each once.
 func roleIDsOf(fields map[string]any) ([]int64, *api.Invalid) {
 	invalid := &api.Invalid{}
+	ids := roleIDsInto(fields, invalid)
+	if invalid.Any() {
+		return nil, invalid
+	}
+
+	return ids, nil
+}
+
+// roleIDsInto is roleIDsOf adding what is wrong to invalid, after the request's other
+// fields.
+func roleIDsInto(fields map[string]any, invalid *api.Invalid) []int64 {
 	value := fields["role_ids"]
 	if !authentication.Filled(value) {
 		invalid.Add("role_ids", "The role ids field is required.")
 
-		return nil, invalid
+		return nil
 	}
 	type item struct {
 		key   string
@@ -432,7 +443,7 @@ func roleIDsOf(fields map[string]any) ([]int64, *api.Invalid) {
 	default:
 		invalid.Add("role_ids", "The role ids field must be an array.")
 
-		return nil, invalid
+		return nil
 	}
 
 	var ids []int64
@@ -453,11 +464,8 @@ func roleIDsOf(fields map[string]any) ([]int64, *api.Invalid) {
 			ids = append(ids, id)
 		}
 	}
-	if invalid.Any() {
-		return nil, invalid
-	}
 
-	return ids, nil
+	return ids
 }
 
 // integerOf is Laravel's `integer` rule (FILTER_VALIDATE_INT) with the value it stands for.

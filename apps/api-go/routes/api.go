@@ -79,6 +79,8 @@ var Operations = []Operation{
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/roles/{role}", Handler: administration.UpdateRole, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/roles/{role}", Handler: administration.DestroyRole, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/invitations", Handler: administration.Invitations, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/invitations", Handler: administration.StoreInvitation, SignedIn: true, Throttle: &administration.InvitationLimiter},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/invitations/{invitation}/resend", Handler: administration.ResendInvitation, SignedIn: true, Throttle: &administration.InvitationLimiter},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/invitations/{invitation}", Handler: administration.RevokeInvitation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/role-permissions", Handler: administration.RolePermissions, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
