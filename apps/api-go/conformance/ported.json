@@ -136,6 +136,18 @@
     "v1.organizations.members.destroy": {
       "contract": "sha256:a19384e415a80373e4f5ce2258f20094ef335bf8021e7358288af47d86ef7c2a",
       "ported_in": "376"
+    },
+    "v1.organizations.roles.store": {
+      "contract": "sha256:1a7d5a16ca7b7ff2921fb63a462b1e76975c12cc808aa513e492ed1e9594086e",
+      "ported_in": "pending"
+    },
+    "v1.organizations.roles.update": {
+      "contract": "sha256:4974222d6833b2ad449a81aa2ee74d146060da66533112fdf4465f23328dc006",
+      "ported_in": "pending"
+    },
+    "v1.organizations.roles.destroy": {
+      "contract": "sha256:f282d36d97c749196766cbe81af9ee3b68792726e41288ba2473c226d7975ad9",
+      "ported_in": "pending"
     }
   }
 }

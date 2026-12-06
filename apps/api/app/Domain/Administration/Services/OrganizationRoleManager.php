@@ -83,7 +83,7 @@ final class OrganizationRoleManager
             $role->syncPermissions($permissions);
             ActivityLog::record('organization.role.created', $organization, $actor, $role, ['permissions' => $this->permissionNames($role)]);
 
-            return $role->load('permissions');
+            return $role->load(['permissions' => Role::permissionsInOrder(...)]);
         });
     }
 
@@ -109,7 +109,7 @@ final class OrganizationRoleManager
             $role->syncPermissions($permissions);
             $this->recordChanges('organization.role.updated', $role, $actor, $before);
 
-            return $role->fresh(['permissions']);
+            return $role->fresh()?->load(['permissions' => Role::permissionsInOrder(...)]) ?? $role;
         });
     }
 
@@ -128,7 +128,7 @@ final class OrganizationRoleManager
             $role->syncPermissions($this->tenantPermissions($organization, $permissionNames));
             $this->recordChanges('organization.role.updated', $role, $actor, $before);
 
-            return $role->fresh(['permissions']);
+            return $role->fresh()?->load(['permissions' => Role::permissionsInOrder(...)]) ?? $role;
         });
     }
 
