@@ -663,6 +663,20 @@ Notes from building Phase 4:
   what the runtime reports back (`events`, `events/batch`) and the automation command
   check, so on this build the runtime keeps its reports until they are ported.
 
+  Part 8b takes the runtime's reports (T064 stays open for the rest): `events` and
+  `events/batch`, with the inbox that drops a report sent twice, and the reports about
+  devices themselves: heartbeat, connection, gateway, source and device presence,
+  births, command status, the answer to a deployment (applied, failed, stopped) and a
+  finished retention cleanup. A batch applies in one transaction with a savepoint per
+  report, as in PHP. Refused as not available, which the runtime sends again and so
+  loses nothing: usage counts, connectivity episodes, automation intents and workflow
+  reports, and inside the ported types a command to an override point, a collected
+  device following its data source's command points, a failed stop taking its place
+  back, and the answer a device move waits for. The runtime delivers in order, so on
+  this build its reports stop at the first refused one until those are ported. The
+  runtime's routes are not held to the form field limit, which PHP applies to forms
+  only: a full batch was answered 413 before.
+
 ## Phase 9: Adapters — User Story 4 (P2)
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked

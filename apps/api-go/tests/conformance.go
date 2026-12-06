@@ -136,7 +136,7 @@ func (c *checker) Handle(r *web.Request, next web.Next) *web.Response {
 	switch {
 	case !inContract && !refused(res):
 		record.Kind, record.Result = "unlisted", "unchecked"
-	case operation.hash != entry.Contract:
+	case inContract && operation.hash != entry.Contract:
 		// Behind: the gate has already refused it, and there is nothing to learn.
 		return res
 	case status == http.StatusInternalServerError && c.expectsFailure():

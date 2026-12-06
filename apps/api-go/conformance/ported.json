@@ -304,6 +304,14 @@
     "POST /api/internal/devices/outbox/{event}/ack": {
       "contract": "sha256:699955008fe9db5c719879d8a586ce044f02c53917c48c18dfd3e33a4577c63c",
       "ported_in": "383"
+    },
+    "POST /api/internal/devices/events": {
+      "contract": "sha256:31f301f421cc6994b2ed14599525b2bf57917ad0b4e5d36ecf2e0bde6010a217",
+      "ported_in": "pending"
+    },
+    "POST /api/internal/devices/events/batch": {
+      "contract": "sha256:417e2380c09365f352054df974e8b54eb06ca2076f10a94f848af3dce04ddf77",
+      "ported_in": "pending"
     }
   }
 }

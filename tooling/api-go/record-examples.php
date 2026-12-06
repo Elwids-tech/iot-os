@@ -2833,6 +2833,298 @@ DB::table('device_operations')->where('uuid', '00000000-0000-4000-8000-000000000
 DB::table('devices')->where('id', $vav->getKey())->update(['deployment_status' => 'applied', 'desired_configuration_uuid' => null, 'deployment_generation' => 1]);
 DB::table('device_configurations')->where('uuid', '00000000-0000-4000-8000-0000000000c1')->delete();
 
+/* --------------------------------------------------- what the device runtime reports */
+
+// The runtime's reports (spec 041, T062): one event, or a batch in stream order. They
+// change devices, gateways, sources, commands and the audit trail, so the tables they
+// touch are copied first and put back afterwards; the fixtures are made by SQL a test
+// runs again.
+$eventTables = ['device_commands' => 'id', 'device_operations' => 'id', 'device_configurations' => 'id', 'devices' => 'id', 'device_discovery_candidates' => 'id', 'sparkplug_gateways' => 'id',
+    'sparkplug_connections' => 'id', 'activity_log' => 'id', 'device_inbox' => 'uuid', 'integration_events' => 'id', 'integration_streams' => 'organization_id'];
+DB::statement('create schema if not exists recorded_before');
+foreach (array_keys($eventTables) as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+DB::statement('create table recorded_before.billing_device_peaks as table public.billing_device_peaks');
+
+$eventSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'));
+        configuration bigint := nextval('public.device_configurations_id_seq');
+        connection bigint := nextval('public.sparkplug_connections_id_seq');
+        gateway bigint := nextval('public.sparkplug_gateways_id_seq');
+        source bigint := nextval('public.device_discovery_candidates_id_seq');
+        live bigint := nextval('public.devices_id_seq');
+        starting bigint := nextval('public.devices_id_seq');
+        stopping bigint := nextval('public.devices_id_seq');
+        failing bigint := nextval('public.devices_id_seq');
+        keeping bigint := nextval('public.devices_id_seq');
+    begin
+        insert into public.sparkplug_connections select made.* from public.sparkplug_connections c, lateral jsonb_populate_record(c, jsonb_build_object(
+            'id', connection, 'uuid', '00000000-0000-4000-8000-0000000e00c1', 'name', 'Events', 'group_id', 'events', 'host_id', 'events-host', 'username', 'events-user')) made
+          where c.group_id = 'plant';
+        insert into public.sparkplug_gateways select made.* from (select g from public.sparkplug_gateways g order by g.id limit 1) first, lateral jsonb_populate_record(first.g, jsonb_build_object(
+            'id', gateway, 'uuid', '00000000-0000-4000-8000-0000000e00a1', 'sparkplug_connection_id', connection, 'edge_node_id', 'evt-edge', 'name', 'Events gateway',
+            'username', null, 'presence', 'offline', 'session_id', 'session-1')) made;
+        insert into public.device_discovery_candidates select made.* from (select s from public.device_discovery_candidates s order by s.id limit 1) first, lateral jsonb_populate_record(first.s, jsonb_build_object(
+            'id', source, 'uuid', '00000000-0000-4000-8000-0000000e00b1', 'sparkplug_gateway_id', gateway, 'source_device_id', 'evt-src', 'status', 'assigned', 'presence', 'offline',
+            'session_id', 'session-1', 'birth_revision', 1, 'metrics', '[{"name": "temperature", "datatype": "Double"}]'::jsonb)) made;
+
+        -- Running, on the source above.
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', live, 'uuid', '00000000-0000-4000-8000-0000000e00d1', 'code', 'evt-live',
+            'name', 'Events live', 'presence', 'unknown', 'device_discovery_candidate_id', source, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1)) made;
+        -- What its commands were made for: a configuration that names its parameters.
+        insert into public.device_configurations (id, uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at)
+            select configuration, '00000000-0000-4000-8000-0000000e0061', live, c.device_profile_artifact_id, 9, repeat('e', 64), jsonb_build_object('profile_canonical_json',
+                '{"parameters":[{"uuid":"00000000-0000-4000-8000-0000000e0091","key":"setpoint"},{"uuid":"00000000-0000-4000-8000-0000000e0092","key":"enabled"}]}'), '2026-01-10 09:00:00+00'
+              from public.device_configurations c where c.uuid = pump.applied_configuration_uuid;
+        -- Waiting for its first activation.
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', starting, 'uuid', '00000000-0000-4000-8000-0000000e00d2', 'code', 'evt-start',
+            'name', 'Events start', 'lifecycle', 'registered', 'deployment_status', 'pending', 'deployment_generation', 2, 'applied_configuration_uuid', null, 'applied_generation', null,
+            'last_applied_configuration_uuid', null, 'presence', 'unseen', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1)) made;
+        insert into public.device_operations (uuid, device_id, target_state, kind, expected_generation, generation, configuration_uuid, status, outstanding_key, created_at)
+            values ('00000000-0000-4000-8000-0000000e00f2', starting, 'active', 'activate', 1, 2, pump.desired_configuration_uuid, 'pending', 'evt-start', '2026-01-10 09:00:00+00');
+        -- Waiting to stop, with commands outstanding.
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', stopping, 'uuid', '00000000-0000-4000-8000-0000000e00d3', 'code', 'evt-stop',
+            'name', 'Events stop', 'deployment_status', 'pending', 'deployment_generation', 2, 'desired_configuration_uuid', null, 'device_discovery_candidate_id', null,
+            'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1)) made;
+        insert into public.device_operations (uuid, device_id, target_state, kind, expected_generation, generation, configuration_uuid, status, outstanding_key, created_at)
+            values ('00000000-0000-4000-8000-0000000e00f3', stopping, 'inactive', 'deactivate', 1, 2, null, 'pending', 'evt-stop', '2026-01-10 09:00:00+00');
+        -- Its first activation is about to fail: it gives its place back.
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', failing, 'uuid', '00000000-0000-4000-8000-0000000e00d4', 'code', 'evt-fail',
+            'name', 'Events fail', 'lifecycle', 'registered', 'deployment_status', 'pending', 'deployment_generation', 2, 'applied_configuration_uuid', null, 'applied_generation', null,
+            'last_applied_configuration_uuid', null, 'presence', 'unseen', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null,
+            'limit_place_at', '2026-01-10 09:00:00+00', 'state_revision', 1)) made;
+        insert into public.device_operations (uuid, device_id, target_state, kind, expected_generation, generation, configuration_uuid, status, outstanding_key, created_at)
+            values ('00000000-0000-4000-8000-0000000e00f4', failing, 'active', 'activate', 1, 2, pump.desired_configuration_uuid, 'pending', 'evt-fail', '2026-01-10 09:00:00+00');
+        -- Its deactivation is about to fail: it stays running and takes its place back.
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', keeping, 'uuid', '00000000-0000-4000-8000-0000000e00d5', 'code', 'evt-keep',
+            'name', 'Events keep', 'deployment_status', 'pending', 'deployment_generation', 2, 'desired_configuration_uuid', null, 'device_discovery_candidate_id', null,
+            'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1)) made;
+        insert into public.device_operations (uuid, device_id, target_state, kind, expected_generation, generation, configuration_uuid, status, outstanding_key, created_at)
+            values ('00000000-0000-4000-8000-0000000e00f5', keeping, 'inactive', 'deactivate', 1, 2, null, 'pending', 'evt-keep', '2026-01-10 09:00:00+00');
+
+        insert into public.device_commands (uuid, device_id, device_configuration_id, parameter_uuid, idempotency_key, value, status, outstanding_key, created_by, confirmed_at, expires_at, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000e00e1', live, configuration, '00000000-0000-4000-8000-0000000e0091', '00000000-0000-4000-8000-0000000e0071', '21.5', 'pending', 'evt-live-1', pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000e00e2', live, configuration, '00000000-0000-4000-8000-0000000e0092', '00000000-0000-4000-8000-0000000e0072', 'true', 'sent', 'evt-live-2', pump.created_by, null, '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000e00e3', live, configuration, '00000000-0000-4000-8000-0000000e0093', '00000000-0000-4000-8000-0000000e0073', '"auto"', 'observed', null, pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000e00e8', live, configuration, '00000000-0000-4000-8000-0000000e0092', '00000000-0000-4000-8000-0000000e0078', 'false', 'sent', 'evt-live-8', pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000e00e4', stopping, configuration, '00000000-0000-4000-8000-0000000e0091', '00000000-0000-4000-8000-0000000e0074', '1', 'prepared', 'evt-stop-1', pump.created_by, null, '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000e00e5', stopping, configuration, '00000000-0000-4000-8000-0000000e0091', '00000000-0000-4000-8000-0000000e0075', '2', 'pending', 'evt-stop-2', pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000e00e6', stopping, configuration, '00000000-0000-4000-8000-0000000e0091', '00000000-0000-4000-8000-0000000e0076', '3', 'pending', 'evt-stop-3', pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000e00e7', stopping, configuration, '00000000-0000-4000-8000-0000000e0091', '00000000-0000-4000-8000-0000000e0077', '4', 'sent', 'evt-stop-4', pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+    end
+    $$
+    SQL;
+DB::unprepared($eventSetup);
+$examples['events.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $eventSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$reporter = $browser();
+$acmeUuid = $acme->uuid;
+$pumpConfiguration = Device::where('code', 'pump-01')->where('organization_id', $acme->getKey())->value('desired_configuration_uuid');
+$adaptersConnection = SparkplugConnection::where('group_id', 'adapters-acme')->value('uuid');
+const EVENTS_CONNECTION = '00000000-0000-4000-8000-0000000e00c1';
+const NO_SUCH = '00000000-0000-4000-8000-0000000e0fff';
+$eventOrder = [];
+$eventNumber = 0;
+// One report, under a UUID of its own unless one is given: what it answers is checked.
+$report = static function (string $name, int $status, string $type, mixed $payload, ?string $uuid = null) use ($reporter, $expect, &$eventOrder, &$eventNumber): string {
+    $uuid ??= sprintf('00000000-0000-4000-8000-eeee%08d', ++$eventNumber);
+    $got = $reporter->send("events.{$name}", 'POST', '/api/internal/devices/events', ['uuid' => $uuid, 'type' => $type, 'payload' => $payload], RUNTIME);
+    if ($got !== $status) {
+        fwrite(STDERR, "NOTE the report {$name} answered {$got}, not {$status}\n");
+    }
+    $eventOrder[] = "events.{$name}";
+
+    return $uuid;
+};
+$device = static fn (string $letter, array $more = []): array => ['organization_uuid' => $acmeUuid, 'device_uuid' => "00000000-0000-4000-8000-0000000e00d{$letter}", ...$more];
+
+$expect($reporter->send('events.guest', 'POST', '/api/internal/devices/events', ['uuid' => NO_SUCH, 'type' => 'runtime.heartbeat.v1', 'payload' => ['at' => 'now']], []), 401, 'a report without a token');
+$eventOrder[] = 'events.guest';
+foreach ([
+    'empty' => [], 'uuid' => ['uuid' => 'first', 'type' => 'runtime.heartbeat.v1', 'payload' => ['at' => 'now']],
+    'type' => ['uuid' => NO_SUCH, 'type' => 'runtime.unknown.v1', 'payload' => ['at' => 'now']], 'type.list' => ['uuid' => NO_SUCH, 'type' => ['runtime.heartbeat.v1'], 'payload' => ['at' => 'now']],
+    'payload.text' => ['uuid' => NO_SUCH, 'type' => 'runtime.heartbeat.v1', 'payload' => 'now'], 'payload.empty' => ['uuid' => NO_SUCH, 'type' => 'runtime.heartbeat.v1', 'payload' => []],
+    'payload.list' => ['uuid' => NO_SUCH, 'type' => 'runtime.heartbeat.v1', 'payload' => ['now']],
+] as $case => $body) {
+    $reporter->send("events.check.{$case}", 'POST', '/api/internal/devices/events', $body, RUNTIME);
+    $eventOrder[] = "events.check.{$case}";
+}
+
+$beat = $report('heartbeat', 200, 'runtime.heartbeat.v1', ['at' => '2026-01-10T09:00:00Z']);
+$report('heartbeat.again', 200, 'runtime.heartbeat.v1', ['at' => '2026-01-10T09:00:00Z'], $beat);
+
+$report('connection.online', 200, 'connection.presence.v1', ['connection_uuid' => EVENTS_CONNECTION, 'presence' => 'online']);
+$report('connection.unknown', 200, 'connection.presence.v1', ['connection_uuid' => NO_SUCH, 'presence' => 'online']);
+$report('connection.unnamed', 422, 'connection.presence.v1', ['presence' => 'online']);
+$report('connection.not-a-uuid', 422, 'connection.presence.v1', ['connection_uuid' => 'first', 'presence' => 'online']);
+$report('connection.no-presence', 422, 'connection.presence.v1', ['connection_uuid' => EVENTS_CONNECTION]);
+
+$seen = ['connection_uuid' => EVENTS_CONNECTION, 'edge_node_id' => 'evt-edge', 'device_id' => 'evt-src', 'received_at' => '2026-02-01T10:00:00Z'];
+$report('source.other-session', 200, 'discovery.presence.v1', [...$seen, 'session_id' => 'session-0', 'presence' => 'online']);
+$report('source.online', 200, 'discovery.presence.v1', [...$seen, 'session_id' => 'session-1', 'presence' => 'online']);
+$report('source.no-gateway', 200, 'discovery.presence.v1', [...$seen, 'edge_node_id' => 'evt-none', 'session_id' => 'session-1', 'presence' => 'online']);
+$report('source.unknown', 200, 'discovery.presence.v1', [...$seen, 'connection_uuid' => NO_SUCH, 'session_id' => 'session-1', 'presence' => 'online']);
+
+$report('cleanup', 200, 'retention.cleanup.v1', ['organization_uuid' => $acmeUuid, 'status' => 'succeeded', 'deleted_rows' => '12', 'diagnostic' => str_repeat('é', 2100)]);
+$report('cleanup.bare', 200, 'retention.cleanup.v1', ['organization_uuid' => $acmeUuid]);
+$report('cleanup.unknown', 200, 'retention.cleanup.v1', ['organization_uuid' => NO_SUCH, 'status' => 'succeeded']);
+$report('cleanup.unnamed', 422, 'retention.cleanup.v1', ['status' => 'succeeded']);
+
+$edge = ['connection_uuid' => EVENTS_CONNECTION, 'edge_node_id' => 'evt-edge'];
+$report('gateway.other-session', 200, 'gateway.presence.v1', [...$edge, 'presence' => 'offline', 'session_id' => 'session-9']);
+$report('gateway.online', 200, 'gateway.presence.v1', [...$edge, 'presence' => 'online', 'session_id' => 'session-2', 'last_seen_at' => '2026-02-01T10:05:00Z']);
+$report('gateway.offline', 200, 'gateway.presence.v1', [...$edge, 'presence' => 'offline', 'session_id' => 'session-2']);
+$report('gateway.new', 200, 'gateway.presence.v1', ['connection_uuid' => EVENTS_CONNECTION, 'edge_node_id' => 'evt-new', 'presence' => 'online', 'session_id' => 'session-a', 'last_seen_at' => '2026-02-01T10:06:00Z']);
+$report('gateway.sessionless', 200, 'gateway.presence.v1', ['connection_uuid' => EVENTS_CONNECTION, 'edge_node_id' => 'evt-new', 'presence' => 'offline']);
+$report('gateway.adapter-gone', 200, 'gateway.presence.v1', ['connection_uuid' => $adaptersConnection, 'edge_node_id' => 'evt-gone', 'presence' => 'offline', 'session_id' => 'session-a']);
+$report('gateway.unknown', 200, 'gateway.presence.v1', ['connection_uuid' => NO_SUCH, 'edge_node_id' => 'evt-edge', 'presence' => 'online']);
+$report('gateway.unnamed', 422, 'gateway.presence.v1', ['edge_node_id' => 'evt-edge', 'presence' => 'online']);
+$report('gateway.no-edge', 422, 'gateway.presence.v1', ['connection_uuid' => EVENTS_CONNECTION, 'presence' => 'online']);
+
+$born = [...$edge, 'device_id' => 'evt-src', 'session_id' => 'session-3', 'received_at' => '2026-02-01T10:10:00Z'];
+$report('birth.same', 200, 'discovery.birth.v1', [...$born, 'metrics' => [['name' => 'temperature', 'datatype' => 'Double', 'value' => 20.5, 'timestamp' => '2026-02-01T10:10:00Z']]]);
+$report('birth.changed', 200, 'discovery.birth.v1', [...$born, 'session_id' => 'session-4', 'metrics' => [['name' => 'temperature', 'datatype' => 'Float'], ['name' => 'humidity', 'datatype' => 'Double']]]);
+$report('birth.reordered', 200, 'discovery.birth.v1', [...$born, 'session_id' => 'session-4', 'metrics' => [['name' => 'humidity', 'datatype' => 'Double'], ['name' => 'temperature', 'datatype' => 'Float']]]);
+$report('birth.new', 200, 'discovery.birth.v1', [...$born, 'device_id' => 'evt-src-2', 'metrics' => []]);
+$report('birth.new-gateway', 200, 'discovery.birth.v1', [...$born, 'edge_node_id' => 'evt-born', 'metrics' => [['name' => 'level', 'datatype' => 'Int32']]]);
+$report('birth.collected', 200, 'discovery.birth.v1', ['connection_uuid' => $adaptersConnection, 'edge_node_id' => 'building-1', 'device_id' => 'vav-a', 'session_id' => 'session-b',
+    'received_at' => '2026-02-01T10:11:00Z', 'metrics' => [['name' => 'temperature', 'datatype' => 'Double']]]);
+$report('birth.adapter-gone', 200, 'discovery.birth.v1', ['connection_uuid' => $adaptersConnection, 'edge_node_id' => 'evt-gone', 'device_id' => 'vav-a', 'session_id' => 'session-b',
+    'received_at' => '2026-02-01T10:11:00Z', 'metrics' => []]);
+$report('birth.no-metrics', 422, 'discovery.birth.v1', $born);
+$report('birth.unknown', 200, 'discovery.birth.v1', [...$born, 'connection_uuid' => NO_SUCH, 'metrics' => []]);
+
+$present = $device('1', ['generation' => 1, 'configuration_uuid' => $pumpConfiguration]);
+$report('presence.online', 200, 'device.presence.v1', [...$present, 'presence' => 'online', 'last_seen_at' => '2026-02-01T10:20:00Z', 'diagnostic' => '']);
+$report('presence.lost', 200, 'device.presence.v1', [...$present, 'presence' => 'unknown', 'diagnostic' => 'Connection lost; waiting for it to reconnect.']);
+$report('presence.old-generation', 200, 'device.presence.v1', [...$present, 'generation' => 7, 'presence' => 'offline']);
+$report('presence.old-configuration', 200, 'device.presence.v1', [...$device('1'), 'presence' => 'offline']);
+$report('presence.unknown', 200, 'device.presence.v1', [...$present, 'device_uuid' => NO_SUCH, 'presence' => 'offline']);
+$report('presence.elsewhere', 200, 'device.presence.v1', [...$present, 'organization_uuid' => $harbour->uuid, 'presence' => 'offline']);
+$report('presence.unnamed', 422, 'device.presence.v1', ['presence' => 'offline']);
+$report('presence.none', 422, 'device.presence.v1', $present);
+
+$command = static fn (string $letter, array $more = []): array => [...$device('1'), 'command_uuid' => "00000000-0000-4000-8000-0000000e00e{$letter}", ...$more];
+$report('command.sent', 200, 'command.status.v1', $command('1', ['status' => 'sent', 'sent_at' => '2026-02-01T10:30:00Z']));
+$report('command.observed', 200, 'command.status.v1', $command('1', ['status' => 'observed', 'diagnostic' => 'Seen at the device.']));
+$report('command.settled', 200, 'command.status.v1', $command('1', ['status' => 'failed']));
+$report('command.refused', 200, 'command.status.v1', $command('2', ['status' => 'failed', 'reason' => 'the_server_refused_the_write_as_out_of_range', 'diagnostic' => 'Out of range.']));
+$report('command.done-before', 200, 'command.status.v1', $command('3', ['status' => 'weird']));
+$report('command.unknown', 200, 'command.status.v1', $command('9', ['status' => 'sent']));
+$report('command.unnamed', 422, 'command.status.v1', [...$device('1'), 'status' => 'sent']);
+
+$starting = $device('2', ['generation' => 2, 'operation_uuid' => '00000000-0000-4000-8000-0000000e00f2', 'configuration_uuid' => $pumpConfiguration, 'presence' => 'online']);
+$report('applied.old-generation', 200, 'device.applied.v1', [...$starting, 'generation' => 1]);
+$report('applied.other-operation', 200, 'device.applied.v1', [...$starting, 'operation_uuid' => NO_SUCH]);
+$report('applied.other-configuration', 200, 'device.applied.v1', [...$starting, 'configuration_uuid' => NO_SUCH]);
+$report('applied.as-stopped', 200, 'device.deactivated.v1', $device('2', ['generation' => 2]));
+$report('applied', 200, 'device.applied.v1', $starting);
+$report('applied.settled', 200, 'device.applied.v1', $starting);
+
+$stopping = $device('3', ['generation' => 2, 'operation_uuid' => '00000000-0000-4000-8000-0000000e00f3']);
+$report('stopped.as-applied', 200, 'device.applied.v1', [...$stopping, 'configuration_uuid' => null]);
+$report('stopped', 200, 'device.deactivated.v1', [...$stopping, 'uncertain_command_uuids' => ['00000000-0000-4000-8000-0000000e00e6']]);
+
+$report('failed', 200, 'device.failed.v1', $device('4', ['generation' => 2, 'diagnostic' => 'The profile names a metric the source does not report.']));
+$report('failed.unknown', 200, 'device.failed.v1', [...$device('4'), 'device_uuid' => NO_SUCH, 'generation' => 2]);
+$report('command.bad-status', 422, 'command.status.v1', $command('8', ['status' => 'weird']));
+
+// A batch, in stream order: each report gets its own answer.
+$batch = static function (string $name, int $status, mixed $events) use ($reporter, $expect, &$eventOrder): void {
+    $expect($reporter->send("events.batch.{$name}", 'POST', '/api/internal/devices/events/batch', $events, RUNTIME), $status, "the batch {$name}");
+    $eventOrder[] = "events.batch.{$name}";
+};
+$expect($reporter->send('events.batch.guest', 'POST', '/api/internal/devices/events/batch', ['events' => []], []), 401, 'a batch without a token');
+$eventOrder[] = 'events.batch.guest';
+$batch('check.empty', 422, []);
+$batch('check.none', 422, ['events' => []]);
+$batch('check.text', 422, ['events' => 'all']);
+$batch('check.keyed', 422, ['events' => ['first' => ['uuid' => NO_SUCH, 'type' => 'runtime.heartbeat.v1', 'payload' => ['at' => 'now']]]]);
+$batch('check.many', 422, ['events' => array_fill(0, 501, 'one')]);
+$batch('mixed', 200, ['events' => [
+    ['uuid' => '00000000-0000-4000-8000-eeee90000001', 'type' => 'runtime.heartbeat.v1', 'payload' => ['at' => '2026-01-10T09:01:00Z']],
+    'not a report',
+    ['uuid' => 'first', 'type' => 'runtime.heartbeat.v1', 'payload' => ['at' => 'now']],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000002', 'type' => 'runtime.unknown.v1', 'payload' => ['at' => 'now']],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000001', 'type' => 'runtime.heartbeat.v1', 'payload' => ['at' => '2026-01-10T09:01:00Z']],
+    ['uuid' => $beat, 'type' => 'runtime.heartbeat.v1', 'payload' => ['at' => '2026-01-10T09:00:00Z']],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000003', 'type' => 'command.status.v1', 'payload' => $command('8', ['status' => 'weird'])],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000004', 'type' => 'connection.presence.v1', 'payload' => ['connection_uuid' => 'first', 'presence' => 'online']],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000005', 'type' => 'connection.presence.v1', 'payload' => ['connection_uuid' => NO_SUCH, 'presence' => 'online']],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000006', 'type' => 'gateway.presence.v1', 'payload' => [...$edge, 'presence' => 'online', 'session_id' => 'session-5', 'last_seen_at' => '2026-02-01T11:00:00Z']],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000007', 'type' => 'device.presence.v1', 'payload' => [...$present, 'presence' => 'online', 'last_seen_at' => '2026-02-01T11:00:00Z']],
+]]);
+
+$eventEffects = <<<'SQL'
+    select json_build_object(
+        'devices', (select json_agg(json_build_object('code', code, 'lifecycle', lifecycle, 'presence', presence, 'deployment_status', deployment_status, 'generation', deployment_generation,
+            'applied_generation', applied_generation, 'desired', desired_configuration_uuid is not null, 'applied', applied_configuration_uuid is not null,
+            'last_applied', last_applied_configuration_uuid is not null, 'diagnostic', diagnostic, 'last_seen_at', last_seen_at, 'seen_by_runtime', runtime_seen_at < '2090-01-01',
+            'place', limit_place_at is not null, 'state_revision', state_revision) order by code) from public.devices where code like 'evt-%' and code <> 'evt-keep'),
+        'heartbeat', (select json_build_object('devices', count(*) filter (where runtime_seen_at < '2090-01-01'), 'unseen', count(*) filter (where runtime_seen_at is null or runtime_seen_at >= '2090-01-01'))
+            from public.devices where applied_configuration_uuid is not null and code not like 'evt-%'),
+        'gateways', (select json_agg(json_build_object('edge', g.edge_node_id, 'name', g.name, 'organization', (select slug from public.organizations where id = g.organization_id),
+            'presence', g.presence, 'session', g.session_id, 'last_seen_at', case when g.last_seen_at > now() - interval '1 day' then 'now' else g.last_seen_at::text end,
+            'seen_by_runtime', g.runtime_seen_at < '2090-01-01') order by g.edge_node_id)
+            from public.sparkplug_gateways g join public.sparkplug_connections c on c.id = g.sparkplug_connection_id where c.group_id in ('events', 'adapters-acme')),
+        'sources', (select json_agg(json_build_object('edge', g.edge_node_id, 'source', s.source_device_id, 'organization', (select slug from public.organizations where id = s.organization_id),
+            'status', s.status, 'presence', s.presence, 'session', s.session_id, 'birth_revision', s.birth_revision, 'metrics', s.metrics, 'last_seen_at', s.last_seen_at)
+            order by g.edge_node_id, s.source_device_id)
+            from public.device_discovery_candidates s join public.sparkplug_gateways g on g.id = s.sparkplug_gateway_id
+            join public.sparkplug_connections c on c.id = g.sparkplug_connection_id where c.group_id in ('events', 'adapters-acme')),
+        'commands', (select json_agg(json_build_object('uuid', uuid, 'status', status, 'outstanding_key', outstanding_key, 'sent_at', sent_at, 'completed', completed_at is not null,
+            'diagnostic', diagnostic, 'reason', reason) order by uuid) from public.device_commands where uuid::text like '00000000-0000-4000-8000-0000000e00e%'),
+        'operations', (select json_agg(json_build_object('uuid', uuid, 'status', status, 'outstanding_key', outstanding_key, 'completed', completed_at is not null, 'diagnostic', diagnostic) order by uuid)
+            from public.device_operations where uuid::text like '00000000-0000-4000-8000-0000000e00f%' and uuid <> '00000000-0000-4000-8000-0000000e00f5'),
+        'activity', (select json_agg(json_build_object('log', log_name, 'description', description, 'event', event, 'organization', (select slug from public.organizations where id = organization_id),
+            'subject_type', subject_type, 'subject_uuid', subject_uuid, 'subject_name', subject_name, 'causer_type', causer_type,
+            'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id)
+            from public.activity_log where id > :activity),
+        'inbox', (select json_agg(json_build_object('uuid', uuid, 'type', type) order by uuid) from public.device_inbox),
+        'journal', (select json_agg(json_build_object('type', e.type, 'device_uuid', e.device_uuid, 'resource_uuid', e.resource_uuid, 'snapshot', e.snapshot::jsonb,
+            'occurred_at', case when e.occurred_at > now() - interval '1 day' then 'now' else e.occurred_at::text end,
+            'sequence', e.sequence - coalesce((select b.sequence from (:streams) b where b.organization_id = e.organization_id), 0)) order by e.id)
+            from public.integration_events e where e.id > :events),
+        'peaks', (select json_agg(json_build_object('peak', peak, 'this_month', month = date_trunc('month', now() at time zone 'UTC')::date) order by billing_account_id, month) from public.billing_device_peaks)
+    )::text as effects
+    SQL;
+// Counted from the logs and streams as they were: the same numbers in a database made
+// from this one, where the copies are gone.
+$streamsBefore = collect(DB::select('select organization_id, sequence from recorded_before.integration_streams order by organization_id'))
+    ->map(fn (object $stream) => "select {$stream->organization_id}::bigint as organization_id, {$stream->sequence}::bigint as sequence")->implode(' union all ');
+$eventEffects = strtr($eventEffects, [
+    ':activity' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.activity_log'),
+    ':events' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.integration_events'),
+    ':streams' => $streamsBefore !== '' ? $streamsBefore : 'select null::bigint as organization_id, 0::bigint as sequence where false',
+]);
+$examples['events.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $eventEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($eventEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+// A failed deactivation takes the device's place back, which this recording keeps for the
+// PHP application's answer only: a test of the Go build expects its refusal.
+$report('failed.kept', 200, 'device.failed.v1', $device('5', ['generation' => 2, 'diagnostic' => 'The runtime could not stop it.']));
+array_pop($eventOrder);
+$examples['events.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => $eventOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Everything is put back as it was copied.
+foreach ($eventTables as $table => $key) {
+    DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.{$key} = now.{$key})");
+}
+foreach ($eventTables as $table => $key) {
+    $columns = collect(DB::select('select column_name from information_schema.columns where table_schema = ? and table_name = ? order by ordinal_position', ['public', $table]))
+        ->pluck('column_name')->reject(fn (string $column) => $column === $key)->map(fn (string $column) => '"'.$column.'"');
+    DB::statement("update public.{$table} now set (".$columns->implode(', ').') = (select '.$columns->map(fn (string $column) => "was.{$column}")->implode(', ')
+        ." from recorded_before.{$table} was where was.{$key} = now.{$key}) where exists (select 1 from recorded_before.{$table} was where was.{$key} = now.{$key} and was::text is distinct from now::text)");
+}
+DB::statement('delete from public.billing_device_peaks');
+DB::statement('insert into public.billing_device_peaks select * from recorded_before.billing_device_peaks');
+DB::statement('drop schema recorded_before cascade');
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();
