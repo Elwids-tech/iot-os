@@ -167,19 +167,19 @@
     },
     "v1.admin.invitations.index": {
       "contract": "sha256:96899635405240963b128443b94e7208d1acda9f019ed93c69447e85cc2e0f4d",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.invitations.destroy": {
       "contract": "sha256:a649e5ae87cd3b77ad72c4a975d9bcecd819334d516efb479beff80186bd2730",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.invitations.store": {
       "contract": "sha256:2932e2793fe01cabd861f60e8aaf3d3a3a1f81094adc2212822d6b64efa00be7",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.super-administrators.invitations.store": {
       "contract": "sha256:5c5d49da69b9967865c1ae40a2be3e816eb044819ca45c4b8915a626f0372e67",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.invitations.accept": {
       "contract": "sha256:bb3b29d1301136500da424247ca3f53f18b48518e77bbc83e02703756fd0fb99",
@@ -191,75 +191,75 @@
     },
     "v1.admin.users.index": {
       "contract": "sha256:1b3b0f770b8f5b961726a501829a85d56ec7364c4a9a0a6af26270b41a2d0532",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.platform-team.index": {
       "contract": "sha256:89be7284ac4e9076f488100714c5c2061ee22fb3c25dc3402984db5244d5d81c",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.platform-team.update": {
       "contract": "sha256:a822656fa64123f263f8b88e2ec28f5ecea34e953ea4f2357c5254add0a2e725",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.super-administrators.update": {
       "contract": "sha256:706499385a81f544706987a7435c702a176eefba0fb77773790349f65e9cde04",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.super-administrators.destroy": {
       "contract": "sha256:e27337c4f924e55097a7362ca5f697a5a04c2dfbd6c725265db69d7acc9d8ca5",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.roles.index": {
       "contract": "sha256:72259a2d8879b6dc908f36f7de71ab6fde9337069d90d2eeb11d54c517710b65",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.roles.show": {
       "contract": "sha256:fb79711a8d44e607169efa61e89f4c3fe7a5d6f781a16cab6c3de2705fe45b5d",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.roles.permissions.update": {
       "contract": "sha256:73ee3b9d161fad515b4fce31d0a4669c750df23ae419e03ad1100e37e302166f",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.index": {
       "contract": "sha256:df9371997c5248dd02667d29e118bd6eb766139895fc4cdd309fd7ce9b0f9625",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.update": {
       "contract": "sha256:6a3b0b5d168b517fbc86005c9db454ad9f5d08844130a9f34c6b98a1e28dd9be",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.roles.index": {
       "contract": "sha256:48044644704c47b3bddc2bb6daa04290760fe8fcc5a64f970e7f4d7264ff343f",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.permissions.show": {
       "contract": "sha256:24baf6309f1fd31cfe66433811f75e2665bbe2eba4ac0d0ac566d4ba1c032d9e",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.permissions.update": {
       "contract": "sha256:c529e77f5eb9c01cff12e5a342d1809dbd4f6eb0d7865a0d1c0f900e56d3f748",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.building-writes.show": {
       "contract": "sha256:cef6386334529af1ebd6052222ad6dec09ec6b6add4a0002b15465ca0ef6b060",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.building-writes.update": {
       "contract": "sha256:03b52da8df8ff49fd2a5db070756e527faebf18e4c2e236bc4f8321a306c9161",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.adapter-private-ranges.show": {
       "contract": "sha256:243dc90dd0a74112e90b93efb50830b6014ff1d76c92a7fcb35f04194fe8f55d",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.integration-streams.index": {
       "contract": "sha256:78b1d3e85eaf057babe2e20c1b8b9c66f4975c8d05926723b2c2a28649bd6732",
-      "ported_in": "pending"
+      "ported_in": "379"
     },
     "v1.admin.organizations.adapter-private-ranges.update": {
       "contract": "sha256:1c8bcaaed0a76a1c8648c6d451a4ad9a326ec9909ffcb62677f07d3f4be772b3",
-      "ported_in": "pending"
+      "ported_in": "379"
     }
   }
 }
