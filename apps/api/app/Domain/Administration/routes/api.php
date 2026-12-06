@@ -63,6 +63,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('invitations.index');
             Route::post('organizations/{organization}/invitations', [PlatformInvitationController::class, 'store'])
+                ->whereUuid('organization')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.invitations.store');
             Route::get('organizations/{organization}/permissions', [PlatformOrganizationPermissionController::class, 'show'])
@@ -96,6 +97,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.building-writes.update');
             Route::delete('invitations/{invitation}', [PlatformInvitationController::class, 'destroy'])
+                ->whereUuid('invitation')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('invitations.destroy');
             Route::get('roles', [PlatformRoleController::class, 'index'])

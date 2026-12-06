@@ -1780,6 +1780,103 @@ DB::table('organization_invitations')->whereIn('uuid', [$superInvited, $vikInvit
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $nobody->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+/* ------------------------------------------------- the platform's invitations */
+
+// Mona manages organizations for the platform: she lists every invitation, sends one
+// into Beacon and revokes one. Cara, a super administrator with a second step, invites
+// another and revokes Kim's. Cara stays; what is made here goes afterwards.
+$chiefSecret = 'KRSXG5CTMVRXEZLU';
+$chief = $person('Cara Chief', 'chief@example.test', [
+    'is_super_admin' => true, 'two_factor_secret' => encrypt($chiefSecret), 'two_factor_recovery_codes' => encrypt('[]'), 'two_factor_confirmed_at' => LONG_AGO,
+]);
+$invitationsBeforePlatform = (int) DB::table('organization_invitations')->max('id');
+$platformInvitations = '/api/v1/admin/invitations';
+$platformInvite = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/invitations';
+$superInvite = '/api/v1/admin/super-administrators/invitations';
+$platformEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties) order by id), '[]') from public.activity_log
+            where event like 'organization.invitation.%' or event = 'super_administrator.invited'),
+        'invitations', (select json_agg(json_build_object('email', invitation.email, 'organization', (select slug from public.organizations where id = invitation.organization_id),
+            'roles', invitation.role_ids, 'super', invitation.grants_super_admin, 'revoked', invitation.revoked_at is not null,
+            'by', (select email from public.users where id = invitation.invited_by_user_id)) order by invitation.email, invitation.id)
+            from public.organization_invitations invitation where invitation.uuid::text not like '0b0e0000-%' or invitation.revoked_at > invitation.created_at + interval '1 day')
+    )::text as effects
+    SQL;
+$keepPlatformEffects = static function (string $name) use (&$examples, $platformEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $platformEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($platformEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+$expect($guest->send('platform-invitation.index.guest', 'GET', $platformInvitations), 401, 'the platform\'s invitations for a guest');
+$expect($guest->send('platform-invitation.store.guest', 'POST', $platformInvite($beacon), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 401, 'a platform invitation by a guest');
+$expect($guest->send('platform-invitation.destroy.guest', 'DELETE', $platformInvitations.'/'.$ann), 401, 'a platform revocation by a guest');
+$expect($guest->send('super-invitation.store.guest', 'POST', $superInvite, ['email' => 'new@example.test']), 401, 'a super administrator invitation by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-invitation.login.admin', $admin->email);
+$expect($asha->send('platform-invitation.index.admin', 'GET', $platformInvitations), 403, 'the platform\'s invitations for an organization administrator');
+$expect($asha->send('platform-invitation.store.admin', 'POST', $platformInvite($beacon), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 403, 'a platform invitation by an organization administrator');
+$expect($asha->send('platform-invitation.store.admin.invalid', 'POST', $platformInvite($beacon), []), 403, 'an invalid platform invitation by an organization administrator');
+$expect($asha->send('platform-invitation.destroy.admin', 'DELETE', $platformInvitations.'/'.$ann), 403, 'a platform revocation by an organization administrator');
+$expect($asha->send('super-invitation.store.admin', 'POST', $superInvite, ['email' => 'new@example.test']), 403, 'a super administrator invitation by an organization administrator');
+$expect($asha->send('super-invitation.store.admin.invalid', 'POST', $superInvite, []), 422, 'an invalid super administrator invitation by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-invitation.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-invitation.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([
+    'platform-invitation.index' => '', 'platform-invitation.index.search' => '?search=a', 'platform-invitation.index.search.case' => '?search=EXAMPLE',
+    'platform-invitation.index.search.wild' => '?search='.rawurlencode('_a'), 'platform-invitation.index.search.blank' => '?search=%20%20',
+    'platform-invitation.index.page-2' => '?per_page=3&page=2&search=example', 'platform-invitation.index.per-page.big' => '?per_page=500',
+    'platform-invitation.index.per-page.zero' => '?per_page=0', 'platform-invitation.index.per-page.text' => '?per_page=many',
+] as $name => $query) {
+    $expect($mona->send($name, 'GET', $platformInvitations.$query), 200, "the platform's invitations {$query}");
+}
+foreach ([
+    'empty' => [], 'invalid' => ['email' => 'not an address', 'role_ids' => []], 'types' => ['email' => 5, 'role_ids' => ['x', 'x']],
+] as $case => $body) {
+    $expect($mona->send("platform-invitation.store.check.{$case}", 'POST', $platformInvite($beacon), $body), 422, "a platform invitation with {$case}");
+}
+$expect($mona->send('platform-invitation.store.unknown', 'POST', $platformInvite((string) Str::uuid()), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 404, 'a platform invitation into an unknown organization');
+$expect($mona->send('platform-invitation.store.not-a-uuid', 'POST', $platformInvite('beacon-labs'), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 404, 'a platform invitation into an organization by name');
+$expect($mona->send('platform-invitation.store.member', 'POST', $platformInvite($beacon), ['email' => $viewer->email, 'role_ids' => [$beaconModerator]]), 422, 'a platform invitation for a member');
+$expect($mona->send('platform-invitation.store.foreign-role', 'POST', $platformInvite($beacon), ['email' => 'new@example.test', 'role_ids' => [$memberRole]]), 422, 'a platform invitation with another organization\'s role');
+$expect($mona->send('platform-invitation.store', 'POST', $platformInvite($beacon), ['email' => ' Platform.New@Example.TEST ', 'role_ids' => [$beaconModerator]]), 201, 'a platform invitation');
+$made('platform-invitation.store');
+$expect($mona->send('platform-invitation.destroy.unknown', 'DELETE', $platformInvitations.'/'.Str::uuid()), 404, 'an unknown invitation revoked by the platform');
+$expect($mona->send('platform-invitation.destroy.not-a-uuid', 'DELETE', $platformInvitations.'/ann'), 404, 'an invitation by name revoked by the platform');
+$expect($mona->send('platform-invitation.destroy.super', 'DELETE', $platformInvitations.'/'.$kim), 403, 'a super administrator invitation revoked by a manager');
+$expect($mona->send('platform-invitation.destroy.accepted', 'DELETE', $platformInvitations.'/'.$fay), 422, 'an accepted invitation revoked by the platform');
+$expect($mona->send('platform-invitation.destroy.expired', 'DELETE', $platformInvitations.'/'.$eve), 422, 'an expired invitation revoked by the platform');
+$expect($mona->send('platform-invitation.destroy', 'DELETE', $platformInvitations.'/'.$ann), 204, 'an invitation revoked by the platform');
+$expect($mona->send('platform-invitation.destroy.again', 'DELETE', $platformInvitations.'/'.$ann), 422, 'an invitation revoked twice');
+$expect($mona->send('super-invitation.store.manager.invalid', 'POST', $superInvite, ['email' => 'nope']), 422, 'an invalid super administrator invitation by a manager');
+$expect($mona->send('super-invitation.store.manager', 'POST', $superInvite, ['email' => 'new@example.test']), 403, 'a super administrator invitation by a manager');
+
+$cara = $browser();
+$expect($cara->signIn('super-invitation.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('super-invitation.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+foreach (['empty' => [], 'invalid' => ['email' => 'not an address'], 'long' => ['email' => str_repeat('a', 250).'@example.test'], 'type' => ['email' => ['a@example.test']]] as $case => $body) {
+    $expect($cara->send("super-invitation.store.check.{$case}", 'POST', $superInvite, $body), 422, "a super administrator invitation with {$case}");
+}
+$expect($cara->send('super-invitation.store.already', 'POST', $superInvite, ['email' => ' Super@Example.test ']), 422, 'a super administrator invitation for one');
+$expect($cara->send('super-invitation.store', 'POST', $superInvite, ['email' => ' New.Chief@Example.TEST ']), 201, 'a super administrator invitation');
+$made('super-invitation.store');
+$expect($cara->send('super-invitation.store.again', 'POST', $superInvite, ['email' => 'new.chief@example.test']), 201, 'a super administrator invitation sent again');
+$made('super-invitation.store.again');
+$expect($cara->send('platform-invitation.destroy.chief.super', 'DELETE', $platformInvitations.'/'.$kim), 204, 'a super administrator invitation revoked by a super administrator');
+$expect($cara->send('platform-invitation.index.chief', 'GET', $platformInvitations.'?search=ben'), 200, 'the platform\'s invitations for a super administrator');
+$keepPlatformEffects('platform-invitation.effects');
+
+DB::table('organization_invitations')->where('id', '>', $invitationsBeforePlatform)->delete();
+DB::table('organization_invitations')->whereIn('uuid', [$ann, $kim])->update(['revoked_at' => null, 'updated_at' => DB::raw('created_at')]);
+DB::table('activity_log')->where('event', 'like', 'organization.invitation.%')->orWhere('event', 'super_administrator.invited')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

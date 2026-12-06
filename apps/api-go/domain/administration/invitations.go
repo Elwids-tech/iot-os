@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/audit"
+	"app/domain/authentication"
 	"app/domain/organizations"
 	"app/support/api"
 	"app/support/php"
@@ -241,11 +242,26 @@ func RevokeInvitation(r *web.Request) *web.Response {
 	if invitation.OrganizationID == nil || *invitation.OrganizationID != organization.ID {
 		return api.Message(http.StatusNotFound, "")
 	}
+
+	return revoke(r, user, actor, invitation)
+}
+
+// revoke is OrganizationInvitationManager::revoke: a pending invitation, whose roles the
+// person could hand out (a super administrator's has none to check), stops working.
+func revoke(r *web.Request, user *authentication.User, actor organizations.Member, invitation *invitationRow) *web.Response {
 	if !invitation.pending(date.Now(r).UTC()) {
 		return api.Refused("invitation", "Only pending invitations can be revoked.")
 	}
-	if err := ensureRoles(r, actor, *organization, invitation, "invitation"); err != nil {
-		return answered(err)
+	if !invitation.GrantsSuperAdmin && invitation.OrganizationID != nil {
+		organization, err := organizations.ByID(r, *invitation.OrganizationID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if organization != nil {
+			if err := ensureRoles(r, actor, *organization, invitation, "invitation"); err != nil {
+				return answered(err)
+			}
+		}
 	}
 
 	err := db.Transaction(r, func(ctx context.Context) error {

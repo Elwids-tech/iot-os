@@ -165,6 +165,22 @@
       "contract": "sha256:126aacbbefc2119f7f3c95cbbc5d8b1472a13f505befb53eb47faf5b23177990",
       "ported_in": "378"
     },
+    "v1.admin.invitations.index": {
+      "contract": "sha256:96899635405240963b128443b94e7208d1acda9f019ed93c69447e85cc2e0f4d",
+      "ported_in": "pending"
+    },
+    "v1.admin.invitations.destroy": {
+      "contract": "sha256:a649e5ae87cd3b77ad72c4a975d9bcecd819334d516efb479beff80186bd2730",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.invitations.store": {
+      "contract": "sha256:2932e2793fe01cabd861f60e8aaf3d3a3a1f81094adc2212822d6b64efa00be7",
+      "ported_in": "pending"
+    },
+    "v1.admin.super-administrators.invitations.store": {
+      "contract": "sha256:5c5d49da69b9967865c1ae40a2be3e816eb044819ca45c4b8915a626f0372e67",
+      "ported_in": "pending"
+    },
     "v1.invitations.accept": {
       "contract": "sha256:bb3b29d1301136500da424247ca3f53f18b48518e77bbc83e02703756fd0fb99",
       "ported_in": "378"

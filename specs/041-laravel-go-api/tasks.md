@@ -577,6 +577,11 @@ Notes from building Phase 4:
   ported the page an invitation link opens and accepting it (a new account, an
   account signed in, a super administrator invitation), with the welcome mail; the
   mail renderer now writes `**strong**` as Laravel does.
+  Part 5e ported the platform's invitations: the list of every invitation, an
+  invitation into an organization for the platform, revoking any of them, and
+  inviting a super administrator. In PHP the list now breaks ties by id, the routes
+  answer 404 for an organization or invitation named by anything but a UUID (they
+  answered 500 on PostgreSQL), and the contract lists 422 for revoking.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

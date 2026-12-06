@@ -51,6 +51,20 @@ final class PlatformInvitationApiTest extends TestCase
         $this->assertNotNull(OrganizationInvitation::query()->where('uuid', $invitationUuid)->firstOrFail()->revoked_at);
     }
 
+    public function test_an_organization_or_invitation_named_by_anything_but_a_uuid_is_not_found(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $administrator = User::query()->where('email', 'platform-admin@example.test')->firstOrFail();
+
+        $this->actingAs($administrator, 'sanctum')
+            ->postJson('/api/v1/admin/organizations/acme-manufacturing/invitations', ['email' => 'invited@example.test', 'role_ids' => [1]])
+            ->assertNotFound();
+        $this->actingAs($administrator, 'sanctum')
+            ->deleteJson('/api/v1/admin/invitations/invited')
+            ->assertNotFound();
+    }
+
     public function test_super_administrators_can_load_roles_for_an_organization(): void
     {
         $this->seed(DatabaseSeeder::class);

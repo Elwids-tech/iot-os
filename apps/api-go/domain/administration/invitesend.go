@@ -62,6 +62,29 @@ func StoreInvitation(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
+	email, asked, invalid := invitationInput(r)
+	if invalid.Any() {
+		return invalid.Response()
+	}
+	user, actor, refused := roleActor(r, *organization, UserCreate)
+	if refused != nil {
+		return refused
+	}
+	id, refused := invite(r, *organization, user, actor, email, asked)
+	if refused != nil {
+		return refused
+	}
+	response := invitationAnswer(r, user, *organization, id)
+	if response.Status == http.StatusOK {
+		response.Status = http.StatusCreated
+	}
+
+	return response
+}
+
+// invitationInput is StoreOrganizationInvitationRequest: an address, and the roles to
+// offer. The address comes back trimmed and in lower case.
+func invitationInput(r *web.Request) (string, []int64, *api.Invalid) {
 	fields := authentication.Fields(r)
 	invalid := &api.Invalid{}
 	value := fields["email"]
@@ -78,30 +101,30 @@ func StoreInvitation(r *web.Request) *web.Response {
 		}
 	}
 	asked := roleIDsInto(fields, invalid)
-	if invalid.Any() {
-		return invalid.Response()
-	}
-	user, actor, refused := roleActor(r, *organization, UserCreate)
-	if refused != nil {
-		return refused
-	}
-	email := strings.ToLower(strings.Trim(text, " \t\n\r\x00\x0B"))
+
+	return strings.ToLower(strings.Trim(text, " \t\n\r\x00\x0B")), asked, invalid
+}
+
+// invite is OrganizationInvitationManager::invite: someone not yet a member, offered
+// roles the person inviting could hand out, mailed the link. An open invitation to the
+// same address is revoked.
+func invite(r *web.Request, organization organizations.Organization, user *authentication.User, actor organizations.Member, email string, asked []int64) (int64, *web.Response) {
 	if err := ensureNotMember(r, organization.ID, email); err != nil {
-		return answered(err)
+		return 0, answered(err)
 	}
 	roles, err := rolesFor(r, organization.ID, asked)
 	if err != nil {
-		return answered(err)
+		return 0, answered(err)
 	}
-	if err := ensureChosenRoles(r, actor, *organization, roles, "role_ids"); err != nil {
-		return answered(err)
+	if err := ensureChosenRoles(r, actor, organization, roles, "role_ids"); err != nil {
+		return 0, answered(err)
 	}
-	if refused := refuseBranded(r, *organization); refused != nil {
-		return refused
+	if refused := refuseBranded(r, organization); refused != nil {
+		return 0, refused
 	}
 	token, err := authentication.RandomString(64)
 	if err != nil {
-		return web.Fail(err)
+		return 0, web.Fail(err)
 	}
 
 	var id int64
@@ -123,17 +146,9 @@ func StoreInvitation(r *web.Request) *web.Response {
 			return err
 		}
 		var uuid string
-		made, err := db.Select[struct {
-			ID   int64
-			UUID string
-		}](ctx, `insert into public.organization_invitations
-			(uuid, organization_id, email, role_ids, token_hash, invited_by_user_id, expires_at, created_at, updated_at)
-			values (gen_random_uuid(), ?, ?, ?::json, ?, ?, ?, ?, ?) returning id, uuid::text as uuid`,
-			organization.ID, email, string(offered), tokenHash(token), user.ID, expires, now, now)
-		if err != nil {
+		if id, uuid, err = insertInvitation(ctx, &organization.ID, email, string(offered), token, user.ID, expires, false, now); err != nil {
 			return err
 		}
-		id, uuid = made[0].ID, made[0].UUID
 		slices.Sort(names)
 
 		return audit.Record(ctx, audit.Entry{
@@ -143,18 +158,29 @@ func StoreInvitation(r *web.Request) *web.Response {
 		})
 	})
 	if err != nil {
-		return answered(err)
+		return 0, answered(err)
 	}
-	if err := sendInvitation(r, *organization, email, token, expires); err != nil {
-		return web.Fail(err)
-	}
-
-	response := invitationAnswer(r, user, *organization, id)
-	if response.Status == http.StatusOK {
-		response.Status = http.StatusCreated
+	if err := sendInvitation(r, organization, email, token, expires); err != nil {
+		return 0, web.Fail(err)
 	}
 
-	return response
+	return id, nil
+}
+
+// insertInvitation writes a new invitation and answers its id and UUID.
+func insertInvitation(ctx context.Context, organization *int64, email, roles, token string, by int64, expires time.Time, super bool, now time.Time) (int64, string, error) {
+	made, err := db.Select[struct {
+		ID   int64
+		UUID string
+	}](ctx, `insert into public.organization_invitations
+		(uuid, organization_id, email, role_ids, token_hash, invited_by_user_id, expires_at, grants_super_admin, created_at, updated_at)
+		values (gen_random_uuid(), ?, ?, ?::json, ?, ?, ?, ?, ?, ?) returning id, uuid::text as uuid`,
+		organization, email, roles, tokenHash(token), by, expires, super, now, now)
+	if err != nil {
+		return 0, "", err
+	}
+
+	return made[0].ID, made[0].UUID, nil
 }
 
 // ResendInvitation mails a pending or expired invitation again with a new link
