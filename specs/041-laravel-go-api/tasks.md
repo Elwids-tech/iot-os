@@ -592,6 +592,11 @@ Notes from building Phase 4:
   organization's available permissions, and changing what it grants. In PHP the list
   breaks ties by id, its organization filter matches nothing when it is no UUID, and
   `{role}` is constrained to numbers on those routes (a name answered 500).
+  Part 5h ported the platform's organizations: the directory with members, devices and
+  billing account, changing an organization's name and slug, its roles, and its
+  permission ceiling. In PHP the lists break ties by id, those routes constrain
+  `{organization}` to UUIDs, and the ceiling reads `restricted` as a boolean (a "1"
+  answered 500 under strict types).
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

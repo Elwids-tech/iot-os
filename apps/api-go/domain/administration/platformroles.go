@@ -78,6 +78,17 @@ func PlatformRoles(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	resources, err := platformRoleList(r, clause+` order by role.display_name, role.id limit ? offset ?`, append(args, perPage, (page-1)*perPage)...)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(api.Paginate(r, resources, total, page, perPage))
+}
+
+// platformRoleList reads roles as the platform's directory writes them; rest is the
+// query's condition, order and window.
+func platformRoleList(ctx context.Context, rest string, args ...any) ([]PlatformRoleResource, error) {
 	rows, err := db.Select[struct {
 		ID               int64
 		Name             string
@@ -87,13 +98,12 @@ func PlatformRoles(r *web.Request) *web.Response {
 		UUID             *string
 		OrganizationName *string
 		Slug             *string
-	}](r, `select role.id, role.name, role.display_name, coalesce(role.is_default, false) as is_default,
+	}](ctx, `select role.id, role.name, role.display_name, coalesce(role.is_default, false) as is_default,
 			(select count(*) from public.role_has_permissions granted where granted.role_id = role.id) as permissions_count,
 			owner.uuid::text as uuid, owner.name as organization_name, owner.slug
-		from public.roles role left join public.organizations owner on owner.id = role.organization_id and owner.deleted_at is null`+clause+`
-		order by role.display_name, role.id limit ? offset ?`, append(args, perPage, (page-1)*perPage)...)
+		from public.roles role left join public.organizations owner on owner.id = role.organization_id and owner.deleted_at is null`+rest, args...)
 	if err != nil {
-		return web.Fail(err)
+		return nil, err
 	}
 	resources := make([]PlatformRoleResource, len(rows))
 	for i, row := range rows {
@@ -103,7 +113,7 @@ func PlatformRoles(r *web.Request) *web.Response {
 		}
 	}
 
-	return web.JSON(api.Paginate(r, resources, total, page, perPage))
+	return resources, nil
 }
 
 // platformRole is the role the path names once the platform may see it: bound, then

@@ -2077,6 +2077,105 @@ DB::table('roles')->where('id', 900)->delete();
 DB::table('activity_log')->where('event', 'organization.role.updated')->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
 
+/* ------------------------------------------------- the platform's organizations */
+
+// Mona reads every organization, renames Beacon and back, reads Zenith's roles and
+// narrows Zenith's ceiling, then opens it again. What the narrowing stripped from
+// Zenith's roles is put back afterwards.
+$platformOrganizations = '/api/v1/admin/organizations';
+$zenithGrants = DB::table('role_has_permissions')->whereIn('role_id', DB::table('roles')->where('organization_id', $zenith->getKey())->pluck('id'))
+    ->get()->map(fn ($row): array => (array) $row)->all();
+$ceilingEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties, 'changes', attribute_changes) order by id), '[]') from public.activity_log
+            where event in ('organization.updated', 'organization.permissions_updated')),
+        'zenith', (select json_build_object('restricted', permissions_restricted, 'allowed', (select coalesce(json_agg(permission.name order by permission.name), '[]')
+            from public.organization_permission allowed join public.permissions permission on permission.id = allowed.permission_id where allowed.organization_id = organization.id),
+            'roles', (select json_object_agg(role.name, (select coalesce(json_agg(permission.name order by permission.name), '[]') from public.role_has_permissions granted
+                join public.permissions permission on permission.id = granted.permission_id where granted.role_id = role.id)) from public.roles role where role.organization_id = organization.id))
+            from public.organizations organization where slug = 'zenith-depot'),
+        'beacon', (select json_build_object('name', name, 'slug', slug) from public.organizations where slug like 'beacon%' order by id limit 1)
+    )::text as effects
+    SQL;
+$keepCeilingEffects = static function (string $name) use (&$examples, $ceilingEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $ceilingEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($ceilingEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$ceilingPath = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/permissions';
+$organizationRolesPath = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/roles';
+$platformOrganization = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization);
+
+$expect($guest->send('platform-organizations.index.guest', 'GET', $platformOrganizations), 401, 'the platform\'s organizations for a guest');
+$expect($guest->send('platform-organizations.update.guest', 'PATCH', $platformOrganization($beacon), ['name' => 'Beacon', 'slug' => 'beacon']), 401, 'an organization changed by a guest');
+$expect($guest->send('platform-organizations.roles.guest', 'GET', $organizationRolesPath($zenith)), 401, 'an organization\'s roles for a guest');
+$expect($guest->send('platform-organizations.permissions.guest', 'GET', $ceilingPath($zenith)), 401, 'a ceiling for a guest');
+$expect($guest->send('platform-organizations.permissions.update.guest', 'PUT', $ceilingPath($zenith), ['restricted' => false]), 401, 'a ceiling changed by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-organizations.login.admin', $admin->email);
+$expect($asha->send('platform-organizations.index.admin', 'GET', $platformOrganizations), 403, 'the platform\'s organizations for an organization administrator');
+$expect($asha->send('platform-organizations.update.admin', 'PATCH', $platformOrganization($acme), ['name' => 'Acme', 'slug' => 'acme']), 403, 'an organization changed by its administrator here');
+$expect($asha->send('platform-organizations.update.admin.invalid', 'PATCH', $platformOrganization($acme), []), 403, 'an invalid change by an organization administrator');
+$expect($asha->send('platform-organizations.roles.admin', 'GET', $organizationRolesPath($acme)), 403, 'an organization\'s roles for an organization administrator');
+$expect($asha->send('platform-organizations.permissions.admin', 'GET', $ceilingPath($acme)), 403, 'a ceiling for an organization administrator');
+$expect($asha->send('platform-organizations.permissions.update.admin', 'PUT', $ceilingPath($acme), []), 403, 'a ceiling changed by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-organizations.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-organizations.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([
+    'platform-organizations.index' => '', 'platform-organizations.index.search' => '?search=Lab', 'platform-organizations.index.search.slug' => '?search=-depot',
+    'platform-organizations.index.search.case' => '?search=ACME', 'platform-organizations.index.search.blank' => '?search=%20', 'platform-organizations.index.page-2' => '?per_page=2&page=2',
+    'platform-organizations.index.per-page.big' => '?per_page=500', 'platform-organizations.index.per-page.zero' => '?per_page=0', 'platform-organizations.index.per-page.text' => '?per_page=many',
+] as $name => $query) {
+    $expect($mona->send($name, 'GET', $platformOrganizations.$query), 200, "the platform's organizations {$query}");
+}
+foreach ([
+    'empty' => [], 'types' => ['name' => ['Beacon'], 'slug' => 5], 'long' => ['name' => str_repeat('n', 256), 'slug' => str_repeat('s', 256)],
+    'slug' => ['name' => 'Beacon', 'slug' => 'not a slug!'], 'taken' => ['name' => 'Beacon', 'slug' => 'acme-manufacturing'], 'blank' => ['name' => '  ', 'slug' => ' '],
+] as $case => $body) {
+    $expect($mona->send("platform-organizations.update.check.{$case}", 'PATCH', $platformOrganization($beacon), $body), 422, "an organization change with {$case}");
+}
+$expect($mona->send('platform-organizations.update.unknown', 'PATCH', $platformOrganization((string) Str::uuid()), ['name' => 'Beacon', 'slug' => 'beacon']), 404, 'a change to an organization nobody has');
+$expect($mona->send('platform-organizations.update.not-a-uuid', 'PATCH', $platformOrganization('beacon-labs'), ['name' => 'Beacon', 'slug' => 'beacon']), 404, 'a change to an organization by name');
+$expect($mona->send('platform-organizations.update', 'PATCH', $platformOrganization($beacon), ['name' => ' Beacon Labs Two ', 'slug' => 'beacon_labs-2']), 200, 'an organization changed');
+$expect($mona->send('platform-organizations.update.same', 'PATCH', $platformOrganization($beacon), ['name' => 'Beacon Labs Two', 'slug' => 'beacon_labs-2']), 200, 'an organization changed to what it is');
+$expect($mona->send('platform-organizations.update.unicode', 'PATCH', $platformOrganization($beacon), ['name' => 'Beacon Labs', 'slug' => 'bëacon-läbs']), 200, 'a slug of other letters');
+$expect($mona->send('platform-organizations.update.back', 'PATCH', $platformOrganization($beacon), ['name' => 'Beacon Labs', 'slug' => 'beacon-labs']), 200, 'an organization put back');
+foreach (['platform-organizations.roles' => $zenith, 'platform-organizations.roles.acme' => $acme] as $name => $organization) {
+    $expect($mona->send($name, 'GET', $organizationRolesPath($organization)), 200, "the roles {$name}");
+}
+$expect($mona->send('platform-organizations.roles.unknown', 'GET', $organizationRolesPath((string) Str::uuid())), 404, 'the roles of an organization nobody has');
+$expect($mona->send('platform-organizations.permissions', 'GET', $ceilingPath($zenith)), 200, 'a ceiling');
+$expect($mona->send('platform-organizations.permissions.unknown', 'GET', $ceilingPath((string) Str::uuid())), 404, 'the ceiling of an organization nobody has');
+foreach ([
+    'empty' => [], 'text' => ['restricted' => 'yes'], 'missing' => ['restricted' => true], 'one' => ['restricted' => '1'], 'list' => ['restricted' => true, 'permission_names' => 'Device.view'],
+    'items' => ['restricted' => true, 'permission_names' => [5, 'Device.view', 'Device.view', str_repeat('p', 256)]], 'null' => ['restricted' => false, 'permission_names' => null],
+    'unknown' => ['restricted' => true, 'permission_names' => ['Nothing.at-all']], 'platform' => ['restricted' => true, 'permission_names' => [PlatformAdministrationPermission::ACCESS->value]],
+] as $case => $body) {
+    $expect($mona->send("platform-organizations.permissions.update.check.{$case}", 'PUT', $ceilingPath($zenith), $body), 422, "a ceiling change with {$case}");
+}
+$expect($mona->send('platform-organizations.permissions.update', 'PUT', $ceilingPath($zenith), ['restricted' => true, 'permission_names' => ['Device.view', ' Dashboard.view ']]), 200, 'a ceiling narrowed');
+$expect($mona->send('platform-organizations.permissions.update.same', 'PUT', $ceilingPath($zenith), ['restricted' => '1', 'permission_names' => ['Dashboard.view', 'Device.view']]), 200, 'a ceiling narrowed to what it is');
+$expect($mona->send('platform-organizations.permissions.update.roles', 'GET', $organizationRolesPath($zenith)), 200, 'the roles under a narrowed ceiling');
+$expect($mona->send('platform-organizations.permissions.update.open', 'PUT', $ceilingPath($zenith), ['restricted' => 0, 'permission_names' => ['ignored']]), 200, 'a ceiling opened');
+$keepCeilingEffects('platform-organizations.effects');
+
+$codesUsed();
+$cara = $browser();
+$expect($cara->signIn('platform-organizations.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('platform-organizations.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+$expect($cara->send('platform-organizations.index.chief', 'GET', $platformOrganizations.'?search=a&per_page=3'), 200, 'the platform\'s organizations for a super administrator');
+
+DB::table('role_has_permissions')->whereIn('role_id', DB::table('roles')->where('organization_id', $zenith->getKey())->pluck('id'))->delete();
+DB::table('role_has_permissions')->insert($zenithGrants);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+DB::table('activity_log')->whereIn('event', ['organization.updated', 'organization.permissions_updated'])->where('created_at', '>', now()->subHour())->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

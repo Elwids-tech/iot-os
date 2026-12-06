@@ -58,6 +58,29 @@ final class OrganizationPermissionCeilingTest extends TestCase
         $this->assertSame(['Device.view', 'Organization.view'], $this->rolePermissions($acme, 'member'));
     }
 
+    public function test_restricted_may_be_written_as_one_or_zero_and_an_organization_by_name_is_not_found(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $platformAdministrator = User::query()->where('email', 'platform-admin@example.test')->firstOrFail();
+        $acme = Organization::query()->where('slug', 'acme-manufacturing')->firstOrFail();
+
+        $this->actingAs($platformAdministrator, 'sanctum')
+            ->putJson("/api/v1/admin/organizations/{$acme->uuid}/permissions", ['restricted' => '1', 'permission_names' => ['Device.view']])
+            ->assertOk()
+            ->assertJsonPath('data.restricted', true)
+            ->assertJsonPath('data.permission_names', ['Device.view']);
+        $this->actingAs($platformAdministrator, 'sanctum')
+            ->putJson("/api/v1/admin/organizations/{$acme->uuid}/permissions", ['restricted' => 0])
+            ->assertOk()
+            ->assertJsonPath('data.restricted', false);
+
+        foreach (['getJson' => 'permissions', 'putJson' => 'permissions', 'patchJson' => '', 'getJson ' => 'roles'] as $method => $part) {
+            $this->actingAs($platformAdministrator, 'sanctum')
+                ->{trim($method)}('/api/v1/admin/organizations/acme-manufacturing'.($part === '' ? '' : '/'.$part), [])
+                ->assertNotFound();
+        }
+    }
+
     public function test_roles_cannot_exceed_a_restricted_ceiling(): void
     {
         $this->seed(DatabaseSeeder::class);

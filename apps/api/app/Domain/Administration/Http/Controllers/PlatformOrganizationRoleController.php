@@ -23,6 +23,7 @@ final class PlatformOrganizationRoleController
             ->with('organization')
             ->withCount('permissions')
             ->orderBy('display_name')
+            ->orderBy('id')
             ->get();
 
         return PlatformRoleResource::collection($roles);

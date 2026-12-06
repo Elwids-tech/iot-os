@@ -220,6 +220,26 @@
     "v1.admin.roles.permissions.update": {
       "contract": "sha256:73ee3b9d161fad515b4fce31d0a4669c750df23ae419e03ad1100e37e302166f",
       "ported_in": "pending"
+    },
+    "v1.admin.organizations.index": {
+      "contract": "sha256:df9371997c5248dd02667d29e118bd6eb766139895fc4cdd309fd7ce9b0f9625",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.update": {
+      "contract": "sha256:6a3b0b5d168b517fbc86005c9db454ad9f5d08844130a9f34c6b98a1e28dd9be",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.roles.index": {
+      "contract": "sha256:48044644704c47b3bddc2bb6daa04290760fe8fcc5a64f970e7f4d7264ff343f",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.permissions.show": {
+      "contract": "sha256:24baf6309f1fd31cfe66433811f75e2665bbe2eba4ac0d0ac566d4ba1c032d9e",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.permissions.update": {
+      "contract": "sha256:c529e77f5eb9c01cff12e5a342d1809dbd4f6eb0d7865a0d1c0f900e56d3f748",
+      "ported_in": "pending"
     }
   }
 }

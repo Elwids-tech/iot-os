@@ -8564,9 +8564,10 @@
             "name": "organization",
             "in": "path",
             "required": true,
-            "description": "The organization UUID",
+            "description": "The organization UUID. A value that does not match returns 404.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -9153,9 +9154,10 @@
             "name": "organization",
             "in": "path",
             "required": true,
-            "description": "The organization UUID",
+            "description": "The organization UUID. A value that does not match returns 404.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -9199,9 +9201,10 @@
             "name": "organization",
             "in": "path",
             "required": true,
-            "description": "The organization UUID",
+            "description": "The organization UUID. A value that does not match returns 404.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -9263,9 +9266,10 @@
             "name": "organization",
             "in": "path",
             "required": true,
-            "description": "The organization UUID",
+            "description": "The organization UUID. A value that does not match returns 404.",
             "schema": {
-              "type": "string"
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],

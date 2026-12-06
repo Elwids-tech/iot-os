@@ -30,9 +30,10 @@ final class PlatformOrganizationPermissionController
     {
         Gate::authorize(PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value);
 
-        /** @var array{restricted: bool, permission_names?: list<string>} $validated */
+        /** @var array{permission_names?: list<string>} $validated */
         $validated = $request->validated();
-        $this->ceiling->update($organization, $validated['restricted'], $validated['permission_names'] ?? [], $request->user());
+        // `restricted` may come as "1" or 0 as well as a boolean.
+        $this->ceiling->update($organization, $request->boolean('restricted'), $validated['permission_names'] ?? [], $request->user());
 
         return $this->resource($organization->fresh());
     }
