@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	laravel "go.laravel.com"
@@ -20,6 +21,15 @@ type Settings struct {
 	Stateful []string
 	// Features an organization's clients hide when the deployment has them off.
 	Adapters, Agents, Partners bool
+	// BuildingWrites is the deployment's switch for writing to a building's server
+	// (`adapters.building_writes_enabled`, spec 040).
+	BuildingWrites bool
+	// PlatformRanges are the platform's own networks, which no organization's
+	// connections may reach (IOT_ADAPTER_PLATFORM_RANGES, spec 038).
+	PlatformRanges []string
+	// AdapterPortBase and AdapterPortLimit bound the ports tenant MQTT endpoints listen
+	// on (IOT_ADAPTER_PORT_BASE, IOT_ADAPTER_PORT_LIMIT).
+	AdapterPortBase, AdapterPortLimit int
 	// Passkeys can be a second step only where a browser offers them.
 	PasskeyRelyingParty string
 	PasskeyOrigins      []string
@@ -97,6 +107,10 @@ func Read(env *config.Env) Settings {
 		Adapters:              truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
 		Agents:                truthy(env.String("IOT_AGENTS_ENABLED", "")),
 		Partners:              truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
+		BuildingWrites:        truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
+		PlatformRanges:        nonEmpty(strings.Split(env.String("IOT_ADAPTER_PLATFORM_RANGES", ""), ",")),
+		AdapterPortBase:       phpInt(env.String("IOT_ADAPTER_PORT_BASE", "19000")),
+		AdapterPortLimit:      phpInt(env.String("IOT_ADAPTER_PORT_LIMIT", "19999")),
 		PasskeyRelyingParty:   relyingParty,
 		PasskeyOrigins:        origins,
 		PasskeyUserHandleSecret: func() string {
@@ -174,4 +188,34 @@ func compact(values []string) []string {
 	}
 
 	return kept
+}
+
+// nonEmpty is PHP's array_filter over strings: the empty ones dropped, nothing trimmed.
+func nonEmpty(values []string) []string {
+	kept := []string{}
+	for _, value := range values {
+		if value != "" && value != "0" {
+			kept = append(kept, value)
+		}
+	}
+
+	return kept
+}
+
+// phpInt is PHP's (int) cast of text: its leading whole number, else 0.
+func phpInt(text string) int {
+	text = strings.TrimLeft(text, " \t\n\r\v\f")
+	end := 0
+	if end < len(text) && (text[end] == '-' || text[end] == '+') {
+		end++
+	}
+	for end < len(text) && text[end] >= '0' && text[end] <= '9' {
+		end++
+	}
+	value, err := strconv.Atoi(text[:end])
+	if err != nil {
+		return 0
+	}
+
+	return value
 }

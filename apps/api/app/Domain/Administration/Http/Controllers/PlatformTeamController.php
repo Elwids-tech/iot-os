@@ -27,8 +27,9 @@ final class PlatformTeamController
                             ->orWhere('email', 'like', "%{$search}%");
                     });
                 })
-                ->with('platformRoles')
+                ->with(['platformRoles' => fn ($query) => $query->orderBy('display_name')])
                 ->orderBy('name')
+                ->orderBy('id')
                 ->paginate(min(max((int) $request->query('per_page', 25), 1), 100))
                 ->withQueryString(),
         );
@@ -46,7 +47,7 @@ final class PlatformTeamController
             $platformAdministrators->revoke($actor, $user);
         }
 
-        return PlatformTeamMemberResource::make($user->fresh('platformRoles'));
+        return PlatformTeamMemberResource::make($user->fresh(['platformRoles' => fn ($query) => $query->orderBy('display_name')]));
     }
 
     private function authorize(Request $request): void

@@ -18,6 +18,7 @@ declare(strict_types=1);
 use App\Domain\Administration\Services\OrganizationDefaultRoles;
 use App\Domain\Administration\Services\OrganizationRoleManager;
 use App\Domain\Authorization\Enums\OrganizationRoleName;
+use App\Domain\Authorization\Enums\PlatformRoleName;
 use App\Domain\Authorization\Models\PlatformRole;
 use App\Domain\Authorization\Models\Role;
 use App\Domain\Authorization\Permissions\PlatformAdministrationPermission;
@@ -39,6 +40,7 @@ use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Client\Request as RuntimeRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -1779,6 +1781,513 @@ DB::table('activity_log')->whereIn('event', ['organization.invitation.accepted',
 DB::table('organization_invitations')->whereIn('uuid', [$superInvited, $vikInvited, $ashaInvited])->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $nobody->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+/* ------------------------------------------------- the platform's invitations */
+
+// Mona manages organizations for the platform: she lists every invitation, sends one
+// into Beacon and revokes one. Cara, a super administrator with a second step, invites
+// another and revokes Kim's. Cara stays; what is made here goes afterwards.
+$chiefSecret = 'KRSXG5CTMVRXEZLU';
+$chief = $person('Cara Chief', 'chief@example.test', [
+    'is_super_admin' => true, 'two_factor_secret' => encrypt($chiefSecret), 'two_factor_recovery_codes' => encrypt('[]'), 'two_factor_confirmed_at' => LONG_AGO,
+]);
+$invitationsBeforePlatform = (int) DB::table('organization_invitations')->max('id');
+$platformInvitations = '/api/v1/admin/invitations';
+$platformInvite = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/invitations';
+$superInvite = '/api/v1/admin/super-administrators/invitations';
+$platformEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties) order by id), '[]') from public.activity_log
+            where event like 'organization.invitation.%' or event = 'super_administrator.invited'),
+        'invitations', (select json_agg(json_build_object('email', invitation.email, 'organization', (select slug from public.organizations where id = invitation.organization_id),
+            'roles', invitation.role_ids, 'super', invitation.grants_super_admin, 'revoked', invitation.revoked_at is not null,
+            'by', (select email from public.users where id = invitation.invited_by_user_id)) order by invitation.email, invitation.id)
+            from public.organization_invitations invitation where invitation.uuid::text not like '0b0e0000-%' or invitation.revoked_at > invitation.created_at + interval '1 day')
+    )::text as effects
+    SQL;
+$keepPlatformEffects = static function (string $name) use (&$examples, $platformEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $platformEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($platformEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+$expect($guest->send('platform-invitation.index.guest', 'GET', $platformInvitations), 401, 'the platform\'s invitations for a guest');
+$expect($guest->send('platform-invitation.store.guest', 'POST', $platformInvite($beacon), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 401, 'a platform invitation by a guest');
+$expect($guest->send('platform-invitation.destroy.guest', 'DELETE', $platformInvitations.'/'.$ann), 401, 'a platform revocation by a guest');
+$expect($guest->send('super-invitation.store.guest', 'POST', $superInvite, ['email' => 'new@example.test']), 401, 'a super administrator invitation by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-invitation.login.admin', $admin->email);
+$expect($asha->send('platform-invitation.index.admin', 'GET', $platformInvitations), 403, 'the platform\'s invitations for an organization administrator');
+$expect($asha->send('platform-invitation.store.admin', 'POST', $platformInvite($beacon), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 403, 'a platform invitation by an organization administrator');
+$expect($asha->send('platform-invitation.store.admin.invalid', 'POST', $platformInvite($beacon), []), 403, 'an invalid platform invitation by an organization administrator');
+$expect($asha->send('platform-invitation.destroy.admin', 'DELETE', $platformInvitations.'/'.$ann), 403, 'a platform revocation by an organization administrator');
+$expect($asha->send('super-invitation.store.admin', 'POST', $superInvite, ['email' => 'new@example.test']), 403, 'a super administrator invitation by an organization administrator');
+$expect($asha->send('super-invitation.store.admin.invalid', 'POST', $superInvite, []), 422, 'an invalid super administrator invitation by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-invitation.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-invitation.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([
+    'platform-invitation.index' => '', 'platform-invitation.index.search' => '?search=a', 'platform-invitation.index.search.case' => '?search=EXAMPLE',
+    'platform-invitation.index.search.wild' => '?search='.rawurlencode('_a'), 'platform-invitation.index.search.blank' => '?search=%20%20',
+    'platform-invitation.index.page-2' => '?per_page=3&page=2&search=example', 'platform-invitation.index.per-page.big' => '?per_page=500',
+    'platform-invitation.index.per-page.zero' => '?per_page=0', 'platform-invitation.index.per-page.text' => '?per_page=many',
+] as $name => $query) {
+    $expect($mona->send($name, 'GET', $platformInvitations.$query), 200, "the platform's invitations {$query}");
+}
+foreach ([
+    'empty' => [], 'invalid' => ['email' => 'not an address', 'role_ids' => []], 'types' => ['email' => 5, 'role_ids' => ['x', 'x']],
+] as $case => $body) {
+    $expect($mona->send("platform-invitation.store.check.{$case}", 'POST', $platformInvite($beacon), $body), 422, "a platform invitation with {$case}");
+}
+$expect($mona->send('platform-invitation.store.unknown', 'POST', $platformInvite((string) Str::uuid()), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 404, 'a platform invitation into an unknown organization');
+$expect($mona->send('platform-invitation.store.not-a-uuid', 'POST', $platformInvite('beacon-labs'), ['email' => 'new@example.test', 'role_ids' => [$beaconModerator]]), 404, 'a platform invitation into an organization by name');
+$expect($mona->send('platform-invitation.store.member', 'POST', $platformInvite($beacon), ['email' => $viewer->email, 'role_ids' => [$beaconModerator]]), 422, 'a platform invitation for a member');
+$expect($mona->send('platform-invitation.store.foreign-role', 'POST', $platformInvite($beacon), ['email' => 'new@example.test', 'role_ids' => [$memberRole]]), 422, 'a platform invitation with another organization\'s role');
+$expect($mona->send('platform-invitation.store', 'POST', $platformInvite($beacon), ['email' => ' Platform.New@Example.TEST ', 'role_ids' => [$beaconModerator]]), 201, 'a platform invitation');
+$made('platform-invitation.store');
+$expect($mona->send('platform-invitation.destroy.unknown', 'DELETE', $platformInvitations.'/'.Str::uuid()), 404, 'an unknown invitation revoked by the platform');
+$expect($mona->send('platform-invitation.destroy.not-a-uuid', 'DELETE', $platformInvitations.'/ann'), 404, 'an invitation by name revoked by the platform');
+$expect($mona->send('platform-invitation.destroy.super', 'DELETE', $platformInvitations.'/'.$kim), 403, 'a super administrator invitation revoked by a manager');
+$expect($mona->send('platform-invitation.destroy.accepted', 'DELETE', $platformInvitations.'/'.$fay), 422, 'an accepted invitation revoked by the platform');
+$expect($mona->send('platform-invitation.destroy.expired', 'DELETE', $platformInvitations.'/'.$eve), 422, 'an expired invitation revoked by the platform');
+$expect($mona->send('platform-invitation.destroy', 'DELETE', $platformInvitations.'/'.$ann), 204, 'an invitation revoked by the platform');
+$expect($mona->send('platform-invitation.destroy.again', 'DELETE', $platformInvitations.'/'.$ann), 422, 'an invitation revoked twice');
+$expect($mona->send('super-invitation.store.manager.invalid', 'POST', $superInvite, ['email' => 'nope']), 422, 'an invalid super administrator invitation by a manager');
+$expect($mona->send('super-invitation.store.manager', 'POST', $superInvite, ['email' => 'new@example.test']), 403, 'a super administrator invitation by a manager');
+
+$cara = $browser();
+$expect($cara->signIn('super-invitation.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('super-invitation.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+foreach (['empty' => [], 'invalid' => ['email' => 'not an address'], 'long' => ['email' => str_repeat('a', 250).'@example.test'], 'type' => ['email' => ['a@example.test']]] as $case => $body) {
+    $expect($cara->send("super-invitation.store.check.{$case}", 'POST', $superInvite, $body), 422, "a super administrator invitation with {$case}");
+}
+$expect($cara->send('super-invitation.store.already', 'POST', $superInvite, ['email' => ' Super@Example.test ']), 422, 'a super administrator invitation for one');
+$expect($cara->send('super-invitation.store', 'POST', $superInvite, ['email' => ' New.Chief@Example.TEST ']), 201, 'a super administrator invitation');
+$made('super-invitation.store');
+$expect($cara->send('super-invitation.store.again', 'POST', $superInvite, ['email' => 'new.chief@example.test']), 201, 'a super administrator invitation sent again');
+$made('super-invitation.store.again');
+$expect($cara->send('platform-invitation.destroy.chief.super', 'DELETE', $platformInvitations.'/'.$kim), 204, 'a super administrator invitation revoked by a super administrator');
+$expect($cara->send('platform-invitation.index.chief', 'GET', $platformInvitations.'?search=ben'), 200, 'the platform\'s invitations for a super administrator');
+$keepPlatformEffects('platform-invitation.effects');
+
+DB::table('organization_invitations')->where('id', '>', $invitationsBeforePlatform)->delete();
+DB::table('organization_invitations')->whereIn('uuid', [$ann, $kim])->update(['revoked_at' => null, 'updated_at' => DB::raw('created_at')]);
+DB::table('activity_log')->where('event', 'like', 'organization.invitation.%')->orWhere('event', 'super_administrator.invited')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
+
+/* ------------------------------------------------- the platform's people */
+
+// Mona, who manages organizations, reads everyone on the platform; Cara, a super
+// administrator, reads the platform team, makes Vik a platform administrator and a
+// super administrator, and takes both away again. Vik is put back afterwards; the
+// platform administrator role stays, as the seeder leaves it.
+$platformAdministrator = PlatformRole::query()->firstOrCreate(['key' => PlatformRoleName::PLATFORM_ADMINISTRATOR->value],
+    ['display_name' => PlatformRoleName::PLATFORM_ADMINISTRATOR->displayName(), 'is_system' => true]);
+$platformAdministrator->permissions()->sync(Permission::query()->whereIn('name', PlatformRoleName::PLATFORM_ADMINISTRATOR->permissions())->pluck('id'));
+$platformUsers = '/api/v1/admin/users';
+$platformTeam = '/api/v1/admin/platform-team';
+$superAdministrators = '/api/v1/admin/super-administrators';
+$peopleEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type,
+            'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id), '[]') from public.activity_log
+            where event in ('user.platform_administrator_granted', 'user.platform_administrator_revoked', 'user.super_admin_granted', 'user.super_admin_revoked')),
+        'vik', (select json_build_object('super', is_super_admin, 'roles', (select coalesce(json_agg(role.key order by role.key), '[]')
+            from public.platform_role_user held join public.platform_roles role on role.id = held.platform_role_id where held.user_id = person.id))
+            from public.users person where email = 'viewer@example.test')
+    )::text as effects
+    SQL;
+$keepPeopleEffects = static function (string $name) use (&$examples, $peopleEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $peopleEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($peopleEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$vik = $viewer->getKey();
+
+$expect($guest->send('platform-users.index.guest', 'GET', $platformUsers), 401, 'the platform\'s people for a guest');
+$expect($guest->send('platform-team.index.guest', 'GET', $platformTeam), 401, 'the platform team for a guest');
+$expect($guest->send('platform-team.update.guest', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => true]), 401, 'a platform administrator made by a guest');
+$expect($guest->send('super-administrators.update.guest', 'PUT', $superAdministrators.'/'.$vik), 401, 'a super administrator made by a guest');
+$expect($guest->send('super-administrators.destroy.guest', 'DELETE', $superAdministrators.'/'.$vik), 401, 'a super administrator removed by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-people.login.admin', $admin->email);
+$expect($asha->send('platform-users.index.admin', 'GET', $platformUsers), 403, 'the platform\'s people for an organization administrator');
+$expect($asha->send('platform-team.index.admin', 'GET', $platformTeam), 403, 'the platform team for an organization administrator');
+$expect($asha->send('platform-team.update.admin', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => true]), 403, 'a platform administrator made by an organization administrator');
+// The request is checked before the controller asks who is acting.
+$expect($asha->send('platform-team.update.admin.invalid', 'PUT', $platformTeam.'/'.$vik, []), 422, 'an invalid platform administrator change by an organization administrator');
+$expect($asha->send('platform-team.update.admin.unknown', 'PUT', $platformTeam.'/99999', []), 404, 'a change to nobody by an organization administrator');
+$expect($asha->send('super-administrators.update.admin', 'PUT', $superAdministrators.'/'.$vik), 403, 'a super administrator made by an organization administrator');
+$expect($asha->send('super-administrators.destroy.admin', 'DELETE', $superAdministrators.'/'.$vik), 403, 'a super administrator removed by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-people.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-people.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([
+    'platform-users.index' => '?per_page=5', 'platform-users.index.search' => '?search=Cro&per_page=3&page=2', 'platform-users.index.search.email' => '?search=chief',
+    'platform-users.index.search.case' => '?search=VIK', 'platform-users.index.search.wild' => '?search='.rawurlencode('_a'), 'platform-users.index.search.blank' => '?search=%20%20&per_page=2',
+    'platform-users.index.organization' => '?organization='.$beacon->uuid, 'platform-users.index.organization.search' => '?organization='.$acme->uuid.'&search=a&per_page=4',
+    'platform-users.index.organization.unknown' => '?organization='.Str::uuid(), 'platform-users.index.organization.not-a-uuid' => '?organization=acme-manufacturing',
+    'platform-users.index.per-page.big' => '?per_page=500&search=e', 'platform-users.index.per-page.zero' => '?per_page=0', 'platform-users.index.per-page.text' => '?per_page=many&search=o',
+] as $name => $query) {
+    $expect($mona->send($name, 'GET', $platformUsers.$query), 200, "the platform's people {$query}");
+}
+$expect($mona->send('platform-team.index.manager', 'GET', $platformTeam), 403, 'the platform team for a manager');
+$expect($mona->send('platform-team.update.manager', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => true]), 403, 'a platform administrator made by a manager');
+$expect($mona->send('super-administrators.update.manager', 'PUT', $superAdministrators.'/'.$vik), 403, 'a super administrator made by a manager');
+$expect($mona->send('super-administrators.destroy.manager', 'DELETE', $superAdministrators.'/'.$vik), 403, 'a super administrator removed by a manager');
+
+$codesUsed();
+$cara = $browser();
+$expect($cara->signIn('platform-people.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('platform-people.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+$expect($cara->send('platform-users.index.chief', 'GET', $platformUsers.'?search=Viewer'), 200, 'the platform\'s people for a super administrator');
+foreach ([
+    'platform-team.index' => '?per_page=6', 'platform-team.index.search' => '?search=Re', 'platform-team.index.search.email' => '?search=manager@',
+    'platform-team.index.page-2' => '?per_page=3&page=2&search=Crowd', 'platform-team.index.per-page.big' => '?per_page=500&search=S', 'platform-team.index.per-page.zero' => '?per_page=0',
+] as $name => $query) {
+    $expect($cara->send($name, 'GET', $platformTeam.$query), 200, "the platform team {$query}");
+}
+foreach (['empty' => [], 'text' => ['is_platform_administrator' => 'yes'], 'list' => ['is_platform_administrator' => [true]], 'two' => ['is_platform_administrator' => 2], 'null' => ['is_platform_administrator' => null]] as $case => $body) {
+    $expect($cara->send("platform-team.update.check.{$case}", 'PUT', $platformTeam.'/'.$vik, $body), 422, "a platform administrator change with {$case}");
+}
+$expect($cara->send('platform-team.update.unknown', 'PUT', $platformTeam.'/99999', ['is_platform_administrator' => true]), 404, 'a platform administrator change for nobody');
+$expect($cara->send('platform-team.update.not-a-number', 'PUT', $platformTeam.'/vik', ['is_platform_administrator' => true]), 404, 'a platform administrator change by name');
+$expect($cara->send('platform-team.update', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => true]), 200, 'a platform administrator made');
+$expect($cara->send('platform-team.update.again', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => '1']), 200, 'a platform administrator made again');
+$expect($cara->send('platform-team.update.revoke', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => '0']), 200, 'a platform administrator removed');
+$expect($cara->send('platform-team.update.revoke.again', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => false]), 200, 'a platform administrator removed again');
+$expect($cara->send('platform-team.update.grant.number', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => 1]), 200, 'a platform administrator made by number');
+$expect($cara->send('super-administrators.update.unknown', 'PUT', $superAdministrators.'/99999'), 404, 'a super administrator made of nobody');
+$expect($cara->send('super-administrators.update.not-a-number', 'PUT', $superAdministrators.'/vik'), 404, 'a super administrator made by name');
+$expect($cara->send('super-administrators.update', 'PUT', $superAdministrators.'/'.$vik), 200, 'a super administrator made');
+$expect($cara->send('super-administrators.update.again', 'PUT', $superAdministrators.'/'.$vik), 200, 'a super administrator made again');
+$expect($cara->send('platform-team.index.after', 'GET', $platformTeam.'?search=Vik'), 200, 'the platform team with Vik in it');
+$expect($cara->send('super-administrators.destroy.self', 'DELETE', $superAdministrators.'/'.$chief->getKey()), 422, 'a super administrator removing themself');
+$expect($cara->send('super-administrators.destroy.unknown', 'DELETE', $superAdministrators.'/99999'), 404, 'a super administrator removed who is nobody');
+$expect($cara->send('super-administrators.destroy', 'DELETE', $superAdministrators.'/'.$vik), 204, 'a super administrator removed');
+$expect($cara->send('super-administrators.destroy.again', 'DELETE', $superAdministrators.'/'.$vik), 204, 'a super administrator removed again');
+$expect($cara->send('platform-team.update.last', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => false]), 200, 'a platform administrator removed at last');
+$keepPeopleEffects('platform-people.effects');
+
+DB::table('platform_role_user')->where('user_id', $vik)->delete();
+DB::table('users')->where('id', $vik)->update(['is_super_admin' => false]);
+DB::table('activity_log')->whereIn('event', ['user.platform_administrator_granted', 'user.platform_administrator_revoked', 'user.super_admin_granted', 'user.super_admin_revoked'])->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
+
+/* ------------------------------------------------- the platform's roles */
+
+// Mona reads every organization's roles and changes what Beacon's moderators may do,
+// then puts it back; Vault's ceiling is narrowed for a while, and a role that belongs to
+// no organization (id 900) is not one the platform changes. All of it goes afterwards.
+$platformRoles = '/api/v1/admin/roles';
+$beaconModeratorPermissions = DB::table('role_has_permissions')->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+    ->where('role_id', $beaconModerator)->orderBy('permissions.name')->pluck('permissions.name')->all();
+$acmeAdministrator = $roleId($acme, 'organization-admin');
+$acmeAdministratorPermissions = DB::table('role_has_permissions')->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+    ->where('role_id', $acmeAdministrator)->orderBy('permissions.name')->pluck('permissions.name')->all();
+$vaultMember = $roleId($vault, 'member');
+$vaultMemberGrants = DB::table('role_has_permissions')->where('role_id', $vaultMember)->get()->map(fn ($row): array => (array) $row)->all();
+DB::table('roles')->insert(['id' => 900, 'name' => 'recorded-platform-role', 'display_name' => 'Recorded platform role', 'guard_name' => 'web', 'organization_id' => null,
+    'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+$vault->forceFill(['permissions_restricted' => true])->save();
+DB::table('organization_permission')->insert(Permission::query()->whereIn('name', ['Device.view', 'Dashboard.view', 'User.view-any'])
+    ->pluck('id')->map(fn (int $id): array => ['organization_id' => $vault->getKey(), 'permission_id' => $id])->all());
+$roleEffects = <<<'SQL'
+    select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+        'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+        'properties', properties, 'changes', attribute_changes) order by id), '[]')::text as effects
+    from public.activity_log where event = 'organization.role.updated'
+    SQL;
+$keepRoleEffects = static function (string $name) use (&$examples, $roleEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $roleEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($roleEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+$expect($guest->send('platform-roles.index.guest', 'GET', $platformRoles), 401, 'the platform\'s roles for a guest');
+$expect($guest->send('platform-roles.show.guest', 'GET', $platformRoles.'/'.$beaconModerator), 401, 'a role for a guest');
+$expect($guest->send('platform-roles.update.guest', 'PUT', $platformRoles.'/'.$beaconModerator.'/permissions', ['permission_names' => []]), 401, 'a role changed by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-roles.login.admin', $admin->email);
+$expect($asha->send('platform-roles.index.admin', 'GET', $platformRoles), 403, 'the platform\'s roles for an organization administrator');
+$expect($asha->send('platform-roles.show.admin', 'GET', $platformRoles.'/'.$memberRole), 403, 'a role for an organization administrator');
+$expect($asha->send('platform-roles.show.admin.unknown', 'GET', $platformRoles.'/99999'), 404, 'a role nobody has for an organization administrator');
+$expect($asha->send('platform-roles.update.admin', 'PUT', $platformRoles.'/'.$memberRole.'/permissions', ['permission_names' => []]), 403, 'a role changed by an organization administrator');
+$expect($asha->send('platform-roles.update.admin.invalid', 'PUT', $platformRoles.'/'.$memberRole.'/permissions', []), 403, 'an invalid role change by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-roles.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-roles.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([
+    'platform-roles.index' => '', 'platform-roles.index.search' => '?search=Mod', 'platform-roles.index.search.key' => '?search=organization-',
+    'platform-roles.index.search.case' => '?search=MEMBER', 'platform-roles.index.search.blank' => '?search=%20&per_page=4', 'platform-roles.index.page-2' => '?per_page=4&page=2',
+    'platform-roles.index.organization' => '?organization='.$beacon->uuid, 'platform-roles.index.organization.search' => '?organization='.$acme->uuid.'&search=e',
+    'platform-roles.index.organization.unknown' => '?organization='.Str::uuid(), 'platform-roles.index.organization.not-a-uuid' => '?organization=beacon-labs',
+    'platform-roles.index.per-page.big' => '?per_page=500', 'platform-roles.index.per-page.zero' => '?per_page=0', 'platform-roles.index.per-page.text' => '?per_page=many',
+] as $name => $query) {
+    $expect($mona->send($name, 'GET', $platformRoles.$query), 200, "the platform's roles {$query}");
+}
+foreach (['platform-roles.show' => $beaconModerator, 'platform-roles.show.administrator' => $acmeAdministrator, 'platform-roles.show.narrowed' => $vaultMember] as $name => $role) {
+    $expect($mona->send($name, 'GET', $platformRoles.'/'.$role), 200, "the role {$name}");
+}
+$expect($mona->send('platform-roles.show.unknown', 'GET', $platformRoles.'/99999'), 404, 'a role nobody has');
+$expect($mona->send('platform-roles.show.not-a-number', 'GET', $platformRoles.'/moderator'), 404, 'a role by name');
+$expect($mona->send('platform-roles.show.platform', 'GET', $platformRoles.'/900'), 404, 'a role of no organization');
+$update = static fn (int|string $role): string => $platformRoles.'/'.$role.'/permissions';
+foreach ([
+    'empty' => [], 'text' => ['permission_names' => 'Device.view'], 'null' => ['permission_names' => null],
+    'items' => ['permission_names' => [5, ['Device.view'], str_repeat('p', 256)]], 'keyed' => ['permission_names' => ['b' => 7, 'a' => 'Device.view']],
+] as $case => $body) {
+    $expect($mona->send("platform-roles.update.check.{$case}", 'PUT', $update($beaconModerator), $body), 422, "a role change with {$case}");
+}
+$expect($mona->send('platform-roles.update.unknown', 'PUT', $update(99999), ['permission_names' => []]), 404, 'a change to a role nobody has');
+$expect($mona->send('platform-roles.update.not-a-number', 'PUT', $update('moderator'), ['permission_names' => []]), 404, 'a change to a role by name');
+$expect($mona->send('platform-roles.update.platform', 'PUT', $update(900), ['permission_names' => []]), 404, 'a change to a role of no organization');
+$expect($mona->send('platform-roles.update.unavailable', 'PUT', $update($vaultMember), ['permission_names' => ['Device.view', 'Device.manage']]), 422, 'a permission beyond the ceiling');
+$expect($mona->send('platform-roles.update.unknown-permission', 'PUT', $update($beaconModerator), ['permission_names' => ['Nothing.at-all']]), 422, 'a permission nobody has');
+$expect($mona->send('platform-roles.update.platform-permission', 'PUT', $update($beaconModerator), ['permission_names' => [PlatformAdministrationPermission::ACCESS->value]]), 422, 'a platform permission');
+$expect($mona->send('platform-roles.update.administrator', 'PUT', $update($acmeAdministrator), ['permission_names' => ['Device.view']]), 422, 'the administrator role narrowed');
+$expect($mona->send('platform-roles.update.administrator.same', 'PUT', $update($acmeAdministrator), ['permission_names' => array_reverse($acmeAdministratorPermissions)]), 200, 'the administrator role as it is');
+$expect($mona->send('platform-roles.update', 'PUT', $update($beaconModerator), ['permission_names' => [' Device.view ', 'Dashboard.view', 'Device.view']]), 200, 'a role changed');
+$expect($mona->send('platform-roles.update.same', 'PUT', $update($beaconModerator), ['permission_names' => ['Dashboard.view', 'Device.view']]), 200, 'a role changed to what it is');
+$expect($mona->send('platform-roles.update.narrowed', 'PUT', $update($vaultMember), ['permission_names' => ['Device.view']]), 200, 'a role within a narrowed ceiling');
+$expect($mona->send('platform-roles.update.none', 'PUT', $update($vaultMember), ['permission_names' => []]), 200, 'a role with nothing');
+$expect($mona->send('platform-roles.update.back', 'PUT', $update($beaconModerator), ['permission_names' => $beaconModeratorPermissions]), 200, 'a role put back');
+$keepRoleEffects('platform-roles.effects');
+
+$codesUsed();
+$cara = $browser();
+$expect($cara->signIn('platform-roles.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('platform-roles.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+$expect($cara->send('platform-roles.index.chief', 'GET', $platformRoles.'?search=Admin'), 200, 'the platform\'s roles for a super administrator');
+$expect($cara->send('platform-roles.show.chief', 'GET', $platformRoles.'/'.$memberRole), 200, 'a role for a super administrator');
+
+DB::table('role_has_permissions')->where('role_id', $vaultMember)->delete();
+DB::table('role_has_permissions')->insert($vaultMemberGrants);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+DB::table('organization_permission')->where('organization_id', $vault->getKey())->delete();
+$vault->forceFill(['permissions_restricted' => false])->save();
+DB::table('roles')->where('id', 900)->delete();
+DB::table('activity_log')->where('event', 'organization.role.updated')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
+
+/* ------------------------------------------------- the platform's organizations */
+
+// Mona reads every organization, renames Beacon and back, reads Zenith's roles and
+// narrows Zenith's ceiling, then opens it again. What the narrowing stripped from
+// Zenith's roles is put back afterwards.
+$platformOrganizations = '/api/v1/admin/organizations';
+$zenithGrants = DB::table('role_has_permissions')->whereIn('role_id', DB::table('roles')->where('organization_id', $zenith->getKey())->pluck('id'))
+    ->get()->map(fn ($row): array => (array) $row)->all();
+$ceilingEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties, 'changes', attribute_changes) order by id), '[]') from public.activity_log
+            where event in ('organization.updated', 'organization.permissions_updated')),
+        'zenith', (select json_build_object('restricted', permissions_restricted, 'allowed', (select coalesce(json_agg(permission.name order by permission.name), '[]')
+            from public.organization_permission allowed join public.permissions permission on permission.id = allowed.permission_id where allowed.organization_id = organization.id),
+            'roles', (select json_object_agg(role.name, (select coalesce(json_agg(permission.name order by permission.name), '[]') from public.role_has_permissions granted
+                join public.permissions permission on permission.id = granted.permission_id where granted.role_id = role.id)) from public.roles role where role.organization_id = organization.id))
+            from public.organizations organization where slug = 'zenith-depot'),
+        'beacon', (select json_build_object('name', name, 'slug', slug) from public.organizations where slug like 'beacon%' order by id limit 1)
+    )::text as effects
+    SQL;
+$keepCeilingEffects = static function (string $name) use (&$examples, $ceilingEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $ceilingEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($ceilingEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$ceilingPath = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/permissions';
+$organizationRolesPath = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/roles';
+$platformOrganization = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization);
+
+$expect($guest->send('platform-organizations.index.guest', 'GET', $platformOrganizations), 401, 'the platform\'s organizations for a guest');
+$expect($guest->send('platform-organizations.update.guest', 'PATCH', $platformOrganization($beacon), ['name' => 'Beacon', 'slug' => 'beacon']), 401, 'an organization changed by a guest');
+$expect($guest->send('platform-organizations.roles.guest', 'GET', $organizationRolesPath($zenith)), 401, 'an organization\'s roles for a guest');
+$expect($guest->send('platform-organizations.permissions.guest', 'GET', $ceilingPath($zenith)), 401, 'a ceiling for a guest');
+$expect($guest->send('platform-organizations.permissions.update.guest', 'PUT', $ceilingPath($zenith), ['restricted' => false]), 401, 'a ceiling changed by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-organizations.login.admin', $admin->email);
+$expect($asha->send('platform-organizations.index.admin', 'GET', $platformOrganizations), 403, 'the platform\'s organizations for an organization administrator');
+$expect($asha->send('platform-organizations.update.admin', 'PATCH', $platformOrganization($acme), ['name' => 'Acme', 'slug' => 'acme']), 403, 'an organization changed by its administrator here');
+$expect($asha->send('platform-organizations.update.admin.invalid', 'PATCH', $platformOrganization($acme), []), 403, 'an invalid change by an organization administrator');
+$expect($asha->send('platform-organizations.roles.admin', 'GET', $organizationRolesPath($acme)), 403, 'an organization\'s roles for an organization administrator');
+$expect($asha->send('platform-organizations.permissions.admin', 'GET', $ceilingPath($acme)), 403, 'a ceiling for an organization administrator');
+$expect($asha->send('platform-organizations.permissions.update.admin', 'PUT', $ceilingPath($acme), []), 403, 'a ceiling changed by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-organizations.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-organizations.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([
+    'platform-organizations.index' => '', 'platform-organizations.index.search' => '?search=Lab', 'platform-organizations.index.search.slug' => '?search=-depot',
+    'platform-organizations.index.search.case' => '?search=ACME', 'platform-organizations.index.search.blank' => '?search=%20', 'platform-organizations.index.page-2' => '?per_page=2&page=2',
+    'platform-organizations.index.per-page.big' => '?per_page=500', 'platform-organizations.index.per-page.zero' => '?per_page=0', 'platform-organizations.index.per-page.text' => '?per_page=many',
+] as $name => $query) {
+    $expect($mona->send($name, 'GET', $platformOrganizations.$query), 200, "the platform's organizations {$query}");
+}
+foreach ([
+    'empty' => [], 'types' => ['name' => ['Beacon'], 'slug' => 5], 'long' => ['name' => str_repeat('n', 256), 'slug' => str_repeat('s', 256)],
+    'slug' => ['name' => 'Beacon', 'slug' => 'not a slug!'], 'taken' => ['name' => 'Beacon', 'slug' => 'acme-manufacturing'], 'blank' => ['name' => '  ', 'slug' => ' '],
+] as $case => $body) {
+    $expect($mona->send("platform-organizations.update.check.{$case}", 'PATCH', $platformOrganization($beacon), $body), 422, "an organization change with {$case}");
+}
+$expect($mona->send('platform-organizations.update.unknown', 'PATCH', $platformOrganization((string) Str::uuid()), ['name' => 'Beacon', 'slug' => 'beacon']), 404, 'a change to an organization nobody has');
+$expect($mona->send('platform-organizations.update.not-a-uuid', 'PATCH', $platformOrganization('beacon-labs'), ['name' => 'Beacon', 'slug' => 'beacon']), 404, 'a change to an organization by name');
+$expect($mona->send('platform-organizations.update', 'PATCH', $platformOrganization($beacon), ['name' => ' Beacon Labs Two ', 'slug' => 'beacon_labs-2']), 200, 'an organization changed');
+$expect($mona->send('platform-organizations.update.same', 'PATCH', $platformOrganization($beacon), ['name' => 'Beacon Labs Two', 'slug' => 'beacon_labs-2']), 200, 'an organization changed to what it is');
+$expect($mona->send('platform-organizations.update.unicode', 'PATCH', $platformOrganization($beacon), ['name' => 'Beacon Labs', 'slug' => 'bëacon-läbs']), 200, 'a slug of other letters');
+$expect($mona->send('platform-organizations.update.back', 'PATCH', $platformOrganization($beacon), ['name' => 'Beacon Labs', 'slug' => 'beacon-labs']), 200, 'an organization put back');
+foreach (['platform-organizations.roles' => $zenith, 'platform-organizations.roles.acme' => $acme] as $name => $organization) {
+    $expect($mona->send($name, 'GET', $organizationRolesPath($organization)), 200, "the roles {$name}");
+}
+$expect($mona->send('platform-organizations.roles.unknown', 'GET', $organizationRolesPath((string) Str::uuid())), 404, 'the roles of an organization nobody has');
+$expect($mona->send('platform-organizations.permissions', 'GET', $ceilingPath($zenith)), 200, 'a ceiling');
+$expect($mona->send('platform-organizations.permissions.unknown', 'GET', $ceilingPath((string) Str::uuid())), 404, 'the ceiling of an organization nobody has');
+foreach ([
+    'empty' => [], 'text' => ['restricted' => 'yes'], 'missing' => ['restricted' => true], 'one' => ['restricted' => '1'], 'list' => ['restricted' => true, 'permission_names' => 'Device.view'],
+    'items' => ['restricted' => true, 'permission_names' => [5, 'Device.view', 'Device.view', str_repeat('p', 256)]], 'null' => ['restricted' => false, 'permission_names' => null],
+    'unknown' => ['restricted' => true, 'permission_names' => ['Nothing.at-all']], 'platform' => ['restricted' => true, 'permission_names' => [PlatformAdministrationPermission::ACCESS->value]],
+] as $case => $body) {
+    $expect($mona->send("platform-organizations.permissions.update.check.{$case}", 'PUT', $ceilingPath($zenith), $body), 422, "a ceiling change with {$case}");
+}
+$expect($mona->send('platform-organizations.permissions.update', 'PUT', $ceilingPath($zenith), ['restricted' => true, 'permission_names' => ['Device.view', ' Dashboard.view ']]), 200, 'a ceiling narrowed');
+$expect($mona->send('platform-organizations.permissions.update.same', 'PUT', $ceilingPath($zenith), ['restricted' => '1', 'permission_names' => ['Dashboard.view', 'Device.view']]), 200, 'a ceiling narrowed to what it is');
+$expect($mona->send('platform-organizations.permissions.update.roles', 'GET', $organizationRolesPath($zenith)), 200, 'the roles under a narrowed ceiling');
+$expect($mona->send('platform-organizations.permissions.update.open', 'PUT', $ceilingPath($zenith), ['restricted' => 0, 'permission_names' => ['ignored']]), 200, 'a ceiling opened');
+$keepCeilingEffects('platform-organizations.effects');
+
+$codesUsed();
+$cara = $browser();
+$expect($cara->signIn('platform-organizations.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('platform-organizations.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+$expect($cara->send('platform-organizations.index.chief', 'GET', $platformOrganizations.'?search=a&per_page=3'), 200, 'the platform\'s organizations for a super administrator');
+
+DB::table('role_has_permissions')->whereIn('role_id', DB::table('roles')->where('organization_id', $zenith->getKey())->pluck('id'))->delete();
+DB::table('role_has_permissions')->insert($zenithGrants);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+DB::table('activity_log')->whereIn('event', ['organization.updated', 'organization.permissions_updated'])->where('created_at', '>', now()->subHour())->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
+
+/* ---------------------------------- an organization's adapters, for the platform */
+
+// What the platform sees of an organization's adapters: its building writes switch, the
+// private ranges its adapters may reach, and its open integration streams. Zenith gets
+// an adapter tenant, an application and three stream sessions (open, closed and gone
+// quiet) for the reads; all of it goes afterwards.
+DB::table('device_adapter_tenants')->insert(['id' => 900, 'uuid' => '0b0e0000-0000-4000-8000-000000000900', 'organization_id' => $zenith->getKey(), 'listen_port' => 41900,
+    'runtime_token' => 'recorded', 'ingress_admin_password' => 'recorded', 'private_ranges' => '["10.0.0.0/8","192.0.2.0/24"]', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+DB::table('integration_applications')->insert(['id' => 900, 'uuid' => '0b0e0000-0000-4000-8000-000000000901', 'organization_id' => $zenith->getKey(), 'name' => 'Recorded stream app',
+    'abilities' => '[]', 'device_uuids' => '[]', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+foreach ([[901, '2026-01-02 08:00:00', '2099-01-01 00:00:00', null, 12, '1700000000000-0'], [902, '2026-01-01 08:00:00', '2099-01-01 00:00:00', null, 0, null],
+    [903, '2026-01-01 07:00:00', '2099-01-01 00:00:00', '2026-01-03 00:00:00', 3, null], [904, '2026-01-01 06:00:00', '2026-01-01 06:30:00', null, 1, null]] as [$id, $opened, $seen, $closed, $count, $position]) {
+    DB::table('integration_stream_sessions')->insert(['id' => $id, 'integration_application_id' => 900, 'organization_id' => $zenith->getKey(), 'opened_at' => $opened,
+        'last_seen_at' => $seen, 'closed_at' => $closed, 'device_count' => $count, 'last_position' => $position]);
+}
+$adapterPath = static fn (Organization|string $organization, string $part): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/'.$part;
+$switchEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties) order by id), '[]') from public.activity_log where event like 'organization.building_writes_%'),
+        'zenith', (select building_writes_enabled from public.organizations where slug = 'zenith-depot')
+    )::text as effects
+    SQL;
+
+foreach (['building-writes', 'adapter-private-ranges', 'integration-streams'] as $part) {
+    $expect($guest->send("platform-adapters.{$part}.guest", 'GET', $adapterPath($zenith, $part)), 401, "the {$part} for a guest");
+}
+$expect($guest->send('platform-adapters.building-writes.update.guest', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => true]), 401, 'building writes turned on by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-adapters.login.admin', $admin->email);
+foreach (['building-writes', 'adapter-private-ranges', 'integration-streams'] as $part) {
+    $expect($asha->send("platform-adapters.{$part}.admin", 'GET', $adapterPath($acme, $part)), 403, "the {$part} for an organization administrator");
+}
+$expect($asha->send('platform-adapters.building-writes.update.admin', 'PUT', $adapterPath($acme, 'building-writes'), ['enabled' => true]), 403, 'building writes turned on by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-adapters.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-adapters.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach (['building-writes', 'adapter-private-ranges', 'integration-streams'] as $part) {
+    $expect($mona->send("platform-adapters.{$part}", 'GET', $adapterPath($zenith, $part)), 200, "the {$part}");
+    $expect($mona->send("platform-adapters.{$part}.none", 'GET', $adapterPath($beacon, $part)), 200, "the {$part} of an organization with none");
+    $expect($mona->send("platform-adapters.{$part}.unknown", 'GET', $adapterPath((string) Str::uuid(), $part)), 404, "the {$part} of an organization nobody has");
+    $expect($mona->send("platform-adapters.{$part}.not-a-uuid", 'GET', $adapterPath('zenith-depot', $part)), 404, "the {$part} of an organization by name");
+}
+foreach (['empty' => [], 'text' => ['enabled' => 'yes'], 'null' => ['enabled' => null], 'list' => ['enabled' => [true]]] as $case => $body) {
+    $expect($mona->send("platform-adapters.building-writes.update.check.{$case}", 'PUT', $adapterPath($zenith, 'building-writes'), $body), 422, "building writes with {$case}");
+}
+$expect($mona->send('platform-adapters.building-writes.update.unknown', 'PUT', $adapterPath((string) Str::uuid(), 'building-writes'), ['enabled' => true]), 404, 'building writes of an organization nobody has');
+$expect($mona->send('platform-adapters.building-writes.update', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => true]), 200, 'building writes turned on');
+$expect($mona->send('platform-adapters.building-writes.update.again', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => '1']), 200, 'building writes turned on again');
+$expect($mona->send('platform-adapters.building-writes.update.off', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => 0]), 200, 'building writes turned off');
+$examples['platform-adapters.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $switchEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($switchEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+// The private ranges an organization's connections may reach: checked, then stored on
+// its adapter tenant, which the first ranges make.
+$rangesPath = static fn (Organization|string $organization): string => $adapterPath($organization, 'adapter-private-ranges');
+$expect($guest->send('platform-adapters.ranges.update.guest', 'PUT', $rangesPath($zenith), ['private_ranges' => []]), 401, 'ranges set by a guest');
+$expect($asha->send('platform-adapters.ranges.update.admin', 'PUT', $rangesPath($acme), ['private_ranges' => []]), 403, 'ranges set by an organization administrator');
+foreach ([
+    'empty' => [], 'null' => ['private_ranges' => null], 'text' => ['private_ranges' => '10.0.0.0/8'],
+    'items' => ['private_ranges' => [null, 5, '   ', str_repeat('1', 65), ['10.0.0.0/8']]],
+    'keyed' => ['private_ranges' => ['b' => 7, 'a' => '10.0.0.0/8']],
+    'too-many' => ['private_ranges' => array_map(static fn (int $i): string => "10.{$i}.0.0/16", range(1, 65))],
+    'not-a-range' => ['private_ranges' => ['10.0.0.0/8', 'the office']], 'wide' => ['private_ranges' => ['10.0.0.0/33']],
+    'prefix-text' => ['private_ranges' => ['10.0.0.0/eight']], 'two-prefixes' => ['private_ranges' => ['10.0.0.0/8/8']],
+    'loopback' => ['private_ranges' => ['127.0.0.1']], 'everything' => ['private_ranges' => ['0.0.0.0/0']],
+    'metadata' => ['private_ranges' => ['100.64.0.0/10']], 'link-local-v6' => ['private_ranges' => ['fe80::/16']],
+] as $case => $body) {
+    $expect($mona->send("platform-adapters.ranges.update.check.{$case}", 'PUT', $rangesPath($zenith), $body), 422, "ranges with {$case}");
+}
+$expect($mona->send('platform-adapters.ranges.update.unknown', 'PUT', $rangesPath((string) Str::uuid()), ['private_ranges' => []]), 404, 'ranges of an organization nobody has');
+$expect($mona->send('platform-adapters.ranges.update.not-a-uuid', 'PUT', $rangesPath('zenith-depot'), ['private_ranges' => []]), 404, 'ranges of an organization by name');
+// Connections::checkRanges compares families by length, so a mapped IPv4 address passes.
+$expect($mona->send('platform-adapters.ranges.update.mapped', 'PUT', $rangesPath($zenith), ['private_ranges' => ['::ffff:127.0.0.1/128']]), 200, 'a mapped loopback address');
+$expect($mona->send('platform-adapters.ranges.update', 'PUT', $rangesPath($zenith), ['private_ranges' => ['10.20.0.0/16', ' 10.20.0.0/16 ', '2001:db8::/32', '198.51.100.7']]), 200, 'ranges set');
+$expect($mona->send('platform-adapters.ranges.update.same', 'PUT', $rangesPath($zenith), ['private_ranges' => ['10.20.0.0/16', '2001:db8::/32', '198.51.100.7']]), 200, 'the same ranges again');
+$expect($mona->send('platform-adapters.ranges.update.none', 'PUT', $rangesPath($zenith), ['private_ranges' => []]), 200, 'ranges taken away');
+$expect($mona->send('platform-adapters.ranges.update.none-without-tenant', 'PUT', $rangesPath($beacon), ['private_ranges' => []]), 200, 'no ranges for an organization with no tenant');
+// The recorded tenant listens above the port limit; a new one needs room below it.
+DB::table('device_adapter_tenants')->where('id', 900)->update(['listen_port' => 19500]);
+$expect($mona->send('platform-adapters.ranges.update.first', 'PUT', $rangesPath($beacon), ['private_ranges' => ['192.0.2.0/24']]), 200, 'the first ranges make the tenant');
+$rangeEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'subject', (select slug from public.organizations where id = (select organization_id from public.device_adapter_tenants where uuid = subject_uuid::uuid)),
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties) order by id), '[]') from public.activity_log where event = 'device.adapter_tenant.private_ranges_changed'),
+        'tenants', (select json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id),
+            'listen_port', listen_port, 'status', status, 'private_ranges', private_ranges::text,
+            'secrets', length(runtime_token) > 64 and length(ingress_admin_password) > 64 and runtime_token <> ingress_admin_password,
+            'dated', created_at is not null and updated_at >= created_at) order by listen_port) from public.device_adapter_tenants)
+    )::text as effects
+    SQL;
+$examples['platform-adapters.ranges.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $rangeEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($rangeEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$beaconTenant = DB::table('device_adapter_tenants')->where('organization_id', $beacon->getKey())->value('runtime_token');
+if (strlen(Crypt::decryptString((string) $beaconTenant)) !== 64) {
+    throw new RuntimeException('The tenant the first ranges made should keep a 64-character token.');
+}
+DB::table('device_adapter_tenants')->where('organization_id', $beacon->getKey())->delete();
+DB::table('activity_log')->where('event', 'device.adapter_tenant.private_ranges_changed')->delete();
+
+DB::table('integration_stream_sessions')->whereIn('id', [901, 902, 903, 904])->delete();
+DB::table('integration_applications')->where('id', 900)->delete();
+DB::table('device_adapter_tenants')->where('id', 900)->delete();
+DB::table('activity_log')->where('event', 'like', 'organization.building_writes_%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
 
 /* ------------------------------------------------- an organization's devices */
 

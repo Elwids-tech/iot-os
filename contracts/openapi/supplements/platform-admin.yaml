@@ -72,6 +72,10 @@ operations:
     responses:
       '403':
         $ref: '#/components/responses/Forbidden'
+  DELETE /v1/admin/invitations/{invitation}:
+    responses:
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
   DELETE /v1/admin/organizations/{organization}:
     responses:
       '409':

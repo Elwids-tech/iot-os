@@ -56,6 +56,7 @@ final class PlatformOrganizationController
                 ->selectRaw('count(*)')
                 ->whereColumn('devices.organization_id', 'organizations.id')])
             ->orderBy('name')
+            ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
 

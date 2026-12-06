@@ -362,7 +362,9 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 	}
 
 	if !failed {
-		if id, known := conformance.Operation(example.Request.Method, example.Request.Path); known {
+		// The operation is the path's; a query string chooses nothing.
+		path, _, _ := strings.Cut(example.Request.Path, "?")
+		if id, known := conformance.Operation(example.Request.Method, path); known {
 			write(Record{Test: t.Name(), Operation: id, Status: res.Status, Result: "matched", Detail: name})
 		}
 	}

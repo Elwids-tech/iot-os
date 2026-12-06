@@ -42,6 +42,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.store');
             Route::patch('organizations/{organization}', [PlatformOrganizationController::class, 'update'])
+                ->whereUuid('organization')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.update');
             Route::get('organizations/{organization}/deletion', [PlatformOrganizationDeletionController::class, 'show'])
@@ -63,15 +64,19 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('invitations.index');
             Route::post('organizations/{organization}/invitations', [PlatformInvitationController::class, 'store'])
+                ->whereUuid('organization')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.invitations.store');
             Route::get('organizations/{organization}/permissions', [PlatformOrganizationPermissionController::class, 'show'])
+                ->whereUuid('organization')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.permissions.show');
             Route::put('organizations/{organization}/permissions', [PlatformOrganizationPermissionController::class, 'update'])
+                ->whereUuid('organization')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.permissions.update');
             Route::get('organizations/{organization}/roles', [PlatformOrganizationRoleController::class, 'index'])
+                ->whereUuid('organization')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.roles.index');
             Route::get('organizations/{organization}/integration-streams', [PlatformOrganizationStreamController::class, 'index'])
@@ -96,15 +101,18 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('organizations.building-writes.update');
             Route::delete('invitations/{invitation}', [PlatformInvitationController::class, 'destroy'])
+                ->whereUuid('invitation')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('invitations.destroy');
             Route::get('roles', [PlatformRoleController::class, 'index'])
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('roles.index');
             Route::get('roles/{role}', [PlatformRolePermissionController::class, 'show'])
+                ->whereNumber('role')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('roles.show');
             Route::put('roles/{role}/permissions', [PlatformRolePermissionController::class, 'update'])
+                ->whereNumber('role')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('roles.permissions.update');
             Route::get('platform-team', [PlatformTeamController::class, 'index'])->name('platform-team.index');

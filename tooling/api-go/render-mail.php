@@ -19,6 +19,7 @@ declare(strict_types=1);
  *    "person": {"name": "...", "email": "..."}}
  *   {"password_reset": {"token": "..."}, "person": {"name": "...", "email": "..."}}
  *   {"organization_invitation": {"organization": "...", "token": "...", "expires_at": "2026-01-10 09:00:00"}}
+ *   {"organization_invitation": {"super": true, "token": "...", "expires_at": "2026-01-10 09:00:00"}}
  *   {"organization_welcome": {"organization": "...", "uuid": "...", "permissions": ["Device.view"]},
  *    "person": {"name": "...", "email": "..."}}
  *
@@ -59,8 +60,10 @@ $rendered = [];
 foreach ($input['messages'] as $spec) {
     if (isset($spec['organization_invitation'])) {
         // An organization with no billing account: no brand, links on the platform's portal.
-        $organization = (new Organization)->forceFill(['name' => $spec['organization_invitation']['organization']])->setRelation('billingAccount', null);
-        $invitation = (new OrganizationInvitation)->forceFill(['grants_super_admin' => false, 'expires_at' => $spec['organization_invitation']['expires_at']])
+        // Or, with `super`, an invitation to become a super administrator.
+        $super = (bool) ($spec['organization_invitation']['super'] ?? false);
+        $organization = $super ? null : (new Organization)->forceFill(['name' => $spec['organization_invitation']['organization']])->setRelation('billingAccount', null);
+        $invitation = (new OrganizationInvitation)->forceFill(['grants_super_admin' => $super, 'expires_at' => $spec['organization_invitation']['expires_at']])
             ->setRelation('organization', $organization);
         $message = (new OrganizationInvitationNotification($invitation, $spec['organization_invitation']['token']))
             ->toMail(new Illuminate\Notifications\AnonymousNotifiable);

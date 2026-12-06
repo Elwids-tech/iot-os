@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 final class PlatformUserController
 {
@@ -31,14 +32,19 @@ final class PlatformUserController
                         ->orWhere('email', 'like', "%{$search}%");
                 });
             })
+            // An organization named by anything but a UUID matches no one; comparing it
+            // with the uuid column would fail on PostgreSQL.
             ->when($organization !== '', function ($query) use ($organization): void {
-                $query->whereHas('organizations', fn ($query) => $query->where('uuid', $organization));
+                Str::isUuid($organization)
+                    ? $query->whereHas('organizations', fn ($query) => $query->where('uuid', $organization))
+                    : $query->whereRaw('false');
             })
             ->with([
                 'organizations' => fn ($query) => $query->orderBy('name'),
                 'platformRoles' => fn ($query) => $query->orderBy('display_name'),
             ])
             ->orderBy('name')
+            ->orderBy('id')
             ->paginate($perPage)
             ->withQueryString();
 

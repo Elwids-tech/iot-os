@@ -577,6 +577,36 @@ Notes from building Phase 4:
   ported the page an invitation link opens and accepting it (a new account, an
   account signed in, a super administrator invitation), with the welcome mail; the
   mail renderer now writes `**strong**` as Laravel does.
+  Part 5e ported the platform's invitations: the list of every invitation, an
+  invitation into an organization for the platform, revoking any of them, and
+  inviting a super administrator. In PHP the list now breaks ties by id, the routes
+  answer 404 for an organization or invitation named by anything but a UUID (they
+  answered 500 on PostgreSQL), and the contract lists 422 for revoking.
+  Part 5f ported the platform's people: the directory of everyone, the platform team,
+  making someone a platform administrator, and granting or removing super administrator
+  access. In PHP both lists break ties by id, the team lists platform roles by name, and
+  the directory's organization filter matches no one when it is no UUID (it answered
+  500 on PostgreSQL). A recorded example whose path has a query string now counts for
+  its operation in the progress check.
+  Part 5g ported the platform's roles: every organization's roles, one role with its
+  organization's available permissions, and changing what it grants. In PHP the list
+  breaks ties by id, its organization filter matches nothing when it is no UUID, and
+  `{role}` is constrained to numbers on those routes (a name answered 500).
+  Part 5h ported the platform's organizations: the directory with members, devices and
+  billing account, changing an organization's name and slug, its roles, and its
+  permission ceiling. In PHP the lists break ties by id, those routes constrain
+  `{organization}` to UUIDs, and the ceiling reads `restricted` as a boolean (a "1"
+  answered 500 under strict types).
+  Part 5i ported what the platform sees of an organization's adapters: its building
+  writes switch (turning it on or off; a change that would redeploy connections with a
+  write sign-in is refused by name, `building writes redeploy`), the private ranges its
+  adapters may reach, and its open integration streams.
+  Part 5j ported changing those private ranges. The first ranges create the
+  organization's adapter tenant on the next free port, with sealed secrets. The
+  check's address parsing follows Linux `inet_pton`, so leading zeros and zones are
+  not ranges; macOS PHP accepts both, and the recorder leaves them out. An
+  IPv4-mapped IPv6 address (`::ffff:127.0.0.1`) passes the check in both builds,
+  because it compares address families by length.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

@@ -55,7 +55,9 @@ func Test_v1_invitations_accept(t *testing.T) {
 			'2099-01-01 00:00:00', false, '2026-01-11 09:00:00', '2026-01-11 09:00:00'
 		from public.organizations organization join public.roles member on member.organization_id = organization.id and member.name = 'member', public.users person
 		where organization.slug = 'acme-manufacturing' and person.email = 'super@example.test'`)
-	usersFrom := func(name string) {
+	// New people get the ids PHP gave them; a sequence ignores transactions, so it is
+	// put back past everyone afterwards for the tests that follow.
+	sequence := func(query string, args ...any) {
 		t.Helper()
 		ctx := context.Background()
 		conn, err := pgx.Connect(ctx, tests.AdminURL(t))
@@ -63,10 +65,15 @@ func Test_v1_invitations_accept(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer conn.Close(ctx)
-		if _, err := conn.Exec(ctx, `select setval('public.users_id_seq', $1)`, recordedRoleID(t, name)-1); err != nil {
+		if _, err := conn.Exec(ctx, query, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
+	usersFrom := func(name string) {
+		t.Helper()
+		sequence(`select setval('public.users_id_seq', $1)`, recordedRoleID(t, name)-1)
+	}
+	t.Cleanup(func() { sequence(`select setval('public.users_id_seq', (select max(id) from public.users) + 100)`) })
 
 	hal := tests.NewBrowser(t, client.Client)
 	hal.Replay("invitation.accept.hal.csrf-cookie")

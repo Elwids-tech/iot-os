@@ -281,6 +281,14 @@ func appendSet(ids []int64, more ...*int64) []int64 {
 	return ids
 }
 
+// Select reads the organizations that are not deleted and match the condition, in
+// the order and window the rest of the query gives.
+func Select(ctx context.Context, condition, rest string, args ...any) ([]Organization, error) {
+	return db.Select[Organization](ctx, `select `+columns+`
+		from public.organizations organization
+		where organization.deleted_at is null and (`+condition+`) `+rest, args...)
+}
+
 // ByID reads an organization that is not deleted, or nil.
 func ByID(ctx context.Context, id int64) (*Organization, error) {
 	found, err := db.Select[Organization](ctx, `select `+columns+`

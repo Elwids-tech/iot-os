@@ -32,6 +32,7 @@ final class PlatformInvitationController
             ->with('organization')
             ->when($search !== '', fn ($query) => $query->where('email', 'like', "%{$search}%"))
             ->latest()
+            ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString();
 
