@@ -181,9 +181,10 @@ func PlatformIntegrationStreams(r *web.Request) *web.Response {
 }
 
 // neverReachable is Connections::NEVER: addresses no organization's connections may
-// reach, whatever the platform's own networks are.
+// reach, whatever the platform's own networks are. IPv4-mapped addresses are among
+// them, so a range is written in its own family.
 var neverReachable = []string{"0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "100.100.100.200/32", "224.0.0.0/3",
-	"::/128", "::1/128", "fe80::/10", "fd00:ec2::254/128", "ff00::/8"}
+	"::/128", "::1/128", "::ffff:0:0/96", "fe80::/10", "fd00:ec2::254/128", "ff00::/8"}
 
 // UpdatePlatformPrivateRanges sets the private address ranges an organization's OPC UA
 // connections may reach (`v1.admin.organizations.adapter-private-ranges.update`). The

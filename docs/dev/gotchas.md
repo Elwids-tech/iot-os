@@ -1812,3 +1812,9 @@ The portal is a progressive web app (spec 033,
   frozen clock, once the real day passed the frozen one, the due time was "inside the
   wait" yet never due, and the suite spun forever (12-01). It now uses `now()` for both
   and stops when waiting did not bring the clock to the due time.
+- **`inet_pton` is not the same everywhere.** PHP on macOS reads `010.0.0.0/8` and
+  `fe80::1%eth0` as addresses; Linux (glibc and musl) reads neither, and Go's
+  `netip` refuses both. `Connections::parseRange` refuses them itself so the answer
+  does not depend on where PHP runs (12-06). IPv4-mapped IPv6 addresses are a second
+  trap: the adapter service reads `::ffff:127.0.0.1` as IPv4 but `::ffff:7f00:1` as
+  IPv6. `::ffff:0:0/96` is never reachable in both the API and the adapter service.

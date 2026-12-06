@@ -428,4 +428,19 @@ final class ConnectionTest extends TestCase
         $this->actingAs($member, 'sanctum')->getJson($route)->assertForbidden();
         $this->assertSame(['10.20.0.0/16'], Connections::checkRanges([' 10.20.0.0/16 ', '10.20.0.0/16']));
     }
+
+    public function test_a_range_is_written_in_its_own_family_and_read_the_same_on_every_platform(): void
+    {
+        $route = "/api/v1/admin/organizations/{$this->organization->uuid}/adapter-private-ranges";
+        // IPv4-mapped loopback in either spelling: the adapter reads one as IPv4 and the other not.
+        $this->putJson($route, ['private_ranges' => ['::ffff:127.0.0.1/128']])->assertUnprocessable()
+            ->assertJsonPath('message', '::ffff:127.0.0.1/128 includes ::ffff:0:0/96, which an organization can never reach.');
+        $this->putJson($route, ['private_ranges' => ['::ffff:7f00:1/128']])->assertUnprocessable();
+        // macOS reads zones and leading zeros; Linux reads neither, so neither is a range.
+        foreach (['fe80::1%eth0', '010.0.0.0/8', '10.0.0.01', '::ffff:010.0.0.1'] as $range) {
+            $this->putJson($route, ['private_ranges' => [$range]])->assertUnprocessable()
+                ->assertJsonPath('message', "{$range} is not a network range such as 10.20.0.0/16.");
+        }
+        $this->putJson($route, ['private_ranges' => ['10.0.0.0/8', '2001:db8:0:0::/64']])->assertOk();
+    }
 }

@@ -14,6 +14,7 @@ const NEVER = [
   "224.0.0.0/3", // multicast and reserved
   "::/128",
   "::1/128",
+  "::ffff:0:0/96", // IPv4-mapped, in the spelling bytes() does not turn into IPv4
   "fe80::/10",
   "fd00:ec2::254/128", // a cloud metadata address
   "ff00::/8",

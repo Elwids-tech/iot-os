@@ -2248,18 +2248,20 @@ foreach ([
     'prefix-text' => ['private_ranges' => ['10.0.0.0/eight']], 'two-prefixes' => ['private_ranges' => ['10.0.0.0/8/8']],
     'loopback' => ['private_ranges' => ['127.0.0.1']], 'everything' => ['private_ranges' => ['0.0.0.0/0']],
     'metadata' => ['private_ranges' => ['100.64.0.0/10']], 'link-local-v6' => ['private_ranges' => ['fe80::/16']],
+    'zone' => ['private_ranges' => ['fe80::1%eth0']], 'leading-zero' => ['private_ranges' => ['010.0.0.0/8']],
+    'mapped-zero' => ['private_ranges' => ['::ffff:010.0.0.1']], 'mapped' => ['private_ranges' => ['::ffff:127.0.0.1/128']],
+    'mapped-hex' => ['private_ranges' => ['::ffff:7f00:1/128']],
 ] as $case => $body) {
     $expect($mona->send("platform-adapters.ranges.update.check.{$case}", 'PUT', $rangesPath($zenith), $body), 422, "ranges with {$case}");
 }
 $expect($mona->send('platform-adapters.ranges.update.unknown', 'PUT', $rangesPath((string) Str::uuid()), ['private_ranges' => []]), 404, 'ranges of an organization nobody has');
 $expect($mona->send('platform-adapters.ranges.update.not-a-uuid', 'PUT', $rangesPath('zenith-depot'), ['private_ranges' => []]), 404, 'ranges of an organization by name');
-// Connections::checkRanges compares families by length, so a mapped IPv4 address passes.
-$expect($mona->send('platform-adapters.ranges.update.mapped', 'PUT', $rangesPath($zenith), ['private_ranges' => ['::ffff:127.0.0.1/128']]), 200, 'a mapped loopback address');
 $expect($mona->send('platform-adapters.ranges.update', 'PUT', $rangesPath($zenith), ['private_ranges' => ['10.20.0.0/16', ' 10.20.0.0/16 ', '2001:db8::/32', '198.51.100.7']]), 200, 'ranges set');
 $expect($mona->send('platform-adapters.ranges.update.same', 'PUT', $rangesPath($zenith), ['private_ranges' => ['10.20.0.0/16', '2001:db8::/32', '198.51.100.7']]), 200, 'the same ranges again');
 $expect($mona->send('platform-adapters.ranges.update.none', 'PUT', $rangesPath($zenith), ['private_ranges' => []]), 200, 'ranges taken away');
 $expect($mona->send('platform-adapters.ranges.update.none-without-tenant', 'PUT', $rangesPath($beacon), ['private_ranges' => []]), 200, 'no ranges for an organization with no tenant');
-// The recorded tenant listens above the port limit; a new one needs room below it.
+// The recorded tenant listens above the port limit, so no port is left for another.
+$expect($mona->send('platform-adapters.ranges.update.full', 'PUT', $rangesPath($beacon), ['private_ranges' => ['192.0.2.0/24']]), 503, 'no port left for a tenant');
 DB::table('device_adapter_tenants')->where('id', 900)->update(['listen_port' => 19500]);
 $expect($mona->send('platform-adapters.ranges.update.first', 'PUT', $rangesPath($beacon), ['private_ranges' => ['192.0.2.0/24']]), 200, 'the first ranges make the tenant');
 $rangeEffects = <<<'SQL'

@@ -24,7 +24,8 @@ use Illuminate\Validation\Rule;
 final class Connections
 {
     /** Never reachable from a tenant, whatever ranges it is allowed (research R10). */
-    public const NEVER = ['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '100.100.100.200/32', '224.0.0.0/3', '::/128', '::1/128', 'fe80::/10', 'fd00:ec2::254/128', 'ff00::/8'];
+    /** IPv4-mapped IPv6 addresses (::ffff:0:0/96) are never ranges: an IPv4 range is written as one. */
+    public const NEVER = ['0.0.0.0/8', '127.0.0.0/8', '169.254.0.0/16', '100.100.100.200/32', '224.0.0.0/3', '::/128', '::1/128', '::ffff:0:0/96', 'fe80::/10', 'fd00:ec2::254/128', 'ff00::/8'];
 
     private const CERTIFICATE_DAYS = 1826; // five years
 
@@ -412,6 +413,11 @@ final class Connections
     private static function parseRange(string $range): ?array
     {
         $parts = explode('/', $range);
+        // inet_pton differs by platform: macOS reads zones and leading zeros, Linux neither.
+        $dotted = substr((string) strrchr(':'.$parts[0], ':'), 1);
+        if (str_contains($parts[0], '%') || preg_match('/(^|\.)0\d/', $dotted)) {
+            return null;
+        }
         $bytes = @inet_pton($parts[0]);
         if ($bytes === false || count($parts) > 2) {
             return null;

@@ -603,10 +603,11 @@ Notes from building Phase 4:
   adapters may reach, and its open integration streams.
   Part 5j ported changing those private ranges. The first ranges create the
   organization's adapter tenant on the next free port, with sealed secrets. The
-  check's address parsing follows Linux `inet_pton`, so leading zeros and zones are
-  not ranges; macOS PHP accepts both, and the recorder leaves them out. An
-  IPv4-mapped IPv6 address (`::ffff:127.0.0.1`) passes the check in both builds,
-  because it compares address families by length.
+  check reads addresses as Linux `inet_pton` does: leading zeros and zones are not
+  ranges. The PHP check refuses them itself, because macOS `inet_pton` accepts both.
+  IPv4-mapped IPv6 addresses (`::ffff:0:0/96`) are never reachable in the API and the
+  adapter service alike; the adapter used to read only the dotted spelling as IPv4.
+  No free port for the tenant answers 503, which the contract now lists.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the
