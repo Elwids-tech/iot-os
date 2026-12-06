@@ -415,7 +415,7 @@ As built in pull request 3e:
   registered on PHP signs in on Go and the reverse
 - [ ] T046 [US4] Password reset and confirmation, kept sign-ins, ending other
   sign-ins, the security-changed notification
-- [ ] T047 [US4] Mail: an SMTP transport (research R14), ported templates, and a PHP
+- [x] T047 [US4] Mail: an SMTP transport (research R14), ported templates, and a PHP
   command that exports each message's HTML and text as fixtures for comparison
 - [x] T048 [P] [US4] Activity log writer in the shape the PHP application reads
 - [ ] T049 [US4] The `default` queue worker on a Go build: jobs, failures, and the
@@ -443,6 +443,11 @@ Notes from building Phase 4:
   byte for byte (escaping, libxml's link encoding, CommonMark's link encoding). Known
   differences: lines are not read as Markdown, and the button's text is escaped in the
   subcopy where Laravel leaves it raw. Branded mail waits for portal addresses.
+  The fixtures are rendered on demand rather than exported: `render-mail.php` also
+  renders the application's own SecurityChanged, and the Go mail for every event is
+  compared with it. `authentication.RecordSecurityChange` is SecurityAudit: the
+  activity entry, and the mail on the `alerts` queue the Go alerts worker serves.
+  The password reset mail comes with T046.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

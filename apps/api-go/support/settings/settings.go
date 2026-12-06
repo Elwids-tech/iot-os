@@ -34,6 +34,10 @@ type Settings struct {
 	// (DEVICE_RUNTIME_URL, DEVICE_RUNTIME_TOKEN). With no token it is not configured.
 	RuntimeURL   string
 	RuntimeToken string
+	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
+	Portal string
+	// AppName and AppURL are what mail shows of the application (APP_NAME, APP_URL).
+	AppName, AppURL string
 }
 
 // Source is how the settings reach a request: the application's services embed it.
@@ -77,6 +81,9 @@ func Read(env *config.Env) Settings {
 	}
 
 	return Settings{
+		Portal:                strings.TrimRight(frontend, "/"),
+		AppName:               env.String("APP_NAME", "Laravel"),
+		AppURL:                env.String("APP_URL", "http://localhost"),
 		AllowedOrigins:        allowed,
 		AllowedOriginPatterns: allowedPatterns,
 		Stateful:              stateful(env),
