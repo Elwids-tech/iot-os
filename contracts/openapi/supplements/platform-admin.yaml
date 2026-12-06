@@ -18,11 +18,30 @@ components:
           description: Each kind of blocking data that has rows, with its count.
           items:
             $ref: '#/components/schemas/OrganizationDeletionEntryResource'
+  responses:
+    RetentionUnprocessable:
+      description: >-
+        The input failed validation, or the period is shorter than the one in effect and
+        `confirmed_reduction` is not true (a message only). Nothing was changed.
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/ValidationError'
+              - $ref: '#/components/schemas/ErrorMessage'
 operations:
   PUT /v1/admin/settings/telemetry-retention:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/RetentionUnprocessable'
+  PUT /v1/admin/organizations/{organization}/settings/telemetry-retention:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/RetentionUnprocessable'
   PUT /v1/admin/assistant-settings:
     responses:
       '409':

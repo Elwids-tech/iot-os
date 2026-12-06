@@ -9309,7 +9309,7 @@
     },
     "/v1/admin/organizations/{organization}/settings/telemetry-retention": {
       "get": {
-        "operationId": "domain.devices.retention.show_161",
+        "operationId": "v1.admin.organizations.settings.telemetry-retention.show",
         "tags": [
           "Retention"
         ],
@@ -9319,12 +9319,10 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            }
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "A value that does not match returns 404."
           }
         ],
         "responses": {
@@ -9358,7 +9356,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.devices.retention.update_162",
+        "operationId": "v1.admin.organizations.settings.telemetry-retention.update",
         "tags": [
           "Retention"
         ],
@@ -9368,12 +9366,10 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            }
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "A value that does not match returns 404."
           }
         ],
         "requestBody": {
@@ -9427,11 +9423,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/RetentionUnprocessable"
           }
         },
         "security": [
@@ -10023,7 +10022,7 @@
     },
     "/v1/admin/settings/telemetry-retention": {
       "get": {
-        "operationId": "domain.devices.retention.show_159",
+        "operationId": "v1.admin.settings.telemetry-retention.show",
         "tags": [
           "Retention"
         ],
@@ -10055,7 +10054,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.devices.retention.update_160",
+        "operationId": "v1.admin.settings.telemetry-retention.update",
         "tags": [
           "Retention"
         ],
@@ -10114,7 +10113,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/RetentionUnprocessable"
           }
         },
         "security": [
@@ -10129,7 +10128,7 @@
     },
     "/v1/admin/settings/telemetry-retention/organizations": {
       "get": {
-        "operationId": "retention.organizations",
+        "operationId": "v1.admin.settings.telemetry-retention.organizations",
         "description": "Searches name and slug and returns only each organization's uuid and name, so an\nadministrator who may manage retention but not organizations can still choose one.",
         "summary": "Organizations to choose an override for",
         "tags": [
@@ -47117,6 +47116,23 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorMessage"
+            }
+          }
+        }
+      },
+      "RetentionUnprocessable": {
+        "description": "The input failed validation, or the period is shorter than the one in effect and `confirmed_reduction` is not true (a message only). Nothing was changed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              ]
             }
           }
         }

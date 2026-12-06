@@ -83,12 +83,15 @@ Route::prefix('v1/organizations/{organization}')->whereUuid(['organization', 'ca
 });
 
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'can:'.PlatformAdministrationPermission::MANAGE_RETENTION->value])->group(function (): void {
-    Route::get('settings/telemetry-retention', [RetentionController::class, 'show']);
-    Route::put('settings/telemetry-retention', [RetentionController::class, 'update']);
-    Route::get('organizations/{organization}/settings/telemetry-retention', [RetentionController::class, 'show']);
-    Route::put('organizations/{organization}/settings/telemetry-retention', [RetentionController::class, 'update']);
+    Route::get('settings/telemetry-retention', [RetentionController::class, 'show'])->name('v1.admin.settings.telemetry-retention.show');
+    Route::put('settings/telemetry-retention', [RetentionController::class, 'update'])->name('v1.admin.settings.telemetry-retention.update');
+    Route::get('organizations/{organization}/settings/telemetry-retention', [RetentionController::class, 'show'])->whereUuid('organization')
+        ->name('v1.admin.organizations.settings.telemetry-retention.show');
+    Route::put('organizations/{organization}/settings/telemetry-retention', [RetentionController::class, 'update'])->whereUuid('organization')
+        ->name('v1.admin.organizations.settings.telemetry-retention.update');
     // The settings page's organization picker; `organizations.index` needs manage-organizations.
-    Route::get('settings/telemetry-retention/organizations', [RetentionController::class, 'organizations']);
+    Route::get('settings/telemetry-retention/organizations', [RetentionController::class, 'organizations'])
+        ->name('v1.admin.settings.telemetry-retention.organizations');
 });
 
 Route::prefix('internal/devices')->middleware(AuthenticateDeviceRuntime::class)->group(function (): void {
