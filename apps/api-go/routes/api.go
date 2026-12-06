@@ -78,6 +78,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/roles", Handler: administration.StoreRole, SignedIn: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/roles/{role}", Handler: administration.UpdateRole, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/roles/{role}", Handler: administration.DestroyRole, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/invitations", Handler: administration.Invitations, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/invitations/{invitation}", Handler: administration.RevokeInvitation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/role-permissions", Handler: administration.RolePermissions, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
@@ -165,10 +167,12 @@ func Declared() []Guards {
 type WellFormed struct{}
 
 // uuids are the path parameters the PHP routes constrain to UUIDs
-// (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php).
+// (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php,
+// apps/api/app/Domain/Administration/routes/api.php).
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
+	"{invitation}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`).

@@ -1471,6 +1471,109 @@ DB::table('activity_log')->where('event', 'like', 'organization.role.%')->delete
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+/* --------------------------------------- listing and revoking an organization's invitations */
+
+// Acme has invitations of every kind: open ones (one from someone since deleted, one
+// offering a role since deleted), an expired one, an accepted and a revoked one; Beacon
+// and Harbour have one each, and there is a super-administrator invitation. They stay
+// in the template, as they are now, for the Go tests. Vik, an Inviter in Acme for the
+// while, may revoke only what he could have sent.
+$invitationPath = static fn (Organization|string $organization, ?string $invitation = null): string => '/api/v1/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/invitations'.($invitation === null ? '' : '/'.$invitation);
+$gone = $person('Gail Gone', 'gone@example.test');
+$invite = static function (int $n, ?Organization $organization, string $email, array $roles, ?User $by, string $created, string $expires = FAR_AHEAD, array $more = []): string {
+    $uuid = sprintf('0b0e0000-0000-4000-8000-%012d', $n);
+    DB::table('organization_invitations')->insert(['uuid' => $uuid, 'organization_id' => $organization?->getKey(), 'email' => $email, 'role_ids' => json_encode($roles),
+        'token_hash' => hash('sha256', 'invitation-'.$n), 'invited_by_user_id' => $by?->getKey(), 'expires_at' => $expires, 'grants_super_admin' => $organization === null,
+        'created_at' => $created, 'updated_at' => $created, ...$more]);
+
+    return $uuid;
+};
+$beaconModerator = $roleId($beacon, 'moderator');
+$beaconAdmin = $roleId($beacon, 'organization-admin');
+$ann = $invite(1, $acme, 'ann@example.test', [$memberRole], $admin, '2026-01-11 09:00:00');
+$ben = $invite(2, $acme, 'ben@example.test', [$moderatorRole, $memberRole], $admin, '2026-01-12 09:00:00');
+$cat = $invite(3, $acme, 'cat@example.test', [$adminRole], $gone, '2026-01-13 09:00:00');
+$dan = $invite(4, $acme, 'dan@example.test', [$memberRole, 999999], $admin, '2026-01-13 09:00:00');
+$eve = $invite(5, $acme, 'eve@example.test', [$memberRole], $admin, '2026-01-09 09:00:00', '2026-01-10 09:00:00');
+$fay = $invite(6, $acme, 'fay@example.test', [$memberRole], $admin, '2026-01-08 09:00:00', FAR_AHEAD, ['accepted_at' => '2026-01-09 09:00:00']);
+$gus = $invite(7, $acme, 'gus@example.test', [$memberRole], $admin, '2026-01-07 09:00:00', FAR_AHEAD, ['revoked_at' => '2026-01-09 09:00:00']);
+$hal = $invite(8, $beacon, 'hal@example.test', [$beaconModerator], $admin, '2026-01-11 09:00:00');
+$ivy = $invite(9, $beacon, 'ivy@example.test', [$beaconAdmin], $admin, '2026-01-12 09:00:00');
+$jon = $invite(10, $harbour, 'jon@example.test', [$roleId($harbour, 'member')], $admin, '2026-01-11 09:00:00');
+$kim = $invite(11, null, 'kim@example.test', [], $admin, '2026-01-11 09:00:00');
+$gone->delete();
+$inviter = Role::query()->create(['organization_id' => $acme->getKey(), 'name' => 'custom-inviter', 'display_name' => 'Inviter', 'is_default' => false, 'guard_name' => 'web']);
+$inviter->syncPermissions(['Organization.view', 'Device.view', 'User.view-any', 'User.create']);
+DB::table('model_has_roles')->insert(['role_id' => $inviter->getKey(), 'model_type' => $viewer->getMorphClass(), 'model_id' => $viewer->getKey(), 'organization_id' => $acme->getKey()]);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+$invitationEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_uuid', subject_uuid, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties, 'changes', attribute_changes) order by id), '[]') from public.activity_log where event like 'organization.invitation.%'),
+        'invitations', (select json_agg(json_build_object('email', email, 'revoked', revoked_at is not null, 'touched', updated_at > created_at) order by email)
+            from public.organization_invitations where email like '%@example.test' and uuid::text like '0b0e0000-%')
+    )::text as effects
+    SQL;
+$keepInvitationEffects = static function (string $name) use (&$examples, $invitationEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $invitationEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($invitationEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+$expect($guest->send('invitation.index.guest', 'GET', $invitationPath($acme)), 401, 'invitations listed by a guest');
+$expect($guest->send('invitation.destroy.guest', 'DELETE', $invitationPath($acme, $ann)), 401, 'an invitation revoked by a guest');
+
+$session = $browser();
+$session->signIn('invitation.login.admin', $admin->email);
+$expect($session->send('invitation.index', 'GET', $invitationPath($acme)), 200, 'open invitations');
+$expect($session->send('invitation.index.expired', 'GET', $invitationPath($acme).'?status=expired'), 200, 'expired invitations');
+$expect($session->send('invitation.index.pending', 'GET', $invitationPath($acme).'?status=pending&per_page=2&page=2'), 200, 'a page of open invitations');
+$expect($session->send('invitation.index.per-page', 'GET', $invitationPath($acme).'?per_page=&search=x'), 200, 'invitations with an empty page size');
+foreach (['bogus' => '?status=accepted', 'empty' => '?status=', 'list' => '?status[]=pending'] as $case => $query) {
+    $expect($session->send("invitation.index.check.{$case}", 'GET', $invitationPath($acme).$query), 422, "invitations of a {$case} status");
+}
+$expect($session->send('invitation.index.other', 'GET', $invitationPath($beacon)), 403, 'invitations of another organization');
+$expect($session->send('invitation.index.other.invalid', 'GET', $invitationPath($beacon).'?status=accepted'), 403, 'invalid invitations of another organization');
+$expect($session->send('invitation.index.unknown', 'GET', $invitationPath((string) Str::uuid())), 404, 'invitations of an unknown organization');
+$expect($session->send('invitation.destroy.unknown', 'DELETE', $invitationPath($acme, (string) Str::uuid())), 404, 'an unknown invitation revoked');
+$expect($session->send('invitation.destroy.not-a-uuid', 'DELETE', $invitationPath($acme, 'ann')), 404, 'an invitation by name revoked');
+$expect($session->send('invitation.destroy.foreign', 'DELETE', $invitationPath($acme, $jon)), 404, 'another organization\'s invitation revoked');
+$expect($session->send('invitation.destroy.super', 'DELETE', $invitationPath($acme, $kim)), 404, 'a super-administrator invitation revoked');
+$expect($session->send('invitation.destroy.other', 'DELETE', $invitationPath($harbour, $jon)), 403, 'an invitation revoked in another organization');
+$expect($session->send('invitation.destroy.expired', 'DELETE', $invitationPath($acme, $eve)), 422, 'an expired invitation revoked');
+$expect($session->send('invitation.destroy.accepted', 'DELETE', $invitationPath($acme, $fay)), 422, 'an accepted invitation revoked');
+$expect($session->send('invitation.destroy.revoked', 'DELETE', $invitationPath($acme, $gus)), 422, 'a revoked invitation revoked');
+$expect($session->send('invitation.destroy', 'DELETE', $invitationPath($acme, $dan)), 204, 'an invitation revoked');
+$expect($session->send('invitation.destroy.again', 'DELETE', $invitationPath($acme, $dan)), 422, 'an invitation revoked twice');
+$keepInvitationEffects('invitation.admin.effects');
+
+$lead = $browser();
+$lead->signIn('invitation.login.lead', $viewer->email);
+$expect($lead->send('invitation.index.lead', 'GET', $invitationPath($acme)), 200, 'open invitations an inviter sees');
+$expect($lead->send('invitation.index.lead.moderator', 'GET', $invitationPath($beacon)), 200, 'open invitations a moderator sees');
+$expect($lead->send('invitation.destroy.lead.above', 'DELETE', $invitationPath($acme, $cat)), 422, 'an inviter revoking an invitation above them');
+$expect($lead->send('invitation.destroy.lead.moderator', 'DELETE', $invitationPath($beacon, $hal)), 403, 'a moderator revoking an invitation');
+$expect($lead->send('invitation.destroy.lead', 'DELETE', $invitationPath($acme, $ann)), 204, 'an inviter revoking an invitation');
+$nobodyBrowser = $browser();
+$nobodyBrowser->signIn('invitation.login.nobody', $nobody->email);
+$expect($nobodyBrowser->send('invitation.index.no-role', 'GET', $invitationPath($harbour)), 403, 'invitations listed by someone with no role');
+$expect($nobodyBrowser->send('invitation.destroy.no-role', 'DELETE', $invitationPath($harbour, $jon)), 403, 'an invitation revoked by someone with no role');
+
+$codesUsed();
+$platform = $browser();
+$expect($platform->signIn('invitation.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($platform->send('invitation.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+$expect($platform->send('invitation.index.manager', 'GET', $invitationPath($beacon)), 200, 'invitations the platform sees');
+$expect($platform->send('invitation.destroy.manager', 'DELETE', $invitationPath($beacon, $ivy)), 204, 'an invitation the platform revokes');
+$keepInvitationEffects('invitation.effects');
+
+// Back as they were, the invitations kept.
+DB::table('organization_invitations')->whereIn('uuid', [$ann, $dan, $ivy])->update(['revoked_at' => null, 'updated_at' => DB::raw('created_at')]);
+$inviter->delete();
+DB::table('activity_log')->where('event', 'like', 'organization.invitation.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

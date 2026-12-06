@@ -515,6 +515,13 @@ Things that have cost time before. Add to this list when something surprises you
   extension, and a database with a connection cannot be copied, so the template has
   its workers stopped and takes no connections; to look inside, connect to a test
   package's copy (`api_go_test_<hash>`).
+- **A Go struct field named with a plural acronym does not scan its column.** The
+  `db` package snake-cases field names, so `RoleIDs` looks for a column other than
+  `role_ids` and stays empty without an error. Name the field plainly (`OfferedRoles`)
+  and alias the column to match (`role_ids::text as offered_roles`).
+- **A role the Go tests make must have the id PHP gave it.** The application's
+  database role may not move a sequence; a test that needs `roles_id_seq` at the
+  recorded value sets it through `tests.AdminURL`, outside its transaction.
 - **The recorder exits 0 when it throws.** Laravel's console exception handler takes
   an uncaught exception in `tooling/api-go/record-examples.php`, prints it and leaves
   the exit status at 0, so `prepare-test-db` only fails later with `schema

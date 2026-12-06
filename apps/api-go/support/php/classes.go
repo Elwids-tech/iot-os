@@ -15,11 +15,13 @@ const (
 	Dashboard = `App\Domain\Dashboards\Models\Dashboard`
 	// Role is the subject of an organization role's audit events.
 	Role = `App\Domain\Authorization\Models\Role`
+	// OrganizationInvitation is the subject of an invitation's audit events.
+	OrganizationInvitation = `App\Domain\Administration\Models\OrganizationInvitation`
 )
 
 // Classes is every name in the table, for the test that compares it with what the
 // database holds.
-var Classes = []string{User, Organization, Device, Dashboard, Role}
+var Classes = []string{User, Organization, Device, Dashboard, Role, OrganizationInvitation}
 
 // Passkey is named in the answer to a path that names no passkey. The database never
 // stores it, so it is not in Classes.

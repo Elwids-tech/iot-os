@@ -148,6 +148,14 @@
     "v1.organizations.roles.destroy": {
       "contract": "sha256:f282d36d97c749196766cbe81af9ee3b68792726e41288ba2473c226d7975ad9",
       "ported_in": "pending"
+    },
+    "v1.organizations.invitations.index": {
+      "contract": "sha256:8d9319db16f331a6c361f4f79e1c5e9282a9ad5ae26808a7098a92950b4b8513",
+      "ported_in": "pending"
+    },
+    "v1.organizations.invitations.destroy": {
+      "contract": "sha256:752497da62ca8d8df5a9ea59b334ae727d48bf561fe59d23eedf0acd57ecbfd9",
+      "ported_in": "pending"
     }
   }
 }

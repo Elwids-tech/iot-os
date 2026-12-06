@@ -45,6 +45,7 @@ final class OrganizationInvitationController
             ->whereNull('revoked_at')
             ->where('expires_at', $status === 'pending' ? '>' : '<=', now())
             ->latest()
+            ->orderByDesc('id')
             ->paginate(min(max((int) $request->query('per_page', 25), 1), 100))
             ->withQueryString();
 
