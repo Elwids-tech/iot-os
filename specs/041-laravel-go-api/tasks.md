@@ -421,7 +421,7 @@ As built in pull request 3e:
 - [x] T048 [P] [US4] Activity log writer in the shape the PHP application reads
 - [x] T049 [US4] The `default` queue worker on a Go build: jobs, failures, and the
   heartbeat the operations metrics read
-- [ ] T050 [US4] Rebuild the Go stack; sign in with two-step and with a passkey set
+- [x] T050 [US4] Rebuild the Go stack; sign in with two-step and with a passkey set
   up on PHP; reset a password and read the mail in the development mailbox
 
 Notes from building Phase 4:
@@ -537,6 +537,17 @@ Notes from building Phase 4:
   `throttle:passkeys` counts before the availability check (Laravel's middleware
   priority), so a `404` where passkeys cannot be used still carries the limit's
   headers. With the passkey confirmation, T046 is done.
+- T050, passkey part (after PR 4c merged, main 86ad38a3): with the PHP build serving,
+  a passkey was added to the seeded operator through the API, as the portal does it,
+  with the software passkey. The api family was then switched to the Go build from
+  main. There the same passkey signed in ("Keep me signed in" included), confirmed
+  the person, and showed on the security page with its last use. A second passkey
+  was added on the Go build, and the portal on the Go build listed both. Back on
+  PHP, the passkey added on the Go build signed in and confirmed. The one added on
+  PHP still signed in there after the Go build had moved its counter. Both were
+  removed again. The services' environment was identical before and after, by hash.
+  A real browser passkey was not used: the stack's portal has no authenticator to
+  drive, so the software passkey stood in for it.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 
