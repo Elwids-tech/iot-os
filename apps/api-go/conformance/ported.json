@@ -3,7 +3,7 @@
   "operations": {
     "dashboard.show": {
       "contract": "sha256:70bcb47a993c316493962ea0b8fd380a01405be01d05b4868ce7f4dbf9ecdb59",
-      "ported_in": "pending"
+      "ported_in": "368"
     },
     "device.latest": {
       "contract": "sha256:20828b50e5efbc157f6afcc27aabd5e31d6b7350d5ab1340249367496cd7b80f",
