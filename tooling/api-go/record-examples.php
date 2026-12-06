@@ -2176,6 +2176,69 @@ app(PermissionRegistrar::class)->forgetCachedPermissions();
 DB::table('activity_log')->whereIn('event', ['organization.updated', 'organization.permissions_updated'])->where('created_at', '>', now()->subHour())->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
 
+/* ---------------------------------- an organization's adapters, for the platform */
+
+// What the platform sees of an organization's adapters: its building writes switch, the
+// private ranges its adapters may reach, and its open integration streams. Zenith gets
+// an adapter tenant, an application and three stream sessions (open, closed and gone
+// quiet) for the reads; all of it goes afterwards.
+DB::table('device_adapter_tenants')->insert(['id' => 900, 'uuid' => '0b0e0000-0000-4000-8000-000000000900', 'organization_id' => $zenith->getKey(), 'listen_port' => 41900,
+    'runtime_token' => 'recorded', 'ingress_admin_password' => 'recorded', 'private_ranges' => '["10.0.0.0/8","192.0.2.0/24"]', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+DB::table('integration_applications')->insert(['id' => 900, 'uuid' => '0b0e0000-0000-4000-8000-000000000901', 'organization_id' => $zenith->getKey(), 'name' => 'Recorded stream app',
+    'abilities' => '[]', 'device_uuids' => '[]', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+foreach ([[901, '2026-01-02 08:00:00', '2099-01-01 00:00:00', null, 12, '1700000000000-0'], [902, '2026-01-01 08:00:00', '2099-01-01 00:00:00', null, 0, null],
+    [903, '2026-01-01 07:00:00', '2099-01-01 00:00:00', '2026-01-03 00:00:00', 3, null], [904, '2026-01-01 06:00:00', '2026-01-01 06:30:00', null, 1, null]] as [$id, $opened, $seen, $closed, $count, $position]) {
+    DB::table('integration_stream_sessions')->insert(['id' => $id, 'integration_application_id' => 900, 'organization_id' => $zenith->getKey(), 'opened_at' => $opened,
+        'last_seen_at' => $seen, 'closed_at' => $closed, 'device_count' => $count, 'last_position' => $position]);
+}
+$adapterPath = static fn (Organization|string $organization, string $part): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/'.$part;
+$switchEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties) order by id), '[]') from public.activity_log where event like 'organization.building_writes_%'),
+        'zenith', (select building_writes_enabled from public.organizations where slug = 'zenith-depot')
+    )::text as effects
+    SQL;
+
+foreach (['building-writes', 'adapter-private-ranges', 'integration-streams'] as $part) {
+    $expect($guest->send("platform-adapters.{$part}.guest", 'GET', $adapterPath($zenith, $part)), 401, "the {$part} for a guest");
+}
+$expect($guest->send('platform-adapters.building-writes.update.guest', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => true]), 401, 'building writes turned on by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-adapters.login.admin', $admin->email);
+foreach (['building-writes', 'adapter-private-ranges', 'integration-streams'] as $part) {
+    $expect($asha->send("platform-adapters.{$part}.admin", 'GET', $adapterPath($acme, $part)), 403, "the {$part} for an organization administrator");
+}
+$expect($asha->send('platform-adapters.building-writes.update.admin', 'PUT', $adapterPath($acme, 'building-writes'), ['enabled' => true]), 403, 'building writes turned on by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-adapters.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-adapters.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach (['building-writes', 'adapter-private-ranges', 'integration-streams'] as $part) {
+    $expect($mona->send("platform-adapters.{$part}", 'GET', $adapterPath($zenith, $part)), 200, "the {$part}");
+    $expect($mona->send("platform-adapters.{$part}.none", 'GET', $adapterPath($beacon, $part)), 200, "the {$part} of an organization with none");
+    $expect($mona->send("platform-adapters.{$part}.unknown", 'GET', $adapterPath((string) Str::uuid(), $part)), 404, "the {$part} of an organization nobody has");
+    $expect($mona->send("platform-adapters.{$part}.not-a-uuid", 'GET', $adapterPath('zenith-depot', $part)), 404, "the {$part} of an organization by name");
+}
+foreach (['empty' => [], 'text' => ['enabled' => 'yes'], 'null' => ['enabled' => null], 'list' => ['enabled' => [true]]] as $case => $body) {
+    $expect($mona->send("platform-adapters.building-writes.update.check.{$case}", 'PUT', $adapterPath($zenith, 'building-writes'), $body), 422, "building writes with {$case}");
+}
+$expect($mona->send('platform-adapters.building-writes.update.unknown', 'PUT', $adapterPath((string) Str::uuid(), 'building-writes'), ['enabled' => true]), 404, 'building writes of an organization nobody has');
+$expect($mona->send('platform-adapters.building-writes.update', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => true]), 200, 'building writes turned on');
+$expect($mona->send('platform-adapters.building-writes.update.again', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => '1']), 200, 'building writes turned on again');
+$expect($mona->send('platform-adapters.building-writes.update.off', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => 0]), 200, 'building writes turned off');
+$examples['platform-adapters.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $switchEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($switchEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+DB::table('integration_stream_sessions')->whereIn('id', [901, 902, 903, 904])->delete();
+DB::table('integration_applications')->where('id', 900)->delete();
+DB::table('device_adapter_tenants')->where('id', 900)->delete();
+DB::table('activity_log')->where('event', 'like', 'organization.building_writes_%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

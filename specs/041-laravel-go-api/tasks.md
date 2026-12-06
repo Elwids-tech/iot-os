@@ -597,6 +597,11 @@ Notes from building Phase 4:
   permission ceiling. In PHP the lists break ties by id, those routes constrain
   `{organization}` to UUIDs, and the ceiling reads `restricted` as a boolean (a "1"
   answered 500 under strict types).
+  Part 5i ported what the platform sees of an organization's adapters: its building
+  writes switch (turning it on or off; a change that would redeploy connections with a
+  write sign-in is refused by name, `building writes redeploy`), the private ranges its
+  adapters may reach, and its open integration streams. Changing the private ranges
+  stays open: it creates the adapter tenant.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

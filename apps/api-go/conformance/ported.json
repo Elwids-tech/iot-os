@@ -240,6 +240,22 @@
     "v1.admin.organizations.permissions.update": {
       "contract": "sha256:c529e77f5eb9c01cff12e5a342d1809dbd4f6eb0d7865a0d1c0f900e56d3f748",
       "ported_in": "pending"
+    },
+    "v1.admin.organizations.building-writes.show": {
+      "contract": "sha256:cef6386334529af1ebd6052222ad6dec09ec6b6add4a0002b15465ca0ef6b060",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.building-writes.update": {
+      "contract": "sha256:03b52da8df8ff49fd2a5db070756e527faebf18e4c2e236bc4f8321a306c9161",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.adapter-private-ranges.show": {
+      "contract": "sha256:243dc90dd0a74112e90b93efb50830b6014ff1d76c92a7fcb35f04194fe8f55d",
+      "ported_in": "pending"
+    },
+    "v1.admin.organizations.integration-streams.index": {
+      "contract": "sha256:78b1d3e85eaf057babe2e20c1b8b9c66f4975c8d05926723b2c2a28649bd6732",
+      "ported_in": "pending"
     }
   }
 }

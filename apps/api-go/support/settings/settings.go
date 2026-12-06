@@ -20,6 +20,9 @@ type Settings struct {
 	Stateful []string
 	// Features an organization's clients hide when the deployment has them off.
 	Adapters, Agents, Partners bool
+	// BuildingWrites is the deployment's switch for writing to a building's server
+	// (`adapters.building_writes_enabled`, spec 040).
+	BuildingWrites bool
 	// Passkeys can be a second step only where a browser offers them.
 	PasskeyRelyingParty string
 	PasskeyOrigins      []string
@@ -97,6 +100,7 @@ func Read(env *config.Env) Settings {
 		Adapters:              truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
 		Agents:                truthy(env.String("IOT_AGENTS_ENABLED", "")),
 		Partners:              truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
+		BuildingWrites:        truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
 		PasskeyRelyingParty:   relyingParty,
 		PasskeyOrigins:        origins,
 		PasskeyUserHandleSecret: func() string {
