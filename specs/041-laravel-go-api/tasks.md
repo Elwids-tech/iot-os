@@ -418,7 +418,7 @@ As built in pull request 3e:
 - [x] T047 [US4] Mail: an SMTP transport (research R14), ported templates, and a PHP
   command that exports each message's HTML and text as fixtures for comparison
 - [x] T048 [P] [US4] Activity log writer in the shape the PHP application reads
-- [ ] T049 [US4] The `default` queue worker on a Go build: jobs, failures, and the
+- [x] T049 [US4] The `default` queue worker on a Go build: jobs, failures, and the
   heartbeat the operations metrics read
 - [ ] T050 [US4] Rebuild the Go stack; sign in with two-step and with a passkey set
   up on PHP; reset a password and read the mail in the development mailbox
@@ -448,6 +448,14 @@ Notes from building Phase 4:
   compared with it. `authentication.RecordSecurityChange` is SecurityAudit: the
   activity entry, and the mail on the `alerts` queue the Go alerts worker serves.
   The password reset mail comes with T046.
+- T049: the four Go workers already run the framework's `queue:work` on their queues
+  in `api_go.jobs`, failures in `api_go.failed_jobs`. Added: the heartbeat
+  (`support/operations`), a tick in every worker and long-running command under
+  IOT_WORKER_NAME and a once-a-minute `scheduler` task, at most every 15 seconds, while
+  IOT_OPS_ENABLED is on, in the row PHP writes. Not yet: the metrics endpoint is not
+  ported, and PHP's reads `public.jobs` and `public.failed_jobs`; on a Go build its
+  queue depth and failures are the `api_go` tables, so the port must read those.
+  Each default-queue job is ported with its domain.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

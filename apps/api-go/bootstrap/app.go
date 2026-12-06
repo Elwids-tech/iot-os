@@ -23,6 +23,7 @@ import (
 	"app/support/api"
 	"app/support/build"
 	"app/support/conformance"
+	"app/support/operations"
 	"app/support/smtp"
 	"app/support/stateful"
 )
@@ -44,7 +45,7 @@ func Options() laravel.Options {
 
 		Commands: commands.All,
 		Schedule: commands.Schedule,
-		Ticks:    []laravel.Tick{build.Tick},
+		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 
 		Services: laravel.BuildServices(services.New),
 

@@ -38,6 +38,10 @@ type Settings struct {
 	Portal string
 	// AppName and AppURL are what mail shows of the application (APP_NAME, APP_URL).
 	AppName, AppURL string
+	// Operations: a worker beats in `operation_heartbeats` under its name while
+	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
+	OpsEnabled bool
+	WorkerName string
 }
 
 // Source is how the settings reach a request: the application's services embed it.
@@ -96,6 +100,8 @@ func Read(env *config.Env) Settings {
 		AddressesDomain:       domain,
 		RuntimeURL:            strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
 		RuntimeToken:          runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
+		OpsEnabled:            truthy(env.String("IOT_OPS_ENABLED", "")),
+		WorkerName:            env.String("IOT_WORKER_NAME", ""),
 	}
 }
 
