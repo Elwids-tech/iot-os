@@ -406,7 +406,7 @@ As built in pull request 3e:
 
 ## Phase 4: Authentication (pull request 4) — User Story 4 (P2)
 
-- [ ] T043 [US4] Codec for values PHP serialized before encrypting, in
+- [x] T043 [US4] Codec for values PHP serialized before encrypting, in
   apps/api-go/support/php; two-step secrets and recovery codes read and written
   in PHP's form, checked in both directions
 - [ ] T044 [US4] Two-step sign-in: challenge, enrolment, recovery codes, reset; remove
@@ -422,6 +422,14 @@ As built in pull request 3e:
   heartbeat the operations metrics read
 - [ ] T050 [US4] Rebuild the Go stack; sign in with two-step and with a passkey set
   up on PHP; reset a password and read the mail in the development mailbox
+
+Notes from building Phase 4:
+
+- T043: PHP's `encrypt()` serializes before it encrypts, Laravel Go's `crypt.Encrypt`
+  writes JSON, so the two-step secret and recovery codes go through
+  `php.Serialize`/`php.Unserialize` and `crypt.EncryptString`. The feature tests run the
+  PHP application's own encrypter with the test key in both directions, and a secret
+  sealed with another key does not open.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 
