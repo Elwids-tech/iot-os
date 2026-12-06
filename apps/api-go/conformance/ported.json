@@ -52,6 +52,22 @@
     "v1.me": {
       "contract": "sha256:38a304c4c2bd3cd6a7aa745ef683d250fd7df7254683f46ed7b296c9f8e3210a",
       "ported_in": "365"
+    },
+    "v1.me.two-step.store": {
+      "contract": "sha256:cbdd52ff1ceac2cf4fc9dd0db3394d3a34e3a3b712dc243b17516185e7060ce7",
+      "ported_in": "pending"
+    },
+    "v1.me.two-step.confirm": {
+      "contract": "sha256:71e9cb177787ac8993e5571a98aada11aab83380d78ba478b84be8c6c3eea44d",
+      "ported_in": "pending"
+    },
+    "v1.me.two-step.recovery-codes": {
+      "contract": "sha256:55fddc0a557d19943d5d1c3da5f130aba0a8b4d08a3eef9c4af9b15405e829a6",
+      "ported_in": "pending"
+    },
+    "v1.me.two-step.destroy": {
+      "contract": "sha256:ce21652628deb8a42ffbd4b0f6a2e8253dfb55cfb977aed97402433a9755c563",
+      "ported_in": "pending"
     }
   }
 }

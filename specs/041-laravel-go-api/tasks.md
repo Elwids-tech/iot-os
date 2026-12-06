@@ -466,6 +466,20 @@ Notes from building Phase 4:
   validation case, wrong codes, a used recovery code, the fifth attempt and an expired
   sign-in; the tests work out the right code themselves. Enrolment, new recovery
   codes, reset and `me/security` sit behind `password.confirm`, so they follow T046.
+- T044 then enrolment: `v1.me.two-step.store`, `.confirm`, `.recovery-codes` and
+  `.destroy`, behind `PasswordConfirmed` where PHP has `password.confirm` (the
+  confirmation has its own 10 a minute instead). A setup writes a 16-letter base32
+  secret and eight recovery codes as Fortify does and answers the authenticator
+  address, its setup key and a QR code drawn with `rsc.io/qr` (the picture differs
+  from BaconQrCode's; the address it holds does not). Each change records the
+  security event, queues its mail and ends the person's sign-ins elsewhere
+  (`endSignInsElsewhere`: other kept sign-ins as `two_step_changed`, their push
+  devices, the PHP application's sessions and this build's other sessions). Someone
+  required to keep two-step cannot turn it off (409). The recorder's `setup.*`
+  examples hold random secrets and codes, so the tests check those answers' shape and
+  compare the rest, and `setup.effects` compares what the changes left. The probe
+  tests of the contract check moved to `v1.auth.confirm-passkey`, still unported.
+  Left for T044: an administrator's reset (`TwoStepReset`), `me/security`.
 - T046 so far: password recovery. `v1.auth.forgot-password` and
   `v1.auth.reset-password` use the broker's own rows in `password_reset_tokens`
   (bcrypt of the token, an hour to use it, one link a minute), so a link either build
@@ -490,8 +504,9 @@ Notes from building Phase 4:
   builds, and neither are kept sign-ins: a row this build issues carries
   `portal_address = 'build:go'`, which no PHP address has, so each build resumes only
   its own and tells the browser to drop the other's cookie. The recorder's
-  `kept.*` examples are replayed with the cookie this build set. Left for T046: ending
-  other sign-ins, which comes with two-step enrolment (T044).
+  `kept.*` examples are replayed with the cookie this build set. Ending other
+  sign-ins came with two-step enrolment (T044); T046 is otherwise done but for the
+  passkey confirmation, which comes with passkeys (T045).
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

@@ -28,6 +28,9 @@ type Operation struct {
 	SignedIn bool
 	// Throttle is the operation's rate limit (the contract's `x-rate-limits`), or nil.
 	Throttle *api.Throttle
+	// Confirmed: a security change, which needs a password confirmed in the last 15
+	// minutes (`password.confirm`).
+	Confirmed bool
 	// Organization: the path names an organization the person must belong to, and a
 	// person who owes a second step is refused until they set one up.
 	Organization bool
@@ -45,6 +48,10 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/auth/confirm-password", Handler: authentication.ConfirmPassword, SignedIn: true, Throttle: &authentication.ConfirmLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/me/two-step", Handler: authentication.StartTwoStep, SignedIn: true, Confirmed: true},
+	{Method: http.MethodPost, Path: "/v1/me/two-step/confirm", Handler: authentication.ConfirmTwoStep, SignedIn: true, Throttle: &authentication.EnrolmentLimiter},
+	{Method: http.MethodPost, Path: "/v1/me/two-step/recovery-codes", Handler: authentication.NewRecoveryCodes, SignedIn: true, Confirmed: true},
+	{Method: http.MethodDelete, Path: "/v1/me/two-step", Handler: authentication.StopTwoStep, SignedIn: true, Confirmed: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},
@@ -62,6 +69,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		// Counted before anything else, so a refused sign-in costs a try too.
 		if operation.Throttle != nil {
 			guards = append(guards, *operation.Throttle)
+		}
+		if operation.Confirmed {
+			guards = append(guards, authentication.PasswordConfirmed{})
 		}
 		if operation.Organization {
 			guards = append(guards, authentication.SetUp{}, access.Organization{})

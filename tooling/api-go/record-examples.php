@@ -765,6 +765,93 @@ $forged->cookies['iot_kept'] = 'forged';
 $expect($forged->send('kept.forged.me', 'GET', '/api/v1/me'), 401, 'a forged kept sign-in');
 DB::table('kept_sign_ins')->where('user_id', $keptPerson->getKey())->delete();
 
+/* ----------------------------------------------------- setting up two-step */
+
+// Spec 034's enrolment: set up, confirm, new recovery codes, turn off. Each change
+// needs a confirmed password and ends the person's sign-ins on every other browser.
+// The secret and the codes are random, so the Go tests check those answers' shape;
+// the rest is compared as it is.
+$setupPerson = $person('Sid Setup', 'setup@example.test');
+$setupElsewhere = static function () use ($setupPerson): void {
+    $id = $setupPerson->getKey();
+    DB::table('kept_sign_ins')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'secret_hash' => hash('sha256', 'elsewhere'), 'label' => 'elsewhere',
+        'created_at' => LONG_AGO, 'expires_at' => now()->addDays(30)]);
+    DB::table('push_devices')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $id, 'endpoint' => 'https://push.example.test/setup', 'endpoint_hash' => hash('sha256', 'setup'),
+        'public_key' => 'key', 'auth_token' => 'auth', 'content_encoding' => 'aes128gcm', 'label' => 'Phone', 'created_at' => LONG_AGO, 'last_synced_at' => LONG_AGO]);
+    DB::table('sessions')->insert(['id' => 'setup-person-php-session', 'user_id' => $id, 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+};
+$setupElsewhere();
+$setupEffects = <<<'SQL'
+    select json_build_object(
+        'elsewhere', (select json_build_object('ended', ended_at is not null, 'reason', end_reason) from public.kept_sign_ins where user_id = u.id and label = 'elsewhere'),
+        'this_browser', (select count(*) from public.kept_sign_ins where user_id = u.id and label <> 'elsewhere' and ended_at is null),
+        'push_devices', (select count(*) from public.push_devices where user_id = u.id),
+        'php_session', (select count(*) from public.sessions where id = 'setup-person-php-session'),
+        'two_step', u.two_factor_secret is not null,
+        'confirmed', u.two_factor_confirmed_at is not null,
+        'activity', (select json_agg(event order by id) from public.activity_log where subject_id = u.id and event like 'person.%')
+    )::text as effects from public.users u where u.email = 'setup@example.test'
+    SQL;
+$twoStepSetup = '/api/v1/me/two-step';
+$expect($guest->send('setup.guest', 'POST', $twoStepSetup), 401, 'a setup for a guest');
+$other = $browser();
+$other->signIn('setup.other.login', $setupPerson->email);
+$session = $browser();
+$session->signIn('setup.login', $setupPerson->email, ['remember' => true]);
+$expect($session->send('setup.unconfirmed', 'POST', $twoStepSetup), 423, 'a setup without a confirmed password');
+$expect($session->send('setup.codes.off', 'POST', $twoStepSetup.'/recovery-codes'), 423, 'new codes without a confirmed password');
+$expect($session->send('setup.confirm-password', 'POST', $confirm, ['password' => PASSWORD]), 204, 'the password confirmed');
+$expect($session->send('setup.codes.not-on', 'POST', $twoStepSetup.'/recovery-codes'), 409, 'new codes with two-step off');
+$expect($session->send('setup.confirm.unstarted', 'POST', $twoStepSetup.'/confirm', ['code' => '123456']), 422, 'a confirmation before setup');
+$expect($session->send('setup.start', 'POST', $twoStepSetup), 200, 'a setup started');
+$expect($session->send('setup.restart', 'POST', $twoStepSetup), 200, 'a setup started again');
+foreach (['empty' => [], 'number' => ['code' => 123456], 'short' => ['code' => '12345'], 'letters' => ['code' => '12345a']] as $case => $body) {
+    $expect($session->send("setup.confirm.check.{$case}", 'POST', $twoStepSetup.'/confirm', $body), 422, "a confirmation with {$case}");
+}
+$setupSecret = decrypt($setupPerson->refresh()->two_factor_secret);
+$setupWrong = (static function () use ($authenticator, $setupSecret): string {
+    $now = $authenticator->getTimestamp();
+    $near = array_map(static fn (int $step): string => $authenticator->oathTotp($setupSecret, $now + $step), [-1, 0, 1]);
+    for ($code = 0; in_array(sprintf('%06d', $code), $near, true); $code++);
+
+    return sprintf('%06d', $code);
+})();
+$expect($session->send('setup.confirm.wrong', 'POST', $twoStepSetup.'/confirm', ['code' => $setupWrong]), 422, 'a wrong code');
+$expect($session->send('setup.confirm.right', 'POST', $twoStepSetup.'/confirm', ['code' => $authenticator->getCurrentOtp($setupSecret)]), 200, 'the right code');
+$expect($other->send('setup.other.me', 'GET', '/api/v1/me'), 401, 'another browser after the setup');
+$expect($session->send('setup.me', 'GET', '/api/v1/me'), 200, 'this browser after the setup');
+$expect($session->send('setup.start.on', 'POST', $twoStepSetup), 409, 'a setup with two-step on');
+$expect($session->send('setup.confirm.on', 'POST', $twoStepSetup.'/confirm', ['code' => '123456']), 409, 'a confirmation with two-step on');
+$expect($session->send('setup.codes', 'POST', $twoStepSetup.'/recovery-codes'), 200, 'new recovery codes');
+$expect($session->send('setup.off', 'DELETE', $twoStepSetup), 204, 'two-step turned off');
+$expect($session->send('setup.off.again', 'DELETE', $twoStepSetup), 204, 'two-step turned off when it is off');
+$examples['setup.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $setupEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($setupEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$expect($session->send('setup.unconfirmed.later', 'POST', $twoStepSetup), 200, 'a setup within the quarter hour');
+$expect($session->send('setup.off.unconfirmed', 'DELETE', $twoStepSetup), 204, 'an unconfirmed setup discarded');
+
+// Someone required to keep it cannot turn it off.
+$strictSecret = 'KRSXG5CTMVRXEZLU';
+$strict->forceFill(['two_factor_secret' => encrypt($strictSecret), 'two_factor_recovery_codes' => encrypt('[]'), 'two_factor_confirmed_at' => now()])->save();
+$session = $browser();
+$expect($session->signIn('setup.required.login', $strict->email), 202, 'the password step for someone required');
+$expect($session->send('setup.required.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($strictSecret)]), 200, 'their second step');
+$expect($session->send('setup.required.confirm-password', 'POST', $confirm, ['password' => PASSWORD]), 204, 'their password confirmed');
+$expect($session->send('setup.required.off', 'DELETE', $twoStepSetup), 409, 'two-step turned off by someone required');
+
+// Back as they were.
+$strict->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+foreach ([$strict, $setupPerson] as $who) {
+    foreach (['kept_sign_ins', 'push_devices', 'sessions'] as $table) {
+        DB::table($table)->where('user_id', $who->getKey())->delete();
+    }
+}
+DB::table('activity_log')->where('event', 'like', 'person.%')->whereIn('subject_id', [$strict->getKey(), $setupPerson->getKey()])->delete();
+$setupPerson->forceFill(['two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null])->save();
+$setupElsewhere();
+// The security mails are queued, not sent.
+DB::table('jobs')->where('queue', 'alerts')->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

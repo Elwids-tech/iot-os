@@ -8,6 +8,7 @@ require (
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.laravel.com v0.1.1
+	rsc.io/qr v0.2.0
 )
 
 require (
