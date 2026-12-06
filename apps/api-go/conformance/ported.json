@@ -164,6 +164,10 @@
     "v1.organizations.invitations.resend": {
       "contract": "sha256:126aacbbefc2119f7f3c95cbbc5d8b1472a13f505befb53eb47faf5b23177990",
       "ported_in": "pending"
+    },
+    "v1.invitations.show": {
+      "contract": "sha256:4a12c8bcaa37ff51a8a5ce21d8e596ef3d2b3f1d5f40544c322a6d03fb82beb7",
+      "ported_in": "pending"
     }
   }
 }

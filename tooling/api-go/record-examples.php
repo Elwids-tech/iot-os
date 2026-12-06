@@ -1679,6 +1679,29 @@ DB::table('activity_log')->where('event', 'like', 'organization.invitation.%')->
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+/* ------------------------------------------------- the page an invitation link opens */
+
+// Anyone with the link sees who it is for and where it leads, while it is active. Sam
+// invites a super administrator, and Vik, who has an account, is invited into Beacon;
+// both go again afterwards.
+$superInvited = $invite(13, null, 'new.super@example.test', [], $super, '2026-01-11 09:00:00');
+$vikInvited = $invite(14, $beacon, $viewer->email, [$beaconModerator], $admin, '2026-01-11 09:00:00');
+$shown = static fn (int|string $token): string => '/api/v1/invitations/'.(is_int($token) ? 'invitation-'.$token : $token);
+foreach ([
+    'invitation.show' => [1, 200, 'an invitation'], 'invitation.show.super' => [13, 200, 'a super administrator invitation'],
+    'invitation.show.account' => [14, 200, 'an invitation for someone with an account'], 'invitation.show.beacon' => [8, 200, 'an invitation into Beacon'],
+    'invitation.show.expired' => [5, 404, 'an expired invitation'], 'invitation.show.accepted' => [6, 404, 'an accepted invitation'],
+    'invitation.show.revoked' => [7, 404, 'a revoked invitation'], 'invitation.show.orphaned' => [11, 404, 'a super administrator invitation from someone who is none'],
+    'invitation.show.unknown' => ['not-a-token', 404, 'a token nobody was sent'], 'invitation.show.empty-hash' => [str_repeat('a', 64), 404, 'a long token nobody was sent'],
+] as $name => [$token, $status, $what]) {
+    $expect($guest->send($name, 'GET', $shown($token)), $status, $what);
+}
+$signedIn = $browser();
+$signedIn->signIn('invitation.show.login.admin', $admin->email);
+$expect($signedIn->send('invitation.show.signed-in', 'GET', $shown(2)), 200, 'an invitation seen while signed in');
+DB::table('organization_invitations')->whereIn('uuid', [$superInvited, $vikInvited])->delete();
+DB::table('sessions')->where('user_id', $admin->getKey())->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";
