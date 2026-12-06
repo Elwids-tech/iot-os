@@ -208,6 +208,18 @@
     "v1.admin.super-administrators.destroy": {
       "contract": "sha256:e27337c4f924e55097a7362ca5f697a5a04c2dfbd6c725265db69d7acc9d8ca5",
       "ported_in": "pending"
+    },
+    "v1.admin.roles.index": {
+      "contract": "sha256:72259a2d8879b6dc908f36f7de71ab6fde9337069d90d2eeb11d54c517710b65",
+      "ported_in": "pending"
+    },
+    "v1.admin.roles.show": {
+      "contract": "sha256:fb79711a8d44e607169efa61e89f4c3fe7a5d6f781a16cab6c3de2705fe45b5d",
+      "ported_in": "pending"
+    },
+    "v1.admin.roles.permissions.update": {
+      "contract": "sha256:73ee3b9d161fad515b4fce31d0a4669c750df23ae419e03ad1100e37e302166f",
+      "ported_in": "pending"
     }
   }
 }

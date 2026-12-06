@@ -588,6 +588,10 @@ Notes from building Phase 4:
   the directory's organization filter matches no one when it is no UUID (it answered
   500 on PostgreSQL). A recorded example whose path has a query string now counts for
   its operation in the progress check.
+  Part 5g ported the platform's roles: every organization's roles, one role with its
+  organization's available permissions, and changing what it grants. In PHP the list
+  breaks ties by id, its organization filter matches nothing when it is no UUID, and
+  `{role}` is constrained to numbers on those routes (a name answered 500).
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

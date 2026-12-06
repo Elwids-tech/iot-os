@@ -9911,9 +9911,10 @@
             "name": "role",
             "in": "path",
             "required": true,
-            "description": "The role ID",
+            "description": "The role ID. A value that does not match returns 404.",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 0
             }
           }
         ],
@@ -9959,9 +9960,10 @@
             "name": "role",
             "in": "path",
             "required": true,
-            "description": "The role ID",
+            "description": "The role ID. A value that does not match returns 404.",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 0
             }
           }
         ],

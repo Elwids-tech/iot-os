@@ -1979,6 +1979,104 @@ DB::table('users')->where('id', $vik)->update(['is_super_admin' => false]);
 DB::table('activity_log')->whereIn('event', ['user.platform_administrator_granted', 'user.platform_administrator_revoked', 'user.super_admin_granted', 'user.super_admin_revoked'])->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
 
+/* ------------------------------------------------- the platform's roles */
+
+// Mona reads every organization's roles and changes what Beacon's moderators may do,
+// then puts it back; Vault's ceiling is narrowed for a while, and a role that belongs to
+// no organization (id 900) is not one the platform changes. All of it goes afterwards.
+$platformRoles = '/api/v1/admin/roles';
+$beaconModeratorPermissions = DB::table('role_has_permissions')->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+    ->where('role_id', $beaconModerator)->orderBy('permissions.name')->pluck('permissions.name')->all();
+$acmeAdministrator = $roleId($acme, 'organization-admin');
+$acmeAdministratorPermissions = DB::table('role_has_permissions')->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+    ->where('role_id', $acmeAdministrator)->orderBy('permissions.name')->pluck('permissions.name')->all();
+$vaultMember = $roleId($vault, 'member');
+$vaultMemberGrants = DB::table('role_has_permissions')->where('role_id', $vaultMember)->get()->map(fn ($row): array => (array) $row)->all();
+DB::table('roles')->insert(['id' => 900, 'name' => 'recorded-platform-role', 'display_name' => 'Recorded platform role', 'guard_name' => 'web', 'organization_id' => null,
+    'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+$vault->forceFill(['permissions_restricted' => true])->save();
+DB::table('organization_permission')->insert(Permission::query()->whereIn('name', ['Device.view', 'Dashboard.view', 'User.view-any'])
+    ->pluck('id')->map(fn (int $id): array => ['organization_id' => $vault->getKey(), 'permission_id' => $id])->all());
+$roleEffects = <<<'SQL'
+    select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+        'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+        'properties', properties, 'changes', attribute_changes) order by id), '[]')::text as effects
+    from public.activity_log where event = 'organization.role.updated'
+    SQL;
+$keepRoleEffects = static function (string $name) use (&$examples, $roleEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $roleEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($roleEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+$expect($guest->send('platform-roles.index.guest', 'GET', $platformRoles), 401, 'the platform\'s roles for a guest');
+$expect($guest->send('platform-roles.show.guest', 'GET', $platformRoles.'/'.$beaconModerator), 401, 'a role for a guest');
+$expect($guest->send('platform-roles.update.guest', 'PUT', $platformRoles.'/'.$beaconModerator.'/permissions', ['permission_names' => []]), 401, 'a role changed by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-roles.login.admin', $admin->email);
+$expect($asha->send('platform-roles.index.admin', 'GET', $platformRoles), 403, 'the platform\'s roles for an organization administrator');
+$expect($asha->send('platform-roles.show.admin', 'GET', $platformRoles.'/'.$memberRole), 403, 'a role for an organization administrator');
+$expect($asha->send('platform-roles.show.admin.unknown', 'GET', $platformRoles.'/99999'), 404, 'a role nobody has for an organization administrator');
+$expect($asha->send('platform-roles.update.admin', 'PUT', $platformRoles.'/'.$memberRole.'/permissions', ['permission_names' => []]), 403, 'a role changed by an organization administrator');
+$expect($asha->send('platform-roles.update.admin.invalid', 'PUT', $platformRoles.'/'.$memberRole.'/permissions', []), 403, 'an invalid role change by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-roles.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-roles.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([
+    'platform-roles.index' => '', 'platform-roles.index.search' => '?search=Mod', 'platform-roles.index.search.key' => '?search=organization-',
+    'platform-roles.index.search.case' => '?search=MEMBER', 'platform-roles.index.search.blank' => '?search=%20&per_page=4', 'platform-roles.index.page-2' => '?per_page=4&page=2',
+    'platform-roles.index.organization' => '?organization='.$beacon->uuid, 'platform-roles.index.organization.search' => '?organization='.$acme->uuid.'&search=e',
+    'platform-roles.index.organization.unknown' => '?organization='.Str::uuid(), 'platform-roles.index.organization.not-a-uuid' => '?organization=beacon-labs',
+    'platform-roles.index.per-page.big' => '?per_page=500', 'platform-roles.index.per-page.zero' => '?per_page=0', 'platform-roles.index.per-page.text' => '?per_page=many',
+] as $name => $query) {
+    $expect($mona->send($name, 'GET', $platformRoles.$query), 200, "the platform's roles {$query}");
+}
+foreach (['platform-roles.show' => $beaconModerator, 'platform-roles.show.administrator' => $acmeAdministrator, 'platform-roles.show.narrowed' => $vaultMember] as $name => $role) {
+    $expect($mona->send($name, 'GET', $platformRoles.'/'.$role), 200, "the role {$name}");
+}
+$expect($mona->send('platform-roles.show.unknown', 'GET', $platformRoles.'/99999'), 404, 'a role nobody has');
+$expect($mona->send('platform-roles.show.not-a-number', 'GET', $platformRoles.'/moderator'), 404, 'a role by name');
+$expect($mona->send('platform-roles.show.platform', 'GET', $platformRoles.'/900'), 404, 'a role of no organization');
+$update = static fn (int|string $role): string => $platformRoles.'/'.$role.'/permissions';
+foreach ([
+    'empty' => [], 'text' => ['permission_names' => 'Device.view'], 'null' => ['permission_names' => null],
+    'items' => ['permission_names' => [5, ['Device.view'], str_repeat('p', 256)]], 'keyed' => ['permission_names' => ['b' => 7, 'a' => 'Device.view']],
+] as $case => $body) {
+    $expect($mona->send("platform-roles.update.check.{$case}", 'PUT', $update($beaconModerator), $body), 422, "a role change with {$case}");
+}
+$expect($mona->send('platform-roles.update.unknown', 'PUT', $update(99999), ['permission_names' => []]), 404, 'a change to a role nobody has');
+$expect($mona->send('platform-roles.update.not-a-number', 'PUT', $update('moderator'), ['permission_names' => []]), 404, 'a change to a role by name');
+$expect($mona->send('platform-roles.update.platform', 'PUT', $update(900), ['permission_names' => []]), 404, 'a change to a role of no organization');
+$expect($mona->send('platform-roles.update.unavailable', 'PUT', $update($vaultMember), ['permission_names' => ['Device.view', 'Device.manage']]), 422, 'a permission beyond the ceiling');
+$expect($mona->send('platform-roles.update.unknown-permission', 'PUT', $update($beaconModerator), ['permission_names' => ['Nothing.at-all']]), 422, 'a permission nobody has');
+$expect($mona->send('platform-roles.update.platform-permission', 'PUT', $update($beaconModerator), ['permission_names' => [PlatformAdministrationPermission::ACCESS->value]]), 422, 'a platform permission');
+$expect($mona->send('platform-roles.update.administrator', 'PUT', $update($acmeAdministrator), ['permission_names' => ['Device.view']]), 422, 'the administrator role narrowed');
+$expect($mona->send('platform-roles.update.administrator.same', 'PUT', $update($acmeAdministrator), ['permission_names' => array_reverse($acmeAdministratorPermissions)]), 200, 'the administrator role as it is');
+$expect($mona->send('platform-roles.update', 'PUT', $update($beaconModerator), ['permission_names' => [' Device.view ', 'Dashboard.view', 'Device.view']]), 200, 'a role changed');
+$expect($mona->send('platform-roles.update.same', 'PUT', $update($beaconModerator), ['permission_names' => ['Dashboard.view', 'Device.view']]), 200, 'a role changed to what it is');
+$expect($mona->send('platform-roles.update.narrowed', 'PUT', $update($vaultMember), ['permission_names' => ['Device.view']]), 200, 'a role within a narrowed ceiling');
+$expect($mona->send('platform-roles.update.none', 'PUT', $update($vaultMember), ['permission_names' => []]), 200, 'a role with nothing');
+$expect($mona->send('platform-roles.update.back', 'PUT', $update($beaconModerator), ['permission_names' => $beaconModeratorPermissions]), 200, 'a role put back');
+$keepRoleEffects('platform-roles.effects');
+
+$codesUsed();
+$cara = $browser();
+$expect($cara->signIn('platform-roles.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('platform-roles.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+$expect($cara->send('platform-roles.index.chief', 'GET', $platformRoles.'?search=Admin'), 200, 'the platform\'s roles for a super administrator');
+$expect($cara->send('platform-roles.show.chief', 'GET', $platformRoles.'/'.$memberRole), 200, 'a role for a super administrator');
+
+DB::table('role_has_permissions')->where('role_id', $vaultMember)->delete();
+DB::table('role_has_permissions')->insert($vaultMemberGrants);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+DB::table('organization_permission')->where('organization_id', $vault->getKey())->delete();
+$vault->forceFill(['permissions_restricted' => false])->save();
+DB::table('roles')->where('id', 900)->delete();
+DB::table('activity_log')->where('event', 'organization.role.updated')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

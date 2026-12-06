@@ -104,9 +104,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('roles.index');
             Route::get('roles/{role}', [PlatformRolePermissionController::class, 'show'])
+                ->whereNumber('role')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('roles.show');
             Route::put('roles/{role}/permissions', [PlatformRolePermissionController::class, 'update'])
+                ->whereNumber('role')
                 ->middleware('can:'.PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value)
                 ->name('roles.permissions.update');
             Route::get('platform-team', [PlatformTeamController::class, 'index'])->name('platform-team.index');
