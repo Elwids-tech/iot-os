@@ -153,7 +153,6 @@ func Test_v1_auth_login_RefusesThePartsNotPorted(t *testing.T) {
 		part        string
 		php         int
 	}{
-		{"login.remember", "admin@example.test", map[string]any{"remember": true}, authentication.KeptSignIn, http.StatusOK},
 		{"login.pending", "pending@example.test", nil, authentication.SignUpConfirmation, http.StatusForbidden},
 	}
 	for _, c := range cases {
@@ -226,8 +225,8 @@ func Test_v1_auth_login_CountsTries(t *testing.T) {
 }
 
 // A browser that the PHP application kept signed in is not signed in by this build,
-// and signing in or out here ends that kept sign-in, as it does there: nothing this
-// build did must leave a way back in on the other.
+// which tells it to drop the cookie; signing in or out here ends that kept sign-in, as
+// it does there: nothing this build did must leave a way back in on the other.
 func Test_v1_auth_login_EndsTheKeptSignInOfTheBrowser(t *testing.T) {
 	client := tests.New(t)
 	kept := tests.Recorded(t, "login.remember").Response.KeptSignIn
@@ -249,12 +248,19 @@ func Test_v1_auth_login_EndsTheKeptSignInOfTheBrowser(t *testing.T) {
 	browser := tests.NewBrowser(t, client.Client)
 	browser.Hold("iot_kept", kept)
 	browser.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, nil)
-	if me := browser.Send(http.MethodGet, "/api/v1/me", nil, nil); me.Status != http.StatusUnauthorized {
+	me := browser.Send(http.MethodGet, "/api/v1/me", nil, nil)
+	if me.Status != http.StatusUnauthorized {
 		t.Fatalf("a kept sign-in signed the browser in: %d %s", me.Status, me.Body)
+	}
+	if !forgets(me, "iot_kept") {
+		t.Fatalf("the browser was left the other build's cookie: %q", me.Header.Values("Set-Cookie"))
 	}
 	if open() != 1 {
 		t.Fatal("asking who is signed in ended the kept sign-in")
 	}
+
+	// A browser that still sends it, say an older tab's.
+	browser.Hold("iot_kept", kept)
 
 	res := browser.SignIn("nobody@example.test")
 	if res.Status != http.StatusOK {
@@ -264,11 +270,7 @@ func Test_v1_auth_login_EndsTheKeptSignInOfTheBrowser(t *testing.T) {
 		t.Fatal("the sign-in left the browser's kept sign-in open")
 	}
 	client.AssertDatabaseHas("public.kept_sign_ins", db.Values{"end_reason": "signed_out"})
-	forgotten := false
-	for _, cookie := range (&http.Response{Header: res.Header}).Cookies() {
-		forgotten = forgotten || (cookie.Name == "iot_kept" && cookie.MaxAge < 0)
-	}
-	if !forgotten {
+	if !forgets(res, "iot_kept") {
 		t.Fatalf("the sign-in left the cookie with the browser: %q", res.Header.Values("Set-Cookie"))
 	}
 }
@@ -289,6 +291,17 @@ func Test_v1_auth_logout_EndsTheKeptSignInOfTheBrowser(t *testing.T) {
 	if count := value[int](t, client, `select count(*)::int from public.kept_sign_ins where user_id <> (select id from public.users where email = ?)`, resetEmail); count != 1 {
 		t.Errorf("public.kept_sign_ins has %d rows, want 1", count)
 	}
+}
+
+// forgets is whether a response tells the browser to drop a cookie.
+func forgets(res *webtest.Response, name string) bool {
+	for _, cookie := range (&http.Response{Header: res.Header}).Cookies() {
+		if cookie.Name == name && cookie.MaxAge < 0 {
+			return true
+		}
+	}
+
+	return false
 }
 
 // cookieless drops one cookie from a response's Set-Cookie headers, for comparing

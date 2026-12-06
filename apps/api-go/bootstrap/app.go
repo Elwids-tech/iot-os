@@ -67,8 +67,8 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 
 	// An API request has a session only when it comes from one of the application's own
 	// pages; then it runs the session stack too, and a signed-in person's answers are
-	// kept out of the browser's cache.
-	session := append(slices.Clone(m.Web), api.NoStore{SignedIn: authentication.SignedIn})
+	// kept out of the browser's cache. A browser kept signed in is signed back in first.
+	session := append(slices.Clone(m.Web), authentication.ResumeKept{}, api.NoStore{SignedIn: authentication.SignedIn})
 	m.API.Append(api.BrokenJSON{}, stateful.Frontend{Stack: session})
 }
 

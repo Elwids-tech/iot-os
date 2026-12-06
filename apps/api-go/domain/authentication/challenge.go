@@ -11,7 +11,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"go.laravel.com/auth"
 	"go.laravel.com/cache"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -153,20 +152,13 @@ func TwoStep(r *web.Request) *web.Response {
 	}
 
 	session.Forget(pendingKey)
-	if err := auth.Login(r, user, false); err != nil {
-		return web.Fail(err)
-	}
 	// A used recovery code also says how many are left.
 	var more map[string]any
 	if remaining >= 0 {
 		more = map[string]any{"recovery_codes_remaining": remaining}
 	}
-	res, err := endKept(r, accountOf(r, user, more))
-	if err != nil {
-		return web.Fail(err)
-	}
 
-	return res
+	return completeSignIn(r, user, pending.Remember, func() *web.Response { return accountOf(r, user, more) })
 }
 
 // restart forgets the pending sign-in and asks for the password again.

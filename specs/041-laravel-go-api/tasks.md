@@ -235,7 +235,8 @@ As built in pull request 2b:
   on an organization's own portal address. A browser that holds only a kept sign-in
   gets `401` from `GET /v1/me` on a Go build, where PHP would sign it in: kept
   sign-ins are Phase 4 (T046). Signing in or out on a Go build ends the browser's
-  kept sign-in, as PHP does.
+  kept sign-in, as PHP does. (T046 has since ported kept sign-ins; each build resumes
+  only its own.)
 - T031, a PHP behaviour kept on purpose: a correct password sent from no page of the
   application's (no `Origin` or `Referer` it knows) answers `500` in PHP, because
   there is no session to sign in to. The Go build answers the same.
@@ -480,8 +481,17 @@ Notes from building Phase 4:
   after 15 minutes, as `password.confirm` does (tested with the first route that uses
   it). A signed-in route now checks the person before its own limit counts, and a
   limiter's 429 keeps `no-cache, private`, as PHP renders it before the no-store rule.
-  A password is checked on its first 72 bytes, as PHP's bcrypt reads it. Left for
-  T046: kept sign-ins, ending other sign-ins.
+  A password is checked on its first 72 bytes, as PHP's bcrypt reads it. Then kept
+  sign-ins: "Keep me signed in" issues a `kept_sign_ins` row and the `iot_kept`
+  cookie after the password alone or after the second step, `ResumeKept` (in the
+  session stack) signs a browser with no session back in from a live one and ends a
+  session whose kept sign-in has ended, and a sign-out ends the session's and the
+  cookie's and drops the push devices of either. Sessions are not shared between the
+  builds, and neither are kept sign-ins: a row this build issues carries
+  `portal_address = 'build:go'`, which no PHP address has, so each build resumes only
+  its own and tells the browser to drop the other's cookie. The recorder's
+  `kept.*` examples are replayed with the cookie this build set. Left for T046: ending
+  other sign-ins, which comes with two-step enrolment (T044).
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

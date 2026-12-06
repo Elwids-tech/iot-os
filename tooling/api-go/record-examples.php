@@ -737,6 +737,34 @@ $expect($session->send('confirm.right', 'POST', $confirm, ['password' => PASSWOR
 $expect($session->send('confirm.again', 'POST', $confirm, ['password' => PASSWORD]), 204, 'the sixth confirmation');
 $expect($session->send('confirm.limited', 'POST', $confirm, ['password' => PASSWORD]), 429, 'a seventh in the minute');
 
+/* ------------------------------------------------------- keeping a browser */
+
+// Keep me signed in (spec 033): the cookie brings a browser with no session back in, a
+// sign-out ends it for every browser that holds it, and a session it started ends on
+// its next request. The person's kept sign-ins are gone again afterwards.
+$keptPerson = $person('Kim Kept', 'kept@example.test');
+$session = $browser();
+$expect($session->signIn('kept.login', $keptPerson->email, ['remember' => true]), 200, 'a sign-in kept');
+$keptCookie = $examples['kept.login']['response']['kept_sign_in'];
+$holder = static function () use ($browser, $keptCookie): object {
+    $held = $browser();
+    $held->cookies['iot_kept'] = $keptCookie;
+
+    return $held;
+};
+$resumed = $holder();
+$expect($resumed->send('kept.resume.me', 'GET', '/api/v1/me'), 200, 'a browser brought back by its kept sign-in');
+$expect($resumed->send('kept.resume.again', 'GET', '/api/v1/me'), 200, 'the resumed session');
+$leaving = $holder();
+$leaving->send('kept.leave.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($leaving->send('kept.leave', 'POST', '/api/v1/auth/logout'), 200, 'a sign-out from a kept browser');
+$expect($resumed->send('kept.ended.resumed', 'GET', '/api/v1/me'), 401, 'a session its ended kept sign-in started');
+$expect($holder()->send('kept.ended.me', 'GET', '/api/v1/me'), 401, 'a kept sign-in that ended');
+$forged = $browser();
+$forged->cookies['iot_kept'] = 'forged';
+$expect($forged->send('kept.forged.me', 'GET', '/api/v1/me'), 401, 'a forged kept sign-in');
+DB::table('kept_sign_ins')->where('user_id', $keptPerson->getKey())->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";
