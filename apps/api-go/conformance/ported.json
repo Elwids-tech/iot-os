@@ -68,6 +68,14 @@
     "v1.me.two-step.destroy": {
       "contract": "sha256:ce21652628deb8a42ffbd4b0f6a2e8253dfb55cfb977aed97402433a9755c563",
       "ported_in": "pending"
+    },
+    "v1.me.security": {
+      "contract": "sha256:4bace510e1f45eb0b6bed8f56cec97f47be1dfd94e1909e9e3508c55c4d07a5c",
+      "ported_in": "pending"
+    },
+    "v1.admin.users.two-step.reset": {
+      "contract": "sha256:ca97ad21658152c7b7bb37d7921c9f7ad9c368f4a32baf8b2381ff23a4d93b05",
+      "ported_in": "pending"
     }
   }
 }

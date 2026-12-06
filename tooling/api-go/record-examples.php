@@ -852,6 +852,83 @@ $setupElsewhere();
 // The security mails are queued, not sent.
 DB::table('jobs')->where('queue', 'alerts')->delete();
 
+/* ------------------------------------------- the security page and a reset */
+
+// What a person's security page shows (spec 034), and an administrator's reset of
+// someone else's two-step sign-in. Tess gets a passkey for the page, and loses it with
+// the rest in the reset; she is put back afterwards.
+$codesUsed = static function (): void {
+    // Each code works once in its window: the earlier sections used this window's.
+    DB::table('cache')->where('key', 'like', '%two_step.used_codes%')->delete();
+};
+$codesUsed();
+DB::table('passkeys')->insert(['id' => 900, 'user_id' => $twoStep->getKey(), 'name' => 'Work laptop', 'credential_id' => 'recorded-passkey',
+    'credential' => '{}', 'relying_party_id' => 'localhost', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+$security = '/api/v1/me/security';
+$expect($guest->send('security.guest', 'GET', $security), 401, 'the security page for a guest');
+foreach (['admin' => $admin, 'owed' => $staff, 'strict' => $strict] as $who => $user) {
+    $session = $browser();
+    $session->signIn("security.{$who}.login", $user->email);
+    $expect($session->send("security.{$who}", 'GET', $security), 200, "the security page for {$who}");
+}
+$session = $browser();
+$session->signIn('security.twostep.login', $twoStep->email);
+$expect($session->send('security.twostep.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp('JBSWY3DPEHPK3PXP')]), 200, 'the second step for the security page');
+$expect($session->send('security.twostep', 'GET', $security), 200, 'the security page with two-step on and a passkey');
+
+$resetterSecret = 'MFRGGZDFMZTWQ2LK';
+$resetter = $person('Rory Resetter', 'resetter@example.test', [
+    'two_factor_secret' => encrypt($resetterSecret), 'two_factor_recovery_codes' => encrypt('[]'), 'two_factor_confirmed_at' => LONG_AGO,
+]);
+$resetters = PlatformRole::query()->create(['key' => 'recorded-resetters', 'display_name' => 'Recorded resetters']);
+$resetters->permissions()->attach(Permission::query()->whereIn('name', [PlatformAdministrationPermission::ACCESS->value, PlatformAdministrationPermission::RESET_TWO_STEP->value])->pluck('id'));
+$resetter->platformRoles()->attach($resetters->getKey());
+
+$tessBefore = DB::table('users')->where('id', $twoStep->getKey())->first(['two_factor_secret', 'two_factor_recovery_codes', 'two_factor_confirmed_at']);
+DB::table('kept_sign_ins')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $twoStep->getKey(), 'secret_hash' => hash('sha256', 'tess'), 'label' => 'tess elsewhere',
+    'created_at' => LONG_AGO, 'expires_at' => now()->addDays(30)]);
+DB::table('sessions')->insert(['id' => 'tess-php-session', 'user_id' => $twoStep->getKey(), 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+$resetEffects2 = <<<'SQL'
+    select json_build_object(
+        'two_step', u.two_factor_secret is not null or u.two_factor_recovery_codes is not null or u.two_factor_confirmed_at is not null,
+        'passkeys', (select count(*) from public.passkeys where user_id = u.id),
+        'kept', (select json_agg(json_build_object('ended', ended_at is not null, 'reason', end_reason)) from public.kept_sign_ins where user_id = u.id),
+        'php_sessions', (select count(*) from public.sessions where user_id = u.id),
+        'activity', (select json_agg(json_build_object('event', a.event, 'by', c.email, 'properties', a.properties, 'organization', a.organization_id) order by a.id)
+            from public.activity_log a left join public.users c on c.id = a.causer_id where a.subject_id = u.id and a.event = 'person.two_step_reset')
+    )::text as effects from public.users u where u.email = 'twostep@example.test'
+    SQL;
+
+$reset = "/api/v1/admin/users/{$twoStep->getKey()}/two-step/reset";
+$expect($guest->send('reset-two-step.guest', 'POST', $reset, ['reason' => 'Lost phone']), 401, 'a reset by a guest');
+$session = $browser();
+$session->signIn('reset-two-step.owed.login', $staff->email);
+$expect($session->send('reset-two-step.owed', 'POST', $reset, ['reason' => 'Lost phone']), 403, 'a reset by someone who owes a second step');
+$session = $browser();
+$session->signIn('reset-two-step.forbidden.login', $admin->email);
+$expect($session->send('reset-two-step.forbidden', 'POST', $reset, ['reason' => 'Lost phone']), 403, 'a reset without the permission');
+$expect($session->send('reset-two-step.forbidden.missing', 'POST', '/api/v1/admin/users/999999/two-step/reset', ['reason' => 'Lost phone']), 404, 'a reset of nobody without the permission');
+$session = $browser();
+$expect($session->signIn('reset-two-step.login', $resetter->email), 202, 'the resetter signs in');
+$expect($session->send('reset-two-step.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($resetterSecret)]), 200, 'their second step');
+$expect($session->send('reset-two-step.missing', 'POST', '/api/v1/admin/users/999999/two-step/reset', ['reason' => 'Lost phone']), 404, 'a reset of nobody');
+foreach (['empty' => [], 'number' => ['reason' => 12], 'spaces' => ['reason' => '   '], 'long' => ['reason' => str_repeat('a', 501)]] as $case => $body) {
+    $expect($session->send("reset-two-step.check.{$case}", 'POST', $reset, $body), 422, "a reset with {$case}");
+}
+$expect($session->send('reset-two-step.self', 'POST', "/api/v1/admin/users/{$resetter->getKey()}/two-step/reset", ['reason' => 'Mine']), 403, 'a reset of their own');
+$expect($session->send('reset-two-step.super', 'POST', "/api/v1/admin/users/{$super->getKey()}/two-step/reset", ['reason' => 'Lost phone']), 403, 'a reset of a super administrator');
+$expect($session->send('reset-two-step.done', 'POST', $reset, ['reason' => '  Lost phone  ']), 204, 'a reset');
+$examples['reset-two-step.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $resetEffects2, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($resetEffects2)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+// Back as they were.
+DB::table('users')->where('id', $twoStep->getKey())->update((array) $tessBefore);
+DB::table('kept_sign_ins')->where('user_id', $twoStep->getKey())->delete();
+DB::table('sessions')->whereIn('user_id', [$twoStep->getKey(), $resetter->getKey(), $admin->getKey(), $staff->getKey(), $strict->getKey()])->delete();
+DB::table('activity_log')->where('event', 'person.two_step_reset')->delete();
+DB::table('jobs')->where('queue', 'alerts')->delete();
+$codesUsed();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

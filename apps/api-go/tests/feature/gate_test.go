@@ -76,7 +76,7 @@ func TestARefusalNeedsNoSignInAndComesBeforeValidation(t *testing.T) {
 func TestAHeadRequestIsRefusedAsItsGetOperation(t *testing.T) {
 	client := tests.New(t)
 
-	client.Head("/api/v1/me/security").AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
+	client.Head("/api/v1/billing-accounts").AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
 }
 
 func TestAnUnknownPathGetsTheOrdinary404(t *testing.T) {
@@ -149,7 +149,7 @@ func operation(t *testing.T, id string) buildinfo.Operation {
 }
 
 func TestAnOperationOnTheListWithTheCurrentHashIsOpen(t *testing.T) {
-	me := operation(t, "v1.me.security")
+	me := operation(t, "v1.billing-accounts.index")
 	listed(t, map[string]ported.Entry{me.ID: {Contract: me.Hash, PortedIn: "0"}})
 	client := tests.New(t)
 

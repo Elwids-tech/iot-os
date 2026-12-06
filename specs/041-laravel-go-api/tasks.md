@@ -410,7 +410,7 @@ As built in pull request 3e:
 - [x] T043 [US4] Codec for values PHP serialized before encrypting, in
   apps/api-go/support/php; two-step secrets and recovery codes read and written
   in PHP's form, checked in both directions
-- [ ] T044 [US4] Two-step sign-in: challenge, enrolment, recovery codes, reset; remove
+- [x] T044 [US4] Two-step sign-in: challenge, enrolment, recovery codes, reset; remove
   the Phase 2 refusal
 - [ ] T045 [US4] Passkeys, with a module chosen under the review rule: a passkey
   registered on PHP signs in on Go and the reverse
@@ -479,7 +479,14 @@ Notes from building Phase 4:
   examples hold random secrets and codes, so the tests check those answers' shape and
   compare the rest, and `setup.effects` compares what the changes left. The probe
   tests of the contract check moved to `v1.auth.confirm-passkey`, still unported.
-  Left for T044: an administrator's reset (`TwoStepReset`), `me/security`.
+  Then the rest: `v1.me.security` (two-step state, who requires it, passkeys and
+  whether they can be used here) and `v1.admin.users.two-step.reset` (the authenticator,
+  recovery codes and passkeys go, every sign-in of the person ends, this build's
+  sessions included, and the reset is recorded with its reason and mailed). The
+  "set up two-step first" guard now covers every signed-in operation but
+  RequireTwoStep's allowed list, right after the sign-in check, as in PHP; `{user}` is
+  no route unless it is a number. The gate tests' unported example is now
+  `v1.billing-accounts.index`. T044 is done.
 - T046 so far: password recovery. `v1.auth.forgot-password` and
   `v1.auth.reset-password` use the broker's own rows in `password_reset_tokens`
   (bcrypt of the token, an hour to use it, one link a minute), so a link either build

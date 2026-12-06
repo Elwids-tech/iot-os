@@ -259,6 +259,12 @@ func endSignInsEverywhere(r *web.Request, ctx context.Context, user *User, reaso
 	if current := Current(r); current != nil && current.ID == user.ID {
 		return auth.Logout(r)
 	}
+	// This build's sessions of theirs end too. A password change also ends them by
+	// itself (each holds a fingerprint of the password); an administrator's reset does
+	// not change the password.
+	if r.HasSession() {
+		r.Session().DestroyOtherSessions(strconv.FormatInt(user.ID, 10))
+	}
 
 	return nil
 }
