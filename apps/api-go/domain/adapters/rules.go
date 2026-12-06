@@ -99,24 +99,19 @@ func rulesOf(written string) []rule {
 	return rules
 }
 
-// validate judges a report's fields.
-func validate(fields *php.Object) *api.Invalid {
-	kind, _ := fields.Get("kind")
+// validate judges a report's fields by rules as the PHP application writes them. A
+// rule for the rows of a list (`points.*.key`) becomes one field for each row.
+func validate(fields *php.Object, written [][2]string) *api.Invalid {
 	var plain, rows []field
-	for _, written := range eventRules(kind) {
-		path, rules := written[0], rulesOf(written[1])
-		list, column, isRows := strings.Cut(path, ".*.")
-		if !isRows {
-			plain = append(plain, field{path: path, rules: rules})
+	for _, one := range written {
+		rules := rulesOf(one[1])
+		if !strings.Contains(one[0], "*") {
+			plain = append(plain, field{path: one[0], rules: rules})
 
 			continue
 		}
-		// One field per row the list has, whatever the row is.
-		given, _ := fields.Get(list)
-		if items, isList := php.ObjectOf(given); isList {
-			for _, key := range items.Keys {
-				rows = append(rows, field{path: list + "." + key + "." + column, row: true, rules: rules})
-			}
+		for _, path := range rowsOf(fields, "", strings.Split(one[0], ".")) {
+			rows = append(rows, field{path: path, row: true, rules: rules})
 		}
 	}
 
@@ -126,6 +121,34 @@ func validate(fields *php.Object) *api.Invalid {
 	}
 
 	return invalid
+}
+
+// rowsOf is a rule's path with every `*` filled in by the rows the report has there,
+// whatever each row is.
+func rowsOf(value php.Value, prefix string, parts []string) []string {
+	if len(parts) == 0 {
+		return []string{prefix}
+	}
+	under := func(key string) string {
+		if prefix == "" {
+			return key
+		}
+
+		return prefix + "." + key
+	}
+	if parts[0] != "*" {
+		return rowsOf(get(value, parts[0]), under(parts[0]), parts[1:])
+	}
+	inside, isArray := php.ObjectOf(value)
+	if !isArray {
+		return nil
+	}
+	var paths []string
+	for _, key := range inside.Keys {
+		paths = append(paths, rowsOf(inside.Values[key], under(key), parts[1:])...)
+	}
+
+	return paths
 }
 
 // lookup is `Arr::get` and `Arr::has` of a dotted path.
@@ -161,6 +184,11 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			needed = true
 			if !required(value) {
 				message = "The " + f.display() + " field is required."
+			}
+		case "present":
+			needed = true
+			if !present {
+				message = "The " + f.display() + " field must be present."
 			}
 		case "required_if":
 			needed = true

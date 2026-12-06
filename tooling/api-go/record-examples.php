@@ -3249,7 +3249,7 @@ DB::statement('drop schema recorded_before cascade');
 // source its connection's state, refused points and a changed server certificate. It
 // signs with its tenant's token. The tables it writes are copied and put back; the
 // fixtures are made by SQL a test runs again.
-$adapterTables = ['device_adapter_candidates', 'device_adapter_poll_runs', 'device_adapter_deliveries', 'device_adapters', 'adapter_connections', 'device_adapter_tenants', 'activity_log'];
+$adapterTables = ['device_adapter_candidates', 'device_adapter_poll_runs', 'device_adapter_deliveries', 'device_adapters', 'adapter_connections', 'device_adapter_tenants', 'activity_log', 'device_adapter_webhook_secrets'];
 DB::statement('create schema if not exists recorded_before');
 foreach ([...$adapterTables, 'device_adapter_reports', 'device_adapter_outcome_counts'] as $table) {
     DB::statement("create table recorded_before.{$table} as table public.{$table}");
@@ -3428,6 +3428,119 @@ $examples['adapters.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 
 $examples['adapters.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => $adapterOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 $adaptersOn('false');
+
+/* ------------------------------------------ what the webhook receiver reports */
+
+// The webhook receiver (spec 020, ADR-022) reports every ten seconds what it took and
+// turned away for each webhook source: outcome counts, the secrets that were used, and
+// a few rejections and samples. It signs with the receiver's token and keeps a report
+// that failed, to send it again.
+const RECEIVER_TOKEN = 'recorded-receiver-token-0123456789';
+const RECEIVER_SECRET = '00000000-0000-4000-8000-0000000b00a1';
+$receiverSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        feed bigint := (select id from public.device_adapters where organization_id = acme and name = 'Vendor feed');
+    begin
+        update public.device_adapters set ingest_id = 'recorded-ingest-0001' where id = feed;
+        insert into public.device_adapter_webhook_secrets (uuid, organization_id, device_adapter_id, label, origin, secret, last_used_at, created_at, updated_at)
+            values ('00000000-0000-4000-8000-0000000b00a1', acme, feed, 'Recorded', 'generated', 'recorded', null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+                   ('00000000-0000-4000-8000-0000000b00a2', acme, feed, 'Used later', 'generated', 'recorded', '2026-06-01 00:00:00', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+    end
+    $$
+    SQL;
+DB::unprepared($receiverSetup);
+$examples['receiver.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $receiverSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$asReceiver = ['Authorization' => 'Bearer '.RECEIVER_TOKEN];
+$receiverOrder = [];
+$reported = static function (string $name, int $status, array $body, ?array $headers = null) use ($adapterReporter, $asReceiver, &$receiverOrder): void {
+    $got = $adapterReporter->send("receiver.report.{$name}", 'POST', '/api/internal/adapters/receiver-reports', $body, $headers ?? $asReceiver);
+    if ($got !== $status) {
+        fwrite(STDERR, "NOTE the receiver report {$name} answered {$got}, not {$status}\n");
+    }
+    $receiverOrder[] = "receiver.report.{$name}";
+};
+$receiverToken = static function (string $token): void {
+    putenv("IOT_WEBHOOK_RECEIVER_TOKEN={$token}");
+    $_ENV['IOT_WEBHOOK_RECEIVER_TOKEN'] = $_SERVER['IOT_WEBHOOK_RECEIVER_TOKEN'] = $token;
+};
+$report = static fn (string $id, array $reports): array => ['schema_version' => 'receiver-report.v1', 'report_id' => $id, 'reports' => $reports];
+$entry = static fn (string $adapter, array $more = []): array => ['adapter_uuid' => $adapter, 'outcomes' => [], 'secrets_used' => [], 'rejections' => [], 'samples' => [], ...$more];
+
+// Where adapters are off, or the receiver has no token, there is no such route.
+$receiverToken(RECEIVER_TOKEN);
+$reported('off', 404, $report('rcv-0', []));
+array_pop($receiverOrder);
+$adaptersOn('true');
+$receiverToken('');
+$reported('no-token', 404, $report('rcv-0', []));
+array_pop($receiverOrder);
+$receiverToken('recorded-receiver-token-short');
+$reported('short-token', 404, $report('rcv-0', []), ['Authorization' => 'Bearer recorded-receiver-token-short']);
+array_pop($receiverOrder);
+$receiverToken(RECEIVER_TOKEN);
+
+$reported('guest', 401, $report('rcv-0', []), []);
+$reported('wrong-token', 401, $report('rcv-0', []), ['Authorization' => 'Bearer recorded-receiver-token-012345678']);
+$reported('tenant-token', 401, $report('rcv-0', []), $asTenant);
+
+$rejection = ['at' => '2026-01-10T09:19:58.420Z', 'reason' => 'unauthenticated', 'address' => '203.0.113.7', 'path' => '', 'size' => 512, 'content_type' => 'application/json'];
+$delivered = ['at' => '2026-01-10T09:19:57.100Z', 'delivery_id' => '00000000-0000-4000-8000-0000000b00d1', 'path' => '/uplink', 'query' => ['kind' => 'env'], 'content_type' => 'application/json',
+    'headers' => ['user-agent' => 'vendor-cloud/2.4', 'x-vendor-event' => 'uplink'], 'size' => 46, 'body_base64' => base64_encode('[{"deviceId":"SNS-2001","temperature_c":21.5}]')];
+foreach ([
+    'empty' => [], 'version' => [...$report('rcv-0', []), 'schema_version' => 'receiver-report.v2'], 'id' => $report(str_repeat('r', 65), []), 'id.list' => [...$report('rcv-0', []), 'report_id' => ['rcv']],
+    'reports.missing' => ['schema_version' => 'receiver-report.v1', 'report_id' => 'rcv-0'], 'reports.null' => [...$report('rcv-0', []), 'reports' => null], 'reports.text' => [...$report('rcv-0', []), 'reports' => 'none'],
+    'reports.many' => $report('rcv-0', array_fill(0, 1001, $entry($feedUuid))),
+    'entry.text' => $report('rcv-0', ['none', 7]), 'entry.bare' => $report('rcv-0', [[], ['adapter_uuid' => 'first']]),
+    'entry.types' => $report('rcv-0', [$entry($feedUuid, ['outcomes' => 'many', 'secrets_used' => 3, 'rejections' => 'none', 'samples' => null])]),
+    'entry.many' => $report('rcv-0', [$entry($feedUuid, ['rejections' => array_fill(0, 101, $rejection), 'samples' => array_fill(0, 101, $delivered)])]),
+    'rows' => $report('rcv-0', [$entry($feedUuid, ['rejections' => [[], 'text', ['at' => 'then', 'reason' => 'refused'], ['at' => null, 'reason' => ['paused']]],
+        'samples' => [[], 7, ['at' => 'then', 'body_base64' => str_repeat('a', 90001)], ['at' => '2026-01-10T09:00:00Z', 'body_base64' => ['a']]]]),
+        $entry($serverUuid, ['samples' => [['at' => '2026-01-10T09:00:00Z']]])]),
+] as $case => $body) {
+    $reported("check.{$case}", 422, $body);
+}
+
+$reported('nothing', 204, $report('rcv-1', []));
+// An adapter nobody has, and one that takes no webhooks, are passed over.
+$reported('others', 204, $report('rcv-2', [$entry(NO_SUCH, ['outcomes' => ['accepted' => 5], 'samples' => [$delivered]]), $entry($serverUuid, ['outcomes' => ['accepted' => 5], 'rejections' => [$rejection]])]));
+$full = $report('rcv-3', [$entry(NO_SUCH), $entry($feedUuid, [
+    'outcomes' => ['accepted' => 12, 'unauthenticated' => 1, 'weather' => 3, 'decoded' => '2', 'paused' => 1.5, 'duplicate' => [1], 'too_large' => 0, 'rate_limited' => 2000000],
+    'secrets_used' => [RECEIVER_SECRET => '2026-01-10T09:19:57.100Z', '00000000-0000-4000-8000-0000000b00a2' => '2026-01-10T09:19:57Z', NO_SUCH => '2026-01-10T09:19:57Z'],
+    'rejections' => [$rejection, ['at' => '2026-01-10T09:20:00+05:30', 'reason' => 'too_large', 'more' => 'ignored']],
+    'samples' => [$delivered, ['at' => '2026-01-10T09:21:00Z', 'body_base64' => 'e30='], [...$delivered, 'query' => [], 'headers' => [], 'size' => '70000', 'path' => '/a/é']],
+])]);
+$reported('full', 204, $full);
+$reported('full.again', 204, $full);
+// Twenty rejections and twenty samples of one adapter are kept from one report.
+$reported('many', 204, $report('rcv-4', [$entry($feedUuid, ['outcomes' => ['unauthenticated' => 30, 'accepted' => 0], 'secrets_used' => [RECEIVER_SECRET => '2026-01-10T09:00:00Z'],
+    'rejections' => array_map(static fn (int $n): array => [...$rejection, 'size' => $n], range(1, 25)), 'samples' => array_fill(0, 22, ['at' => '2026-01-10T09:22:00Z', 'body_base64' => 'e30='])])]));
+
+$receiverEffects = strtr(<<<'SQL'
+    select json_build_object(
+        'delivered', (select health->>'last_delivery_at' :stamp from public.device_adapters where name = 'Vendor feed'),
+        'untouched', (select health->>'last_delivery_at' is null from public.device_adapters where name = 'Building server'),
+        'reports', (select json_agg(report_id order by report_id) from public.device_adapter_reports where report_id like 'rcv-%'),
+        'counts', (select json_agg(json_build_object('outcome', outcome, 'count', count, 'adapter', (select name from public.device_adapters a where a.id = n.device_adapter_id),
+            'organization', (select slug from public.organizations o where o.id = n.organization_id), 'hour', bucket = date_trunc('hour', bucket)) order by outcome)
+            from public.device_adapter_outcome_counts n where bucket > now() at time zone 'UTC' - interval '2 hours'),
+        'deliveries', (select json_agg(json_build_object('report', report_id, 'kind', kind, 'reason', reason, 'source', source, 'received_at', received_at, 'address', source_address, 'path', path,
+            'content_type', content_type, 'size', size, 'delivery_id', delivery_id, 'error', error, 'input', input::jsonb, 'adapter', (select name from public.device_adapters a where a.id = d.device_adapter_id),
+            'organization', (select slug from public.organizations o where o.id = d.organization_id), 'made', created_at is not null) order by report_id)
+            from public.device_adapter_deliveries d where report_id like 'rcv-%'),
+        'secrets', (select json_agg(json_build_object('label', label, 'last_used_at', last_used_at) order by label) from public.device_adapter_webhook_secrets
+            where uuid in ('00000000-0000-4000-8000-0000000b00a1', '00000000-0000-4000-8000-0000000b00a2'))
+    )::text as effects
+    SQL, [':stamp' => $stamp]);
+$examples['receiver.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $receiverEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($receiverEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$examples['receiver.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => $receiverOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$adaptersOn('false');
+$receiverToken('');
 
 foreach (['device_adapter_reports', 'device_adapter_outcome_counts'] as $table) {
     DB::statement("delete from public.{$table}");

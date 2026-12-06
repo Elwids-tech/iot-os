@@ -695,8 +695,14 @@ Notes from building Phase 4:
   report is applied in one transaction with its adapter's row held, so two reports
   about one adapter no longer overwrite each other's part of its health. A time is
   read as ISO 8601, which is what the adapter runtime writes; the PHP build reads
-  anything `strtotime` does. The webhook receiver's reports
-  (`/api/internal/adapters/receiver-reports`) remain for Phase 9.
+  anything `strtotime` does.
+
+  Part 8e adds the webhook receiver's reports
+  (`POST /api/internal/adapters/receiver-reports`): outcome counts, the secrets that
+  were used, and a few rejections and samples for each webhook source. A report is
+  applied whole or not at all, and sending it again changes nothing. A secret named by
+  something that is no secret's name, or used at a time that cannot be read, is passed
+  over; the PHP build fails there after keeping a part of the report.
 
 ## Phase 9: Adapters — User Story 4 (P2)
 
