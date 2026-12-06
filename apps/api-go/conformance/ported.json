@@ -258,7 +258,7 @@
       "ported_in": "379"
     },
     "v1.admin.organizations.adapter-private-ranges.update": {
-      "contract": "sha256:1c8bcaaed0a76a1c8648c6d451a4ad9a326ec9909ffcb62677f07d3f4be772b3",
+      "contract": "sha256:1df0e26ac505d5134ffa9147208922668159c5d4df51887486232dc30e80b113",
       "ported_in": "379"
     }
   }

@@ -30,6 +30,9 @@ test("loopback, link-local, metadata and the platform's networks are never reach
 test("an operator's range may not include what is never reachable", () => {
   assert.deepEqual(checkRanges(["10.20.0.0/16", "192.0.2.0/24"]), ["10.20.0.0/16", "192.0.2.0/24"]);
   assert.throws(() => checkRanges(["127.0.0.0/8"]), /never reachable/);
+  // An IPv4-mapped address written in hex is not turned into IPv4, so it is refused whole.
+  assert.throws(() => checkRanges(["::ffff:7f00:1/128"]), /never reachable/);
+  assert.equal(allowedAddress("::ffff:7f00:1", { privateRanges: ["::ffff:7f00:1/128"] }), false);
   assert.throws(() => checkRanges(["169.254.0.0/16"]), /never reachable/);
   assert.throws(() => checkRanges(["0.0.0.0/0"]), /never reachable/);
   assert.throws(() => checkRanges(["172.16.0.0/12"], ["172.18.0.0/16"]), /never reachable/);

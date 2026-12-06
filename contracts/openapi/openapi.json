@@ -8769,6 +8769,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -8779,7 +8782,7 @@
         "x-audience": "platform-admin",
         "x-platform-permission": "PlatformAdministration.manage-organizations",
         "summary": "Set the private ranges an organization's connections may reach",
-        "description": "Ranges that include loopback, link-local, the metadata address or the platform's own networks are refused."
+        "description": "Ranges that include loopback, link-local, the metadata address, IPv4-mapped IPv6 addresses or the platform's own networks are refused. The first ranges give the organization its adapter runtime, which needs a free port."
       }
     },
     "/v1/admin/organizations/{organization}/billing-account": {

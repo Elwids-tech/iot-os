@@ -60,10 +60,11 @@ func Test_v1_admin_organization_adapters(t *testing.T) {
 	guest.Replay("platform-adapters.ranges.update.guest")
 	asha.Replay("platform-adapters.ranges.update.admin")
 	for _, check := range []string{"empty", "null", "text", "items", "keyed", "too-many", "not-a-range", "wide",
-		"prefix-text", "two-prefixes", "loopback", "everything", "metadata", "link-local-v6"} {
+		"prefix-text", "two-prefixes", "loopback", "everything", "metadata", "link-local-v6",
+		"zone", "leading-zero", "mapped-zero", "mapped", "mapped-hex"} {
 		mona.Replay("platform-adapters.ranges.update.check." + check)
 	}
-	for _, name := range []string{"unknown", "not-a-uuid", "mapped", "", "same", "none", "none-without-tenant"} {
+	for _, name := range []string{"unknown", "not-a-uuid", "", "same", "none", "none-without-tenant", "full"} {
 		if name != "" {
 			name = "." + name
 		}
