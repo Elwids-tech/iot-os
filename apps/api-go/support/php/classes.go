@@ -11,8 +11,10 @@ const (
 	Organization = `App\Domain\Shared\Models\Organization`
 	// Device is named in the answer to a path that names no device.
 	Device = `App\Domain\Devices\Models\Device`
+	// Dashboard is named in the answer to a path that names no dashboard.
+	Dashboard = `App\Domain\Dashboards\Models\Dashboard`
 )
 
 // Classes is every name in the table, for the test that compares it with what the
 // database holds.
-var Classes = []string{User, Organization, Device}
+var Classes = []string{User, Organization, Device, Dashboard}
