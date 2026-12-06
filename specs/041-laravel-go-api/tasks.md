@@ -558,7 +558,13 @@ Notes from building Phase 4:
   account's main portal address when addresses are on), its administration overview
   and its name. Organization lists in both builds now order by name, then id: PHP's
   relation had no order, so a rename moved the renamed organization to the end.
-  Members, invitations and roles follow in 5b, the platform admin routes in 5c.
+  Part 5b ported the member list (paginated as Laravel writes a page, link window
+  and all), the role list, what roles may grant, and changing and removing members:
+  the no-escalation checks, the last administrator guard, and the end of the
+  member's agent connections for the organization. In PHP a member's roles now come
+  by name and each role's permissions by group and name; before, the rows came as
+  they were stored. Role writes and invitations follow, then the platform admin
+  routes.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the
