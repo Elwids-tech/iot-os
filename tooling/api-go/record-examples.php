@@ -18,6 +18,7 @@ declare(strict_types=1);
 use App\Domain\Administration\Services\OrganizationDefaultRoles;
 use App\Domain\Administration\Services\OrganizationRoleManager;
 use App\Domain\Authorization\Enums\OrganizationRoleName;
+use App\Domain\Authorization\Enums\PlatformRoleName;
 use App\Domain\Authorization\Models\PlatformRole;
 use App\Domain\Authorization\Models\Role;
 use App\Domain\Authorization\Permissions\PlatformAdministrationPermission;
@@ -1875,6 +1876,107 @@ $keepPlatformEffects('platform-invitation.effects');
 DB::table('organization_invitations')->where('id', '>', $invitationsBeforePlatform)->delete();
 DB::table('organization_invitations')->whereIn('uuid', [$ann, $kim])->update(['revoked_at' => null, 'updated_at' => DB::raw('created_at')]);
 DB::table('activity_log')->where('event', 'like', 'organization.invitation.%')->orWhere('event', 'super_administrator.invited')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
+
+/* ------------------------------------------------- the platform's people */
+
+// Mona, who manages organizations, reads everyone on the platform; Cara, a super
+// administrator, reads the platform team, makes Vik a platform administrator and a
+// super administrator, and takes both away again. Vik is put back afterwards; the
+// platform administrator role stays, as the seeder leaves it.
+$platformAdministrator = PlatformRole::query()->firstOrCreate(['key' => PlatformRoleName::PLATFORM_ADMINISTRATOR->value],
+    ['display_name' => PlatformRoleName::PLATFORM_ADMINISTRATOR->displayName(), 'is_system' => true]);
+$platformAdministrator->permissions()->sync(Permission::query()->whereIn('name', PlatformRoleName::PLATFORM_ADMINISTRATOR->permissions())->pluck('id'));
+$platformUsers = '/api/v1/admin/users';
+$platformTeam = '/api/v1/admin/platform-team';
+$superAdministrators = '/api/v1/admin/super-administrators';
+$peopleEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type,
+            'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id), '[]') from public.activity_log
+            where event in ('user.platform_administrator_granted', 'user.platform_administrator_revoked', 'user.super_admin_granted', 'user.super_admin_revoked')),
+        'vik', (select json_build_object('super', is_super_admin, 'roles', (select coalesce(json_agg(role.key order by role.key), '[]')
+            from public.platform_role_user held join public.platform_roles role on role.id = held.platform_role_id where held.user_id = person.id))
+            from public.users person where email = 'viewer@example.test')
+    )::text as effects
+    SQL;
+$keepPeopleEffects = static function (string $name) use (&$examples, $peopleEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $peopleEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($peopleEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$vik = $viewer->getKey();
+
+$expect($guest->send('platform-users.index.guest', 'GET', $platformUsers), 401, 'the platform\'s people for a guest');
+$expect($guest->send('platform-team.index.guest', 'GET', $platformTeam), 401, 'the platform team for a guest');
+$expect($guest->send('platform-team.update.guest', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => true]), 401, 'a platform administrator made by a guest');
+$expect($guest->send('super-administrators.update.guest', 'PUT', $superAdministrators.'/'.$vik), 401, 'a super administrator made by a guest');
+$expect($guest->send('super-administrators.destroy.guest', 'DELETE', $superAdministrators.'/'.$vik), 401, 'a super administrator removed by a guest');
+
+$asha = $browser();
+$asha->signIn('platform-people.login.admin', $admin->email);
+$expect($asha->send('platform-users.index.admin', 'GET', $platformUsers), 403, 'the platform\'s people for an organization administrator');
+$expect($asha->send('platform-team.index.admin', 'GET', $platformTeam), 403, 'the platform team for an organization administrator');
+$expect($asha->send('platform-team.update.admin', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => true]), 403, 'a platform administrator made by an organization administrator');
+// The request is checked before the controller asks who is acting.
+$expect($asha->send('platform-team.update.admin.invalid', 'PUT', $platformTeam.'/'.$vik, []), 422, 'an invalid platform administrator change by an organization administrator');
+$expect($asha->send('platform-team.update.admin.unknown', 'PUT', $platformTeam.'/99999', []), 404, 'a change to nobody by an organization administrator');
+$expect($asha->send('super-administrators.update.admin', 'PUT', $superAdministrators.'/'.$vik), 403, 'a super administrator made by an organization administrator');
+$expect($asha->send('super-administrators.destroy.admin', 'DELETE', $superAdministrators.'/'.$vik), 403, 'a super administrator removed by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-people.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-people.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+foreach ([
+    'platform-users.index' => '?per_page=5', 'platform-users.index.search' => '?search=Cro&per_page=3&page=2', 'platform-users.index.search.email' => '?search=chief',
+    'platform-users.index.search.case' => '?search=VIK', 'platform-users.index.search.wild' => '?search='.rawurlencode('_a'), 'platform-users.index.search.blank' => '?search=%20%20&per_page=2',
+    'platform-users.index.organization' => '?organization='.$beacon->uuid, 'platform-users.index.organization.search' => '?organization='.$acme->uuid.'&search=a&per_page=4',
+    'platform-users.index.organization.unknown' => '?organization='.Str::uuid(), 'platform-users.index.organization.not-a-uuid' => '?organization=acme-manufacturing',
+    'platform-users.index.per-page.big' => '?per_page=500&search=e', 'platform-users.index.per-page.zero' => '?per_page=0', 'platform-users.index.per-page.text' => '?per_page=many&search=o',
+] as $name => $query) {
+    $expect($mona->send($name, 'GET', $platformUsers.$query), 200, "the platform's people {$query}");
+}
+$expect($mona->send('platform-team.index.manager', 'GET', $platformTeam), 403, 'the platform team for a manager');
+$expect($mona->send('platform-team.update.manager', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => true]), 403, 'a platform administrator made by a manager');
+$expect($mona->send('super-administrators.update.manager', 'PUT', $superAdministrators.'/'.$vik), 403, 'a super administrator made by a manager');
+$expect($mona->send('super-administrators.destroy.manager', 'DELETE', $superAdministrators.'/'.$vik), 403, 'a super administrator removed by a manager');
+
+$codesUsed();
+$cara = $browser();
+$expect($cara->signIn('platform-people.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('platform-people.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+$expect($cara->send('platform-users.index.chief', 'GET', $platformUsers.'?search=Viewer'), 200, 'the platform\'s people for a super administrator');
+foreach ([
+    'platform-team.index' => '?per_page=6', 'platform-team.index.search' => '?search=Re', 'platform-team.index.search.email' => '?search=manager@',
+    'platform-team.index.page-2' => '?per_page=3&page=2&search=Crowd', 'platform-team.index.per-page.big' => '?per_page=500&search=S', 'platform-team.index.per-page.zero' => '?per_page=0',
+] as $name => $query) {
+    $expect($cara->send($name, 'GET', $platformTeam.$query), 200, "the platform team {$query}");
+}
+foreach (['empty' => [], 'text' => ['is_platform_administrator' => 'yes'], 'list' => ['is_platform_administrator' => [true]], 'two' => ['is_platform_administrator' => 2], 'null' => ['is_platform_administrator' => null]] as $case => $body) {
+    $expect($cara->send("platform-team.update.check.{$case}", 'PUT', $platformTeam.'/'.$vik, $body), 422, "a platform administrator change with {$case}");
+}
+$expect($cara->send('platform-team.update.unknown', 'PUT', $platformTeam.'/99999', ['is_platform_administrator' => true]), 404, 'a platform administrator change for nobody');
+$expect($cara->send('platform-team.update.not-a-number', 'PUT', $platformTeam.'/vik', ['is_platform_administrator' => true]), 404, 'a platform administrator change by name');
+$expect($cara->send('platform-team.update', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => true]), 200, 'a platform administrator made');
+$expect($cara->send('platform-team.update.again', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => '1']), 200, 'a platform administrator made again');
+$expect($cara->send('platform-team.update.revoke', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => '0']), 200, 'a platform administrator removed');
+$expect($cara->send('platform-team.update.revoke.again', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => false]), 200, 'a platform administrator removed again');
+$expect($cara->send('platform-team.update.grant.number', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => 1]), 200, 'a platform administrator made by number');
+$expect($cara->send('super-administrators.update.unknown', 'PUT', $superAdministrators.'/99999'), 404, 'a super administrator made of nobody');
+$expect($cara->send('super-administrators.update.not-a-number', 'PUT', $superAdministrators.'/vik'), 404, 'a super administrator made by name');
+$expect($cara->send('super-administrators.update', 'PUT', $superAdministrators.'/'.$vik), 200, 'a super administrator made');
+$expect($cara->send('super-administrators.update.again', 'PUT', $superAdministrators.'/'.$vik), 200, 'a super administrator made again');
+$expect($cara->send('platform-team.index.after', 'GET', $platformTeam.'?search=Vik'), 200, 'the platform team with Vik in it');
+$expect($cara->send('super-administrators.destroy.self', 'DELETE', $superAdministrators.'/'.$chief->getKey()), 422, 'a super administrator removing themself');
+$expect($cara->send('super-administrators.destroy.unknown', 'DELETE', $superAdministrators.'/99999'), 404, 'a super administrator removed who is nobody');
+$expect($cara->send('super-administrators.destroy', 'DELETE', $superAdministrators.'/'.$vik), 204, 'a super administrator removed');
+$expect($cara->send('super-administrators.destroy.again', 'DELETE', $superAdministrators.'/'.$vik), 204, 'a super administrator removed again');
+$expect($cara->send('platform-team.update.last', 'PUT', $platformTeam.'/'.$vik, ['is_platform_administrator' => false]), 200, 'a platform administrator removed at last');
+$keepPeopleEffects('platform-people.effects');
+
+DB::table('platform_role_user')->where('user_id', $vik)->delete();
+DB::table('users')->where('id', $vik)->update(['is_super_admin' => false]);
+DB::table('activity_log')->whereIn('event', ['user.platform_administrator_granted', 'user.platform_administrator_revoked', 'user.super_admin_granted', 'user.super_admin_revoked'])->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey(), $chief->getKey()])->delete();
 
 /* ------------------------------------------------- an organization's devices */

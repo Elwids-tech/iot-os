@@ -188,6 +188,26 @@
     "v1.invitations.show": {
       "contract": "sha256:4a12c8bcaa37ff51a8a5ce21d8e596ef3d2b3f1d5f40544c322a6d03fb82beb7",
       "ported_in": "378"
+    },
+    "v1.admin.users.index": {
+      "contract": "sha256:1b3b0f770b8f5b961726a501829a85d56ec7364c4a9a0a6af26270b41a2d0532",
+      "ported_in": "pending"
+    },
+    "v1.admin.platform-team.index": {
+      "contract": "sha256:89be7284ac4e9076f488100714c5c2061ee22fb3c25dc3402984db5244d5d81c",
+      "ported_in": "pending"
+    },
+    "v1.admin.platform-team.update": {
+      "contract": "sha256:a822656fa64123f263f8b88e2ec28f5ecea34e953ea4f2357c5254add0a2e725",
+      "ported_in": "pending"
+    },
+    "v1.admin.super-administrators.update": {
+      "contract": "sha256:706499385a81f544706987a7435c702a176eefba0fb77773790349f65e9cde04",
+      "ported_in": "pending"
+    },
+    "v1.admin.super-administrators.destroy": {
+      "contract": "sha256:e27337c4f924e55097a7362ca5f697a5a04c2dfbd6c725265db69d7acc9d8ca5",
+      "ported_in": "pending"
     }
   }
 }

@@ -582,6 +582,12 @@ Notes from building Phase 4:
   inviting a super administrator. In PHP the list now breaks ties by id, the routes
   answer 404 for an organization or invitation named by anything but a UUID (they
   answered 500 on PostgreSQL), and the contract lists 422 for revoking.
+  Part 5f ported the platform's people: the directory of everyone, the platform team,
+  making someone a platform administrator, and granting or removing super administrator
+  access. In PHP both lists break ties by id, the team lists platform roles by name, and
+  the directory's organization filter matches no one when it is no UUID (it answered
+  500 on PostgreSQL). A recorded example whose path has a query string now counts for
+  its operation in the progress check.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

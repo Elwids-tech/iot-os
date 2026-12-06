@@ -31,6 +31,19 @@ final class PlatformDirectoryApiTest extends TestCase
             ->assertJsonPath('data.0.organizations.1.slug', 'northstar-utilities');
     }
 
+    public function test_an_organization_filter_that_is_no_uuid_matches_no_one(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $administrator = User::query()->where('email', 'platform-admin@example.test')->firstOrFail();
+
+        $this->actingAs($administrator)
+            ->getJson('/api/v1/admin/users?organization=acme-manufacturing')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 0)
+            ->assertJsonPath('data', []);
+    }
+
     public function test_platform_administrators_can_search_and_filter_organization_roles(): void
     {
         $this->seed(DatabaseSeeder::class);
