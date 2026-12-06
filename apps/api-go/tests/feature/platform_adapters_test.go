@@ -57,4 +57,19 @@ func Test_v1_admin_organization_adapters(t *testing.T) {
 	}
 	organizationEffects(t, client, "platform-adapters.effects")
 
+	guest.Replay("platform-adapters.ranges.update.guest")
+	asha.Replay("platform-adapters.ranges.update.admin")
+	for _, check := range []string{"empty", "null", "text", "items", "keyed", "too-many", "not-a-range", "wide",
+		"prefix-text", "two-prefixes", "loopback", "everything", "metadata", "link-local-v6"} {
+		mona.Replay("platform-adapters.ranges.update.check." + check)
+	}
+	for _, name := range []string{"unknown", "not-a-uuid", "mapped", "", "same", "none", "none-without-tenant"} {
+		if name != "" {
+			name = "." + name
+		}
+		mona.Replay("platform-adapters.ranges.update" + name)
+	}
+	exec(t, client, `update public.device_adapter_tenants set listen_port = 19500 where id = 900`)
+	mona.Replay("platform-adapters.ranges.update.first")
+	organizationEffects(t, client, "platform-adapters.ranges.effects")
 }

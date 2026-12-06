@@ -40,6 +40,7 @@ use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Client\Request as RuntimeRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -2232,6 +2233,55 @@ $expect($mona->send('platform-adapters.building-writes.update.again', 'PUT', $ad
 $expect($mona->send('platform-adapters.building-writes.update.off', 'PUT', $adapterPath($zenith, 'building-writes'), ['enabled' => 0]), 200, 'building writes turned off');
 $examples['platform-adapters.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $switchEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($switchEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+// The private ranges an organization's connections may reach: checked, then stored on
+// its adapter tenant, which the first ranges make.
+$rangesPath = static fn (Organization|string $organization): string => $adapterPath($organization, 'adapter-private-ranges');
+$expect($guest->send('platform-adapters.ranges.update.guest', 'PUT', $rangesPath($zenith), ['private_ranges' => []]), 401, 'ranges set by a guest');
+$expect($asha->send('platform-adapters.ranges.update.admin', 'PUT', $rangesPath($acme), ['private_ranges' => []]), 403, 'ranges set by an organization administrator');
+foreach ([
+    'empty' => [], 'null' => ['private_ranges' => null], 'text' => ['private_ranges' => '10.0.0.0/8'],
+    'items' => ['private_ranges' => [null, 5, '   ', str_repeat('1', 65), ['10.0.0.0/8']]],
+    'keyed' => ['private_ranges' => ['b' => 7, 'a' => '10.0.0.0/8']],
+    'too-many' => ['private_ranges' => array_map(static fn (int $i): string => "10.{$i}.0.0/16", range(1, 65))],
+    'not-a-range' => ['private_ranges' => ['10.0.0.0/8', 'the office']], 'wide' => ['private_ranges' => ['10.0.0.0/33']],
+    'prefix-text' => ['private_ranges' => ['10.0.0.0/eight']], 'two-prefixes' => ['private_ranges' => ['10.0.0.0/8/8']],
+    'loopback' => ['private_ranges' => ['127.0.0.1']], 'everything' => ['private_ranges' => ['0.0.0.0/0']],
+    'metadata' => ['private_ranges' => ['100.64.0.0/10']], 'link-local-v6' => ['private_ranges' => ['fe80::/16']],
+] as $case => $body) {
+    $expect($mona->send("platform-adapters.ranges.update.check.{$case}", 'PUT', $rangesPath($zenith), $body), 422, "ranges with {$case}");
+}
+$expect($mona->send('platform-adapters.ranges.update.unknown', 'PUT', $rangesPath((string) Str::uuid()), ['private_ranges' => []]), 404, 'ranges of an organization nobody has');
+$expect($mona->send('platform-adapters.ranges.update.not-a-uuid', 'PUT', $rangesPath('zenith-depot'), ['private_ranges' => []]), 404, 'ranges of an organization by name');
+// Connections::checkRanges compares families by length, so a mapped IPv4 address passes.
+$expect($mona->send('platform-adapters.ranges.update.mapped', 'PUT', $rangesPath($zenith), ['private_ranges' => ['::ffff:127.0.0.1/128']]), 200, 'a mapped loopback address');
+$expect($mona->send('platform-adapters.ranges.update', 'PUT', $rangesPath($zenith), ['private_ranges' => ['10.20.0.0/16', ' 10.20.0.0/16 ', '2001:db8::/32', '198.51.100.7']]), 200, 'ranges set');
+$expect($mona->send('platform-adapters.ranges.update.same', 'PUT', $rangesPath($zenith), ['private_ranges' => ['10.20.0.0/16', '2001:db8::/32', '198.51.100.7']]), 200, 'the same ranges again');
+$expect($mona->send('platform-adapters.ranges.update.none', 'PUT', $rangesPath($zenith), ['private_ranges' => []]), 200, 'ranges taken away');
+$expect($mona->send('platform-adapters.ranges.update.none-without-tenant', 'PUT', $rangesPath($beacon), ['private_ranges' => []]), 200, 'no ranges for an organization with no tenant');
+// The recorded tenant listens above the port limit; a new one needs room below it.
+DB::table('device_adapter_tenants')->where('id', 900)->update(['listen_port' => 19500]);
+$expect($mona->send('platform-adapters.ranges.update.first', 'PUT', $rangesPath($beacon), ['private_ranges' => ['192.0.2.0/24']]), 200, 'the first ranges make the tenant');
+$rangeEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'subject', (select slug from public.organizations where id = (select organization_id from public.device_adapter_tenants where uuid = subject_uuid::uuid)),
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties) order by id), '[]') from public.activity_log where event = 'device.adapter_tenant.private_ranges_changed'),
+        'tenants', (select json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id),
+            'listen_port', listen_port, 'status', status, 'private_ranges', private_ranges::text,
+            'secrets', length(runtime_token) > 64 and length(ingress_admin_password) > 64 and runtime_token <> ingress_admin_password,
+            'dated', created_at is not null and updated_at >= created_at) order by listen_port) from public.device_adapter_tenants)
+    )::text as effects
+    SQL;
+$examples['platform-adapters.ranges.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $rangeEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($rangeEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$beaconTenant = DB::table('device_adapter_tenants')->where('organization_id', $beacon->getKey())->value('runtime_token');
+if (strlen(Crypt::decryptString((string) $beaconTenant)) !== 64) {
+    throw new RuntimeException('The tenant the first ranges made should keep a 64-character token.');
+}
+DB::table('device_adapter_tenants')->where('organization_id', $beacon->getKey())->delete();
+DB::table('activity_log')->where('event', 'device.adapter_tenant.private_ranges_changed')->delete();
 
 DB::table('integration_stream_sessions')->whereIn('id', [901, 902, 903, 904])->delete();
 DB::table('integration_applications')->where('id', 900)->delete();

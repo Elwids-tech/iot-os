@@ -600,8 +600,13 @@ Notes from building Phase 4:
   Part 5i ported what the platform sees of an organization's adapters: its building
   writes switch (turning it on or off; a change that would redeploy connections with a
   write sign-in is refused by name, `building writes redeploy`), the private ranges its
-  adapters may reach, and its open integration streams. Changing the private ranges
-  stays open: it creates the adapter tenant.
+  adapters may reach, and its open integration streams.
+  Part 5j ported changing those private ranges. The first ranges create the
+  organization's adapter tenant on the next free port, with sealed secrets. The
+  check's address parsing follows Linux `inet_pton`, so leading zeros and zones are
+  not ranges; macOS PHP accepts both, and the recorder leaves them out. An
+  IPv4-mapped IPv6 address (`::ffff:127.0.0.1`) passes the check in both builds,
+  because it compares address families by length.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

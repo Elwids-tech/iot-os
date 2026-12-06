@@ -256,6 +256,10 @@
     "v1.admin.organizations.integration-streams.index": {
       "contract": "sha256:78b1d3e85eaf057babe2e20c1b8b9c66f4975c8d05926723b2c2a28649bd6732",
       "ported_in": "pending"
+    },
+    "v1.admin.organizations.adapter-private-ranges.update": {
+      "contract": "sha256:1c8bcaaed0a76a1c8648c6d451a4ad9a326ec9909ffcb62677f07d3f4be772b3",
+      "ported_in": "pending"
     }
   }
 }

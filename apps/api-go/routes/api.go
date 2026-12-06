@@ -88,6 +88,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/building-writes", Handler: administration.PlatformBuildingWrites, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/building-writes", Handler: administration.UpdatePlatformBuildingWrites, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/adapter-private-ranges", Handler: administration.PlatformPrivateRanges, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/adapter-private-ranges", Handler: administration.UpdatePlatformPrivateRanges, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/integration-streams", Handler: administration.PlatformIntegrationStreams, SignedIn: true},
 	{Method: http.MethodPatch, Path: "/v1/admin/organizations/{organization}", Handler: administration.UpdatePlatformOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
