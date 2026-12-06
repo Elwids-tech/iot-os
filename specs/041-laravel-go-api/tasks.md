@@ -553,6 +553,12 @@ Notes from building Phase 4:
 
 - [ ] T051 [US4] Port Administration by the recipe (organizations, members,
   invitations, the admin routes)
+
+  Part 5a ported an organization's context (`v1.organizations.context`, with the
+  account's main portal address when addresses are on), its administration overview
+  and its name. Organization lists in both builds now order by name, then id: PHP's
+  relation had no order, so a rename moved the renamed organization to the end.
+  Members, invitations and roles follow in 5b, the platform admin routes in 5c.
 - [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
 - [ ] T053 [P] [US4] Port Audit by the recipe
 - [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the

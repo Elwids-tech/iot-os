@@ -104,6 +104,18 @@
     "v1.me.passkeys.store": {
       "contract": "sha256:be24e1bdd845ff510f8e3bd9603029044f1f1f87ce2493499610717977a16cd3",
       "ported_in": "373"
+    },
+    "v1.organizations.context": {
+      "contract": "sha256:ef906ef6ac71d85d12b9ad1636faee20a528e398fd464ed359545294a01108a5",
+      "ported_in": "pending"
+    },
+    "v1.organizations.administration.show": {
+      "contract": "sha256:d6568ecbfe2f607a313364b5fa19913c568236cf8673c47dca0c85b0d4fd0555",
+      "ported_in": "pending"
+    },
+    "v1.organizations.name.update": {
+      "contract": "sha256:6801cb9fe19eb641e24f45b36889bad7823ba34d35d9b59125a160e24325bcf4",
+      "ported_in": "pending"
     }
   }
 }

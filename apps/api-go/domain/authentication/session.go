@@ -242,3 +242,10 @@ func boolean(value any) (is, known bool) {
 
 	return false, false
 }
+
+// Fields is the request's fields as the PHP application's middleware leaves them:
+// strings trimmed, and blank ones null (TrimStrings, ConvertEmptyStringsToNull).
+func Fields(r *web.Request) map[string]any { return trimmed(input(r)) }
+
+// Filled is Laravel's `filled`: present, and not null, a blank string or an empty list.
+func Filled(value any) bool { return filled(value) }
