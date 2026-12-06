@@ -24,8 +24,6 @@ import (
 // never lets someone in on a password alone when the PHP application would ask for
 // more, and never promises what it cannot keep.
 const (
-	// A second step after the password: codes, recovery codes, passkeys (spec 034).
-	TwoStepSignIn = "two-step sign-in"
 	// "Keep me signed in" on this device (spec 033).
 	KeptSignIn = "kept sign-in"
 	// Taking up a sign-up nobody confirmed yet (spec 035).
@@ -41,8 +39,13 @@ var LoginLimiter = api.Throttle{
 	Rules: []api.Rule{
 		api.PerMinute(5, "email", func(r *web.Request) string {
 			account := "invalid"
+			// The second step counts against the account its pending sign-in is for.
 			if email, typed := input(r)["email"].(string); typed {
 				account = strings.ToLower(strings.TrimSpace(email))
+			} else if stateful.Is(r.Context()) {
+				if email, typed := r.Session().Value[string](pendingKey + ".email"); typed {
+					account = strings.ToLower(strings.TrimSpace(email))
+				}
 			}
 			sum := sha256.Sum256([]byte(account + "|" + r.IP()))
 
@@ -144,11 +147,12 @@ func Login(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if step.pending() {
-		return conformance.Refuse(TwoStepSignIn, conformance.NotPorted)
-	}
+	// A kept sign-in is not ported, with a second step or without.
 	if remember {
 		return conformance.Refuse(KeptSignIn, conformance.NotPorted)
+	}
+	if step.pending() {
+		return beginSecondStep(r, user, step, remember)
 	}
 
 	if err := auth.Login(r, user, false); err != nil {

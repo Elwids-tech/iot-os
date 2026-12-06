@@ -38,6 +38,8 @@ type Operation struct {
 // in the contract is answered by the gate before a route is looked for.
 var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/auth/login", Handler: authentication.Login, Throttle: &authentication.LoginLimiter},
+	// The second step shares the password step's limiter keys (spec 034).
+	{Method: http.MethodPost, Path: "/v1/auth/two-step", Handler: authentication.TwoStep, Throttle: &authentication.LoginLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},

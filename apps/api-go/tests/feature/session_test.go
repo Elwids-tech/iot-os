@@ -153,7 +153,6 @@ func Test_v1_auth_login_RefusesThePartsNotPorted(t *testing.T) {
 		part        string
 		php         int
 	}{
-		{"login.twostep", "twostep@example.test", nil, authentication.TwoStepSignIn, http.StatusAccepted},
 		{"login.remember", "admin@example.test", map[string]any{"remember": true}, authentication.KeptSignIn, http.StatusOK},
 		{"login.pending", "pending@example.test", nil, authentication.SignUpConfirmation, http.StatusForbidden},
 	}

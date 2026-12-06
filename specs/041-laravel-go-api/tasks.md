@@ -456,6 +456,15 @@ Notes from building Phase 4:
   ported, and PHP's reads `public.jobs` and `public.failed_jobs`; on a Go build its
   queue depth and failures are the `api_go` tables, so the port must read those.
   Each default-queue job is ported with its domain.
+- T044 so far: the challenge. A right password for a person with two-step on leaves a
+  pending sign-in in the session (`two_step.pending`, five minutes, five attempts) and
+  answers 202 with the methods; `v1.auth.two-step` takes an authenticator code
+  (Fortify's window and replay cache, `codes.go`) or an unused recovery code, used up
+  under the person's lock and recorded with the mail. The login limiter counts code
+  attempts against the pending address, as PHP's does. The recorder sends every
+  validation case, wrong codes, a used recovery code, the fifth attempt and an expired
+  sign-in; the tests work out the right code themselves. Enrolment, new recovery
+  codes, reset and `me/security` sit behind `password.confirm`, so they follow T046.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

@@ -3,6 +3,7 @@ package authentication
 import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
+	"maps"
 
 	"app/domain/authorization"
 	"app/domain/organizations"
@@ -42,7 +43,7 @@ type platformCapabilities struct {
 }
 
 // accountOf answers with the person's own account.
-func accountOf(r *web.Request, user *User) *web.Response {
+func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response {
 	platform, err := authorization.Platform(r, user.ID)
 	if err != nil {
 		return web.Fail(err)
@@ -112,5 +113,10 @@ func accountOf(r *web.Request, user *User) *web.Response {
 	}
 	body.PushDevicesElsewhere = elsewhere[0]
 
-	return web.JSON(map[string]account{"data": body})
+	answer := map[string]any{"data": body}
+	for _, fields := range more {
+		maps.Copy(answer, fields)
+	}
+
+	return web.JSON(answer)
 }

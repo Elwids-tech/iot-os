@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -173,7 +174,7 @@ $staff->platformRoles()->attach($support->getKey());
 // Two-step sign-in set up and confirmed.
 $twoStep->forceFill([
     'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
-    'two_factor_recovery_codes' => encrypt((string) json_encode(['aaaaaaaaaa-bbbbbbbbbb'])),
+    'two_factor_recovery_codes' => encrypt((string) json_encode(['aaaaaaaaaa-bbbbbbbbbb', 'cccccccccc-dddddddddd'])),
     'two_factor_confirmed_at' => now(),
 ])->save();
 
@@ -549,6 +550,82 @@ foreach (range(1, 5) as $try) {
     $expect($guesser->send("throttle.{$try}", 'POST', $login, ['email' => 'viewer@example.test', 'password' => 'guess'], []), 422, "guess {$try}");
 }
 $expect($guesser->send('throttle.6', 'POST', $login, ['email' => ' Viewer@example.test', 'password' => 'guess'], []), 429, 'the sixth guess');
+
+/* ------------------------------------------------- the second step of sign-in */
+
+// Spec 034's challenge. Codes are the authenticator app's for Tess's secret: a right one
+// is worked out when it is sent (the Go tests work out their own), a wrong one is none
+// of the three the window accepts now.
+$twoStepPath = '/api/v1/auth/two-step';
+$authenticator = new Google2FA;
+$wrongCode = (static function () use ($authenticator): string {
+    $now = $authenticator->getTimestamp();
+    $valid = array_map(static fn (int $at): string => $authenticator->oathTotp('JBSWY3DPEHPK3PXP', $at), [$now - 1, $now, $now + 1]);
+    foreach (['000000', '111111', '222222'] as $code) {
+        if (! in_array($code, $valid, true)) {
+            return $code;
+        }
+    }
+    throw new RuntimeException('no wrong code');
+})();
+
+// What is sent is checked before anything else, a pending sign-in or not. Each browser
+// sends at most five: they all count against one account and address.
+$checks = [
+    'empty' => [], 'short' => ['code' => '12345'], 'letters' => ['code' => 'abcdef'], 'number' => ['code' => 123456],
+    'both' => ['code' => '123456', 'recovery_code' => 'aaaaaaaaaa-bbbbbbbbbb'],
+    'recovery-long' => ['recovery_code' => str_repeat('a', 65)], 'recovery-number' => ['recovery_code' => 12345],
+    'nulls' => ['code' => null, 'recovery_code' => null], 'spaces' => ['code' => '12 456'],
+];
+foreach (array_chunk($checks, 4, true) as $chunk) {
+    $session = $browser();
+    $session->send('two-step.check.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+    foreach ($chunk as $case => $body) {
+        $expect($session->send("two-step.check.{$case}", 'POST', $twoStepPath, $body), 422, "a second step with {$case}");
+    }
+}
+$session = $browser();
+$session->send('two-step.unasked.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($session->send('two-step.unasked', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'a code nobody asked for');
+
+// A wrong code, a wrong recovery code, then the right code.
+$session = $browser();
+$session->signIn('two-step.login', $twoStep->email);
+$expect($session->send('two-step.wrong-code', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'a wrong code');
+$expect($session->send('two-step.wrong-recovery-code', 'POST', $twoStepPath, ['recovery_code' => 'zzzzzzzzzz-zzzzzzzzzz']), 422, 'a wrong recovery code');
+$expect($session->send('two-step.code', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp('JBSWY3DPEHPK3PXP')]), 200, 'the right code');
+$expect($session->send('two-step.code.me', 'GET', '/api/v1/me'), 200, 'me after the second step');
+$expect($session->send('two-step.code.again', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'a second step after signing in');
+
+// A recovery code signs in once, says how many are left and is used up.
+$session = $browser();
+$session->signIn('two-step.recovery.login', $twoStep->email);
+$expect($session->send('two-step.recovery-code', 'POST', $twoStepPath, ['recovery_code' => ' aaaaaaaaaa-bbbbbbbbbb ']), 200, 'a recovery code');
+$session = $browser();
+$session->signIn('two-step.recovery.again.login', $twoStep->email);
+$expect($session->send('two-step.recovery-code.used', 'POST', $twoStepPath, ['recovery_code' => 'aaaaaaaaaa-bbbbbbbbbb']), 422, 'a recovery code already used');
+// The use mailed Tess on the `alerts` queue, which is never the sync one. Nothing sends
+// the template's mail, and queued work would stop the Go tests' claims.
+DB::table('jobs')->where('queue', 'alerts')->delete();
+
+// Five wrong codes start the sign-in again. The sign-in limiter counts the password
+// too, so the last try comes after its minute.
+$session = $browser();
+$session->signIn('two-step.attempts.login', $twoStep->email);
+foreach (range(1, 4) as $try) {
+    $expect($session->send("two-step.attempts.{$try}", 'POST', $twoStepPath, ['code' => $wrongCode]), 422, "wrong code {$try}");
+}
+Carbon\Carbon::setTestNow(now()->addSeconds(61));
+$expect($session->send('two-step.attempts.5', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'the fifth wrong code');
+$expect($session->send('two-step.attempts.after', 'POST', $twoStepPath, ['code' => $wrongCode]), 422, 'a code after the fifth');
+Carbon\Carbon::setTestNow();
+
+// A pending sign-in lasts five minutes.
+$session = $browser();
+$session->signIn('two-step.expired.login', $twoStep->email);
+Carbon\Carbon::setTestNow(now()->addSeconds(301));
+$expect($session->send('two-step.expired', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp('JBSWY3DPEHPK3PXP')]), 422, 'a code after five minutes');
+Carbon\Carbon::setTestNow();
 
 /* ------------------------------------------------- an organization's devices */
 

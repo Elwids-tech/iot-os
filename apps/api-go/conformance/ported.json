@@ -27,8 +27,11 @@
     },
     "v1.auth.login": {
       "contract": "sha256:6ce9934570e21df40751dcfd05c302df1d94a1b00d8056819b7be5509b5f6281",
-      "ported_in": "365",
-      "not_yet": { "202": "two-step sign-in" }
+      "ported_in": "365"
+    },
+    "v1.auth.two-step": {
+      "contract": "sha256:92db61ecea08da8bed01a630c3781063fc235c101c5eee38e9e04a303f3cc5b2",
+      "ported_in": "pending"
     },
     "v1.auth.logout": {
       "contract": "sha256:3108ca1dbeecac909bf8b8a3cfd9a68d5931397bb0e7daaadabf066cbf88a864",
