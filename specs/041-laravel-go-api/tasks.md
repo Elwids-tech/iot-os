@@ -417,7 +417,7 @@ As built in pull request 3e:
   sign-ins, the security-changed notification
 - [ ] T047 [US4] Mail: an SMTP transport (research R14), ported templates, and a PHP
   command that exports each message's HTML and text as fixtures for comparison
-- [ ] T048 [P] [US4] Activity log writer in the shape the PHP application reads
+- [x] T048 [P] [US4] Activity log writer in the shape the PHP application reads
 - [ ] T049 [US4] The `default` queue worker on a Go build: jobs, failures, and the
   heartbeat the operations metrics read
 - [ ] T050 [US4] Rebuild the Go stack; sign in with two-step and with a passkey set
@@ -430,6 +430,12 @@ Notes from building Phase 4:
   `php.Serialize`/`php.Unserialize` and `crypt.EncryptString`. The feature tests run the
   PHP application's own encrypter with the test key in both directions, and a secret
   sealed with another key does not open.
+- T048 before T044: the second step records a used recovery code in the activity log
+  and mails the person, so the writer, mail (T047) and the queue worker (T049) come
+  first. `audit.Record` writes the row `ActivityLog::record` writes; the test's rows
+  were read from what PHP wrote for the same calls (an empty `properties` is `[]`, a
+  user's `subject_name` is their name, a server event never carries
+  `impersonated_by`).
 
 ## Phase 5: Organizations — User Story 4 (P2)
 
