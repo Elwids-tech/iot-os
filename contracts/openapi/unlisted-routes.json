@@ -161,7 +161,9 @@
         "POST"
       ],
       "path": "/api/internal/devices/outbox/{event}/ack",
-      "where": {},
+      "where": {
+        "event": "[\\da-fA-F]{8}-[\\da-fA-F]{4}-[\\da-fA-F]{4}-[\\da-fA-F]{4}-[\\da-fA-F]{12}"
+      },
       "middleware": [
         "api",
         "App\\Domain\\Devices\\Http\\Middleware\\AuthenticateDeviceRuntime"

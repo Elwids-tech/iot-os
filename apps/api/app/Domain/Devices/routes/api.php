@@ -98,7 +98,8 @@ Route::prefix('internal/devices')->middleware(AuthenticateDeviceRuntime::class)-
     Route::get('state', [RuntimeController::class, 'state']);
     Route::post('outbox/claim', [RuntimeController::class, 'claim']);
     Route::post('outbox/ack', [RuntimeController::class, 'acknowledge']);
-    Route::post('outbox/{event}/ack', [RuntimeController::class, 'ack']);
+    // Only a UUID names an outbox row: anything else is no route, not a failed lookup.
+    Route::post('outbox/{event}/ack', [RuntimeController::class, 'ack'])->whereUuid('event');
     Route::post('automation-command-check', [RuntimeController::class, 'automationCommandCheck']);
     Route::post('events', [RuntimeController::class, 'event']);
     Route::post('events/batch', [RuntimeController::class, 'events']);

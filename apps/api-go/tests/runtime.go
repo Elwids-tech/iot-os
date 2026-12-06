@@ -10,7 +10,7 @@ import (
 
 // RuntimeToken is the token tooling/api-go/record-examples.php gives the PHP
 // application for the device runtime; the fake here expects the same.
-const RuntimeToken = "recorded-runtime-token"
+const RuntimeToken = "recorded-runtime-token-0123456789"
 
 // Runtime is a fake device runtime. Before a recorded request is replayed it is told
 // what the PHP application asked the runtime then, and what the runtime answered; it

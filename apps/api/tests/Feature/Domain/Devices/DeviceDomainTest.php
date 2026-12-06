@@ -646,6 +646,15 @@ final class DeviceDomainTest extends TestCase
         $this->putJson($global, ['days' => 999, 'revision' => 1])->assertForbidden();
     }
 
+    public function test_an_outbox_acknowledgement_names_its_row_by_uuid_only(): void
+    {
+        $lease = (string) Str::uuid();
+
+        // Anything else is no route: the lookup would fail on the UUID column and answer 500.
+        $this->withToken(str_repeat('t', 40))->postJson('/api/internal/devices/outbox/first/ack', ['lease_token' => $lease])->assertNotFound();
+        $this->withToken(str_repeat('t', 40))->postJson('/api/internal/devices/outbox/'.Str::uuid().'/ack', ['lease_token' => $lease])->assertNotFound();
+    }
+
     public function test_retention_takes_numbers_and_confirmation_written_as_text_and_only_organization_uuids(): void
     {
         $global = '/api/v1/admin/settings/telemetry-retention';

@@ -56,6 +56,8 @@ type Example struct {
 	// Generated are the places in the body (dotted paths) that hold a UUID made while
 	// answering: they must hold one in either answer, not the same one.
 	Generated []string `json:"generated"`
+	// Unordered are the lists of the body (top-level keys) that come in no order.
+	Unordered []string `json:"unordered"`
 }
 
 // RuntimeExchange is one request to the device runtime and its answer.
@@ -357,6 +359,10 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 		}
 		generatedAt(expected, place)
 	}
+	for _, list := range example.Unordered {
+		unordered(got, list)
+		unordered(expected, list)
+	}
 	if !reflect.DeepEqual(got, expected) {
 		differs("the body differs.\nthis application:     %s\nthe PHP application:  %s", res.Body, want.Body)
 	}
@@ -370,58 +376,75 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 	}
 }
 
-// generatedAt puts one placeholder where a body holds a UUID made while answering. It
-// is false when the place holds no UUID.
+// generatedAt puts a placeholder where a body holds a UUID made while answering. It
+// is false when a place holds no UUID.
 func generatedAt(body any, path string) bool {
-	keys := strings.Split(path, ".")
-	for _, key := range keys {
-		object, ok := body.(map[string]any)
-		if !ok {
-			return false
-		}
-		if key == keys[len(keys)-1] {
-			text, ok := object[key].(string)
-			if !ok || !api.IsUUID(text) {
-				return false
-			}
-			object[key] = "a UUID"
-
-			return true
-		}
-		body = object[key]
-	}
-
-	return false
+	return placed(body, strings.Split(path, "."), func(text string) (string, bool) { return "a UUID", api.IsUUID(text) })
 }
 
-// atMoment puts one placeholder where a body holds the time it was answered, so two
-// answers given at different times compare equal. It is false when the place holds
+// atMoment puts a placeholder where a body holds the time it was answered, so two
+// answers given at different times compare equal. It is false when a place holds
 // no time in Laravel's JSON form.
 func atMoment(body any, path string) bool {
-	keys := strings.Split(path, ".")
-	for _, key := range keys[:len(keys)-1] {
-		object, ok := body.(map[string]any)
+	return placed(body, strings.Split(path, "."), func(text string) (string, bool) {
+		// Laravel's serialized dates, or a resource's toIso8601String.
+		_, serialized := time.Parse("2006-01-02T15:04:05.000000Z", text)
+		_, iso := time.Parse("2006-01-02T15:04:05-07:00", text)
+
+		return "a moment", serialized == nil || iso == nil
+	})
+}
+
+// placed replaces the text at a dotted path, where `*` is every item of a list. It is
+// false when the path leads nowhere or a place holds something else.
+func placed(body any, keys []string, replace func(text string) (string, bool)) bool {
+	if keys[0] == "*" {
+		items, ok := body.([]any)
 		if !ok {
 			return false
 		}
-		body = object[key]
+		for _, item := range items {
+			if !placed(item, keys[1:], replace) {
+				return false
+			}
+		}
+
+		return true
 	}
 	object, ok := body.(map[string]any)
 	if !ok {
 		return false
 	}
-	last := keys[len(keys)-1]
-	text, ok := object[last].(string)
+	if len(keys) > 1 {
+		return placed(object[keys[0]], keys[1:], replace)
+	}
+	text, ok := object[keys[0]].(string)
 	if !ok {
 		return false
 	}
-	// Laravel's serialized dates, or a resource's toIso8601String.
-	_, serialized := time.Parse("2006-01-02T15:04:05.000000Z", text)
-	_, iso := time.Parse("2006-01-02T15:04:05-07:00", text)
-	if serialized != nil && iso != nil {
-		return false
+	placeholder, fits := replace(text)
+	if fits {
+		object[keys[0]] = placeholder
 	}
-	object[last] = "a moment"
 
-	return true
+	return fits
+}
+
+// unordered sorts the list under a key of the body, so two answers that list the same
+// things in another order compare equal.
+func unordered(body any, key string) {
+	object, ok := body.(map[string]any)
+	if !ok {
+		return
+	}
+	items, ok := object[key].([]any)
+	if !ok {
+		return
+	}
+	slices.SortFunc(items, func(a, b any) int {
+		first, _ := json.Marshal(a)
+		second, _ := json.Marshal(b)
+
+		return bytes.Compare(first, second)
+	})
 }

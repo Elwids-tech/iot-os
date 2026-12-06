@@ -23,6 +23,10 @@ const (
 // database holds.
 var Classes = []string{User, Organization, Device, Dashboard, Role, OrganizationInvitation}
 
+// DeviceOutbox is named in the answer to a path that names no outbox row. The database
+// never stores it, so it is not in Classes.
+const DeviceOutbox = `App\Domain\Devices\Models\DeviceOutbox`
+
 // Passkey is named in the answer to a path that names no passkey. The database never
 // stores it, so it is not in Classes.
 const Passkey = `Laravel\Passkeys\Passkey`
