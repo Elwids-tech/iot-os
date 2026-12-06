@@ -119,23 +119,23 @@
     },
     "v1.organizations.members.index": {
       "contract": "sha256:e8a9f169fc9de9742dcfc7f7e1dc22097a6be688ac621afe5be9196d1f969e2a",
-      "ported_in": "pending"
+      "ported_in": "376"
     },
     "v1.organizations.roles.index": {
       "contract": "sha256:c0cfbca933fb7c0d008741430c2ec3cb17cdd85cb8246a75c4c7672fa7ee6aaa",
-      "ported_in": "pending"
+      "ported_in": "376"
     },
     "v1.organizations.roles.permissions": {
       "contract": "sha256:a491a9b03a2257b70f9947071d4e7de113b13c4cf7d4c965420e68e0766d4ca4",
-      "ported_in": "pending"
+      "ported_in": "376"
     },
     "v1.organizations.members.update": {
       "contract": "sha256:62008361fbedc761df49fc6b4f98a6efd456368a5fb1cd4c7c5d3e99ba87f5e4",
-      "ported_in": "pending"
+      "ported_in": "376"
     },
     "v1.organizations.members.destroy": {
       "contract": "sha256:a19384e415a80373e4f5ce2258f20094ef335bf8021e7358288af47d86ef7c2a",
-      "ported_in": "pending"
+      "ported_in": "376"
     }
   }
 }
