@@ -653,6 +653,16 @@ Notes from building Phase 4:
 - [ ] T064 [US4] On a Go build: `./taskw devices:test` and the device verification
   scripts pass unedited (FR-021)
 
+  Part 8a opened what the runtime needs to collect its work from this build (T062 and
+  T063 stay open for the rest): the snapshot (`internal.control-state.v1`), the outbox
+  claim, both acknowledgements, and the daily pruning of the outbox and inbox on this
+  build's scheduler. A change made on this build now reaches the runtime without the
+  PHP application. The claim stamps its rows in one statement and the snapshot reads
+  every organization's retention in one; the answers are PHP's. On the PHP side an
+  outbox row is named by UUID only (anything else answered 500). Still refused here:
+  what the runtime reports back (`events`, `events/batch`) and the automation command
+  check, so on this build the runtime keeps its reports until they are ported.
+
 ## Phase 9: Adapters — User Story 4 (P2)
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked

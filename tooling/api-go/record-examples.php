@@ -68,7 +68,7 @@ foreach ([
     'IOT_ADAPTERS_ENABLED' => 'false', 'IOT_AGENTS_ENABLED' => 'false', 'IOT_PARTNER_CONNECTIONS_ENABLED' => 'false',
     'IOT_OPS_ENABLED' => 'false', 'PORTAL_ADDRESSES' => 'off',
     // A runtime no request reaches: each request that asks it something is given an answer of its own below.
-    'DEVICE_RUNTIME_URL' => 'http://runtime.test:8081', 'DEVICE_RUNTIME_TOKEN' => 'recorded-runtime-token',
+    'DEVICE_RUNTIME_URL' => 'http://runtime.test:8081', 'DEVICE_RUNTIME_TOKEN' => 'recorded-runtime-token-0123456789',
 ] as $variable => $value) {
     putenv("{$variable}={$value}");
     $_ENV[$variable] = $_SERVER[$variable] = $value;
@@ -2707,6 +2707,131 @@ DB::table('device_outbox')->where('type', 'settings.retention.changed.v1')->dele
 DB::table('activity_log')->whereIn('event', ['retention.cleanup', 'telemetry.retention.updated'])->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+/* ------------------------------------------- what the device runtime asks and collects */
+
+// The runtime's own routes (spec 041, T062, T063): the snapshot it reconciles against and
+// the outbox it claims and acknowledges. VAV 11 waits for an activation that keeps its
+// source's last readings, Harbour Shop has a grace floor running, and the outbox holds
+// one row of each kind. All of it is undone afterwards.
+const RUNTIME = ['Authorization' => 'Bearer recorded-runtime-token-0123456789'];
+const OUTBOX_FREE = '00000000-0000-4000-8000-0000000000a1';
+const OUTBOX_LAPSED = '00000000-0000-4000-8000-0000000000a2';
+const OUTBOX_HELD = '00000000-0000-4000-8000-0000000000a3';
+const OUTBOX_PUBLISHED = '00000000-0000-4000-8000-0000000000a4';
+const OUTBOX_HELD_TOO = '00000000-0000-4000-8000-0000000000a5';
+const LEASE_HELD = '00000000-0000-4000-8000-0000000000b3';
+const LEASE_OTHER = '00000000-0000-4000-8000-0000000000bf';
+$runtimeSetup = <<<'SQL'
+    do $$
+    declare
+        vav bigint := (select id from public.devices where code = 'vav-11');
+        configuration uuid := '00000000-0000-4000-8000-0000000000c1';
+        installation uuid := (select uuid from public.device_installations where device_id = (select id from public.devices where code = 'vav-11'));
+    begin
+        insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at)
+            select configuration, vav, device_profile_artifact_id, 2, repeat('c', 64),
+                jsonb_build_object('device_uuid', (select uuid from public.devices where id = vav), 'adapter', jsonb_build_object('installation_uuid', installation),
+                    'metrics', '{}'::jsonb, 'rules', '[]'::jsonb, 'scale', 2.0),
+                '2026-01-10 09:00:00+00'
+              from public.device_adapters where name = 'Building server';
+        update public.devices set deployment_status = 'pending', desired_configuration_uuid = configuration, deployment_generation = 2 where id = vav;
+        insert into public.device_operations (uuid, device_id, target_state, kind, expected_generation, generation, configuration_uuid, status, created_at)
+            values ('00000000-0000-4000-8000-0000000000d1', vav, 'active', 'activate', 1, 2, configuration, 'pending', '2026-01-10 09:00:00+00');
+        update public.device_installations set keeps_last_readings = true where device_id = vav;
+        update public.device_discovery_candidates set metrics = '[
+            {"name": "temperature", "datatype": "Double", "value": 21.5, "timestamp": "2098-06-01T00:00:00Z"},
+            {"name": "humidity", "datatype": "Double"},
+            {"name": "old", "datatype": "Int32", "value": 1, "timestamp": "2001-01-01T00:00:00Z"},
+            {"name": "setpoint", "datatype": "Double", "value": 20, "timestamp": "2097-01-01T00:00:00.000Z", "timestamp_source": "receipt"}]'
+          where id = (select device_discovery_candidate_id from public.devices where id = vav);
+        update public.device_adapter_candidates set preview = '{"observedAt": "2098-01-01T10:30:00+05:30", "metrics": [
+            {"name": "temperature", "datatype": "Double", "value": 19},
+            {"name": "setpoint", "datatype": "Double", "value": 22.0},
+            {"name": "pressure", "datatype": "Float", "value": 1.25},
+            {"name": "unread", "datatype": "Double"}]}'
+          where id = (select device_adapter_candidate_id from public.device_installations where device_id = vav);
+        insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at)
+            select id, 700, '2099-01-01 00:00:00+00', 'billing_change', '2026-01-01 00:00:00+00' from public.organizations where slug = 'harbour-shop';
+        insert into public.device_outbox (uuid, type, payload, lease_token, leased_until, published_at, created_at) values
+            ('00000000-0000-4000-8000-0000000000a1', 'device.activate.v1', '{"device_uuid": "00000000-0000-4000-8000-0000000000e1", "definition": {"metrics": {}, "rules": []}, "scale": 1.0}', null, null, null, '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000000a2', 'device.deactivate.v1', '{}', '00000000-0000-4000-8000-0000000000b2', '2000-01-01 00:00:00+00', null, '2026-01-10 09:00:01+00'),
+            ('00000000-0000-4000-8000-0000000000a3', 'device.command.v1', '{"value": true}', '00000000-0000-4000-8000-0000000000b3', '2099-01-01 00:00:00+00', null, '2026-01-10 09:00:02+00'),
+            ('00000000-0000-4000-8000-0000000000a4', 'device.command.v1', '{"value": 1}', '00000000-0000-4000-8000-0000000000b4', null, '2026-01-10 09:00:03+00', '2026-01-10 09:00:03+00'),
+            ('00000000-0000-4000-8000-0000000000a5', 'device.command.v1', '{"value": null}', '00000000-0000-4000-8000-0000000000b5', '2099-01-01 00:00:00+00', null, '2026-01-10 09:00:04+00');
+    end
+    $$
+    SQL;
+DB::unprepared($runtimeSetup);
+$examples['runtime.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $runtimeSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$runtime = $browser();
+$asked = '/api/internal/devices';
+
+$expect($runtime->send('runtime.state.guest', 'GET', $asked.'/state', null, []), 401, 'the snapshot without a token');
+$expect($runtime->send('runtime.state.wrong', 'GET', $asked.'/state', null, ['Authorization' => 'Bearer recorded-runtime-token-012345678X']), 401, 'the snapshot with another token');
+$expect($runtime->send('runtime.state', 'GET', $asked.'/state', null, RUNTIME), 200, 'the snapshot');
+$examples['runtime.state']['moments'] = ['retention.*.cutoff'];
+// The snapshot's lists come in no order: they are compared as sets.
+$examples['runtime.state']['unordered'] = ['connections', 'devices', 'retention'];
+
+$expect($runtime->send('runtime.claim.guest', 'POST', $asked.'/outbox/claim', [], []), 401, 'a claim without a token');
+$expect($runtime->send('runtime.claim', 'POST', $asked.'/outbox/claim', [], RUNTIME), 200, 'a claim');
+$examples['runtime.claim']['generated'] = ['data.*.lease_token'];
+$leases = array_column($examples['runtime.claim']['response']['body']->data, 'lease_token', 'uuid');
+$expect(count($leases), 2, 'the rows a claim takes');
+$expect($runtime->send('runtime.claim.again', 'POST', $asked.'/outbox/claim', null, RUNTIME), 200, 'a claim with nothing left');
+
+$one = static fn (string $uuid): string => "/api/internal/devices/outbox/{$uuid}/ack";
+$expect($runtime->send('runtime.ack.guest', 'POST', $one(OUTBOX_FREE), ['lease_token' => LEASE_OTHER], []), 401, 'an acknowledgement without a token');
+foreach (['empty' => [], 'text' => ['lease_token' => 'held'], 'list' => ['lease_token' => [LEASE_OTHER]]] as $case => $body) {
+    $expect($runtime->send("runtime.ack.check.{$case}", 'POST', $one(OUTBOX_FREE), $body, RUNTIME), 422, "an acknowledgement, {$case}");
+}
+$expect($runtime->send('runtime.ack.unknown', 'POST', $one('00000000-0000-4000-8000-0000000000af'), ['lease_token' => LEASE_OTHER], RUNTIME), 404, 'an acknowledgement of no row');
+$expect($runtime->send('runtime.ack.not-a-uuid', 'POST', $one('first'), ['lease_token' => LEASE_OTHER], RUNTIME), 404, 'an acknowledgement of something that is no UUID');
+// The row is looked for before the token is: a row that is not there is 404 for anyone.
+$expect($runtime->send('runtime.ack.unknown.guest', 'POST', $one('00000000-0000-4000-8000-0000000000af'), ['lease_token' => LEASE_OTHER], []), 404, 'an acknowledgement of no row without a token');
+$expect($runtime->send('runtime.ack.unknown.empty', 'POST', $one('00000000-0000-4000-8000-0000000000af'), [], RUNTIME), 404, 'an acknowledgement of no row with nothing sent');
+$expect($runtime->send('runtime.ack.stale', 'POST', $one(OUTBOX_FREE), ['lease_token' => LEASE_OTHER], RUNTIME), 409, 'an acknowledgement with a lease that is not current');
+$expect($runtime->send('runtime.ack.held', 'POST', $one(OUTBOX_HELD), ['lease_token' => LEASE_HELD], RUNTIME), 200, 'an acknowledgement of a held row');
+$expect($runtime->send('runtime.ack.published', 'POST', $one(OUTBOX_PUBLISHED), ['lease_token' => LEASE_OTHER], RUNTIME), 200, 'an acknowledgement of a published row');
+// With the lease the claim gave: a test sends the one its own claim gave.
+$expect($runtime->send('runtime.ack', 'POST', $one(OUTBOX_FREE), ['lease_token' => $leases[OUTBOX_FREE]], RUNTIME), 200, 'an acknowledgement');
+$expect($runtime->send('runtime.ack.again', 'POST', $one(OUTBOX_FREE), ['lease_token' => LEASE_OTHER], RUNTIME), 200, 'an acknowledgement once more');
+
+$expect($runtime->send('runtime.acknowledge.guest', 'POST', $asked.'/outbox/ack', ['rows' => []], []), 401, 'acknowledgements without a token');
+$row = ['uuid' => OUTBOX_HELD_TOO, 'lease_token' => LEASE_OTHER];
+foreach ([
+    'empty' => [], 'none' => ['rows' => []], 'text' => ['rows' => 'all'], 'keyed' => ['rows' => ['first' => $row]], 'many' => ['rows' => array_fill(0, 101, $row)],
+    'row' => ['rows' => [[]]], 'row.text' => ['rows' => ['held']], 'row.uuid' => ['rows' => [['uuid' => 'first', 'lease_token' => LEASE_OTHER]]],
+    'row.lease' => ['rows' => [$row, ['uuid' => OUTBOX_HELD_TOO, 'lease_token' => 7]]],
+] as $case => $body) {
+    $expect($runtime->send("runtime.acknowledge.check.{$case}", 'POST', $asked.'/outbox/ack', $body, RUNTIME), 422, "acknowledgements, {$case}");
+}
+// The lapsed row with the lease the claim gave it, twice; a published row whatever the
+// lease; a held row with another lease; and no row at all.
+$expect($runtime->send('runtime.acknowledge', 'POST', $asked.'/outbox/ack', ['rows' => [
+    ['uuid' => OUTBOX_LAPSED, 'lease_token' => $leases[OUTBOX_LAPSED]], ['uuid' => OUTBOX_LAPSED, 'lease_token' => $leases[OUTBOX_LAPSED]],
+    ['uuid' => OUTBOX_PUBLISHED, 'lease_token' => LEASE_OTHER], $row, ['uuid' => '00000000-0000-4000-8000-0000000000af', 'lease_token' => LEASE_OTHER, 'more' => true],
+]], RUNTIME), 200, 'acknowledgements');
+
+$runtimeEffects = <<<'SQL'
+    select json_agg(json_build_object('uuid', uuid, 'type', type, 'published', published_at is not null, 'leased', leased_until is not null,
+        'lease', case when lease_token::text like '00000000-0000-4000-8000-%' then lease_token::text else 'given by a claim' end) order by id)::text as effects
+      from public.device_outbox where uuid::text like '00000000-0000-4000-8000-0000000000a%'
+    SQL;
+$examples['runtime.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $runtimeEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($runtimeEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+DB::table('device_outbox')->where('uuid', 'like', '00000000-0000-4000-8000-0000000000a%')->delete();
+DB::table('telemetry_retention_floors')->delete();
+$vav = Device::where('code', 'vav-11')->firstOrFail();
+DB::table('device_adapter_candidates')->where('id', DB::table('device_installations')->where('device_id', $vav->getKey())->value('device_adapter_candidate_id'))->update(['preview' => '{}']);
+DB::table('device_discovery_candidates')->where('id', $vav->device_discovery_candidate_id)->update(['metrics' => json_encode([['name' => 'temperature', 'datatype' => 'Double']])]);
+DB::table('device_installations')->where('device_id', $vav->getKey())->update(['keeps_last_readings' => false]);
+DB::table('device_operations')->where('uuid', '00000000-0000-4000-8000-0000000000d1')->delete();
+DB::table('devices')->where('id', $vav->getKey())->update(['deployment_status' => 'applied', 'desired_configuration_uuid' => null, 'deployment_generation' => 1]);
+DB::table('device_configurations')->where('uuid', '00000000-0000-4000-8000-0000000000c1')->delete();
 
 /* ------------------------------------------------------------- keeping them */
 

@@ -288,6 +288,22 @@
     "v1.admin.organizations.settings.telemetry-retention.update": {
       "contract": "sha256:fb8462db759fcb2dd1c436ff7d02704e6985abe01689d964c3b378cbad6f8a9c",
       "ported_in": "382"
+    },
+    "GET /api/internal/devices/state": {
+      "contract": "sha256:efcfb2afd3e2aa78157b539c8c4f2852a2d3153a7af94a7c94a357e35db55670",
+      "ported_in": "383"
+    },
+    "POST /api/internal/devices/outbox/claim": {
+      "contract": "sha256:2caf759c7134be73791e6c240e0b7ce4939fc1499f8e9dddc6c20e1d5b82b0cb",
+      "ported_in": "383"
+    },
+    "POST /api/internal/devices/outbox/ack": {
+      "contract": "sha256:96b1b0dad8bd492d968beeb911786b751d005821b99e30f85c75e3b22f208ebf",
+      "ported_in": "383"
+    },
+    "POST /api/internal/devices/outbox/{event}/ack": {
+      "contract": "sha256:699955008fe9db5c719879d8a586ce044f02c53917c48c18dfd3e33a4577c63c",
+      "ported_in": "383"
     }
   }
 }

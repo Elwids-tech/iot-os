@@ -37,6 +37,8 @@ type Operation struct {
 	// Organization: the path names an organization the person must belong to, and a
 	// person who owes a second step is refused until they set one up.
 	Organization bool
+	// Runtime: only for the device runtime, by the deployment's runtime token.
+	Runtime bool
 }
 
 // Operations is every operation this build has a route for. A route here is open only
@@ -98,6 +100,11 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/admin/settings/telemetry-retention/organizations", Handler: administration.RetentionOrganizations, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/settings/telemetry-retention", Handler: administration.PlatformRetention, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/settings/telemetry-retention", Handler: administration.UpdatePlatformRetention, SignedIn: true},
+	// The device runtime's own routes, outside the public contract.
+	{Method: http.MethodGet, Path: "/internal/devices/state", Handler: devices.RuntimeState, Runtime: true},
+	{Method: http.MethodPost, Path: "/internal/devices/outbox/claim", Handler: devices.ClaimOutbox, Runtime: true},
+	{Method: http.MethodPost, Path: "/internal/devices/outbox/ack", Handler: devices.Acknowledge, Runtime: true},
+	{Method: http.MethodPost, Path: "/internal/devices/outbox/{event}/ack", Handler: devices.AcknowledgeOne, Runtime: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
@@ -147,6 +154,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		}
 		if operation.Organization {
 			guards = append(guards, access.Organization{})
+		}
+		if operation.Runtime {
+			guards = append(guards, devices.Runtime{})
 		}
 		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
 	}
@@ -205,7 +215,7 @@ type WellFormed struct{}
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
-	"{invitation}": true,
+	"{invitation}": true, "{event}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`).
