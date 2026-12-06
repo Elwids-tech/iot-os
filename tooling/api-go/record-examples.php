@@ -3242,6 +3242,208 @@ DB::statement('delete from public.billing_device_peaks');
 DB::statement('insert into public.billing_device_peaks select * from recorded_before.billing_device_peaks');
 DB::statement('drop schema recorded_before cascade');
 
+/* ------------------------------------------- what an adapter runtime reports */
+
+// An organization's adapter runtime reports what its adapters see (spec 008, 020, 038):
+// previews of new sources, health, poll runs, failures, outcome counts, and for an OPC UA
+// source its connection's state, refused points and a changed server certificate. It
+// signs with its tenant's token. The tables it writes are copied and put back; the
+// fixtures are made by SQL a test runs again.
+$adapterTables = ['device_adapter_candidates', 'device_adapter_poll_runs', 'device_adapter_deliveries', 'device_adapters', 'adapter_connections', 'device_adapter_tenants', 'activity_log'];
+DB::statement('create schema if not exists recorded_before');
+foreach ([...$adapterTables, 'device_adapter_reports', 'device_adapter_outcome_counts'] as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+const ADAPTER_TOKEN = 'recorded-adapter-token-0123456789';
+const ADAPTER_CONNECTION = '00000000-0000-4000-8000-0000000a00c1';
+const ADAPTER_APPLIED = '00000000-0000-4000-8000-0000000a00f1';
+const ADAPTER_DESIRED = '00000000-0000-4000-8000-0000000a00f2';
+$adapterSetup = strtr(<<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        connection bigint := nextval('public.adapter_connections_id_seq');
+    begin
+        insert into public.device_adapter_tenants (uuid, organization_id, listen_port, runtime_token, ingress_admin_password, status, created_at, updated_at)
+            values ('00000000-0000-4000-8000-0000000a00e1', acme, 41977, ':token', 'recorded', 'running', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.adapter_connections (id, uuid, organization_id, name, endpoint_url, secrets, client_certificate, client_certificate_expires_at, state, created_at, updated_at)
+            values (connection, '00000000-0000-4000-8000-0000000a00c1', acme, 'Recorded server', 'opc.tcp://server.example.test:4840', 'recorded', 'recorded', '2030-01-01 00:00:00', 'connected',
+                '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        update public.device_adapters set adapter_connection_id = connection, applied_revision_uuid = '00000000-0000-4000-8000-0000000a00f1',
+            desired_revision_uuid = '00000000-0000-4000-8000-0000000a00f2' where organization_id = acme and name = 'Building server';
+    end
+    $$
+    SQL, [':token' => Crypt::encryptString(ADAPTER_TOKEN)]);
+DB::unprepared($adapterSetup);
+$examples['adapters.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $adapterSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$tenantUuid = '00000000-0000-4000-8000-0000000a00e1';
+$serverUuid = DB::table('device_adapters')->where('organization_id', $acme->getKey())->where('name', 'Building server')->value('uuid');
+$feedUuid = DB::table('device_adapters')->where('organization_id', $acme->getKey())->where('name', 'Vendor feed')->value('uuid');
+$asTenant = ['Authorization' => 'Bearer '.ADAPTER_TOKEN, 'X-Adapter-Tenant' => $tenantUuid];
+$adapterReporter = $browser();
+$adapterOrder = [];
+$told = static function (string $name, int $status, array $body, ?array $headers = null) use ($adapterReporter, $asTenant, &$adapterOrder): void {
+    $got = $adapterReporter->send("adapters.event.{$name}", 'POST', '/api/internal/adapters/events', $body, $headers ?? $asTenant);
+    if ($got !== $status) {
+        fwrite(STDERR, "NOTE the adapter report {$name} answered {$got}, not {$status}\n");
+    }
+    $adapterOrder[] = "adapters.event.{$name}";
+};
+$adaptersOn = static function (string $on): void {
+    putenv("IOT_ADAPTERS_ENABLED={$on}");
+    $_ENV['IOT_ADAPTERS_ENABLED'] = $_SERVER['IOT_ADAPTERS_ENABLED'] = $on;
+};
+$feed = static fn (string $kind, array $more = []): array => ['adapter_uuid' => $feedUuid, 'kind' => $kind, ...$more];
+$server = static fn (string $kind, array $more = []): array => ['adapter_uuid' => $serverUuid, 'kind' => $kind, ...$more];
+
+// Where adapters are off there is no such route.
+$told('off', 404, $feed('health', ['source_connected' => true]));
+array_pop($adapterOrder);
+$adaptersOn('true');
+
+$told('guest', 401, $feed('health'), []);
+$told('no-tenant', 401, $feed('health'), ['Authorization' => 'Bearer '.ADAPTER_TOKEN]);
+$told('unknown-tenant', 401, $feed('health'), [...$asTenant, 'X-Adapter-Tenant' => NO_SUCH]);
+$told('wrong-token', 401, $feed('health'), [...$asTenant, 'Authorization' => 'Bearer recorded-adapter-token-012345678']);
+$told('tenant-by-name', 500, $feed('health'), [...$asTenant, 'X-Adapter-Tenant' => 'acme']);
+$told('runtime-token', 401, $feed('health'), [...$asTenant, 'Authorization' => 'Bearer recorded-runtime-token-0123456789']);
+
+$sourceId = 'meter/7';
+$sparkplugId = 'src-'.substr(hash('sha256', $sourceId), 0, 32);
+$sample = ['source_device_id' => $sourceId, 'sparkplug_device_id' => $sparkplugId, 'preview' => ['metrics' => [['name' => 'energy', 'value' => 12.5]], 'topic' => 'meters/7']];
+$run = ['run_id' => 'run-1', 'started_at' => '2026-01-10T09:00:00Z', 'outcome' => 'ok', 'state' => 'polling'];
+$status = ['connection_uuid' => ADAPTER_CONNECTION, 'state' => 'connected', 'since' => '2026-01-10T09:00:00Z', 'points_read' => 12, 'points_bad' => 1, 'values_last_minute' => 40];
+$point = static fn (string $key, string $reason = 'BadNodeIdUnknown'): array => ['source_id' => "ns=2;s={$key}", 'key' => $key, 'reason' => $reason];
+$certificate = ['fingerprint' => str_repeat('ab', 32), 'subject' => 'CN=server.example.test', 'valid_from' => '2026-01-01T00:00:00Z', 'valid_to' => '2027-01-01T00:00:00Z',
+    'application_uri' => 'urn:server.example.test', 'der' => base64_encode('a certificate')];
+foreach ([
+    'empty' => [], 'kind' => $feed('reading'), 'kind.list' => $feed('health', ['kind' => ['health']]), 'adapter' => ['adapter_uuid' => 'first', 'kind' => 'health'],
+    'revision' => $feed('health', ['revision_uuid' => 'first']), 'health.types' => $feed('health', ['source_connected' => 'yes', 'upstream_connected' => 2, 'source_state' => 'waiting', 'retained' => []]),
+    'health.null' => $feed('health', ['source_device_id' => null, 'preview' => null, 'reason' => null, 'input' => null, 'source' => null]),
+    'sample.bare' => $feed('sample'), 'sample.types' => $feed('sample', ['source_device_id' => ['meter'], 'sparkplug_device_id' => 7, 'preview' => 'text']),
+    'sample.long' => $feed('sample', [...$sample, 'source_device_id' => str_repeat('m', 129), 'sparkplug_device_id' => str_repeat('s', 81)]),
+    'run.bare' => $feed('poll_run'), 'run.values' => $feed('poll_run', [...$run, 'run_id' => str_repeat('r', 65), 'started_at' => 'soon', 'outcome' => 'fine', 'state' => 'connected']),
+    'failure.bare' => $feed('failure'), 'failure.long' => $feed('failure', ['report_id' => 'f-1', 'reason' => str_repeat('r', 301), 'error' => str_repeat('e', 301), 'input' => 'text', 'source' => 'ftp']),
+    'outcomes.bare' => $feed('outcomes'), 'outcomes.types' => $feed('outcomes', ['report_id' => 'o-1', 'bucket' => 'then', 'counts' => 5]),
+    'status.bare' => $server('connection_status'), 'status.values' => $server('connection_status', [...$status, 'connection_uuid' => 'first', 'state' => 'polling', 'since' => [], 'points_read' => -1, 'points_bad' => 1.5,
+        'values_last_minute' => 'many', 'clock_difference_ms' => 'late', 'message' => str_repeat('m', 301), 'fix' => ['x'], 'security' => 'none', 'limits' => 3]),
+    'refused.bare' => $server('refused_points'), 'refused.types' => $server('refused_points', ['connection_uuid' => ADAPTER_CONNECTION, 'points' => 'none', 'polled' => [['source_id' => 'a'], 'text', $point(str_repeat('k', 65))]]),
+    'refused.rows' => $server('refused_points', ['connection_uuid' => ADAPTER_CONNECTION, 'points' => [['source_id' => str_repeat('s', 1025), 'key' => 7, 'reason' => str_repeat('r', 301)]], 'polled' => []]),
+    'certificate.bare' => $server('server_certificate'), 'certificate.empty' => $server('server_certificate', ['connection_uuid' => ADAPTER_CONNECTION, 'presented' => ['subject' => 'CN=x']]),
+    'certificate.values' => $server('server_certificate', ['connection_uuid' => ADAPTER_CONNECTION, 'presented' => [...$certificate, 'fingerprint' => 'AB', 'valid_from' => 'then', 'valid_to' => 7, 'der' => str_repeat('d', 16385), 'subject' => ['x']]]),
+    'certificate.text' => $server('server_certificate', ['connection_uuid' => ADAPTER_CONNECTION, 'presented' => 'a certificate']),
+] as $case => $body) {
+    $told("check.{$case}", 422, $body);
+}
+
+$told('unknown-adapter', 404, ['adapter_uuid' => NO_SUCH, 'kind' => 'health']);
+$told('other-organization', 404, ['adapter_uuid' => DB::table('device_adapters')->where('organization_id', '<>', $acme->getKey())->value('uuid') ?? NO_SUCH, 'kind' => 'health']);
+$told('stale-revision', 204, $server('health', ['revision_uuid' => NO_SUCH, 'source_connected' => true]));
+
+$told('health', 204, $feed('health', ['source_connected' => true, 'upstream_connected' => false, 'source_state' => 'retrying', 'more' => 'ignored']));
+$told('health.part', 204, $feed('health', ['upstream_connected' => '1']));
+$told('health.revision', 204, $server('health', ['revision_uuid' => ADAPTER_DESIRED, 'source_connected' => 0]));
+
+$told('sample.other-id', 422, $feed('sample', [...$sample, 'sparkplug_device_id' => 'src-'.str_repeat('0', 32)]));
+$told('sample', 204, $feed('sample', $sample));
+$told('sample.again', 204, $feed('sample', [...$sample, 'preview' => ['metrics' => [], 'retained' => 'theirs'], 'retained' => true]));
+$told('sample.second', 204, $feed('sample', ['source_device_id' => 'meter/8', 'sparkplug_device_id' => 'src-'.substr(hash('sha256', 'meter/8'), 0, 32), 'preview' => ['first']]));
+
+$told('diagnostic', 204, $feed('diagnostic', ['message' => 'Theirs.']));
+$told('diagnostic.server', 204, $server('diagnostic', ['message' => 'The server closed the session.']));
+
+$told('run', 204, $feed('poll_run', $run));
+$told('run.finished', 204, $feed('poll_run', [...$run, 'finished_at' => '2026-01-10T09:00:05Z', 'http_status' => 200, 'pages' => 2, 'records' => 30, 'published' => 28, 'failed' => 1, 'duplicates' => 1,
+    'cursor_before' => 'a', 'cursor_after' => 'b', 'committed_at' => '2026-01-10T09:00:05Z', 'revision_uuid' => null]));
+$told('run.retrying', 204, $feed('poll_run', ['run_id' => 'run-2', 'started_at' => '2026-01-10T09:05:00Z', 'outcome' => 'retrying', 'state' => 'retrying', 'reason' => 'http_error', 'error' => str_repeat('é', 300),
+    'http_status' => 503, 'next_attempt_at' => '2026-01-10T09:06:00Z']));
+
+$told('failure.reason', 422, $feed('failure', ['report_id' => 'fail-0', 'reason' => 'timeout']));
+$told('failure', 204, $feed('failure', ['report_id' => 'fail-1', 'reason' => 'decode_failed', 'error' => 'Unexpected token.', 'source' => 'webhook', 'received_at' => '2026-01-10T09:10:00Z', 'delivery_id' => 'd-1',
+    'input' => ['topic' => 'hook', 'payload_base64' => base64_encode('{"a":1'), 'http' => ['path' => '/hooks/a/b', 'contentType' => 'application/json']]]));
+$told('failure.again', 204, $feed('failure', ['report_id' => 'fail-1', 'reason' => 'validation_failed']));
+$told('failure.bare', 204, $feed('failure', ['report_id' => 'fail-2', 'reason' => 'validation_failed', 'input' => ['topic' => 'meters/7', 'payload_base64' => 'not base64!']]));
+
+$counted = ['decoded' => 5, 'decode_failed' => '3', 'duplicate' => 0, 'historical' => -2, 'weather' => 4, 'accepted' => 2000000, 'validation_failed' => 'some', 'paused' => 1.5];
+$told('outcomes', 204, $feed('outcomes', ['report_id' => 'count-1', 'bucket' => '2026-01-10T09:40:00Z', 'counts' => $counted]));
+$told('outcomes.again', 204, $feed('outcomes', ['report_id' => 'count-1', 'bucket' => '2026-01-10T09:40:00Z', 'counts' => $counted]));
+$told('outcomes.more', 204, $feed('outcomes', ['report_id' => 'count-2', 'bucket' => '2026-01-10T09:59:59Z', 'counts' => ['decoded' => 2, 'rate_limited' => 1]]));
+$told('outcomes.list', 204, $feed('outcomes', ['report_id' => 'count-3', 'bucket' => '2026-01-10T10:00:00Z', 'counts' => [4, 5]]));
+
+$told('status.no-connection', 204, $feed('connection_status', $status));
+$told('status.other-connection', 204, $server('connection_status', [...$status, 'connection_uuid' => NO_SUCH]));
+$told('status', 204, $server('connection_status', [...$status, 'security' => ['policy' => 'Basic256Sha256', 'mode' => 'SignAndEncrypt'], 'limits' => ['max_nodes_per_read' => 1000], 'clock_difference_ms' => '-250']));
+$told('status.unreachable', 204, $server('connection_status', [...$status, 'state' => 'unreachable', 'since' => '2026-01-10T09:30:00Z', 'reason' => 'timeout', 'message' => 'No answer.', 'fix' => 'Check the address.',
+    'points_read' => '0', 'points_bad' => 0, 'values_last_minute' => 0]));
+$told('status.unreachable.again', 204, $server('connection_status', [...$status, 'state' => 'unreachable', 'since' => '2026-01-10T09:30:00Z', 'reason' => 'timeout']));
+
+$told('refused', 204, $server('refused_points', ['connection_uuid' => ADAPTER_CONNECTION, 'points' => [[...$point('flow'), 'extra' => 'kept?'], $point('level', 'BadNotReadable')], 'polled' => [$point('speed', 'BadMonitoredItemFilterUnsupported')]]));
+$told('refused.again', 204, $server('refused_points', ['connection_uuid' => ADAPTER_CONNECTION, 'points' => [$point('flow', 'BadUserAccessDenied')], 'polled' => []]));
+
+$told('certificate', 204, $server('server_certificate', ['connection_uuid' => ADAPTER_CONNECTION, 'presented' => $certificate]));
+$told('certificate.again', 204, $server('server_certificate', ['connection_uuid' => ADAPTER_CONNECTION, 'presented' => $certificate]));
+// A certificate that changed stays stopped until a person accepts the new one.
+$told('status.held', 204, $server('connection_status', $status));
+$told('status.stopped', 204, $server('connection_status', [...$status, 'state' => 'stopped', 'reason' => 'stopped_by_runtime']));
+
+$stamp = "~ '^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\+00:00$'";
+$adapterEffects = strtr(<<<'SQL'
+    select json_build_object(
+        'adapters', (select json_agg(json_build_object('name', name, 'status', status, 'diagnostic', diagnostic, 'health', health::jsonb - 'checked_at' - 'last_message_at',
+            'checked', health->>'checked_at' :stamp, 'messaged', health->>'last_message_at' :stamp, 'poll_state', poll_state::jsonb) order by name) from public.device_adapters),
+        'candidates', (select json_agg(json_build_object('adapter', (select name from public.device_adapters a where a.id = c.device_adapter_id), 'organization', (select slug from public.organizations o where o.id = c.organization_id),
+            'source', c.source_device_id, 'sparkplug', c.sparkplug_device_id, 'preview', c.preview::jsonb, 'status', c.status, 'seen', c.last_seen_at > now() at time zone 'UTC' - interval '1 day',
+            'made', c.created_at is not null and c.updated_at is not null) order by c.source_device_id) from public.device_adapter_candidates c where c.id > :candidates),
+        'runs', (select json_agg(json_build_object('run', run_id, 'organization', (select slug from public.organizations o where o.id = r.organization_id), 'revision', revision_uuid, 'started_at', started_at, 'finished_at', finished_at,
+            'outcome', outcome, 'http_status', http_status, 'pages', pages, 'records', records, 'published', published, 'failed', failed, 'duplicates', duplicates, 'cursor_before', cursor_before,
+            'cursor_after', cursor_after, 'error', error, 'next_attempt_at', next_attempt_at, 'made', created_at is not null and updated_at is not null) order by run_id) from public.device_adapter_poll_runs r),
+        'deliveries', (select json_agg(json_build_object('report', report_id, 'kind', kind, 'reason', reason, 'source', source, 'received_at', case when received_at > now() at time zone 'UTC' - interval '1 day' then 'now' else received_at::text end,
+            'address', source_address, 'path', path, 'content_type', content_type, 'size', size, 'delivery_id', delivery_id, 'error', error, 'input', input::jsonb) order by report_id)
+            from public.device_adapter_deliveries where id > :deliveries),
+        'reports', (select json_agg(report_id order by report_id) from public.device_adapter_reports),
+        'counts', (select json_agg(json_build_object('bucket', bucket, 'outcome', outcome, 'count', count, 'adapter', (select name from public.device_adapters a where a.id = n.device_adapter_id)) order by bucket, outcome)
+            from public.device_adapter_outcome_counts n),
+        'connection', (select json_build_object('state', state, 'status', status::jsonb - 'checked_at' - 'sources' - 'problems', 'checked', status->>'checked_at' :stamp,
+            'problems', (select json_agg(json_build_object('reason', p.value->>'reason', 'at', case when p.value->>'at' :stamp then 'now' else p.value->>'at' end) order by p.ordinality)
+                from jsonb_array_elements(status::jsonb->'problems') with ordinality p),
+            'sources', (select json_agg(json_build_object('ours', s.key = (select uuid::text from public.device_adapters where name = 'Building server'), 'read', s.value->'points_read', 'bad', s.value->'points_bad',
+                'last_minute', s.value->'values_last_minute', 'checked', s.value->>'checked_at' :stamp,
+                'minutes', (select json_agg(json_build_object('stamped', m.key :stamp and m.key like '%:00+00:00', 'values', m.value)) from jsonb_each(s.value->'minutes') m))) from jsonb_each(status::jsonb->'sources') s),
+            'refused', (select json_agg((p.value - 'first_seen' - 'last_seen' - 'adapter_uuid') || jsonb_build_object('ours', p.value->>'adapter_uuid' = (select uuid::text from public.device_adapters where name = 'Building server'),
+                'first', p.value->>'first_seen' :stamp, 'last', p.value->>'last_seen' :stamp, 'ordered', p.value->>'first_seen' <= p.value->>'last_seen') order by p.ordinality)
+                from jsonb_array_elements(refused_points::jsonb) with ordinality p),
+            'pending', pending_server_certificate::jsonb, 'certificate', server_certificate::jsonb)
+            from public.adapter_connections where uuid = '00000000-0000-4000-8000-0000000a00c1'),
+        'activity', (select json_agg(json_build_object('event', event, 'organization', (select slug from public.organizations where id = organization_id), 'subject_uuid', subject_uuid, 'causer', causer_id, 'properties', properties) order by id)
+            from public.activity_log where id > :activity)
+    )::text as effects
+    SQL, [':stamp' => $stamp,
+    ':candidates' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.device_adapter_candidates'),
+    ':deliveries' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.device_adapter_deliveries'),
+    ':activity' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.activity_log')]);
+$examples['adapters.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $adapterEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($adapterEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$examples['adapters.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => $adapterOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$adaptersOn('false');
+
+foreach (['device_adapter_reports', 'device_adapter_outcome_counts'] as $table) {
+    DB::statement("delete from public.{$table}");
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+foreach ($adapterTables as $table) {
+    $columns = collect(DB::select('select column_name from information_schema.columns where table_schema = ? and table_name = ? order by ordinal_position', ['public', $table]))
+        ->pluck('column_name')->reject(fn (string $column) => $column === 'id')->map(fn (string $column) => '"'.$column.'"');
+    DB::statement("update public.{$table} now set (".$columns->implode(', ').') = (select '.$columns->map(fn (string $column) => "was.{$column}")->implode(', ')
+        ." from recorded_before.{$table} was where was.id = now.id) where exists (select 1 from recorded_before.{$table} was where was.id = now.id and was::text is distinct from now::text)");
+}
+foreach ($adapterTables as $table) {
+    DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.id = now.id)");
+}
+DB::statement('drop schema recorded_before cascade');
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

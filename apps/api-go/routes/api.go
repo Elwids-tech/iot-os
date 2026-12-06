@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/access"
+	"app/domain/adapters"
 	"app/domain/administration"
 	"app/domain/authentication"
 	"app/domain/dashboards"
@@ -39,6 +40,8 @@ type Operation struct {
 	Organization bool
 	// Runtime: only for the device runtime, by the deployment's runtime token.
 	Runtime bool
+	// Reporter: for an adapter runtime, whose reports the handler itself measures.
+	Reporter bool
 }
 
 // Operations is every operation this build has a route for. A route here is open only
@@ -107,6 +110,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/devices/outbox/{event}/ack", Handler: devices.AcknowledgeOne, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/events", Handler: devices.ReceiveEvent, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/events/batch", Handler: devices.ReceiveEvents, Runtime: true},
+	// An adapter runtime signs with its tenant's token, which the handler checks.
+	{Method: http.MethodPost, Path: "/internal/adapters/events", Handler: adapters.ReceiveEvent, Reporter: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
@@ -159,6 +164,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		}
 		if operation.Runtime {
 			guards = append(guards, devices.Runtime{})
+		}
+		if operation.Reporter {
+			guards = append(guards, adapters.Reporter{})
 		}
 		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
 	}

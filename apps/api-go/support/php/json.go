@@ -317,3 +317,84 @@ func FormatFloat(f float64) string {
 
 	return sign + digits[:point] + "." + digits[point:]
 }
+
+// EncodeStored writes a value exactly as `json_encode` does: `/` escaped and every
+// character outside ASCII as \uXXXX, which is how a model's `json` cast stores a
+// document. With slashes kept it is JSON_UNESCAPED_SLASHES.
+func EncodeStored(value Value, keepSlashes bool) string {
+	var out bytes.Buffer
+	encodeStored(&out, value, keepSlashes)
+
+	return out.String()
+}
+
+func encodeStored(out *bytes.Buffer, value Value, keepSlashes bool) {
+	switch value := value.(type) {
+	case string:
+		storedString(out, value, keepSlashes)
+	case List:
+		out.WriteByte('[')
+		for i, item := range value {
+			if i > 0 {
+				out.WriteByte(',')
+			}
+			encodeStored(out, item, keepSlashes)
+		}
+		out.WriteByte(']')
+	case *Object:
+		out.WriteByte('{')
+		for i, key := range value.Keys {
+			if i > 0 {
+				out.WriteByte(',')
+			}
+			storedString(out, key, keepSlashes)
+			out.WriteByte(':')
+			encodeStored(out, value.Values[key], keepSlashes)
+		}
+		out.WriteByte('}')
+	default:
+		encode(out, value)
+	}
+}
+
+func storedString(out *bytes.Buffer, text string, keepSlashes bool) {
+	const hex = "0123456789abcdef"
+	escape := func(unit rune) {
+		out.WriteString(`\u`)
+		for shift := 12; shift >= 0; shift -= 4 {
+			out.WriteByte(hex[(unit>>shift)&0xf])
+		}
+	}
+	out.WriteByte('"')
+	for _, c := range text {
+		switch {
+		case c == '"':
+			out.WriteString(`\"`)
+		case c == '\\':
+			out.WriteString(`\\`)
+		case c == '/' && !keepSlashes:
+			out.WriteString(`\/`)
+		case c == '\b':
+			out.WriteString(`\b`)
+		case c == '\f':
+			out.WriteString(`\f`)
+		case c == '\n':
+			out.WriteString(`\n`)
+		case c == '\r':
+			out.WriteString(`\r`)
+		case c == '\t':
+			out.WriteString(`\t`)
+		case c < 0x20:
+			escape(c)
+		case c < 0x80:
+			out.WriteByte(byte(c))
+		case c >= 0x10000:
+			c -= 0x10000
+			escape(0xd800 + (c >> 10))
+			escape(0xdc00 + (c & 0x3ff))
+		default:
+			escape(c)
+		}
+	}
+	out.WriteByte('"')
+}

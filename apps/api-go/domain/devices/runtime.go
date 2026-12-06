@@ -8,7 +8,6 @@ import (
 	"slices"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -42,7 +41,7 @@ func (Runtime) Handle(r *web.Request, next web.Next) *web.Response {
 		}
 	}
 	token := settings.From(r.Context()).RuntimeToken
-	if len(token) < 32 || subtle.ConstantTimeCompare([]byte(token), []byte(bearer(r.Header.Get("Authorization")))) != 1 {
+	if len(token) < 32 || subtle.ConstantTimeCompare([]byte(token), []byte(api.Bearer(r.Header.Get("Authorization")))) != 1 {
 		return api.Message(http.StatusUnauthorized, "")
 	}
 	// The runtime's batches are JSON of many small events. PHP counts fields in forms
@@ -57,18 +56,6 @@ func (Runtime) Handle(r *web.Request, next web.Next) *web.Response {
 
 // runtimeBodyLimit is the PHP build's post_max_size (deploy/docker/api/uploads.ini).
 const runtimeBodyLimit = 26 << 20
-
-// bearer is Laravel's Request::bearerToken: what follows the last "Bearer " of the
-// header, up to a comma.
-func bearer(header string) string {
-	at := strings.LastIndex(strings.ToLower(header), "bearer ")
-	if at < 0 {
-		return ""
-	}
-	token, _, _ := strings.Cut(header[at+len("bearer "):], ",")
-
-	return token
-}
 
 // leaseSeconds is how long a claimed row is the claimer's before another claim may
 // take it.

@@ -312,6 +312,10 @@
     "POST /api/internal/devices/events/batch": {
       "contract": "sha256:417e2380c09365f352054df974e8b54eb06ca2076f10a94f848af3dce04ddf77",
       "ported_in": "384"
+    },
+    "POST /api/internal/adapters/events": {
+      "contract": "sha256:cb433d4e714f4eb03108defe2e7b1db0f4f419c3937d375b7b6982fa8a418d8d",
+      "ported_in": "pending"
     }
   }
 }

@@ -687,6 +687,17 @@ Notes from building Phase 4:
   trial's end, a hosted gateway's episode, and a time written in a form the runtime
   does not write. Automation intents and workflow reports remain for Phase 10.
 
+  Part 8d adds what an organization's adapter runtime reports
+  (`POST /api/internal/adapters/events`), ahead of the rest of Phase 9 because the
+  adapter runtimes report all the time and a refused report is lost or sent again for
+  ever: previews of new sources, health, poll runs, failed messages, outcome counts,
+  and an OPC UA connection's state, refused points and changed server certificate. A
+  report is applied in one transaction with its adapter's row held, so two reports
+  about one adapter no longer overwrite each other's part of its health. A time is
+  read as ISO 8601, which is what the adapter runtime writes; the PHP build reads
+  anything `strtotime` does. The webhook receiver's reports
+  (`/api/internal/adapters/receiver-reports`) remain for Phase 9.
+
 ## Phase 9: Adapters — User Story 4 (P2)
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked
