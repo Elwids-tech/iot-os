@@ -34,11 +34,13 @@ use App\Domain\Devices\Models\SparkplugGateway;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
-use Illuminate\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Application;
+use Illuminate\Http\Client\Request as RuntimeRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
@@ -61,6 +63,8 @@ foreach ([
     'SANCTUM_STATEFUL_DOMAINS' => 'localhost:5173,localhost:5174', 'CORS_ALLOWED_ORIGINS' => 'http://localhost:5173,http://localhost:5174', 'PASSKEYS_RP_ID' => '', 'PASSKEYS_ALLOWED_ORIGINS' => '',
     'IOT_ADAPTERS_ENABLED' => 'false', 'IOT_AGENTS_ENABLED' => 'false', 'IOT_PARTNER_CONNECTIONS_ENABLED' => 'false',
     'IOT_OPS_ENABLED' => 'false', 'PORTAL_ADDRESSES' => 'off',
+    // A runtime no request reaches: each request that asks it something is given an answer of its own below.
+    'DEVICE_RUNTIME_URL' => 'http://runtime.test:8081', 'DEVICE_RUNTIME_TOKEN' => 'recorded-runtime-token',
 ] as $variable => $value) {
     putenv("{$variable}={$value}");
     $_ENV[$variable] = $_SERVER[$variable] = $value;
@@ -191,7 +195,6 @@ DB::table('sign_ups')->insert([
     'sends' => 1, 'last_sent_at' => now(), 'created_at' => now(), 'updated_at' => now(),
 ]);
 
-
 /* ------------------------------------------------------------- the devices */
 
 // Times that stay on one side of "now" for as long as the examples are replayed.
@@ -274,7 +277,6 @@ $device($acme, 'fail-08', 'Fail 08', ['deployment_status' => 'failed', 'diagnost
 $device($acme, 'wait-09', 'Wait 09', ['deployment_status' => 'pending', 'deployment_generation' => 2]);
 // Online and quiet: no reading for a long time.
 $device($acme, 'quiet-10', 'Quiet 10', ['last_seen_at' => null, 'tags' => ['Line-A']]);
-
 
 // A data source (an adapter) of Acme's that collects from a building's server, publishing
 // through a gateway of its own; a second one that is paused.
@@ -367,6 +369,15 @@ $browser = static function () use ($boot, &$examples): object {
 
         public string $address = '198.51.100.10';
 
+        /**
+         * What the device runtime answers the next request, if it asks: `status` and the
+         * raw `body`, or `refuse` for a runtime that cannot be reached. Null: the
+         * runtime is not configured at all.
+         *
+         * @var array{status?: int, body?: string, refuse?: bool}|null
+         */
+        public ?array $runtime = ['status' => 500, 'body' => '{"message":"no answer was set for this request"}'];
+
         public function __construct(private readonly Closure $boot, private array &$examples) {}
 
         /**
@@ -390,6 +401,24 @@ $browser = static function () use ($boot, &$examples): object {
 
             // An application of its own, so nothing of the request before carries over.
             $app = ($this->boot)();
+            // The runtime is faked, and what the application asked it is kept with the example.
+            $asked = null;
+            $answer = $this->runtime;
+            if ($answer === null) {
+                $app['config']->set('devices.runtime_token', null);
+            }
+            Http::preventStrayRequests();
+            Http::fake(static function (RuntimeRequest $runtime) use (&$asked, $answer) {
+                $url = parse_url($runtime->url());
+                parse_str($url['query'] ?? '', $query);
+                $asked = ['method' => $runtime->method(), 'path' => $url['path'] ?? '/', 'query' => (object) $query,
+                    'headers' => ['Authorization' => $runtime->header('Authorization')[0] ?? null, 'Accept' => $runtime->header('Accept')[0] ?? null]];
+                if ($answer['refuse'] ?? false) {
+                    return Http::failedConnection();
+                }
+
+                return Http::response($answer['body'] ?? '', $answer['status'] ?? 200, ['Content-Type' => 'application/json']);
+            });
             $kernel = $app->make(HttpKernel::class);
             $request = Request::create($path, $method, [], $this->cookies, [], $server, $body === null ? null : (string) json_encode($body));
             $response = $kernel->handle($request);
@@ -428,6 +457,7 @@ $browser = static function () use ($boot, &$examples): object {
                     ...($keptSignIn === null ? [] : ['kept_sign_in' => $keptSignIn]),
                     'body' => $content === '' ? null : (json_validate($content) ? json_decode($content, false, 512, JSON_THROW_ON_ERROR) : $content),
                 ],
+                ...($asked === null ? [] : ['runtime' => ['request' => $asked, 'response' => $answer]]),
             ];
 
             return $response->getStatusCode();
@@ -520,7 +550,6 @@ foreach (range(1, 5) as $try) {
 }
 $expect($guesser->send('throttle.6', 'POST', $login, ['email' => ' Viewer@example.test', 'password' => 'guess'], []), 429, 'the sixth guess');
 
-
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";
@@ -580,6 +609,75 @@ $expect($session->send('devices.super', 'GET', "/api/v1/organizations/{$beacon->
 $session = $browser();
 $session->signIn('devices.login.required', $strict->email);
 $expect($session->send('devices.two-step-owed', 'GET', "/api/v1/organizations/{$vault->uuid}/devices"), 403, 'the list for someone who must set up two-step');
+
+/* ------------------------------------------------- a device's latest readings */
+
+$latest = static fn (Organization $organization, string $device): string => "/api/v1/organizations/{$organization->uuid}/devices/{$device}/measurements/latest";
+$reading = static fn (array $more = []): array => ['installation_uuid' => '7f0f1a52-0000-4000-8000-000000000001', 'adapter_revision_uuid' => '7f0f1a52-0000-4000-8000-000000000002',
+    'manufacturer_serial' => 'SN-0001', 'parameter_uuid' => '7f0f1a52-0000-4000-8000-000000000003', 'key' => 'temperature', 'label' => 'Temperature', 'data_type' => 'float',
+    'unit' => '°C', 'value' => 21.5, 'quality' => 'good', 'observed_at' => '2026-01-10T09:00:00.123456Z', 'timestamp_source' => 'device',
+    'received_at' => '2026-01-10T09:00:00.2Z', 'historical' => false, ...$more];
+$answer = static fn (mixed $body, int $status = 200): array => ['status' => $status, 'body' => is_string($body) ? $body : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
+$valve = Device::where('organization_id', $acme->getKey())->where('code', 'valve-05')->firstOrFail();
+$elsewhere = Device::where('organization_id', $beacon->getKey())->firstOrFail();
+
+$guest = $browser();
+$expect($guest->send('latest.guest', 'GET', $latest($acme, $pump->uuid)), 401, 'the latest readings for a guest');
+
+$session = $browser();
+$session->signIn('latest.login.admin', $admin->email);
+// Readings as the runtime gives them: kept as they are, apart from what PHP's JSON changes (an empty object is an empty list).
+$session->runtime = $answer(['data' => [$reading(), $reading(['key' => 'state', 'label' => 'State', 'data_type' => 'string', 'unit' => null, 'value' => 'running', 'extra' => (object) [], 'tags' => []])],
+    'presence' => 'online', 'processing' => 'active', 'counts' => (object) ['0' => 'first', '1' => 'second'], 'sparse' => (object) ['1' => 'one', '2' => 'two'], 'big' => 12345678901234567890, 'whole' => 2.0]);
+$expect($session->send('latest', 'GET', $latest($acme, $pump->uuid)), 200, 'the latest readings');
+$session->runtime = $answer(['data' => [$reading(['adapter_revision_uuid' => null])], 'presence' => 'unknown', 'processing' => 'inactive']);
+$expect($session->send('latest.last-applied', 'GET', $latest($acme, $resting->uuid)), 200, 'the readings of a device that is not running its configuration');
+$session->runtime = $answer(['data' => [], 'presence' => 'unknown']);
+$expect($session->send('latest.unconfigured', 'GET', $latest($acme, $valve->uuid)), 200, 'the readings of a device never configured');
+// What the runtime says when it cannot answer.
+foreach ([
+    'runtime-422' => [$answer(['message' => 'The configuration does not compile.'], 422), 422],
+    'runtime-422.no-message' => [$answer('{}', 422), 422],
+    'runtime-504' => [$answer(['message' => 'The range took too long.'], 504), 504],
+    'runtime-504.no-message' => [$answer('gateway timeout', 504), 504],
+    'runtime-500' => [$answer(['message' => 'measurement storage unavailable'], 500), 503],
+    'runtime-404' => [$answer(['message' => 'device not found'], 404), 503],
+    'runtime-401' => [$answer(['message' => 'unauthorized'], 401), 503],
+    'runtime-refused' => [['refuse' => true], 503],
+    'runtime-null' => [$answer('null'), 200],
+    'runtime-text' => [$answer('not json at all'), 200],
+    'runtime-number' => [$answer('42'), 500],
+    'runtime-empty' => [$answer(''), 200],
+] as $name => [$given, $status]) {
+    $session->runtime = $given;
+    $expect($session->send("latest.{$name}", 'GET', $latest($acme, $pump->uuid)), $status, "the latest readings when the runtime answers {$name}");
+}
+$session->runtime = null;
+$expect($session->send('latest.not-configured', 'GET', $latest($acme, $pump->uuid)), 503, 'the latest readings with no runtime configured');
+$session->runtime = $answer(['data' => []]);
+// A device of another organization through this one's path, one that does not exist, and no UUID.
+$expect($session->send('latest.device-elsewhere', 'GET', $latest($acme, $elsewhere->uuid)), 404, 'a device of another organization');
+$expect($session->send('latest.unknown-device', 'GET', $latest($acme, (string) Str::uuid())), 404, 'a device nobody has');
+$expect($session->send('latest.not-a-uuid', 'GET', $latest($acme, 'pump-01')), 404, 'a code where the uuid goes');
+$expect($session->send('latest.unknown-organization', 'GET', '/api/v1/organizations/'.Str::uuid()."/devices/{$pump->uuid}/measurements/latest"), 404, 'an organization nobody has');
+// An organization the person is no member of: its device, and one that does not exist.
+$expect($session->send('latest.other-organization', 'GET', $latest($beacon, $elsewhere->uuid)), 403, 'another organization');
+$expect($session->send('latest.other-organization.unknown-device', 'GET', $latest($beacon, (string) Str::uuid())), 404, 'another organization, a device nobody has');
+// Harbour Shop's device on Acme's gateway: the adapter revision is Acme's, and stays there.
+$session->runtime = $answer(['data' => [$reading(), ['nested' => [$reading(['key' => 'deep'])]]], 'adapter_revision_uuid' => 'top', 'presence' => 'online']);
+$expect($session->send('latest.hosted', 'GET', $latest($harbour, $till->uuid)), 200, 'the readings of a hosted device');
+
+$session = $browser();
+$session->signIn('latest.login.viewer', $viewer->email);
+$session->runtime = $answer(['data' => [$reading()], 'presence' => 'online']);
+$expect($session->send('latest.viewer', 'GET', $latest($acme, $pump->uuid)), 200, 'the latest readings for a member');
+$session = $browser();
+$session->signIn('latest.login.nobody', $nobody->email);
+$expect($session->send('latest.no-permission', 'GET', $latest($harbour, $till->uuid)), 403, 'the latest readings without the permission');
+$expect($session->send('latest.no-permission.device-elsewhere', 'GET', $latest($harbour, $pump->uuid)), 404, 'without the permission, a device of another organization');
+$session = $browser();
+$session->signIn('latest.login.super', $super->email);
+$expect($session->send('latest.super', 'GET', $latest($beacon, $elsewhere->uuid)), 403, 'the latest readings for a super administrator without two-step');
 
 /* ------------------------------------------------------------- keeping them */
 

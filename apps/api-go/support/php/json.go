@@ -1,0 +1,254 @@
+package php
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"math"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// Where the PHP application passes another service's JSON on, it decodes it into PHP
+// arrays (`json_decode($body, true)`) and encodes those again. The trip changes the
+// JSON, and a client sees what came out of it:
+//
+//   - an empty object is an empty list (`{}` becomes `[]`);
+//   - an object whose keys are exactly "0", "1", ... in order is a list;
+//   - a key written twice keeps its first place and its last value;
+//   - an integer too large for 64 bits is a float;
+//   - numbers are written as PHP writes them (`1e2` is `100`, `-0` is `0`).
+//
+// Value holds a document as PHP holds it after the decode.
+
+// Value is a decoded JSON document in PHP's terms: nil, bool, string, Int, Float, List
+// or *Object.
+type Value any
+
+// Int and Float are PHP's two kinds of number.
+type (
+	Int   int64
+	Float float64
+)
+
+// List is a PHP array with the keys 0..n-1 in order.
+type List []Value
+
+// Object is a PHP array with other keys, in the order they were first written.
+type Object struct {
+	Keys   []string
+	Values map[string]Value
+}
+
+// Get returns a key's value, and whether the object has the key.
+func (o *Object) Get(key string) (Value, bool) {
+	value, found := o.Values[key]
+
+	return value, found
+}
+
+// Set gives a key a value, keeping its place when it has one.
+func (o *Object) Set(key string, value Value) {
+	if _, found := o.Values[key]; !found {
+		o.Keys = append(o.Keys, key)
+	}
+	o.Values[key] = value
+}
+
+// maxDepth is json_decode's default nesting limit: 512 levels counting the value
+// itself, so at most 511 nested arrays.
+const maxDepth = 511
+
+var errNotJSON = errors.New("not JSON as PHP reads it")
+
+// Decode reads JSON as `json_decode($raw, true)` does. It returns false where PHP's
+// answer is null for a document that is not JSON (invalid text, bytes that are not
+// UTF-8, nesting deeper than PHP allows, an empty body); a document that is `null`
+// decodes to nil and true.
+func Decode(raw []byte) (Value, bool) {
+	if !utf8.Valid(raw) {
+		return nil, false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	value, err := decode(decoder, 0)
+	if err != nil {
+		return nil, false
+	}
+	// Nothing may follow the value.
+	if _, err := decoder.Token(); err == nil || decoder.More() {
+		return nil, false
+	}
+
+	return value, true
+}
+
+func decode(decoder *json.Decoder, depth int) (Value, error) {
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch token := token.(type) {
+	case json.Delim:
+		if depth >= maxDepth {
+			return nil, errNotJSON
+		}
+		if token == '[' {
+			list := List{}
+			for decoder.More() {
+				item, err := decode(decoder, depth+1)
+				if err != nil {
+					return nil, err
+				}
+				list = append(list, item)
+			}
+			if _, err := decoder.Token(); err != nil {
+				return nil, err
+			}
+
+			return list, nil
+		}
+		object := &Object{Values: map[string]Value{}}
+		for decoder.More() {
+			key, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+			value, err := decode(decoder, depth+1)
+			if err != nil {
+				return nil, err
+			}
+			object.Set(key.(string), value)
+		}
+		if _, err := decoder.Token(); err != nil {
+			return nil, err
+		}
+
+		return arrayOf(object), nil
+	case json.Number:
+		return number(string(token)), nil
+	default:
+		// nil, bool or string.
+		return token, nil
+	}
+}
+
+// arrayOf is what PHP makes of an object's keys: an array whose keys are 0..n-1 in
+// order is a list when it is written again.
+func arrayOf(object *Object) Value {
+	for i, key := range object.Keys {
+		if key != strconv.Itoa(i) {
+			return object
+		}
+	}
+	list := make(List, len(object.Keys))
+	for i, key := range object.Keys {
+		list[i] = object.Values[key]
+	}
+
+	return list
+}
+
+// number is a JSON number as PHP's parser reads it: an integer when it is written as
+// one and fits in 64 bits, else a float.
+func number(text string) Value {
+	if !strings.ContainsAny(text, ".eE") {
+		if whole, err := strconv.ParseInt(text, 10, 64); err == nil {
+			return Int(whole)
+		}
+	}
+	float, _ := strconv.ParseFloat(text, 64)
+
+	return Float(float)
+}
+
+// Encode writes a value as `json_encode` does with Laravel's flags for a response
+// (none): what it means is the same as PHP's text, though PHP also escapes `/` and
+// characters outside ASCII.
+func Encode(value Value) []byte {
+	var out bytes.Buffer
+	encode(&out, value)
+
+	return out.Bytes()
+}
+
+func encode(out *bytes.Buffer, value Value) {
+	switch value := value.(type) {
+	case nil:
+		out.WriteString("null")
+	case bool:
+		out.WriteString(strconv.FormatBool(value))
+	case string:
+		encoded, _ := json.Marshal(value)
+		out.Write(encoded)
+	case Int:
+		out.WriteString(strconv.FormatInt(int64(value), 10))
+	case Float:
+		out.WriteString(FormatFloat(float64(value)))
+	case List:
+		out.WriteByte('[')
+		for i, item := range value {
+			if i > 0 {
+				out.WriteByte(',')
+			}
+			encode(out, item)
+		}
+		out.WriteByte(']')
+	case *Object:
+		out.WriteByte('{')
+		for i, key := range value.Keys {
+			if i > 0 {
+				out.WriteByte(',')
+			}
+			encode(out, key)
+			out.WriteByte(':')
+			encode(out, value.Values[key])
+		}
+		out.WriteByte('}')
+	}
+}
+
+// FormatFloat writes a float as PHP does with `serialize_precision = -1`: the
+// shortest digits that read back the same, in plain notation unless the point is more
+// than 17 places right or 4 places left of the first digit, and with no `.0` on a
+// whole number in plain notation.
+func FormatFloat(f float64) string {
+	if math.IsInf(f, 0) || math.IsNaN(f) {
+		// json_encode refuses these; the runtime never sends them.
+		return "0"
+	}
+	scientific := strconv.FormatFloat(f, 'e', -1, 64)
+	sign := ""
+	if strings.HasPrefix(scientific, "-") {
+		sign, scientific = "-", scientific[1:]
+	}
+	mantissa, exponent, _ := strings.Cut(scientific, "e")
+	digits := strings.Replace(mantissa, ".", "", 1)
+	power, _ := strconv.Atoi(exponent)
+	point := power + 1 // digits before the point
+	if f == 0 {
+		return sign + "0"
+	}
+
+	if point < -3 || point > 17 {
+		rest := digits[1:]
+		if rest == "" {
+			rest = "0"
+		}
+		signed := "+"
+		if power < 0 {
+			signed, power = "-", -power
+		}
+
+		return sign + digits[:1] + "." + rest + "e" + signed + strconv.Itoa(power)
+	}
+	if point <= 0 {
+		return sign + "0." + strings.Repeat("0", -point) + digits
+	}
+	if len(digits) <= point {
+		return sign + digits + strings.Repeat("0", point-len(digits))
+	}
+
+	return sign + digits[:point] + "." + digits[point:]
+}

@@ -44,6 +44,24 @@ type Example struct {
 		// holds it.
 		KeptSignIn string `json:"kept_sign_in"`
 	} `json:"response"`
+	// Runtime is what the PHP application asked the device runtime while answering,
+	// and what the fake runtime answered; nil when it asked nothing.
+	Runtime *RuntimeExchange `json:"runtime"`
+}
+
+// RuntimeExchange is one request to the device runtime and its answer.
+type RuntimeExchange struct {
+	Request struct {
+		Method  string             `json:"method"`
+		Path    string             `json:"path"`
+		Query   map[string]string  `json:"query"`
+		Headers map[string]*string `json:"headers"`
+	} `json:"request"`
+	Response struct {
+		Status int    `json:"status"`
+		Body   string `json:"body"`
+		Refuse bool   `json:"refuse"`
+	} `json:"response"`
 }
 
 // The cast's password, and the page their browsers are on.
@@ -115,7 +133,9 @@ type Browser struct {
 	Host string
 	// SendToken is whether it sends the anti-forgery token back.
 	SendToken bool
-	token     string
+	// Runtime is the fake device runtime the application asks, if it has one.
+	Runtime *Runtime
+	token   string
 }
 
 var browsers struct {
@@ -202,7 +222,13 @@ func (b *Browser) Replay(name string) *webtest.Response {
 			headers[header] = value
 		}
 	}
+	if b.Runtime != nil {
+		b.Runtime.Expect(name, example.Runtime)
+	}
 	res := b.Send(example.Request.Method, example.Request.Path, example.Request.Body, headers)
+	if b.Runtime != nil {
+		b.Runtime.Done()
+	}
 
 	Matches(b.t, name, res)
 

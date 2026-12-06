@@ -520,6 +520,17 @@ Things that have cost time before. Add to this list when something surprises you
   `candidate.adapter.source_name` is always null there, while the device's own page
   names OPC UA equipment. Record the PHP answer before porting a field from the code
   that writes it.
+- **A Go test's settings come from `options.Env`, not `options.Config`.** The
+  framework builds the application's services from `Env`; `tests.build` sets both
+  from the same variables. Before pull request 3b only `Config` was set, so the
+  services read the developer's environment, and only matching defaults hid it.
+- **PHP passes another service's JSON on only after a round trip through arrays.**
+  `{}` comes out as `[]`, `{"0":…,"1":…}` as a list, and large integers as floats.
+  Use `support/php` `Decode`/`Encode` in Go wherever PHP returns
+  `$response->json()`, or the answers differ.
+- **Go's HTTP client sends a GET again when a kept-alive connection drops with no
+  answer.** A fake service that closes the connection to stand for "unreachable" is
+  asked twice; `tests/runtime.go` refuses every try.
 - **Comparing the two builds on a live stack needs still data.** While the Go build
   serves, no worker ingests runtime events, so `last_seen_at`, presence and "online"
   drift from what the PHP build shows minutes later. Compare with those set aside,

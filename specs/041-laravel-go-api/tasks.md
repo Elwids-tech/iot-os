@@ -251,8 +251,8 @@ As built in pull request 2b:
 - [x] T035 [US3] Device list by the recipe: filters, search, pagination (with the
   paginator envelope in apps/api-go/support/api, compared with a recorded PHP example;
   from T029), tests and cross-organization cases
-- [ ] T036 [US3] A device's latest measurement by the recipe, with the same
-  TimescaleDB query the PHP application runs
+- [x] T036 [US3] A device's latest measurement by the recipe, asking the device
+  runtime's internal API as the PHP application does (it runs no query of its own)
 - [ ] T037 [US3] Dashboard show by the recipe, with its access rules
 - [ ] T038 [P] [US3] tooling/verify-api-isolation.mjs: two people in different
   organizations, at least 10,000 requests for the other's data, expects none answered;
@@ -307,6 +307,34 @@ As built in pull request 3a:
   were equal once `last_seen_at`, `presence` and `online` were set aside: those moved
   between the two runs, because no worker ingests runtime events while the Go build
   serves. The thirteenth sorts by last seen, so its rows differed with them.
+
+As built in pull request 3b:
+
+- T036: the task said the PHP application runs a TimescaleDB query here. It does not:
+  `DeviceReadings::latest` asks the runtime's `GET /internal/measurements/latest` with
+  the organization, the device and the configuration it runs (else the one it last
+  ran), and passes the answer on. `apps/api-go/support/runtime` is that client, with
+  PHP's answers for a runtime that is not configured, cannot be reached, refuses
+  (422), times out (504) or fails (503). A hosted device's readings lose the pipe
+  owner's `adapter_revision_uuid` at any depth (spec 031).
+- PHP decodes the runtime's JSON into arrays and encodes it again, which changes it:
+  `{}` becomes `[]`, an object keyed "0", "1", ... becomes a list, an integer past 64
+  bits becomes a float. `apps/api-go/support/php/json.go` does the same, with unit
+  tests against PHP 8.4's output. A runtime answer that is a bare number or text
+  fails in PHP (its method returns an array), and here too.
+- The recorder fakes the runtime: each request that asks it gets an answer of its own,
+  and the example keeps what PHP asked (path, query, token) and what it was told. The
+  Go tests replay against a fake runtime that fails the test when this build asks
+  something else, asks when PHP did not, or does not ask. 32 recorded requests.
+- The contract did not list the 422, 503 and 504 PHP answers here; the devices
+  supplement now does (a row in the drift log), so the operation's hash moved.
+- On the rebuilt stack 28 devices' latest readings (25 most recently seen, 3 archived)
+  were read on the Go build, then on the PHP build, from the real runtime. 26 were the
+  same in shape and in every field but the readings' values and times; in the other
+  two the runtime's own `diagnostic` had changed between the runs. The portal's
+  device page still answers "not available" on the Go build: it needs `device.show`,
+  which no task in this phase ports, so the walk in T041 has to name a device page
+  that is ported or say it is not.
 
 ## Phase 4: Authentication (pull request 4) — User Story 4 (P2)
 

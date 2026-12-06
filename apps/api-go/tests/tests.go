@@ -49,7 +49,16 @@ const (
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
-	return build(t, nil, with...)
+	return build(t, nil, nil, with...)
+}
+
+// NewWithRuntime returns a client for an application whose device runtime is a fake
+// that answers what the PHP application's fake answered (tests/runtime.go).
+func NewWithRuntime(t testing.TB, with ...laraveltest.Option) (*laraveltest.Client, *Runtime) {
+	t.Helper()
+	runtime := newRuntime(t)
+
+	return build(t, nil, map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken}, with...), runtime
 }
 
 // Probe is an application changed for one test of the test tooling itself: routes
@@ -68,14 +77,14 @@ type Probe struct {
 func NewProbe(t testing.TB, probe Probe, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
-	return build(t, &probe, with...)
+	return build(t, &probe, nil, with...)
 }
 
-func build(t testing.TB, probe *Probe, with ...laraveltest.Option) *laraveltest.Client {
+func build(t testing.TB, probe *Probe, more map[string]string, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
 	options := bootstrap.Options()
-	env := config.NewEnv(map[string]string{
+	variables := map[string]string{
 		"APP_ENV":   "testing",
 		"APP_DEBUG": "true",
 		"APP_KEY":   "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -98,7 +107,15 @@ func build(t testing.TB, probe *Probe, with ...laraveltest.Option) *laraveltest.
 		"OTEL_SDK_DISABLED":               "true",
 		"QUEUE_CONNECTION":                "sync",
 		"SESSION_DRIVER":                  "memory",
-	})
+		// No runtime unless a test brings its fake one: it is "not configured".
+		"DEVICE_RUNTIME_TOKEN": "",
+	}
+	for name, value := range more {
+		variables[name] = value
+	}
+	env := config.NewEnv(variables)
+	// The services read Env and the framework reads Config: both from the same variables.
+	options.Env = env
 	options.Config = config.FromEnv(env)
 
 	// Outermost, so it sees every response as a client would (tests/conformance.go).

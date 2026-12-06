@@ -1,6 +1,10 @@
 {
   "version": 1,
   "operations": {
+    "device.latest": {
+      "contract": "sha256:20828b50e5efbc157f6afcc27aabd5e31d6b7350d5ab1340249367496cd7b80f",
+      "ported_in": "367"
+    },
     "device.index": {
       "contract": "sha256:b341d6251fc454565395eb8c37ce8d03a0d6b2e743c51586d73ad802a4fb5875",
       "ported_in": "366"
