@@ -123,7 +123,9 @@ func (m Throttle) refuse(r *web.Request, limit Rule, retryAfter int) *web.Respon
 		res = Message(http.StatusTooManyRequests, "Too Many Attempts.")
 	}
 
-	return res.
+	// Laravel renders the refusal where the limiter throws it, before the no-store rule
+	// a signed-in person's answers get.
+	return Early(res).
 		WithHeader("X-RateLimit-Limit", strconv.Itoa(limit.Max)).
 		WithHeader("X-RateLimit-Remaining", "0").
 		WithHeader("Retry-After", strconv.Itoa(retryAfter)).

@@ -42,6 +42,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/auth/login", Handler: authentication.Login, Throttle: &authentication.LoginLimiter},
 	// The second step shares the password step's limiter keys (spec 034).
 	{Method: http.MethodPost, Path: "/v1/auth/two-step", Handler: authentication.TwoStep, Throttle: &authentication.LoginLimiter},
+	{Method: http.MethodPost, Path: "/v1/auth/confirm-password", Handler: authentication.ConfirmPassword, SignedIn: true, Throttle: &authentication.ConfirmLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
@@ -53,12 +54,14 @@ var Operations = []Operation{
 func API(route *routing.Router, cfg *config.Config) {
 	for _, operation := range Operations {
 		var guards []web.Middleware
+		// A guest is turned away before anything is counted, as `auth:sanctum` comes
+		// before a route's own limit in PHP.
+		if operation.SignedIn {
+			guards = append(guards, authentication.Required{})
+		}
 		// Counted before anything else, so a refused sign-in costs a try too.
 		if operation.Throttle != nil {
 			guards = append(guards, *operation.Throttle)
-		}
-		if operation.SignedIn {
-			guards = append(guards, authentication.Required{})
 		}
 		if operation.Organization {
 			guards = append(guards, authentication.SetUp{}, access.Organization{})

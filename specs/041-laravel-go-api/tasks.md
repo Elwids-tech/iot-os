@@ -475,8 +475,13 @@ Notes from building Phase 4:
   recorder keeps what the reset changed as an example of its own (`reset.done.effects`,
   with the query that reads it), and the Go test compares its own result with it. The
   mail links to the platform's portal; a portal address's link and brand come with
-  portal addresses. Left for T046: password confirmation, kept sign-ins, ending other
-  sign-ins.
+  portal addresses. Then password confirmation: `v1.auth.confirm-password` keeps
+  `auth.password_confirmed_at` in the session and `PasswordConfirmed` answers 423
+  after 15 minutes, as `password.confirm` does (tested with the first route that uses
+  it). A signed-in route now checks the person before its own limit counts, and a
+  limiter's 429 keeps `no-cache, private`, as PHP renders it before the no-store rule.
+  A password is checked on its first 72 bytes, as PHP's bcrypt reads it. Left for
+  T046: kept sign-ins, ending other sign-ins.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

@@ -130,7 +130,7 @@ func Login(r *web.Request) *web.Response {
 		hashed = user.Password
 	}
 	// The check takes as long for an address nobody has as for a wrong password.
-	if !hash.From(r).CheckLogin(password, hashed) {
+	if !checkPassword(r, password, hashed) {
 		return failedLogin(r, email, password)
 	}
 

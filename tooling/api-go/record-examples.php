@@ -722,6 +722,21 @@ DB::table('password_reset_tokens')->delete();
 $resetPerson->forceFill(['password' => Hash::make(PASSWORD), 'remember_token' => null])->save();
 $resetSignIns();
 
+/* --------------------------------------------------- confirming the password */
+
+// Before a security change. The route's own limit is six a minute for one person.
+$confirm = '/api/v1/auth/confirm-password';
+$expect($guest->send('confirm.guest', 'POST', $confirm, ['password' => PASSWORD]), 401, 'a confirmation for a guest');
+$session = $browser();
+$session->signIn('confirm.login', $admin->email);
+foreach (['empty' => [], 'number' => ['password' => 123], 'spaces' => ['password' => '   ']] as $case => $body) {
+    $expect($session->send("confirm.check.{$case}", 'POST', $confirm, $body), 422, "a confirmation with {$case}");
+}
+$expect($session->send('confirm.wrong', 'POST', $confirm, ['password' => 'not the password']), 422, 'a wrong password');
+$expect($session->send('confirm.right', 'POST', $confirm, ['password' => PASSWORD]), 204, 'the right password');
+$expect($session->send('confirm.again', 'POST', $confirm, ['password' => PASSWORD]), 204, 'the sixth confirmation');
+$expect($session->send('confirm.limited', 'POST', $confirm, ['password' => PASSWORD]), 429, 'a seventh in the minute');
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";
