@@ -2516,6 +2516,84 @@ $session = $browser();
 $session->signIn('dashboard.login.super', $super->email);
 $expect($session->send('dashboard.super', 'GET', $dashboard($beacon, $beaconBoard)), 403, 'a dashboard for a super administrator without two-step');
 
+/* ------------------------------------------- deleting an organization, for the platform */
+
+// An organization with nothing that blocks deletion but something of most kinds that
+// goes with it. Both builds load the same rows, so the recorded paths match.
+$doomedSetup = <<<'SQL'
+    do $$
+    declare
+        account bigint := (select id from public.billing_accounts where name = 'Beacon Holdings');
+        vik bigint := (select id from public.users where email = 'viewer@example.test');
+    begin
+        insert into public.organizations (id, uuid, name, slug, billing_account_id, created_at, updated_at)
+            values (950, '0d0e0000-0000-4000-8000-000000000950', 'Doomed Works', 'doomed-works', account, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
+        insert into public.roles (id, organization_id, name, guard_name, display_name, is_default, created_at, updated_at)
+            values (950, 950, 'member', 'web', 'Member', true, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
+        insert into public.organization_user (organization_id, user_id, created_at, updated_at) values (950, vik, '2026-01-01 00:00:00', '2026-01-01 00:00:00');
+        insert into public.dashboards (uuid, organization_id, name, created_at, updated_at)
+            values ('0d0e0000-0000-4000-8000-000000000951', 950, 'Doomed floor', '2026-01-01 00:00:00', '2026-01-01 00:00:00');
+        insert into public.billing_account_assignments (billing_account_id, organization_id, organization_uuid, organization_name, started_at)
+            values (account, 950, '0d0e0000-0000-4000-8000-000000000950', 'Doomed Works', '2026-01-01 00:00:00');
+        insert into public.activity_log (log_name, description, event, organization_id, properties, created_at, updated_at)
+            values ('default', 'organization.updated', 'organization.updated', 950, '{}', '2026-01-01 00:00:00', '2026-01-01 00:00:00');
+        insert into public.notifications (id, type, notifiable_type, notifiable_id, data, created_at, updated_at)
+            values ('0d0e0000-0000-4000-8000-000000000952', 'alert', 'App\Domain\Shared\Models\User', vik,
+                '{"organization_uuid": "0d0e0000-0000-4000-8000-000000000950"}', '2026-01-01 00:00:00', '2026-01-01 00:00:00');
+    end
+    $$
+    SQL;
+DB::unprepared($doomedSetup);
+$examples['platform-deletion.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $doomedSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$doomed = Organization::query()->findOrFail(950);
+$deletionPath = static fn (Organization|string $organization): string => '/api/v1/admin/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization);
+
+$expect($guest->send('platform-deletion.show.guest', 'GET', $deletionPath($doomed).'/deletion'), 401, 'what deleting means, for a guest');
+$expect($guest->send('platform-deletion.destroy.guest', 'DELETE', $deletionPath($doomed), ['slug' => 'doomed-works']), 401, 'a deletion by a guest');
+$asha = $browser();
+$asha->signIn('platform-deletion.login.admin', $admin->email);
+$expect($asha->send('platform-deletion.show.admin', 'GET', $deletionPath($acme).'/deletion'), 403, 'what deleting means, for an organization administrator');
+$expect($asha->send('platform-deletion.destroy.admin', 'DELETE', $deletionPath($acme), ['slug' => 'acme-manufacturing']), 403, 'a deletion by an organization administrator');
+
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('platform-deletion.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($mona->send('platform-deletion.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+$expect($mona->send('platform-deletion.show.unknown', 'GET', $deletionPath((string) Str::uuid()).'/deletion'), 404, 'what deleting an organization nobody has means');
+$expect($mona->send('platform-deletion.show.not-a-uuid', 'GET', $deletionPath('doomed-works').'/deletion'), 404, 'what deleting an organization by name means');
+foreach (['acme' => $acme, 'harbour' => $harbour, 'beacon' => $beacon, 'doomed' => $doomed] as $case => $target) {
+    $expect($mona->send("platform-deletion.show.{$case}", 'GET', $deletionPath($target).'/deletion'), 200, "what deleting {$case} means");
+}
+$expect($mona->send('platform-deletion.destroy.unknown', 'DELETE', $deletionPath((string) Str::uuid()), ['slug' => 'doomed-works']), 404, 'deleting an organization nobody has');
+foreach (['empty' => [], 'null' => ['slug' => null], 'blank' => ['slug' => '  '], 'number' => ['slug' => 5], 'list' => ['slug' => ['doomed-works']],
+    'other' => ['slug' => 'acme-manufacturing'], 'case' => ['slug' => 'Doomed-Works']] as $case => $body) {
+    $expect($mona->send("platform-deletion.destroy.check.{$case}", 'DELETE', $deletionPath($doomed), $body), 422, "a deletion confirmed with {$case}");
+}
+$expect($mona->send('platform-deletion.destroy.blocked', 'DELETE', $deletionPath($acme), ['slug' => 'acme-manufacturing']), 409, 'deleting an organization that holds devices');
+$expect($mona->send('platform-deletion.destroy', 'DELETE', $deletionPath($doomed), ['slug' => ' doomed-works ']), 204, 'an organization deleted');
+$expect($mona->send('platform-deletion.destroy.again', 'DELETE', $deletionPath($doomed), ['slug' => 'doomed-works']), 404, 'an organization deleted twice');
+$deletionEffects = <<<'SQL'
+    select json_build_object(
+        'organization', (select count(*) from public.organizations where id = 950),
+        'roles', (select count(*) from public.roles where organization_id = 950),
+        'members', (select count(*) from public.organization_user where organization_id = 950),
+        'dashboards', (select count(*) from public.dashboards where uuid = '0d0e0000-0000-4000-8000-000000000951'),
+        'notifications', (select count(*) from public.notifications where id = '0d0e0000-0000-4000-8000-000000000952'),
+        'assignments', (select json_agg(json_build_object('organization', organization_id, 'ended', ended_at is not null,
+            'ended_by', (select email from public.users where id = ended_by))) from public.billing_account_assignments where organization_uuid = '0d0e0000-0000-4000-8000-000000000950'),
+        'activity', (select json_agg(json_build_object('event', event, 'organization', organization_id, 'subject_type', subject_type, 'subject_uuid', subject_uuid,
+            'subject_name', subject_name, 'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id)
+            from public.activity_log where event = 'organization.deleted' or organization_id = 950)
+    )::text as effects
+    SQL;
+$examples['platform-deletion.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $deletionEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($deletionEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+DB::table('billing_account_assignments')->where('organization_uuid', '0d0e0000-0000-4000-8000-000000000950')->delete();
+DB::table('activity_log')->where('event', 'organization.deleted')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

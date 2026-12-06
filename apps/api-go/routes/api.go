@@ -91,6 +91,8 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/adapter-private-ranges", Handler: administration.UpdatePlatformPrivateRanges, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/integration-streams", Handler: administration.PlatformIntegrationStreams, SignedIn: true},
 	{Method: http.MethodPatch, Path: "/v1/admin/organizations/{organization}", Handler: administration.UpdatePlatformOrganization, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/deletion", Handler: administration.PlatformOrganizationDeletion, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/organizations/{organization}", Handler: administration.DeletePlatformOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
