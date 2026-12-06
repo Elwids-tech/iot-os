@@ -212,7 +212,6 @@ func TestARouteOutsideTheContractIsRefusedByItsName(t *testing.T) {
 			t.Fatalf("%s is refused as %s: it is %s", path, res.Body, id)
 		}
 	}
-	client.PostBody("/api/internal/devices/events", "application/json", nil).AssertStatus(http.StatusNotImplemented)
 }
 
 // The PHP application's `storage/{path}` takes the rest of the path. The framework

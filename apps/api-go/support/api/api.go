@@ -82,6 +82,9 @@ func (v *Invalid) Add(field, message string) {
 // Any reports whether anything was recorded.
 func (v *Invalid) Any() bool { return len(v.fields) > 0 }
 
+// First is the first message recorded.
+func (v *Invalid) First() string { return v.messages[v.fields[0]][0] }
+
 // Response is the 422: the first message, how many more there are, and all of them
 // by field.
 func (v *Invalid) Response() *web.Response {

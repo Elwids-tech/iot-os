@@ -45,9 +45,18 @@ func (Runtime) Handle(r *web.Request, next web.Next) *web.Response {
 	if len(token) < 32 || subtle.ConstantTimeCompare([]byte(token), []byte(bearer(r.Header.Get("Authorization")))) != 1 {
 		return api.Message(http.StatusUnauthorized, "")
 	}
+	// The runtime's batches are JSON of many small events. PHP counts fields in forms
+	// only (max_input_vars) and takes a body up to its post_max_size, so the runtime is
+	// held to the same here: a 413 is an answer it gives a report up for.
+	limits := r.Limits()
+	limits.Fields, limits.Body = web.NoLimit, runtimeBodyLimit
+	r.SetLimits(limits)
 
 	return next(r)
 }
+
+// runtimeBodyLimit is the PHP build's post_max_size (deploy/docker/api/uploads.ini).
+const runtimeBodyLimit = 26 << 20
 
 // bearer is Laravel's Request::bearerToken: what follows the last "Bearer " of the
 // header, up to a comma.
