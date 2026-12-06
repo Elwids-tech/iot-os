@@ -307,11 +307,11 @@
     },
     "POST /api/internal/devices/events": {
       "contract": "sha256:31f301f421cc6994b2ed14599525b2bf57917ad0b4e5d36ecf2e0bde6010a217",
-      "ported_in": "pending"
+      "ported_in": "384"
     },
     "POST /api/internal/devices/events/batch": {
       "contract": "sha256:417e2380c09365f352054df974e8b54eb06ca2076f10a94f848af3dce04ddf77",
-      "ported_in": "pending"
+      "ported_in": "384"
     }
   }
 }
