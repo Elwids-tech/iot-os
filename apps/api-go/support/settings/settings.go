@@ -23,6 +23,9 @@ type Settings struct {
 	// Passkeys can be a second step only where a browser offers them.
 	PasskeyRelyingParty string
 	PasskeyOrigins      []string
+	// PasskeyUserHandleSecret derives the handle a passkey knows its person by
+	// (PASSKEYS_USER_HANDLE_SECRET, or APP_KEY as it is written).
+	PasskeyUserHandleSecret string
 	// Portal addresses (spec 036): on only with a domain to claim names under.
 	AddressesEnabled bool
 	AddressesDomain  string
@@ -96,12 +99,19 @@ func Read(env *config.Env) Settings {
 		Partners:              truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
 		PasskeyRelyingParty:   relyingParty,
 		PasskeyOrigins:        origins,
-		AddressesEnabled:      on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
-		AddressesDomain:       domain,
-		RuntimeURL:            strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
-		RuntimeToken:          runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
-		OpsEnabled:            truthy(env.String("IOT_OPS_ENABLED", "")),
-		WorkerName:            env.String("IOT_WORKER_NAME", ""),
+		PasskeyUserHandleSecret: func() string {
+			if secret := env.String("PASSKEYS_USER_HANDLE_SECRET", ""); secret != "" {
+				return secret
+			}
+
+			return env.String("APP_KEY", "")
+		}(),
+		AddressesEnabled: on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
+		AddressesDomain:  domain,
+		RuntimeURL:       strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
+		RuntimeToken:     runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
+		OpsEnabled:       truthy(env.String("IOT_OPS_ENABLED", "")),
+		WorkerName:       env.String("IOT_WORKER_NAME", ""),
 	}
 }
 

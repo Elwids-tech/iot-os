@@ -296,6 +296,9 @@ Things that have cost time before. Add to this list when something surprises you
   so ahead of anything appended after it. `ResumeKeptSignIn` is therefore also
   prepended to the priority list before `AuthenticatesRequests` in
   `bootstrap/app.php`; check the order with `Route::gatherRouteMiddleware()`.
+  The same sort puts `throttle` ahead of middleware listed before it: the passkey
+  routes list `EnsurePasskeysAvailable` first, yet their `404` still counts a try and
+  carries the limit's headers.
 - **`getJson()` and `postJson()` send no cookies unless `withCredentials()`.** Cookies
   set with `withCookie()` reach only non-JSON requests by default. The test app also
   keeps auth guards, the session store and queued cookies between requests in one

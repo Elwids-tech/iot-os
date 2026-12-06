@@ -31,6 +31,8 @@ type Operation struct {
 	// Confirmed: a security change, which needs a password confirmed in the last 15
 	// minutes (`password.confirm`).
 	Confirmed bool
+	// Passkeys: only where browsers offer passkeys (EnsurePasskeysAvailable).
+	Passkeys bool
 	// Organization: the path names an organization the person must belong to, and a
 	// person who owes a second step is refused until they set one up.
 	Organization bool
@@ -53,6 +55,15 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/me/two-step/confirm", Handler: authentication.ConfirmTwoStep, SignedIn: true, Throttle: &authentication.EnrolmentLimiter},
 	{Method: http.MethodPost, Path: "/v1/me/two-step/recovery-codes", Handler: authentication.NewRecoveryCodes, SignedIn: true, Confirmed: true},
 	{Method: http.MethodDelete, Path: "/v1/me/two-step", Handler: authentication.StopTwoStep, SignedIn: true, Confirmed: true},
+	{Method: http.MethodGet, Path: "/v1/me/passkeys/options", Handler: authentication.PasskeyOptions, SignedIn: true, Confirmed: true, Passkeys: true},
+	{Method: http.MethodPost, Path: "/v1/me/passkeys", Handler: authentication.AddPasskey, SignedIn: true, Confirmed: true, Passkeys: true},
+	// Removing a passkey stays possible where passkeys cannot be used; the handler asks
+	// for the confirmation after looking the passkey up, as the PHP route's binding does.
+	{Method: http.MethodDelete, Path: "/v1/me/passkeys/{passkey}", Handler: authentication.RemovePasskey, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/auth/passkeys/options", Handler: authentication.SignInPasskeyOptions, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
+	{Method: http.MethodPost, Path: "/v1/auth/passkeys", Handler: authentication.SignInWithPasskey, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
+	{Method: http.MethodGet, Path: "/v1/auth/confirm-passkey/options", Handler: authentication.ConfirmPasskeyOptions, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
+	{Method: http.MethodPost, Path: "/v1/auth/confirm-passkey", Handler: authentication.ConfirmWithPasskey, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/two-step/reset", Handler: authentication.ResetTwoStep, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
@@ -73,12 +84,17 @@ func API(route *routing.Router, cfg *config.Config) {
 				guards = append(guards, authentication.SetUp{})
 			}
 		}
-		// Counted before anything else, so a refused sign-in costs a try too.
+		// Counted before anything else, so a refused sign-in costs a try too: Laravel's
+		// middleware priority puts `throttle` ahead of what the route lists before it.
 		if operation.Throttle != nil {
 			guards = append(guards, *operation.Throttle)
 		}
 		if operation.Confirmed {
 			guards = append(guards, authentication.PasswordConfirmed{})
+		}
+		// After `password.confirm`, in the PHP routes' order.
+		if operation.Passkeys {
+			guards = append(guards, authentication.PasskeysAvailable{})
 		}
 		if operation.Organization {
 			guards = append(guards, access.Organization{})
@@ -142,7 +158,7 @@ var uuids = map[string]bool{
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`).
-var numbers = map[string]bool{"{user}": true}
+var numbers = map[string]bool{"{user}": true, "{passkey}": true}
 
 func digits(value string) bool {
 	for _, c := range value {

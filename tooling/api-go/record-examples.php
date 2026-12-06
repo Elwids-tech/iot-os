@@ -929,6 +929,141 @@ DB::table('activity_log')->where('event', 'person.two_step_reset')->delete();
 DB::table('jobs')->where('queue', 'alerts')->delete();
 $codesUsed();
 
+/* ---------------------------------------------------------------- passkeys */
+
+// Spec 034's passkeys: added behind a confirmed password, used to sign in (both steps at
+// once) and to confirm the person, and removed. The passkey is the software one in
+// passkey-authenticator.php, the same every run, so what is stored is compared as it is;
+// options carry a random challenge, so the Go tests check those answers' shape.
+require __DIR__.'/passkey-authenticator.php';
+$pia = $person('Pia Passkey', 'passkey@example.test');
+$optionsOf = static function (string $name) use (&$examples): array {
+    return json_decode((string) json_encode($examples[$name]['response']['body']->options), true, 512, JSON_THROW_ON_ERROR);
+};
+$passkey = new PasskeyAuthenticator;
+$addOptions = '/api/v1/me/passkeys/options';
+$add = '/api/v1/me/passkeys';
+$signInOptions = '/api/v1/auth/passkeys/options';
+$signIn = '/api/v1/auth/passkeys';
+$confirmOptions = '/api/v1/auth/confirm-passkey/options';
+$confirmPasskey = '/api/v1/auth/confirm-passkey';
+$passkeyEffects = <<<'SQL'
+    select json_build_object(
+        'passkeys', (select json_agg(json_build_object('name', p.name, 'credential_id', p.credential_id, 'credential', p.credential::json,
+            'relying_party_id', p.relying_party_id, 'used', p.last_used_at is not null) order by p.id) from public.passkeys p where p.user_id = u.id),
+        'activity', (select json_agg(json_build_object('event', event, 'properties', properties) order by id) from public.activity_log where subject_id = u.id and event like 'person.passkey%'),
+        'mails', (select count(*) from public.jobs where queue = 'alerts')
+    )::text as effects from public.users u where u.email = 'passkey@example.test'
+    SQL;
+$keepEffects = static function (string $name) use (&$examples, $passkeyEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $passkeyEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($passkeyEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+// Adding one.
+$expect($guest->send('passkeys.add.guest', 'GET', $addOptions), 401, 'passkey options for a guest');
+$session = $browser();
+$session->signIn('passkeys.add.login', $pia->email);
+$expect($session->send('passkeys.add.unconfirmed', 'GET', $addOptions), 423, 'passkey options without a confirmed password');
+$expect($session->send('passkeys.store.unconfirmed', 'POST', $add, ['name' => 'Laptop', 'credential' => $passkey->register(['challenge' => 'AAAA'])]), 423, 'a passkey without a confirmed password');
+$expect($session->send('passkeys.add.confirm-password', 'POST', $confirm, ['password' => PASSWORD]), 204, 'the password confirmed for a passkey');
+$expect($session->send('passkeys.store.no-options', 'POST', $add, ['name' => 'Laptop', 'credential' => $passkey->register(['challenge' => 'AAAA'])]), 422, 'a passkey nobody asked options for');
+$expect($session->send('passkeys.add.options', 'GET', $addOptions), 200, 'passkey options');
+$right = $passkey->register($optionsOf('passkeys.add.options'));
+foreach ([
+    'empty' => [],
+    'long' => ['name' => str_repeat('n', 61), 'credential' => $right],
+    'blank' => ['name' => '   ', 'credential' => $right],
+    'number' => ['name' => 7, 'credential' => $right],
+    'shape' => ['name' => 'Laptop', 'credential' => ['id' => 'x', 'rawId' => 'x', 'type' => 'password', 'response' => 'none']],
+    'format' => ['name' => 'Laptop', 'credential' => ['id' => 'x', 'rawId' => 'x', 'type' => 'public-key', 'response' => ['clientDataJSON' => 'e30']]],
+] as $case => $body) {
+    $expect($session->send("passkeys.store.check.{$case}", 'POST', $add, $body), 422, "a passkey with {$case}");
+}
+// The PHP application lets the library's refusal through as a server error.
+$expect($session->send('passkeys.store.wrong-challenge', 'POST', $add, ['name' => 'Laptop', 'credential' => $passkey->register(['challenge' => PasskeyAuthenticator::base64url('another challenge')])]), 500, 'a passkey made for other options');
+$expect($session->send('passkeys.add.options.again', 'GET', $addOptions), 200, 'passkey options again');
+$expect($session->send('passkeys.store', 'POST', $add, ['name' => '  Work laptop  ', 'credential' => $passkey->register($optionsOf('passkeys.add.options.again'))]), 201, 'a passkey added');
+$keepEffects('passkeys.store.effects');
+$expect($session->send('passkeys.add.options.third', 'GET', $addOptions), 200, 'passkey options with one added');
+$expect($session->send('passkeys.store.duplicate', 'POST', $add, ['name' => 'Again', 'credential' => $passkey->register($optionsOf('passkeys.add.options.third'))]), 422, 'the same passkey added twice');
+$userHandle = PasskeyAuthenticator::fromBase64url($optionsOf('passkeys.add.options')['user']['id']);
+
+// Signing in with it: both steps at once.
+// Six tries a minute for each address: what is sent is checked from one, the passkey from another.
+$checking = $browser();
+$checking->send('passkeys.sign-in.check.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($checking->send('passkeys.sign-in.no-options', 'POST', $signIn, ['credential' => $passkey->sign(['challenge' => 'AAAA'], $userHandle)]), 422, 'a passkey sign-in nobody asked options for');
+$expect($checking->send('passkeys.sign-in.check.options', 'GET', $signInOptions), 200, 'passkey sign-in options to check against');
+foreach (['empty' => [], 'shape' => ['credential' => ['id' => 'x', 'type' => 'public-key']], 'remember' => ['credential' => $passkey->sign($optionsOf('passkeys.sign-in.check.options'), $userHandle), 'remember' => 'often']] as $case => $body) {
+    $expect($checking->send("passkeys.sign-in.check.{$case}", 'POST', $signIn, $body), 422, "a passkey sign-in with {$case}");
+}
+$signing = $browser();
+$signing->send('passkeys.sign-in.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($signing->send('passkeys.sign-in.options', 'GET', $signInOptions), 200, 'passkey sign-in options');
+$stranger = new PasskeyAuthenticator(credentialId: 'a passkey nobody added');
+$expect($signing->send('passkeys.sign-in.unknown', 'POST', $signIn, ['credential' => $stranger->sign($optionsOf('passkeys.sign-in.options'), $userHandle)]), 422, 'a passkey nobody added');
+$expect($signing->send('passkeys.sign-in.options.again', 'GET', $signInOptions), 200, 'passkey sign-in options again');
+// Signed by another key for the same credential.
+$forged = (new PasskeyAuthenticator(phrase: 'another key'))->sign($optionsOf('passkeys.sign-in.options.again'), $userHandle);
+$expect($signing->send('passkeys.sign-in.forged', 'POST', $signIn, ['credential' => $forged]), 422, 'a passkey sign-in with a forged signature');
+$expect($signing->send('passkeys.sign-in.options.third', 'GET', $signInOptions), 200, 'passkey sign-in options a third time');
+$passkey->counter = 1;
+$expect($signing->send('passkeys.sign-in', 'POST', $signIn, ['credential' => $passkey->sign($optionsOf('passkeys.sign-in.options.third'), $userHandle), 'remember' => true]), 200, 'a passkey sign-in');
+$expect($signing->send('passkeys.sign-in.me', 'GET', '/api/v1/me'), 200, 'the person a passkey signed in');
+$keepEffects('passkeys.sign-in.effects');
+$replaying = $browser();
+$replaying->send('passkeys.replay.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($replaying->send('passkeys.replay.options', 'GET', $signInOptions), 200, 'options for a replayed counter');
+$expect($replaying->send('passkeys.replay', 'POST', $signIn, ['credential' => $passkey->sign($optionsOf('passkeys.replay.options'), $userHandle)]), 422, 'a passkey whose counter did not move');
+foreach (range(1, 5) as $try) {
+    $replaying->send("passkeys.limit.{$try}", 'POST', $signIn, []);
+}
+$expect($replaying->send('passkeys.limited', 'POST', $signIn, []), 429, 'the seventh passkey sign-in in a minute');
+
+// Confirming the person with it, instead of the password.
+$expect($guest->send('passkeys.confirm.guest', 'GET', $confirmOptions), 401, 'passkey confirmation options for a guest');
+$confirming = $browser();
+$confirming->signIn('passkeys.confirm.login', $pia->email);
+$expect($confirming->send('passkeys.confirm.unconfirmed', 'DELETE', $add.'/1'), 423, 'a removal before the confirmation');
+$expect($confirming->send('passkeys.confirm.options', 'GET', $confirmOptions), 200, 'passkey confirmation options');
+$passkey->counter = 2;
+$expect($confirming->send('passkeys.confirm', 'POST', $confirmPasskey, ['credential' => $passkey->sign($optionsOf('passkeys.confirm.options'), $userHandle)]), 200, 'a passkey confirmation');
+$notTheirs = $browser();
+// Not the admin: the confirmation section used up their minute.
+$notTheirs->signIn('passkeys.confirm.other.login', $nobody->email);
+$expect($notTheirs->send('passkeys.confirm.other.options', 'GET', $confirmOptions), 200, 'passkey confirmation options for someone without one');
+$passkey->counter = 3;
+$expect($notTheirs->send('passkeys.confirm.other', 'POST', $confirmPasskey, ['credential' => $passkey->sign($optionsOf('passkeys.confirm.other.options'), $userHandle)]), 422, 'someone else\'s passkey as a confirmation');
+
+// Removing it.
+$piaPasskey = (int) DB::table('passkeys')->where('user_id', $pia->getKey())->value('id');
+$expect($notTheirs->send('passkeys.destroy.other.confirm-password', 'POST', $confirm, ['password' => PASSWORD]), 204, 'a password confirmed to remove a passkey');
+$expect($notTheirs->send('passkeys.destroy.other', 'DELETE', "{$add}/{$piaPasskey}"), 404, 'someone else\'s passkey removed');
+$expect($confirming->send('passkeys.destroy.missing', 'DELETE', $add.'/999999'), 404, 'a passkey nobody has removed');
+$expect($confirming->send('passkeys.destroy.word', 'DELETE', $add.'/laptop'), 404, 'a passkey named by a word');
+$expect($confirming->send('passkeys.destroy', 'DELETE', "{$add}/{$piaPasskey}"), 204, 'a passkey removed');
+$keepEffects('passkeys.destroy.effects');
+
+// Where passkeys cannot be used: a relying party that is an address.
+$unusable = static function (string $value): void {
+    putenv("PASSKEYS_RP_ID={$value}");
+    $_ENV['PASSKEYS_RP_ID'] = $_SERVER['PASSKEYS_RP_ID'] = $value;
+};
+$unusable('127.0.0.1');
+$expect($guest->send('passkeys.unavailable.sign-in', 'GET', $signInOptions), 404, 'passkey sign-in options where passkeys cannot be used');
+$expect($confirming->send('passkeys.unavailable.add', 'GET', $addOptions), 404, 'passkey options where passkeys cannot be used');
+$expect($confirming->send('passkeys.unavailable.destroy', 'DELETE', $add.'/999999'), 404, 'a removal where passkeys cannot be used');
+$unusable('');
+
+// Back as they were.
+DB::table('passkeys')->where('user_id', $pia->getKey())->delete();
+foreach (['kept_sign_ins', 'sessions'] as $table) {
+    DB::table($table)->whereIn('user_id', [$pia->getKey(), $nobody->getKey()])->delete();
+}
+DB::table('activity_log')->where('event', 'like', 'person.passkey%')->delete();
+DB::table('jobs')->where('queue', 'alerts')->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

@@ -412,9 +412,9 @@ As built in pull request 3e:
   in PHP's form, checked in both directions
 - [x] T044 [US4] Two-step sign-in: challenge, enrolment, recovery codes, reset; remove
   the Phase 2 refusal
-- [ ] T045 [US4] Passkeys, with a module chosen under the review rule: a passkey
+- [x] T045 [US4] Passkeys, with a module chosen under the review rule: a passkey
   registered on PHP signs in on Go and the reverse
-- [ ] T046 [US4] Password reset and confirmation, kept sign-ins, ending other
+- [x] T046 [US4] Password reset and confirmation, kept sign-ins, ending other
   sign-ins, the security-changed notification
 - [x] T047 [US4] Mail: an SMTP transport (research R14), ported templates, and a PHP
   command that exports each message's HTML and text as fixtures for comparison
@@ -523,6 +523,20 @@ Notes from building Phase 4:
   left"), and two-step was turned off again. Each change of two-step mailed the
   person and wrote its activity row, as on PHP; a reset writes neither, as on PHP.
   Left for T050: a passkey set up on PHP, signing in on this build (needs T045).
+- T045 (PR 4c): passkeys added, used to sign in (both steps at once) and to confirm
+  the person, and removed, with go-webauthn's `protocol` package checking the
+  ceremonies ([DEPENDENCIES.md](../../apps/api-go/DEPENDENCIES.md)). What is kept is
+  the PHP library's: the options in the session under laravel/passkeys' keys, the
+  credential in web-auth/webauthn-lib's JSON field for field, the user handle as the
+  HMAC laravel/passkeys derives, and the checks after the signature (user handle,
+  backup flags, counter) in its order and words. The recorder drives a software
+  passkey (`tooling/api-go/passkey-authenticator.php`, its key from a phrase, so no key
+  file is committed); the Go tests drive the same one, compare what this build stores
+  with what PHP stored, and sign in here with the credential PHP stored. Two PHP
+  answers are kept as they are: a registration made for other options is a `500`, and
+  `throttle:passkeys` counts before the availability check (Laravel's middleware
+  priority), so a `404` where passkeys cannot be used still carries the limit's
+  headers. With the passkey confirmation, T046 is done.
 
 ## Phase 5: Organizations — User Story 4 (P2)
 

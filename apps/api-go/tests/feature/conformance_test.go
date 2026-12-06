@@ -14,27 +14,29 @@ import (
 // The check every test response goes through (spec 041, FR-007): these tests prove it
 // bites, on an operation nothing has ported, answered by handlers that exist only here.
 
-// The probe's operation is one this build does not serve yet (passkeys, T045): when it
-// is ported, pick another.
-const confirmPasskey = "v1.auth.confirm-passkey"
+// The probe's operation is one this build does not serve yet (the assistant's settings
+// check): when it is ported, pick another.
+const probed = "v1.admin.assistant-settings.test"
+
+const probedPath = "/api/v1/admin/assistant-settings/test"
 
 func answering(t *testing.T, handler web.Handler) *tests.Probe {
 	t.Helper()
 
 	return &tests.Probe{
-		Open: []string{confirmPasskey},
+		Open: []string{probed},
 		Routes: func(route *routing.Router) {
-			route.Post("/api/v1/auth/confirm-passkey", handler)
+			route.Post(probedPath, handler)
 		},
 	}
 }
 
 func TestABodyTheContractDescribesIsValidated(t *testing.T) {
 	client := tests.NewProbe(t, *answering(t, func(r *web.Request) *web.Response {
-		return web.JSON(map[string]any{"confirmed": true})
+		return web.JSON(map[string]any{"data": map[string]any{"ok": true, "latency_ms": 12, "error": nil}})
 	}))
 
-	client.PostBody("/api/v1/auth/confirm-passkey", "application/json", nil).AssertStatus(http.StatusOK)
+	client.PostBody(probedPath, "application/json", nil).AssertStatus(http.StatusOK)
 
 	// No violation: had there been one, the check would have failed this test.
 	if found := tests.ExpectViolations(t); len(found) != 0 {
@@ -44,18 +46,18 @@ func TestABodyTheContractDescribesIsValidated(t *testing.T) {
 
 func TestABodyAgainstTheContractIsAViolation(t *testing.T) {
 	client := tests.NewProbe(t, *answering(t, func(r *web.Request) *web.Response {
-		// Not confirmed, and a member the contract does not have.
-		return web.JSON(map[string]any{"confirmed": false, "note": "x"})
+		// A word where the contract has a boolean, and a member missing.
+		return web.JSON(map[string]any{"data": map[string]any{"ok": "yes", "latency_ms": 12}})
 	}))
 	tests.ExpectViolations(t)
 
-	client.PostBody("/api/v1/auth/confirm-passkey", "application/json", nil)
+	client.PostBody(probedPath, "application/json", nil)
 
 	found := tests.ExpectViolations(t)
-	if len(found) != 1 || found[0].Operation != confirmPasskey || found[0].Status != http.StatusOK || found[0].Result != "violation" {
+	if len(found) != 1 || found[0].Operation != probed || found[0].Status != http.StatusOK || found[0].Result != "violation" {
 		t.Fatalf("the wrong body gave: %+v", found)
 	}
-	for _, want := range []string{"/confirmed", "note"} {
+	for _, want := range []string{"/data/ok", "error"} {
 		if !strings.Contains(found[0].Detail, want) {
 			t.Errorf("the violation does not name %s: %s", want, found[0].Detail)
 		}
@@ -68,7 +70,7 @@ func TestAStatusTheContractDoesNotListIsAViolation(t *testing.T) {
 	}))
 	tests.ExpectViolations(t)
 
-	client.PostBody("/api/v1/auth/confirm-passkey", "application/json", nil)
+	client.PostBody(probedPath, "application/json", nil)
 
 	found := tests.ExpectViolations(t)
 	if len(found) != 1 || !strings.Contains(found[0].Detail, "does not list status 418") {
@@ -78,11 +80,11 @@ func TestAStatusTheContractDoesNotListIsAViolation(t *testing.T) {
 
 func TestABodyThatIsNotJSONIsAViolation(t *testing.T) {
 	client := tests.NewProbe(t, *answering(t, func(r *web.Request) *web.Response {
-		return web.Text("confirmed")
+		return web.Text("ok")
 	}))
 	tests.ExpectViolations(t)
 
-	client.PostBody("/api/v1/auth/confirm-passkey", "application/json", nil)
+	client.PostBody(probedPath, "application/json", nil)
 
 	if found := tests.ExpectViolations(t); len(found) != 1 || !strings.Contains(found[0].Detail, "JSON body") {
 		t.Fatalf("a text body gave: %+v", found)
@@ -94,7 +96,7 @@ func TestADocumentedStatusWithoutABodyIsValidated(t *testing.T) {
 		return web.JSON(map[string]any{"message": "Unauthenticated."}).WithStatus(http.StatusUnauthorized)
 	}))
 
-	client.PostBody("/api/v1/auth/confirm-passkey", "application/json", nil).AssertStatus(http.StatusUnauthorized)
+	client.PostBody(probedPath, "application/json", nil).AssertStatus(http.StatusUnauthorized)
 
 	if found := tests.ExpectViolations(t); len(found) != 0 {
 		t.Fatalf("a documented status was refused: %+v", found)

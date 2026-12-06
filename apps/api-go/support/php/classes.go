@@ -18,3 +18,7 @@ const (
 // Classes is every name in the table, for the test that compares it with what the
 // database holds.
 var Classes = []string{User, Organization, Device, Dashboard}
+
+// Passkey is named in the answer to a path that names no passkey. The database never
+// stores it, so it is not in Classes.
+const Passkey = `Laravel\Passkeys\Passkey`
