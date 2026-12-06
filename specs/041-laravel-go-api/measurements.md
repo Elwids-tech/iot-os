@@ -76,3 +76,5 @@ second, in about a tenth of its memory, with no failed requests; SC-006 holds. S
 met for the four reads but not for whole pages: the device and dashboard pages need
 `device.show`, `measurements/history` and the alert limits first. Phase 4 starts only on
 the owner's word.
+
+The owner's answer, 2026-12-06: go. Phase 4 starts.

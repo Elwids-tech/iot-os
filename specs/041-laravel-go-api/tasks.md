@@ -264,9 +264,11 @@ As built in pull request 2b:
 - [x] T041 [US3] Rebuild the Go stack; walk the portal (sign in, device list, device,
   dashboard); run the isolation check and the measurement; write the SC-005 verdict
   into measurements.md (SC-004)
-- [ ] T042 [US3] **Stop.** Give measurements.md to the owner. Phase 4 starts only on
+- [x] T042 [US3] **Stop.** Give measurements.md to the owner. Phase 4 starts only on
   their word. On a no: one pull request removes apps/api-go, its overlays, image, CI
   job and tooling, and marks ADR-057 rejected (SC-005)
+
+The owner read measurements.md and said go on 2026-12-06: Phase 4 starts.
 
 Phase 3 goes in several pull requests, each from main: 3a is T034 and T035; the
 latest measurement, the dashboard, the isolation check and the measurement follow.
