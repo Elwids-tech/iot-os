@@ -72,6 +72,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/administration", Handler: administration.Administration, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/name", Handler: administration.Rename, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/members", Handler: administration.Members, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.UpdateMember, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.RemoveMember, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/roles", Handler: administration.Roles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/role-permissions", Handler: administration.RolePermissions, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
@@ -167,7 +169,7 @@ var uuids = map[string]bool{
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`).
-var numbers = map[string]bool{"{user}": true, "{passkey}": true}
+var numbers = map[string]bool{"{user}": true, "{passkey}": true, "{member}": true, "{role}": true}
 
 func digits(value string) bool {
 	for _, c := range value {

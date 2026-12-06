@@ -19,6 +19,7 @@ use App\Domain\Administration\Services\OrganizationDefaultRoles;
 use App\Domain\Administration\Services\OrganizationRoleManager;
 use App\Domain\Authorization\Enums\OrganizationRoleName;
 use App\Domain\Authorization\Models\PlatformRole;
+use App\Domain\Authorization\Models\Role;
 use App\Domain\Authorization\Permissions\PlatformAdministrationPermission;
 use App\Domain\Billing\Models\BillingAccount;
 use App\Domain\Branding\Models\Brand;
@@ -1240,6 +1241,130 @@ $expect($session->send('members.manager', 'GET', $organizationPath($vault, 'memb
 DB::table('organization_permission')->where('organization_id', $vault->getKey())->delete();
 $vault->forceFill(['permissions_restricted' => false])->save();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
+
+/* ------------------------------------- changing and removing an organization's members */
+
+// Asha changes Tess's roles and removes her; Vik, given a People Lead role in Acme for
+// the while, may change people but holds no device management, so he may not hand it
+// out. Tess has an agent connection in Acme and one in Harbour Shop: only Acme's ends.
+// Everything is put back afterwards, Tess's membership included.
+$memberPath = static fn (Organization|string $organization, int|string $member): string => '/api/v1/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/members/'.$member;
+$roleId = static fn (Organization $organization, string $name): int => (int) DB::table('roles')->where('organization_id', $organization->getKey())->where('name', $name)->value('id');
+$peopleLead = Role::query()->create(['organization_id' => $acme->getKey(), 'name' => 'custom-people-lead', 'display_name' => 'People Lead', 'is_default' => false, 'guard_name' => 'web']);
+$peopleLead->syncPermissions(['Organization.view', 'Device.view', 'User.view-any', 'User.create', 'User.update', 'User.delete', 'Role.view-any']);
+DB::table('model_has_roles')->insert(['role_id' => $peopleLead->getKey(), 'model_type' => $viewer->getMorphClass(), 'model_id' => $viewer->getKey(), 'organization_id' => $acme->getKey()]);
+$memberAgents = [];
+foreach (['m' => $acme, 'o' => $harbour] as $token => $where) {
+    $memberAgents[] = $client = (string) Str::uuid();
+    DB::table('oauth_clients')->insert(['id' => $client, 'name' => 'Member agent', 'redirect_uris' => '[]', 'grant_types' => '[]', 'revoked' => false, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('agent_connections')->insert(['uuid' => (string) Str::uuid(), 'user_id' => $twoStep->getKey(), 'organization_id' => $where->getKey(), 'oauth_client_id' => $client,
+        'access_level' => 'read', 'expires_at' => '2099-01-01 00:00:00', 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('oauth_access_tokens')->insert(['id' => str_repeat($token, 80), 'user_id' => $twoStep->getKey(), 'client_id' => $client, 'revoked' => false, 'created_at' => LONG_AGO, 'updated_at' => LONG_AGO]);
+    DB::table('oauth_refresh_tokens')->insert(['id' => str_repeat(strtoupper($token), 80), 'access_token_id' => str_repeat($token, 80), 'revoked' => false]);
+}
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+$memberEffects = <<<'SQL'
+    select json_build_object(
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+            'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+            'properties', properties, 'changes', attribute_changes) order by id), '[]') from public.activity_log where event like 'organization.member.%'),
+        'memberships', (select json_agg(json_build_object('person', u.email, 'organization', o.slug) order by u.email, o.slug)
+            from public.organization_user m join public.users u on u.id = m.user_id join public.organizations o on o.id = m.organization_id
+            where u.email in ('twostep@example.test', 'viewer@example.test')),
+        'roles', (select json_agg(json_build_object('person', u.email, 'organization', o.slug, 'role', r.name) order by u.email, o.slug, r.name)
+            from public.model_has_roles a join public.users u on u.id = a.model_id join public.roles r on r.id = a.role_id join public.organizations o on o.id = a.organization_id
+            where u.email in ('twostep@example.test', 'viewer@example.test')),
+        'agents', (select json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id), 'revoked', revoked_at is not null,
+            'reason', revoked_reason, 'by', (select email from public.users where id = revoked_by_user_id)) order by organization_id) from public.agent_connections where oauth_client_id in (select id from public.oauth_clients where name = 'Member agent')),
+        'access_tokens', (select json_agg(json_build_object('token', left(id, 1), 'revoked', revoked, 'touched', updated_at > '2026-01-10 09:00:00') order by id) from public.oauth_access_tokens where id in (repeat('m', 80), repeat('o', 80))),
+        'refresh_tokens', (select json_agg(json_build_object('token', left(id, 1), 'revoked', revoked) order by id) from public.oauth_refresh_tokens where id in (repeat('M', 80), repeat('O', 80)))
+    )::text as effects
+    SQL;
+$keepMemberEffects = static function (string $name) use (&$examples, $memberEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $memberEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($memberEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$memberRole = $roleId($acme, 'member');
+$moderatorRole = $roleId($acme, 'moderator');
+$adminRole = $roleId($acme, 'organization-admin');
+
+$expect($guest->send('member.update.guest', 'PUT', $memberPath($acme, $twoStep->getKey()), ['role_ids' => [$memberRole]]), 401, 'a role change by a guest');
+$expect($guest->send('member.destroy.guest', 'DELETE', $memberPath($acme, $twoStep->getKey())), 401, 'a removal by a guest');
+
+$session = $browser();
+$session->signIn('member.login.admin', $admin->email);
+foreach ([
+    'empty' => [], 'text' => ['role_ids' => 'all'], 'none' => ['role_ids' => []], 'word' => ['role_ids' => ['member']],
+    'fraction' => ['role_ids' => [1.5]], 'twice' => ['role_ids' => [$memberRole, $memberRole]], 'null' => ['role_ids' => null],
+    'mixed' => ['role_ids' => [$memberRole, 'x', $memberRole]],
+] as $case => $body) {
+    $expect($session->send("member.update.check.{$case}", 'PUT', $memberPath($acme, $twoStep->getKey()), $body), 422, "a role change with {$case}");
+}
+// Keys are not looked at: a map of role ids is a list of them.
+$expect($session->send('member.update.keyed', 'PUT', $memberPath($acme, $twoStep->getKey()), ['role_ids' => ['first' => $memberRole]]), 200, 'role ids by key');
+$expect($session->send('member.update.unknown-person', 'PUT', $memberPath($acme, 999999), ['role_ids' => [$memberRole]]), 404, 'a role change for nobody');
+$expect($session->send('member.update.not-a-number', 'PUT', $memberPath($acme, 'tess'), ['role_ids' => [$memberRole]]), 404, 'a role change by name');
+$expect($session->send('member.update.unknown-organization', 'PUT', $memberPath((string) Str::uuid(), $twoStep->getKey()), ['role_ids' => [$memberRole]]), 404, 'a role change in an unknown organization');
+$expect($session->send('member.update.unknown-person.invalid', 'PUT', $memberPath($acme, 999999), []), 404, 'an invalid role change for nobody');
+$expect($session->send('member.update.outsider', 'PUT', $memberPath($acme, $nobody->getKey()), ['role_ids' => [$memberRole]]), 404, 'a role change for someone outside');
+$expect($session->send('member.update.foreign-role', 'PUT', $memberPath($acme, $twoStep->getKey()), ['role_ids' => [$roleId($harbour, 'member')]]), 422, 'a role of another organization');
+$expect($session->send('member.update.missing-role', 'PUT', $memberPath($acme, $twoStep->getKey()), ['role_ids' => [$memberRole, 999999]]), 422, 'a role nobody has');
+$expect($session->send('member.update.other', 'PUT', $memberPath($beacon, $viewer->getKey()), ['role_ids' => [$roleId($beacon, 'member')]]), 403, 'a role change in another organization');
+$expect($session->send('member.update', 'PUT', $memberPath($acme, $twoStep->getKey()), ['role_ids' => [$moderatorRole, (string) $memberRole]]), 200, 'a role change');
+$expect($session->send('member.update.same', 'PUT', $memberPath($acme, $twoStep->getKey()), ['role_ids' => [$memberRole, $moderatorRole]]), 200, 'the same roles again');
+$expect($session->send('member.update.last-admin', 'PUT', $memberPath($acme, $admin->getKey()), ['role_ids' => [$memberRole]]), 422, 'the last administrator demoted');
+$expect($session->send('member.update.self', 'PUT', $memberPath($acme, $admin->getKey()), ['role_ids' => [$adminRole, $memberRole]]), 200, 'the administrator keeps the role');
+$keepMemberEffects('member.update.effects');
+
+// Vik: a member everywhere in Acme but for the People Lead role.
+$lead = $browser();
+$lead->signIn('member.login.lead', $viewer->email);
+$expect($lead->send('member.update.lead.escalate', 'PUT', $memberPath($acme, $twoStep->getKey()), ['role_ids' => [$adminRole]]), 422, 'a lead handing out administration');
+$expect($lead->send('member.update.lead.above', 'PUT', $memberPath($acme, $admin->getKey()), ['role_ids' => [$memberRole]]), 422, 'a lead changing the administrator');
+$expect($lead->send('member.destroy.lead.above', 'DELETE', $memberPath($acme, $admin->getKey())), 422, 'a lead removing the administrator');
+$expect($lead->send('member.update.lead', 'PUT', $memberPath($acme, $viewer->getKey()), ['role_ids' => [$memberRole, $peopleLead->getKey()]]), 200, 'a lead keeping their own roles');
+$lead->send('member.update.lead.moderator', 'PUT', $memberPath($acme, $twoStep->getKey()), ['role_ids' => [$memberRole]]);
+$session2 = $browser();
+$session2->signIn('member.login.nobody', $nobody->email);
+$expect($session2->send('member.update.no-role', 'PUT', $memberPath($harbour, $admin->getKey()), ['role_ids' => [$roleId($harbour, 'member')]]), 403, 'a role change by someone with no role');
+$expect($session2->send('member.update.no-role.invalid', 'PUT', $memberPath($harbour, $admin->getKey()), ['role_ids' => 'x']), 422, 'an invalid role change by someone with no role');
+$expect($session2->send('member.destroy.no-role', 'DELETE', $memberPath($harbour, $admin->getKey())), 403, 'a removal by someone with no role');
+
+// Removal: Tess goes, her Acme agent connection ends, and she cannot go twice.
+$expect($session->send('member.destroy.last-admin', 'DELETE', $memberPath($acme, $admin->getKey())), 422, 'the last administrator removed');
+$expect($session->send('member.destroy.outsider', 'DELETE', $memberPath($acme, $nobody->getKey())), 404, 'someone outside removed');
+$expect($session->send('member.destroy.unknown-person', 'DELETE', $memberPath($acme, 999999)), 404, 'nobody removed');
+$expect($session->send('member.destroy.other', 'DELETE', $memberPath($beacon, $viewer->getKey())), 403, 'a removal in another organization');
+$expect($session->send('member.destroy', 'DELETE', $memberPath($acme, $twoStep->getKey())), 204, 'a removal');
+$expect($session->send('member.destroy.again', 'DELETE', $memberPath($acme, $twoStep->getKey())), 404, 'a removal twice');
+$keepMemberEffects('member.destroy.effects');
+
+// The platform changes a member of an organization Mona does not belong to.
+$codesUsed();
+$platform = $browser();
+$expect($platform->signIn('member.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($platform->send('member.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+$expect($platform->send('member.update.manager', 'PUT', $memberPath($beacon, $viewer->getKey()), ['role_ids' => [$roleId($beacon, 'member')]]), 200, 'a role change by the platform');
+$keepMemberEffects('member.manager.effects');
+
+// Back as they were.
+$twoStep->organizations()->attach($acme->getKey());
+DB::table('model_has_roles')->where('model_type', $twoStep->getMorphClass())->whereIn('model_id', [$twoStep->getKey(), $viewer->getKey(), $admin->getKey()])
+    ->whereIn('organization_id', [$acme->getKey(), $beacon->getKey()])->delete();
+DB::table('model_has_roles')->insert([
+    ['role_id' => $adminRole, 'model_type' => $admin->getMorphClass(), 'model_id' => $admin->getKey(), 'organization_id' => $acme->getKey()],
+    ['role_id' => $memberRole, 'model_type' => $viewer->getMorphClass(), 'model_id' => $viewer->getKey(), 'organization_id' => $acme->getKey()],
+    ['role_id' => $roleId($beacon, 'moderator'), 'model_type' => $viewer->getMorphClass(), 'model_id' => $viewer->getKey(), 'organization_id' => $beacon->getKey()],
+    ['role_id' => $memberRole, 'model_type' => $twoStep->getMorphClass(), 'model_id' => $twoStep->getKey(), 'organization_id' => $acme->getKey()],
+]);
+$peopleLead->delete();
+DB::table('agent_connections')->whereIn('oauth_client_id', $memberAgents)->delete();
+DB::table('oauth_refresh_tokens')->whereIn('id', [str_repeat('M', 80), str_repeat('O', 80)])->delete();
+DB::table('oauth_access_tokens')->whereIn('id', [str_repeat('m', 80), str_repeat('o', 80)])->delete();
+DB::table('oauth_clients')->whereIn('id', $memberAgents)->delete();
+DB::table('activity_log')->where('event', 'like', 'organization.member.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $manager->getKey()])->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
 
 /* ------------------------------------------------- an organization's devices */
 
