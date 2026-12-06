@@ -257,11 +257,11 @@ As built in pull request 2b:
 - [x] T038 [P] [US3] tooling/verify-api-isolation.mjs: two people in different
   organizations, at least 10,000 requests for the other's data, expects none answered;
   runs against either build (SC-006)
-- [ ] T039 [P] [US3] A bench-only Octane image in deploy/docker/api, used by no Compose
+- [x] T039 [P] [US3] A bench-only Octane image in deploy/docker/api, used by no Compose
   file and leaving composer.json untouched (research R16)
-- [ ] T040 [US3] tooling/measure-api.mjs for the three targets under one CPU cap,
+- [x] T040 [US3] tooling/measure-api.mjs for the three targets under one CPU cap,
   writing a dated table to specs/041-laravel-go-api/measurements.md (FR-022)
-- [ ] T041 [US3] Rebuild the Go stack; walk the portal (sign in, device list, device,
+- [x] T041 [US3] Rebuild the Go stack; walk the portal (sign in, device list, device,
   dashboard); run the isolation check and the measurement; write the SC-005 verdict
   into measurements.md (SC-004)
 - [ ] T042 [US3] **Stop.** Give measurements.md to the owner. Phase 4 starts only on
@@ -383,6 +383,24 @@ As built in pull request 3d:
   message) from one nobody has (404 naming the model and the UUID). That is how PHP
   answers, so the Go build does the same; it shows whether a UUID exists somewhere,
   not what it holds. The owner decides whether to change it in both.
+
+As built in pull request 3e:
+
+- T039: `deploy/docker/api/Dockerfile.octane-bench`, FrankenPHP 1.13.5 on PHP 8.4.27
+  with Octane 2.23 added inside the image and 8 workers, as ADR-038 benchmarked. No
+  Compose file names it; composer.json and composer.lock are untouched. It installs
+  its dependencies afresh: the build context carries a checkout's own `vendor/`.
+- T040: `tooling/measure-api.mjs` builds each target and runs it beside the dev stack on
+  a network of its own, joined to the stack's internal network, with the stack api
+  container's environment (PHP as production, without debug) and a 4-CPU cap, and
+  drives it from a load container on the same network (not through the host's port
+  forwarding). A run measures the targets of the build that owns the database, so PHP
+  and Octane run on a PHP stack and Go on a Go stack; rows collect in
+  `.local/measurements/api.jsonl`, and `--write` turns today's into the table in
+  `measurements.md` with the SC-005 verdict.
+- T041: the stack was switched to Go, the portal walked, the leak test (3d) and the
+  measurement run, and the stack switched back. The results, how far to trust them,
+  the walk and the verdict are in [measurements.md](measurements.md).
 
 ## Phase 4: Authentication (pull request 4) — User Story 4 (P2)
 

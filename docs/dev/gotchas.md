@@ -534,6 +534,15 @@ Things that have cost time before. Add to this list when something surprises you
   text and decode them as PHP does.
 - **An answer that holds "now" cannot match a recording.** List the field in the
   example's `moments` (recorder) and the replay checks it holds a time instead.
+- **The API images' build context includes `apps/api/vendor`.** `.dockerignore` does
+  not leave it out, so `COPY apps/api ./` after `composer install` puts a checkout's
+  own vendor folder (with its dev packages) over the image's. CI builds from a clean
+  checkout; a local image built for measuring installs afresh after the copy.
+- **`docker run --env-file` cannot carry a value over several lines** (the Passport
+  keys). Pass `-e NAME` and give docker the value in its own environment.
+- **A container that reaches for the database as it starts needs the network first.**
+  `docker run` then `docker network connect` is too late for the Go build, which exits
+  when it cannot resolve `timescaledb`: `docker create`, connect, then `docker start`.
 - **Go's HTTP client sends a GET again when a kept-alive connection drops with no
   answer.** A fake service that closes the connection to stand for "unreachable" is
   asked twice; `tests/runtime.go` refuses every try.

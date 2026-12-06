@@ -141,7 +141,7 @@ function asks(attacker, victim) {
   const list = []
   for (const organization of victim.organizations) {
     list.push({ path: `/api/v1/organizations/${organization}/devices`, theirs: true })
-    list.push({ path: `/api/v1/organizations/${organization}/devices?per_page=100&sort=-last_seen_at`, theirs: true })
+    list.push({ path: `/api/v1/organizations/${organization}/devices?per_page=100&sort=-last_seen`, theirs: true })
     list.push({ path: `/api/v1/organizations/${organization}/dashboards`, theirs: true })
     for (const device of sample(victim.devices.get(organization), 250)) {
       for (const named of [device, device.toUpperCase()]) {

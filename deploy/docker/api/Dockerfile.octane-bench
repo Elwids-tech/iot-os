@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# The PHP application on Laravel Octane and FrankenPHP, for measuring only (spec 041,
+# T039, research R16; ADR-038 is still Proposed). No Compose file uses it and it is
+# never released. Octane is added inside the image: the repository's composer.json and
+# composer.lock stay as they are.
+#
+#   docker build -f deploy/docker/api/Dockerfile.octane-bench -t iot-os-bench-octane .
+#
+# tooling/measure-api.mjs builds and runs it. Pinned to ADR-038's benchmark: FrankenPHP
+# 1.13.5 on the release image's PHP patch release, 8 workers.
+FROM dunglas/frankenphp:1.13.5-php8.4.27-bookworm
+RUN install-php-extensions pdo_pgsql pcntl opcache bcmath gd zip \
+    && apt-get update && apt-get install -y --no-install-recommends unzip poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+WORKDIR /app
+COPY apps/api ./
+# A checkout's own vendor folder is in the build context: install afresh, then add Octane.
+RUN rm -rf vendor \
+    && composer install --no-dev --no-scripts --no-interaction --prefer-dist --optimize-autoloader \
+    && composer require laravel/octane:2.23.* --update-no-dev --no-scripts --no-interaction \
+    && composer dump-autoload --no-dev --optimize
+COPY contracts /var/contracts
+COPY deploy/docker/api/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
+COPY deploy/docker/api/release.ini /usr/local/etc/php/conf.d/release.ini
+RUN php artisan vendor:publish --provider="Laravel\Octane\OctaneServiceProvider" --tag=octane-config --no-interaction \
+    && mkdir -p storage/app/private storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache \
+    # Octane writes its worker script into public/ when it starts.
+    && chown -R www-data:www-data storage bootstrap/cache public /config /data
+USER www-data
+EXPOSE 8000
+CMD ["php", "artisan", "octane:frankenphp", "--host=0.0.0.0", "--port=8000", "--workers=8", "--max-requests=500"]
