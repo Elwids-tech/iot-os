@@ -42,7 +42,6 @@ var eventTypes = []string{
 // available (501), which the runtime retries, so nothing is lost.
 var laterEventTypes = []string{
 	"workflow.deployment.v1", "workflow.suspended.v1", "workflow.transition.v1", "workflow.membership.v1", "automation.intent.v1",
-	"device.connectivity.v1", "usage.data_points.v1",
 }
 
 // BatchLimit is the most events one batch may carry; the runtime sends at most 100.
@@ -372,6 +371,12 @@ func apply(ctx context.Context, one report) (map[string]any, error) {
 		return sourcePresence(ctx, p, now)
 	case "retention.cleanup.v1":
 		return retentionCleanup(ctx, p)
+	case "usage.data_points.v1":
+		// Stored-reading counts per organization and hour (spec 029 US3); no device involved.
+		return usageCounts(ctx, p, now)
+	case "device.connectivity.v1":
+		// Gateway and source episodes name no device, so they come before the device lookup.
+		return connectivityEpisode(ctx, p, one.uuid, now)
 	case "discovery.birth.v1", "gateway.presence.v1":
 		return gatewayReport(ctx, one.kind, p, now)
 	}

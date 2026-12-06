@@ -677,6 +677,16 @@ Notes from building Phase 4:
   runtime's routes are not held to the form field limit, which PHP applies to forms
   only: a full batch was answered 413 before.
 
+  Part 8c adds usage counts (`usage.data_points.v1`) and connectivity episodes
+  (`device.connectivity.v1`), the two reports that stopped the runtime's queue on this
+  build within minutes. Usage is counted per organization and hour for the account the
+  organization belonged to then, against the allowance of the month, with overage
+  recorded against the plan assignment whose prices apply. An episode makes its alert,
+  its line in the event log and its audit entry. Still refused, and so held by the
+  runtime: usage that owes the account's owners a threshold email, overage past a
+  trial's end, a hosted gateway's episode, and a time written in a form the runtime
+  does not write. Automation intents and workflow reports remain for Phase 10.
+
 ## Phase 9: Adapters — User Story 4 (P2)
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked

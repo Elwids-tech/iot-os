@@ -2846,6 +2846,12 @@ foreach (array_keys($eventTables) as $table) {
     DB::statement("create table recorded_before.{$table} as table public.{$table}");
 }
 DB::statement('create table recorded_before.billing_device_peaks as table public.billing_device_peaks');
+// Usage and connectivity reports write these; they are put back whole.
+$eventWhole = ['automation_alert_devices', 'billing_usage_shares', 'billing_usage', 'billing_overage', 'billing_data_point_buckets', 'billing_usage_watermarks', 'billing_notices',
+    'billing_plan_assignments', 'billing_plans', 'billing_allowance_overrides'];
+foreach ([...$eventWhole, 'automation_alerts', 'notification_events'] as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
 
 $eventSetup = <<<'SQL'
     do $$
@@ -2915,6 +2921,14 @@ $eventSetup = <<<'SQL'
             ('00000000-0000-4000-8000-0000000e00e5', stopping, configuration, '00000000-0000-4000-8000-0000000e0091', '00000000-0000-4000-8000-0000000e0075', '2', 'pending', 'evt-stop-2', pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
             ('00000000-0000-4000-8000-0000000e00e6', stopping, configuration, '00000000-0000-4000-8000-0000000e0091', '00000000-0000-4000-8000-0000000e0076', '3', 'pending', 'evt-stop-3', pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
             ('00000000-0000-4000-8000-0000000e00e7', stopping, configuration, '00000000-0000-4000-8000-0000000e0091', '00000000-0000-4000-8000-0000000e0077', '4', 'sent', 'evt-stop-4', pump.created_by, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+
+        -- Usage (spec 029): Beacon Holdings may store 1,000 data points a month, on a paid plan.
+        insert into public.billing_allowance_overrides (billing_account_id, kind, value, note, created_at, updated_at)
+            select id, 'data_points', 1000, 'Recorded.', '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00' from public.billing_accounts where name = 'Beacon Holdings';
+        insert into public.billing_plans (uuid, name, created_at, updated_at) values ('00000000-0000-4000-8000-0000000e0b01', 'Recorded plan', '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00');
+        insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at)
+            select '00000000-0000-4000-8000-0000000e0b02', a.id, p.id, 'paid', '2025-12-01 00:00:00+00'
+              from public.billing_accounts a, public.billing_plans p where a.name = 'Beacon Holdings' and p.uuid = '00000000-0000-4000-8000-0000000e0b01';
     end
     $$
     SQL;
@@ -3060,6 +3074,65 @@ $batch('mixed', 200, ['events' => [
     ['uuid' => '00000000-0000-4000-8000-eeee90000007', 'type' => 'device.presence.v1', 'payload' => [...$present, 'presence' => 'online', 'last_seen_at' => '2026-02-01T11:00:00Z']],
 ]]);
 
+// Usage counts (spec 029 US3): cumulative per organization and hour, so only an increase
+// counts. Beacon Holdings has an allowance and no owner to write to; Acme Group has no limit.
+$beaconUuid = $beacon->uuid;
+$vaultUuid = Organization::where('slug', 'vault-works')->value('uuid');
+$counts = static fn (array $buckets, mixed $generated = '2026-01-10T10:05:00Z', string $through = '2026-01-10T09:00:00Z'): array => [
+    'schema_version' => 1, 'generated_at' => $generated, 'final_through' => $through, 'buckets' => $buckets];
+$bucket = static fn (string $organization, string $hour, mixed $count, mixed $final = true): array => ['organization_uuid' => $organization, 'hour' => $hour, 'count' => $count, 'final' => $final];
+$report('usage.version', 422, 'usage.data_points.v1', [...$counts([]), 'schema_version' => 2]);
+$report('usage.no-version', 422, 'usage.data_points.v1', ['generated_at' => '2026-01-10T10:05:00Z', 'final_through' => '2026-01-10T09:00:00Z', 'buckets' => []]);
+$report('usage.no-time', 422, 'usage.data_points.v1', ['schema_version' => 1, 'final_through' => '2026-01-10T09:00:00Z', 'buckets' => []]);
+$report('usage.bad-time', 422, 'usage.data_points.v1', $counts([], ['2026-01-10T10:05:00Z']));
+$report('usage.no-buckets', 422, 'usage.data_points.v1', ['schema_version' => 1, 'generated_at' => '2026-01-10T10:05:00Z', 'final_through' => '2026-01-10T09:00:00Z']);
+$report('usage.buckets.keyed', 422, 'usage.data_points.v1', $counts(['first' => $bucket($acmeUuid, '2026-01-10T09:00:00Z', 1)]));
+$report('usage.bucket.not-a-uuid', 422, 'usage.data_points.v1', $counts([$bucket($acmeUuid, '2026-01-10T09:00:00Z', 1), $bucket('first', '2026-01-10T09:00:00Z', 1)]));
+$report('usage.bucket.no-hour', 422, 'usage.data_points.v1', $counts([['organization_uuid' => $acmeUuid, 'count' => 1, 'final' => true]]));
+$report('usage.bucket.negative', 422, 'usage.data_points.v1', $counts([$bucket($acmeUuid, '2026-01-10T09:00:00Z', -1)]));
+$report('usage.bucket.fraction', 422, 'usage.data_points.v1', $counts([$bucket($acmeUuid, '2026-01-10T09:00:00Z', 1.5)]));
+$report('usage.bucket.final', 422, 'usage.data_points.v1', $counts([$bucket($acmeUuid, '2026-01-10T09:00:00Z', 1, 'yes')]));
+$first = $counts([$bucket($acmeUuid, '2026-01-10T09:00:00Z', 40), $bucket($beaconUuid, '2026-01-10T09:00:00Z', 900), $bucket(NO_SUCH, '2026-01-10T09:00:00Z', 5), $bucket($acmeUuid, '2026-01-10T10:00:00Z', '7', 0)]);
+$report('usage', 200, 'usage.data_points.v1', $first);
+$report('usage.again', 200, 'usage.data_points.v1', $first);
+$report('usage.more', 200, 'usage.data_points.v1', $counts([$bucket($acmeUuid, '2026-01-10T09:00:00Z', 55), $bucket($beaconUuid, '2026-01-10T10:00:00+00:00', 300), $bucket($vaultUuid, '2026-01-10T10:00:00Z', 50),
+    $bucket($beaconUuid, '2026-02-01T00:00:00Z', 10)], '2026-01-10T11:05:00Z', '2026-01-10T10:00:00Z'));
+$report('usage.lower', 200, 'usage.data_points.v1', $counts([$bucket($beaconUuid, '2026-01-10T09:00:00Z', 100)], '2026-01-10T09:05:00Z', '2026-01-10T08:00:00Z'));
+$report('usage.empty', 200, 'usage.data_points.v1', $counts([], '2026-01-10T12:05:00.250Z', '2026-01-10T11:00:00Z'));
+
+// Connectivity episodes (spec 018): one alert per episode of a device, gateway or source.
+$adapterUuid = DB::table('device_adapters')->where('organization_id', $acme->getKey())->orderBy('id')->value('uuid');
+$episode = static fn (string $transition, array $subject, int $number, array $more = []): array => ['organization_uuid' => $acmeUuid, 'transition' => $transition, 'at' => '2026-01-10T09:10:00Z',
+    'episode' => $number, 'subject' => $subject, 'affected_device_uuids' => ['00000000-0000-4000-8000-0000000e00d1'], ...$more];
+$deviceSubject = ['kind' => 'device', 'device_uuid' => '00000000-0000-4000-8000-0000000e00d1'];
+$gatewaySubject = ['kind' => 'gateway', 'connection_uuid' => EVENTS_CONNECTION, 'edge_node_id' => 'evt-edge'];
+$sourceSubject = ['kind' => 'source', 'adapter_uuid' => $adapterUuid];
+$opening = ['cause' => 'missed_check_in', 'offline_since' => '2026-01-10T09:05:00Z', 'last_heard_at' => '2026-01-10T08:55:00Z', 'last_observed_at' => '2026-01-10T08:54:00Z', 'offline_after_seconds' => 600,
+    'offline_after_automatic' => true, 'reporting_interval_seconds' => 60, 'grace_seconds' => 120];
+$report('episode.bad-transition', 422, 'device.connectivity.v1', $episode('paused', $deviceSubject, 1));
+$report('episode.no-transition', 422, 'device.connectivity.v1', array_diff_key($episode('opened', $deviceSubject, 1), ['transition' => true]));
+$report('episode.no-time', 422, 'device.connectivity.v1', array_diff_key($episode('opened', $deviceSubject, 1), ['at' => true]));
+$report('episode.bad-kind', 422, 'device.connectivity.v1', $episode('opened', ['kind' => 'site'], 1));
+$report('episode.no-subject', 422, 'device.connectivity.v1', array_diff_key($episode('opened', $deviceSubject, 1), ['subject' => true]));
+$report('episode.no-number', 422, 'device.connectivity.v1', array_diff_key($episode('opened', $deviceSubject, 1), ['episode' => true]));
+$report('episode.no-devices', 422, 'device.connectivity.v1', array_diff_key($episode('opened', $deviceSubject, 9), ['affected_device_uuids' => true]));
+$report('episode.not-a-uuid', 422, 'device.connectivity.v1', $episode('opened', ['kind' => 'device', 'device_uuid' => 'first'], 1));
+$report('episode.unknown-organization', 200, 'device.connectivity.v1', [...$episode('opened', $deviceSubject, 1), 'organization_uuid' => NO_SUCH]);
+$report('episode.unknown-device', 200, 'device.connectivity.v1', $episode('opened', ['kind' => 'device', 'device_uuid' => NO_SUCH], 1));
+$report('episode.other-organization', 200, 'device.connectivity.v1', [...$episode('opened', $deviceSubject, 1), 'organization_uuid' => $beaconUuid]);
+$report('episode.opened', 200, 'device.connectivity.v1', $episode('opened', $deviceSubject, 1, $opening));
+$report('episode.opened.again', 200, 'device.connectivity.v1', $episode('opened', $deviceSubject, 1, [...$opening, 'cause' => 'death_certificate']));
+$report('episode.cleared', 200, 'device.connectivity.v1', $episode('cleared', $deviceSubject, 1, ['at' => '2026-01-10T09:20:00Z']));
+$report('episode.cleared.again', 200, 'device.connectivity.v1', $episode('cleared', $deviceSubject, 1, ['at' => '2026-01-10T09:25:00Z']));
+// A clear that arrives before its opening is history: the opening brings the true time.
+$report('episode.gateway.cleared', 200, 'device.connectivity.v1', $episode('cleared', $gatewaySubject, 2, ['at' => '2026-01-10T09:30:00Z', 'offline_since' => '2026-01-10T09:12:00Z', 'cause' => 'gateway_offline']));
+$report('episode.gateway.opened', 200, 'device.connectivity.v1', $episode('opened', $gatewaySubject, 2, ['at' => '2026-01-10T09:13:00Z', 'offline_after_seconds' => '300', 'offline_after_automatic' => 0]));
+$report('episode.gateway.bare', 200, 'device.connectivity.v1', $episode('cleared', $gatewaySubject, 3, ['affected_device_uuids' => []]));
+$report('episode.source.opened', 200, 'device.connectivity.v1', $episode('opened', $sourceSubject, 1, ['cause' => 'source_disconnected', 'poll_interval_seconds' => 30, 'affected_device_uuids' => [NO_SUCH]]));
+$report('episode.source.stopped', 200, 'device.connectivity.v1', $episode('stopped', $sourceSubject, 1, ['at' => '2026-01-10T09:40:00Z', 'stop_reason' => 'monitoring_disabled']));
+$report('episode.stopped.no-reason', 422, 'device.connectivity.v1', $episode('stopped', $sourceSubject, 2));
+$report('episode.unknown-cause', 200, 'device.connectivity.v1', $episode('opened', $deviceSubject, 2, ['cause' => 'weather']));
+
 $eventEffects = <<<'SQL'
     select json_build_object(
         'devices', (select json_agg(json_build_object('code', code, 'lifecycle', lifecycle, 'presence', presence, 'deployment_status', deployment_status, 'generation', deployment_generation,
@@ -3082,7 +3155,7 @@ $eventEffects = <<<'SQL'
         'operations', (select json_agg(json_build_object('uuid', uuid, 'status', status, 'outstanding_key', outstanding_key, 'completed', completed_at is not null, 'diagnostic', diagnostic) order by uuid)
             from public.device_operations where uuid::text like '00000000-0000-4000-8000-0000000e00f%' and uuid <> '00000000-0000-4000-8000-0000000e00f5'),
         'activity', (select json_agg(json_build_object('log', log_name, 'description', description, 'event', event, 'organization', (select slug from public.organizations where id = organization_id),
-            'subject_type', subject_type, 'subject_uuid', subject_uuid, 'subject_name', subject_name, 'causer_type', causer_type,
+            'subject_type', subject_type, 'subject_uuid', case when exists (select 1 from public.automation_alerts x where x.uuid::text = subject_uuid::text) then 'an alert' else subject_uuid::text end, 'subject_name', subject_name, 'causer_type', causer_type,
             'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id)
             from public.activity_log where id > :activity),
         'inbox', (select json_agg(json_build_object('uuid', uuid, 'type', type) order by uuid) from public.device_inbox),
@@ -3090,6 +3163,31 @@ $eventEffects = <<<'SQL'
             'occurred_at', case when e.occurred_at > now() - interval '1 day' then 'now' else e.occurred_at::text end,
             'sequence', e.sequence - coalesce((select b.sequence from (:streams) b where b.organization_id = e.organization_id), 0)) order by e.id)
             from public.integration_events e where e.id > :events),
+        'usage', (select json_agg(json_build_object('account', a.name, 'kind', u.kind, 'month', u.month, 'count', u.count, 'overage', u.overage) order by a.name, u.kind, u.month)
+            from public.billing_usage u join public.billing_accounts a on a.id = u.billing_account_id),
+        'shares', (select json_agg(json_build_object('account', a.name, 'organization', s.organization_name, 'known', s.organization_id is not null, 'same', s.organization_id = (select id from public.organizations o where o.uuid = s.organization_uuid),
+            'kind', s.kind, 'month', s.month, 'count', s.count) order by a.name, s.organization_name, s.kind, s.month)
+            from public.billing_usage_shares s join public.billing_accounts a on a.id = s.billing_account_id),
+        'overage', (select json_agg(json_build_object('account', a.name, 'kind', v.kind, 'month', v.month, 'plan', (select p.uuid from public.billing_plan_assignments p where p.id = v.plan_assignment_id), 'quantity', v.quantity)
+            order by a.name, v.kind, v.month) from public.billing_overage v join public.billing_accounts a on a.id = v.billing_account_id),
+        'buckets', (select json_agg(json_build_object('organization', coalesce((select slug from public.organizations o where o.uuid = b.organization_uuid), b.organization_uuid::text), 'hour', b.hour, 'count', b.count,
+            'account', (select name from public.billing_accounts a where a.id = b.billing_account_id)) order by b.hour, b.organization_uuid) from public.billing_data_point_buckets b),
+        'watermarks', (select json_agg(json_build_object('source', source, 'final_through', final_through, 'reported_at', reported_at) order by source) from public.billing_usage_watermarks),
+        'notices', (select count(*) from public.billing_notices),
+        'alerts', (select json_agg(json_build_object('kind', kind, 'severity', severity, 'episode', episode, 'key', episode_key, 'organization', (select slug from public.organizations where id = organization_id),
+            'device', (select code from public.devices where id = subject_device_id), 'gateway', (select edge_node_id from public.sparkplug_gateways where id = subject_gateway_id),
+            'adapter', (select name from public.device_adapters where id = subject_adapter_id), 'activated_at', activated_at, 'cleared_at', cleared_at,
+            'activation', activation_transition_id, 'clear', clear_transition_id, 'cause', cause, 'offline_since', offline_since, 'last_seen_at', last_seen_at, 'last_observed_at', last_observed_at,
+            'threshold_seconds', threshold_seconds, 'threshold_automatic', threshold_automatic, 'reporting_interval_seconds', reporting_interval_seconds, 'poll_interval_seconds', poll_interval_seconds,
+            'grace_seconds', grace_seconds, 'stopped_reason', stopped_reason, 'held', held, 'workflow', automation_workflow_id,
+            'devices', (select json_agg(d.code order by d.code) from public.automation_alert_devices l join public.devices d on d.id = l.device_id where l.automation_alert_id = x.id)) order by episode_key)
+            from public.automation_alerts x where id > :alerts),
+        'notifications', (select json_agg(json_build_object('alert', x.episode_key, 'source', n.source, 'organization', (select slug from public.organizations where id = n.organization_id),
+            'keyed', n.event_key = encode(sha256(('connectivity:' || x.uuid || ':' || case when n.status = 'firing' then 'opened' when n.summary like 'Back online%' then 'cleared' else 'stopped' end)::bytea), 'hex'),
+            'severity', n.severity, 'status', n.status, 'active', n.active, 'title', n.title, 'summary', n.summary,
+            'linked', n.link = '/organizations/' || (select uuid from public.organizations where id = n.organization_id) || '/alerts/' || x.uuid, 'service', n.service, 'labels', n.labels,
+            'occurred_at', n.occurred_at, 'occurrences', n.occurrences, 'seen', n.last_seen_at > now() at time zone 'UTC' - interval '1 day') order by x.episode_key, n.status)
+            from public.notification_events n join public.automation_alerts x on n.incident_key = encode(sha256(('connectivity:' || x.uuid)::bytea), 'hex') where n.id > :notifications),
         'peaks', (select json_agg(json_build_object('peak', peak, 'this_month', month = date_trunc('month', now() at time zone 'UTC')::date) order by billing_account_id, month) from public.billing_device_peaks)
     )::text as effects
     SQL;
@@ -3099,6 +3197,8 @@ $streamsBefore = collect(DB::select('select organization_id, sequence from recor
     ->map(fn (object $stream) => "select {$stream->organization_id}::bigint as organization_id, {$stream->sequence}::bigint as sequence")->implode(' union all ');
 $eventEffects = strtr($eventEffects, [
     ':activity' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.activity_log'),
+    ':alerts' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.automation_alerts'),
+    ':notifications' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.notification_events'),
     ':events' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.integration_events'),
     ':streams' => $streamsBefore !== '' ? $streamsBefore : 'select null::bigint as organization_id, 0::bigint as sequence where false',
 ]);
@@ -3108,10 +3208,27 @@ $examples['events.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'b
 // PHP application's answer only: a test of the Go build expects its refusal.
 $report('failed.kept', 200, 'device.failed.v1', $device('5', ['generation' => 2, 'diagnostic' => 'The runtime could not stop it.']));
 array_pop($eventOrder);
+// An account with an owner that reaches 80% of its allowance is written to, which this
+// recording keeps for the PHP application's answer only: the Go build refuses it.
+DB::table('billing_allowance_overrides')->insert(['billing_account_id' => $acme->billing_account_id, 'kind' => 'data_points', 'value' => 100, 'note' => 'Recorded.']);
+$jobsBefore = (int) DB::table('jobs')->max('id');
+$report('usage.threshold', 200, 'usage.data_points.v1', $counts([$bucket($acmeUuid, '2026-01-10T09:00:00Z', 90)]));
+array_pop($eventOrder);
+// The email it queued is the recording's, not a test's.
+DB::table('jobs')->where('id', '>', $jobsBefore)->delete();
 $examples['events.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => $eventOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
 // Everything is put back as it was copied.
+foreach ($eventWhole as $table) {
+    DB::statement("delete from public.{$table}");
+}
+foreach (array_reverse($eventWhole) as $table) {
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+foreach (['automation_alerts', 'notification_events'] as $table) {
+    DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.id = now.id)");
+}
 foreach ($eventTables as $table => $key) {
     DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.{$key} = now.{$key})");
 }
