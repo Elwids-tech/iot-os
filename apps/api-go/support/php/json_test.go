@@ -59,3 +59,14 @@ func TestWhatPHPCannotDecodeIsNothing(t *testing.T) {
 		t.Error("511 nested lists do not decode, where PHP's json_decode reads them")
 	}
 }
+
+func TestEncodeStoredWritesAsPHPDoes(t *testing.T) {
+	value, _ := php.Decode([]byte(`{"path":"/a/b","name":"café 😀","quote":"\"\\","tab":"\t\u0001","list":[1,1.5,true,null],"empty":{}}`))
+	want := `{"path":"\/a\/b","name":"caf\u00e9 \ud83d\ude00","quote":"\"\\","tab":"\t\u0001","list":[1,1.5,true,null],"empty":[]}`
+	if got := php.EncodeStored(value, false); got != want {
+		t.Errorf("stored as %s, not %s", got, want)
+	}
+	if got := php.EncodeStored("/a/b", true); got != `"/a/b"` {
+		t.Errorf("with slashes kept it is %s", got)
+	}
+}

@@ -118,3 +118,15 @@ func Refused(field, message string) *web.Response {
 func RouteNotFound(r *web.Request) *web.Response {
 	return Message(http.StatusNotFound, "The route "+strings.TrimPrefix(r.URL.Path, "/")+" could not be found.")
 }
+
+// Bearer is Laravel's Request::bearerToken: what follows the last "Bearer " of an
+// Authorization header, up to a comma.
+func Bearer(header string) string {
+	at := strings.LastIndex(strings.ToLower(header), "bearer ")
+	if at < 0 {
+		return ""
+	}
+	token, _, _ := strings.Cut(header[at+len("bearer "):], ",")
+
+	return token
+}
