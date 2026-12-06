@@ -49,6 +49,23 @@ final class SessionAuthenticationTest extends TestCase
             ->assertJsonPath('data.organizations.0.slug', $organization->slug);
     }
 
+    public function test_a_persons_organizations_are_listed_by_name(): void
+    {
+        $user = User::factory()->create();
+        $zenith = Organization::factory()->create(['name' => 'Zenith Depot']);
+        $acme = Organization::factory()->create(['name' => 'Acme Manufacturing']);
+        $user->organizations()->attach([$zenith->getKey(), $acme->getKey()]);
+        // A rename moves the row, which an unordered list would follow.
+        $acme->update(['name' => 'Acme Works']);
+
+        $this->actingAs($user)
+            ->withHeader('Origin', 'http://localhost')
+            ->getJson('/api/v1/me')
+            ->assertOk()
+            ->assertJsonPath('data.organizations.0.name', 'Acme Works')
+            ->assertJsonPath('data.organizations.1.name', 'Zenith Depot');
+    }
+
     public function test_repeated_failed_logins_are_throttled_per_account_and_address(): void
     {
         $this->withoutMiddleware(ValidateCsrfToken::class);

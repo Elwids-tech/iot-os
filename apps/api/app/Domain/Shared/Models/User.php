@@ -51,11 +51,14 @@ class User extends Authenticatable implements OAuthenticatable, PasskeyUser
     }
 
     /**
+     * The person's organizations, by name: lists show them in this order on either build
+     * of the API (spec 041), whichever row was written last.
+     *
      * @return BelongsToMany<Organization, $this>
      */
     public function organizations(): BelongsToMany
     {
-        return $this->belongsToMany(Organization::class);
+        return $this->belongsToMany(Organization::class)->orderBy('organizations.name')->orderBy('organizations.id');
     }
 
     /**

@@ -1064,6 +1064,106 @@ foreach (['kept_sign_ins', 'sessions'] as $table) {
 DB::table('activity_log')->where('event', 'like', 'person.passkey%')->delete();
 DB::table('jobs')->where('queue', 'alerts')->delete();
 
+/* --------------------------------- an organization's context, overview and name */
+
+// What the portal loads for an organization (its context), the administration overview,
+// and a rename. Mona manages every organization from the platform, behind her second step.
+$organizationPath = static fn (Organization|string $organization, string $part): string => '/api/v1/organizations/'.($organization instanceof Organization ? $organization->uuid : $organization).'/'.$part;
+$managerSecret = 'GEZDGNBVGY3TQOJQ';
+$manager = $person('Mona Manager', 'manager@example.test', [
+    'two_factor_secret' => encrypt($managerSecret), 'two_factor_recovery_codes' => encrypt('[]'), 'two_factor_confirmed_at' => LONG_AGO,
+]);
+$managers = PlatformRole::query()->create(['key' => 'recorded-managers', 'display_name' => 'Recorded managers']);
+$managers->permissions()->attach(Permission::query()->whereIn('name', [PlatformAdministrationPermission::ACCESS->value, PlatformAdministrationPermission::MANAGE_ORGANIZATIONS->value])->pluck('id'));
+$manager->platformRoles()->attach($managers->getKey());
+$organizationEffects = <<<'SQL'
+    select coalesce(json_agg(json_build_object('event', event, 'subject_type', subject_type, 'subject_name', subject_name,
+        'causer', (select email from public.users where id = causer_id), 'organization', (select slug from public.organizations where id = organization_id),
+        'properties', properties, 'changes', attribute_changes) order by id), '[]')::text as effects
+    from public.activity_log where event = 'organization.updated'
+    SQL;
+$keepOrganizationEffects = static function (string $name) use (&$examples, $organizationEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $organizationEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($organizationEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+
+$expect($guest->send('organization.context.guest', 'GET', $organizationPath($acme, 'context')), 401, 'the context for a guest');
+$expect($guest->send('organization.administration.guest', 'GET', $organizationPath($acme, 'administration')), 401, 'the overview for a guest');
+$expect($guest->send('organization.name.guest', 'PUT', $organizationPath($acme, 'name'), ['name' => 'Acme']), 401, 'a rename by a guest');
+
+$session = $browser();
+$session->signIn('organization.login.admin', $admin->email);
+$expect($session->send('organization.context', 'GET', $organizationPath($acme, 'context')), 200, 'the context');
+$expect($session->send('organization.context.logo', 'GET', $organizationPath($harbour, 'context')), 200, 'the context of an organization with its own logo');
+$expect($session->send('organization.context.other', 'GET', $organizationPath($beacon, 'context')), 403, 'the context of another organization');
+$expect($session->send('organization.context.unknown', 'GET', $organizationPath((string) Str::uuid(), 'context')), 404, 'the context of an unknown organization');
+$expect($session->send('organization.context.not-a-uuid', 'GET', $organizationPath('acme-manufacturing', 'context')), 404, 'the context by slug');
+$expect($session->send('organization.administration', 'GET', $organizationPath($acme, 'administration')), 200, 'the overview');
+$expect($session->send('organization.administration.moderator', 'GET', $organizationPath($harbour, 'administration')), 200, 'the overview for a moderator');
+$expect($session->send('organization.administration.other', 'GET', $organizationPath($beacon, 'administration')), 403, 'the overview of another organization');
+$expect($session->send('organization.administration.unknown', 'GET', $organizationPath((string) Str::uuid(), 'administration')), 404, 'the overview of an unknown organization');
+$expect($session->send('organization.administration.not-a-uuid', 'GET', $organizationPath('acme-manufacturing', 'administration')), 404, 'the overview by slug');
+foreach ([
+    'empty' => [], 'blank' => ['name' => '   '], 'number' => ['name' => 7], 'list' => ['name' => ['Acme']], 'long' => ['name' => str_repeat('n', 256)],
+] as $case => $body) {
+    $expect($session->send("organization.name.check.{$case}", 'PUT', $organizationPath($acme, 'name'), $body), 422, "a rename with {$case}");
+}
+$expect($session->send('organization.name.same', 'PUT', $organizationPath($acme, 'name'), ['name' => 'Acme Manufacturing']), 200, 'a rename to the same name');
+$expect($session->send('organization.name', 'PUT', $organizationPath($acme, 'name'), ['name' => '  Acme Works  ']), 200, 'a rename');
+$expect($session->send('organization.name.other', 'PUT', $organizationPath($beacon, 'name'), ['name' => 'Beacon']), 404, 'a rename of another organization');
+$expect($session->send('organization.name.moderator', 'PUT', $organizationPath($harbour, 'name'), ['name' => 'Harbour']), 403, 'a rename by a moderator');
+$expect($session->send('organization.name.unknown', 'PUT', $organizationPath((string) Str::uuid(), 'name'), ['name' => 'Nobody']), 404, 'a rename of an unknown organization');
+$expect($session->send('organization.name.method', 'PATCH', $organizationPath($acme, 'name'), ['name' => 'Acme']), 405, 'a PATCH of the name');
+
+// A direct grant in another organization, and someone who owes a second step.
+$session = $browser();
+$session->signIn('organization.login.viewer', $viewer->email);
+$expect($session->send('organization.context.viewer', 'GET', $organizationPath($beacon, 'context')), 200, 'the context with a direct grant');
+$expect($session->send('organization.administration.member', 'GET', $organizationPath($acme, 'administration')), 200, 'the overview for a member');
+$expect($session->send('organization.name.member', 'PUT', $organizationPath($acme, 'name'), ['name' => 'Acme']), 403, 'a rename by a member');
+$session = $browser();
+$session->signIn('organization.login.required', $strict->email);
+$expect($session->send('organization.context.two-step-owed', 'GET', $organizationPath($vault, 'context')), 403, 'the context for someone who must set up two-step');
+$expect($session->send('organization.administration.two-step-owed', 'GET', $organizationPath($vault, 'administration')), 403, 'the overview for someone who must set up two-step');
+
+// The platform: an organization Mona does not belong to.
+$session = $browser();
+$expect($session->signIn('organization.login.manager', $manager->email), 202, 'the manager signs in');
+$expect($session->send('organization.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+$expect($session->send('organization.context.manager', 'GET', $organizationPath($beacon, 'context')), 403, 'the context for the platform');
+$expect($session->send('organization.administration.manager', 'GET', $organizationPath($beacon, 'administration')), 200, 'the overview for the platform');
+$expect($session->send('organization.name.manager', 'PUT', $organizationPath($beacon, 'name'), ['name' => 'Beacon Laboratories']), 200, 'a rename by the platform');
+$keepOrganizationEffects('organization.name.effects');
+
+// Where the billing account's portal addresses are on: links open at its main address,
+// a custom domain only while the account may have one.
+$addresses = static function (string $on, string $domain): void {
+    foreach (['PORTAL_ADDRESSES' => $on, 'PORTAL_ADDRESSES_DOMAIN' => $domain] as $variable => $value) {
+        putenv("{$variable}={$value}");
+        $_ENV[$variable] = $_SERVER[$variable] = $value;
+    }
+};
+$domainId = DB::table('portal_addresses')->insertGetId([
+    'uuid' => (string) Str::uuid(), 'billing_account_id' => $branded->getKey(), 'kind' => 'domain', 'host' => 'monitor.example.test',
+    'state' => 'active', 'created_at' => now(), 'updated_at' => now(),
+]);
+$addresses('on', 'portal.example.test');
+$session = $browser();
+$session->signIn('organization.login.addresses', $admin->email);
+$expect($session->send('organization.context.address', 'GET', $organizationPath($acme, 'context')), 200, 'the context with a portal address');
+DB::table('billing_allowance_overrides')->insert(['billing_account_id' => $branded->getKey(), 'kind' => 'custom_domain', 'value' => 1, 'note' => 'recorded example', 'set_by' => $super->getKey(), 'created_at' => now(), 'updated_at' => now()]);
+$expect($session->send('organization.context.domain', 'GET', $organizationPath($acme, 'context')), 200, 'the context with a custom domain');
+$expect($session->send('organization.context.plain', 'GET', $organizationPath($beacon, 'context'), null), 403, 'the context of an organization of another account');
+$addresses('off', '');
+
+// Back as they were.
+DB::table('billing_allowance_overrides')->where('billing_account_id', $branded->getKey())->where('kind', 'custom_domain')->delete();
+DB::table('portal_addresses')->where('id', $domainId)->delete();
+$acme->refresh()->forceFill(['name' => 'Acme Manufacturing'])->save();
+$beacon->refresh()->forceFill(['name' => 'Beacon Labs'])->save();
+DB::table('activity_log')->where('event', 'organization.updated')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $strict->getKey(), $manager->getKey()])->delete();
+
 /* ------------------------------------------------- an organization's devices */
 
 $devices = "/api/v1/organizations/{$acme->uuid}/devices";

@@ -97,3 +97,25 @@ func Images(ctx context.Context, root string, ids []int64) (map[int64]*Image, er
 
 	return images, nil
 }
+
+// Allows reports whether a billing account has an allowance: the account's override,
+// else its open plan's, else not (the PHP application's Allowances::allows for an
+// on-or-off kind).
+func Allows(ctx context.Context, account int64, kind string) (bool, error) {
+	found, err := db.Select[int](ctx, `
+		select 1 from public.billing_accounts account
+		 where account.id = ? and account.deleted_at is null
+		   and 1 = case
+		     when exists (select 1 from public.billing_allowance_overrides override
+		                   where override.billing_account_id = account.id and override.kind = ?)
+		       then (select override.value from public.billing_allowance_overrides override
+		              where override.billing_account_id = account.id and override.kind = ? limit 1)
+		     else coalesce((select allowance.value from public.billing_plan_allowances allowance
+		                     where allowance.kind = ? and allowance.billing_plan_id = (
+		                       select assignment.billing_plan_id from public.billing_plan_assignments assignment
+		                        where assignment.billing_account_id = account.id and assignment.ended_at is null
+		                        order by assignment.id limit 1)), 0)
+		   end`, account, kind, kind, kind)
+
+	return len(found) > 0, err
+}

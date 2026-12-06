@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/access"
+	"app/domain/administration"
 	"app/domain/authentication"
 	"app/domain/dashboards"
 	"app/domain/devices"
@@ -65,6 +66,11 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/auth/confirm-passkey/options", Handler: authentication.ConfirmPasskeyOptions, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/confirm-passkey", Handler: authentication.ConfirmWithPasskey, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/two-step/reset", Handler: authentication.ResetTwoStep, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/context", Handler: administration.Context, SignedIn: true, Organization: true},
+	// The administration routes bind the organization and authorize in the handler, as
+	// the PHP controllers do: platform staff who manage organizations reach any of them.
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/administration", Handler: administration.Administration, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/name", Handler: administration.Rename, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},

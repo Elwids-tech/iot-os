@@ -1,6 +1,7 @@
 package branding
 
 import (
+	"context"
 	"net/url"
 	"slices"
 	"strings"
@@ -86,4 +87,50 @@ func nameIn(host, domain string) bool {
 	}
 
 	return !slices.Contains(reservedNames, name) && !strings.HasPrefix(name, claimPrefix)
+}
+
+// MainURL is the portal's URL on a billing account's main address (spec 036, FR-033),
+// where a link a person copies should open: its custom domain, else its name, among
+// the active addresses its plan allows. Nil when portal addresses are off, the
+// organization has no account, or the account has no such address. The scheme and
+// port are the platform portal's (PortalAddresses::mainFor and url).
+func MainURL(ctx context.Context, account *int64) (*string, error) {
+	deployment := settings.From(ctx)
+	if !deployment.AddressesEnabled || account == nil {
+		return nil, nil
+	}
+	addresses, err := db.Select[struct {
+		Kind string
+		Host string
+	}](ctx, `select kind, host from public.portal_addresses
+		where billing_account_id = ? and state = 'active'
+		order by case kind when 'domain' then 0 else 1 end, id`, *account)
+	if err != nil || len(addresses) == 0 {
+		return nil, err
+	}
+	if branded, err := Allows(ctx, *account, "branding"); err != nil || !branded {
+		return nil, err
+	}
+	domains, err := Allows(ctx, *account, "custom_domain")
+	if err != nil {
+		return nil, err
+	}
+	for _, address := range addresses {
+		if address.Kind == "domain" && !domains {
+			continue
+		}
+		portal, _ := url.Parse(deployment.Portal)
+		scheme, port := "https", ""
+		if portal != nil && portal.Scheme != "" {
+			scheme = portal.Scheme
+		}
+		if portal != nil && portal.Port() != "" {
+			port = ":" + portal.Port()
+		}
+		found := scheme + "://" + address.Host + port
+
+		return &found, nil
+	}
+
+	return nil, nil
 }

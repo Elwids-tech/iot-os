@@ -299,6 +299,11 @@ Things that have cost time before. Add to this list when something surprises you
   The same sort puts `throttle` ahead of middleware listed before it: the passkey
   routes list `EnsurePasskeysAvailable` first, yet their `404` still counts a try and
   carries the limit's headers.
+- **A relation without `orderBy` lists rows in whatever order PostgreSQL finds them.**
+  An update writes a new row version, so after a rename the renamed row can move to
+  the end of a `belongsToMany` list. `User::organizations()` now orders by name, then
+  id; give any list a person sees an explicit order, or tests pass only until the
+  first update.
 - **`getJson()` and `postJson()` send no cookies unless `withCredentials()`.** Cookies
   set with `withCookie()` reach only non-JSON requests by default. The test app also
   keeps auth guards, the session store and queued cookies between requests in one

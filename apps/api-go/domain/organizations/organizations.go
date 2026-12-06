@@ -35,12 +35,12 @@ func All(ctx context.Context) ([]Organization, error) {
 		where organization.deleted_at is null order by organization.name`)
 }
 
-// Of reads the organizations a person belongs to, in the order they joined.
+// Of reads the organizations a person belongs to, by name, as the PHP relation orders them.
 func Of(ctx context.Context, user int64) ([]Organization, error) {
 	return db.Select[Organization](ctx, `select `+columns+`
 		from public.organizations organization
 		join public.organization_user membership on membership.organization_id = organization.id
-		where membership.user_id = ? and organization.deleted_at is null order by membership.id`, user)
+		where membership.user_id = ? and organization.deleted_at is null order by organization.name, organization.id`, user)
 }
 
 // RequiresTwoStep reports whether a person belongs to an organization whose members
@@ -276,4 +276,23 @@ func appendSet(ids []int64, more ...*int64) []int64 {
 	}
 
 	return ids
+}
+
+// ByUUID reads an organization that is not deleted, or nil.
+func ByUUID(ctx context.Context, uuid string) (*Organization, error) {
+	found, err := db.Select[Organization](ctx, `select `+columns+`
+		from public.organizations organization
+		where organization.uuid = ? and organization.deleted_at is null limit 1`, uuid)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+
+	return &found[0], nil
+}
+
+// Context is an organization as the portal loads it to work in it: the resource, and
+// where links to it should open (null when its billing account has no address).
+type Context struct {
+	Resource
+	PortalURL *string `json:"portal_url"`
 }
