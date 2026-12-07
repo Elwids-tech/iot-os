@@ -17,4 +17,6 @@ func Schedule(ctx context.Context, s *schedule.Schedule) {
 	s.Call("operations-heartbeat", operations.Scheduler).EveryMinute()
 	// The PHP application's `devices:prune-ledgers`, at the same time of day.
 	s.Call("devices-prune-ledgers", devices.PruneLedgers).DailyAt("03:15").WithoutOverlappingFor(2 * time.Hour)
+	// The PHP application's `alerts:prune-notifications`, at the same time of day.
+	s.Call("alerts-prune-notifications", pruneAlertNotifications).DailyAt("03:45").WithoutOverlappingFor(2 * time.Hour)
 }
