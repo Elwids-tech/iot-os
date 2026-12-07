@@ -825,6 +825,16 @@ Notes from building Phase 4:
   (`2026-01-10 08:11:00+00`), not a model's cast. A device binding with no
   configuration makes PHP's trigger view answer 500, so the recorded bindings all have
   one.
+
+  Part 10a starts the automations API that T071's verification script drives: the
+  organization's settings (turning automations on, the stop switch, which cancels the
+  actions still waiting), one automation as its editor reads it (a geofence workflow
+  as WorkflowController shows it, with an empty node config as `{}`), its canvas
+  layout, what its deployments asked for, one deployment, and the runtime's health.
+  The settings routes are named now, as a `Route::match` gave them numbered contract
+  ids. Revisions compare strictly, as PHP's `===` does: a revision sent as text is a
+  conflict. A deployment keeps no model timestamps, so its times are PostgreSQL's
+  text. Validating, saving, simulating and deploying are left for Parts 10b and 10c.
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 

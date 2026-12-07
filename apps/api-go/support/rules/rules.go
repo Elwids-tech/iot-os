@@ -341,6 +341,23 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 		if !Integer(value) {
 			return name + "must be an integer."
 		}
+	case "numeric":
+		if _, isNumber := Numeric(value); !isNumber {
+			return name + "must be a number."
+		}
+	case "between":
+		least, _ := strconv.ParseFloat(rule.args[0], 64)
+		most, _ := strconv.ParseFloat(rule.args[1], 64)
+		if size := f.size(value); size < least || size > most {
+			switch {
+			case f.numeric():
+				return name + "must be between " + rule.args[0] + " and " + rule.args[1] + "."
+			case f.has("array"):
+				return name + "must have between " + rule.args[0] + " and " + rule.args[1] + " items."
+			}
+
+			return name + "must be between " + rule.args[0] + " and " + rule.args[1] + " characters."
+		}
 	case "min":
 		least, _ := strconv.ParseFloat(rule.args[0], 64)
 		if f.size(value) < least {

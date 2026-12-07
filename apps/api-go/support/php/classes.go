@@ -42,3 +42,9 @@ const DeviceCommand = `App\Domain\Devices\Models\DeviceCommand`
 // Alert is named in the answer to a path that names no alert. The database never
 // stores it, so it is not in Classes.
 const Alert = `App\Domain\Automation\Models\Alert`
+
+// Workflow is named in the answer to a path that names no automation.
+const Workflow = `App\Domain\Automation\Models\Workflow`
+
+// Deployment is named when a path names no deployment of its automation.
+const Deployment = `App\Domain\Automation\Models\Deployment`

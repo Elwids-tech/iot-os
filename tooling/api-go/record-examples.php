@@ -5352,6 +5352,173 @@ DB::table('device_configurations')->where('uuid', '00000000-0000-4000-8000-00000
 DB::table('jobs')->where('payload', 'like', '%00000000-0000-4000-8000-0000000a0b%')->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();
 
+/* ------------------------------------------------------------ the automations */
+
+// An organization's automations (spec 008, 011, 031, 040), Part 10a: the settings that
+// turn them on and stop them, one automation as its editor reads it, its canvas layout,
+// what its deployments asked for, one deployment, and the runtime's health. A running
+// automation bound to a device that moved away, an archived one, one that moved to
+// another organization, a geofence workflow and one of Harbour's. Undone afterwards.
+$settingsBefore = DB::table('automation_settings')->get()->map(fn ($row) => (array) $row)->all();
+$app = $boot();
+$workflowSetup = <<<'SQL'
+    insert into public.automation_workflows (uuid, organization_id, name, draft_revision, workflow, definition, definition_hash, deployment_generation, deployment_status,
+        layout, layout_revision, archived_at, archived_by)
+      select ('00000000-0000-4000-8000-0000000a1f0' || n)::uuid,
+          (select id from public.organizations where slug = case when n = 5 then 'harbour-shop' else 'acme-manufacturing' end),
+          (array['Pump watch', 'Retired watch', 'Yard geofence', 'Moved watch', 'Harbour watch'])[n],
+          case n when 1 then 3 else 1 end,
+          replace(replace(case n
+            when 3 then '{"schema_version":"automation-workflow.v1","uuid":"00000000-0000-4000-8000-0000000a1f03","version_uuid":"00000000-0000-4000-8000-0000000a1f13","nodes":[{"id":"loc","type":"location.source.v1","config":{"binding":{"device_uuid":"{pump}"}}},{"id":"fence","type":"geofence.v1","config":{}},{"id":"alert","type":"action.alert.v1","config":[]},{"id":"done","type":"sink.v1","config":{"note":"é/1"}}],"edges":[{"source":"loc","target":"fence"}]}'
+            else '{"schema_version":"automation-workflow.v2","uuid":"00000000-0000-4000-8000-0000000a1f0' || n || '","nodes":[{"id":"src","type":"source.parameter.v1","config":{"binding":"pump"}},{"id":"cmp","type":"compare.v1","config":{"operator":">","value":7.5,"big":1e2}},{"id":"alert","type":"action.alert.v1","config":{}}],"edges":[{"source":"src","target":"cmp"},{"source":"cmp","target":"alert"}],"bindings":[{"role":"pump","device_uuid":"{pump}","parameter_uuid":"00000000-0000-4000-8000-0000000a1e01","unit":"bar"},{"role":"old","device_uuid":"{old}"},{"role":"again","device_uuid":"{pump}"},{"role":"odd","device_uuid":7}]}'
+          end, '{pump}', (select uuid::text from public.devices where code = 'pump-01' and organization_id = (select id from public.organizations where slug = 'acme-manufacturing'))),
+            '{old}', (select uuid::text from public.devices where code = 'old-07'))::json,
+          '{}', 'recorded-hash-' || n, case n when 1 then 2 when 3 then 1 else 0 end,
+          case n when 1 then 'applied' when 3 then 'failed' when 4 then 'suspended' else 'inactive' end,
+          case when n = 1 then '{"positions":{"src":{"x":10.5,"y":-20}},"viewport":{"x":0,"y":0,"zoom":1}}'::json end,
+          case n when 1 then 2 else 0 end,
+          case when n in (2, 4) then '2026-01-12 09:30:00+00'::timestamptz end,
+          case when n = 2 then (select id from public.users where email = 'viewer@example.test') end
+        from generate_series(1, 5) as n;
+    -- Fixed ids: the actions list names its deployment by id, and a sequence moves on after the recording.
+    insert into public.automation_deployments (id, uuid, automation_workflow_id, generation, draft_revision, target, status, stopped_reason, diagnostic, created_at, completed_at, commands_held)
+      values
+        (910001, '00000000-0000-4000-8000-0000000a1d01', (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a1f01'), 1, 1, 'active', 'succeeded', 'superseded', null,
+          '2026-01-11 08:00:00+00', '2026-01-11 08:00:01.25+00', null),
+        (910002, '00000000-0000-4000-8000-0000000a1d02', (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a1f01'), 2, 3, 'active', 'succeeded', null,
+          'device_review_required: pump', '2026-01-11 09:00:00+00', '2026-01-11 09:00:02+00', '{"reason":"writes_off","since":"2026-01-11T09:00:00Z"}'),
+        (910003, '00000000-0000-4000-8000-0000000a1d03', (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a1f02'), 1, 1, 'inactive', 'pending', null,
+          'device_review_required: ghost', '2026-01-11 10:00:00.5+00', null, null),
+        (910004, '00000000-0000-4000-8000-0000000a1d04', (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a1f03'), 1, 1, 'active', 'refused', null,
+          'Refused by the runtime.', '2026-01-11 11:00:00+00', '2026-01-11 11:00:03+00', null),
+        (910005, '00000000-0000-4000-8000-0000000a1d05', (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a1f05'), 1, 1, 'active', 'succeeded', null,
+          null, '2026-01-11 12:00:00+00', null, null);
+    update public.automation_workflows set desired_deployment_uuid = '00000000-0000-4000-8000-0000000a1d02', applied_deployment_uuid = '00000000-0000-4000-8000-0000000a1d02'
+      where uuid = '00000000-0000-4000-8000-0000000a1f01';
+    update public.automation_workflows set pending_operation_uuid = '00000000-0000-4000-8000-0000000a1d03' where uuid = '00000000-0000-4000-8000-0000000a1f02';
+    insert into public.automation_actions (id, organization_id, automation_deployment_id, node_id, kind, status, intent, command_uuid, diagnostic, expires_at, created_at, updated_at, dispatch_authorized_at)
+      select 'recorded-wf-' || n, (select id from public.organizations where slug = case when n = 5 then 'harbour-shop' else 'acme-manufacturing' end),
+          (select id from public.automation_deployments where uuid = case when n = 5 then '00000000-0000-4000-8000-0000000a1d05' when n = 1 then '00000000-0000-4000-8000-0000000a1d01'
+            else '00000000-0000-4000-8000-0000000a1d02' end::uuid),
+          case when n = 1 then 'alert' else 'stop' end, case when n = 1 then 'action.alert.v1' else 'action.command.v1' end,
+          (array['succeeded', 'accepted', 'observed_at_target', 'accepted', 'succeeded'])[n],
+          case when n <> 4 then ('{"value":' || n || ',"note":"a/b"}') else '{}' end::json,
+          case when n = 3 then '00000000-0000-4000-8000-0000000a1c03'::uuid end,
+          case when n = 3 then 'Seen at the target.' end,
+          case when n = 2 then '2026-01-11 09:05:00.123+00' else '2026-01-11 10:00:00+00' end::timestamptz,
+          '2026-01-11 09:00:00+00'::timestamptz + n * interval '1 minute', case when n <> 4 then '2026-01-11 09:30:00+00'::timestamptz end,
+          case when n = 3 then '2026-01-11 09:03:30+00'::timestamptz end
+        from generate_series(1, 5) as n;
+    insert into public.device_moves (uuid, operation_uuid, request_hash, source_organization_id, target_organization_id, billing_account_id, mover_id, origin, status, review, confirmed_at)
+      select '00000000-0000-4000-8000-0000000a1b01', '00000000-0000-4000-8000-0000000a1b02', 'recorded', acme.id, harbour.id, acme.billing_account_id,
+          (select id from public.users where email = 'admin@example.test'), 'devices', 'completed', '{}', '2026-01-12 09:30:00+00'
+        from public.organizations acme, public.organizations harbour where acme.slug = 'acme-manufacturing' and harbour.slug = 'harbour-shop';
+    insert into public.device_move_items (device_move_id, kind, source_item_id, uses_only_moving, action, omitted)
+      select (select id from public.device_moves where uuid = '00000000-0000-4000-8000-0000000a1b01'), 'automation',
+          (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a1f04'), true, 'move', '[]';
+    update public.automation_workflows set archived_by_move_id = (select id from public.device_moves where uuid = '00000000-0000-4000-8000-0000000a1b01')
+      where uuid = '00000000-0000-4000-8000-0000000a1f04';
+    SQL;
+DB::unprepared($workflowSetup);
+$examples['automations.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $workflowSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$workflowsPath = static fn (Organization $organization, string $more = ''): string => "/api/v1/organizations/{$organization->uuid}/workflows{$more}";
+$workflowUuid = static fn (int $n): string => '00000000-0000-4000-8000-0000000a1f0'.$n;
+$runtimeHealth = ['status' => 200, 'body' => '{"organization_uuid":"'.$acme->uuid.'","consumer_healthy":true,"actions":"replaced","lag_seconds":1.5,"partitions":{}}'];
+
+$guest = $browser();
+$guest->send('automations.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($guest->send('automations.show.guest', 'GET', $workflowsPath($acme, '/'.$workflowUuid(1))), 401, 'an automation for a guest');
+$nora = $browser();
+$nora->signIn('automations.login.nobody', $nobody->email);
+$expect($nora->send('automations.show.nobody', 'GET', $workflowsPath($acme, '/'.$workflowUuid(1))), 403, 'an automation of an organization she is not in');
+
+$vik = $browser();
+$vik->signIn('automations.login.viewer', $viewer->email);
+$expect($vik->send('automations.show.viewer', 'GET', $workflowsPath($acme, '/'.$workflowUuid(1))), 200, 'an automation he may see');
+$expect($vik->send('automations.actions.viewer', 'GET', $workflowsPath($acme, '/'.$workflowUuid(1).'/actions')), 200, 'what it asked for');
+$expect($vik->send('automations.settings.viewer', 'GET', $workflowsPath($acme, '/dag/settings')), 200, 'the settings he may read');
+$expect($vik->send('automations.settings.update.viewer', 'PUT', $workflowsPath($acme, '/dag/settings'), ['revision' => 0, 'enabled' => true, 'stopped' => false]), 403, 'changing them without the permission');
+$expect($vik->send('automations.layout.viewer', 'PUT', $workflowsPath($acme, '/'.$workflowUuid(1).'/layout'), ['layout_revision' => 2, 'layout' => ['positions' => []]]), 403, 'moving nodes without the permission');
+$vik->runtime = $runtimeHealth;
+$expect($vik->send('automations.health.viewer', 'GET', $workflowsPath($acme, '/dag/health')), 200, 'the health he may read');
+
+$asha = $browser();
+$asha->signIn('automations.login.admin', $admin->email);
+foreach (['running' => 1, 'archived' => 2, 'geofence' => 3, 'moved' => 4] as $case => $n) {
+    $expect($asha->send("automations.show.{$case}", 'GET', $workflowsPath($acme, '/'.$workflowUuid($n))), 200, "the {$case} automation");
+}
+$expect($asha->send('automations.show.elsewhere', 'GET', $workflowsPath($acme, '/'.$workflowUuid(5))), 404, "Harbour's automation");
+$expect($asha->send('automations.show.unknown', 'GET', $workflowsPath($acme, '/00000000-0000-4000-8000-0000000a1f09')), 404, 'no automation');
+$expect($asha->send('automations.show.not-a-uuid', 'GET', $workflowsPath($acme, '/watch')), 404, 'a path that names none');
+$expect($asha->send('automations.actions.page', 'GET', $workflowsPath($acme, '/'.$workflowUuid(1).'/actions?page=2')), 200, 'a page past the actions');
+$expect($asha->send('automations.actions.none', 'GET', $workflowsPath($acme, '/'.$workflowUuid(2).'/actions')), 200, 'an automation that asked for nothing');
+$expect($asha->send('automations.actions.elsewhere', 'GET', $workflowsPath($acme, '/'.$workflowUuid(5).'/actions')), 404, "Harbour's actions");
+$expect($asha->send('automations.deployment.running', 'GET', $workflowsPath($acme, '/'.$workflowUuid(1).'/deployments/00000000-0000-4000-8000-0000000a1d02')), 200, 'its running deployment');
+$expect($asha->send('automations.deployment.first', 'GET', $workflowsPath($acme, '/'.$workflowUuid(1).'/deployments/00000000-0000-4000-8000-0000000a1d01')), 200, 'its first deployment');
+$expect($asha->send('automations.deployment.geofence', 'GET', $workflowsPath($acme, '/'.$workflowUuid(3).'/deployments/00000000-0000-4000-8000-0000000a1d04')), 200, "the geofence's deployment");
+$expect($asha->send('automations.deployment.other', 'GET', $workflowsPath($acme, '/'.$workflowUuid(1).'/deployments/00000000-0000-4000-8000-0000000a1d03')), 404, "another automation's deployment");
+$expect($asha->send('automations.deployment.elsewhere', 'GET', $workflowsPath($acme, '/'.$workflowUuid(5).'/deployments/00000000-0000-4000-8000-0000000a1d05')), 404, "Harbour's deployment");
+$asha->runtime = ['status' => 503, 'body' => '{"message":"The rules engine is starting."}'];
+$expect($asha->send('automations.health.down', 'GET', $workflowsPath($acme, '/dag/health')), 503, 'the health while the runtime is down');
+$asha->runtime = $runtimeHealth;
+$expect($asha->send('automations.health.admin', 'GET', $workflowsPath($acme, '/dag/health')), 200, 'the health with every count');
+
+$settings = $workflowsPath($acme, '/dag/settings');
+$expect($asha->send('automations.settings.admin', 'GET', $settings), 200, 'the settings');
+$revision = (int) DB::table('automation_settings')->where('organization_id', $acme->getKey())->value('revision');
+foreach (['empty' => [], 'text' => ['revision' => 'x', 'enabled' => 'yes', 'stopped' => 2], 'negative' => ['revision' => -1, 'enabled' => true, 'stopped' => false]] as $case => $body) {
+    $expect($asha->send("automations.settings.check.{$case}", 'PUT', $settings, $body), 422, "changing the settings with {$case}");
+}
+$expect($asha->send('automations.settings.stale', 'PUT', $settings, ['revision' => $revision + 5, 'enabled' => true, 'stopped' => false]), 409, 'changing them from an old revision');
+$expect($asha->send('automations.settings.on', 'PUT', $settings, ['revision' => $revision, 'enabled' => true, 'stopped' => false]), 200, 'turning automations on');
+$expect($asha->send('automations.settings.text-revision', 'PUT', $settings, ['revision' => (string) ($revision + 1), 'enabled' => true, 'stopped' => false]), 409, 'a revision written as text');
+$expect($asha->send('automations.settings.stop', 'PUT', $settings, ['revision' => $revision + 1, 'enabled' => '1', 'stopped' => 1]), 200, 'stopping every automation');
+
+$layout = $workflowsPath($acme, '/'.$workflowUuid(1).'/layout');
+foreach (['empty' => [], 'shape' => ['layout_revision' => 'two', 'layout' => ['positions' => ['src' => ['x' => 'left', 'y' => 200001, 'z' => 1]], 'extra' => true]],
+    'viewport' => ['layout_revision' => 2, 'layout' => ['positions' => [], 'viewport' => ['x' => 1, 'zoom' => 9], 'labels' => ['src' => str_repeat('n', 81), 'cmp' => 4]]],
+    'missing' => ['layout_revision' => 2, 'layout' => ['viewport' => ['x' => 'a', 'y' => 0, 'zoom' => 0.05]]]] as $case => $body) {
+    $expect($asha->send("automations.layout.check.{$case}", 'PUT', $layout, $body), 422, "a layout with {$case}");
+}
+$expect($asha->send('automations.layout.stale', 'PUT', $layout, ['layout_revision' => 1, 'layout' => ['positions' => []]]), 409, 'a layout from an old revision');
+$expect($asha->send('automations.layout.archived', 'PUT', $workflowsPath($acme, '/'.$workflowUuid(2).'/layout'), ['layout_revision' => 9, 'layout' => ['positions' => []]]), 409, 'a layout of an archived automation');
+$expect($asha->send('automations.layout.elsewhere', 'PUT', $workflowsPath($acme, '/'.$workflowUuid(5).'/layout'), ['layout_revision' => 0, 'layout' => ['positions' => []]]), 404, "a layout of Harbour's");
+$expect($asha->send('automations.layout.moved', 'PUT', $layout, ['layout_revision' => 2,
+    'layout' => ['positions' => ['src' => ['x' => 1e2, 'y' => '-3.5'], 'cmp' => ['x' => 0, 'y' => 7]], 'viewport' => ['x' => -10.25, 'y' => 4, 'zoom' => '1.5'], 'labels' => ['src' => 'Pump pressure/é']]]), 200, 'moving the nodes');
+$expect($asha->send('automations.layout.text-revision', 'PUT', $layout, ['layout_revision' => '3', 'layout' => ['positions' => []]]), 409, 'a layout revision written as text');
+$expect($asha->send('automations.layout.cleared', 'PUT', $layout, ['layout_revision' => 3, 'layout' => ['positions' => []]]), 200, 'clearing the positions');
+
+$workflowEffects = <<<'SQL'
+    select json_build_object(
+        'workflows', (select json_agg(json_build_object('workflow', right(w.uuid::text, 2), 'layout', w.layout::text, 'layout_revision', w.layout_revision,
+            'touched', w.updated_at is not null) order by w.uuid)
+            from public.automation_workflows w where w.uuid::text like '00000000-0000-4000-8000-0000000a1f%'),
+        'settings', (select json_agg(json_build_object('enabled', s.enabled, 'stopped', s.stopped, 'revision', s.revision))
+            from public.automation_settings s where s.organization_id = (select id from public.organizations where slug = 'acme-manufacturing')),
+        'actions', (select json_agg(json_build_object('action', a.id, 'status', a.status, 'diagnostic', a.diagnostic, 'touched', a.updated_at > '2026-01-12') order by a.id)
+            from public.automation_actions a where a.id like 'recorded-wf-%'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'by', u.email, 'subject', l.subject_uuid, 'properties', l.properties) order by l.id)
+            from public.activity_log l left join public.users u on u.id = l.causer_id
+            where l.event = 'automation.settings_changed' and l.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'))
+    )::text as effects
+    SQL;
+$examples['automations.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $workflowEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($workflowEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+DB::table('activity_log')->where('event', 'automation.settings_changed')->where('organization_id', $acme->getKey())->delete();
+DB::table('automation_actions')->where('id', 'like', 'recorded-wf-%')->delete();
+DB::table('automation_workflows')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a1f%'")->update(['desired_deployment_uuid' => null, 'applied_deployment_uuid' => null, 'pending_operation_uuid' => null, 'archived_by_move_id' => null]);
+DB::table('device_move_items')->whereIn('device_move_id', DB::table('device_moves')->where('uuid', '00000000-0000-4000-8000-0000000a1b01')->select('id'))->delete();
+DB::table('device_moves')->where('uuid', '00000000-0000-4000-8000-0000000a1b01')->delete();
+DB::table('automation_deployments')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a1d%'")->delete();
+DB::table('automation_workflows')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a1f%'")->delete();
+DB::table('automation_settings')->delete();
+if ($settingsBefore !== []) {
+    DB::table('automation_settings')->insert($settingsBefore);
+}
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

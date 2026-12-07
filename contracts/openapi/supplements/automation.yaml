@@ -199,6 +199,14 @@ operations:
     responses:
       '503':
         $ref: '#/components/responses/RuntimeUnavailable'
+  GET /v1/organizations/{organization}/workflows/dag/health:
+    responses:
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  PUT /v1/organizations/{organization}/workflows/dag/settings:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
   POST /v1/organizations/{organization}/workflows/{workflow}/deployments:
     responses:
       '409':
