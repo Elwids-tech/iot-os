@@ -792,6 +792,14 @@ Notes from building Phase 4:
   examples are now kept as `json`, not `jsonb`, so a request is replayed with its keys
   in the order PHP read them. Registering, syncing, removing and testing a browser are
   left for Part 9b.
+
+  Part 9b ports a person's browsers: registering one (the endpoint must be a URL as
+  Laravel's `url:https` reads it, and the keys must decode to a P-256 point and a
+  16-byte secret), again, past the limit of ten (the oldest reached goes) and one another
+  person held (theirs is released); finding it again; a test push, six a minute; and
+  removing one, which ends that browser's kept sign-in and session. The address a
+  browser turned push on at is always the platform's on this build, which has no custom
+  domains yet.
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 

@@ -77,6 +77,14 @@ foreach ([
     $_ENV[$variable] = $_SERVER[$variable] = $value;
 }
 $boot = static function () use ($api): Application {
+    // The application before lets go of its connections, which it would otherwise hold
+    // to the end: the server takes only so many.
+    $before = \Illuminate\Container\Container::getInstance();
+    if ($before->resolved('db')) {
+        foreach (array_keys($before->make('db')->getConnections()) as $connection) {
+            $before->make('db')->disconnect($connection);
+        }
+    }
     $app = require $api.'/bootstrap/app.php';
     $app->make(ConsoleKernel::class)->bootstrap();
 
@@ -416,6 +424,19 @@ $browser = static function () use ($boot, &$examples): object {
             }
             Http::preventStrayRequests();
             Http::fake(static function (RuntimeRequest $runtime) use (&$asked, $answer) {
+                // A push service a test push reaches answers by its address; what it was sent is kept.
+                if (str_starts_with($runtime->url(), 'https://push.example.test/')) {
+                    $GLOBALS['pushesSent'][] = ['url' => $runtime->url(),
+                        'headers' => collect(['TTL', 'Urgency', 'Topic', 'Content-Type', 'Content-Encoding', 'Content-Length', 'Encryption', 'Crypto-Key', 'Authorization'])
+                            ->mapWithKeys(fn (string $name): array => [$name => $runtime->header($name)[0] ?? null])->all(),
+                        'body' => base64_encode($runtime->body())];
+
+                    return match (substr((string) parse_url($runtime->url(), PHP_URL_PATH), 1)) {
+                        'gone' => Http::response('', 410),
+                        'refused' => Http::response('bad request', 400),
+                        default => Http::response('', 201),
+                    };
+                }
                 $url = parse_url($runtime->url());
                 parse_str($url['query'] ?? '', $query);
                 $asked[] = ['method' => $runtime->method(), 'path' => $url['path'] ?? '/', 'query' => (object) $query,
@@ -4811,6 +4832,144 @@ foreach (['WEBPUSH_VAPID_PUBLIC_KEY', 'WEBPUSH_VAPID_PRIVATE_KEY'] as $name) {
     unset($_ENV[$name], $_SERVER[$name]);
 }
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $super->getKey(), $chief->getKey()])->delete();
+
+/* -------------------------------------------------------- a person's browsers */
+
+// The browsers a person turned push on in (spec 033): adding one, again, past the
+// limit and one another person held; finding it again; a test push each way the push
+// service answers; and removing one, which signs a kept browser out. Push is off for
+// the first requests, then on with a key pair made for the recording. Undone afterwards.
+$app = $boot();
+$browserTables = ['push_devices', 'notification_preferences', 'kept_sign_ins'];
+DB::statement('create schema if not exists recorded_before');
+foreach ($browserTables as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+$browserKeys = [];
+foreach (['accept', 'gone', 'refused', 'kept', 'vik'] as $name) {
+    $browserKeys[$name] = $subscriber();
+}
+$subscription = static fn (string $endpoint, string $keys, array $more = []): array => ['endpoint' => "https://push.example.test/{$endpoint}",
+    'keys' => ['p256dh' => $browserKeys[$keys]['public'], 'auth' => $browserKeys[$keys]['auth']], ...$more];
+$devicesPath = '/api/v1/notifications/push/devices';
+$devicePath = static fn (string $device, string $more = ''): string => "/api/v1/notifications/push/devices/{$device}{$more}";
+// Vik has as many browsers as he may: the oldest goes when he adds another.
+$browserSetup = <<<'SQL'
+    insert into public.push_devices (uuid, user_id, endpoint, endpoint_hash, public_key, auth_token, content_encoding, label, created_at, last_reached_at, last_synced_at)
+      select ('00000000-0000-4000-8000-0000000f00' || lpad(n::text, 2, '0'))::uuid, (select id from public.users where email = 'viewer@example.test'),
+          'sealed', repeat(n::text, 64 / length(n::text)), 'sealed', 'sealed', 'aes128gcm', 'Browser ' || n,
+          '2026-01-10 08:00:00'::timestamp + n * interval '1 minute', case when n = 4 then '2026-01-10 07:00:00'::timestamp end, '2026-01-10 08:00:00'
+        from generate_series(1, 10) as n
+    SQL;
+DB::unprepared($browserSetup);
+$examples['browsers.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $browserSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => ['devices' => $browserKeys]]];
+$GLOBALS['pushesSent'] = [];
+
+$guest = $browser();
+$guest->send('browsers.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+foreach (['store' => ['POST', $devicesPath], 'sync' => ['POST', $devicesPath.'/sync'], 'destroy' => ['DELETE', $devicePath('00000000-0000-4000-8000-0000000f0001')],
+    'test' => ['POST', $devicePath('00000000-0000-4000-8000-0000000f0001', '/test')]] as $case => [$method, $path]) {
+    $expect($guest->send("browsers.{$case}.guest", $method, $path, $method === 'DELETE' ? null : []), 401, "{$case} for a guest");
+}
+
+// While push is off, Nora: a refused test push still counts against the person's minute.
+$nora = $browser();
+$nora->signIn('browsers.login.nobody', $nobody->email);
+$expect($nora->send('browsers.store.unavailable', 'POST', $devicesPath, $subscription('accept', 'accept')), 409, 'a browser while push is off');
+$expect($nora->send('browsers.test.unavailable', 'POST', $devicePath('00000000-0000-4000-8000-0000000f0001', '/test')), 409, 'a test push while push is off');
+$browserVapid = \Minishlink\WebPush\VAPID::createVapidKeys();
+foreach (['WEBPUSH_VAPID_PUBLIC_KEY' => $browserVapid['publicKey'], 'WEBPUSH_VAPID_PRIVATE_KEY' => $browserVapid['privateKey']] as $name => $value) {
+    putenv("{$name}={$value}");
+    $_ENV[$name] = $_SERVER[$name] = $value;
+}
+$examples['browsers.setup']['response']['body']['vapid'] = $browserVapid;
+$asha = $browser();
+$asha->signIn('browsers.login.admin', $admin->email);
+
+$wrongKey = rtrim(strtr(base64_encode("\x05".random_bytes(64)), '+/', '-_'), '=');
+foreach (['empty' => [], 'text' => ['endpoint' => 12, 'keys' => 'both', 'content_encoding' => 'gzip', 'label' => ['Phone']],
+    'insecure' => $subscription('accept', 'accept', ['endpoint' => 'http://push.example.test/accept']),
+    'not-a-url' => $subscription('accept', 'accept', ['endpoint' => 'https://push example test']),
+    'long' => $subscription('accept', 'accept', ['endpoint' => 'https://push.example.test/'.str_repeat('a', 2030), 'label' => str_repeat('b', 61)]),
+    'keys' => $subscription('accept', 'accept', ['keys' => ['p256dh' => $wrongKey, 'auth' => 'c2hvcnQ']]),
+    'keys.text' => $subscription('accept', 'accept', ['keys' => ['p256dh' => 'not base64!', 'auth' => str_repeat('a', 256)]]),
+    'keys.missing' => $subscription('accept', 'accept', ['keys' => ['p256dh' => null]])] as $case => $body) {
+    $expect($asha->send("browsers.store.check.{$case}", 'POST', $devicesPath, $body), 422, "a browser with {$case}");
+}
+$expect($asha->send('browsers.store.first', 'POST', $devicesPath, $subscription('accept', 'accept', ['label' => 'Phone'])), 201, 'her first browser');
+$examples['browsers.store.first']['generated'] = ['data.uuid'];
+$accepting = $examples['browsers.store.first']['response']['body']->data->uuid;
+$expect($asha->send('browsers.store.again', 'POST', $devicesPath, $subscription('accept', 'accept', ['label' => '0', 'content_encoding' => null])), 200, 'the same browser again');
+$expect($asha->send('browsers.store.gone', 'POST', $devicesPath, $subscription('gone', 'gone', ['label' => 'Old tablet', 'content_encoding' => 'aesgcm'])), 201, 'a browser whose service forgot it');
+$examples['browsers.store.gone']['generated'] = ['data.uuid'];
+$going = $examples['browsers.store.gone']['response']['body']->data->uuid;
+$expect($asha->send('browsers.store.refused', 'POST', $devicesPath, $subscription('refused', 'refused', ['label' => ''])), 201, 'a browser whose service refuses');
+$examples['browsers.store.refused']['generated'] = ['data.uuid'];
+$refusing = $examples['browsers.store.refused']['response']['body']->data->uuid;
+
+foreach (['unknown' => ['endpoint' => 'https://push.example.test/nobody'], 'mine' => ['endpoint' => 'https://push.example.test/accept'], 'empty' => []] as $case => $body) {
+    $expect($asha->send("browsers.sync.{$case}", 'POST', $devicesPath.'/sync', $body), $case === 'empty' ? 422 : 200, "finding a browser, {$case}");
+}
+foreach (['accept' => $accepting, 'gone' => $going, 'refused' => $refusing] as $case => $device) {
+    $expect($asha->send("browsers.test.{$case}", 'POST', $devicePath($device, '/test')), 200, "a test push, {$case}");
+}
+$expect($asha->send('browsers.test.not-a-uuid', 'POST', $devicePath('first', '/test')), 404, 'a test push to no device');
+$expect($asha->send('browsers.test.not-hers', 'POST', $devicePath('00000000-0000-4000-8000-0000000f0001', '/test')), 404, 'a test push to his device');
+$expect($asha->send('browsers.test.again', 'POST', $devicePath($accepting, '/test')), 200, 'a sixth test push in a minute');
+$expect($asha->send('browsers.test.limited', 'POST', $devicePath($accepting, '/test')), 429, 'a seventh test push in a minute');
+
+// Vik adds one past his limit, then takes over the browser Asha's refusing device was.
+$vik = $browser();
+$vik->signIn('browsers.login.viewer', $viewer->email);
+$expect($vik->send('browsers.store.limit', 'POST', $devicesPath, $subscription('vik', 'vik', ['label' => 'New phone'])), 201, 'his eleventh browser');
+$examples['browsers.store.limit']['generated'] = ['data.uuid'];
+$expect($vik->send('browsers.store.taken', 'POST', $devicesPath, $subscription('refused', 'refused', ['label' => 'Shared laptop'])), 201, 'a browser Asha had');
+$examples['browsers.store.taken']['generated'] = ['data.uuid'];
+$expect($vik->send('browsers.destroy.not-his', 'DELETE', $devicePath($accepting)), 404, 'removing her browser');
+$expect($asha->send('browsers.sync.released', 'POST', $devicesPath.'/sync', ['endpoint' => 'https://push.example.test/refused']), 200, 'the browser Vik took, back');
+
+// A browser Asha keeps signed in, removed from another: it is signed out.
+$kept = $browser();
+$kept->signIn('browsers.login.kept', $admin->email, ['remember' => true]);
+$expect($kept->send('browsers.store.kept', 'POST', $devicesPath, $subscription('kept', 'kept', ['label' => 'Kitchen tablet'])), 201, 'a kept browser');
+$examples['browsers.store.kept']['generated'] = ['data.uuid'];
+$keptDevice = $examples['browsers.store.kept']['response']['body']->data->uuid;
+$expect($asha->send('browsers.destroy.kept', 'DELETE', $devicePath($keptDevice)), 204, 'removing the kept browser');
+$expect($kept->send('browsers.kept.after', 'GET', '/api/v1/me'), 401, 'the kept browser after');
+$expect($asha->send('browsers.destroy.gone', 'DELETE', $devicePath($going)), 404, 'removing a browser its service forgot');
+$expect($asha->send('browsers.destroy.not-a-uuid', 'DELETE', $devicePath('first')), 404, 'removing no browser');
+$expect($asha->send('browsers.destroy.accept', 'DELETE', $devicePath($accepting)), 204, 'removing her phone');
+
+$examples['browsers.pushes'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => $GLOBALS['pushesSent']]];
+unset($GLOBALS['pushesSent']);
+$browserEffects = <<<'SQL'
+    select json_build_object(
+        'devices', (select json_agg(json_build_object('user', u.email, 'label', d.label, 'encoding', d.content_encoding, 'session', d.session_id is not null,
+            'kept', d.kept_sign_in_id is not null, 'synced', d.last_synced_at is not null, 'reached', d.last_reached_at is not null, 'failed', d.last_failed_at is not null, 'failure', d.last_failure) order by u.email, d.label)
+            from public.push_devices d join public.users u on u.id = d.user_id),
+        'preferences', (select json_agg(json_build_object('user', u.email, 'push_enabled', p.push_enabled, 'push_levels', p.push_levels, 'push_revision', p.push_revision) order by u.email)
+            from public.notification_preferences p join public.users u on u.id = p.user_id),
+        'kept', (select json_agg(json_build_object('user', u.email, 'ended', k.end_reason) order by u.email, k.end_reason)
+            from public.kept_sign_ins k join public.users u on u.id = k.user_id where k.end_reason is not null)
+    )::text as effects
+    SQL;
+$examples['browsers.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $browserEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($browserEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+foreach (array_reverse($browserTables) as $table) {
+    DB::statement("delete from public.{$table}");
+}
+foreach ($browserTables as $table) {
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('drop schema recorded_before cascade');
+foreach (['WEBPUSH_VAPID_PUBLIC_KEY', 'WEBPUSH_VAPID_PRIVATE_KEY'] as $name) {
+    putenv($name);
+    unset($_ENV[$name], $_SERVER[$name]);
+}
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();
 
 /* ------------------------------------------------------------- keeping them */
 

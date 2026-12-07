@@ -186,21 +186,7 @@ func pushToDevices(ctx context.Context, user int64, account *int64, payload *php
 	body := []byte(php.EncodeStored(payload, true))
 	headers := pushHeaders(payload)
 	for _, device := range devices {
-		result := sendPush(ctx, device, body, headers)
-		now := utcNow(ctx)
-		switch result.outcome {
-		case "accepted":
-			_, err = db.Exec(ctx, `update public.push_devices set last_reached_at = ? where id = ?`, now, device.ID)
-		case "gone":
-			_, err = db.Exec(ctx, `delete from public.push_devices where id = ?`, device.ID)
-		default:
-			status := "no response"
-			if result.status != nil {
-				status = strconv.Itoa(*result.status)
-			}
-			_, err = db.Exec(ctx, `update public.push_devices set last_failed_at = ?, last_failure = ? where id = ?`,
-				now, php.Limit(strings.TrimSpace(status+" "+result.reason), 255), device.ID)
-		}
+		result, err := pushOne(ctx, device, body, headers)
 		if err != nil {
 			return out, err
 		}
@@ -211,6 +197,29 @@ func pushToDevices(ctx context.Context, user int64, account *int64, payload *php
 	}
 
 	return out, nil
+}
+
+// pushOne is PushSender::send: the push, and the device's state after it: reached,
+// failed, or deleted once its push service says the subscription is gone.
+func pushOne(ctx context.Context, device pushDevice, body []byte, headers map[string]string) (pushResult, error) {
+	result := sendPush(ctx, device, body, headers)
+	now := utcNow(ctx)
+	var err error
+	switch result.outcome {
+	case "accepted":
+		_, err = db.Exec(ctx, `update public.push_devices set last_reached_at = ? where id = ?`, now, device.ID)
+	case "gone":
+		_, err = db.Exec(ctx, `delete from public.push_devices where id = ?`, device.ID)
+	default:
+		status := "no response"
+		if result.status != nil {
+			status = strconv.Itoa(*result.status)
+		}
+		_, err = db.Exec(ctx, `update public.push_devices set last_failed_at = ?, last_failure = ? where id = ?`,
+			now, php.Limit(strings.TrimSpace(status+" "+result.reason), 255), device.ID)
+	}
+
+	return result, err
 }
 
 // sendPush is PushSender::send without the bookkeeping: encrypt for the device, send,
