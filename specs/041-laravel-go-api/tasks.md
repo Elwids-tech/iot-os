@@ -735,10 +735,24 @@ Notes from building Phase 4:
   stopped nor replaced, an activation not yet cleared), signed by the account's brand
   while it is in effect, with PHP's Message-ID, and tries again for a day. Unlike the
   PHP application, the email is queued once the transition commits, so a transition
-  rolled back queues nothing. Still held: a transition that would push to anyone, until
-  push is ported (T070). Part 8i runs the bell's nightly prune
+  rolled back queues nothing. Part 8i runs the bell's nightly prune
   (`alerts:prune-notifications`, 03:45): notifications older than 90 days and the push
   summaries beside them.
+
+  Part 8j pushes automation alerts to phones (spec 033). A transition also writes a
+  push delivery for each person with push on and a device, and the alerts worker sends
+  it after the same checks plus the push levels, organization mutes and a device that
+  reaches the organization (not one at another account's address). Each device gets the
+  `alert-push.v1` body padded to 2820 bytes and encrypted for it (aes128gcm, or the
+  aesgcm draft), signed with the deployment's VAPID pair; a push service that answers
+  404, 410 or a key-mismatch 403 deletes the device, other answers are kept on it, and
+  a delivery no service took while one failed in passing is tried again for a day. From
+  the fourth activation in a minute from one organization a person gets one summary
+  when the minute ends. Web Push is written on the standard library's P-256, HKDF and
+  AES-GCM (`support/webpush`), so no module is added; the tests decrypt PHP's recorded
+  pushes and this build's with the devices' keys and read the same body. A push service
+  that cannot be reached is described in Go's words, not Guzzle's. Left for T070: the
+  Notifications API (preferences, subscribing a browser, the test push).
 
 ## Phase 9: Adapters — User Story 4 (P2)
 
@@ -754,7 +768,8 @@ Notes from building Phase 4:
 - [ ] T068 [US4] Port Automation by the recipe, with the `automation:work` command
 - [x] T069 [US4] The `alerts` worker and alert emails (push is T070's)
 - [ ] T070 [US4] Port Notifications by the recipe; web push with a module chosen under
-  the review rule, against the push subscriptions PHP stored
+  the review rule, against the push subscriptions PHP stored (alert pushes and
+  summaries are sent, Part 8j, on the standard library; the API is left)
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 

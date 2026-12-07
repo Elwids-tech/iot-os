@@ -45,7 +45,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
-		Jobs:     []any{devices.DeliverAlertEmail{}},
+		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 

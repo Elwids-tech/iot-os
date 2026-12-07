@@ -75,9 +75,9 @@ func Test_automation_worker_leaves_commands(t *testing.T) {
 	}
 }
 
-// An alert that would push to someone is held, as the runtime's transitions are, until
-// push is ported: the action stays waiting.
-func Test_automation_worker_holds_pushes(t *testing.T) {
+// An alert that pushes to someone writes their push delivery beside the email, in the
+// action's transaction.
+func Test_automation_worker_queues_pushes(t *testing.T) {
 	client := tests.NewWithEnv(t, pushing)
 	var setup string
 	if err := json.Unmarshal(tests.Recorded(t, "worker.setup").Request.Body, &setup); err != nil {
@@ -87,12 +87,11 @@ func Test_automation_worker_holds_pushes(t *testing.T) {
 	exec(t, client, `update public.automation_workflows set notification_settings = json_build_object('enabled', true, 'recipient_ids', json_build_array((select id from public.users where email = 'admin@example.test')))
 		where uuid = '00000000-0000-4000-8000-0000000f0002'`)
 	pushTo(t, client, "admin@example.test")
-	err := devices.TickAction(client.Context(), "a1"+strings.Repeat("0", 62))
-	if err == nil || !strings.Contains(err.Error(), "an alert's push notifications") {
+	if err := devices.TickAction(client.Context(), "a1"+strings.Repeat("0", 62)); err != nil {
 		t.Errorf("the alert ticks with %v", err)
 	}
 	if left := value[string](t, client, `select (select status from public.automation_actions where id like 'a1%') || ' ' ||
-		(select count(*) from public.automation_alerts where automation_workflow_id is not null)`); left != "accepted 0" {
-		t.Errorf("the held action left %s", left)
+		(select string_agg(channel || ' ' || status, ', ' order by channel) from public.automation_alert_deliveries)`); left != "succeeded email cancelled, push cancelled" {
+		t.Errorf("the action left %s", left)
 	}
 }

@@ -4055,6 +4055,154 @@ DB::statement('update public.billing_allowance_overrides now set value = was.val
 DB::statement('insert into public.automation_settings select * from recorded_before.automation_settings on conflict (organization_id) do nothing');
 DB::statement('drop schema recorded_before cascade');
 
+/* ------------------------------------------------------ what alert pushes send */
+
+// An alert transition also pushes to the phones of the people its automation names who
+// have push on (DeliverAlertPush, spec 033): an encrypted body to every device's push
+// service, what each answered, and from the fourth activation in a minute a summary
+// instead (DeliverPushSummary). The fixtures are the alerts section's, with push on for
+// two people, devices whose push services answer in every way, and four more episodes.
+$app = $boot();
+$pushTables = [...$alertTables, 'push_devices' => 'id', 'push_summaries' => 'id'];
+DB::statement('create schema if not exists recorded_before');
+foreach ([...array_keys($pushTables), ...$workflowWhole] as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+// The deployment's VAPID pair and each device's keys are made for the recording; the
+// test decrypts what was sent with the devices' private keys.
+$vapid = \Minishlink\WebPush\VAPID::createVapidKeys();
+config(['webpush.vapid.public_key' => $vapid['publicKey'], 'webpush.vapid.private_key' => $vapid['privateKey'], 'webpush.vapid.subject' => null]);
+$subscriber = static function (): array {
+    $key = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
+    $ec = openssl_pkey_get_details($key)['ec'];
+    $pad = static fn (string $bytes): string => str_pad($bytes, 32, "\0", STR_PAD_LEFT);
+    $b64 = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+
+    return ['public' => $b64("\x04".$pad($ec['x']).$pad($ec['y'])), 'private' => $b64($pad($ec['d'])), 'auth' => $b64(random_bytes(16))];
+};
+$pushSetup = <<<'SQL'
+    insert into public.notification_preferences (user_id, email_enabled, revision, grid, push_enabled, push_levels, push_revision, created_at, updated_at)
+      select id, true, 1, '{"workflow":{"critical":true,"warning":true,"info":true,"recovery":true},"service":{"critical":false,"warning":false,"info":false,"recovery":false},"watchdog":{"critical":false,"warning":false,"info":false,"recovery":false}}',
+        true, '{"critical":true,"warning":true,"info":true,"recovery":true}', 1, '2026-01-10 08:00:00', '2026-01-10 08:00:00'
+      from public.users where email = 'admin@example.test';
+    update public.notification_preferences set push_enabled = true, push_levels = '{"critical":true,"warning":true,"info":true,"recovery":false}', push_revision = 1
+      where user_id = (select id from public.users where email = 'twostep@example.test');
+    insert into public.automation_actions (id, organization_id, automation_deployment_id, node_id, kind, status, intent, command_uuid, expires_at, created_at, updated_at)
+      select rpad('b' || n, 64, '0'), organization_id, automation_deployment_id, node_id, kind, status,
+          (intent::jsonb || jsonb_build_object('id', rpad('b' || n, 64, '0'), 'episode', n))::json, command_uuid, expires_at, created_at, updated_at
+        from public.automation_actions, generate_series(2, 5) as n where id = rpad('a1', 64, '0')
+    SQL;
+DB::unprepared($workflowSetup);
+DB::unprepared($workerSetup);
+DB::unprepared($alertSetup);
+DB::unprepared($pushSetup);
+$keys = [];
+$devices = [['admin@example.test', 'Phone', 'accept'], ['admin@example.test', 'Old tablet', 'gone'], ['admin@example.test', 'Laptop', 'refused'],
+    ['admin@example.test', 'Work phone', 'mismatch'], ['twostep@example.test', 'Phone', 'busy']];
+foreach ($devices as $i => [$email, $label, $answer]) {
+    $keys[$answer] = $subscriber();
+    \App\Domain\Notifications\Models\PushDevice::query()->create([
+        'uuid' => '00000000-0000-4000-8000-0000000e000'.($i + 1), 'user_id' => User::query()->where('email', $email)->value('id'),
+        'endpoint' => "https://push.example.test/{$answer}", 'endpoint_hash' => hash('sha256', "https://push.example.test/{$answer}"),
+        'public_key' => $keys[$answer]['public'], 'auth_token' => $keys[$answer]['auth'], 'content_encoding' => 'aes128gcm',
+        'label' => $label, 'created_at' => '2026-01-10 08:00:00', 'last_synced_at' => '2026-01-10 08:00:00',
+    ]);
+}
+// The devices as the database keeps them, encrypted with the recording's key, for the test to insert again.
+$deviceRows = collect(DB::select("select * from public.push_devices where uuid::text like '00000000-0000-4000-8000-0000000e000%' order by id"))
+    ->map(fn (object $row): string => 'insert into public.push_devices (uuid, user_id, endpoint, endpoint_hash, public_key, auth_token, content_encoding, label, created_at, last_synced_at) values ('
+        .implode(', ', array_map(fn ($value) => DB::getPdo()->quote((string) $value), [$row->uuid, $row->user_id, $row->endpoint, $row->endpoint_hash, $row->public_key, $row->auth_token, $row->content_encoding, $row->label, $row->created_at, $row->last_synced_at])).')')
+    ->implode(";\n");
+$examples['push.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $workflowSetup.";\n".$workerSetup.";\n".$alertSetup.";\n".$pushSetup.";\n".$deviceRows, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => ['vapid' => $vapid, 'devices' => $keys]]];
+
+Http::fake([
+    'push.example.test/accept' => Http::response('', 201),
+    'push.example.test/gone' => Http::response('', 410),
+    'push.example.test/refused' => Http::response('bad request', 400),
+    'push.example.test/mismatch' => Http::response('VapidPkHashMismatch', 403),
+    'push.example.test/busy' => Http::response('', 500),
+]);
+config(['mail.default' => 'array']);
+app('mail.manager')->forgetMailers();
+$pushOrder = [];
+$work = static function (string $step) use (&$pushOrder): void {
+    // Only what is due: the summary waits on the queue until its window ends.
+    foreach (DB::table('jobs')->where('queue', 'alerts')->where('available_at', '<=', now()->getTimestamp())->orderBy('id')->get() as $row) {
+        DB::table('jobs')->where('id', $row->id)->delete();
+        $job = unserialize(json_decode($row->payload, false, 512, JSON_THROW_ON_ERROR)->data->command);
+        try {
+            app()->call([$job, 'handle']);
+            $outcome = 'done';
+        } catch (Throwable $error) {
+            $outcome = $error->getMessage();
+        }
+        $pushOrder[] = ['step' => $step, 'job' => class_basename($job), 'outcome' => $outcome];
+    }
+};
+$tick = static fn (string $id) => app(DagActions::class)->tick(str_pad($id, 64, '0', STR_PAD_RIGHT));
+$tick('a1');
+$work('a1');
+foreach (['b2', 'b3', 'b4', 'b5'] as $id) {
+    $tick($id);
+    $work($id);
+}
+// The burst's window ends.
+\Illuminate\Support\Carbon::setTestNow(now()->addSeconds(61));
+$work('window');
+\Illuminate\Support\Carbon::setTestNow();
+$tick('a2');
+$work('a2');
+config(['mail.default' => 'log', 'webpush.vapid.public_key' => null, 'webpush.vapid.private_key' => null]);
+app('mail.manager')->forgetMailers();
+
+$examples['push.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => $pushOrder]];
+$examples['push.requests'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => collect(Http::recorded())
+        ->filter(fn (array $pair): bool => str_starts_with($pair[0]->url(), 'https://push.example.test/'))
+        ->map(fn (array $pair): array => [
+            'url' => $pair[0]->url(),
+            'headers' => collect(['TTL', 'Urgency', 'Topic', 'Content-Type', 'Content-Encoding', 'Content-Length', 'Authorization'])
+                ->mapWithKeys(fn (string $name): array => [$name => $pair[0]->header($name)[0] ?? null])->all(),
+            'body' => base64_encode($pair[0]->body()),
+        ])->values()->all()]];
+
+$pushEffects = <<<'SQL'
+    select json_build_object(
+        'deliveries', (select json_agg(json_build_object('episode', x.episode, 'recipient', u.email, 'type', d.type, 'channel', d.channel, 'status', d.status,
+            'attempts', d.attempts, 'cycle_attempts', d.cycle_attempts, 'diagnostic', d.diagnostic, 'sent', d.sent_at is not null,
+            'devices_total', d.devices_total, 'devices_reached', d.devices_reached, 'summarised', d.push_summary_id is not null,
+            'history', (select json_agg(json_build_object('attempt', h.attempt, 'status', h.status, 'device', h.device_label, 'response', h.response_status) order by h.id)
+                from public.automation_alert_delivery_attempts h where h.automation_alert_delivery_id = d.id))
+            order by x.episode, d.type, d.channel, u.email)
+            from public.automation_alert_deliveries d join public.automation_alerts x on x.id = d.automation_alert_id join public.users u on u.id = d.recipient_id),
+        'summaries', (select json_agg(json_build_object('recipient', u.email, 'status', s.status, 'alert_count', s.alert_count, 'attempts', s.attempts,
+            'cycle_attempts', s.cycle_attempts, 'devices_total', s.devices_total, 'devices_reached', s.devices_reached, 'diagnostic', s.diagnostic,
+            'sent', s.sent_at is not null, 'window', extract(epoch from s.window_ends_at - s.window_started_at)) order by s.id)
+            from public.push_summaries s join public.users u on u.id = s.user_id),
+        'devices', (select json_agg(json_build_object('label', p.label, 'owner', u.email, 'reached', p.last_reached_at is not null,
+            'failed', p.last_failed_at is not null, 'failure', p.last_failure) order by p.uuid)
+            from public.push_devices p join public.users u on u.id = p.user_id),
+        'bell', (select count(*) from public.notifications where type = 'alert')
+    )::text as effects
+    SQL;
+$examples['push.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $pushEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($pushEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+foreach ($workflowWhole as $table) {
+    DB::statement("delete from public.{$table}");
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('delete from public.automation_alert_devices now where not exists (select 1 from recorded_before.automation_alert_devices was where was.automation_alert_id = now.automation_alert_id and was.device_id = now.device_id)');
+foreach (['automation_alert_delivery_attempts', 'automation_alert_deliveries', 'push_summaries', 'push_devices', 'notifications', 'notification_preferences', 'jobs', ...array_keys(array_filter($workerTables))] as $table) {
+    $key = $pushTables[$table];
+    DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.{$key} = now.{$key})");
+}
+DB::statement('update public.billing_allowance_overrides now set value = was.value from recorded_before.billing_allowance_overrides was where was.billing_account_id = now.billing_account_id and was.kind = now.kind');
+DB::statement('insert into public.automation_settings select * from recorded_before.automation_settings on conflict (organization_id) do nothing');
+DB::statement('drop schema recorded_before cascade');
+
 /* ------------------------------------------- what the bell's nightly prune keeps */
 
 // alerts:prune-notifications keeps the bell's notifications 90 days, read or unread,

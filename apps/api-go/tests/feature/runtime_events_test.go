@@ -98,9 +98,9 @@ func Test_internal_devices_workflow_reports(t *testing.T) {
 	organizationEffects(t, client, "workflows.effects")
 }
 
-// A transition that would push to someone is held whole until push is ported: the
-// runtime sends it again, and nothing of it is kept meanwhile.
-func Test_internal_devices_workflow_reports_hold_pushes(t *testing.T) {
+// A transition that pushes to someone writes their push delivery beside the email, and
+// its clear owes nobody anything unless they asked to hear of clears.
+func Test_internal_devices_workflow_reports_queue_pushes(t *testing.T) {
 	client := tests.NewWithEnv(t, pushing)
 	var setup string
 	if err := json.Unmarshal(tests.Recorded(t, "workflows.setup").Request.Body, &setup); err != nil {
@@ -115,21 +115,13 @@ func Test_internal_devices_workflow_reports_hold_pushes(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtime := tests.NewBrowser(t, client.Client)
-	for path, body := range map[string]any{
-		"/api/internal/devices/events":       report,
-		"/api/internal/devices/events/batch": map[string]any{"events": []any{heartbeatReport("00000000-0000-4000-8000-ffff00000001"), report}},
-	} {
-		res := runtime.Send(http.MethodPost, path, body, asRuntime)
-		if res.Status != http.StatusNotImplemented || !strings.Contains(res.Body, "an alert's push notifications") {
-			t.Errorf("%s answers %d %s", path, res.Status, res.Body)
-		}
+	if res := runtime.Send(http.MethodPost, "/api/internal/devices/events/batch", map[string]any{"events": []any{heartbeatReport("00000000-0000-4000-8000-ffff00000001"), report}}, asRuntime); res.Status != http.StatusOK {
+		t.Errorf("the batch answers %d %s", res.Status, res.Body)
 	}
-	if left := value[string](t, client, `select (select count(*) from public.device_inbox) || ' ' || (select count(*) from public.automation_alerts where automation_workflow_id is not null)
-		|| ' ' || (select count(*) from public.automation_transitions)`); left != "0 0 0" {
-		t.Errorf("the held report left %s", left)
+	if left := value[string](t, client, `select string_agg(channel || ' ' || type || ' ' || status, ', ' order by channel) from public.automation_alert_deliveries`); left != "email activated cancelled, push activated cancelled" {
+		t.Errorf("the report left %s", left)
 	}
 
-	// Its clear owes nobody anything unless they asked to hear of clears.
 	report["uuid"] = "00000000-0000-4000-8000-ffff00000002"
 	report["payload"].(map[string]any)["transition"].(map[string]any)["type"] = "cleared"
 	if res := runtime.Send(http.MethodPost, "/api/internal/devices/events", report, asRuntime); res.Status != http.StatusOK {
