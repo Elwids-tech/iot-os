@@ -170,8 +170,10 @@ func Test_alerts_worker_sends_alert_pushes(t *testing.T) {
 	if queued := jobs.Pushed[devices.DeliverPushSummary](); len(queued) != 1 || queued[0].Job.Summary != summary || queued[0].Delay < 59*time.Second || queued[0].Delay > 60*time.Second {
 		t.Errorf("the summary was queued as %+v", queued)
 	}
-	// Before its window ends, the summary waits for it.
-	if err := (devices.DeliverPushSummary{Summary: summary}).Handle(client.Context()); err == nil || !strings.Contains(err.Error(), "released itself for 1m0s") {
+	// Before its window ends, the summary waits for what is left of it, counted in whole
+	// seconds: a minute, or 59 seconds when a second turned since it was queued.
+	if err := (devices.DeliverPushSummary{Summary: summary}).Handle(client.Context()); err == nil ||
+		(!strings.Contains(err.Error(), "released itself for 1m0s") && !strings.Contains(err.Error(), "released itself for 59s")) {
 		t.Errorf("the summary ran before its window ended: %v", err)
 	}
 	client.Travel(61 * time.Second)
