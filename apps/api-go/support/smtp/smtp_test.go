@@ -152,3 +152,16 @@ func TestTheSettingsAreThePHPApplications(t *testing.T) {
 		t.Errorf("set: %+v", got)
 	}
 }
+
+// A mail named as a PHP mailable names it keeps that Message-ID and every other line.
+func TestMessageIDReplacesTheFrameworksOwn(t *testing.T) {
+	message := []byte("Message-ID: <0190aaaa-bbbb@example.com>\r\nDate: now\r\nSubject: hi\r\n\r\nMessage-ID: <body>\r\n")
+	got := string(MessageID{ID: "delivery@alerts.iot-os.local"}.rewrite(message))
+	want := "Message-ID: <delivery@alerts.iot-os.local>\r\nDate: now\r\nSubject: hi\r\n\r\nMessage-ID: <body>\r\n"
+	if got != want {
+		t.Errorf("rewritten as %q", got)
+	}
+	if same := string(MessageID{}.rewrite(message)); same != string(message) {
+		t.Errorf("an empty name changed the message to %q", same)
+	}
+}

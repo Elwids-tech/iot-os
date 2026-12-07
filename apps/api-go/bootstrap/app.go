@@ -18,6 +18,7 @@ import (
 	"app/database/schema"
 	"app/domain/authentication"
 	"app/domain/branding"
+	"app/domain/devices"
 	"app/routes"
 	"app/services"
 	"app/support/api"
@@ -44,6 +45,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
+		Jobs:     []any{devices.DeliverAlertEmail{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 

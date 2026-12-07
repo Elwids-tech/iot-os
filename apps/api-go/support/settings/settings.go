@@ -56,6 +56,12 @@ type Settings struct {
 	Portal string
 	// AppName and AppURL are what mail shows of the application (APP_NAME, APP_URL).
 	AppName, AppURL string
+	// MailFrom is the address every mail is sent from (MAIL_FROM_ADDRESS); a brand
+	// changes only the name beside it.
+	MailFrom string
+	// Push is on while the deployment has its VAPID key pair (WEBPUSH_VAPID_PUBLIC_KEY
+	// and WEBPUSH_VAPID_PRIVATE_KEY, the PHP WebPush::enabled).
+	Push bool
 	// Operations: a worker beats in `operation_heartbeats` under its name while
 	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
 	OpsEnabled bool
@@ -106,6 +112,8 @@ func Read(env *config.Env) Settings {
 		Portal:                strings.TrimRight(frontend, "/"),
 		AppName:               env.String("APP_NAME", "Laravel"),
 		AppURL:                env.String("APP_URL", "http://localhost"),
+		MailFrom:              env.String("MAIL_FROM_ADDRESS", "hello@example.com"),
+		Push:                  env.String("WEBPUSH_VAPID_PUBLIC_KEY", "") != "" && env.String("WEBPUSH_VAPID_PRIVATE_KEY", "") != "",
 		AllowedOrigins:        allowed,
 		AllowedOriginPatterns: allowedPatterns,
 		Stateful:              stateful(env),

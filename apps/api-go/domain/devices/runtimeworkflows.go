@@ -552,9 +552,8 @@ const workflowAlertColumns = `id, uuid::text as uuid, episode, activated_at, cle
 
 // projectAlert is AlertProjector::project: a transition opens or closes its episode's
 // alert, once, with its line in the event log, its event for applications and its
-// audit entry, and counts an activation against the account's allowance. Who is told
-// is left to the alerts worker, which is not ported: a transition that owes anyone a
-// notification is held.
+// audit entry, and counts an activation against the account's allowance; then the
+// people the automation names are told (notifyRecipients).
 func projectAlert(ctx context.Context, target *automationTarget, transition map[string]any, now time.Time) error {
 	d, w := target.deployment, target.workflow
 	episode := phpInteger(transition["episode"])
@@ -640,11 +639,8 @@ func projectAlert(ctx context.Context, target *automationTarget, transition map[
 	if !rules.Truthy(enabled) || (!active && !rules.Truthy(onClear)) || d.StoppedReason != nil {
 		return nil
 	}
-	if recipients, _ := keyOf(settings, "recipient_ids"); rules.Truthy(recipients) {
-		return &laterPart{"an alert's notifications"}
-	}
 
-	return nil
+	return notifyRecipients(ctx, target, alert, transition, settings)
 }
 
 // countAlert counts one alert against the organization's billing account in the

@@ -98,17 +98,18 @@ func Test_internal_devices_workflow_reports(t *testing.T) {
 	organizationEffects(t, client, "workflows.effects")
 }
 
-// A transition that owes people a notification is held whole until the alerts worker
-// is ported: the runtime sends it again, and nothing of it is kept meanwhile.
-func Test_internal_devices_workflow_reports_hold_notifications(t *testing.T) {
-	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+// A transition that would push to someone is held whole until push is ported: the
+// runtime sends it again, and nothing of it is kept meanwhile.
+func Test_internal_devices_workflow_reports_hold_pushes(t *testing.T) {
+	client := tests.NewWithEnv(t, pushing)
 	var setup string
 	if err := json.Unmarshal(tests.Recorded(t, "workflows.setup").Request.Body, &setup); err != nil {
 		t.Fatal(err)
 	}
 	exec(t, client, setup)
-	exec(t, client, `update public.automation_workflows set notification_settings = json_build_object('enabled', true, 'recipient_ids', json_build_array((select min(id) from public.users)))
+	exec(t, client, `update public.automation_workflows set notification_settings = json_build_object('enabled', true, 'recipient_ids', json_build_array((select id from public.users where email = 'admin@example.test')))
 		where uuid = '00000000-0000-4000-8000-0000000f0001'`)
+	pushTo(t, client, "admin@example.test")
 	var report map[string]any
 	if err := json.Unmarshal(tests.Recorded(t, "events.transition.activated").Request.Body, &report); err != nil {
 		t.Fatal(err)
@@ -119,7 +120,7 @@ func Test_internal_devices_workflow_reports_hold_notifications(t *testing.T) {
 		"/api/internal/devices/events/batch": map[string]any{"events": []any{heartbeatReport("00000000-0000-4000-8000-ffff00000001"), report}},
 	} {
 		res := runtime.Send(http.MethodPost, path, body, asRuntime)
-		if res.Status != http.StatusNotImplemented || !strings.Contains(res.Body, "an alert's notifications") {
+		if res.Status != http.StatusNotImplemented || !strings.Contains(res.Body, "an alert's push notifications") {
 			t.Errorf("%s answers %d %s", path, res.Status, res.Body)
 		}
 	}

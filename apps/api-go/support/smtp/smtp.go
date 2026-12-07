@@ -5,6 +5,7 @@
 package smtp
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/tls"
@@ -14,6 +15,7 @@ import (
 	"net/smtp"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +63,29 @@ func FromEnvironment() Settings {
 	}
 }
 
+// MessageID names an email as a PHP mailable names it with its own Message-ID
+// (Mailable::headers): the framework derives the header from its id and the sender's
+// domain, and a header of that name cannot be set otherwise.
+type MessageID struct {
+	ID string `json:"id"`
+}
+
+func (MessageID) TransportOption() string { return "smtp.message_id" }
+
+func (m MessageID) rewrite(message []byte) []byte {
+	const name = "Message-ID: "
+	start := bytes.Index(message, []byte(name))
+	if start < 0 || m.ID == "" {
+		return message
+	}
+	end := bytes.Index(message[start:], []byte("\r\n"))
+	if end < 0 {
+		return message
+	}
+
+	return slices.Concat(message[:start+len(name)], []byte("<"+m.ID+">"), message[start+end:])
+}
+
 // Transport sends each email in one SMTP conversation. Settings is read for each
 // email; nil reads the environment.
 type Transport struct {
@@ -82,6 +107,11 @@ func (t *Transport) Send(ctx context.Context, email *mail.Email) error {
 	message, err := email.MIME(ctx)
 	if err != nil {
 		return err
+	}
+	if named, has, err := email.Option[MessageID](); err != nil {
+		return err
+	} else if has {
+		message = named.rewrite(message)
 	}
 	var recipients []string
 	for _, list := range [][]mail.Address{email.To, email.CC, email.BCC} {
