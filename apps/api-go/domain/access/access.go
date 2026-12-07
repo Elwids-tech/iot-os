@@ -30,7 +30,9 @@ type Context struct {
 	Dashboard *Dashboard
 	// Command is the device command the path names, of whichever device, or nil.
 	Command *Command
-	held    map[string]bool
+	// Alert is the path's alert, if it names one.
+	Alert *Alert
+	held  map[string]bool
 }
 
 // Device is a device a path names.
@@ -49,6 +51,12 @@ type Command struct {
 
 // Dashboard is a dashboard a path names.
 type Dashboard struct {
+	ID             int64
+	OrganizationID int64
+}
+
+// Alert is an automation alert the path names.
+type Alert struct {
 	ID             int64
 	OrganizationID int64
 }
@@ -142,6 +150,21 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		command = &commands[0]
 	}
 
+	var alert *Alert
+	if named := r.PathValue("alert"); named != "" {
+		alerts, err := db.Select[Alert](r.Context(),
+			`select id, organization_id from public.automation_alerts where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(alerts) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Alert+"] "+named))
+		}
+		alert = &alerts[0]
+	}
+
 	var dashboard *Dashboard
 	if named := r.PathValue("dashboard"); named != "" {
 		dashboards, err := db.Select[Dashboard](r.Context(),
@@ -185,6 +208,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Device:           device,
 		Dashboard:        dashboard,
 		Command:          command,
+		Alert:            alert,
 		held:             held[organization.ID],
 	})))
 }

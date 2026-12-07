@@ -749,8 +749,11 @@ func journalAlert(ctx context.Context, target *automationTarget, alert workflowA
 		return err
 	}
 	occurred := alert.ActivatedAt
-	if change == "cleared" {
+	switch change {
+	case "cleared":
 		occurred = alert.ClearedAt
+	case "acknowledged":
+		occurred = alert.AcknowledgedAt
 	}
 	device, err := snapshotDevice(ctx, target, alert)
 	if err != nil {

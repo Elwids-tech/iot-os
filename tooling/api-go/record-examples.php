@@ -4005,6 +4005,8 @@ DB::statement('create schema if not exists recorded_before');
 foreach ([...array_keys($alertTables), ...$workflowWhole] as $table) {
     DB::statement("create table recorded_before.{$table} as table public.{$table}");
 }
+// Every binding names its configuration: one that names none makes PHP's AlertTrigger
+// compare a uuid column with '' and answer 500.
 $alertSetup = <<<'SQL'
     update public.automation_workflows set notification_settings = json_build_object('enabled', true, 'notify_on_clear', true, 'recipient_ids', json_build_array(
             (select id from public.users where email = 'admin@example.test'), (select id from public.users where email = 'twostep@example.test'),
@@ -5089,6 +5091,266 @@ $examples['bell.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'bod
 DB::statement("delete from public.notifications where id::text like '00000000-0000-4000-8000-0000000e%'");
 DB::statement("delete from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000e%'");
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $chief->getKey()])->delete();
+
+/* --------------------------------------------------------------- the alerts */
+
+// An organization's alerts (spec 018, 022, 037): the inbox with each filter and by source,
+// one alert with what its automation watches, acknowledging one and many, assigning,
+// comments, and an alert's notifications with a retry. Three automations in Acme, every
+// kind of connectivity alert, and one alert in Harbour. Undone afterwards.
+// Acknowledging writes integration events, which count on in each organization's stream.
+$alertStreams = DB::table('integration_streams')->pluck('sequence', 'organization_id')->all();
+$app = $boot();
+$alertApiSetup = <<<'SQL'
+    insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at)
+      select '00000000-0000-4000-8000-0000000a0c01', c.device_id, c.device_profile_artifact_id, 99, 'recorded',
+          jsonb_build_object('profile_canonical_json', '{"parameters":[{"uuid":"00000000-0000-4000-8000-0000000a0p01","key":"pressure","label":"Pressure"},{"uuid":"00000000-0000-4000-8000-0000000a0p02","key":"flow"}]}'),
+          '2026-01-10 08:00:00+00'
+        from public.device_configurations c join public.devices d on d.id = c.device_id where d.name = 'Pump 01' limit 1;
+    insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash)
+      select ('00000000-0000-4000-8000-0000000a0f0' || n)::uuid, (select id from public.organizations where slug = 'acme-manufacturing'),
+          (array['Pump pressure', 'Two readings', 'Yard fence'])[n], '{}', '{}', 'recorded'
+        from generate_series(1, 3) as n;
+    insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, status, created_at, definition, stopped_reason)
+      select ('00000000-0000-4000-8000-0000000a0d0' || n)::uuid, (select id from public.automation_workflows where uuid = ('00000000-0000-4000-8000-0000000a0f0' || n)::uuid),
+          1, 1, 'runtime', 'applied', '2026-01-10 08:00:00+00',
+          case n
+            when 1 then json_build_object(
+              'nodes', json_build_array(json_build_object('id', 'src', 'type', 'source.parameter.v1', 'config', json_build_object('binding', 'pump')),
+                json_build_object('id', 'cmp', 'type', 'compare.v1', 'config', json_build_object('operator', '>', 'value', '7.5')),
+                json_build_object('id', 'sus', 'type', 'sustained.v1', 'config', json_build_object('seconds', '30')),
+                json_build_object('id', 'alert', 'type', 'action.alert.v1', 'config', json_build_object()),
+                json_build_object('type', 'note.v1')),
+              'edges', json_build_array(json_build_object('source', 'src', 'target', 'cmp'), json_build_object('source', 'cmp', 'target', 'sus'),
+                json_build_object('source', 'sus', 'target', 'alert'), json_build_object('source', 'alert', 'target', 'src')),
+              'bindings', json_build_array(json_build_object('role', 'pump', 'device_uuid', (select uuid::text from public.devices where name = 'Pump 01'),
+                'parameter_uuid', '00000000-0000-4000-8000-0000000a0p01', 'configuration_uuid', '00000000-0000-4000-8000-0000000a0c01', 'unit', 'bar')))
+            when 2 then json_build_object(
+              'nodes', json_build_array(json_build_object('id', 'a', 'type', 'source.parameter.v1', 'config', json_build_object('binding', 'first')),
+                json_build_object('id', 'b', 'type', 'source.parameter.v1', 'config', json_build_object('binding', 'second')),
+                json_build_object('id', 'avg', 'type', 'window.v1', 'config', json_build_object('aggregate', 'avg', 'duration_seconds', 300)),
+                json_build_object('id', 'hy', 'type', 'hysteresis.v1', 'config', json_build_object('activate_above', 80, 'clear_below', '70.5')),
+                json_build_object('id', 'alert-a', 'type', 'action.alert.v1'), json_build_object('id', 'alert-b', 'type', 'action.alert.v1')),
+              'edges', json_build_array(json_build_object('source', 'a', 'target', 'avg'), json_build_object('source', 'b', 'target', 'avg'),
+                json_build_object('source', 'avg', 'target', 'hy'), json_build_object('source', 'hy', 'target', 'alert-b'), json_build_object('source', 'a', 'target', 'alert-a')),
+              'bindings', json_build_array(json_build_object('role', 'first', 'device_uuid', (select uuid::text from public.devices where name = 'Pump 02'),
+                  'parameter_uuid', '00000000-0000-4000-8000-0000000a0p03', 'configuration_uuid', '00000000-0000-4000-8000-0000000a0c01', 'unit', ''),
+                json_build_object('role', 'second', 'device_uuid', (select uuid::text from public.devices where name = 'Meter 03'), 'parameter_uuid', '00000000-0000-4000-8000-0000000a0p04',
+                  'configuration_uuid', (select applied_configuration_uuid::text from public.devices where name = 'Meter 03'))))
+            else json_build_object('binding', json_build_object('device_uuid', (select uuid::text from public.devices where name = 'Meter 04')))
+          end,
+          case when n = 3 then 'device_moved' end
+        from generate_series(1, 3) as n;
+    insert into public.automation_actions (id, organization_id, automation_deployment_id, node_id, kind, status, intent, expires_at)
+      values ('recorded-act-1', (select id from public.organizations where slug = 'acme-manufacturing'),
+        (select id from public.automation_deployments where uuid = '00000000-0000-4000-8000-0000000a0d02'), 'alert-b', 'alert', 'accepted', '{}', '2026-01-11 08:00:00+00');
+    insert into public.automation_alerts (uuid, organization_id, automation_workflow_id, automation_deployment_id, episode, kind, severity, activated_at, cleared_at,
+        activation_transition_id, acknowledged_by, acknowledged_at, assigned_to, assigned_at, subject_device_id, subject_gateway_id, subject_adapter_id, cause,
+        offline_since, last_seen_at, last_observed_at, suppressed_at, threshold_seconds, grace_seconds, reporting_interval_seconds, poll_interval_seconds,
+        threshold_automatic, stopped_reason, held, held_count, created_at, updated_at)
+      select ('00000000-0000-4000-8000-0000000a00' || lpad(n::text, 2, '0'))::uuid,
+          (select id from public.organizations where slug = case when n = 9 then 'harbour-shop' else 'acme-manufacturing' end),
+          case when n in (1, 2, 11, 12) then (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a0f01')
+               when n = 3 then (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a0f02')
+               when n = 4 then (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000a0f03') end,
+          case when n in (1, 2, 11, 12) then (select id from public.automation_deployments where uuid = '00000000-0000-4000-8000-0000000a0d01')
+               when n = 3 then (select id from public.automation_deployments where uuid = '00000000-0000-4000-8000-0000000a0d02')
+               when n = 4 then (select id from public.automation_deployments where uuid = '00000000-0000-4000-8000-0000000a0d03') end,
+          n,
+          case when n in (1, 2, 3, 4, 11, 12) then 'workflow' when n in (5, 9, 10) then 'device_offline' when n = 6 then 'gateway_offline' when n = 7 then 'connection_lost' else 'override_unreleased' end,
+          case when n % 3 = 0 then 'critical' else 'warning' end,
+          '2026-01-10 08:00:00+00'::timestamptz + n * interval '1 minute' + interval '0.25 second' * (n % 2),
+          case when n in (2, 7, 12) then '2026-01-10 09:00:00+00'::timestamptz end,
+          case when n = 3 then 'recorded-act-1' end,
+          case when n = 2 then (select id from public.users where email = 'admin@example.test') end,
+          case when n = 2 then '2026-01-10 08:30:00+00'::timestamptz end,
+          case when n = 2 then (select id from public.users where email = 'viewer@example.test') end,
+          case when n = 2 then '2026-01-10 08:31:00+00'::timestamptz end,
+          case when n in (5, 10) then (select id from public.devices where name = 'Pump 01') when n = 8 then (select id from public.devices where name = 'Meter 04') end,
+          case when n = 6 then (select id from public.sparkplug_gateways where name = 'Line gateway') end,
+          case when n = 7 then (select id from public.device_adapters where name = 'Building server') end,
+          case when n in (5, 6, 10) then 'no_data' end,
+          case when n in (5, 6) then '2026-01-10 07:55:00+00'::timestamptz end,
+          case when n = 5 then '2026-01-10 07:54:30.5+00'::timestamptz end,
+          case when n = 6 then '2026-01-10 07:59:00+00'::timestamptz end,
+          case when n in (4, 10) then '2026-01-10 08:00:00+00'::timestamptz end,
+          case when n in (5, 6) then 300 end, case when n = 5 then 60 end, case when n = 5 then 120 end, case when n = 7 then 30 end,
+          case when n = 5 then true when n = 6 then false end,
+          case when n = 10 then 'device_moved' end,
+          n = 8, case when n = 8 then 2 else 0 end,
+          '2026-01-10 08:00:00+00', '2026-01-10 08:00:00+00'
+        from generate_series(1, 12) as n;
+    insert into public.automation_alert_devices (automation_alert_id, device_id)
+      select a.id, d.id from public.automation_alerts a join public.devices d on d.name = any(case a.uuid::text
+          when '00000000-0000-4000-8000-0000000a0003' then array['Pump 02', 'Meter 03']
+          when '00000000-0000-4000-8000-0000000a0005' then array['Pump 01']
+          when '00000000-0000-4000-8000-0000000a0006' then array['Pump 01', 'Pump 02']
+          when '00000000-0000-4000-8000-0000000a0011' then array['Fan 06']
+          else array[]::text[] end)
+        where a.uuid::text like '00000000-0000-4000-8000-0000000a00%';
+    insert into public.automation_alert_comments (uuid, automation_alert_id, created_by, body, created_at)
+      select ('00000000-0000-4000-8000-0000000a0e0' || n)::uuid, (select id from public.automation_alerts where uuid = '00000000-0000-4000-8000-0000000a0001'),
+          (select id from public.users where email = case when n = 1 then 'admin@example.test' else 'viewer@example.test' end),
+          case when n = 1 then 'Looking at the pump now.' else 'It was the inlet valve.' end, '2026-01-10 08:10:00+00'::timestamptz + n * interval '1 minute' + interval '0.5 second' * (n - 1)
+        from generate_series(1, 2) as n;
+    insert into public.automation_alert_deliveries (uuid, automation_alert_id, recipient_id, type, channel, status, attempts, diagnostic, sent_at, retry_generation, cycle_attempts,
+        devices_total, devices_reached, created_at, updated_at)
+      select ('00000000-0000-4000-8000-0000000a0b0' || n)::uuid, (select id from public.automation_alerts where uuid = '00000000-0000-4000-8000-0000000a0001'),
+          (select id from public.users where email = (array['admin@example.test', 'viewer@example.test', 'viewer@example.test', 'twostep@example.test'])[n]),
+          'activated', (array['email', 'push', 'email', 'email'])[n], (array['failed', 'sent', 'failed', 'pending'])[n], (array[3, 1, 2, 0])[n],
+          (array['Mailbox unavailable', null, 'Mailbox full', null])[n], case when n = 2 then '2026-01-10 08:02:00.123+00'::timestamptz end,
+          (array[0, 0, 1, 0])[n], (array[3, 1, 2, 0])[n], case when n = 2 then 2 end, case when n = 2 then 1 end, '2026-01-10 08:01:00+00', '2026-01-10 08:01:00+00'
+        from generate_series(1, 4) as n;
+    insert into public.automation_alert_delivery_attempts (automation_alert_delivery_id, attempt, status, created_at, device_label, response_status)
+      select (select id from public.automation_alert_deliveries where uuid = ('00000000-0000-4000-8000-0000000a0b0' || d)::uuid), a, s, '2026-01-10 08:01:00+00'::timestamptz + a * interval '1 minute', l, r
+        from (values (1, 1, 'failed', null, null), (1, 2, 'failed', null, null), (2, 1, 'sent', 'Phone', 201), (2, 1, 'failed', 'Old tablet', 410)) as attempts (d, a, s, l, r)
+    SQL;
+DB::unprepared($alertApiSetup);
+$examples['alerts.api.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $alertApiSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$alertsPath = static fn (Organization $organization, string $more = ''): string => "/api/v1/organizations/{$organization->uuid}/alerts{$more}";
+$alertUuid = static fn (int $n): string => '00000000-0000-4000-8000-0000000a00'.str_pad((string) $n, 2, '0', STR_PAD_LEFT);
+$deviceUuid = static fn (string $name): string => (string) DB::table('devices')->where('name', $name)->value('uuid');
+$packaging = (string) DB::table('entities')->where('name', 'Packaging hall')->value('uuid');
+
+$guest = $browser();
+$guest->send('alerts.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($guest->send('alerts.index.guest', 'GET', $alertsPath($acme)), 401, 'the alerts for a guest');
+$nora = $browser();
+$nora->signIn('alerts.login.nobody', $nobody->email);
+$expect($nora->send('alerts.index.nobody', 'GET', $alertsPath($acme)), 403, 'the alerts of an organization she is not in');
+
+$vik = $browser();
+$vik->signIn('alerts.login.viewer', $viewer->email);
+$expect($vik->send('alerts.index.viewer', 'GET', $alertsPath($acme, '?per_page=5')), 200, 'the alerts he may see');
+$expect($vik->send('alerts.show.viewer', 'GET', $alertsPath($acme, '/'.$alertUuid(2))), 200, 'an alert he may see');
+$expect($vik->send('alerts.comments.viewer', 'GET', $alertsPath($acme, '/'.$alertUuid(1).'/comments')), 200, 'the comments he may read');
+$expect($vik->send('alerts.acknowledge.viewer', 'POST', $alertsPath($acme, '/'.$alertUuid(1).'/acknowledge')), 403, 'acknowledging without the permission');
+$expect($vik->send('alerts.deliveries.viewer', 'GET', $alertsPath($acme, '/'.$alertUuid(1).'/deliveries')), 403, 'the notifications without the permission');
+
+$asha = $browser();
+$asha->signIn('alerts.login.admin', $admin->email);
+foreach (['all' => '', 'page' => '?per_page=3&page=2', 'far' => '?page=40', 'active' => '?condition=active', 'cleared' => '?condition=cleared&acknowledged=1',
+    'unacknowledged' => '?acknowledged=0', 'device' => '?device='.$deviceUuid('Pump 01'), 'device.listed' => '?device='.$deviceUuid('Meter 03'),
+    'device.bound' => '?device='.$deviceUuid('Pump 02'), 'entity' => '?entity_uuid='.$packaging, 'entity.unknown' => '?entity_uuid=00000000-0000-4000-8000-000000000000',
+    'workflow' => '?workflow=00000000-0000-4000-8000-0000000a0f01', 'assignee' => '?assignee='.$viewer->getKey(),
+    'kinds' => '?kind[]=device_offline&kind[]=gateway_offline', 'muted' => '?muted=1', 'unmuted' => '?muted=0',
+    'sources' => '?group=source', 'sources.page' => '?group=source&per_page=2&page=2', 'sources.connectivity' => '?group=source&kind[]=device_offline&muted=1'] as $case => $query) {
+    $expect($asha->send("alerts.index.{$case}", 'GET', $alertsPath($acme, $query)), 200, "the alerts, {$case}");
+}
+foreach (['condition' => '?condition=open', 'acknowledged' => '?acknowledged=yes', 'kind' => '?kind=workflow', 'kinds' => '?kind[]=workflow&kind[]=other',
+    'per-page' => '?per_page=101', 'page' => '?page=0', 'device' => '?device=pump', 'assignee' => '?assignee=0', 'group' => '?group=workflow&muted=true'] as $case => $query) {
+    $expect($asha->send("alerts.index.check.{$case}", 'GET', $alertsPath($acme, $query)), 422, "the alerts with {$case}");
+}
+$expect($asha->send('alerts.index.harbour', 'GET', $alertsPath($harbour)), 200, 'the alerts in Harbour');
+foreach ([1, 2, 3, 4, 5, 6, 7, 8, 10] as $n) {
+    $expect($asha->send("alerts.show.{$n}", 'GET', $alertsPath($acme, '/'.$alertUuid($n))), 200, "alert {$n}");
+}
+$expect($asha->send('alerts.show.elsewhere', 'GET', $alertsPath($acme, '/'.$alertUuid(9))), 404, 'an alert of Harbour from Acme');
+$expect($asha->send('alerts.show.unknown', 'GET', $alertsPath($acme, '/00000000-0000-4000-8000-0000000a0099')), 404, 'no alert');
+$expect($asha->send('alerts.show.not-a-uuid', 'GET', $alertsPath($acme, '/first')), 404, 'no alert at all');
+
+$expect($asha->send('alerts.comments.admin', 'GET', $alertsPath($acme, '/'.$alertUuid(1).'/comments')), 200, 'the comments');
+$expect($asha->send('alerts.comments.far', 'GET', $alertsPath($acme, '/'.$alertUuid(1).'/comments?page=2')), 200, 'past the last page of comments');
+$expect($asha->send('alerts.comments.check', 'GET', $alertsPath($acme, '/'.$alertUuid(1).'/comments?page=none')), 422, 'comments of no page');
+foreach (['empty' => [], 'text' => ['uuid' => 'mine', 'body' => ['Hello']], 'long' => ['uuid' => '00000000-0000-4000-8000-0000000a0e09', 'body' => str_repeat('a', 5001)]] as $case => $body) {
+    $expect($asha->send("alerts.comment.check.{$case}", 'POST', $alertsPath($acme, '/'.$alertUuid(1).'/comments'), $body), 422, "a comment with {$case}");
+}
+$expect($asha->send('alerts.comment.new', 'POST', $alertsPath($acme, '/'.$alertUuid(1).'/comments'), ['uuid' => '00000000-0000-4000-8000-0000000a0e03', 'body' => '  Valve replaced.  ']), 201, 'her comment');
+$expect($asha->send('alerts.comment.again', 'POST', $alertsPath($acme, '/'.$alertUuid(1).'/comments'), ['uuid' => '00000000-0000-4000-8000-0000000a0e03', 'body' => 'Valve replaced.']), 201, 'her comment again');
+$expect($asha->send('alerts.comment.changed', 'POST', $alertsPath($acme, '/'.$alertUuid(1).'/comments'), ['uuid' => '00000000-0000-4000-8000-0000000a0e03', 'body' => 'Valve cleaned.']), 409, 'another comment by the same identity');
+$expect($asha->send('alerts.comment.theirs', 'POST', $alertsPath($acme, '/'.$alertUuid(2).'/comments'), ['uuid' => '00000000-0000-4000-8000-0000000a0e02', 'body' => 'It was the inlet valve.']), 409, 'his comment on another alert');
+
+$expect($asha->send('alerts.deliveries.admin', 'GET', $alertsPath($acme, '/'.$alertUuid(1).'/deliveries')), 200, 'the notifications of an alert');
+$expect($asha->send('alerts.deliveries.none', 'GET', $alertsPath($acme, '/'.$alertUuid(5).'/deliveries')), 200, 'an alert that sent nothing');
+$retry = static fn (string $delivery): string => '/'.$alertUuid(1).'/deliveries/'.$delivery.'/retry';
+foreach (['empty' => [], 'negative' => ['retry_generation' => -1], 'text' => ['retry_generation' => 'first']] as $case => $body) {
+    $expect($asha->send("alerts.retry.check.{$case}", 'POST', $alertsPath($acme, $retry('00000000-0000-4000-8000-0000000a0b01')), $body), 422, "a retry with {$case}");
+}
+$expect($asha->send('alerts.retry.failed', 'POST', $alertsPath($acme, $retry('00000000-0000-4000-8000-0000000a0b01')), ['retry_generation' => 0]), 202, 'retrying a failed email');
+$expect($asha->send('alerts.retry.again', 'POST', $alertsPath($acme, $retry('00000000-0000-4000-8000-0000000a0b01')), ['retry_generation' => 0]), 409, 'retrying it again');
+$expect($asha->send('alerts.retry.stale', 'POST', $alertsPath($acme, $retry('00000000-0000-4000-8000-0000000a0b03')), ['retry_generation' => '0']), 409, 'retrying from a stale page');
+$expect($asha->send('alerts.retry.sent', 'POST', $alertsPath($acme, $retry('00000000-0000-4000-8000-0000000a0b02')), ['retry_generation' => 0]), 409, 'retrying a sent push');
+$expect($asha->send('alerts.retry.unknown', 'POST', $alertsPath($acme, $retry('00000000-0000-4000-8000-0000000a0b09')), ['retry_generation' => 0]), 404, 'retrying no notification');
+$expect($asha->send('alerts.retry.not-a-uuid', 'POST', $alertsPath($acme, $retry('first')), ['retry_generation' => 0]), 404, 'retrying no notification at all');
+
+foreach (['missing' => [], 'text' => ['user_id' => 'vik'], 'stranger' => ['user_id' => $nobody->getKey()]] as $case => $body) {
+    $expect($asha->send("alerts.assign.check.{$case}", 'PUT', $alertsPath($acme, '/'.$alertUuid(1).'/assignee'), $body), 422, "assigning {$case}");
+}
+$expect($asha->send('alerts.assign.viewer', 'PUT', $alertsPath($acme, '/'.$alertUuid(1).'/assignee'), ['user_id' => $viewer->getKey()]), 200, 'assigning Vik');
+$examples['alerts.assign.viewer']['moments'] = ['data.assigned_at'];
+$expect($asha->send('alerts.assign.nobody', 'PUT', $alertsPath($acme, '/'.$alertUuid(2).'/assignee'), ['user_id' => null]), 200, 'assigning nobody');
+$expect($asha->send('alerts.assign.again', 'PUT', $alertsPath($acme, '/'.$alertUuid(2).'/assignee'), ['user_id' => null]), 200, 'assigning nobody again');
+
+$expect($asha->send('alerts.acknowledge.one', 'POST', $alertsPath($acme, '/'.$alertUuid(1).'/acknowledge')), 200, 'acknowledging an automation alert');
+$examples['alerts.acknowledge.one']['moments'] = ['data.acknowledged_at', 'data.assigned_at'];
+$expect($asha->send('alerts.acknowledge.again', 'POST', $alertsPath($acme, '/'.$alertUuid(1).'/acknowledge')), 200, 'acknowledging it again');
+$examples['alerts.acknowledge.again']['moments'] = ['data.acknowledged_at', 'data.assigned_at'];
+$expect($asha->send('alerts.acknowledge.offline', 'POST', $alertsPath($acme, '/'.$alertUuid(5).'/acknowledge')), 200, 'acknowledging a connectivity alert');
+$examples['alerts.acknowledge.offline']['moments'] = ['data.acknowledged_at'];
+$expect($asha->send('alerts.acknowledge.elsewhere', 'POST', $alertsPath($acme, '/'.$alertUuid(9).'/acknowledge')), 404, 'acknowledging an alert of Harbour');
+
+$many = $alertsPath($acme, '/acknowledge');
+foreach (['empty' => [], 'both' => ['alert_uuids' => [$alertUuid(3)], 'workflow_uuid' => '00000000-0000-4000-8000-0000000a0f02', 'condition' => 'active'],
+    'no-device' => ['workflow_uuid' => '00000000-0000-4000-8000-0000000a0f02'], 'rows' => ['alert_uuids' => [$alertUuid(3), $alertUuid(3), 'x']],
+    'none' => ['alert_uuids' => []], 'text' => ['workflow_uuid' => 'flow', 'device_uuid' => 7, 'condition' => 'gone', 'assignee' => 'me']] as $case => $body) {
+    $expect($asha->send("alerts.acknowledge-many.check.{$case}", 'POST', $many, $body), 422, "acknowledging many with {$case}");
+}
+$expect($asha->send('alerts.acknowledge-many.elsewhere', 'POST', $many, ['alert_uuids' => [$alertUuid(3), $alertUuid(9)]]), 404, 'acknowledging one of Harbour with one of Acme');
+$expect($asha->send('alerts.acknowledge-many.listed', 'POST', $many, ['alert_uuids' => [$alertUuid(3), $alertUuid(6), $alertUuid(2)]]), 200, 'acknowledging listed alerts');
+$expect($asha->send('alerts.acknowledge-many.source', 'POST', $many, ['workflow_uuid' => '00000000-0000-4000-8000-0000000a0f01', 'device_uuid' => $deviceUuid('Pump 01'), 'condition' => 'cleared']), 200, 'acknowledging a source');
+$expect($asha->send('alerts.acknowledge-many.listed-source', 'POST', $many, ['workflow_uuid' => '00000000-0000-4000-8000-0000000a0f01', 'device_uuid' => $deviceUuid('Fan 06')]), 200, 'acknowledging a source by a listed device');
+$expect($asha->send('alerts.index.after', 'GET', $alertsPath($acme, '?per_page=12')), 200, 'the alerts after');
+// The times this run acknowledged or assigned an alert are the times it ran; the set-up ones are fixed.
+$examples['alerts.index.after']['moments'] = [];
+foreach ($examples['alerts.index.after']['response']['body']->data as $i => $alert) {
+    foreach (['acknowledged_at', 'assigned_at'] as $key) {
+        if ($alert->{$key} !== null && $alert->{$key} > '2026-01-12') {
+            $examples['alerts.index.after']['moments'][] = "data.{$i}.{$key}";
+        }
+    }
+}
+
+$alertApiEffects = <<<'SQL'
+    select json_build_object(
+        'alerts', (select json_agg(json_build_object('alert', right(a.uuid::text, 2), 'acknowledged_by', ack.email, 'acknowledged', a.acknowledged_at is not null,
+            'assigned_to', asg.email, 'assigned', a.assigned_at is not null, 'touched', a.updated_at > '2026-01-11') order by a.uuid)
+            from public.automation_alerts a left join public.users ack on ack.id = a.acknowledged_by left join public.users asg on asg.id = a.assigned_to
+            where a.uuid::text like '00000000-0000-4000-8000-0000000a00%'),
+        'comments', (select json_agg(json_build_object('comment', right(c.uuid::text, 2), 'alert', right(a.uuid::text, 2), 'by', u.email, 'body', c.body) order by c.uuid)
+            from public.automation_alert_comments c join public.automation_alerts a on a.id = c.automation_alert_id join public.users u on u.id = c.created_by
+            where a.uuid::text like '00000000-0000-4000-8000-0000000a00%'),
+        'deliveries', (select json_agg(json_build_object('delivery', right(d.uuid::text, 2), 'status', d.status, 'diagnostic', d.diagnostic, 'retry_generation', d.retry_generation,
+            'cycle_attempts', d.cycle_attempts, 'touched', d.updated_at > '2026-01-11') order by d.uuid)
+            from public.automation_alert_deliveries d where d.uuid::text like '00000000-0000-4000-8000-0000000a0b%'),
+        'activity', (select json_agg(json_build_object('action', l.event, 'by', u.email, 'alert', right(l.subject_uuid::text, 2), 'properties', l.properties) order by l.id)
+            from public.activity_log l left join public.users u on u.id = l.causer_id where l.subject_uuid::text like '00000000-0000-4000-8000-0000000a00%'),
+        'events', (select json_agg(json_build_object('type', e.type, 'alert', right(e.resource_uuid::text, 2), 'device', e.device_uuid,
+            'snapshot', (e.snapshot::jsonb - 'acknowledged_at')) order by e.sequence)
+            from public.integration_events e where e.resource_uuid::text like '00000000-0000-4000-8000-0000000a00%')
+    )::text as effects
+    SQL;
+$examples['alerts.api.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $alertApiEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($alertApiEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+$alertIds = DB::table('automation_alerts')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a00%'")->pluck('id');
+DB::table('integration_events')->whereRaw("resource_uuid::text like '00000000-0000-4000-8000-0000000a00%'")->delete();
+DB::table('integration_streams')->whereNotIn('organization_id', array_keys($alertStreams))->delete();
+foreach ($alertStreams as $organization => $sequence) {
+    DB::table('integration_streams')->where('organization_id', $organization)->update(['sequence' => $sequence]);
+}
+DB::table('activity_log')->whereRaw("subject_uuid::text like '00000000-0000-4000-8000-0000000a00%'")->delete();
+DB::table('automation_alert_delivery_attempts')->whereIn('automation_alert_delivery_id', DB::table('automation_alert_deliveries')->whereIn('automation_alert_id', $alertIds)->select('id'))->delete();
+DB::table('automation_alert_deliveries')->whereIn('automation_alert_id', $alertIds)->delete();
+DB::table('automation_alert_comments')->whereIn('automation_alert_id', $alertIds)->delete();
+DB::table('automation_alert_devices')->whereIn('automation_alert_id', $alertIds)->delete();
+DB::table('automation_alerts')->whereIn('id', $alertIds)->delete();
+DB::table('automation_actions')->where('id', 'recorded-act-1')->delete();
+DB::table('automation_deployments')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a0d%'")->delete();
+DB::table('automation_workflows')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a0f%'")->delete();
+DB::table('device_configurations')->where('uuid', '00000000-0000-4000-8000-0000000a0c01')->delete();
+DB::table('jobs')->where('payload', 'like', '%00000000-0000-4000-8000-0000000a0b%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();
 
 /* ------------------------------------------------------------- keeping them */
 
