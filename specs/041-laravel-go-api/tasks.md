@@ -648,6 +648,12 @@ Notes from building Phase 4:
   overrides API, the timed release of an override and an automation's command actions
   stay for the next part. Recording it found two statuses the contract missed (503 on
   preparing, 409 on cancelling), now in the supplements.
+
+  Part 8l ports the overrides API: the organization's and a device's open and ended
+  overrides with the building's current point values, releasing one by hand, the
+  organization's default duration, and the timed release (`overrides:release`, every
+  minute, waiting out the minute for the next due one as PHP's command does). An
+  automation's command actions stay for the next part.
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the

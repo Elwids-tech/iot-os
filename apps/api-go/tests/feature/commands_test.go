@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.laravel.com/laraveltest"
+
 	"app/tests"
 )
 
@@ -48,9 +50,9 @@ func Test_device_commands_prepare_confirm_cancel_and_overrides(t *testing.T) {
 			continue
 		case strings.HasSuffix(name, ".guest"):
 			browser = guest
-		case name == "commands.building.observed":
+		case name == "commands.building.observed" || name == "overrides.release.observed":
 			browser = reporter
-		case strings.Contains(name, "viewer") || strings.Contains(name, "not-theirs") || name == "commands.building.vik-manual":
+		case strings.Contains(name, "viewer") || strings.Contains(name, "not-theirs") || strings.Contains(name, "vik-"):
 			browser = vik
 		default:
 			browser = asha
@@ -69,7 +71,32 @@ func Test_device_commands_prepare_confirm_cancel_and_overrides(t *testing.T) {
 		}
 	}
 
+	// An override whose time ran out is put back by the platform, once; one whose server
+	// takes no writes is marked failed, and the people who command devices are told.
+	exec(t, client, sql("overrides.due.setup"))
+	releaseRun(t, client, runtime, "overrides.due.run")
+	releaseRun(t, client, runtime, "overrides.due.again")
+
 	organizationEffects(t, client, "commands.effects")
+}
+
+// releaseRun runs `overrides:release` as a recorded run did: what it asked the runtime
+// and what it said.
+func releaseRun(t *testing.T, client *laraveltest.Client, runtime *tests.Runtime, name string) {
+	t.Helper()
+	example := tests.Recorded(t, name)
+	runtime.Expect(name, example.Runtimes)
+	result := client.Command("overrides:release").AssertSuccessful()
+	runtime.Done()
+	var said string
+	if err := json.Unmarshal(example.Response.Body, &said); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(said), "\n") {
+		if !strings.Contains(result.Stdout+result.Stderr, line) {
+			t.Errorf("%s: the command did not say %q: %s%s", name, line, result.Stdout, result.Stderr)
+		}
+	}
 }
 
 // A build with no runtime to ask cannot check a command, and says so.

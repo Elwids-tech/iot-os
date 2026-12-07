@@ -71,6 +71,9 @@ type RuntimeExchange struct {
 		Headers map[string]*string `json:"headers"`
 		// Body is what a request that is not a read sent, as JSON.
 		Body json.RawMessage `json:"body"`
+		// Generated are the places in the body (dotted paths) that hold a UUID made while
+		// answering, so two bodies made at different times compare equal.
+		Generated []string `json:"generated"`
 	} `json:"request"`
 	Response struct {
 		Status int    `json:"status"`

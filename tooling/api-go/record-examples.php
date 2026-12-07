@@ -39,6 +39,7 @@ use App\Domain\Shared\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request as RuntimeRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -4257,6 +4258,7 @@ foreach ($commandTables as $table) {
     DB::statement("create table recorded_before.{$table} as table public.{$table}");
 }
 $acmeWrites = (bool) $acme->fresh()->building_writes_enabled;
+$acmeDuration = (string) $acme->fresh()->override_default_duration;
 
 $commandSetup = <<<'SQL'
     do $$
@@ -4534,8 +4536,81 @@ $expect($reporter->send('commands.building.observed', 'POST', '/api/internal/dev
 $commandOrder[] = 'commands.building.observed';
 // Putting it back is somebody else's to do only with the permission; a new duration of Asha's moves it.
 $commandSend($vik, 'commands.building.release-not-theirs', 'POST', $commandsOf(COMMAND_COLLECTED).'/send', $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01', 'idempotency_key' => $key(24), 'value' => 0]), 403);
-$commandSend($vik, 'commands.building.vik-manual', 'POST', $commandsOf(COMMAND_COLLECTED), $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01', 'idempotency_key' => $key(25), 'value' => 2]), 201,
+$vikManual = $commandSend($vik, 'commands.building.vik-manual', 'POST', $commandsOf(COMMAND_COLLECTED), $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01', 'idempotency_key' => $key(25), 'value' => 2]), 201,
     null, [...$preparedAt, 'data.override_release_at'], $made);
+
+// What is out of automatic (spec 040 FR-018): Asha's override, read back by the runtime,
+// and the Annex's mode a person changed at the building.
+$overridesOf = "/api/v1/organizations/{$acme->uuid}/overrides";
+$devicesOf = "/api/v1/organizations/{$acme->uuid}/devices";
+$reads = $runtimeSays(['data' => [
+    COMMAND_COLLECTED => ['data' => [['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b02', 'value' => 1, 'quality' => 'good', 'observed_at' => '2026-01-10T09:20:00.000000Z', 'received_at' => '2026-01-10T09:20:01.000000Z']]],
+    COMMAND_CLOSED => ['data' => [['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b02', 'value' => 1, 'quality' => 'good', 'observed_at' => '2026-01-10T09:30:00.000000Z']]],
+]]);
+$openAt = ['data.0.started_at', 'data.0.release_at'];
+$commandSend($asha, 'overrides.index', 'GET', $overridesOf, null, 200, $reads, $openAt, ['data.0.uuid']);
+$commandSend($vik, 'overrides.index.viewer', 'GET', $overridesOf, null, 200, $reads, $openAt, ['data.0.uuid']);
+$commandSend($asha, 'overrides.index.invalid', 'GET', $overridesOf.'?state=closed', null, 422);
+$commandSend($asha, 'overrides.index.unreadable', 'GET', $overridesOf, null, 200, ['refuse' => true], $openAt, ['data.0.uuid']);
+$commandSend($asha, 'overrides.device', 'GET', $devicesOf.'/'.COMMAND_COLLECTED.'/overrides', null, 200, $reads, $openAt, ['data.0.uuid']);
+$commandSend($asha, 'overrides.device.none', 'GET', $devicesOf.'/'.COMMAND_PLAIN.'/overrides', null, 200, $reads);
+// Putting one back: a point that is none, somebody else's, a server that takes no writes.
+$commandSend($asha, 'overrides.release.invalid', 'POST', $devicesOf.'/'.COMMAND_COLLECTED.'/overrides/release', ['parameter_uuid' => 'mode'], 422);
+$commandSend($asha, 'overrides.release.not-a-point', 'POST', $devicesOf.'/'.COMMAND_COLLECTED.'/overrides/release', ['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b03'], 422);
+$commandSend($vik, 'overrides.release.not-theirs', 'POST', $devicesOf.'/'.COMMAND_COLLECTED.'/overrides/release', ['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01'], 403);
+$commandSend($asha, 'overrides.release.writing-off', 'POST', $devicesOf.'/'.COMMAND_CLOSED.'/overrides/release', ['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01'], 409);
+$commandSend($asha, 'overrides.release.held', 'POST', $devicesOf.'/'.COMMAND_COLLECTED.'/overrides/release', ['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01'], 409);
+$commandSend($vik, 'commands.building.vik-cancel', 'POST', $commandsOf(COMMAND_COLLECTED)."/{$vikManual['uuid']}/cancel", null, 200, null, [...$preparedAt, 'data.completed_at', 'data.override_release_at']);
+$released = $commandSend($asha, 'overrides.release', 'POST', $devicesOf.'/'.COMMAND_COLLECTED.'/overrides/release', ['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01'], 201,
+    $runtimeSays(['ok' => true, 'session_id' => 'session-33', 'current_value' => 1]), $confirmedAt, $made);
+// The release's idempotency key is made while answering.
+foreach ($examples['overrides.release']['runtimes'] as $at => $exchange) {
+    if (isset($exchange['request']['body']->idempotency_key)) {
+        $examples['overrides.release']['runtimes'][$at]['request']['generated'] = ['idempotency_key'];
+    }
+}
+$expect($reporter->send('overrides.release.observed', 'POST', '/api/internal/devices/events', ['uuid' => '00000000-0000-4000-8000-0000000c1602', 'type' => 'command.status.v1',
+    'payload' => ['organization_uuid' => $acme->uuid, 'device_uuid' => COMMAND_COLLECTED, 'command_uuid' => $released['uuid'], 'status' => 'observed']], RUNTIME), 200, 'the release observed');
+$commandOrder[] = 'overrides.release.observed';
+$commandSend($asha, 'overrides.index.ended', 'GET', $overridesOf.'?state=ended', null, 200, $reads, [...$openAt, 'data.0.released_at'], ['data.0.uuid']);
+// The duration offered first.
+$commandSend($asha, 'overrides.default', 'PUT', "/api/v1/organizations/{$acme->uuid}/settings/override-duration", ['default_duration' => 'one_hour'], 200);
+$commandSend($asha, 'overrides.default.invalid', 'PUT', "/api/v1/organizations/{$acme->uuid}/settings/override-duration", ['default_duration' => 'forever'], 422);
+$commandSend($vik, 'overrides.default.viewer', 'PUT', "/api/v1/organizations/{$acme->uuid}/settings/override-duration", ['default_duration' => 'next_morning'], 403);
+
+// An override whose time ran out is put back by the platform, once (FR-019, FR-020): one
+// on the Tower's mode, and one whose release the server refuses (writing is off).
+$dueSetup = <<<'SQL'
+    insert into public.overrides (uuid, organization_id, device_id, parameter_uuid, parameter_key, made_by, value, automatic, started_at, release_at, created_at, updated_at)
+    select v.uuid::uuid, d.organization_id, d.id, '00000000-0000-4000-8000-0000000c0b01', 'mode', (select id from public.users where email = 'admin@example.test'), '1', '0',
+           '2026-01-10 09:00:00+00', '2026-01-10 10:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'
+      from (values ('00000000-0000-4000-8000-0000000c1701', 'vav-33'), ('00000000-0000-4000-8000-0000000c1702', 'vav-34')) as v(uuid, code)
+      join public.devices d on d.code = v.code and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing')
+    SQL;
+DB::unprepared($dueSetup);
+$examples['overrides.due.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $dueSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$dueAsked = [];
+$dueAnswer = $runtimeSays(['ok' => true, 'session_id' => 'session-33', 'current_value' => 1]);
+// A client of its own: the fakes the requests above set answer first otherwise.
+Http::swap(new HttpFactory);
+Http::preventStrayRequests();
+Http::fake(static function (RuntimeRequest $runtime) use (&$dueAsked, $dueAnswer) {
+    $url = parse_url($runtime->url());
+    $dueAsked[] = ['method' => $runtime->method(), 'path' => $url['path'] ?? '/', 'query' => new stdClass,
+        'headers' => ['Authorization' => $runtime->header('Authorization')[0] ?? null, 'Accept' => $runtime->header('Accept')[0] ?? null],
+        'body' => json_decode($runtime->body(), false, 512, JSON_THROW_ON_ERROR)];
+
+    return Http::response($dueAnswer['body'], $dueAnswer['status'], ['Content-Type' => 'application/json']);
+});
+Artisan::call('overrides:release');
+$examples['overrides.due.run'] = ['request' => ['method' => 'COMMAND', 'path' => 'overrides:release', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => Artisan::output()],
+    'runtimes' => array_map(static fn (array $one) => ['request' => $one, 'response' => $dueAnswer], $dueAsked)];
+// Run again, nothing more is sent.
+Artisan::call('overrides:release');
+$examples['overrides.due.again'] = ['request' => ['method' => 'COMMAND', 'path' => 'overrides:release', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => Artisan::output()]];
 $commandEffects = <<<'SQL'
     select json_build_object(
         'commands', (select json_agg(json_build_object('device', d.code, 'parameter', c.parameter_uuid, 'value', c.value, 'status', c.status, 'by', u.name,
@@ -4545,11 +4620,15 @@ $commandEffects = <<<'SQL'
             where d.code in ('cmd-31', 'cmd-32', 'vav-33', 'vav-34')),
         'outbox', (select json_agg(o.payload - 'command_uuid' - 'confirmed_at' - 'expires_at' order by o.payload->>'parameter_uuid', o.payload->>'value')
             from public.device_outbox o where o.type = 'device.command.v1' and o.payload->>'device_uuid' like '00000000-0000-4000-8000-0000000c0d0%'),
-        'activity', (select json_agg(json_build_object('event', a.event, 'by', u.name, 'properties', a.properties::jsonb - 'device_uuid' - 'command_uuid' - 'release_at') order by a.id)
+        'activity', (select json_agg(json_build_object('event', a.event, 'by', u.name, 'properties', a.properties::jsonb - 'device_uuid' - 'command_uuid' - 'release_at' - 'alert_uuid') order by a.id)
             from public.activity_log a left join public.users u on u.id = a.causer_id
-            where a.event like 'command.%' or a.event like 'override.%'),
+            where a.event like 'command.%' or a.event like 'override.%' or a.event = 'organization.override_duration.updated'),
         'overrides', (select json_agg(json_build_object('device', d.code, 'key', o.parameter_key, 'value', o.value, 'automatic', o.automatic, 'by', u.name, 'release_at', o.release_at is not null,
             'released', o.released_at is not null, 'ended', o.ended) order by o.id) from public.overrides o join public.devices d on d.id = o.device_id left join public.users u on u.id = o.made_by),
+        'default_duration', (select override_default_duration from public.organizations where slug = 'acme-manufacturing'),
+        'alerts', (select json_agg(json_build_object('kind', a.kind, 'severity', a.severity, 'cause', a.cause, 'cleared', a.cleared_at is not null, 'devices', (select count(*) from public.automation_alert_devices ad where ad.automation_alert_id = a.id)) order by a.id)
+            from public.automation_alerts a where a.kind = 'override_unreleased'),
+        'bell', (select count(*) from public.notifications n where n.data::jsonb->>'kind' = 'override_unreleased'),
         'events', (select json_agg(e.snapshot::jsonb - 'command_uuid' order by e.sequence) from public.integration_events e where e.type = 'command.status.v1' and e.device_uuid::text like '00000000-0000-4000-8000-0000000c0d0%')
     )::text as effects
     SQL;
@@ -4577,7 +4656,7 @@ DB::statement("delete from public.device_adapters where uuid::text like '0000000
 DB::statement("delete from public.adapter_connections where uuid::text like '00000000-0000-4000-8000-0000000c0e%'");
 DB::statement("delete from public.device_configurations where uuid::text like '00000000-0000-4000-8000-0000000c0c%'");
 DB::statement("delete from public.devices where uuid::text like '00000000-0000-4000-8000-0000000c0d%'");
-DB::table('organizations')->where('id', $acme->getKey())->update(['building_writes_enabled' => $acmeWrites]);
+DB::table('organizations')->where('id', $acme->getKey())->update(['building_writes_enabled' => $acmeWrites, 'override_default_duration' => $acmeDuration]);
 app(PermissionRegistrar::class)->forgetCachedPermissions();
 putenv('IOT_BUILDING_WRITES_ENABLED');
 unset($_ENV['IOT_BUILDING_WRITES_ENABLED'], $_SERVER['IOT_BUILDING_WRITES_ENABLED']);
