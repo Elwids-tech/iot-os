@@ -815,6 +815,16 @@ Notes from building Phase 4:
   administrator browsing) sees nothing and marks nothing. The page links name the page
   alone, as PHP's paginator gives no query back; `distinct` compares rows as PHP's loose
   `in_array` does, so `"10"`, `"1e1"` and `"010"` are one value.
+
+  Part 9d ports the alerts API: the inbox with each filter and grouped by source, one
+  alert with the automation steps that raised it, acknowledging one or many (listed, or
+  every open alert of a source), assigning, comments, and an alert's notifications with
+  a retry that queues the delivery again at its next generation. An alert of another
+  organization is not found before anything is refused. PHP reads the deliveries and
+  comments with `DB::table`, so their times are PostgreSQL's own text
+  (`2026-01-10 08:11:00+00`), not a model's cast. A device binding with no
+  configuration makes PHP's trigger view answer 500, so the recorded bindings all have
+  one.
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 

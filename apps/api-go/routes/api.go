@@ -142,6 +142,15 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/overrides", Handler: devices.DeviceOverrides, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/overrides/release", Handler: devices.ReleaseOverride, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts", Handler: devices.Alerts, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/acknowledge", Handler: devices.AcknowledgeAlerts, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts/{alert}", Handler: devices.ShowAlert, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/{alert}/acknowledge", Handler: devices.AcknowledgeAlert, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/alerts/{alert}/assignee", Handler: devices.AssignAlert, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts/{alert}/comments", Handler: devices.AlertComments, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/{alert}/comments", Handler: devices.CommentOnAlert, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/{alert}/deliveries/{delivery}/retry", Handler: devices.RetryAlertDelivery, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts/{alert}/deliveries", Handler: devices.AlertDeliveries, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alert-notifications", Handler: devices.AlertNotifications, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alert-notifications/summary", Handler: devices.AlertNotificationSummary, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alert-notifications/read", Handler: devices.ReadAlertNotifications, SignedIn: true, Organization: true},
@@ -250,7 +259,7 @@ type WellFormed struct{}
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
-	"{invitation}": true, "{event}": true,
+	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`).

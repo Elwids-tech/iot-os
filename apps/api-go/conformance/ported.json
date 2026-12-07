@@ -412,6 +412,42 @@
     "alertNotification.summary": {
       "contract": "sha256:ac29483c5de9ea4bbef93a4ca939de4f5ed2d9c93483392406f4fdc423184c12",
       "ported_in": "399"
+    },
+    "alert.index": {
+      "contract": "sha256:c357cd2e5085126d765fc8f97116f2888e3d05dd9ccd20e98eee35150ad5ea84",
+      "ported_in": "400"
+    },
+    "alert.acknowledgeMany": {
+      "contract": "sha256:d6ed140d8fea5af689f19055103b03cad7e0d0418e4c47747fee4e9d949120e9",
+      "ported_in": "400"
+    },
+    "alert.show": {
+      "contract": "sha256:45cabc74c1cfc1174ea4e574a118d913cded4e4118bfe61fd89c8549b8b2f09e",
+      "ported_in": "400"
+    },
+    "alert.acknowledge": {
+      "contract": "sha256:bebbefb90f7f46695df23f486dff13ddd1d352666ba7659b0403f0c658353aa5",
+      "ported_in": "400"
+    },
+    "alert.assign": {
+      "contract": "sha256:8e3916d8a52509013abc51b17031c3d82b26d462973ec52f2b808fd7d2809139",
+      "ported_in": "400"
+    },
+    "alert.comments": {
+      "contract": "sha256:903e1949b14b107af6bb0044e09670704eed8d4ebf33f9b7816b2d32de6b80ef",
+      "ported_in": "400"
+    },
+    "alert.comment": {
+      "contract": "sha256:d9fef53b56f9d5b09abd5815d5205991f73f5e266207e88017d9a2b5c4c75bd4",
+      "ported_in": "400"
+    },
+    "alert.deliveries": {
+      "contract": "sha256:5660e6164bb0f38a8d00d8570cdf40f0c399d36764e0a693173d59debce70696",
+      "ported_in": "400"
+    },
+    "alert.retry": {
+      "contract": "sha256:7ab2d4c78952e83faa036d7e9880a986894cc74c9cd44c5ce158903d0fe8782f",
+      "ported_in": "400"
     }
   }
 }

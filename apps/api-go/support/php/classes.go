@@ -38,3 +38,7 @@ const DeviceAdapter = `App\Domain\DeviceAdapters\Models\DeviceAdapter`
 // DeviceCommand is named in the answer to a path that names no command. The database
 // never stores it, so it is not in Classes.
 const DeviceCommand = `App\Domain\Devices\Models\DeviceCommand`
+
+// Alert is named in the answer to a path that names no alert. The database never
+// stores it, so it is not in Classes.
+const Alert = `App\Domain\Automation\Models\Alert`

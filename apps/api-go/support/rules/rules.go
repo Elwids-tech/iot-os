@@ -189,6 +189,19 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if !accepted(value) {
 				message = "The " + f.display() + " field must be accepted."
 			}
+		case "required_without":
+			// Required when any field named is missing or blank.
+			needed = true
+			some := false
+			var names []string
+			for _, other := range rule.args {
+				there, _ := lookup(fields, other)
+				some = some || !Required(there)
+				names = append(names, field{path: other}.display())
+			}
+			if some && !Required(value) {
+				message = "The " + f.display() + " field is required when " + strings.Join(names, " / ") + " is not present."
+			}
 		case "required_without_all":
 			// Required when every field named is missing or blank.
 			needed = true
@@ -205,7 +218,7 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 		case "required_with":
 			needed = true
 			if other, _ := lookup(fields, rule.args[0]); Required(other) && !Required(value) {
-				message = "The " + f.display() + " field is required when " + rule.args[0] + " is present."
+				message = "The " + f.display() + " field is required when " + field{path: rule.args[0]}.display() + " is present."
 			}
 		default:
 			// A rule about the value is for a value that was sent, and that is not a
