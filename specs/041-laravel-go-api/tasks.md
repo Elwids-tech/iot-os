@@ -857,6 +857,20 @@ Notes from building Phase 4:
   deployment it made. Database ids in an answer are masked as `numbered`, as the test
   role cannot move a sequence, and a deployment read back carries PostgreSQL's text
   time. `DagController::deploy` now returns its payload, like `store`.
+
+  Part 10d lets the automation worker send the device commands automations ask for
+  (DagActions::tick): within the grant the deployment was approved with, once the
+  approver may still run automations and command the device, the device runs the
+  configuration the deployment saw, no uncertain command waits on the point and the
+  target's cooldown and rate allow it. The command is prepared and confirmed as a
+  person's is, with the action's deadline and id, and named by the action. A refusal
+  fails the action with its message; an approver who lost the permission, or a
+  building's write switch, also holds the deployment's commands with the reason. A
+  command already sent is followed to its outcome. The runtime's 5xx leaves the action
+  for the next pass, as in PHP. `node tooling/test-devices.mjs --automation-only
+  --switch-to-go` onboards the devices on PHP, lets the Go build claim the database and
+  runs the automation verification script on it: the alert opens and the Go worker's
+  command reaches the device.
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 

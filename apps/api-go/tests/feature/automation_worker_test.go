@@ -2,7 +2,6 @@ package feature_test
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -28,10 +27,12 @@ func Test_automation_worker_and_command_check(t *testing.T) {
 	if len(ticked) < 9 {
 		t.Fatalf("only %d actions were recorded", len(ticked))
 	}
-	if err := devices.WorkAutomations(client.Context(), func(id string, err error) { t.Errorf("action %s: %v", id, err) }); err != nil {
-		t.Fatal(err)
+	// The PHP worker took the alerts and events; its commands are the next test's.
+	for _, id := range ticked {
+		if err := devices.TickAction(client.Context(), id); err != nil {
+			t.Errorf("action %s: %v", id, err)
+		}
 	}
-	// The pass took what the PHP worker took, and nothing is left waiting but commands.
 	if waiting := value[string](t, client, `select coalesce(string_agg(id, ',' order by id), '') from public.automation_actions
 		where status in ('accepted', 'dispatched') and kind <> 'action.command.v1'`); waiting != "" {
 		t.Errorf("the pass left %s waiting", waiting)
@@ -52,27 +53,31 @@ func Test_automation_worker_and_command_check(t *testing.T) {
 	organizationEffects(t, client, "worker.effects")
 }
 
-// An action that sends a device command is not taken on this build: the pass leaves
-// it as it was for the device commands to come.
-func Test_automation_worker_leaves_commands(t *testing.T) {
-	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
-	var setup string
-	if err := json.Unmarshal(tests.Recorded(t, "worker.setup").Request.Body, &setup); err != nil {
+// An automation's commands (DagActions::tick for action.command.v1), ticked in the order
+// the PHP worker ticked them, each with what it asked the runtime: sent, suppressed by
+// the target's cooldown and rate, refused on the way, held for an approver who lost
+// the permission or a building's write switch, and those already sent followed to
+// their outcome. A tick the PHP worker threw on leaves its action for the next pass.
+func Test_automation_worker_sends_commands(t *testing.T) {
+	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_BUILDING_WRITES_ENABLED": "true"})
+	exec(t, client, recordedSQL(t, "automation-commands.setup"))
+	var order []string
+	if err := json.Unmarshal(tests.Recorded(t, "automation-commands.order").Request.Body, &order); err != nil {
 		t.Fatal(err)
 	}
-	exec(t, client, setup)
-	exec(t, client, `delete from public.automation_actions where kind <> 'action.command.v1'`)
-	exec(t, client, `update public.automation_actions set command_uuid = null where id like 'c1%'`)
-	before := value[string](t, client, `select string_agg(id || status || updated_at::text, ',' order by id) from public.automation_actions`)
-	if err := devices.WorkAutomations(client.Context(), func(id string, err error) { t.Errorf("action %s: %v", id, err) }); err != nil {
-		t.Fatal(err)
+	if len(order) < 20 {
+		t.Fatalf("only %d ticks were recorded", len(order))
 	}
-	if err := devices.TickAction(client.Context(), "c1"+strings.Repeat("0", 62)); !errors.Is(err, devices.ErrCommandAction) {
-		t.Errorf("a command action ticks with %v", err)
+	for _, name := range order {
+		example := tests.Recorded(t, name)
+		runtime.Expect(name, example.Runtimes)
+		err := devices.TickAction(client.Context(), example.Request.Path)
+		runtime.Done()
+		if threw := example.Response.Status == 500; threw != (err != nil) {
+			t.Errorf("%s: the PHP worker threw %v; this tick returned %v", name, threw, err)
+		}
 	}
-	if after := value[string](t, client, `select string_agg(id || status || updated_at::text, ',' order by id) from public.automation_actions`); after != before {
-		t.Errorf("the command actions changed: %s", after)
-	}
+	organizationEffects(t, client, "automation-commands.effects")
 }
 
 // An alert that pushes to someone writes their push delivery beside the email, in the

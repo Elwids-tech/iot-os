@@ -18,17 +18,11 @@ import (
 
 // The automation worker carries out the intents the runtime reported
 // (DagActions::tick): an alert or an event, once the automation still runs and the
-// person who approved it may still run automations. The runtime asks before it sends
-// a command an automation requested (DagActions::authorizeDispatch).
-//
-// An action that sends a device command is not taken here: sending a command needs the
-// runtime's own check, overrides and a building's write limits, which come with the
-// device commands. Such actions are left as they are for that phase.
+// person who approved it may still run automations, and a device command within the
+// grant its deployment was approved with (automationcommands.go). The runtime asks
+// before it sends a command an automation requested (DagActions::authorizeDispatch).
 
 const commandKind = "action.command.v1"
-
-// ErrCommandAction is an action this build does not take yet: it is left untouched.
-var ErrCommandAction = errors.New("an automation's command is not ported to this build")
 
 // errDeferred is an intent the worker cannot read: it stays as it is and is tried
 // again, as the PHP worker reports it and moves on.
@@ -38,7 +32,7 @@ var errDeferred = errors.New("the automation action is deferred; its durable sta
 // waiting longest first. A failure is reported and the action kept for the next pass.
 func WorkAutomations(ctx context.Context, report func(id string, err error)) error {
 	ids, err := db.Select[string](ctx, `select id from public.automation_actions
-		where status in ('accepted', 'dispatched') and kind <> ? order by updated_at limit 100`, commandKind)
+		where status in ('accepted', 'dispatched') order by updated_at limit 100`)
 	if err != nil {
 		return err
 	}
@@ -146,15 +140,15 @@ func TickAction(ctx context.Context, id string) error {
 		if err != nil || action == nil {
 			return err
 		}
-		if action.Kind == commandKind || action.CommandUUID != nil {
-			return ErrCommandAction
-		}
 		finish := func(status string, diagnostic *string) error {
 			_, err := db.Exec(ctx, `update public.automation_actions set status = ?, diagnostic = ?, updated_at = ? where id = ?`, status, diagnostic, now, id)
 
 			return err
 		}
 		text := func(message string) *string { return &message }
+		if action.CommandUUID != nil {
+			return followCommand(ctx, id, action, now)
+		}
 		if action.Status != "accepted" {
 			return nil
 		}
@@ -163,6 +157,9 @@ func TickAction(ctx context.Context, id string) error {
 		}
 		if !action.ExpiresAt.After(now) {
 			return finish("expired", text("Action deadline passed."))
+		}
+		if action.Kind == commandKind {
+			return sendAutomationCommand(ctx, id, target, action, now)
 		}
 		if target.createdBy == nil {
 			return finish("failed", text("Approving user is unavailable."))
@@ -332,37 +329,9 @@ func authorizeDispatch(ctx context.Context, id, command string, deployment int64
 		!action.ExpiresAt.After(now) || !target.runs || target.deployment.StoppedReason != nil {
 		return false, nil
 	}
-	intent, _ := php.Decode([]byte(action.Intent))
-	config, _ := keyOf(intent, "config")
-	binding, _ := keyOf(config, "binding")
-	value, _ := keyOf(config, "value")
-	var grants php.Value
-	if target.commandGrants != nil {
-		grants, _ = php.Decode([]byte(*target.commandGrants))
-	}
-	var grant php.Value
-	if listed, isArray := php.ObjectOf(grants); isArray {
-		for _, key := range listed.Keys {
-			one := listed.Values[key]
-			node, _ := keyOf(one, "node_id")
-			role, _ := keyOf(one, "binding")
-			granted, _ := keyOf(one, "value")
-			if strictEqual(node, action.NodeID) && strictEqual(role, binding) && strictEqual(granted, value) {
-				grant = one
-
-				break
-			}
-		}
-	}
-	if grant == nil {
+	grant := grantOf(target, action)
+	if grant == nil || !grantCurrent(grant, now) {
 		return false, nil
-	}
-	// A grant without an expiry stays current.
-	if expires, _ := keyOf(grant, "expires_at"); expires != nil {
-		at, valid := rules.ParseTime(rules.String(expires))
-		if !valid || !at.After(now) {
-			return false, nil
-		}
 	}
 	if target.createdBy == nil {
 		return false, nil
@@ -371,18 +340,7 @@ func authorizeDispatch(ctx context.Context, id, command string, deployment int64
 	if err != nil || actor == nil {
 		return false, err
 	}
-	role, _ := keyOf(grant, "binding")
-	bindings, _ := keyOf(target.deployment.definition(), "bindings")
-	var bound php.Value
-	if listed, isArray := php.ObjectOf(bindings); isArray {
-		for _, key := range listed.Keys {
-			if named, _ := keyOf(listed.Values[key], "role"); looseEqual(named, role) {
-				bound = listed.Values[key]
-
-				break
-			}
-		}
-	}
+	bound := bindingOf(target, grant)
 	deviceUUID, _ := keyOf(bound, "device_uuid")
 	devices, err := db.Select[struct {
 		Lifecycle                string
@@ -408,6 +366,58 @@ func authorizeDispatch(ctx context.Context, id, command string, deployment int64
 	_, err = db.Exec(ctx, `update public.automation_actions set status = 'dispatched', dispatch_authorized_at = coalesce(dispatch_authorized_at, ?), updated_at = ? where id = ?`, now, now, id)
 
 	return err == nil, err
+}
+
+// grantOf is the deployment's grant for an action: the first one for its node, its
+// binding and its value, compared as PHP's `===` does.
+func grantOf(target *runningTarget, action *automationAction) php.Value {
+	intent, _ := php.Decode([]byte(action.Intent))
+	config, _ := keyOf(intent, "config")
+	binding, _ := keyOf(config, "binding")
+	value, _ := keyOf(config, "value")
+	var grants php.Value
+	if target.commandGrants != nil {
+		grants, _ = php.Decode([]byte(*target.commandGrants))
+	}
+	if listed, isArray := php.ObjectOf(grants); isArray {
+		for _, key := range listed.Keys {
+			one := listed.Values[key]
+			node, _ := keyOf(one, "node_id")
+			role, _ := keyOf(one, "binding")
+			granted, _ := keyOf(one, "value")
+			if strictEqual(node, action.NodeID) && strictEqual(role, binding) && strictEqual(granted, value) {
+				return one
+			}
+		}
+	}
+
+	return nil
+}
+
+// grantCurrent is DagActions::grantCurrent: a grant without an expiry stays current.
+func grantCurrent(grant php.Value, now time.Time) bool {
+	expires, _ := keyOf(grant, "expires_at")
+	if expires == nil {
+		return true
+	}
+	at, valid := rules.ParseTime(rules.String(expires))
+
+	return valid && at.After(now)
+}
+
+// bindingOf is the deployment's binding a grant names (`firstWhere('role', ...)`).
+func bindingOf(target *runningTarget, grant php.Value) php.Value {
+	role, _ := keyOf(grant, "binding")
+	bindings, _ := keyOf(target.deployment.definition(), "bindings")
+	if listed, isArray := php.ObjectOf(bindings); isArray {
+		for _, key := range listed.Keys {
+			if named, _ := keyOf(listed.Values[key], "role"); looseEqual(named, role) {
+				return listed.Values[key]
+			}
+		}
+	}
+
+	return nil
 }
 
 // strictEqual is PHP's `===` of decoded JSON: the same type and value, and for arrays
