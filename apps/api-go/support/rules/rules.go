@@ -288,6 +288,16 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 		if !isText || !known || (rule.name == "after" && !later) || (rule.name == "before" && !earlier) {
 			return name + "must be a date " + rule.name + " " + rule.args[0] + "."
 		}
+	case "url":
+		if !isText || !IsURL(text, rule.args) {
+			return name + "must be a valid URL."
+		}
+	case "browser_key":
+		// The PHP application's closure for a browser's push key: base64url of so many
+		// bytes, starting with the given byte (in hex) when one is named.
+		if !isText || !browserKey(text, rule.args) {
+			return "The " + f.display() + " is not a browser push key."
+		}
 	case "boolean":
 		if !Boolean(value) {
 			return name + "must be true or false."

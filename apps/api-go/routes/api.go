@@ -148,6 +148,10 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/notifications/push", Handler: devices.PushSettings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/notifications/push", Handler: devices.UpdatePushSettings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/notifications/push/organizations/{organization}", Handler: devices.PushOrganization, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/notifications/push/devices", Handler: devices.StorePushDevice, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/notifications/push/devices/sync", Handler: devices.SyncPushDevice, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/notifications/push/devices/{pushDevice}", Handler: devices.DestroyPushDevice, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/notifications/push/devices/{pushDevice}/test", Handler: devices.TestPushDevice, SignedIn: true, Throttle: &devices.PushTestLimiter},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},
 }
 

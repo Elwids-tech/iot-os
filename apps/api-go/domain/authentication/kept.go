@@ -351,3 +351,24 @@ func keptLabel(userAgent string) string {
 
 	return label
 }
+
+// KeptSignInOf is the kept sign-in this browser's session came from, or nil: what a
+// push device registered here is tied to, so ending one ends the other.
+func KeptSignInOf(r *web.Request) *int64 {
+	id, _ := r.Session().Value[int64](keptSessionKey)
+	if id == 0 {
+		return nil
+	}
+
+	return &id
+}
+
+// KeptDeviceRemoved is why a kept sign-in ends when its push device is removed
+// (KeptSignIn::DEVICE_REMOVED).
+const KeptDeviceRemoved = "device_removed"
+
+// EndKeptSignIn ends a kept sign-in (KeptSignIn::end); one already ended keeps its
+// first reason.
+func EndKeptSignIn(ctx context.Context, id int64, reason string) error {
+	return endKeptRecord(ctx, id, reason)
+}

@@ -384,6 +384,22 @@
     "pushSettings.organization": {
       "contract": "sha256:0536628b766b75d0a39e1f9db8a804876469f21452f3769f8e0e5944b927ac36",
       "ported_in": "395"
+    },
+    "pushDevice.store": {
+      "contract": "sha256:fc207fca1694079b74afd05404d099fdcad7349b89e2a4c926b66bcad10bb24b",
+      "ported_in": "397"
+    },
+    "pushDevice.sync": {
+      "contract": "sha256:c285ca417a7bb3b3ed90cf5854ae989b2b63154b574443e5649e7ed726fca0de",
+      "ported_in": "397"
+    },
+    "pushDevice.destroy": {
+      "contract": "sha256:91028a0dbc9fa8e2e4b9937cbf43298f3ac83e789127dd42a2fe87e4074e352b",
+      "ported_in": "397"
+    },
+    "pushDevice.test": {
+      "contract": "sha256:1743aea433883662cd90668f22dfbe282722bb675a024997717df1399219eb2b",
+      "ported_in": "397"
     }
   }
 }
