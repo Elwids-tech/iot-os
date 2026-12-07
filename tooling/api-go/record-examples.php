@@ -4616,7 +4616,7 @@ $commandEffects = <<<'SQL'
         'commands', (select json_agg(json_build_object('device', d.code, 'parameter', c.parameter_uuid, 'value', c.value, 'status', c.status, 'by', u.name,
             'outstanding', c.outstanding_key, 'confirmed', c.confirmed_at is not null, 'completed', c.completed_at is not null, 'diagnostic', c.diagnostic, 'previous', c.previous_value,
             'override', c.override_duration, 'release_at', c.override_release_at is not null, 'origin', c.origin, 'expires_in_seconds', case when c.confirmed_at is not null then round(extract(epoch from c.expires_at - c.confirmed_at)) end)
-            order by d.code, c.idempotency_key) from public.device_commands c join public.devices d on d.id = c.device_id left join public.users u on u.id = c.created_by
+            order by d.code, c.id) from public.device_commands c join public.devices d on d.id = c.device_id left join public.users u on u.id = c.created_by
             where d.code in ('cmd-31', 'cmd-32', 'vav-33', 'vav-34')),
         'outbox', (select json_agg(o.payload - 'command_uuid' - 'confirmed_at' - 'expires_at' order by o.payload->>'parameter_uuid', o.payload->>'value')
             from public.device_outbox o where o.type = 'device.command.v1' and o.payload->>'device_uuid' like '00000000-0000-4000-8000-0000000c0d0%'),
@@ -4661,11 +4661,163 @@ app(PermissionRegistrar::class)->forgetCachedPermissions();
 putenv('IOT_BUILDING_WRITES_ENABLED');
 unset($_ENV['IOT_BUILDING_WRITES_ENABLED'], $_SERVER['IOT_BUILDING_WRITES_ENABLED']);
 
+/* --------------------------------------------- a person's notification settings */
+
+// The email grid, the events list and push settings (spec 033), personal and across
+// organizations. Events for Acme (a page and more), Harbour, Beacon and Zenith, and
+// the platform's own; push is available with a made-up key pair. Undone afterwards.
+$app = $boot();
+$notificationTables = ['notification_preferences', 'push_organization_mutes', 'notification_events'];
+DB::statement('create schema if not exists recorded_before');
+foreach ($notificationTables as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+foreach (['WEBPUSH_VAPID_PUBLIC_KEY' => 'BRecordedPublicKey', 'WEBPUSH_VAPID_PRIVATE_KEY' => 'recorded-private-key'] as $name => $value) {
+    putenv("{$name}={$value}");
+    $_ENV[$name] = $_SERVER[$name] = $value;
+}
+$notificationSetup = <<<'SQL'
+    insert into public.notification_events (id, uuid, source, event_key, incident_key, organization_id, severity, status, active, title, summary, service, environment, link, labels, occurred_at, last_seen_at, occurrences, created_at, updated_at)
+      select 900000 + n, ('00000000-0000-4000-8000-0000000d01' || lpad(n::text, 2, '0'))::uuid, 'workflow', 'acme-' || n, 'acme-incident-' || n,
+          (select id from public.organizations where slug = 'acme-manufacturing'),
+          (array['critical', 'warning', 'info'])[1 + n % 3], case when n % 4 = 0 then 'resolved' else 'firing' end, n % 4 <> 0,
+          'Pump ' || n || ' pressure', 'Pressure on pump ' || n || ' left its band', null, null, null,
+          case when n % 5 = 0 then '{"site": "north", "tags": {}}' end::json,
+          '2026-01-10 08:00:00'::timestamp + n * interval '1 minute', '2026-01-10 09:00:00', n, '2026-01-10 08:00:00', '2026-01-10 09:00:00'
+        from generate_series(1, 27) as n;
+    insert into public.notification_events (id, uuid, source, event_key, incident_key, organization_id, severity, status, active, title, summary, service, environment, link, labels, occurred_at, last_seen_at, occurrences, created_at, updated_at) values
+      (900101, '00000000-0000-4000-8000-0000000d0201', 'connectivity', 'harbour-1', 'harbour-incident-1', (select id from public.organizations where slug = 'harbour-shop'),
+          'warning', 'firing', true, 'Gateway offline', 'The shop gateway stopped reporting', null, null, null, null, '2026-01-10 10:00:00', '2026-01-10 10:00:00', 1, '2026-01-10 10:00:00', '2026-01-10 10:00:00'),
+      (900102, '00000000-0000-4000-8000-0000000d0202', 'workflow', 'beacon-1', 'beacon-incident-1', (select id from public.organizations where slug = 'beacon-labs'),
+          'critical', 'firing', true, 'Freezer warm', 'The lab freezer is above its limit', null, null, null, null, '2026-01-10 10:05:00', '2026-01-10 10:05:00', 2, '2026-01-10 10:05:00', '2026-01-10 10:05:00'),
+      (900103, '00000000-0000-4000-8000-0000000d0203', 'workflow', 'zenith-1', 'zenith-incident-1', (select id from public.organizations where slug = 'zenith-depot'),
+          'info', 'firing', true, 'Door open', 'The depot door is open', null, null, null, null, '2026-01-10 10:10:00', '2026-01-10 10:10:00', 1, '2026-01-10 10:10:00', '2026-01-10 10:10:00'),
+      (900104, '00000000-0000-4000-8000-0000000d0204', 'service', 'api-latency', 'service-incident-1', null,
+          'info', 'firing', true, 'API slow', 'Responses take longer than usual', 'api', 'production', 'https://status.example.test/api', '{"team": "platform"}', '2026-01-10 10:15:00', '2026-01-10 10:20:00', 3, '2026-01-10 10:15:00', '2026-01-10 10:20:00'),
+      (900105, '00000000-0000-4000-8000-0000000d0205', 'watchdog', 'watchdog', 'watchdog-incident-1', null,
+          'critical', 'resolved', false, 'Watchdog missing', 'The monitoring watchdog stopped', 'monitoring', null, null, null, '2026-01-10 07:00:00', '2026-01-10 07:30:00', 1, '2026-01-10 07:00:00', '2026-01-10 07:30:00')
+    SQL;
+DB::unprepared($notificationSetup);
+$examples['notifications.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $notificationSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$grid = static fn (array $workflow, array $service = [], array $watchdog = []): array => [
+    'workflow' => [...['critical' => true, 'warning' => true, 'info' => true, 'recovery' => true], ...$workflow],
+    'service' => [...['critical' => false, 'warning' => false, 'info' => false, 'recovery' => false], ...$service],
+    'watchdog' => [...['critical' => false, 'warning' => false, 'info' => false, 'recovery' => false], ...$watchdog],
+];
+foreach (['preferences' => ['GET', '/api/v1/notifications/preferences'], 'preferences.update' => ['PUT', '/api/v1/notifications/preferences'],
+    'events' => ['GET', '/api/v1/notifications/events'], 'push' => ['GET', '/api/v1/notifications/push'], 'push.update' => ['PUT', '/api/v1/notifications/push'],
+    'push.organization' => ['PUT', '/api/v1/notifications/push/organizations/'.$acme->uuid]] as $case => [$method, $path]) {
+    $expect($guest->send("notifications.{$case}.guest", $method, $path, $method === 'PUT' ? [] : null), 401, "{$case} for a guest");
+}
+
+$asha = $browser();
+$asha->signIn('notifications.login.admin', $admin->email);
+$preferences = '/api/v1/notifications/preferences';
+$expect($asha->send('notifications.preferences.admin', 'GET', $preferences), 200, 'her preferences, never saved');
+foreach (['empty' => [], 'text' => ['revision' => 'first', 'email_enabled' => 'yes', 'ticket_email' => 'maybe', 'grid' => 'all'],
+    'missing' => ['revision' => -1, 'email_enabled' => true, 'grid' => ['workflow' => ['critical' => true], 'service' => [], 'watchdog' => 'none']],
+    'extra' => ['revision' => 0, 'email_enabled' => true, 'grid' => [...$grid([]), 'connectivity' => ['critical' => true]]],
+    'level' => ['revision' => 0, 'email_enabled' => true, 'grid' => $grid(['urgent' => true, 'info' => 'often'])]] as $case => $body) {
+    $expect($asha->send("notifications.preferences.check.{$case}", 'PUT', $preferences, $body), 422, "preferences with {$case}");
+}
+$expect($asha->send('notifications.preferences.stale', 'PUT', $preferences, ['revision' => 4, 'email_enabled' => true, 'grid' => $grid([])]), 409, 'preferences from a stale page');
+$expect($asha->send('notifications.preferences.service', 'PUT', $preferences, ['revision' => 0, 'email_enabled' => true, 'grid' => $grid([], ['critical' => true])]), 403, 'the service row, not hers to change');
+$reordered = $grid([]);
+$reordered['watchdog'] = ['recovery' => false, 'info' => false, 'warning' => false, 'critical' => false];
+$expect($asha->send('notifications.preferences.reordered', 'PUT', $preferences, ['revision' => 0, 'email_enabled' => true, 'grid' => $reordered]), 403, 'the watchdog row the same, in another order');
+$expect($asha->send('notifications.preferences.save', 'PUT', $preferences, ['revision' => 0, 'email_enabled' => '0', 'grid' => $grid(['warning' => false, 'info' => '1', 'recovery' => 0])]), 200, 'her first save');
+// The revision is compared as it came: written as text it is never the saved one.
+$expect($asha->send('notifications.preferences.save.text', 'PUT', $preferences, ['revision' => '1', 'email_enabled' => true, 'grid' => $grid([])]), 409, 'a save with the revision as text');
+$expect($asha->send('notifications.preferences.save.again', 'PUT', $preferences.'?ticket_email=0', ['revision' => 1, 'email_enabled' => true, 'grid' => $grid(['critical' => false])]), 200, 'a second save, ticket email from the query');
+$expect($asha->send('notifications.preferences.after', 'GET', $preferences), 200, 'her preferences after');
+
+$events = '/api/v1/notifications/events';
+foreach (['all' => '', 'page' => '?page=2', 'far' => '?page=9', 'source' => '?source=connectivity', 'severity' => '?severity=critical',
+    'active' => '?status=active', 'cleared' => '?status=cleared', 'resolved' => '?status=resolved', 'organization' => '?organization='.$acme->uuid,
+    'other' => '?organization='.$beacon->uuid, 'search' => '?search=%20pump%201%20', 'search.case' => '?search=Pump%202', 'combined' => '?source=workflow&severity=warning&status=active&page=1',
+    'invalid' => '?source=email&severity=low&status=open&organization=acme&page=0', 'long' => '?search='.str_repeat('a', 101), 'list' => '?source[]=workflow'] as $case => $query) {
+    $expect($asha->send("notifications.events.admin.{$case}", 'GET', $events.$query), $case === 'invalid' || $case === 'long' || $case === 'list' ? 422 : 200, "her events, {$case}");
+}
+
+$push = '/api/v1/notifications/push';
+$expect($asha->send('notifications.push.admin', 'GET', $push), 200, 'her push settings');
+foreach (['empty' => [], 'text' => ['revision' => 'x', 'enabled' => 'yes', 'levels' => 'all'],
+    'missing' => ['revision' => 0, 'enabled' => true, 'levels' => ['critical' => true, 'warning' => 'often']],
+    'extra' => ['revision' => 0, 'enabled' => true, 'levels' => ['critical' => true, 'warning' => true, 'info' => true, 'recovery' => true, 'urgent' => true]]] as $case => $body) {
+    $expect($asha->send("notifications.push.check.{$case}", 'PUT', $push, $body), 422, "push settings with {$case}");
+}
+$expect($asha->send('notifications.push.stale', 'PUT', $push, ['revision' => 3, 'enabled' => true, 'levels' => ['critical' => true, 'warning' => true, 'info' => true, 'recovery' => true]]), 409, 'push settings from a stale page');
+$expect($asha->send('notifications.push.save', 'PUT', $push, ['revision' => 0, 'enabled' => '1', 'levels' => ['recovery' => 0, 'info' => true, 'warning' => '0', 'critical' => 1]]), 200, 'push on, levels in another order');
+$organizationPush = static fn (string $organization): string => '/api/v1/notifications/push/organizations/'.$organization;
+$expect($asha->send('notifications.push.organization.off', 'PUT', $organizationPush($harbour->uuid), ['enabled' => false]), 200, 'push off for Harbour');
+$expect($asha->send('notifications.push.organization.off.again', 'PUT', $organizationPush($harbour->uuid), ['enabled' => '0']), 200, 'push off for Harbour again');
+$expect($asha->send('notifications.push.organization.invalid', 'PUT', $organizationPush($acme->uuid), ['enabled' => 'maybe']), 422, 'push for Acme, unreadable');
+$expect($asha->send('notifications.push.organization.not-hers', 'PUT', $organizationPush($beacon->uuid), ['enabled' => 'maybe']), 404, 'push for an organization she is not in');
+$expect($asha->send('notifications.push.organization.unknown', 'PUT', $organizationPush('00000000-0000-4000-8000-0000000d0999'), ['enabled' => true]), 404, 'push for an organization nobody has');
+$expect($asha->send('notifications.push.organization.on', 'PUT', $organizationPush($acme->uuid), ['enabled' => true]), 200, 'push on for Acme, never off');
+$expect($asha->send('notifications.push.admin.after', 'GET', $push), 200, 'her push settings after');
+
+$vik = $browser();
+$vik->signIn('notifications.login.viewer', $viewer->email);
+$expect($vik->send('notifications.events.viewer', 'GET', $events), 200, 'his events');
+$expect($vik->send('notifications.push.viewer', 'GET', $push), 200, 'his push settings');
+$expect($vik->send('notifications.push.organization.viewer', 'PUT', $organizationPush($beacon->uuid), ['enabled' => false]), 200, 'push off for Beacon');
+
+$nora = $browser();
+$nora->signIn('notifications.login.nobody', $nobody->email);
+$expect($nora->send('notifications.events.nobody', 'GET', $events), 200, 'events for somebody in no organization');
+$expect($nora->send('notifications.push.nobody', 'GET', $push), 200, 'push settings for somebody in no organization');
+
+$sam = $browser();
+$sam->signIn('notifications.login.super', $super->email);
+$expect($sam->send('notifications.preferences.owed', 'GET', $preferences), 403, 'an operator without his second step');
+$codesUsed();
+$sam = $browser();
+$expect($sam->signIn('notifications.login.chief', $chief->email), 202, 'an operator signs in');
+$expect($sam->send('notifications.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+$expect($sam->send('notifications.preferences.super', 'GET', $preferences), 200, 'an operator\'s preferences');
+$expect($sam->send('notifications.preferences.super.save', 'PUT', $preferences, ['revision' => 0, 'email_enabled' => true, 'ticket_email' => false,
+    'grid' => $grid([], ['critical' => true, 'warning' => true], ['critical' => true])]), 200, 'an operator watches the platform');
+foreach (['all' => '', 'organization' => '?organization='.$acme->uuid, 'page' => '?page=2', 'unknown' => '?organization=00000000-0000-4000-8000-0000000d0999'] as $case => $query) {
+    $expect($sam->send("notifications.events.super.{$case}", 'GET', $events.$query), 200, "an operator's events, {$case}");
+}
+$expect($sam->send('notifications.push.super', 'GET', $push), 200, 'an operator\'s push settings');
+$expect($sam->send('notifications.push.organization.super', 'PUT', $organizationPush($beacon->uuid), ['enabled' => false]), 404, 'an operator, push for an organization she is not in');
+
+$notificationEffects = <<<'SQL'
+    select json_build_object(
+        'preferences', (select json_agg(json_build_object('user', u.email, 'email_enabled', p.email_enabled, 'grid', p.grid, 'ticket_email', p.ticket_email,
+            'revision', p.revision, 'push_enabled', p.push_enabled, 'push_levels', p.push_levels, 'push_revision', p.push_revision,
+            'stamped', p.created_at is not null and p.updated_at is not null) order by u.email)
+            from public.notification_preferences p join public.users u on u.id = p.user_id),
+        'mutes', (select json_agg(json_build_object('user', u.email, 'organization', o.slug, 'stamped', m.created_at is not null) order by u.email, o.slug)
+            from public.push_organization_mutes m join public.users u on u.id = m.user_id join public.organizations o on o.id = m.organization_id)
+    )::text as effects
+    SQL;
+$examples['notifications.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $notificationEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($notificationEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+foreach (array_reverse($notificationTables) as $table) {
+    DB::statement("delete from public.{$table}");
+}
+foreach ($notificationTables as $table) {
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('drop schema recorded_before cascade');
+foreach (['WEBPUSH_VAPID_PUBLIC_KEY', 'WEBPUSH_VAPID_PRIVATE_KEY'] as $name) {
+    putenv($name);
+    unset($_ENV[$name], $_SERVER[$name]);
+}
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $super->getKey(), $chief->getKey()])->delete();
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();
 DB::statement('create schema if not exists api_go_test');
-DB::statement('create table api_go_test.examples (name text primary key, example jsonb not null)');
+// json, not jsonb: a request is sent again with its keys in the order PHP read them.
+DB::statement('create table api_go_test.examples (name text primary key, example json not null)');
 foreach ($examples as $name => $example) {
     DB::table('api_go_test.examples')->insert(['name' => $name, 'example' => json_encode($example, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]);
 }
