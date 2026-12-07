@@ -64,13 +64,14 @@ final class DagController
         return $this->authoring->compile($organization, $v['workflow'], (string) Str::uuid());
     }
 
-    public function store(Request $r, Organization $organization)
+    /** The new automation's view; WorkflowController::store answers it with 201. */
+    public function store(Request $r, Organization $organization): array
     {
         $this->auth->authorize($r->user(), $organization, 'manage');
         $this->auth->enabled($organization);
         $v = $r->validate(['name' => 'required|string|max:255', 'workflow' => 'required|array']);
 
-        return response()->json(['data' => $this->view($this->authoring->save($organization, $v, $r->user()->id))], 201);
+        return ['data' => $this->view($this->authoring->save($organization, $v, $r->user()->id))];
     }
 
     public function update(Request $r, Organization $organization, Workflow $workflow): array

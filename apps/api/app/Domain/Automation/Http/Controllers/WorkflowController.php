@@ -61,7 +61,7 @@ final class WorkflowController
     public function store(Request $request, Organization $organization)
     {
         if ($request->input('workflow.schema_version') === 'automation-workflow.v2') {
-            return app(DagController::class)->store($request, $organization);
+            return response()->json(app(DagController::class)->store($request, $organization), 201);
         }
         $this->authorization->authorize($request->user(), DevicePermission::MANAGE, $organization);
         $values = $this->compile($request, $organization, (string) Str::uuid());
