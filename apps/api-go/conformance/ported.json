@@ -313,6 +313,10 @@
       "contract": "sha256:417e2380c09365f352054df974e8b54eb06ca2076f10a94f848af3dce04ddf77",
       "ported_in": "384"
     },
+    "POST /api/internal/devices/automation-command-check": {
+      "contract": "sha256:4a15266b234cceddbd1c7b04fc654827340b357ec15bdd2e1c7fda6470d11c8d",
+      "ported_in": "389"
+    },
     "POST /api/internal/adapters/events": {
       "contract": "sha256:cb433d4e714f4eb03108defe2e7b1db0f4f419c3937d375b7b6982fa8a418d8d",
       "ported_in": "386"

@@ -716,6 +716,18 @@ Notes from building Phase 4:
   check it calls (`automation-command-check`) comes with T068. Laravel's validator is
   now shared (`support/rules`) by the adapters' reports and these.
 
+  Part 8g runs the automation worker (`automation:work`) and answers the runtime's
+  command check (`automation-command-check`). The worker takes an automation's alert
+  and event actions as PHP's does: it cancels them once the automation stopped or was
+  replaced, lets them expire after their deadline, fails them when the approving user
+  is gone or may no longer run automations, and otherwise opens or closes the alert or
+  journals the event. The command check allows a command only on its exact grant,
+  before the grant expires, from an approver who may still run automations and
+  command devices, to a device still on the configuration and generation the
+  automation was deployed with. Actions that send a device command are left waiting
+  until device commands are ported (T058), and an alert that owes people a
+  notification stays held until the alerts worker (T069).
+
 ## Phase 9: Adapters — User Story 4 (P2)
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked

@@ -15,6 +15,7 @@ declare(strict_types=1);
  *   DB_URL=postgres://... php tooling/api-go/record-examples.php
  */
 
+use App\Domain\Automation\Services\DagActions;
 use App\Domain\Administration\Services\OrganizationDefaultRoles;
 use App\Domain\Administration\Services\OrganizationRoleManager;
 use App\Domain\Authorization\Enums\OrganizationRoleName;
@@ -3785,6 +3786,174 @@ DB::statement('delete from public.automation_alert_devices now where not exists 
 foreach (array_filter($workflowTables) as $table => $key) {
     DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.{$key} = now.{$key})");
 }
+DB::statement('drop schema recorded_before cascade');
+
+/* --------------------------------------------- what the automation worker does */
+
+// The automation worker carries out the intents the runtime reported (DagActions::tick):
+// an alert or an event, after checking that the automation still runs and its
+// approver may still run it. The runtime asks before it sends a command an automation
+// requested (automation-command-check). The fixtures are the workflows section's, with
+// more workflows whose approvers differ, and actions made by SQL a test runs again.
+$workerTables = [...$workflowTables, 'automation_settings' => 'organization_id'];
+DB::statement('create schema if not exists recorded_before');
+foreach ([...array_keys($workerTables), ...$workflowWhole] as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+$workerSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'));
+        admin bigint := (select id from public.users where email = 'admin@example.test');
+        graph json := (select definition from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000f0002');
+        made bigint;
+        name text;
+        n int := 0;
+    begin
+        insert into public.automation_settings (organization_id, enabled, stopped, revision) values (acme, true, false, 1)
+            on conflict (organization_id) do update set enabled = true, stopped = false;
+        update public.automation_deployments set command_grants = json_build_array(
+                json_build_object('node_id', 'n-cmd', 'binding', 'meter', 'value', 21.5, 'cooldown_seconds', 60, 'max_per_minute', 2, 'expires_at', null),
+                json_build_object('node_id', 'n-cmd', 'binding', 'meter', 'value', true, 'cooldown_seconds', 60, 'max_per_minute', 2, 'expires_at', '2026-01-01T00:00:00Z'),
+                json_build_object('node_id', 'n-cmd', 'binding', 'meter', 'value', 7, 'cooldown_seconds', 60, 'max_per_minute', 2, 'expires_at', '2099-01-01T00:00:00Z')),
+            definition = json_build_object('nodes', graph->'nodes', 'bindings', json_build_array(json_build_object('role', 'meter', 'device_uuid', pump.uuid,
+                'configuration_uuid', pump.applied_configuration_uuid, 'generation', pump.applied_generation)))
+          where uuid = '00000000-0000-4000-8000-0000000f0021';
+        -- The same automation, approved by nobody who is left, by a member who may not run it, by a super administrator, and with a device that moved on.
+        foreach name in array array['Unapproved', 'Viewer', 'Staff', 'Moved on'] loop
+            n := n + 1;
+            insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash, created_at, updated_at, deployment_generation, deployment_status,
+                    desired_deployment_uuid, applied_deployment_uuid)
+                values (('00000000-0000-4000-8000-0000000f00' || (5 + n) || '0')::uuid, acme, name, '{"schema_version":"automation-workflow.v2"}', graph, repeat('b', 64),
+                    '2026-01-10 09:00:00', '2026-01-10 09:00:00', 1, 'applied', ('00000000-0000-4000-8000-0000000f00' || (5 + n) || '1')::uuid, ('00000000-0000-4000-8000-0000000f00' || (5 + n) || '1')::uuid)
+                returning id into made;
+            insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, definition, definition_hash, status, created_by, created_at, completed_at, command_grants)
+                select ('00000000-0000-4000-8000-0000000f00' || (5 + n) || '1')::uuid, made, 1, 1, 'active',
+                    case when name = 'Moved on' then json_build_object('nodes', graph->'nodes', 'bindings', json_build_array(json_build_object('role', 'meter', 'device_uuid', pump.uuid,
+                        'configuration_uuid', pump.applied_configuration_uuid, 'generation', 99))) else d.definition end,
+                    repeat('b', 64), 'succeeded', case name when 'Unapproved' then null when 'Viewer' then (select id from public.users where email = 'viewer@example.test')
+                        when 'Staff' then (select id from public.users where email = 'super@example.test') else admin end, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00', d.command_grants
+                  from public.automation_deployments d where d.uuid = '00000000-0000-4000-8000-0000000f0021';
+        end loop;
+        insert into public.automation_actions (id, organization_id, automation_deployment_id, node_id, kind, status, intent, command_uuid, expires_at, created_at, updated_at)
+            select rpad(a.id, 64, '0'), acme, (select id from public.automation_deployments where uuid = a.deployment::uuid), a.node, a.kind, a.status,
+                json_build_object('id', rpad(a.id, 64, '0'), 'kind', a.kind, 'node_id', a.node, 'occurred_at', '2026-01-10T09:00:00Z', 'config', a.config::json,
+                    'workflow_uuid', (select w.uuid from public.automation_workflows w join public.automation_deployments d on d.automation_workflow_id = w.id where d.uuid = a.deployment::uuid)) :: jsonb || a.more::jsonb,
+                a.command::uuid, a.expires::timestamptz, '2026-01-10 09:00:00+00', ('2026-01-10 09:00:00+00'::timestamptz + make_interval(secs => a.place))
+              from (values
+                (1, 'a1', '00000000-0000-4000-8000-0000000f0021', 'n-alert', 'action.alert.v1', 'accepted', '{"name":"High","severity":"warning"}', '{"transition":"activated","episode":1}', null, '2099-01-01 00:00:00+00'),
+                (2, 'a2', '00000000-0000-4000-8000-0000000f0021', 'n-alert', 'action.alert.v1', 'accepted', '{"name":"High","severity":"warning"}', '{"transition":"cleared","episode":1,"occurred_at":"2026-01-10T09:05:00Z"}', null, '2099-01-01 00:00:00+00'),
+                (3, 'a3', '00000000-0000-4000-8000-0000000f0021', 'n-event', 'action.event.v1', 'accepted', '{"name":"Door","limit":5}', '{"occurred_at":"2026-01-10T09:02:00+05:30"}', null, '2099-01-01 00:00:00+00'),
+                (4, 'a4', '00000000-0000-4000-8000-0000000f0011', 'n-alert', 'action.alert.v1', 'accepted', '{"name":"High","severity":"warning"}', '{"transition":"activated","episode":1}', null, '2099-01-01 00:00:00+00'),
+                (5, 'a5', '00000000-0000-4000-8000-0000000f0021', 'n-event', 'action.event.v1', 'accepted', '{"name":"Door","limit":5}', '{}', null, '2026-01-10 10:00:00+00'),
+                (6, 'a6', '00000000-0000-4000-8000-0000000f0061', 'n-event', 'action.event.v1', 'accepted', '{"name":"Door","limit":5}', '{}', null, '2099-01-01 00:00:00+00'),
+                (7, 'a7', '00000000-0000-4000-8000-0000000f0071', 'n-event', 'action.event.v1', 'accepted', '{"name":"Door","limit":5}', '{}', null, '2099-01-01 00:00:00+00'),
+                (8, 'a8', '00000000-0000-4000-8000-0000000f0081', 'n-event', 'action.event.v1', 'accepted', '{"name":"Door","limit":5}', '{}', null, '2099-01-01 00:00:00+00'),
+                (9, 'a9', '00000000-0000-4000-8000-0000000f0081', 'n-alert', 'action.alert.v1', 'accepted', '{"name":"High","severity":"warning"}', '{"transition":"activated","episode":4}', null, '2099-01-01 00:00:00+00'),
+                (10, 'c1', '00000000-0000-4000-8000-0000000f0021', 'n-cmd', 'action.command.v1', 'accepted', '{"binding":"meter","value":21.5}', '{}', '00000000-0000-4000-8000-0000000f0c01', '2099-01-01 00:00:00+00'),
+                (11, 'c2', '00000000-0000-4000-8000-0000000f0021', 'n-cmd', 'action.command.v1', 'accepted', '{"binding":"meter","value":22}', '{}', '00000000-0000-4000-8000-0000000f0c02', '2099-01-01 00:00:00+00'),
+                (12, 'c3', '00000000-0000-4000-8000-0000000f0021', 'n-cmd', 'action.command.v1', 'accepted', '{"binding":"meter","value":21.5}', '{}', '00000000-0000-4000-8000-0000000f0c03', '2026-01-10 10:00:00+00'),
+                (13, 'c4', '00000000-0000-4000-8000-0000000f0021', 'n-cmd', 'action.command.v1', 'accepted', '{"binding":"meter","value":true}', '{}', '00000000-0000-4000-8000-0000000f0c04', '2099-01-01 00:00:00+00'),
+                (14, 'c5', '00000000-0000-4000-8000-0000000f0071', 'n-cmd', 'action.command.v1', 'accepted', '{"binding":"meter","value":21.5}', '{}', '00000000-0000-4000-8000-0000000f0c05', '2099-01-01 00:00:00+00'),
+                (15, 'c6', '00000000-0000-4000-8000-0000000f0091', 'n-cmd', 'action.command.v1', 'accepted', '{"binding":"meter","value":21.5}', '{}', '00000000-0000-4000-8000-0000000f0c06', '2099-01-01 00:00:00+00'),
+                (16, 'c7', '00000000-0000-4000-8000-0000000f0081', 'n-cmd', 'action.command.v1', 'accepted', '{"binding":"meter","value":7}', '{}', '00000000-0000-4000-8000-0000000f0c07', '2099-01-01 00:00:00+00'),
+                (17, 'c8', '00000000-0000-4000-8000-0000000f0021', 'n-cmd', 'action.command.v1', 'failed', '{"binding":"meter","value":21.5}', '{}', '00000000-0000-4000-8000-0000000f0c08', '2099-01-01 00:00:00+00'),
+                (18, 'c9', '00000000-0000-4000-8000-0000000f0061', 'n-cmd', 'action.command.v1', 'accepted', '{"binding":"meter","value":21.5}', '{}', '00000000-0000-4000-8000-0000000f0c09', '2099-01-01 00:00:00+00')
+              ) as a(place, id, deployment, node, kind, status, config, more, command, expires);
+    end
+    $$
+    SQL;
+DB::unprepared($workflowSetup);
+DB::unprepared($workerSetup);
+$examples['worker.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $workflowSetup.";\n".$workerSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// The worker's ticks, in the order its queue gives them.
+$ticked = DB::table('automation_actions')->whereIn('status', ['accepted', 'dispatched'])->where('kind', '!=', 'action.command.v1')->orderBy('updated_at')->pluck('id')->all();
+foreach ($ticked as $id) {
+    app(DagActions::class)->tick($id);
+}
+$examples['worker.ticks'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => $ticked, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$checker = $browser();
+$checks = [];
+$check = static function (string $name, int $status, mixed $body, array $headers = RUNTIME) use ($checker, &$checks): void {
+    $got = $checker->send("command-check.{$name}", 'POST', '/api/internal/devices/automation-command-check', $body, $headers);
+    if ($got !== $status) {
+        fwrite(STDERR, "NOTE the command check {$name} answered {$got}, not {$status}\n");
+    }
+    $checks[] = "command-check.{$name}";
+};
+$action = static fn (string $id): string => str_pad($id, 64, '0', STR_PAD_RIGHT);
+$check('guest', 401, ['action_id' => $action('c1'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c01'], []);
+$check('check', 422, ['action_id' => 'short', 'command_uuid' => 'first']);
+$check('check.empty', 422, []);
+$check('check.types', 422, ['action_id' => 123, 'command_uuid' => ['00000000-0000-4000-8000-0000000f0c01']]);
+$check('unknown', 200, ['action_id' => $action('ff'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c01']);
+$check('allowed', 200, ['action_id' => $action('c1'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c01']);
+$check('allowed.again', 200, ['action_id' => $action('c1'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c01']);
+$check('other-command', 200, ['action_id' => $action('c1'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c02']);
+$check('ungranted', 200, ['action_id' => $action('c2'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c02']);
+$check('expired', 200, ['action_id' => $action('c3'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c03']);
+$check('grant-expired', 200, ['action_id' => $action('c4'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c04']);
+$check('viewer', 200, ['action_id' => $action('c5'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c05']);
+$check('moved-on', 200, ['action_id' => $action('c6'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c06']);
+$check('super', 200, ['action_id' => $action('c7'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c07']);
+$check('finished', 200, ['action_id' => $action('c8'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c08']);
+$check('unapproved', 200, ['action_id' => $action('c9'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c09']);
+DB::table('automation_settings')->where('organization_id', $acme->getKey())->update(['stopped' => true]);
+$check('stopped', 200, ['action_id' => $action('c7'), 'command_uuid' => '00000000-0000-4000-8000-0000000f0c07']);
+DB::table('automation_settings')->where('organization_id', $acme->getKey())->update(['stopped' => false]);
+$examples['command-check.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => $checks, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$workerEffects = strtr(<<<'SQL'
+    select json_build_object(
+        'actions', (select json_agg(json_build_object('id', a.id, 'status', a.status, 'diagnostic', a.diagnostic, 'command', a.command_uuid,
+            'authorized', a.dispatch_authorized_at is not null and a.dispatch_authorized_at > now() - interval '1 day', 'touched', a.updated_at > now() - interval '1 day') order by a.id)
+            from public.automation_actions a),
+        'alerts', (select json_agg(json_build_object('episode', x.episode, 'workflow', (select name from public.automation_workflows w where w.id = x.automation_workflow_id),
+            'deployment', (select uuid from public.automation_deployments d where d.id = x.automation_deployment_id), 'activated_at', x.activated_at, 'cleared_at', x.cleared_at,
+            'activation', x.activation_transition_id, 'clear', x.clear_transition_id,
+            'devices', (select json_agg(d.code order by d.code) from public.automation_alert_devices l join public.devices d on d.id = l.device_id where l.automation_alert_id = x.id))
+            order by x.episode, x.automation_workflow_id) from public.automation_alerts x where x.automation_workflow_id is not null),
+        'notifications', (select json_agg(json_build_object('episode', x.episode, 'status', n.status, 'active', n.active, 'title', n.title, 'summary', n.summary, 'occurred_at', n.occurred_at,
+            'keyed', n.event_key = encode(sha256(('workflow:' || x.uuid || ':' || case when n.status = 'firing' then 'activated' else 'cleared' end)::bytea), 'hex'))
+            order by x.episode, x.automation_workflow_id, n.status)
+            from public.notification_events n join public.automation_alerts x on n.incident_key = encode(sha256(('workflow:' || x.uuid)::bytea), 'hex')),
+        'journal', (select json_agg(json_build_object('type', e.type, 'device_uuid', e.device_uuid, 'organization', (select slug from public.organizations o where o.id = e.organization_id),
+            'resource', case when e.type like 'alert.%' then (select 'alert ' || x.episode from public.automation_alerts x where x.uuid = e.resource_uuid) else e.resource_uuid::text end,
+            'snapshot', case when e.type like 'alert.%' then (e.snapshot::jsonb - 'uuid') else e.snapshot::jsonb end,
+            'occurred_at', e.occurred_at, 'sequence', e.sequence - coalesce((select b.sequence from (:streams) b where b.organization_id = e.organization_id), 0)) order by e.id)
+            from public.integration_events e where e.id > :events),
+        'activity', (select json_agg(json_build_object('description', description, 'organization', (select slug from public.organizations where id = organization_id),
+            'subject_uuid', case when exists (select 1 from public.automation_alerts x where x.uuid::text = subject_uuid::text) then 'an alert' else subject_uuid::text end,
+            'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id)
+            from public.activity_log where id > :activity),
+        'usage', (select json_agg(json_build_object('account', a.name, 'kind', u.kind, 'count', u.count) order by a.name, u.kind)
+            from public.billing_usage u join public.billing_accounts a on a.id = u.billing_account_id where u.kind = 'alerts')
+    )::text as effects
+    SQL, [
+        ':activity' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.activity_log'),
+        ':events' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.integration_events'),
+        ':streams' => ($streams = collect(DB::select('select organization_id, sequence from recorded_before.integration_streams order by organization_id'))
+            ->map(fn (object $stream) => "select {$stream->organization_id}::bigint as organization_id, {$stream->sequence}::bigint as sequence")->implode(' union all ')) !== ''
+            ? $streams : 'select null::bigint as organization_id, 0::bigint as sequence where false',
+    ]);
+$examples['worker.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $workerEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($workerEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+foreach ($workflowWhole as $table) {
+    DB::statement("delete from public.{$table}");
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('delete from public.automation_alert_devices now where not exists (select 1 from recorded_before.automation_alert_devices was where was.automation_alert_id = now.automation_alert_id and was.device_id = now.device_id)');
+foreach (array_filter($workerTables) as $table => $key) {
+    DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.{$key} = now.{$key})");
+}
+DB::statement('insert into public.automation_settings select * from recorded_before.automation_settings on conflict (organization_id) do nothing');
 DB::statement('drop schema recorded_before cascade');
 
 /* ------------------------------------------------------------- keeping them */
