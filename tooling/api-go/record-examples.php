@@ -4689,6 +4689,218 @@ app(PermissionRegistrar::class)->forgetCachedPermissions();
 putenv('IOT_BUILDING_WRITES_ENABLED');
 unset($_ENV['IOT_BUILDING_WRITES_ENABLED'], $_SERVER['IOT_BUILDING_WRITES_ENABLED']);
 
+/* --------------------------------------------- what automations send to devices */
+
+// The automation worker sends a device command an automation asked for (DagActions::tick):
+// within the grant its deployment was approved with, the target's cooldown and rate, the
+// approver's permissions and a building's write switches. A command already sent is
+// followed to its outcome. The devices are the commands section's again, made by the
+// same SQL; three deployments of one automation, approved by Asha, by Vik and by
+// nobody left. Each tick is recorded with what it asked the runtime. Undone afterwards.
+putenv('IOT_BUILDING_WRITES_ENABLED=true');
+$_ENV['IOT_BUILDING_WRITES_ENABLED'] = $_SERVER['IOT_BUILDING_WRITES_ENABLED'] = 'true';
+$sentTables = ['automation_settings', 'automation_workflows', 'automation_deployments', ...$commandTables, 'automation_actions', 'automation_command_targets'];
+DB::statement('create schema if not exists recorded_before');
+foreach ($sentTables as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+$acmeWrites = (bool) $acme->fresh()->building_writes_enabled;
+$sentSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        plain public.devices := (select d from public.devices d where d.uuid = '00000000-0000-4000-8000-0000000c0d01');
+        other public.devices := (select d from public.devices d where d.uuid = '00000000-0000-4000-8000-0000000c0d02');
+        collected public.devices := (select d from public.devices d where d.uuid = '00000000-0000-4000-8000-0000000c0d03');
+        closed public.devices := (select d from public.devices d where d.uuid = '00000000-0000-4000-8000-0000000c0d04');
+        bindings json;
+        grants json;
+        made bigint;
+        n int := 0;
+        approver text;
+    begin
+        insert into public.automation_settings (organization_id, enabled, stopped, revision) values (acme, true, false, 1)
+            on conflict (organization_id) do update set enabled = true, stopped = false;
+        select json_agg(json_build_object('role', b.role, 'device_uuid', d.uuid, 'configuration_uuid', d.applied_configuration_uuid, 'generation', coalesce(b.generation, d.applied_generation),
+                'parameter_uuid', b.parameter) order by b.place)
+          into bindings
+          from (values (1, 'set', plain.uuid, '00000000-0000-4000-8000-0000000c0a01', null::int), (2, 'count', plain.uuid, '00000000-0000-4000-8000-0000000c0a04', null),
+                (3, 'enabled', plain.uuid, '00000000-0000-4000-8000-0000000c0a02', null), (4, 'stamp', plain.uuid, '00000000-0000-4000-8000-0000000c0a06', null),
+                (5, 'colour', plain.uuid, '00000000-0000-4000-8000-0000000c0a03', null), (6, 'stale', plain.uuid, '00000000-0000-4000-8000-0000000c0a01', 99),
+                (7, 'mode', collected.uuid, '00000000-0000-4000-8000-0000000c0b01', null), (8, 'damper', collected.uuid, '00000000-0000-4000-8000-0000000c0b03', null),
+                (9, 'shut', closed.uuid, '00000000-0000-4000-8000-0000000c0b01', null), (10, 'other', other.uuid, '00000000-0000-4000-8000-0000000c0a01', null))
+            as b(place, role, device, parameter, generation)
+          join public.devices d on d.uuid = b.device;
+        grants := '[{"node_id":"n-set","binding":"set","value":20,"cooldown_seconds":60,"max_per_minute":2,"expires_at":null},'
+            '{"node_id":"n-count","binding":"count","value":5,"cooldown_seconds":1,"max_per_minute":1,"expires_at":null},'
+            '{"node_id":"n-enabled","binding":"enabled","value":true,"cooldown_seconds":1,"max_per_minute":5,"expires_at":null},'
+            '{"node_id":"n-expired","binding":"set","value":30,"cooldown_seconds":1,"max_per_minute":5,"expires_at":"2020-01-01T00:00:00Z"},'
+            '{"node_id":"n-stale","binding":"stale","value":20,"cooldown_seconds":1,"max_per_minute":5,"expires_at":null},'
+            '{"node_id":"n-stamp","binding":"stamp","value":"soon","cooldown_seconds":1,"max_per_minute":5,"expires_at":null},'
+            '{"node_id":"n-colour","binding":"colour","value":"#ff0000","cooldown_seconds":1,"max_per_minute":5,"expires_at":"2099-01-01T00:00:00Z"},'
+            '{"node_id":"n-mode","binding":"mode","value":1,"cooldown_seconds":1,"max_per_minute":5,"expires_at":null,"override_duration":"one_hour"},'
+            '{"node_id":"n-shut","binding":"shut","value":1,"cooldown_seconds":1,"max_per_minute":5,"expires_at":null},'
+            '{"node_id":"n-damper","binding":"damper","value":50,"cooldown_seconds":1,"max_per_minute":5,"expires_at":null},'
+            '{"node_id":"n-other","binding":"other","value":15,"cooldown_seconds":1,"max_per_minute":5,"expires_at":null}]';
+        foreach approver in array array['admin@example.test', 'viewer@example.test', 'gone'] loop
+            n := n + 1;
+            insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash, created_at, updated_at, deployment_generation, deployment_status,
+                    desired_deployment_uuid, applied_deployment_uuid)
+                values (('00000000-0000-4000-8000-0000000d1f0' || n)::uuid, acme, (array['Setpoint guard', 'Viewer guard', 'Orphan guard'])[n], '{"schema_version":"automation-workflow.v2"}',
+                    '{}', repeat('d', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00', 1, 'applied',
+                    ('00000000-0000-4000-8000-0000000d1d0' || n)::uuid, ('00000000-0000-4000-8000-0000000d1d0' || n)::uuid)
+                returning id into made;
+            insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, definition, definition_hash, status, created_by, created_at, completed_at, command_grants)
+                values (('00000000-0000-4000-8000-0000000d1d0' || n)::uuid, made, 1, 1, 'active', json_build_object('nodes', '[]'::json, 'bindings', bindings), repeat('d', 64), 'succeeded',
+                    (select id from public.users where email = approver), '2026-01-10 09:00:00+00', '2026-01-10 09:00:01+00', grants);
+        end loop;
+        -- A target that sent its one command this minute, and one whose last command may have reached it.
+        insert into public.automation_command_targets (device_id, parameter_uuid, last_sent_at, minute_start, minute_count, uncertain_command_uuid) values
+            (plain.id, '00000000-0000-4000-8000-0000000c0a04', now() - interval '10 seconds', now() - interval '10 seconds', 1, null),
+            (plain.id, '00000000-0000-4000-8000-0000000c0a02', null, null, 0, '00000000-0000-4000-8000-0000000c1304'),
+            (other.id, '00000000-0000-4000-8000-0000000c0a06', null, null, 0, null);
+        -- Commands an automation already sent, each at another point of its way.
+        insert into public.device_commands (uuid, device_id, device_configuration_id, parameter_uuid, idempotency_key, value, status, outstanding_key, created_by, confirmed_at, expires_at,
+                completed_at, diagnostic, automation_workflow_id, created_at, updated_at)
+            select ('00000000-0000-4000-8000-0000000d18' || f.n)::uuid, other.id, (select id from public.device_configurations where uuid = other.applied_configuration_uuid), f.parameter::uuid,
+                ('00000000-0000-4000-8000-0000000d19' || f.n)::uuid, f.value::jsonb, f.status, f.outstanding, (select id from public.users where email = 'admin@example.test'),
+                '2026-01-10 09:00:00+00', f.expires::timestamptz, f.completed::timestamptz, f.diagnostic,
+                (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000d1f01'), '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'
+              from (values
+                ('01', '00000000-0000-4000-8000-0000000c0a03', '"#000001"', 'pending', null, '2099-01-01 00:00:00+00', null, null),
+                ('02', '00000000-0000-4000-8000-0000000c0a03', '"#000002"', 'sent', null, '2099-01-01 00:00:00+00', null, null),
+                ('03', '00000000-0000-4000-8000-0000000c0a03', '"#000003"', 'observed', null, '2026-01-10 09:00:30+00', '2026-01-10 09:00:05+00', null),
+                ('04', '00000000-0000-4000-8000-0000000c0a06', '"2026-01-10T09:00:00Z"', 'timed_out', null, '2026-01-10 09:00:30+00', '2026-01-10 09:00:30+00', 'No answer.'),
+                ('05', '00000000-0000-4000-8000-0000000c0a03', '"#000005"', 'failed', null, '2026-01-10 09:00:30+00', '2026-01-10 09:00:06+00', 'Device refused.'),
+                ('06', '00000000-0000-4000-8000-0000000c0a07', '"AAEC"', 'sent', 'cmd-32:blob', '2026-01-10 09:00:30+00', null, null),
+                ('07', '00000000-0000-4000-8000-0000000c0a03', '"#000007"', 'pending', null, '2099-01-01 00:00:00+00', null, null)
+              ) as f(n, parameter, value, status, outstanding, expires, completed, diagnostic);
+        insert into public.automation_actions (id, organization_id, automation_deployment_id, node_id, kind, status, intent, command_uuid, expires_at, created_at, updated_at, dispatch_authorized_at)
+            select rpad(a.id, 64, '0'), acme, (select id from public.automation_deployments where uuid = a.deployment::uuid), a.node, 'action.command.v1', a.status,
+                json_build_object('id', rpad(a.id, 64, '0'), 'kind', 'action.command.v1', 'node_id', a.node, 'occurred_at', '2026-01-10T09:00:00Z', 'expires_at', '2099-01-01T00:00:00Z',
+                    'config', a.config::json, 'workflow_uuid', (select w.uuid from public.automation_workflows w join public.automation_deployments d on d.automation_workflow_id = w.id where d.uuid = a.deployment::uuid)),
+                a.command::uuid, '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00', a.authorized::timestamptz
+              from (values
+                ('d01', '00000000-0000-4000-8000-0000000d1d01', 'n-set', 'accepted', '{"binding":"set","value":20}', null, null),
+                ('d02', '00000000-0000-4000-8000-0000000d1d01', 'n-set', 'accepted', '{"binding":"set","value":20}', null, null),
+                ('d03', '00000000-0000-4000-8000-0000000d1d01', 'n-count', 'accepted', '{"binding":"count","value":5}', null, null),
+                ('d04', '00000000-0000-4000-8000-0000000d1d01', 'n-enabled', 'accepted', '{"binding":"enabled","value":true}', null, null),
+                ('d05', '00000000-0000-4000-8000-0000000d1d01', 'n-expired', 'accepted', '{"binding":"set","value":30}', null, null),
+                ('d06', '00000000-0000-4000-8000-0000000d1d01', 'n-stale', 'accepted', '{"binding":"stale","value":20}', null, null),
+                ('d07', '00000000-0000-4000-8000-0000000d1d01', 'n-stamp', 'accepted', '{"binding":"stamp","value":"soon"}', null, null),
+                ('d08', '00000000-0000-4000-8000-0000000d1d01', 'n-colour', 'accepted', '{"binding":"colour","value":"#ff0000"}', null, null),
+                ('d09', '00000000-0000-4000-8000-0000000d1d01', 'n-mode', 'accepted', '{"binding":"mode","value":1}', null, null),
+                ('d10', '00000000-0000-4000-8000-0000000d1d01', 'n-shut', 'accepted', '{"binding":"shut","value":1}', null, null),
+                ('d11', '00000000-0000-4000-8000-0000000d1d01', 'n-damper', 'accepted', '{"binding":"damper","value":50}', null, null),
+                ('d12', '00000000-0000-4000-8000-0000000d1d01', 'n-other', 'accepted', '{"binding":"other","value":15}', null, null),
+                ('d13', '00000000-0000-4000-8000-0000000d1d02', 'n-set', 'accepted', '{"binding":"set","value":20}', null, null),
+                ('d14', '00000000-0000-4000-8000-0000000d1d03', 'n-set', 'accepted', '{"binding":"set","value":20}', null, null),
+                ('d15', '00000000-0000-4000-8000-0000000d1d01', 'n-other', 'accepted', '{"binding":"other","value":15}', null, null),
+                ('e01', '00000000-0000-4000-8000-0000000d1d01', 'n-colour', 'accepted', '{"binding":"colour","value":"#ff0000"}', '00000000-0000-4000-8000-0000000d1801', null),
+                ('e02', '00000000-0000-4000-8000-0000000d1d01', 'n-colour', 'dispatched', '{"binding":"colour","value":"#ff0000"}', '00000000-0000-4000-8000-0000000d1802', '2026-01-10 09:00:01+00'),
+                ('e03', '00000000-0000-4000-8000-0000000d1d01', 'n-colour', 'dispatched', '{"binding":"colour","value":"#ff0000"}', '00000000-0000-4000-8000-0000000d1803', '2026-01-10 09:00:01+00'),
+                ('e04', '00000000-0000-4000-8000-0000000d1d01', 'n-colour', 'dispatched', '{"binding":"colour","value":"#ff0000"}', '00000000-0000-4000-8000-0000000d1804', '2026-01-10 09:00:01+00'),
+                ('e05', '00000000-0000-4000-8000-0000000d1d01', 'n-colour', 'dispatched', '{"binding":"colour","value":"#ff0000"}', '00000000-0000-4000-8000-0000000d1805', '2026-01-10 09:00:01+00'),
+                ('e06', '00000000-0000-4000-8000-0000000d1d01', 'n-colour', 'dispatched', '{"binding":"colour","value":"#ff0000"}', '00000000-0000-4000-8000-0000000d1806', '2026-01-10 09:00:01+00'),
+                ('e07', '00000000-0000-4000-8000-0000000d1d01', 'n-colour', 'accepted', '{"binding":"colour","value":"#ff0000"}', '00000000-0000-4000-8000-0000000d1807', '2026-01-10 09:00:01+00')
+              ) as a(id, deployment, node, status, config, command, authorized);
+    end
+    $$
+    SQL;
+DB::unprepared($commandSetup);
+DB::unprepared($sentSetup);
+$examples['automation-commands.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $commandSetup.";\n".$sentSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+$sentAsked = [];
+$sentAnswer = $runtimeSays(['ok' => true, 'session_id' => 'session-31', 'current_value' => 10]);
+Http::swap(new HttpFactory);
+Http::preventStrayRequests();
+Http::fake(static function (RuntimeRequest $runtime) use (&$sentAsked, &$sentAnswer) {
+    $url = parse_url($runtime->url());
+    $sentAsked[] = ['method' => $runtime->method(), 'path' => $url['path'] ?? '/', 'query' => new stdClass,
+        'headers' => ['Authorization' => $runtime->header('Authorization')[0] ?? null, 'Accept' => $runtime->header('Accept')[0] ?? null],
+        'body' => json_decode($runtime->body(), false, 512, JSON_THROW_ON_ERROR)];
+
+    return Http::response($sentAnswer['body'], $sentAnswer['status'], ['Content-Type' => 'application/json']);
+});
+$sentTicks = [];
+$sentTick = static function (string $case, ?array $answer = null) use (&$examples, &$sentTicks, &$sentAsked, &$sentAnswer, $runtimeSays): void {
+    $sentAsked = [];
+    $sentAnswer = $answer ?? $runtimeSays(['ok' => true, 'session_id' => 'session-31', 'current_value' => 10]);
+    $id = str_pad($case, 64, '0', STR_PAD_RIGHT);
+    $status = 200;
+    try {
+        app(DagActions::class)->tick($id);
+    } catch (Throwable $e) {
+        $status = 500;
+    }
+    $name = "automation-commands.tick.{$case}";
+    $examples[$name] = ['request' => ['method' => 'TICK', 'path' => $id, 'body' => null, 'headers' => new stdClass],
+        'response' => ['status' => $status, 'headers' => new stdClass, 'cookies' => [], 'body' => null],
+        'runtimes' => array_map(static fn (array $one) => ['request' => $one, 'response' => $sentAnswer], $sentAsked)];
+    $sentTicks[] = $name;
+};
+foreach (['d01', 'd02', 'd03', 'd04', 'd05', 'd06', 'd07', 'd08', 'd09', 'd10'] as $case) {
+    $sentTick($case);
+}
+$sentTick('d11', $runtimeSays(['ok' => true, 'already_at_target' => true, 'current_value' => 50]));
+$sentTick('d12', $runtimeSays(['message' => 'The device is not connected.'], 422));
+$sentTick('d13');
+$sentTick('d14');
+$sentTick('d15', $runtimeSays(['message' => 'The runtime is restarting.'], 503));
+foreach (['e01', 'e02', 'e03', 'e04', 'e05', 'e06', 'e07'] as $case) {
+    $sentTick($case);
+}
+$examples['automation-commands.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $sentTicks, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$sentEffects = <<<'SQL'
+    select json_build_object(
+        'actions', (select json_agg(json_build_object('id', left(a.id, 3), 'status', a.status, 'diagnostic', a.diagnostic, 'commanded', a.command_uuid is not null,
+            'touched', a.updated_at > '2026-01-12') order by a.id) from public.automation_actions a where a.id ~ '^[de][0-9]{2}0+$'),
+        'commands', (select json_agg(json_build_object('device', d.code, 'parameter', c.parameter_uuid, 'value', c.value, 'status', c.status, 'by', u.email, 'key', c.idempotency_key,
+            'outstanding', c.outstanding_key, 'diagnostic', c.diagnostic, 'previous', c.previous_value, 'override', c.override_duration, 'release_at', c.override_release_at is not null,
+            'origin', c.origin, 'automation', (select w.name from public.automation_workflows w where w.id = c.automation_workflow_id),
+            'expires_in_seconds', case when c.confirmed_at > '2026-01-12' then round(extract(epoch from c.expires_at - c.confirmed_at)) end) order by d.code, c.idempotency_key)
+            from public.device_commands c join public.devices d on d.id = c.device_id left join public.users u on u.id = c.created_by
+            where c.automation_workflow_id is not null),
+        'targets', (select json_agg(json_build_object('device', d.code, 'parameter', t.parameter_uuid, 'sent', t.last_sent_at > now() - interval '5 minutes', 'minute_count', t.minute_count,
+            'uncertain', t.uncertain_command_uuid) order by d.code, t.parameter_uuid) from public.automation_command_targets t join public.devices d on d.id = t.device_id),
+        'held', (select json_agg(json_build_object('deployment', d.uuid, 'reason', d.commands_held::jsonb->'reason', 'message', d.commands_held::jsonb->'message',
+            'at', jsonb_exists(d.commands_held::jsonb, 'at')) order by d.uuid) from public.automation_deployments d where d.uuid::text like '00000000-0000-4000-8000-0000000d1d0%'),
+        'outbox', (select json_agg(o.payload::jsonb - 'command_uuid' - 'confirmed_at' - 'expires_at' order by o.payload->>'device_uuid', o.payload->>'parameter_uuid')
+            from public.device_outbox o where o.type = 'device.command.v1' and o.payload->>'automation_action_id' is not null),
+        'activity', (select json_agg(json_build_object('event', a.event, 'by', u.email, 'properties', a.properties::jsonb - 'device_uuid' - 'command_uuid') order by a.id)
+            from public.activity_log a left join public.users u on u.id = a.causer_id
+            where a.event = 'automation.command_requested' or (a.event like 'command.%' and a.created_at > '2026-01-12'))
+    )::text as effects
+    SQL;
+$examples['automation-commands.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sentEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($sentEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+// Put back, children first out and parents first in.
+foreach (array_reverse($sentTables) as $table) {
+    DB::statement("delete from public.{$table}");
+}
+foreach ($sentTables as $table) {
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('drop schema recorded_before cascade');
+DB::statement("delete from public.model_has_roles where role_id in (select id from public.roles where name = 'custom-commander')");
+DB::statement("delete from public.role_has_permissions where role_id in (select id from public.roles where name = 'custom-commander')");
+DB::statement("delete from public.roles where name = 'custom-commander'");
+DB::statement("delete from public.device_installations where uuid::text like '00000000-0000-4000-8000-0000000c12%'");
+DB::statement("delete from public.device_adapter_candidates where uuid::text like '00000000-0000-4000-8000-0000000c11%'");
+DB::statement("delete from public.device_adapter_revisions where uuid::text like '00000000-0000-4000-8000-0000000c10%'");
+DB::statement("delete from public.device_adapters where uuid::text like '00000000-0000-4000-8000-0000000c0f%'");
+DB::statement("delete from public.adapter_connections where uuid::text like '00000000-0000-4000-8000-0000000c0e%'");
+DB::statement("delete from public.device_configurations where uuid::text like '00000000-0000-4000-8000-0000000c0c%'");
+DB::statement("delete from public.devices where uuid::text like '00000000-0000-4000-8000-0000000c0d%'");
+DB::table('organizations')->where('id', $acme->getKey())->update(['building_writes_enabled' => $acmeWrites]);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+putenv('IOT_BUILDING_WRITES_ENABLED');
+unset($_ENV['IOT_BUILDING_WRITES_ENABLED'], $_SERVER['IOT_BUILDING_WRITES_ENABLED']);
+
 /* --------------------------------------------- a person's notification settings */
 
 // The email grid, the events list and push settings (spec 033), personal and across
