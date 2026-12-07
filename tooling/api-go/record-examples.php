@@ -3956,6 +3956,104 @@ foreach (array_filter($workerTables) as $table => $key) {
 DB::statement('insert into public.automation_settings select * from recorded_before.automation_settings on conflict (organization_id) do nothing');
 DB::statement('drop schema recorded_before cascade');
 
+/* ------------------------------------------------ what the alerts worker sends */
+
+// An automation alert's transition writes, for each recipient the automation names, an
+// email delivery and the bell's copy, and queues the email on the alerts queue
+// (AlertProjector). The alerts worker sends each one after checking the recipient may
+// still have it (DeliverAlertEmail, AlertRecipientCheck). The fixtures are the automation
+// worker's; the Cold room automation now notifies five people, of whom one may have
+// every email, one only recovery emails and three none at all.
+$alertTables = [...$workerTables, 'automation_alert_deliveries' => 'id', 'automation_alert_delivery_attempts' => 'id', 'notifications' => 'id',
+    'notification_preferences' => 'id', 'jobs' => 'id', 'billing_allowance_overrides' => null];
+DB::statement('create schema if not exists recorded_before');
+foreach ([...array_keys($alertTables), ...$workflowWhole] as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+$alertSetup = <<<'SQL'
+    update public.automation_workflows set notification_settings = json_build_object('enabled', true, 'notify_on_clear', true, 'recipient_ids', json_build_array(
+            (select id from public.users where email = 'admin@example.test'), (select id from public.users where email = 'twostep@example.test'),
+            (select id from public.users where email = 'viewer@example.test'), (select id from public.users where email = 'nobody@example.test'),
+            (select id from public.users where email = 'super@example.test')))
+      where uuid = '00000000-0000-4000-8000-0000000f0002';
+    insert into public.notification_preferences (user_id, email_enabled, revision, grid, created_at, updated_at)
+      select id, true, 1, '{"workflow":{"critical":true,"warning":false,"info":true,"recovery":true},"service":{"critical":false,"warning":false,"info":false,"recovery":false},"watchdog":{"critical":false,"warning":false,"info":false,"recovery":false}}',
+        '2026-01-10 08:00:00', '2026-01-10 08:00:00'
+      from public.users where email = 'twostep@example.test';
+    delete from public.jobs
+    SQL;
+DB::unprepared($workflowSetup);
+DB::unprepared($workerSetup);
+DB::unprepared($alertSetup);
+$examples['alerts.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $workflowSetup.";\n".$workerSetup.";\n".$alertSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+config(['mail.default' => 'array']);
+app('mail.manager')->forgetMailers();
+// The alerts worker's turn: each job queued so far, in order.
+$deliver = static function (): void {
+    foreach (DB::table('jobs')->where('queue', 'alerts')->orderBy('id')->get() as $row) {
+        DB::table('jobs')->where('id', $row->id)->delete();
+        app()->call([unserialize(json_decode($row->payload, false, 512, JSON_THROW_ON_ERROR)->data->command), 'handle']);
+    }
+};
+// The alert opens: the brand is in effect, so its name signs the email.
+app(DagActions::class)->tick(str_pad('a1', 64, '0', STR_PAD_RIGHT));
+$deliver();
+// The brand lapses before the alert clears: the platform's name signs it.
+DB::table('billing_allowance_overrides')->where('billing_account_id', $acme->billing_account_id)->where('kind', 'branding')->update(['value' => 0]);
+app(DagActions::class)->tick(str_pad('a2', 64, '0', STR_PAD_RIGHT));
+$deliver();
+$examples['alerts.mails'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()
+        ->map(function ($sent): array {
+            $email = $sent->getOriginalMessage();
+
+            return [
+                'from' => array_map(fn ($a) => ['email' => $a->getAddress(), 'name' => $a->getName()], $email->getFrom()),
+                'to' => array_map(fn ($a) => ['email' => $a->getAddress(), 'name' => $a->getName()], $email->getTo()),
+                'subject' => $email->getSubject(),
+                'text' => $email->getTextBody(),
+                'html' => $email->getHtmlBody(),
+                'message_id' => $email->getHeaders()->get('Message-ID')?->getBodyAsString(),
+            ];
+        })->values()->all()]];
+config(['mail.default' => 'log']);
+app('mail.manager')->forgetMailers();
+
+$alertEffects = strtr(<<<'SQL'
+    select json_build_object(
+        'deliveries', (select json_agg(json_build_object('episode', x.episode, 'recipient', u.email, 'type', d.type, 'channel', d.channel, 'status', d.status,
+            'attempts', d.attempts, 'cycle_attempts', d.cycle_attempts, 'retry_generation', d.retry_generation, 'diagnostic', d.diagnostic, 'sent', d.sent_at is not null,
+            'history', (select json_agg(json_build_object('attempt', h.attempt, 'status', h.status) order by h.id) from public.automation_alert_delivery_attempts h where h.automation_alert_delivery_id = d.id))
+            order by x.episode, d.type, u.email, d.channel)
+            from public.automation_alert_deliveries d join public.automation_alerts x on x.id = d.automation_alert_id join public.users u on u.id = d.recipient_id),
+        'bell', (select json_agg(json_build_object('recipient', u.email, 'type', n.type, 'notifiable_type', n.notifiable_type, 'read', n.read_at is not null,
+            'data', (n.data - 'alert_uuid') || jsonb_build_object('alert', (select 'alert ' || x.episode from public.automation_alerts x where x.uuid::text = n.data->>'alert_uuid')))
+            order by n.data->>'transition', u.email)
+            from public.notifications n join public.users u on u.id = n.notifiable_id where n.type = 'alert'),
+        'queued', (select count(*) from public.jobs),
+        'alerts', (select json_agg(json_build_object('episode', x.episode, 'activated_at', x.activated_at, 'cleared_at', x.cleared_at) order by x.episode)
+            from public.automation_alerts x where x.automation_workflow_id is not null)
+    )::text as effects
+    SQL, []);
+$examples['alerts.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $alertEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($alertEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+foreach ($workflowWhole as $table) {
+    DB::statement("delete from public.{$table}");
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('delete from public.automation_alert_devices now where not exists (select 1 from recorded_before.automation_alert_devices was where was.automation_alert_id = now.automation_alert_id and was.device_id = now.device_id)');
+// Children first: the deliveries' attempts, then the deliveries, then their alerts.
+foreach (['automation_alert_delivery_attempts', 'automation_alert_deliveries', 'notifications', 'notification_preferences', 'jobs', ...array_keys(array_filter($workerTables))] as $table) {
+    $key = $alertTables[$table];
+    DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.{$key} = now.{$key})");
+}
+DB::statement('update public.billing_allowance_overrides now set value = was.value from recorded_before.billing_allowance_overrides was where was.billing_account_id = now.billing_account_id and was.kind = now.kind');
+DB::statement('insert into public.automation_settings select * from recorded_before.automation_settings on conflict (organization_id) do nothing');
+DB::statement('drop schema recorded_before cascade');
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

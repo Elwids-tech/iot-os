@@ -728,6 +728,16 @@ Notes from building Phase 4:
   until device commands are ported (T058), and an alert that owes people a
   notification stays held until the alerts worker (T069).
 
+  Part 8h tells people of automation alerts. A transition writes, for each person the
+  automation names, an email delivery and the bell's copy, and queues the email on the
+  alerts queue; the alerts worker sends it after PHP's checks (still a verified member
+  who may view devices, preferences allow the level, still named, execution neither
+  stopped nor replaced, an activation not yet cleared), signed by the account's brand
+  while it is in effect, with PHP's Message-ID, and tries again for a day. Unlike the
+  PHP application, the email is queued once the transition commits, so a transition
+  rolled back queues nothing. Still held: a transition that would push to anyone, until
+  push is ported (T070). Left of T069: the nightly prune of the bell's notifications.
+
 ## Phase 9: Adapters — User Story 4 (P2)
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked

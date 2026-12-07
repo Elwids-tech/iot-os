@@ -75,19 +75,20 @@ func Test_automation_worker_leaves_commands(t *testing.T) {
 	}
 }
 
-// An alert that owes people a notification is held, as the runtime's transitions are,
-// until the alerts worker is ported: the action stays waiting.
-func Test_automation_worker_holds_notifications(t *testing.T) {
-	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+// An alert that would push to someone is held, as the runtime's transitions are, until
+// push is ported: the action stays waiting.
+func Test_automation_worker_holds_pushes(t *testing.T) {
+	client := tests.NewWithEnv(t, pushing)
 	var setup string
 	if err := json.Unmarshal(tests.Recorded(t, "worker.setup").Request.Body, &setup); err != nil {
 		t.Fatal(err)
 	}
 	exec(t, client, setup)
-	exec(t, client, `update public.automation_workflows set notification_settings = json_build_object('enabled', true, 'recipient_ids', json_build_array((select min(id) from public.users)))
+	exec(t, client, `update public.automation_workflows set notification_settings = json_build_object('enabled', true, 'recipient_ids', json_build_array((select id from public.users where email = 'admin@example.test')))
 		where uuid = '00000000-0000-4000-8000-0000000f0002'`)
+	pushTo(t, client, "admin@example.test")
 	err := devices.TickAction(client.Context(), "a1"+strings.Repeat("0", 62))
-	if err == nil || !strings.Contains(err.Error(), "an alert's notifications") {
+	if err == nil || !strings.Contains(err.Error(), "an alert's push notifications") {
 		t.Errorf("the alert ticks with %v", err)
 	}
 	if left := value[string](t, client, `select (select status from public.automation_actions where id like 'a1%') || ' ' ||
