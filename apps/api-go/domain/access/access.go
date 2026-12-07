@@ -32,7 +32,9 @@ type Context struct {
 	Command *Command
 	// Alert is the path's alert, if it names one.
 	Alert *Alert
-	held  map[string]bool
+	// Workflow is the path's automation, of whichever organization, if it names one.
+	Workflow *Workflow
+	held     map[string]bool
 }
 
 // Device is a device a path names.
@@ -57,6 +59,12 @@ type Dashboard struct {
 
 // Alert is an automation alert the path names.
 type Alert struct {
+	ID             int64
+	OrganizationID int64
+}
+
+// Workflow is an automation the path names.
+type Workflow struct {
 	ID             int64
 	OrganizationID int64
 }
@@ -165,6 +173,21 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		alert = &alerts[0]
 	}
 
+	var workflow *Workflow
+	if named := r.PathValue("workflow"); named != "" {
+		workflows, err := db.Select[Workflow](r.Context(),
+			`select id, organization_id from public.automation_workflows where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(workflows) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Workflow+"] "+named))
+		}
+		workflow = &workflows[0]
+	}
+
 	var dashboard *Dashboard
 	if named := r.PathValue("dashboard"); named != "" {
 		dashboards, err := db.Select[Dashboard](r.Context(),
@@ -209,6 +232,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Dashboard:        dashboard,
 		Command:          command,
 		Alert:            alert,
+		Workflow:         workflow,
 		held:             held[organization.ID],
 	})))
 }

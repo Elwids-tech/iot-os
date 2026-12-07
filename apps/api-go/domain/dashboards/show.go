@@ -17,6 +17,7 @@ import (
 
 	"app/domain/access"
 	"app/domain/authorization"
+	"app/domain/moves"
 	"app/support/api"
 	"app/support/php"
 	"app/support/runtime"
@@ -346,39 +347,11 @@ func below2(version php.Value) bool {
 // stored panels name that moved to another organization, with where each went.
 func movedDevices(ctx context.Context, organization int64, widgets php.Value) (php.Value, error) {
 	named, err := devicesNamed(widgets)
-	if err != nil || len(named) == 0 {
-		return php.List{}, err
-	}
-	links, err := db.Select[struct {
-		UUID             string
-		Name             string
-		OrganizationName *string
-		CutoverAt        time.Time
-	}](ctx, `
-		select predecessor.uuid::text as uuid, predecessor.name, target.name as organization_name, link.cutover_at
-		  from public.device_links link
-		  join public.devices predecessor on predecessor.id = link.predecessor_device_id
-		  left join public.organizations target on target.id = link.target_organization_id
-		 where link.source_organization_id = ? and predecessor.organization_id = ? and predecessor.uuid in (?)
-		 order by link.id`, organization, organization, db.In(named))
 	if err != nil {
 		return nil, err
 	}
-	byDevice := php.NewObject()
-	for _, link := range links {
-		moved := php.NewObject()
-		moved.Set("device_uuid", link.UUID)
-		moved.Set("name", link.Name)
-		moved.Set("organization_name", name(link.OrganizationName))
-		moved.Set("cutover_at", api.Stamp(link.CutoverAt))
-		byDevice.Set(link.UUID, moved)
-	}
-	list := php.List{}
-	for _, key := range byDevice.Keys {
-		list = append(list, byDevice.Values[key])
-	}
 
-	return list, nil
+	return moves.Among(ctx, organization, named)
 }
 
 // devicesNamed is DashboardRewrite::devices: the device UUIDs the panels name in

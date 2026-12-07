@@ -545,6 +545,15 @@ Things that have cost time before. Add to this list when something surprises you
   `env $vars` does not split a string). The template keeps what the recorder left:
   the Go tests start from the state after the last example, so a section that changes
   a person (a password reset) puts them back before the next.
+- **A recorder example name is global, and a later one replaces it silently.**
+  `alerts.setup`, `alerts.effects` and `workflows.effects` each belonged to an earlier
+  section when a new section recorded the same name; the earlier tests then failed
+  against the new section's answers (12-07). Grep the recorder for a prefix before
+  using it. A section must also put back what its requests change for everyone after
+  it: acknowledging an alert bumps `integration_streams.sequence`, so later journal
+  tests saw sequence 5 where PHP recorded 1. A fixture whose id an answer shows (a
+  deployment in the actions list) gets a fixed id, as the sequence has moved on by
+  the time a test replays the set-up.
 - **The Go tests' memory session store cannot end other sessions.** Laravel Go's
   `DestroyOtherSessions` works only with a store that indexes sessions by person (the
   database store, as the stack runs). A test of "ends the person's other sign-ins"

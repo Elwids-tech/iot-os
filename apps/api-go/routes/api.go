@@ -142,6 +142,14 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/overrides", Handler: devices.DeviceOverrides, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/overrides/release", Handler: devices.ReleaseOverride, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
+	// An organization's automations (spec 041, Part 10a).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/settings", Handler: devices.AutomationSettings, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/workflows/dag/settings", Handler: devices.AutomationSettings, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/health", Handler: devices.AutomationHealth, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}", Handler: devices.ShowWorkflow, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/workflows/{workflow}/layout", Handler: devices.WorkflowLayout, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/actions", Handler: devices.WorkflowActions, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/deployments/{operation}", Handler: devices.WorkflowDeployment, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts", Handler: devices.Alerts, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/acknowledge", Handler: devices.AcknowledgeAlerts, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts/{alert}", Handler: devices.ShowAlert, SignedIn: true, Organization: true},
@@ -259,7 +267,7 @@ type WellFormed struct{}
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
-	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true,
+	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`).

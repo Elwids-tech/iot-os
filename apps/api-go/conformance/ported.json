@@ -401,6 +401,34 @@
       "contract": "sha256:1743aea433883662cd90668f22dfbe282722bb675a024997717df1399219eb2b",
       "ported_in": "397"
     },
+    "dag.health": {
+      "contract": "sha256:42e7a9c8153089ae96af915036dc30476dccc7421da51cd75df78782c86c88e2",
+      "ported_in": "401"
+    },
+    "v1.workflows.dag.settings.show": {
+      "contract": "sha256:0d71d79fe79a434f91ebeeb640b8a0f867c28f0ac1bf13a2bf27e584f2415db2",
+      "ported_in": "401"
+    },
+    "v1.workflows.dag.settings.update": {
+      "contract": "sha256:085859ab45176253ff2605576039c84043b934ea02143e75f87bad42b5f7d6d4",
+      "ported_in": "401"
+    },
+    "workflow.show": {
+      "contract": "sha256:b783dd0ef585853ae6cee13f5b5bbfb0ffb3d16499114c36c2869a615921972b",
+      "ported_in": "401"
+    },
+    "dag.history": {
+      "contract": "sha256:effa31657c6adc7cf75b865963ae21f45273efc25ff892f08eb98297fb804698",
+      "ported_in": "401"
+    },
+    "workflow.deployment": {
+      "contract": "sha256:565718a7d828f709739cc754d98330807f9b3688f529ab7ff61752ed232b551a",
+      "ported_in": "401"
+    },
+    "dag.layout": {
+      "contract": "sha256:9882871f923626ac20f85edde35bce27b4bcb1324e2c4294a55d54db08ef3ca3",
+      "ported_in": "401"
+    },
     "alertNotification.index": {
       "contract": "sha256:6d959d6ff43700b6d7a6e0602c0a650ddc5bb01dab9ca92c0dc9fe5ce4bd42fd",
       "ported_in": "399"

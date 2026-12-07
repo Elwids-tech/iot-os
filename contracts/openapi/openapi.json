@@ -43383,6 +43383,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -43536,7 +43539,7 @@
     },
     "/v1/organizations/{organization}/workflows/dag/settings": {
       "get": {
-        "operationId": "domain.automation.dag.settings_206",
+        "operationId": "v1.workflows.dag.settings.show",
         "tags": [
           "Dag"
         ],
@@ -43611,7 +43614,7 @@
         "x-schema-status": "pending"
       },
       "put": {
-        "operationId": "domain.automation.dag.settings_207",
+        "operationId": "v1.workflows.dag.settings.update",
         "tags": [
           "Dag"
         ],
@@ -43673,6 +43676,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"

@@ -43,11 +43,20 @@ const (
 	DashboardManage = "Dashboard.manage"
 )
 
+// What a person may do with an organization's automations (the PHP application's
+// WorkflowPermission).
+const (
+	WorkflowView     = "Workflow.view"
+	WorkflowManage   = "Workflow.manage"
+	WorkflowActivate = "Workflow.activate"
+)
+
 // Names is every permission this build names, for the test against the seeded table.
 var Names = []string{
 	PlatformAccess, PlatformManageOrganizations, PlatformManageRetention, PlatformResetTwoStep,
 	DeviceView, DeviceManage, DeviceConnections, DeviceActivate, DeviceCommand, DeviceMove, DeviceWriteAccess, DeviceReleaseOverride,
 	DashboardView, DashboardCreate, DashboardManage,
+	WorkflowView, WorkflowManage, WorkflowActivate,
 }
 
 const guard = "web"

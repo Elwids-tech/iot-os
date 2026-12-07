@@ -18,7 +18,9 @@ Route::prefix('v1/organizations/{organization}/workflows')->whereUuid(['organiza
     Route::get('dag/health', [DagController::class, 'health']);
     Route::get('dag', [DagController::class, 'index']);
     Route::post('dag/validate', [DagController::class, 'validateGraph']);
-    Route::match(['GET', 'PUT'], 'dag/settings', [DagController::class, 'settings']);
+    // Named, so each has a contract id of its own that stays put when routes are added.
+    Route::get('dag/settings', [DagController::class, 'settings'])->name('v1.workflows.dag.settings.show');
+    Route::put('dag/settings', [DagController::class, 'settings'])->name('v1.workflows.dag.settings.update');
     Route::put('{workflow}/layout', [DagController::class, 'layout']);
     Route::post('{workflow}/archive', [DagController::class, 'archive']);
     Route::post('{workflow}/restore', [DagController::class, 'unarchive']);
