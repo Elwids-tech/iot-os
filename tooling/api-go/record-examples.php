@@ -3309,6 +3309,11 @@ DB::unprepared($adapterSetup);
 $examples['adapters.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $adapterSetup, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
+// A connection's status reports are counted by the minute they arrive in. A test sends
+// them all within one, so the recording does too: near a minute's end it waits for the next.
+if ((int) gmdate('s') > 40) {
+    sleep(61 - (int) gmdate('s'));
+}
 $tenantUuid = '00000000-0000-4000-8000-0000000a00e1';
 $serverUuid = DB::table('device_adapters')->where('organization_id', $acme->getKey())->where('name', 'Building server')->value('uuid');
 $feedUuid = DB::table('device_adapters')->where('organization_id', $acme->getKey())->where('name', 'Vendor feed')->value('uuid');
