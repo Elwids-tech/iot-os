@@ -38,12 +38,6 @@ var eventTypes = []string{
 	"workflow.suspended.v1", "workflow.transition.v1", "workflow.membership.v1", "automation.intent.v1", "device.connectivity.v1", "usage.data_points.v1",
 }
 
-// laterEventTypes are the types this build does not apply yet. They are refused as not
-// available (501), which the runtime retries, so nothing is lost.
-var laterEventTypes = []string{
-	"workflow.deployment.v1", "workflow.suspended.v1", "workflow.transition.v1", "workflow.membership.v1", "automation.intent.v1",
-}
-
 // BatchLimit is the most events one batch may carry; the runtime sends at most 100.
 const BatchLimit = 500
 
@@ -209,9 +203,6 @@ func ReceiveEvent(r *web.Request) *web.Response {
 	if invalid.Any() {
 		return invalid.Response()
 	}
-	if slices.Contains(laterEventTypes, checked.kind) {
-		return refusedLater(checked.kind)
-	}
 	answer, err := receive(r.Context(), checked)
 	if err != nil {
 		return failed(err)
@@ -224,7 +215,11 @@ func ReceiveEvent(r *web.Request) *web.Response {
 func failed(err error) *web.Response {
 	var later *laterPart
 	var refused *eventError
+	var invalid *invalidReport
 	switch {
+	case errors.As(err, &invalid):
+		// The validator's refusal is the whole request's, in a batch too.
+		return invalid.invalid.Response()
 	case errors.As(err, &later):
 		return refusedLater(later.part)
 	case errors.As(err, &refused):
@@ -270,10 +265,6 @@ func ReceiveEvents(r *web.Request) *web.Response {
 			checked[i].refusal = invalid.First()
 
 			continue
-		}
-		// A type this build does not apply yet stops the batch before anything is written.
-		if slices.Contains(laterEventTypes, one.kind) {
-			return refusedLater(one.kind)
 		}
 		checked[i].report = one
 	}
@@ -325,6 +316,9 @@ func receive(ctx context.Context, one report) (map[string]any, error) {
 
 		return err
 	})
+	if errors.Is(err, errGone) {
+		return unknownReference(), nil
+	}
 	var database *pgconn.PgError
 	if errors.As(err, &database) && (strings.HasPrefix(database.Code, "22") || strings.HasPrefix(database.Code, "23")) {
 		return nil, errMalformed
@@ -379,6 +373,10 @@ func apply(ctx context.Context, one report) (map[string]any, error) {
 		return connectivityEpisode(ctx, p, one.uuid, now)
 	case "discovery.birth.v1", "gateway.presence.v1":
 		return gatewayReport(ctx, one.kind, p, now)
+	case "automation.intent.v1":
+		return automationIntent(ctx, p, now)
+	case "workflow.deployment.v1", "workflow.suspended.v1", "workflow.transition.v1", "workflow.membership.v1":
+		return workflowReport(ctx, one.kind, p, now)
 	}
 
 	return deviceReport(ctx, one.kind, p, now)

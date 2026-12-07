@@ -402,8 +402,28 @@ func recordEpisode(ctx context.Context, alert episodeAlert, organization int64, 
 	if transition == "opened" {
 		status = "firing"
 	}
-	eventKey := sha256Hex("connectivity:" + alert.UUID + ":" + transition)
-	incidentKey := sha256Hex("connectivity:" + alert.UUID)
+
+	return recordNotification(ctx, notice{source: "connectivity", event: alert.UUID + ":" + transition, incident: alert.UUID, organization: organization,
+		severity: alert.Severity, status: status, title: title, summary: summary, link: "/organizations/" + organizationUUID + "/alerts/" + alert.UUID,
+		occurred: at.UTC().Format("2006-01-02 15:04:05")}, now)
+}
+
+// notice is one envelope of the event log (EventRecorder::record): its source, its
+// key and its incident's, as the recorder names them before hashing.
+type notice struct {
+	source, event, incident                string
+	organization                           int64
+	severity, status, title, summary, link string
+	occurred                               string
+}
+
+// recordNotification is EventRecorder::record without its email, which neither the
+// runtime's connectivity nor its workflow transitions ask for. Envelopes of one
+// incident are serialized, also before a row exists, and a firing one that arrives
+// after its recovery never reopens the incident.
+func recordNotification(ctx context.Context, n notice, now time.Time) error {
+	eventKey := sha256Hex(n.source + ":" + n.event)
+	incidentKey := sha256Hex(n.source + ":" + n.incident)
 	lock, err := strconv.ParseInt(incidentKey[:15], 16, 64)
 	if err != nil {
 		return err
@@ -424,14 +444,14 @@ func recordEpisode(ctx context.Context, alert episodeAlert, organization int64, 
 	// A delayed firing envelope must never reopen a recovered incident.
 	if _, err := db.Exec(ctx, `insert into public.notification_events (uuid, source, event_key, incident_key, organization_id, severity, status, active, title, summary, link,
 			occurred_at, last_seen_at, created_at, updated_at)
-		values (gen_random_uuid(), 'connectivity', ?, ?, ?, ?, ?,
+		values (gen_random_uuid(), ?, ?, ?, ?, ?, ?,
 			?::boolean and not exists (select 1 from public.notification_events where incident_key = ? and status = 'resolved'),
 			?, ?, ?, ?::timestamp, ?::timestamp, ?::timestamp, ?::timestamp)`,
-		eventKey, incidentKey, organization, alert.Severity, status, status == "firing", incidentKey, title, summary,
-		"/organizations/"+organizationUUID+"/alerts/"+alert.UUID, at.UTC().Format("2006-01-02 15:04:05"), clock, clock, clock); err != nil {
+		n.source, eventKey, incidentKey, n.organization, n.severity, n.status, n.status == "firing", incidentKey, n.title, n.summary,
+		n.link, n.occurred, clock, clock, clock); err != nil {
 		return err
 	}
-	if status == "resolved" {
+	if n.status == "resolved" {
 		_, err = db.Exec(ctx, `update public.notification_events set active = false, updated_at = ?::timestamp where incident_key = ? and status = 'firing'`, clock, incidentKey)
 	}
 

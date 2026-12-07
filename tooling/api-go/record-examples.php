@@ -3557,6 +3557,236 @@ foreach ($adapterTables as $table) {
 }
 DB::statement('drop schema recorded_before cascade');
 
+/* ------------------------------------------ what the runtime reports of automations */
+
+// The runtime reports what its automations do (ADR-031): an intent to act, the answer
+// to a deployment, an execution it suspended, and a condition's transitions and a
+// geofence's memberships. The tables they write are copied and put back; the fixtures
+// are made by SQL a test runs again.
+$workflowTables = ['automation_alert_devices' => null, 'automation_alerts' => 'id', 'automation_transitions' => 'id', 'automation_actions' => 'id', 'geofence_events' => 'id',
+    'geofence_assignments' => 'id', 'device_location_bindings' => 'id', 'geofences' => 'id', 'automation_deployments' => 'id', 'automation_workflows' => 'id',
+    'integration_events' => 'id', 'notification_events' => 'id', 'activity_log' => 'id', 'device_inbox' => 'uuid'];
+$workflowWhole = ['integration_streams', 'billing_usage', 'billing_usage_shares', 'billing_overage'];
+DB::statement('create schema if not exists recorded_before');
+foreach ([...array_keys($workflowTables), ...$workflowWhole] as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+$workflowSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'));
+        admin bigint := (select min(id) from public.users);
+        watch bigint := nextval('public.automation_workflows_id_seq');
+        cold bigint := nextval('public.automation_workflows_id_seq');
+        failing bigint := nextval('public.automation_workflows_id_seq');
+        stopping bigint := nextval('public.automation_workflows_id_seq');
+        review bigint := nextval('public.automation_workflows_id_seq');
+        fence bigint := nextval('public.geofences_id_seq');
+        located bigint := nextval('public.device_location_bindings_id_seq');
+        single json := json_build_object('binding', json_build_object('device_uuid', pump.uuid));
+        graph json := json_build_object('nodes', json_build_array(
+                json_build_object('id', 'n-src', 'type', 'source.parameter.v1', 'config', json_build_object('binding', 'meter', 'parameter', 'temperature')),
+                json_build_object('id', 'n-cmd', 'type', 'action.command.v1', 'config', json_build_object('settings', json_build_object('setpoint', 21.5, 'enabled', true), 'cooldown_seconds', 60)),
+                json_build_object('id', 'n-alert', 'type', 'action.alert.v1', 'config', json_build_object('name', 'High', 'severity', 'warning')),
+                json_build_object('id', 'n-event', 'type', 'action.event.v1', 'config', json_build_object('name', 'Door', 'limit', 5)),
+                json_build_object('id', 'n-bad', 'type', 'action.command.v1', 'config', json_build_object('settings', json_build_array())),
+                json_build_object('id', 'n-old', 'type', 'action.command.v1', 'config', json_build_object('binding', 'valve', 'value', 1))),
+            'bindings', json_build_array(json_build_object('role', 'meter', 'device_uuid', pump.uuid, 'configuration_uuid', pump.applied_configuration_uuid, 'generation', 1)));
+    begin
+        insert into public.automation_workflows (id, uuid, organization_id, name, workflow, definition, definition_hash, created_at, updated_at, deployment_generation, deployment_status,
+                desired_deployment_uuid, applied_deployment_uuid, pending_operation_uuid, notification_settings) values
+            (watch, '00000000-0000-4000-8000-0000000f0001', acme, 'Wander watch', '{"schema_version":"automation-workflow.v1"}', single, repeat('a', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00', 2, 'pending',
+                '00000000-0000-4000-8000-0000000f0012', '00000000-0000-4000-8000-0000000f0011', '00000000-0000-4000-8000-0000000f0012', '{"enabled":true,"notify_on_clear":true,"recipient_ids":[]}'),
+            (cold, '00000000-0000-4000-8000-0000000f0002', acme, 'Cold room', '{"schema_version":"automation-workflow.v2"}', graph, repeat('b', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00', 1, 'applied',
+                '00000000-0000-4000-8000-0000000f0021', '00000000-0000-4000-8000-0000000f0021', null, null),
+            (failing, '00000000-0000-4000-8000-0000000f0003', acme, 'Failing', '{"schema_version":"automation-workflow.v1"}', single, repeat('c', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00', 1, 'pending',
+                '00000000-0000-4000-8000-0000000f0031', null, '00000000-0000-4000-8000-0000000f0031', null),
+            (stopping, '00000000-0000-4000-8000-0000000f0004', acme, 'Stopping', '{"schema_version":"automation-workflow.v1"}', single, repeat('d', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00', 2, 'pending',
+                null, '00000000-0000-4000-8000-0000000f0041', '00000000-0000-4000-8000-0000000f0042', null),
+            (review, '00000000-0000-4000-8000-0000000f0005', acme, 'Review', '{"schema_version":"automation-workflow.v2"}', graph, repeat('e', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00', 1, 'applied',
+                '00000000-0000-4000-8000-0000000f0051', '00000000-0000-4000-8000-0000000f0051', null, null);
+        insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, definition, definition_hash, status, created_by, created_at, completed_at) values
+            ('00000000-0000-4000-8000-0000000f0011', watch, 1, 1, 'active', single, repeat('a', 64), 'succeeded', admin, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000f0012', watch, 2, 1, 'active', single, repeat('a', 64), 'pending', admin, '2026-01-10 09:00:00+00', null),
+            ('00000000-0000-4000-8000-0000000f0021', cold, 1, 1, 'active', graph, repeat('b', 64), 'succeeded', admin, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000f0031', failing, 1, 1, 'active', single, repeat('c', 64), 'pending', admin, '2026-01-10 09:00:00+00', null),
+            ('00000000-0000-4000-8000-0000000f0041', stopping, 1, 1, 'active', single, repeat('d', 64), 'succeeded', admin, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000f0042', stopping, 2, 1, 'inactive', null, null, 'pending', admin, '2026-01-10 09:00:00+00', null),
+            ('00000000-0000-4000-8000-0000000f0051', review, 1, 1, 'active', graph, repeat('e', 64), 'succeeded', admin, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+        insert into public.geofences (id, uuid, organization_id, name, geometry, revision, created_at, updated_at)
+            values (fence, '00000000-0000-4000-8000-0000000f0061', acme, 'Yard', '{"type":"Polygon","coordinates":[]}', 1, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+        insert into public.device_location_bindings (id, uuid, organization_id, device_id, configuration_uuid, generation, latitude_parameter_uuid, longitude_parameter_uuid, max_age_seconds,
+                max_future_skew_seconds, allow_unknown_accuracy, revision, updated_by, created_at, updated_at)
+            values (located, '00000000-0000-4000-8000-0000000f0062', acme, pump.id, pump.applied_configuration_uuid, 1, '00000000-0000-4000-8000-0000000f0063', '00000000-0000-4000-8000-0000000f0064',
+                300, 60, true, 1, admin, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+        insert into public.geofence_assignments (uuid, organization_id, geofence_id, device_location_binding_id, automation_workflow_id, policy, desired_geofence_revision, status, created_at, updated_at)
+            values ('00000000-0000-4000-8000-0000000f0065', acme, fence, located, watch, '{}', 1, 'active', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+    end
+    $$
+    SQL;
+DB::unprepared($workflowSetup);
+$examples['workflows.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $workflowSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$pumpUuid = Device::where('code', 'pump-01')->where('organization_id', $acme->getKey())->value('uuid');
+$eventOrder = [];
+$eventNumber = 500;
+// The runtime's reports again, as the events section sends them: the receiver's section named its own.
+$report = static function (string $name, int $status, string $type, mixed $payload, ?string $uuid = null) use ($reporter, &$eventOrder, &$eventNumber): string {
+    $uuid ??= sprintf('00000000-0000-4000-8000-eeee%08d', ++$eventNumber);
+    $got = $reporter->send("events.{$name}", 'POST', '/api/internal/devices/events', ['uuid' => $uuid, 'type' => $type, 'payload' => $payload], RUNTIME);
+    if ($got !== $status) {
+        fwrite(STDERR, "NOTE the report {$name} answered {$got}, not {$status}\n");
+    }
+    $eventOrder[] = "events.{$name}";
+
+    return $uuid;
+};
+const WATCH = '00000000-0000-4000-8000-0000000f0001';
+const COLD = '00000000-0000-4000-8000-0000000f0002';
+$intent = static fn (string $id, string $node, string $kind, array $config, array $more = []): array => ['id' => str_pad($id, 64, '0', STR_PAD_LEFT), 'operation_uuid' => '00000000-0000-4000-8000-0000000f0021',
+    'organization_uuid' => $acmeUuid, 'workflow_uuid' => COLD, 'node_id' => $node, 'kind' => $kind, 'expires_at' => '2026-01-10T10:00:00Z', 'occurred_at' => '2026-01-10T09:00:00Z', 'config' => $config, ...$more];
+$report('intent.check', 422, 'automation.intent.v1', ['id' => 'short', 'operation_uuid' => 'first', 'node_id' => str_repeat('n', 65), 'kind' => 'action.other.v1', 'expires_at' => 'then', 'config' => 'text']);
+$report('intent.check.types', 422, 'automation.intent.v1', $intent('1', 'n-alert', 'action.alert.v1', ['name' => 'High'], ['id' => 123, 'node_id' => ['n-alert'], 'occurred_at' => ['now']]));
+$report('intent.organization', 200, 'automation.intent.v1', $intent('2', 'n-alert', 'action.alert.v1', ['name' => 'High', 'severity' => 'warning'], ['organization_uuid' => NO_SUCH]));
+$report('intent.workflow', 200, 'automation.intent.v1', $intent('3', 'n-alert', 'action.alert.v1', ['name' => 'High', 'severity' => 'warning'], ['workflow_uuid' => WATCH]));
+$report('intent.operation', 200, 'automation.intent.v1', $intent('4', 'n-alert', 'action.alert.v1', ['name' => 'High', 'severity' => 'warning'], ['operation_uuid' => NO_SUCH]));
+$report('intent.node', 422, 'automation.intent.v1', $intent('5', 'n-none', 'action.alert.v1', ['name' => 'High', 'severity' => 'warning']));
+$report('intent.kind', 422, 'automation.intent.v1', $intent('6', 'n-alert', 'action.event.v1', ['name' => 'High', 'severity' => 'warning']));
+$report('intent.config', 422, 'automation.intent.v1', $intent('7', 'n-alert', 'action.alert.v1', ['name' => 'High', 'severity' => 'critical']));
+$report('intent.config.more', 422, 'automation.intent.v1', $intent('8', 'n-alert', 'action.alert.v1', ['name' => 'High', 'severity' => 'warning', 'extra' => null]));
+$report('intent.settings', 422, 'automation.intent.v1', $intent('9', 'n-bad', 'action.command.v1', ['binding' => 'x', 'value' => 1]));
+$report('intent.alert', 200, 'automation.intent.v1', $intent('a1', 'n-alert', 'action.alert.v1', ['severity' => 'warning', 'name' => 'High']));
+$report('intent.alert.again', 200, 'automation.intent.v1', $intent('a1', 'n-alert', 'action.alert.v1', ['severity' => 'warning', 'name' => 'High'], ['expires_at' => '2026-01-11T10:00:00Z']));
+$report('intent.loose', 200, 'automation.intent.v1', $intent('a2', 'n-event', 'action.event.v1', ['name' => 'Door', 'limit' => '5.0']));
+$report('intent.command', 200, 'automation.intent.v1', $intent('a3', 'n-cmd', 'action.command.v1', ['binding' => 'setpoint', 'value' => 21.5, 'cooldown_seconds' => 60, 'ttl_seconds' => null],
+    ['note' => 'é/ü', 'expires_at' => '2026-01-10T10:00:00+05:30']));
+$report('intent.command.other', 200, 'automation.intent.v1', $intent('a4', 'n-cmd', 'action.command.v1', ['ttl_seconds' => null, 'value' => true, 'binding' => 'enabled', 'cooldown_seconds' => 60]));
+$report('intent.command.wrong', 422, 'automation.intent.v1', $intent('a5', 'n-cmd', 'action.command.v1', ['binding' => 'enabled', 'value' => true, 'cooldown_seconds' => 60]));
+$report('intent.legacy', 200, 'automation.intent.v1', $intent('a6', 'n-old', 'action.command.v1', ['value' => true, 'binding' => 'valve']));
+
+$outcome = static fn (string $workflow, string $operation, array $more = []): array => ['rule_uuid' => "00000000-0000-4000-8000-0000000f000{$workflow}",
+    'organization_uuid' => $acmeUuid, 'operation_uuid' => "00000000-0000-4000-8000-0000000f00{$operation}", ...$more];
+$report('deployment.check', 422, 'workflow.deployment.v1', ['rule_uuid' => 'first', 'organization_uuid' => $acmeUuid]);
+$report('deployment.check.outcome', 422, 'workflow.deployment.v1', $outcome('3', '31', ['generation' => 0, 'target' => 'paused', 'status' => 'done', 'diagnostic' => ['x']]));
+$report('deployment.organization', 200, 'workflow.deployment.v1', $outcome('3', '31', ['organization_uuid' => NO_SUCH, 'generation' => 1, 'target' => 'active', 'status' => 'failed']));
+$report('deployment.elsewhere', 200, 'workflow.deployment.v1', $outcome('3', '11', ['generation' => 1, 'target' => 'active', 'status' => 'failed']));
+$report('deployment.generation', 422, 'workflow.deployment.v1', $outcome('3', '31', ['generation' => 2, 'target' => 'active', 'status' => 'failed']));
+$report('deployment.generation.text', 422, 'workflow.deployment.v1', $outcome('3', '31', ['generation' => '1', 'target' => 'active', 'status' => 'failed']));
+$report('deployment.target', 422, 'workflow.deployment.v1', $outcome('3', '31', ['generation' => 1, 'target' => 'inactive', 'status' => 'failed']));
+$report('deployment.failed', 200, 'workflow.deployment.v1', $outcome('3', '31', ['generation' => 1, 'target' => 'active', 'status' => 'failed', 'diagnostic' => 'No room.']));
+$report('deployment.failed.again', 200, 'workflow.deployment.v1', $outcome('3', '31', ['generation' => 1, 'target' => 'active', 'status' => 'succeeded']));
+$report('deployment.stopped', 200, 'workflow.deployment.v1', $outcome('4', '42', ['generation' => 2, 'target' => 'inactive', 'status' => 'succeeded', 'diagnostic' => '  ']));
+
+$transition = static fn (string $id, string $type, int $episode, array $more = []): array => ['rule_uuid' => WATCH, 'organization_uuid' => $acmeUuid,
+    'operation_uuid' => '00000000-0000-4000-8000-0000000f0011', 'transition' => ['id' => str_pad($id, 64, '0', STR_PAD_LEFT), 'type' => $type, 'episode' => $episode,
+        'rule_uuid' => WATCH, 'version_uuid' => '00000000-0000-4000-8000-0000000f0011', 'organization_uuid' => $acmeUuid, 'device_uuid' => $pumpUuid,
+        'definition_hash' => str_repeat('a', 64), 'occurred_at' => '2026-01-10T09:00:00Z', 'event_id' => '00000000-0000-4000-8000-0000000f00e1', ...$more]];
+$report('transition.check', 422, 'workflow.transition.v1', ['rule_uuid' => WATCH, 'organization_uuid' => $acmeUuid, 'operation_uuid' => '00000000-0000-4000-8000-0000000f0011', 'transition' => 'text']);
+$report('transition.check.fields', 422, 'workflow.transition.v1', $transition('1', 'entered', 0, ['id' => 'short', 'definition_hash' => 7, 'occurred_at' => 'then']));
+$report('transition.device', 422, 'workflow.transition.v1', $transition('2', 'activated', 1, ['device_uuid' => NO_SUCH]));
+$report('transition.hash', 422, 'workflow.transition.v1', $transition('3', 'activated', 1, ['definition_hash' => str_repeat('f', 64)]));
+$report('transition.version', 422, 'workflow.transition.v1', $transition('4', 'activated', 1, ['version_uuid' => null]));
+$report('transition.graph', 422, 'workflow.transition.v1', ['rule_uuid' => COLD, 'organization_uuid' => $acmeUuid, 'operation_uuid' => '00000000-0000-4000-8000-0000000f0021',
+    'transition' => [...$transition('5', 'activated', 1)['transition'], 'rule_uuid' => COLD, 'version_uuid' => '00000000-0000-4000-8000-0000000f0021']]);
+$report('transition.activated', 200, 'workflow.transition.v1', $transition('t1', 'activated', 1, ['value' => 31.5]));
+$report('transition.activated.again', 200, 'workflow.transition.v1', $transition('t1', 'activated', 1));
+$report('transition.activated.other', 200, 'workflow.transition.v1', $transition('t2', 'activated', 1, ['occurred_at' => '2026-01-10T09:01:00Z']));
+$report('transition.cleared', 200, 'workflow.transition.v1', $transition('t3', 'cleared', 1, ['occurred_at' => '2026-01-10T09:05:00Z', 'event_id' => null]));
+$report('transition.cleared.first', 200, 'workflow.transition.v1', $transition('t4', 'cleared', 2, ['occurred_at' => '2026-01-10T09:20:00Z']));
+$report('transition.activated.late', 200, 'workflow.transition.v1', $transition('t5', 'activated', 2, ['occurred_at' => '2026-01-10T09:10:00Z']));
+$report('membership.check', 422, 'workflow.membership.v1', $transition('m0', 'activated', -1));
+$report('membership.entered', 200, 'workflow.membership.v1', $transition('m1', 'entered', 0, ['occurred_at' => '2026-01-10T09:30:00Z', 'event_id' => '']));
+$report('membership.entered.again', 200, 'workflow.membership.v1', $transition('m1', 'entered', 0));
+$report('membership.exited', 200, 'workflow.membership.v1', $transition('m2', 'exited', 1, ['occurred_at' => '2026-01-10T09:40:00Z']));
+$report('membership.device', 422, 'workflow.membership.v1', $transition('m3', 'exited', 1, ['device_uuid' => null]));
+
+$report('suspended.check', 422, 'workflow.suspended.v1', ['rule_uuid' => WATCH]);
+$report('suspended.pending', 200, 'workflow.suspended.v1', ['rule_uuid' => WATCH, 'organization_uuid' => $acmeUuid, 'operation_uuid' => '00000000-0000-4000-8000-0000000f0011']);
+$report('suspended.review', 200, 'workflow.suspended.v1', ['rule_uuid' => '00000000-0000-4000-8000-0000000f0005', 'organization_uuid' => $acmeUuid,
+    'operation_uuid' => '00000000-0000-4000-8000-0000000f0051', 'reason' => 'device_review_required: meter']);
+// The pending deployment is carried out: the one applied before it is superseded.
+$report('deployment.succeeded', 200, 'workflow.deployment.v1', $outcome('1', '12', ['generation' => 2, 'target' => 'active', 'status' => 'succeeded']));
+
+$batch('workflows', 200, ['events' => [
+    ['uuid' => '00000000-0000-4000-8000-eeee90000601', 'type' => 'automation.intent.v1', 'payload' => $intent('b1', 'n-alert', 'action.alert.v1', ['name' => 'High', 'severity' => 'warning'])],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000602', 'type' => 'automation.intent.v1', 'payload' => $intent('b2', 'n-alert', 'action.alert.v1', ['name' => 'Low', 'severity' => 'warning'])],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000603', 'type' => 'workflow.transition.v1', 'payload' => $transition('b3', 'activated', 3, ['occurred_at' => '2026-01-10T10:00:00Z'])],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000604', 'type' => 'workflow.suspended.v1', 'payload' => ['rule_uuid' => WATCH, 'organization_uuid' => NO_SUCH, 'operation_uuid' => NO_SUCH]],
+]]);
+$batch('workflows.invalid', 422, ['events' => [
+    ['uuid' => '00000000-0000-4000-8000-eeee90000611', 'type' => 'automation.intent.v1', 'payload' => $intent('b4', 'n-alert', 'action.alert.v1', ['name' => 'High', 'severity' => 'warning'])],
+    ['uuid' => '00000000-0000-4000-8000-eeee90000612', 'type' => 'workflow.deployment.v1', 'payload' => ['rule_uuid' => WATCH]],
+]]);
+
+$workflowEffects = strtr(<<<'SQL'
+    select json_build_object(
+        'workflows', (select json_agg(json_build_object('name', name, 'status', deployment_status, 'generation', deployment_generation, 'desired', desired_deployment_uuid,
+            'applied', applied_deployment_uuid, 'pending', pending_operation_uuid, 'touched', updated_at > '2026-01-10 09:00:00') order by uuid)
+            from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000f000%'),
+        'deployments', (select json_agg(json_build_object('uuid', uuid, 'status', status, 'diagnostic', diagnostic, 'stopped_reason', stopped_reason,
+            'completed', case when completed_at is null then null when completed_at = '2026-01-10 09:00:00+00' then 'before' else 'now' end) order by uuid)
+            from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000f00%'),
+        'actions', (select json_agg(json_build_object('id', a.id, 'deployment', (select uuid from public.automation_deployments d where d.id = a.automation_deployment_id),
+            'organization', (select slug from public.organizations o where o.id = a.organization_id), 'node', a.node_id, 'kind', a.kind, 'status', a.status, 'intent', a.intent::jsonb,
+            'command', a.command_uuid, 'diagnostic', a.diagnostic, 'expires_at', a.expires_at, 'made', a.created_at > now() - interval '1 day' and a.updated_at = a.created_at) order by a.id)
+            from public.automation_actions a),
+        'transitions', (select json_agg(json_build_object('id', t.id, 'deployment', (select uuid from public.automation_deployments d where d.id = t.automation_deployment_id),
+            'transition', t.transition::jsonb, 'received', t.received_at > now() - interval '1 day') order by t.id) from public.automation_transitions t),
+        'alerts', (select json_agg(json_build_object('episode', x.episode, 'kind', x.kind, 'severity', x.severity, 'organization', (select slug from public.organizations o where o.id = x.organization_id),
+            'workflow', (select name from public.automation_workflows w where w.id = x.automation_workflow_id), 'deployment', (select uuid from public.automation_deployments d where d.id = x.automation_deployment_id),
+            'activated_at', x.activated_at, 'cleared_at', x.cleared_at, 'activation', x.activation_transition_id, 'clear', x.clear_transition_id, 'stopped_reason', x.stopped_reason,
+            'made', x.created_at > now() - interval '1 day', 'devices', (select json_agg(d.code order by d.code) from public.automation_alert_devices l join public.devices d on d.id = l.device_id where l.automation_alert_id = x.id))
+            order by x.episode) from public.automation_alerts x where x.automation_workflow_id is not null),
+        'notifications', (select json_agg(json_build_object('episode', x.episode, 'source', n.source, 'organization', (select slug from public.organizations where id = n.organization_id),
+            'keyed', n.event_key = encode(sha256(('workflow:' || x.uuid || ':' || case when n.status = 'firing' then 'activated' else 'cleared' end)::bytea), 'hex'),
+            'severity', n.severity, 'status', n.status, 'active', n.active, 'title', n.title, 'summary', n.summary,
+            'linked', n.link = '/organizations/' || (select uuid from public.organizations where id = n.organization_id) || '/alerts/' || x.uuid,
+            'occurred_at', n.occurred_at, 'occurrences', n.occurrences, 'seen', n.last_seen_at > now() at time zone 'UTC' - interval '1 day') order by x.episode, n.status)
+            from public.notification_events n join public.automation_alerts x on n.incident_key = encode(sha256(('workflow:' || x.uuid)::bytea), 'hex')),
+        'fences', (select json_agg(json_build_object('type', g.type, 'transition', g.transition_id, 'source_event_uuid', g.source_event_uuid, 'occurred_at', g.occurred_at,
+            'organization', (select slug from public.organizations o where o.id = g.organization_id), 'fence', (select name from public.geofences f where f.id = g.geofence_id),
+            'assignment', (select uuid from public.geofence_assignments a where a.id = g.geofence_assignment_id),
+            'snapshot', (g.snapshot::jsonb - 'uuid') || jsonb_build_object('uuid_is_row', g.snapshot::jsonb->>'uuid' = g.uuid::text), 'recorded', g.recorded_at > now() - interval '1 day') order by g.id)
+            from public.geofence_events g),
+        'journal', (select json_agg(json_build_object('type', e.type, 'device_uuid', e.device_uuid, 'organization', (select slug from public.organizations o where o.id = e.organization_id),
+            'resource', case when e.type like 'alert.%' then (select 'alert ' || x.episode from public.automation_alerts x where x.uuid = e.resource_uuid)
+                when e.type like 'geofence.%' then (select 'fence ' || g.transition_id from public.geofence_events g where g.uuid = e.resource_uuid) else e.resource_uuid::text end,
+            'snapshot', case when e.type like 'alert.%' then (e.snapshot::jsonb - 'uuid') when e.type like 'geofence.%' then (e.snapshot::jsonb - 'uuid') else e.snapshot::jsonb end,
+            'occurred_at', e.occurred_at, 'sequence', e.sequence - coalesce((select b.sequence from (:streams) b where b.organization_id = e.organization_id), 0)) order by e.id)
+            from public.integration_events e where e.id > :events),
+        'activity', (select json_agg(json_build_object('log', log_name, 'description', description, 'event', event, 'organization', (select slug from public.organizations where id = organization_id),
+            'subject_type', subject_type, 'subject_uuid', case when exists (select 1 from public.automation_alerts x where x.uuid::text = subject_uuid::text) then 'an alert' else subject_uuid::text end,
+            'subject_name', subject_name, 'causer_type', causer_type, 'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id)
+            from public.activity_log where id > :activity),
+        'inbox', (select json_agg(json_build_object('uuid', uuid, 'type', type) order by uuid) from public.device_inbox where uuid::text like '00000000-0000-4000-8000-eeee%'),
+        'usage', (select json_agg(json_build_object('account', a.name, 'kind', u.kind, 'count', u.count, 'overage', u.overage, 'this_month', u.month = date_trunc('month', now() at time zone 'UTC')::date)
+            order by a.name, u.kind) from public.billing_usage u join public.billing_accounts a on a.id = u.billing_account_id where u.kind = 'alerts')
+    )::text as effects
+    SQL, [
+        ':activity' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.activity_log'),
+        ':events' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.integration_events'),
+        ':streams' => ($streams = collect(DB::select('select organization_id, sequence from recorded_before.integration_streams order by organization_id'))
+            ->map(fn (object $stream) => "select {$stream->organization_id}::bigint as organization_id, {$stream->sequence}::bigint as sequence")->implode(' union all ')) !== ''
+            ? $streams : 'select null::bigint as organization_id, 0::bigint as sequence where false',
+    ]);
+$examples['workflows.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $workflowEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($workflowEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$examples['workflows.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => $eventOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Everything is put back as it was copied.
+foreach ($workflowWhole as $table) {
+    DB::statement("delete from public.{$table}");
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('delete from public.automation_alert_devices now where not exists (select 1 from recorded_before.automation_alert_devices was where was.automation_alert_id = now.automation_alert_id and was.device_id = now.device_id)');
+foreach (array_filter($workflowTables) as $table => $key) {
+    DB::statement("delete from public.{$table} now where not exists (select 1 from recorded_before.{$table} was where was.{$key} = now.{$key})");
+}
+DB::statement('drop schema recorded_before cascade');
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();
