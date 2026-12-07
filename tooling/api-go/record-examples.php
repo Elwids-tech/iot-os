@@ -4616,7 +4616,7 @@ $commandEffects = <<<'SQL'
         'commands', (select json_agg(json_build_object('device', d.code, 'parameter', c.parameter_uuid, 'value', c.value, 'status', c.status, 'by', u.name,
             'outstanding', c.outstanding_key, 'confirmed', c.confirmed_at is not null, 'completed', c.completed_at is not null, 'diagnostic', c.diagnostic, 'previous', c.previous_value,
             'override', c.override_duration, 'release_at', c.override_release_at is not null, 'origin', c.origin, 'expires_in_seconds', case when c.confirmed_at is not null then round(extract(epoch from c.expires_at - c.confirmed_at)) end)
-            order by d.code, c.idempotency_key) from public.device_commands c join public.devices d on d.id = c.device_id left join public.users u on u.id = c.created_by
+            order by d.code, c.id) from public.device_commands c join public.devices d on d.id = c.device_id left join public.users u on u.id = c.created_by
             where d.code in ('cmd-31', 'cmd-32', 'vav-33', 'vav-34')),
         'outbox', (select json_agg(o.payload - 'command_uuid' - 'confirmed_at' - 'expires_at' order by o.payload->>'parameter_uuid', o.payload->>'value')
             from public.device_outbox o where o.type = 'device.command.v1' and o.payload->>'device_uuid' like '00000000-0000-4000-8000-0000000c0d0%'),

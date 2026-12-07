@@ -23,6 +23,8 @@ import (
 	"app/domain/authentication"
 	"app/support/api"
 	"app/support/conformance"
+	"app/support/php"
+	"app/support/rules"
 )
 
 // What the runtime reports back (the PHP application's RuntimeController::event and
@@ -743,27 +745,99 @@ func metricShape(metrics any) (string, error) {
 	return written.String(), nil
 }
 
-// followsCommandPoints refuses where the PHP application would reconfigure a collected
-// device for its data source's command points (PointMaps::carryAfterBirth): a device
-// that runs, installed on a data source whose running revision reads a building's
-// server.
+// followsCommandPoints is PointMaps::carryAfterBirth as far as this build goes: a
+// collected device on a data source whose running revision reads a building's server
+// already follows the map's command points when its applied configuration commands the
+// same readings, of the same device type, and nothing is done, as on PHP. Reconfiguring
+// one that does not is not ported, and is refused.
 func followsCommandPoints(ctx context.Context, device int64) error {
-	follows, err := db.SelectOne[bool](ctx, `select exists (
-		select 1 from public.devices d
-		  join public.device_installations i on i.device_id = d.id and i.ended_at is null
-		  join public.device_adapter_candidates c on c.id = i.device_adapter_candidate_id
-		  join public.device_adapters a on a.id = c.device_adapter_id
-		  join public.device_adapter_revisions r on r.uuid = a.applied_revision_uuid
-		 where d.id = ? and d.lifecycle = 'active' and d.applied_configuration_uuid is not null
-		   and r.definition->'source'->>'type' = 'opcua')`, device)
-	if err != nil {
+	rows, err := db.Select[struct {
+		Lifecycle string
+		Applied   *string
+		Revision  *string
+		Candidate bool
+		Metrics   *string
+		Current   *string
+	}](ctx, `select d.lifecycle, d.applied_configuration_uuid::text as applied,
+			(select r.definition::text from public.device_installations i
+			   join public.device_adapter_candidates c on c.id = i.device_adapter_candidate_id
+			   join public.device_adapters a on a.id = c.device_adapter_id
+			   join public.device_adapter_revisions r on r.uuid = a.applied_revision_uuid
+			  where i.device_id = d.id and i.ended_at is null order by i.id limit 1) as revision,
+			exists (select 1 from public.device_discovery_candidates k where k.id = d.device_discovery_candidate_id) as candidate,
+			(select k.metrics::text from public.device_discovery_candidates k where k.id = d.device_discovery_candidate_id) as metrics,
+			(select c.definition::text from public.device_configurations c where c.device_id = d.id and c.uuid = d.applied_configuration_uuid limit 1) as current
+		from public.devices d where d.id = ?`, device)
+	if err != nil || len(rows) == 0 || rows[0].Revision == nil {
 		return err
 	}
-	if follows {
-		return &laterPart{"a collected device's command points"}
+	found := rows[0]
+	revision, _ := php.Decode([]byte(*found.Revision))
+	if rules.String(lookupPath(revision, "source", "type")) != "opcua" {
+		return nil
+	}
+	pointMap := lookupPath(revision, "source", "point_map")
+	commands := map[string]bool{}
+	for _, item := range arrayValues(lookupPath(pointMap, "readings")) {
+		if rules.IsArray(lookupPath(item, "command")) {
+			commands[rules.String(lookupPath(item, "key"))] = true
+		}
+	}
+	if len(commands) == 0 || found.Lifecycle != "active" || found.Applied == nil {
+		return nil
+	}
+	artifact, err := db.Select[struct{ UUID, Definition string }](ctx, `select uuid::text as uuid, definition::text as definition from public.device_profile_artifacts
+		where uuid::text = lower(?) limit 1`, rules.String(lookupPath(revision, "artifact_uuid")))
+	if err != nil || len(artifact) == 0 || found.Current == nil || !found.Candidate {
+		return err
+	}
+	// The readings the device's birth names, and what the map would have it command.
+	reported := map[string]bool{}
+	if found.Metrics != nil {
+		birth, _ := php.Decode([]byte(*found.Metrics))
+		for _, metric := range arrayValues(birth) {
+			reported[rules.String(lookupPath(metric, "name"))] = true
+		}
+	}
+	definition, _ := php.Decode([]byte(artifact[0].Definition))
+	var wanted []string
+	for _, parameter := range arrayValues(lookupPath(definition, "parameters")) {
+		key := rules.String(lookupPath(parameter, "key"))
+		if rules.Truthy(lookupPath(parameter, "reports_state")) && rules.String(lookupPath(parameter, "kind")) != "derived" && reported[key] &&
+			commands[key] && rules.Truthy(lookupPath(parameter, "accepts_command")) {
+			wanted = append(wanted, rules.String(lookupPath(parameter, "uuid")))
+		}
+	}
+	current, _ := php.Decode([]byte(*found.Current))
+	var commanding []string
+	for _, mapping := range arrayValues(lookupPath(current, "mappings")) {
+		if authentication.Filled(lookupPath(mapping, "command_metric")) {
+			commanding = append(commanding, rules.String(lookupPath(mapping, "parameter_uuid")))
+		}
+	}
+	sort.Strings(wanted)
+	sort.Strings(commanding)
+	sameType := rules.String(lookupPath(current, "profile_artifact_uuid")) == artifact[0].UUID
+	if slices.Equal(wanted, commanding) && sameType {
+		return nil
 	}
 
-	return nil
+	return &laterPart{"a collected device's command points"}
+}
+
+// arrayValues is an array's values in order, as a collection walks them; none for a
+// value that is no array.
+func arrayValues(value php.Value) []php.Value {
+	object, isArray := php.ObjectOf(value)
+	if !isArray {
+		return nil
+	}
+	values := make([]php.Value, 0, len(object.Keys))
+	for _, key := range object.Keys {
+		values = append(values, object.Values[key])
+	}
+
+	return values
 }
 
 // reportedDevice is the device a report names, locked.

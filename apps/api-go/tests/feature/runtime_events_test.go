@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/webtest"
+
 	"app/tests"
 )
 
@@ -239,5 +241,101 @@ func Test_internal_devices_events_count_this_month(t *testing.T) {
 	if left := value[string](t, client, `select (select count || '/' || overage from public.billing_usage where month = date_trunc('month', now() at time zone 'UTC')::date) || ' ' ||
 		(select quantity from public.billing_overage) || ' ' || (select reported_at <= now() from public.billing_usage_watermarks)`); left != "25/15 15 true" {
 		t.Errorf("this month's usage left %s", left)
+	}
+}
+
+// A collected device's birth on a data source that reads a building's server: one that
+// already commands what the map marks, on the map's device type, is left as it is, as
+// the PHP application leaves it; one it would reconfigure is refused whole, as that
+// carrying is not ported.
+func Test_internal_devices_events_collected_births(t *testing.T) {
+	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+	exec(t, client, recordedSQL(t, "commands.setup"))
+	artifact := value[string](t, client, `select a.uuid::text from public.device_profile_artifacts a
+		join public.device_configurations c on c.device_profile_artifact_id = a.id where c.uuid = '00000000-0000-4000-8000-0000000c0c03'`)
+	exec(t, client, `update public.device_profile_artifacts set definition = '{"parameters":[
+		{"uuid":"00000000-0000-4000-8000-0000000c0b01","key":"mode","kind":"telemetry","accepts_command":true,"reports_state":true},
+		{"uuid":"00000000-0000-4000-8000-0000000c0b02","key":"mode_state","kind":"telemetry","accepts_command":false,"reports_state":true},
+		{"uuid":"00000000-0000-4000-8000-0000000c0b03","key":"damper","kind":"telemetry","accepts_command":true,"reports_state":true},
+		{"uuid":"00000000-0000-4000-8000-0000000c0b04","key":"fan","kind":"telemetry","accepts_command":true,"reports_state":true},
+		{"uuid":"00000000-0000-4000-8000-0000000c0b05","key":"airflow","kind":"derived","accepts_command":true,"reports_state":true}]}'::jsonb
+		where uuid = ?::uuid`, artifact)
+	exec(t, client, `update public.device_adapter_revisions set definition = jsonb_set(definition::jsonb, '{artifact_uuid}', to_jsonb(?::text))::json
+		where uuid = '00000000-0000-4000-8000-0000000c1001'`, artifact)
+	exec(t, client, `with gateway as (
+		select g.id, g.organization_id from public.sparkplug_gateways g join public.sparkplug_connections c on c.id = g.sparkplug_connection_id
+		 where c.group_id = 'adapters-acme' and g.edge_node_id = 'building-1'),
+		made as (insert into public.device_discovery_candidates (uuid, organization_id, sparkplug_gateway_id, source_device_id, metrics, created_at, updated_at)
+		select gen_random_uuid(), organization_id, id, 'vav-33', '[]'::jsonb, now(), now() from gateway returning id)
+		update public.devices set device_discovery_candidate_id = (select id from made), lifecycle = 'active' where uuid = '00000000-0000-4000-8000-0000000c0d03'`)
+	configure := func(profile string, commanding ...string) {
+		mappings := []any{}
+		for _, uuid := range commanding {
+			mappings = append(mappings, map[string]any{"parameter_uuid": uuid, "metric": "x", "command_metric": "x"})
+		}
+		mappings = append(mappings, map[string]any{"parameter_uuid": "00000000-0000-4000-8000-0000000c0b02", "metric": "mode_state", "command_metric": nil})
+		definition, err := json.Marshal(map[string]any{"profile_artifact_uuid": profile, "mappings": mappings})
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(t, client, `update public.device_configurations set definition = ?::jsonb where uuid = '00000000-0000-4000-8000-0000000c0c03'`, string(definition))
+	}
+	connection := value[string](t, client, `select uuid::text from public.sparkplug_connections where group_id = 'adapters-acme'`)
+	runtime := tests.NewBrowser(t, client.Client)
+	births := 0
+	birth := func(metrics ...string) *webtest.Response {
+		births++
+		named := []any{}
+		for _, name := range metrics {
+			named = append(named, map[string]any{"name": name, "datatype": "Double"})
+		}
+
+		return runtime.Send(http.MethodPost, "/api/internal/devices/events", map[string]any{
+			"uuid": fmt.Sprintf("00000000-0000-4000-8000-ffff2%07d", births), "type": "discovery.birth.v1", "payload": map[string]any{
+				"connection_uuid": connection, "edge_node_id": "building-1", "device_id": "vav-33", "session_id": fmt.Sprintf("session-%d", births),
+				"received_at": "2026-01-10T09:10:00Z", "metrics": named,
+			}}, asRuntime)
+	}
+	const mode, damper, fan, airflow = "00000000-0000-4000-8000-0000000c0b01", "00000000-0000-4000-8000-0000000c0b03", "00000000-0000-4000-8000-0000000c0b04", "00000000-0000-4000-8000-0000000c0b05"
+	refused := func(res *webtest.Response) bool {
+		return res.Status == http.StatusNotImplemented && strings.Contains(res.Body, "a collected device's command points")
+	}
+
+	// The map marks mode and damper as commands; fan is no command there and airflow is derived.
+	configure(artifact, damper, mode)
+	if res := birth("mode", "mode_state", "damper", "fan", "airflow"); res.Status != http.StatusOK {
+		t.Fatalf("a device that follows the map answers %d %s", res.Status, res.Body)
+	}
+	if metrics := value[string](t, client, `select metrics::text from public.device_discovery_candidates where source_device_id = 'vav-33'`); !strings.Contains(metrics, "airflow") {
+		t.Errorf("the birth kept %s", metrics)
+	}
+	// A reading the birth no longer names is no longer commanded.
+	if res := birth("mode", "mode_state", "fan"); !refused(res) {
+		t.Errorf("a device that would lose a command answers %d %s", res.Status, res.Body)
+	}
+	if metrics := value[string](t, client, `select metrics::text from public.device_discovery_candidates where source_device_id = 'vav-33'`); !strings.Contains(metrics, "airflow") {
+		t.Errorf("a refused birth left %s", metrics)
+	}
+	for name, commanding := range map[string][]string{"commands a point the map does not mark": {mode, damper, fan}, "commands too little": {mode}} {
+		configure(artifact, commanding...)
+		if res := birth("mode", "mode_state", "damper", "fan", "airflow"); !refused(res) {
+			t.Errorf("a device that %s answers %d %s", name, res.Status, res.Body)
+		}
+	}
+	// Another revision of the device type is reconfigured too.
+	configure("00000000-0000-4000-8000-0000000c0fff", mode, damper)
+	if res := birth("mode", "mode_state", "damper"); !refused(res) {
+		t.Errorf("a device of another revision answers %d %s", res.Status, res.Body)
+	}
+	// A device that is not running, or a map without commands, is left alone.
+	exec(t, client, `update public.devices set lifecycle = 'deactivated' where uuid = '00000000-0000-4000-8000-0000000c0d03'`)
+	if res := birth("mode", "mode_state", "damper"); res.Status != http.StatusOK {
+		t.Errorf("a device that is not running answers %d %s", res.Status, res.Body)
+	}
+	exec(t, client, `update public.devices set lifecycle = 'active' where uuid = '00000000-0000-4000-8000-0000000c0d03'`)
+	exec(t, client, `update public.device_adapter_revisions set definition = jsonb_set(definition::jsonb, '{source,point_map,readings}', '[{"key":"mode"}]')::json
+		where uuid = '00000000-0000-4000-8000-0000000c1001'`)
+	if res := birth("mode", "mode_state", "damper"); res.Status != http.StatusOK {
+		t.Errorf("a map without commands answers %d %s", res.Status, res.Body)
 	}
 }
