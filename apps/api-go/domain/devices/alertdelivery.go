@@ -509,3 +509,36 @@ func alertEmail(ctx context.Context, delivery alertDelivery, v *recipientVerdict
 
 	return message
 }
+
+// notificationKeepDays is how long the bell keeps a notification, read or unread
+// (PruneAlertNotifications::DAYS, spec 022 FR-012).
+const notificationKeepDays = 90
+
+// PruneAlertNotifications is `alerts:prune-notifications`: the bell's notifications
+// older than 90 days go, in batches of 1000, and the push summaries beside them. The
+// alerts stay.
+func PruneAlertNotifications(ctx context.Context) (notifications, summaries int64, err error) {
+	cutoff := date.Now(ctx).UTC().AddDate(0, 0, -notificationKeepDays).Format(time.DateTime)
+	for {
+		result, err := db.Exec(ctx, `delete from public.notifications where id in (
+			select id from public.notifications where type = ? and created_at < ?::timestamp limit 1000)`, bellType, cutoff)
+		if err != nil {
+			return notifications, 0, err
+		}
+		batch, err := result.RowsAffected()
+		if err != nil {
+			return notifications, 0, err
+		}
+		notifications += batch
+		if batch < 1000 {
+			break
+		}
+	}
+	result, err := db.Exec(ctx, `delete from public.push_summaries where created_at < ?::timestamp at time zone 'UTC'`, cutoff)
+	if err != nil {
+		return notifications, 0, err
+	}
+	summaries, err = result.RowsAffected()
+
+	return notifications, summaries, err
+}

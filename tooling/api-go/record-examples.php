@@ -41,6 +41,7 @@ use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Client\Request as RuntimeRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -4053,6 +4054,38 @@ foreach (['automation_alert_delivery_attempts', 'automation_alert_deliveries', '
 DB::statement('update public.billing_allowance_overrides now set value = was.value from recorded_before.billing_allowance_overrides was where was.billing_account_id = now.billing_account_id and was.kind = now.kind');
 DB::statement('insert into public.automation_settings select * from recorded_before.automation_settings on conflict (organization_id) do nothing');
 DB::statement('drop schema recorded_before cascade');
+
+/* ------------------------------------------- what the bell's nightly prune keeps */
+
+// alerts:prune-notifications keeps the bell's notifications 90 days, read or unread,
+// and other notifications for good; push summaries go after 90 days too.
+$pruneSetup = <<<'SQL'
+    insert into public.notifications (id, type, notifiable_type, notifiable_id, data, read_at, created_at, updated_at)
+    select ('00000000-0000-4000-8000-0000000d00' || n)::uuid, kind, 'App\Domain\Shared\Models\User', (select id from public.users where email = 'admin@example.test'),
+        '{"v":1}', read, (now() at time zone 'utc') - age, (now() at time zone 'utc') - age
+      from (values ('01', 'alert', interval '91 days', null::timestamp), ('02', 'alert', interval '89 days', null), ('03', 'alert', interval '200 days', now() at time zone 'utc'),
+        ('04', 'other', interval '200 days', null), ('05', 'alert', interval '90 days 1 minute', null)) as v(n, kind, age, read);
+    insert into public.push_summaries (uuid, user_id, organization_id, window_started_at, window_ends_at, alert_count, status, created_at, updated_at)
+    select ('00000000-0000-4000-8000-0000000d010' || n)::uuid, (select id from public.users where email = 'admin@example.test'),
+        (select id from public.organizations where slug = 'acme-manufacturing'), now() - age, now() - age + interval '5 minutes', 2, 'sent', now() - age, now() - age
+      from (values ('1', interval '91 days'), ('2', interval '89 days')) as v(n, age)
+    SQL;
+$pruneLeft = <<<'SQL'
+    select json_build_object(
+        'notifications', (select json_agg(right(id::text, 2) order by id) from public.notifications where id::text like '00000000-0000-4000-8000-0000000d00%'),
+        'summaries', (select json_agg(right(uuid::text, 1) order by uuid) from public.push_summaries where uuid::text like '00000000-0000-4000-8000-0000000d010%')
+    )::text as left
+    SQL;
+DB::unprepared($pruneSetup);
+$examples['prune-notifications.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $pruneSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+Artisan::call('alerts:prune-notifications');
+$examples['prune-notifications.output'] = ['request' => ['method' => 'COMMAND', 'path' => 'alerts:prune-notifications', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => Artisan::output()]];
+$examples['prune-notifications.left'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $pruneLeft, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($pruneLeft)->left, false, 512, JSON_THROW_ON_ERROR)]];
+DB::statement("delete from public.notifications where id::text like '00000000-0000-4000-8000-0000000d00%'");
+DB::statement("delete from public.push_summaries where uuid::text like '00000000-0000-4000-8000-0000000d010%'");
 
 /* ------------------------------------------------------------- keeping them */
 

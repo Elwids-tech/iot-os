@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -129,3 +130,44 @@ func pushTo(t *testing.T, client *laraveltest.Client, email string) {
 
 // pushing is a deployment with its push keys.
 var pushing = map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken, "WEBPUSH_VAPID_PUBLIC_KEY": "public", "WEBPUSH_VAPID_PRIVATE_KEY": "private"}
+
+// The nightly prune (alerts:prune-notifications) keeps the bell's notifications 90
+// days, read or not, and every other notification; push summaries go after 90 days.
+func Test_alerts_prune_notifications(t *testing.T) {
+	client := tests.New(t)
+	var setup, left string
+	if err := json.Unmarshal(tests.Recorded(t, "prune-notifications.setup").Request.Body, &setup); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, client, setup)
+	result := client.Command("alerts:prune-notifications").AssertSuccessful()
+	var said string
+	if err := json.Unmarshal(tests.Recorded(t, "prune-notifications.output").Response.Body, &said); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(said), "\n") {
+		if !strings.Contains(result.Stdout+result.Stderr, line) {
+			t.Errorf("the command did not say %q: %s%s", line, result.Stdout, result.Stderr)
+		}
+	}
+	effects := tests.Recorded(t, "prune-notifications.left")
+	if err := json.Unmarshal(effects.Request.Body, &left); err != nil {
+		t.Fatal(err)
+	}
+	if got := value[string](t, client, left); !jsonEqual(t, got, string(effects.Response.Body)) {
+		t.Errorf("the prune left %s, PHP left %s", got, effects.Response.Body)
+	}
+}
+
+func jsonEqual(t *testing.T, a, b string) bool {
+	t.Helper()
+	var x, y any
+	if err := json.Unmarshal([]byte(a), &x); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(b), &y); err != nil {
+		t.Fatal(err)
+	}
+
+	return reflect.DeepEqual(x, y)
+}

@@ -736,7 +736,9 @@ Notes from building Phase 4:
   while it is in effect, with PHP's Message-ID, and tries again for a day. Unlike the
   PHP application, the email is queued once the transition commits, so a transition
   rolled back queues nothing. Still held: a transition that would push to anyone, until
-  push is ported (T070). Left of T069: the nightly prune of the bell's notifications.
+  push is ported (T070). Part 8i runs the bell's nightly prune
+  (`alerts:prune-notifications`, 03:45): notifications older than 90 days and the push
+  summaries beside them.
 
 ## Phase 9: Adapters — User Story 4 (P2)
 
@@ -750,7 +752,7 @@ Notes from building Phase 4:
 ## Phase 10: Automation and alerts — User Story 4 (P2)
 
 - [ ] T068 [US4] Port Automation by the recipe, with the `automation:work` command
-- [ ] T069 [US4] The `alerts` worker and alert emails
+- [x] T069 [US4] The `alerts` worker and alert emails (push is T070's)
 - [ ] T070 [US4] Port Notifications by the recipe; web push with a module chosen under
   the review rule, against the push subscriptions PHP stored
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
