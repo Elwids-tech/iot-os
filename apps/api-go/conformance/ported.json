@@ -360,6 +360,30 @@
     "override.updateDefault": {
       "contract": "sha256:3208ade6ce6b38a1bd27a0d6ebcd1177bfe832cc3619f505193a7a8aa5c793a3",
       "ported_in": "394"
+    },
+    "notificationCenter.preferences": {
+      "contract": "sha256:17fbe429e638f84479b0eed6dadf86aae82b226272d149ae6b4c163065e131bc",
+      "ported_in": "395"
+    },
+    "notificationCenter.update": {
+      "contract": "sha256:e6ec26a5d806f9e4263846dd80bc018a7c3bf5ff548086963e3a5bb08085f9bc",
+      "ported_in": "395"
+    },
+    "notificationCenter.events": {
+      "contract": "sha256:2e7d0cdcd1cd858856b6389bf944e1397a9ade99bccc8db4f1256732add6f8e6",
+      "ported_in": "395"
+    },
+    "pushSettings.show": {
+      "contract": "sha256:fd561094e083bfbb2f73ee3f90782269d30b66f4bbaa3419af28a304bd797534",
+      "ported_in": "395"
+    },
+    "pushSettings.update": {
+      "contract": "sha256:f61f1d4ab502dd4857519a77299f1dab3f9682e4c85ff8b840043f792ec30571",
+      "ported_in": "395"
+    },
+    "pushSettings.organization": {
+      "contract": "sha256:0536628b766b75d0a39e1f9db8a804876469f21452f3769f8e0e5944b927ac36",
+      "ported_in": "395"
     }
   }
 }

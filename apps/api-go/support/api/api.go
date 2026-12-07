@@ -7,6 +7,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,6 +76,11 @@ func (v *Invalid) Add(field, message string) {
 	}
 	if _, seen := v.messages[field]; !seen {
 		v.fields = append(v.fields, field)
+	}
+	// Laravel's MessageBag keeps a message once per field: two rules that say the
+	// same thing (`levels.*` and `levels.info` both `boolean`) give one line.
+	if slices.Contains(v.messages[field], message) {
+		return
 	}
 	v.messages[field] = append(v.messages[field], message)
 }

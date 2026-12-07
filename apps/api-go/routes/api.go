@@ -142,6 +142,12 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/overrides", Handler: devices.DeviceOverrides, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/overrides/release", Handler: devices.ReleaseOverride, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/notifications/preferences", Handler: devices.NotificationPreferences, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/notifications/preferences", Handler: devices.UpdateNotificationPreferences, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/notifications/events", Handler: devices.NotificationEvents, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/notifications/push", Handler: devices.PushSettings, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/notifications/push", Handler: devices.UpdatePushSettings, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/notifications/push/organizations/{organization}", Handler: devices.PushOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},
 }
 

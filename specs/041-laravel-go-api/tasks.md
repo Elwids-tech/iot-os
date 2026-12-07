@@ -785,6 +785,13 @@ Notes from building Phase 4:
 - [ ] T070 [US4] Port Notifications by the recipe; web push with a module chosen under
   the review rule, against the push subscriptions PHP stored (alert pushes and
   summaries are sent, Part 8j, on the standard library; the API is left)
+
+  Part 9a ports a person's email grid, the events list and push settings (on or off,
+  levels, per organization). PHP compares the grid's platform rows and the revision
+  with `===`, so key order and a revision written as text matter; the recorded
+  examples are now kept as `json`, not `jsonb`, so a request is replayed with its keys
+  in the order PHP read them. Registering, syncing, removing and testing a browser are
+  left for Part 9b.
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
