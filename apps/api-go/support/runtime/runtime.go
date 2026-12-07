@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -38,56 +39,72 @@ var ErrNotJSONArray = errors.New("the device runtime answered with JSON that is 
 // Get asks the runtime and returns its answer as PHP decoded it, or the response PHP
 // gives when it cannot. An error is for the caller to report as a server error.
 func Get(ctx context.Context, path string, query []Param) (php.Value, *web.Response, error) {
-	config := settings.From(ctx)
-	if config.RuntimeToken == "" {
-		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime is not configured."), nil
-	}
-
 	values := make([]string, 0, len(query))
 	for _, param := range query {
 		if param.Value != nil {
 			values = append(values, url.QueryEscape(param.Name)+"="+url.QueryEscape(*param.Value))
 		}
 	}
-	target := config.RuntimeURL + path
 	if len(values) > 0 {
-		target += "?" + strings.Join(values, "&")
+		path += "?" + strings.Join(values, "&")
+	}
+
+	return send(ctx, http.MethodGet, path, nil)
+}
+
+// Post sends the runtime a JSON body, as RuntimeClient::request does for anything but
+// a read, and returns its answer as Get does.
+func Post(ctx context.Context, path string, body php.Value) (php.Value, *web.Response, error) {
+	return send(ctx, http.MethodPost, path, php.Encode(body))
+}
+
+func send(ctx context.Context, method, path string, body []byte) (php.Value, *web.Response, error) {
+	config := settings.From(ctx)
+	if config.RuntimeToken == "" {
+		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime is not configured."), nil
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	request, err := http.NewRequestWithContext(ctx, method, config.RuntimeURL+path, reader)
 	if err != nil {
 		return nil, nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+config.RuntimeToken)
 	request.Header.Set("Accept", "application/json")
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
 
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime is unavailable."), nil
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
+	answer, err := io.ReadAll(response.Body)
 	if err != nil {
 		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime is unavailable."), nil
 	}
 
 	switch status := response.StatusCode; {
 	case status == http.StatusUnprocessableEntity:
-		message := messageIn(body, "The runtime rejected this configuration.")
+		message := messageIn(answer, "The runtime rejected this configuration.")
 		invalid := &api.Invalid{}
 		invalid.Add("runtime", message)
 
 		return nil, invalid.Response(), nil
 	case status == http.StatusGatewayTimeout:
-		return nil, api.Message(http.StatusGatewayTimeout, messageIn(body, "This range took too long to load. Choose a shorter range.")), nil
+		return nil, api.Message(http.StatusGatewayTimeout, messageIn(answer, "This range took too long to load. Choose a shorter range.")), nil
 	case status < 200 || status >= 300:
 		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime could not complete this request."), nil
 	}
 
 	// `$response->json() ?? []`: what is not JSON, or is null, is an empty list.
-	value, ok := php.Decode(body)
+	value, ok := php.Decode(answer)
 	if !ok || value == nil {
 		return php.List{}, nil, nil
 	}

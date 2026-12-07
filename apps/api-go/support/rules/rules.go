@@ -3,6 +3,7 @@
 package rules
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"sort"
@@ -30,6 +31,8 @@ type field struct {
 	path  string
 	row   bool
 	rules []rule
+	// now is the time `after` and `before` count from.
+	now time.Time
 }
 
 func (f field) has(name string) bool {
@@ -72,16 +75,22 @@ func rulesOf(written string) []rule {
 // validate judges a report's fields by rules as the PHP application writes them. A
 // rule for the rows of a list (`points.*.key`) becomes one field for each row.
 func Validate(fields *php.Object, written [][2]string) *api.Invalid {
+	return ValidateAt(time.Now(), fields, written)
+}
+
+// ValidateAt is Validate with `now` for the rules that compare with it (`after:now`,
+// `before:+31 days`).
+func ValidateAt(now time.Time, fields *php.Object, written [][2]string) *api.Invalid {
 	var plain, rows []field
 	for _, one := range written {
 		rules := rulesOf(one[1])
 		if !strings.Contains(one[0], "*") {
-			plain = append(plain, field{path: one[0], rules: rules})
+			plain = append(plain, field{path: one[0], rules: rules, now: now})
 
 			continue
 		}
 		for _, path := range rowsOf(fields, "", strings.Split(one[0], ".")) {
-			rows = append(rows, field{path: path, row: true, rules: rules})
+			rows = append(rows, field{path: path, row: true, rules: rules, now: now})
 		}
 	}
 
@@ -175,6 +184,11 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if other, named := otherIs(fields, rule.args); named && !present {
 				message = "The " + f.display() + " field must be present when " + rule.args[0] + " is " + other + "."
 			}
+		case "accepted":
+			// Implicit, as `required` is: judged when the field is missing too.
+			if !accepted(value) {
+				message = "The " + f.display() + " field must be accepted."
+			}
 		case "required_with":
 			needed = true
 			if other, _ := lookup(fields, rule.args[0]); Required(other) && !Required(value) {
@@ -186,7 +200,7 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if !present || (value == nil && f.has("nullable")) {
 				continue
 			}
-			message = f.broken(rule, value)
+			message = f.broken(fields, rule, value)
 		}
 		if message != "" {
 			invalid.Add(f.path, message)
@@ -231,7 +245,7 @@ func Required(value php.Value) bool {
 }
 
 // broken is the message of a rule the value breaks, or nothing.
-func (f field) broken(rule rule, value php.Value) string {
+func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	name := "The " + f.display() + " field "
 	text, isText := value.(string)
 	switch rule.name {
@@ -248,8 +262,31 @@ func (f field) broken(rule rule, value php.Value) string {
 			return name + "must be a string."
 		}
 	case "array":
-		if !IsArray(value) {
+		// With keys, `array:a,b` takes an array of those keys and no other.
+		if !IsArray(value) || !keysAmong(value, rule.args) {
 			return name + "must be an array."
+		}
+	case "prohibits":
+		if Required(value) {
+			for _, other := range rule.args {
+				if there, _ := lookup(fields, other); Required(there) {
+					var names []string
+					for _, one := range rule.args {
+						names = append(names, field{path: one}.display())
+					}
+
+					return name + "prohibits " + strings.Join(names, " / ") + " from being present."
+				}
+			}
+		}
+	case "after", "before":
+		at, valid := ParseTime(text)
+		against, known := relative(f.now, rule.args[0])
+		// PHP compares an unreadable date as null, which is before every date.
+		later := valid && at.Unix() > against.Unix()
+		earlier := !valid || at.Unix() < against.Unix()
+		if !isText || !known || (rule.name == "after" && !later) || (rule.name == "before" && !earlier) {
+			return name + "must be a date " + rule.name + " " + rule.args[0] + "."
 		}
 	case "boolean":
 		if !Boolean(value) {
@@ -322,6 +359,58 @@ func (f field) size(value php.Value) float64 {
 	}
 
 	return float64(utf8.RuneCountInString(String(value)))
+}
+
+// keysAmong is whether an array's keys are all among the given ones; any are when none
+// are given.
+func keysAmong(value php.Value, keys []string) bool {
+	if len(keys) == 0 {
+		return true
+	}
+	switch value := value.(type) {
+	case php.List:
+		for i := range value {
+			if !contains(keys, strconv.Itoa(i)) {
+				return false
+			}
+		}
+	case *php.Object:
+		for _, key := range value.Keys {
+			if !contains(keys, key) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+// accepted is Laravel's `accepted` rule: yes, on, 1, true.
+func accepted(value php.Value) bool {
+	switch value := value.(type) {
+	case bool:
+		return value
+	case php.Int:
+		return value == 1
+	case string:
+		return value == "yes" || value == "on" || value == "1" || value == "true"
+	}
+
+	return false
+}
+
+// relative is the time a rule names: `now`, or now and a whole number of days
+// (`+31 days`), the forms the PHP application's rules use.
+func relative(now time.Time, text string) (time.Time, bool) {
+	if text == "now" {
+		return now, true
+	}
+	var days int
+	if _, err := fmt.Sscanf(text, "+%d days", &days); err == nil {
+		return now.AddDate(0, 0, days), true
+	}
+
+	return ParseTime(text)
 }
 
 func contains(values []string, value string) bool {

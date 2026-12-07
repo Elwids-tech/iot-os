@@ -28,7 +28,9 @@ type Context struct {
 	Device *Device
 	// Dashboard is the dashboard the path names, wherever it belongs, or nil.
 	Dashboard *Dashboard
-	held      map[string]bool
+	// Command is the device command the path names, of whichever device, or nil.
+	Command *Command
+	held    map[string]bool
 }
 
 // Device is a device a path names.
@@ -36,6 +38,13 @@ type Device struct {
 	ID             int64
 	UUID           string
 	OrganizationID int64
+}
+
+// Command is a device command a path names.
+type Command struct {
+	ID        int64
+	DeviceID  int64
+	CreatedBy *int64
 }
 
 // Dashboard is a dashboard a path names.
@@ -118,6 +127,21 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		device = &devices[0]
 	}
 
+	var command *Command
+	if named := r.PathValue("command"); named != "" {
+		commands, err := db.Select[Command](r.Context(),
+			`select id, device_id, created_by from public.device_commands where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(commands) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.DeviceCommand+"] "+named))
+		}
+		command = &commands[0]
+	}
+
 	var dashboard *Dashboard
 	if named := r.PathValue("dashboard"); named != "" {
 		dashboards, err := db.Select[Dashboard](r.Context(),
@@ -160,6 +184,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		User:             user,
 		Device:           device,
 		Dashboard:        dashboard,
+		Command:          command,
 		held:             held[organization.ID],
 	})))
 }

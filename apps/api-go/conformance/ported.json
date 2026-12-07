@@ -324,6 +324,26 @@
     "POST /api/internal/adapters/receiver-reports": {
       "contract": "sha256:4afeb8a27267802b8d1116f4d95e6e205b21d22927bcce2a28959874cd289706",
       "ported_in": "387"
+    },
+    "command.index": {
+      "contract": "sha256:54def89fc25844013c53de2d0fd3d991c79d8ba4da5bf63c9466d766ef1393cc",
+      "ported_in": "393"
+    },
+    "command.prepare": {
+      "contract": "sha256:f4a30c6a3d81b9ddc4d40121b7f5845e1c8d0a95a9a0e5d51971fb3363d3634d",
+      "ported_in": "393"
+    },
+    "command.send": {
+      "contract": "sha256:ddddaaf4e510f07231576df05983f99ab2192dcf8f694e5d9f904ffff15083ed",
+      "ported_in": "393"
+    },
+    "command.confirm": {
+      "contract": "sha256:1d71f2207ae0e13175cad846b59705cdc6974ed307d6954dcc1f5d51c708a4d2",
+      "ported_in": "393"
+    },
+    "command.cancel": {
+      "contract": "sha256:90a0f5488a206a8ac8bda548f47b906d0276b7c7da8313b368ff8ddca40ef896",
+      "ported_in": "393"
     }
   }
 }

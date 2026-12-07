@@ -785,6 +785,8 @@ operations:
         $ref: '#/components/responses/Conflict'
       '422':
         $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   POST /v1/organizations/{organization}/devices/{device}/commands/send:
     description: >-
       Prepares and confirms a command in one step. `override` and the permission to
@@ -796,6 +798,10 @@ operations:
         $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/RuntimeUnavailable'
+  POST /v1/organizations/{organization}/devices/{device}/commands/{command}/cancel:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
   POST /v1/organizations/{organization}/devices/{device}/commands/{command}/confirm:
     responses:
       '409':

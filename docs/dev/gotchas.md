@@ -442,6 +442,17 @@ Things that have cost time before. Add to this list when something surprises you
 - **Byte limits count uncompressed bytes.** `IOT_NATS_*_MAX_BYTES` and
   `IOT_NATS_STORE_MAX_BYTES` cap message bytes, not disk, so compression saves disk
   without letting a stream hold more messages.
+- **A full events stream stops commands reporting back.** `IOT_DEVICE_EVENTS` keeps
+  events for 7 days even after the control plane acknowledged them, and refuses new
+  ones at its byte limit (`discard: new`). A local stack running the simulated tower
+  (presence events from hundreds of devices) filled 4 GiB in a few days. The relay
+  then logs `runtime event publication failed ... maximum bytes exceeded` every second,
+  `device_runtime.outbox` grows by millions of rows, and a command reaches the device
+  (`device_runtime.commands` says `observed`) while the API keeps it `pending` until
+  it expires as `uncertain`. When the inbox consumer has nothing pending, purge what it
+  has acknowledged (a `$JS.API.STREAM.PURGE.IOT_DEVICE_EVENTS` request with
+  `{"seq": <ack floor + 1>}`); the relay then sends the backlog oldest first, about a
+  thousand events a second.
 - Rerunning the runtime's `internal/app` tests against the same test broker within two
   minutes fails `TestInboxDeliversEventsInOrderAndRetriesABatchInPlace` with "poison was
   not dead-lettered". The test recreates its stream, so its dead letter gets the same

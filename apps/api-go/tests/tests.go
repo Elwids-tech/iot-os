@@ -69,6 +69,18 @@ func NewWithRuntime(t testing.TB, with ...laraveltest.Option) (*laraveltest.Clie
 	return build(t, nil, map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken}, with...), runtime
 }
 
+// NewWithRuntimeEnv is NewWithRuntime with more environment variables.
+func NewWithRuntimeEnv(t testing.TB, env map[string]string, with ...laraveltest.Option) (*laraveltest.Client, *Runtime) {
+	t.Helper()
+	runtime := newRuntime(t)
+	variables := map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken}
+	for name, value := range env {
+		variables[name] = value
+	}
+
+	return build(t, nil, variables, with...), runtime
+}
+
 // Probe is an application changed for one test of the test tooling itself: routes
 // that exist nowhere else, behind a gate list of the test's own.
 type Probe struct {
