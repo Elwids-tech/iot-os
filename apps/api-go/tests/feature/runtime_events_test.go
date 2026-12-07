@@ -60,29 +60,79 @@ func heartbeatReport(uuid string) map[string]any {
 	return map[string]any{"uuid": uuid, "type": "runtime.heartbeat.v1", "payload": map[string]any{"at": "2026-01-10T09:00:00Z"}}
 }
 
-// A type this build does not apply yet is refused as not available, which the runtime
-// sends again: a 4xx would make it give the report up. In a batch it stops the batch
-// before anything is written.
-func Test_internal_devices_events_of_a_later_phase_are_refused(t *testing.T) {
+// What the runtime reports of automations (spec 041, T062): intents, the answers to
+// deployments, suspended executions, transitions and geofence memberships, every one
+// the PHP application was sent, in its order, and then what they left behind.
+func Test_internal_devices_workflow_reports(t *testing.T) {
 	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+	var setup string
+	if err := json.Unmarshal(tests.Recorded(t, "workflows.setup").Request.Body, &setup); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, client, setup)
+	var order []string
+	if err := json.Unmarshal(tests.Recorded(t, "workflows.order").Request.Body, &order); err != nil {
+		t.Fatal(err)
+	}
+	if len(order) < 40 {
+		t.Fatalf("only %d reports were recorded", len(order))
+	}
+
 	runtime := tests.NewBrowser(t, client.Client)
-	for _, kind := range []string{
-		"automation.intent.v1", "workflow.deployment.v1", "workflow.suspended.v1",
-		"workflow.transition.v1", "workflow.membership.v1",
+	for _, name := range order {
+		runtime.Replay(name)
+	}
+	organizationEffects(t, client, "workflows.effects")
+
+	// Sent again, every report is a duplicate and changes nothing.
+	for _, name := range order {
+		var report map[string]any
+		if err := json.Unmarshal(tests.Recorded(t, name).Request.Body, &report); err != nil {
+			t.Fatal(err)
+		}
+		if _, isBatch := report["events"]; isBatch {
+			continue
+		}
+		runtime.Send(http.MethodPost, "/api/internal/devices/events", report, asRuntime)
+	}
+	organizationEffects(t, client, "workflows.effects")
+}
+
+// A transition that owes people a notification is held whole until the alerts worker
+// is ported: the runtime sends it again, and nothing of it is kept meanwhile.
+func Test_internal_devices_workflow_reports_hold_notifications(t *testing.T) {
+	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
+	var setup string
+	if err := json.Unmarshal(tests.Recorded(t, "workflows.setup").Request.Body, &setup); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, client, setup)
+	exec(t, client, `update public.automation_workflows set notification_settings = json_build_object('enabled', true, 'recipient_ids', json_build_array((select min(id) from public.users)))
+		where uuid = '00000000-0000-4000-8000-0000000f0001'`)
+	var report map[string]any
+	if err := json.Unmarshal(tests.Recorded(t, "events.transition.activated").Request.Body, &report); err != nil {
+		t.Fatal(err)
+	}
+	runtime := tests.NewBrowser(t, client.Client)
+	for path, body := range map[string]any{
+		"/api/internal/devices/events":       report,
+		"/api/internal/devices/events/batch": map[string]any{"events": []any{heartbeatReport("00000000-0000-4000-8000-ffff00000001"), report}},
 	} {
-		later := map[string]any{"uuid": "00000000-0000-4000-8000-ffff00000002", "type": kind, "payload": map[string]any{"any": "thing"}}
-		for path, body := range map[string]any{
-			"/api/internal/devices/events":       later,
-			"/api/internal/devices/events/batch": map[string]any{"events": []any{heartbeatReport("00000000-0000-4000-8000-ffff00000003"), later}},
-		} {
-			res := runtime.Send(http.MethodPost, path, body, asRuntime)
-			if res.Status != http.StatusNotImplemented || !strings.Contains(res.Body, kind) {
-				t.Errorf("%s answers %s with %d %s", path, kind, res.Status, res.Body)
-			}
+		res := runtime.Send(http.MethodPost, path, body, asRuntime)
+		if res.Status != http.StatusNotImplemented || !strings.Contains(res.Body, "an alert's notifications") {
+			t.Errorf("%s answers %d %s", path, res.Status, res.Body)
 		}
 	}
-	if left := value[int64](t, client, `select count(*) from public.device_inbox`); left != 0 {
-		t.Errorf("refused reports left %d rows in the inbox", left)
+	if left := value[string](t, client, `select (select count(*) from public.device_inbox) || ' ' || (select count(*) from public.automation_alerts where automation_workflow_id is not null)
+		|| ' ' || (select count(*) from public.automation_transitions)`); left != "0 0 0" {
+		t.Errorf("the held report left %s", left)
+	}
+
+	// Its clear owes nobody anything unless they asked to hear of clears.
+	report["uuid"] = "00000000-0000-4000-8000-ffff00000002"
+	report["payload"].(map[string]any)["transition"].(map[string]any)["type"] = "cleared"
+	if res := runtime.Send(http.MethodPost, "/api/internal/devices/events", report, asRuntime); res.Status != http.StatusOK {
+		t.Errorf("a clear nobody hears of answers %d %s", res.Status, res.Body)
 	}
 }
 

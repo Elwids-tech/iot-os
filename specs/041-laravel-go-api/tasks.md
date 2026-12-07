@@ -704,6 +704,18 @@ Notes from building Phase 4:
   something that is no secret's name, or used at a time that cannot be read, is passed
   over; the PHP build fails there after keeping a part of the report.
 
+  Part 8f takes the last reports the runtime was refused: an automation's intent to
+  act, the answer to a workflow's deployment, a suspended execution, and a condition's
+  transitions and a geofence's memberships. A transition opens or closes its episode's
+  alert with its line in the event log, its event for applications, its audit entry
+  and its count against the account's alert allowance; a geofence workflow's
+  transitions become the geofence's events. The runtime's queue no longer stops at
+  automation reports on this build. Still held, and so sent again by the runtime: a
+  transition that owes people a notification, until the alerts worker is ported
+  (T069). The intents are recorded for the automation worker, which with the command
+  check it calls (`automation-command-check`) comes with T068. Laravel's validator is
+  now shared (`support/rules`) by the adapters' reports and these.
+
 ## Phase 9: Adapters — User Story 4 (P2)
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked
