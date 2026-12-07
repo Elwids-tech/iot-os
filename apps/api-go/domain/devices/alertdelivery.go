@@ -21,24 +21,21 @@ import (
 	"app/support/smtp"
 )
 
-// Who an automation alert tells (spec 011, spec 022): for each person the automation
-// names, an email delivery the alerts worker sends and the bell's copy, written with
-// the transition. Push (spec 033) is not ported: a transition that would push to
-// anyone is held, and the runtime sends it again.
-
-// errPushing holds a transition that owes someone a push.
-var errPushing = &laterPart{"an alert's push notifications"}
+// Who an automation alert tells (spec 011, spec 022, spec 033): for each person the
+// automation names, an email delivery the alerts worker sends, the bell's copy, and a
+// push delivery for those with push on, written with the transition.
 
 const (
 	emailChannel  = "email"
+	pushChannel   = "push"
 	bellType      = "alert"
 	alertMessages = "alerts.iot-os.local"
 )
 
 // notifyRecipients is the end of AlertProjector::project: the deliveries, the bell's
-// copies and the queued emails of one transition, in its transaction. The emails are
-// queued once the transaction commits, so a transition rolled back leaves no email
-// behind (the PHP application queues them inside it).
+// copies and the queued emails and pushes of one transition, in its transaction. The
+// jobs are queued once the transaction commits, so a transition rolled back sends
+// nothing (the PHP application queues them inside it).
 func notifyRecipients(ctx context.Context, target *automationTarget, alert workflowAlert, transition map[string]any, settingsOf php.Value) error {
 	listed, _ := keyOf(settingsOf, "recipient_ids")
 	var recipients []int64
@@ -61,14 +58,16 @@ func notifyRecipients(ctx context.Context, target *automationTarget, alert workf
 	if len(recipients) == 0 {
 		return nil
 	}
+	// Recipients with push on and a device, when the deployment can push.
+	var pushing []int64
 	if settings.From(ctx).Push {
-		pushing, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.notification_preferences p
-			where p.user_id = any(?::bigint[]) and p.push_enabled and exists (select 1 from public.push_devices d where d.user_id = p.user_id))`, bigints(recipients))
+		found, err := db.Select[struct{ UserID int64 }](ctx, `select p.user_id from public.notification_preferences p
+			where p.user_id = any(?::bigint[]) and p.push_enabled and exists (select 1 from public.push_devices d where d.user_id = p.user_id)`, bigints(recipients))
 		if err != nil {
 			return err
 		}
-		if pushing {
-			return errPushing
+		for _, row := range found {
+			pushing = append(pushing, row.UserID)
 		}
 	}
 	people, err := db.Select[struct{ ID int64 }](ctx, `select id from public.users where id = any(?::bigint[])`, bigints(recipients))
@@ -96,13 +95,28 @@ func notifyRecipients(ctx context.Context, target *automationTarget, alert workf
 		}
 		// The bell's copy, whatever the person's email preferences; one each, as each
 		// carries its own id.
-		if !slices.ContainsFunc(people, func(p struct{ ID int64 }) bool { return p.ID == recipient }) {
+		if slices.ContainsFunc(people, func(p struct{ ID int64 }) bool { return p.ID == recipient }) {
+			if _, err := db.Exec(ctx, `insert into public.notifications (id, type, notifiable_type, notifiable_id, data, read_at, created_at, updated_at)
+				values (?::uuid, ?, ?, ?, ?::jsonb, null, ?::timestamp, ?::timestamp)`,
+				queue.NewID(), bellType, php.User, recipient, bell, clock, clock); err != nil {
+				return err
+			}
+		}
+		// Push follows the bell (spec 033, FR-018); the job applies the person's levels
+		// and switches.
+		if !slices.Contains(pushing, recipient) {
 			continue
 		}
-		if _, err := db.Exec(ctx, `insert into public.notifications (id, type, notifiable_type, notifiable_id, data, read_at, created_at, updated_at)
-			values (?::uuid, ?, ?, ?, ?::jsonb, null, ?::timestamp, ?::timestamp)`,
-			queue.NewID(), bellType, php.User, recipient, bell, clock, clock); err != nil {
+		pushed, err := db.Select[struct{ UUID string }](ctx, `insert into public.automation_alert_deliveries (uuid, automation_alert_id, recipient_id, type, channel, created_at, updated_at)
+			values (gen_random_uuid(), ?, ?, ?, ?, ?, ?) on conflict (automation_alert_id, recipient_id, type, channel) do nothing returning uuid::text as uuid`,
+			alert.ID, recipient, transition["type"], pushChannel, wallClock(now), wallClock(now))
+		if err != nil {
 			return err
+		}
+		if len(pushed) > 0 {
+			if _, err := queue.Dispatch(ctx, DeliverAlertPush{Delivery: pushed[0].UUID}); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -221,7 +235,7 @@ func (j DeliverAlertEmail) Handle(ctx context.Context) error {
 			return nil
 		}
 		now := date.Now(ctx)
-		verdict, err := checkRecipient(ctx, delivery)
+		verdict, err := checkRecipient(ctx, delivery, emailChannel)
 		if err != nil {
 			return err
 		}
@@ -306,11 +320,12 @@ type recipientVerdict struct {
 	}
 }
 
-// checkRecipient is AlertRecipientCheck::forEmail, the checks every send repeats: the
-// alert is an automation's, the recipient is still a verified member who may view
-// devices, their preferences allow the level, the automation still names them, its
+// checkRecipient is AlertRecipientCheck::forEmail and ::forPush, the checks every send
+// repeats: the alert is an automation's, the recipient is still a verified member who
+// may view devices, their preferences allow the channel and level (and for push, a
+// device that reaches the organization), the automation still names them, its
 // execution has not stopped or been replaced, and an activation has not cleared yet.
-func checkRecipient(ctx context.Context, delivery alertDelivery) (*recipientVerdict, error) {
+func checkRecipient(ctx context.Context, delivery alertDelivery, channel string) (*recipientVerdict, error) {
 	var verdict recipientVerdict
 	alerts, err := db.Select[struct {
 		Kind           *string
@@ -332,6 +347,9 @@ func checkRecipient(ctx context.Context, delivery alertDelivery) (*recipientVerd
 	alert := alerts[0]
 	if alert.Kind != nil && *alert.Kind != "workflow" {
 		verdict.cancel = "Automation alert emails are sent for automation alerts only."
+		if channel == pushChannel {
+			verdict.cancel = "Automation alert pushes are sent for automation alerts only."
+		}
 
 		return &verdict, nil
 	}
@@ -404,17 +422,23 @@ func checkRecipient(ctx context.Context, delivery alertDelivery) (*recipientVerd
 			}
 		}
 	}
+	preference := ""
+	if allowed {
+		if preference, err = channelPreference(ctx, channel, delivery.RecipientID, organizations[0].ID, organizations[0].BillingAccountID, level, users[0].EmailEnabled, users[0].Grid); err != nil {
+			return nil, err
+		}
+	}
 	switch {
 	case !allowed:
 		verdict.cancel = "Recipient access is no longer valid."
-	case !emailAllows(users[0].EmailEnabled, users[0].Grid, level):
-		verdict.cancel = "Recipient email preferences are disabled."
+	case preference != "":
+		verdict.cancel = preference
 	case !rules.Truthy(enabled) || !named || (delivery.Type == "cleared" && !rules.Truthy(onClear)):
 		verdict.cancel = "Notification subscription was removed or disabled."
 	case deployment.StoppedReason != nil || deployment.Status == "failed" || workflow.DesiredDeploymentUUID == nil:
 		verdict.cancel = "Workflow execution has stopped or disable was requested."
 	case delivery.Type == "activated" && alert.ClearedAt != nil:
-		verdict.cancel = "Condition cleared before activation email was sent."
+		verdict.cancel = "Condition cleared before activation " + channel + " was sent."
 	case deployment.Status == "pending":
 		verdict.release = true
 	case workflow.AppliedDeploymentUUID == nil || *workflow.AppliedDeploymentUUID != deployment.UUID:
