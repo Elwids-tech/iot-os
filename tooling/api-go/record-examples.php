@@ -4976,6 +4976,120 @@ foreach (['WEBPUSH_VAPID_PUBLIC_KEY', 'WEBPUSH_VAPID_PRIVATE_KEY'] as $name) {
 }
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();
 
+/* ----------------------------------------------------------------- the bell */
+
+// A person's alert notifications in one organization (spec 022): a page and more, the
+// unread count, and marking them read by id, up to one shown, or by alert. Asha's in
+// Acme are every kind a notification can be; she has one in Harbour, Vik has his own in
+// Acme, and Cara, a super administrator who belongs to none, has one too. Undone afterwards.
+$app = $boot();
+$bellSetup = <<<'SQL'
+    insert into public.automation_alerts (uuid, organization_id, episode, kind, severity, activated_at, cleared_at, created_at, updated_at) values
+      ('00000000-0000-4000-8000-0000000e0001', (select id from public.organizations where slug = 'acme-manufacturing'), 3, 'device_offline', 'critical', '2026-01-10 08:00:00', null, '2026-01-10 08:00:00', '2026-01-10 08:00:00'),
+      ('00000000-0000-4000-8000-0000000e0002', (select id from public.organizations where slug = 'acme-manufacturing'), 1, 'device_offline', 'warning', '2026-01-10 08:00:00', '2026-01-10 09:00:00', '2026-01-10 08:00:00', '2026-01-10 09:00:00'),
+      ('00000000-0000-4000-8000-0000000e0003', (select id from public.organizations where slug = 'harbour-shop'), 1, 'gateway_offline', 'warning', '2026-01-10 08:00:00', null, '2026-01-10 08:00:00', '2026-01-10 08:00:00');
+    insert into public.notifications (id, type, notifiable_type, notifiable_id, data, read_at, created_at, updated_at)
+      select ('00000000-0000-4000-8000-0000000e10' || lpad(n::text, 2, '0'))::uuid, 'alert', 'App\Domain\Shared\Models\User', (select id from public.users where email = 'admin@example.test'),
+          (jsonb_build_object('v', 1, 'source', 'workflow', 'organization_uuid', (select uuid::text from public.organizations where slug = 'acme-manufacturing'),
+              'transition', case when n % 2 = 0 then 'activated' else 'cleared' end, 'occurred_at', '2026-01-10T08:' || lpad(n::text, 2, '0') || ':00Z')
+            || case n % 6
+              when 0 then jsonb_build_object('alert_uuid', '00000000-0000-4000-8000-0000000e0001', 'episode', 3, 'workflow_uuid', '00000000-0000-4000-8000-0000000e0101',
+                  'workflow_name', 'Pump pressure', 'device_uuid', '00000000-0000-4000-8000-0000000e0201', 'device_name', 'Pump ' || n)
+              when 1 then jsonb_build_object('alert_uuid', '00000000-0000-4000-8000-0000000e0002', 'episode', '1', 'kind', 'device_offline',
+                  'subject', jsonb_build_object('type', 'device', 'uuid', '00000000-0000-4000-8000-0000000e0201', 'name', 'Pump ' || n), 'workflow_uuid', null)
+              when 2 then jsonb_build_object('alert_uuid', '00000000-0000-4000-8000-0000000e0002', 'episode', 1, 'kind', 'gateway_offline',
+                  'subject', jsonb_build_object('type', 'gateway', 'uuid', '00000000-0000-4000-8000-0000000e0202', 'name', 'Yard gateway'))
+              when 3 then jsonb_build_object('alert_uuid', '00000000-0000-4000-8000-0000000e0001', 'episode', 3, 'kind', 'connection_lost',
+                  'subject', jsonb_build_object('type', 'connection', 'uuid', '00000000-0000-4000-8000-0000000e0203', 'name', 'Broker'))
+              when 4 then jsonb_build_object('alert_uuid', '00000000-0000-4000-8000-0000000e0999', 'episode', 2, 'kind', case when n = 4 then 'override_unreleased' else 'mystery' end,
+                  'subject', jsonb_build_object('type', 'adapter', 'uuid', '00000000-0000-4000-8000-0000000e0204', 'name', 'Weather feed'))
+              else jsonb_build_object('alert_uuid', '00000000-0000-4000-8000-0000000e0001', 'episode', 2, 'workflow_uuid', '00000000-0000-4000-8000-0000000e0101',
+                  'workflow_name', 'Pump pressure', 'device_uuid', '00000000-0000-4000-8000-0000000e0201', 'device_name', null)
+            end),
+          case when n % 4 = 0 then '2026-01-09 10:00:00'::timestamp end,
+          '2026-01-10 08:00:00'::timestamp + n * interval '1 minute', '2026-01-10 08:00:00'::timestamp + n * interval '1 minute'
+        from generate_series(1, 23) as n;
+    insert into public.notifications (id, type, notifiable_type, notifiable_id, data, read_at, created_at, updated_at)
+      select id::uuid, 'alert', 'App\Domain\Shared\Models\User', (select id from public.users where email = who),
+          jsonb_build_object('v', 1, 'source', 'workflow', 'organization_uuid', (select uuid::text from public.organizations where slug = organization),
+            'alert_uuid', alert, 'episode', 1, 'transition', 'activated', 'occurred_at', '2026-01-10T09:00:00Z', 'workflow_uuid', '00000000-0000-4000-8000-0000000e0101', 'workflow_name', 'Pump pressure'),
+          null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'
+        from (values ('00000000-0000-4000-8000-0000000e2001', 'admin@example.test', 'harbour-shop', '00000000-0000-4000-8000-0000000e0003'),
+          ('00000000-0000-4000-8000-0000000e3001', 'viewer@example.test', 'acme-manufacturing', '00000000-0000-4000-8000-0000000e0001'),
+          ('00000000-0000-4000-8000-0000000e3002', 'viewer@example.test', 'acme-manufacturing', '00000000-0000-4000-8000-0000000e0002'),
+          ('00000000-0000-4000-8000-0000000e4001', 'chief@example.test', 'acme-manufacturing', '00000000-0000-4000-8000-0000000e0001')) as given (id, who, organization, alert);
+    insert into public.notifications (id, type, notifiable_type, notifiable_id, data, read_at, created_at, updated_at)
+      select '00000000-0000-4000-8000-0000000e5001', 'other', 'App\Domain\Shared\Models\User', id, jsonb_build_object('organization_uuid', (select uuid::text from public.organizations where slug = 'acme-manufacturing'), 'transition', 'activated'),
+          null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'
+        from public.users where email = 'admin@example.test'
+    SQL;
+DB::unprepared($bellSetup);
+$examples['bell.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $bellSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$bellPath = static fn (Organization $organization, string $more = ''): string => "/api/v1/organizations/{$organization->uuid}/alert-notifications{$more}";
+
+$guest = $browser();
+$guest->send('bell.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+foreach (['index' => ['GET', ''], 'summary' => ['GET', '/summary'], 'read' => ['POST', '/read']] as $case => [$method, $more]) {
+    $expect($guest->send("bell.{$case}.guest", $method, $bellPath($acme, $more), $method === 'POST' ? [] : null), 401, "the bell's {$case} for a guest");
+}
+$nora = $browser();
+$nora->signIn('bell.login.nobody', $nobody->email);
+$expect($nora->send('bell.index.nobody', 'GET', $bellPath($acme)), 403, 'the bell of an organization she is not in');
+
+$asha = $browser();
+$asha->signIn('bell.login.admin', $admin->email);
+$expect($asha->send('bell.index.admin', 'GET', $bellPath($acme)), 200, 'her bell');
+$expect($asha->send('bell.index.page', 'GET', $bellPath($acme, '?page=2&kind=all')), 200, 'her bell, the second page');
+$expect($asha->send('bell.index.beyond', 'GET', $bellPath($acme, '?page=3')), 200, 'past her last page');
+foreach (['zero' => '?page=0', 'text' => '?page=first', 'list' => '?page[]=2'] as $case => $query) {
+    $expect($asha->send("bell.index.check.{$case}", 'GET', $bellPath($acme, $query)), 422, "a page of {$case}");
+}
+$expect($asha->send('bell.index.harbour', 'GET', $bellPath($harbour)), 200, 'her bell in Harbour');
+$expect($asha->send('bell.summary.admin', 'GET', $bellPath($acme, '/summary')), 200, 'what her bell polls');
+$someIds = static fn (int ...$n): array => array_map(static fn (int $one): string => '00000000-0000-4000-8000-0000000e10'.str_pad((string) $one, 2, '0', STR_PAD_LEFT), $n);
+foreach (['empty' => [], 'two' => ['ids' => $someIds(1), 'up_to' => $someIds(2)[0]], 'all' => ['ids' => $someIds(1), 'up_to' => $someIds(2)[0], 'alert_uuid' => 'x'],
+    'none' => ['ids' => []], 'text' => ['ids' => 'all', 'up_to' => 12], 'rows' => ['ids' => [$someIds(1)[0], 'first', $someIds(1)[0], 7, null]],
+    'numbers' => ['ids' => ['10', '1e1', '010']], 'many' => ['ids' => array_map(static fn (int $n): string => sprintf('00000000-0000-4000-8000-%012d', $n), range(1, 101))],
+    'up-to' => ['up_to' => 'newest'], 'alert' => ['alert_uuid' => ['00000000-0000-4000-8000-0000000e0001']], 'blank' => ['up_to' => '  ', 'alert_uuid' => '']] as $case => $body) {
+    $expect($asha->send("bell.read.check.{$case}", 'POST', $bellPath($acme, '/read'), $body), 422, "marking read with {$case}");
+}
+// Hers unread and read, Vik's, her Harbour one, and one that is not an alert: only hers in Acme change.
+$expect($asha->send('bell.read.ids', 'POST', $bellPath($acme, '/read'), ['ids' => [...$someIds(1, 4), '00000000-0000-4000-8000-0000000e3001', '00000000-0000-4000-8000-0000000e2001',
+    '00000000-0000-4000-8000-0000000e5001', strtoupper($someIds(3)[0])]]), 200, 'marking some read');
+$expect($asha->send('bell.read.alert', 'POST', $bellPath($acme, '/read'), ['alert_uuid' => '00000000-0000-4000-8000-0000000e0002']), 200, 'marking an alert read');
+$expect($asha->send('bell.read.up-to', 'POST', $bellPath($acme, '/read'), ['up_to' => $someIds(17)[0]]), 200, 'marking read up to one shown');
+$expect($asha->send('bell.index.after', 'GET', $bellPath($acme)), 200, 'her bell after');
+// What she marked read just now carries the time she did.
+$examples['bell.index.after']['moments'] = array_map(static fn (int $i): string => "data.{$i}.read_at", [4, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18]);
+
+$vik = $browser();
+$vik->signIn('bell.login.viewer', $viewer->email);
+$expect($vik->send('bell.summary.viewer', 'GET', $bellPath($acme, '/summary')), 200, 'what his bell polls');
+$expect($vik->send('bell.read.viewer', 'POST', $bellPath($acme, '/read'), ['alert_uuid' => '00000000-0000-4000-8000-0000000e0002']), 200, 'his marked read by alert');
+
+$cara = $browser();
+$expect($cara->signIn('bell.login.chief', $chief->email), 202, 'a super administrator signs in');
+// The notifications section used this step's code a moment ago: the next step's is newer.
+$expect($cara->send('bell.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->oathTotp($chiefSecret, $authenticator->getTimestamp() + 1)]), 200, 'her second step');
+$expect($cara->send('bell.index.super', 'GET', $bellPath($acme)), 200, 'the bell of an organization she only browses');
+$expect($cara->send('bell.summary.super', 'GET', $bellPath($acme, '/summary')), 200, 'what that bell polls');
+$expect($cara->send('bell.read.super', 'POST', $bellPath($acme, '/read'), ['up_to' => 'ffffffff-ffff-4fff-8fff-ffffffffffff']), 200, 'marking that bell read');
+
+$bellEffects = <<<'SQL'
+    select json_build_object(
+        'notifications', (select json_agg(json_build_object('id', right(n.id::text, 4), 'user', u.email, 'read', n.read_at is not null,
+            'kept', n.read_at = '2026-01-09 10:00:00', 'touched', n.updated_at > '2026-01-11') order by n.id)
+            from public.notifications n join public.users u on u.id = n.notifiable_id where n.id::text like '00000000-0000-4000-8000-0000000e%')
+    )::text as effects
+    SQL;
+$examples['bell.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $bellEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($bellEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+DB::statement("delete from public.notifications where id::text like '00000000-0000-4000-8000-0000000e%'");
+DB::statement("delete from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000e%'");
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey(), $chief->getKey()])->delete();
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

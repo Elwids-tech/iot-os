@@ -808,6 +808,13 @@ Notes from building Phase 4:
   removing one, which ends that browser's kept sign-in and session. The address a
   browser turned push on at is always the platform's on this build, which has no custom
   domains yet.
+
+  Part 9c ports the bell: a person's alert notifications in one organization, a page of
+  twenty with the unread count, what the bell polls, and marking them read by id, up to
+  one shown, or by alert. Someone who is not a current member with Device.view (a super
+  administrator browsing) sees nothing and marks nothing. The page links name the page
+  alone, as PHP's paginator gives no query back; `distinct` compares rows as PHP's loose
+  `in_array` does, so `"10"`, `"1e1"` and `"010"` are one value.
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
