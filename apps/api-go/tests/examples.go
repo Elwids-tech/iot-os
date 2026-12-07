@@ -419,8 +419,10 @@ func atMoment(body any, path string) bool {
 		// Laravel's serialized dates, or a resource's toIso8601String.
 		_, serialized := time.Parse("2006-01-02T15:04:05.000000Z", text)
 		_, iso := time.Parse("2006-01-02T15:04:05-07:00", text)
+		// Or toIso8601ZuluString.
+		_, zulu := time.Parse("2006-01-02T15:04:05Z", text)
 
-		return "a moment", serialized == nil || iso == nil
+		return "a moment", serialized == nil || iso == nil || (zulu == nil && strings.HasSuffix(text, "Z"))
 	})
 }
 

@@ -400,6 +400,18 @@
     "pushDevice.test": {
       "contract": "sha256:1743aea433883662cd90668f22dfbe282722bb675a024997717df1399219eb2b",
       "ported_in": "397"
+    },
+    "alertNotification.index": {
+      "contract": "sha256:6d959d6ff43700b6d7a6e0602c0a650ddc5bb01dab9ca92c0dc9fe5ce4bd42fd",
+      "ported_in": "399"
+    },
+    "alertNotification.read": {
+      "contract": "sha256:4634b45f5b1e022e0eff011ec42100de8ff8f2fd4490d5c60656a26f84bbc208",
+      "ported_in": "399"
+    },
+    "alertNotification.summary": {
+      "contract": "sha256:ac29483c5de9ea4bbef93a4ca939de4f5ed2d9c93483392406f4fdc423184c12",
+      "ported_in": "399"
     }
   }
 }

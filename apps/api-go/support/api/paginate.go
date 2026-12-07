@@ -92,11 +92,20 @@ func PageNumber(r *web.Request) int {
 // Paginate writes a page of items found among total, for the request's own address and
 // query: every query value but the page carries over to the links.
 func Paginate[T any](r *web.Request, items []T, total, page, perPage int) Paginated[T] {
+	return paginate(r, items, total, page, perPage, carriedQuery(r))
+}
+
+// PaginateBare is Paginate for a paginator the PHP application did not give the
+// request's query (no `withQueryString`): the links name the page alone.
+func PaginateBare[T any](r *web.Request, items []T, total, page, perPage int) Paginated[T] {
+	return paginate(r, items, total, page, perPage, "")
+}
+
+func paginate[T any](r *web.Request, items []T, total, page, perPage int, query string) Paginated[T] {
 	if items == nil {
 		items = []T{}
 	}
 	path := strings.TrimSuffix(r.Root()+r.URL.Path, "/")
-	query := carriedQuery(r)
 	url := func(page int) string {
 		if page <= 0 {
 			page = 1

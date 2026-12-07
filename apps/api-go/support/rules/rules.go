@@ -189,6 +189,19 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if !accepted(value) {
 				message = "The " + f.display() + " field must be accepted."
 			}
+		case "required_without_all":
+			// Required when every field named is missing or blank.
+			needed = true
+			none := true
+			var names []string
+			for _, other := range rule.args {
+				there, _ := lookup(fields, other)
+				none = none && !Required(there)
+				names = append(names, field{path: other}.display())
+			}
+			if none && !Required(value) {
+				message = "The " + f.display() + " field is required when none of " + strings.Join(names, " / ") + " are present."
+			}
 		case "required_with":
 			needed = true
 			if other, _ := lookup(fields, rule.args[0]); Required(other) && !Required(value) {
@@ -279,6 +292,11 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 				}
 			}
 		}
+	case "distinct":
+		// A row whose value another row of the same list holds, compared loosely.
+		if f.duplicated(fields, value) {
+			return name + "has a duplicate value."
+		}
 	case "after", "before":
 		at, valid := ParseTime(text)
 		against, known := relative(f.now, rule.args[0])
@@ -353,6 +371,44 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	}
 
 	return ""
+}
+
+// duplicated is whether another row of the list holding this row has the same value,
+// as PHP's loose `in_array` finds it: numeric text by number, other text as written.
+func (f field) duplicated(fields *php.Object, value php.Value) bool {
+	cut := strings.LastIndexByte(f.path, '.')
+	if cut < 0 {
+		return false
+	}
+	list, _ := lookup(fields, f.path[:cut])
+	rows, isArray := php.ObjectOf(list)
+	if !isArray {
+		return false
+	}
+	for _, key := range rows.Keys {
+		if key == f.path[cut+1:] {
+			continue
+		}
+		if looselyEqual(rows.Values[key], value) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// looselyEqual is PHP's `==` of two values as far as `distinct` needs it.
+func looselyEqual(a, b php.Value) bool {
+	x, xNumber := Numeric(a)
+	y, yNumber := Numeric(b)
+	if xNumber && yNumber {
+		return x == y
+	}
+	if IsArray(a) || IsArray(b) || (a == nil) != (b == nil) {
+		return false
+	}
+
+	return String(a) == String(b)
 }
 
 // size is what `min` and `max` measure: a number where the field is one, a list's
