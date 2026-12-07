@@ -654,6 +654,14 @@ Notes from building Phase 4:
   organization's default duration, and the timed release (`overrides:release`, every
   minute, waiting out the minute for the next due one as PHP's command does). An
   automation's command actions stay for the next part.
+
+  Part 8m lets a collected device's birth through when the device already follows its
+  data source's command points, which is every birth of a building in a steady state:
+  PHP's `carryAfterBirth` then changes nothing. Its check is ported whole (a running
+  device, a map with commands, the device type's artifact, the readings the birth names
+  that the map commands, and the same device type revision); only a birth that would
+  reconfigure the device is still refused. Before, every birth from the simulated
+  tower stopped the runtime's queue on this build.
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
