@@ -135,7 +135,7 @@ func emptyConfigs(graph *php.Object) {
 // compileAutomation is DagAuthoring::compile: the graph checked against the devices it
 // binds, then compiled by the runtime. It returns the runtime's answer, or the response
 // that refuses the graph.
-func compileAutomation(ctx context.Context, in *access.Context, sent php.Value, uuid string) (php.Value, *web.Response, error) {
+func compileAutomation(ctx context.Context, in *access.Context, sent php.Value, uuid, version string) (php.Value, *web.Response, error) {
 	fields := php.NewObject()
 	fields.Set("workflow", sent)
 	if invalid := rules.Validate(fields, dagRules); invalid.Any() {
@@ -146,7 +146,10 @@ func compileAutomation(ctx context.Context, in *access.Context, sent php.Value, 
 		return nil, api.Message(http.StatusUnprocessableEntity, "Workflow is too large."), nil
 	}
 	graph.Set("uuid", uuid)
-	graph.Set("version_uuid", str.UUID())
+	if version == "" {
+		version = str.UUID()
+	}
+	graph.Set("version_uuid", version)
 	graph.Set("organization_uuid", in.OrganizationUUID)
 	nodes, _ := graph.Get("nodes")
 	commandValues := map[string][]php.Value{}
@@ -260,7 +263,7 @@ func ValidateWorkflow(r *web.Request) *web.Response {
 		return invalid.Response()
 	}
 	graph, _ := fields.Get("workflow")
-	answer, refused, err := compileAutomation(ctx, in, graph, str.UUID())
+	answer, refused, err := compileAutomation(ctx, in, graph, str.UUID(), "")
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -524,7 +527,7 @@ func saveAutomation(r *web.Request, fields *php.Object, existing *workflowRow) *
 		return invalid.Response()
 	}
 	sent, _ := fields.Get("workflow")
-	answer, refused, err := compileAutomation(ctx, in, sent, uuid)
+	answer, refused, err := compileAutomation(ctx, in, sent, uuid, "")
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -7,11 +7,12 @@ import (
 	"app/tests"
 )
 
-// An organization's automations (spec 041, Parts 10a and 10b): the settings that turn them on
+// An organization's automations (spec 041, Parts 10a to 10c): the settings that turn them on
 // and stop them, one automation as its editor reads it, its layout, what it asked for,
-// one deployment and the runtime's health (Part 10a), then drafts checked, kept and
-// simulated (Part 10b), replayed against what the PHP application
-// answered, with the runtime faked on both sides.
+// one deployment and the runtime's health (Part 10a), drafts checked, kept and
+// simulated (Part 10b), then automations and geofence workflows turned on and off
+// (Part 10c), replayed against what the PHP application answered, with the runtime
+// faked on both sides.
 func Test_v1_workflows(t *testing.T) {
 	client, runtime := tests.NewWithRuntime(t)
 	var setup string
@@ -84,4 +85,30 @@ func Test_v1_workflows(t *testing.T) {
 		asha.Replay("automations." + name)
 	}
 	organizationEffects(t, client, "automations.drafts.effects")
+
+	// Part 10c: turned on and off.
+	recordedSQL := func(name string) {
+		var sql string
+		if err := json.Unmarshal(tests.Recorded(t, name).Request.Body, &sql); err != nil {
+			t.Fatal(err)
+		}
+		exec(t, client, sql)
+	}
+	recordedSQL("automations.deploys.setup")
+	vik.Replay("automations.deploy.viewer")
+	for _, name := range []string{"deploy.check", "deploy.stale", "deploy.stopped"} {
+		asha.Replay("automations." + name)
+	}
+	recordedSQL("automations.deploys.resume")
+	for _, name := range []string{"deploy.uncompiled", "deploy.no-grants", "deploy.grants-shape", "deploy.grant-mismatch", "deploy.grant-twice", "deploy.duration",
+		"deploy.binding-stale", "deploy.activated", "deploy.again", "deploy.reused", "deploy.pending", "deploy.moved", "deploy.archived",
+		"deploy.disable-grants", "deploy.disabled"} {
+		asha.Replay("automations." + name)
+	}
+	vik.Replay("automations.fence.deploy.viewer")
+	for _, name := range []string{"fence.deploy.check", "fence.deploy.stale", "fence.deploy.binding", "fence.deploy.uncompiled", "fence.deploy.activated",
+		"fence.deploy.again", "fence.deploy.reused", "fence.deploy.pending"} {
+		asha.Replay("automations." + name)
+	}
+	organizationEffects(t, client, "automations.deploys.effects")
 }

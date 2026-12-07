@@ -151,6 +151,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}", Handler: devices.ShowWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/workflows/{workflow}", Handler: devices.UpdateWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/simulate", Handler: devices.SimulateWorkflow, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/deployments", Handler: devices.DeployWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/workflows/{workflow}/layout", Handler: devices.WorkflowLayout, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/actions", Handler: devices.WorkflowActions, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/deployments/{operation}", Handler: devices.WorkflowDeployment, SignedIn: true, Organization: true},

@@ -184,13 +184,14 @@ final class DagController
         return [...$this->runtime->request('POST', '/internal/dag/simulate', ['workflow' => $workflow->workflow, 'steps' => $v['steps']]), 'draft_revision' => $workflow->draft_revision];
     }
 
-    public function deploy(Request $r, Organization $organization, Workflow $workflow)
+    /** The automation and the deployment asked for; WorkflowController::deploy answers it with 202. */
+    public function deploy(Request $r, Organization $organization, Workflow $workflow): array
     {
         $this->auth->authorize($r->user(), $organization, 'activate', $workflow);
         $v = $r->validate(['operation_uuid' => 'required|uuid', 'target_state' => 'required|in:active,inactive', 'draft_revision' => 'required|integer|min:1', 'expected_generation' => 'required|integer|min:0', 'command_grants' => 'sometimes|array|max:100']);
         $d = app(DagDeployment::class)->request($workflow, $v, $r->user());
 
-        return response()->json(['data' => $this->view($workflow->fresh()), 'deployment' => $d], 202);
+        return ['data' => $this->view($workflow->fresh()), 'deployment' => $d];
     }
 
     public function execution(Request $r, Organization $organization, Workflow $workflow): array

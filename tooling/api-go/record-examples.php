@@ -5672,6 +5672,121 @@ $draftEffects = <<<'SQL'
     SQL;
 $examples['automations.drafts.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $draftEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($draftEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+// Part 10c: turning them on and off. An automation that sets the tank's level, one
+// bound to a device that moved away, and two geofence workflows, one bound to a
+// generation the tank no longer runs. Fixed ids, as an answer names its automation's.
+$deploySetup = <<<'SQL'
+    update public.devices set applied_generation = 3 where uuid = '00000000-0000-4000-8000-0000000a1a01';
+    insert into public.automation_workflows (id, uuid, organization_id, name, draft_revision, workflow, definition, definition_hash, deployment_generation, deployment_status, updated_by, created_at, updated_at)
+      select 910010 + n, ('00000000-0000-4000-8000-0000000a1f' || n + 17)::uuid, acme.id, (array['Tank guard', 'Old guard', 'Tank fence', 'Old fence'])[n], 1,
+          replace(replace(replace(case when n <= 2 then
+              '{"schema_version":"automation-workflow.v2","uuid":"00000000-0000-4000-8000-0000000a1f' || n + 17 || '","version_uuid":"00000000-0000-4000-8000-0000000a1a32","organization_uuid":"{acme}",'
+              || '"bindings":[{"role":"level","device_uuid":"' || case n when 1 then '{tank}' else '{old}' end || '","configuration_uuid":"00000000-0000-4000-8000-0000000a1a11","generation":3,'
+              || '"parameter_uuid":"00000000-0000-4000-8000-0000000a1a21","data_type":"number","unit":"%","fresh_seconds":60}],'
+              || '"nodes":[{"id":"src","type":"source.parameter.v1","config":{"binding":"level"}},{"id":"set","type":"action.command.v1","config":{"settings":{"level":40},"cooldown_seconds":30}}],'
+              || '"edges":[{"source":"src","target":"set"}]}'
+            else '{"schema_version":"automation-workflow.v1","uuid":"00000000-0000-4000-8000-0000000a1f' || n + 17 || '","version_uuid":"00000000-0000-4000-8000-0000000a1a33",'
+              || '"nodes":[{"id":"loc","type":"location.source.v1","config":{"binding":{"organization_uuid":"{acme}","device_uuid":"{tank}","configuration_uuid":"00000000-0000-4000-8000-0000000a1a11"}}},'
+              || '{"id":"fence","type":"geofence.v1","config":[]},{"id":"alert","type":"action.alert.v1","config":{}},{"id":"done","type":"sink.v1","config":{"note":"a/b"}}],'
+              || '"edges":[{"source":"loc","target":"fence"},{"source":"fence","target":"alert"},{"source":"alert","target":"done"}]}'
+          end, '{acme}', acme.uuid::text), '{tank}', '00000000-0000-4000-8000-0000000a1a01'), '{old}', (select uuid::text from public.devices where code = 'old-07'))::json,
+          case when n <= 2 then '{}' else '{"binding":{"device_uuid":"00000000-0000-4000-8000-0000000a1a01","configuration_uuid":"00000000-0000-4000-8000-0000000a1a11","generation":'
+            || case n when 3 then 3 else 9 end || '}}' end::json,
+          'recorded-hash-' || n + 17, 0, 'inactive', (select id from public.users where email = 'admin@example.test'), '2026-01-10 09:00:00', '2026-01-10 09:00:00'
+        from generate_series(1, 4) as n, public.organizations acme where acme.slug = 'acme-manufacturing';
+    SQL;
+DB::unprepared($deploySetup);
+$examples['automations.deploys.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $deploySetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$deploysOf = static fn (string $uuid): string => $workflowsPath($acme, "/{$uuid}/deployments");
+$guard = $deploysOf('00000000-0000-4000-8000-0000000a1f18');
+$operation = static fn (string $n): string => '00000000-0000-4000-8000-0000000a1d'.$n;
+$deployBody = static fn (string $n, array $more = []): array => ['operation_uuid' => $operation($n), 'target_state' => 'active', 'draft_revision' => 1, 'expected_generation' => 0, ...$more];
+$grant = static fn (array $more = []): array => ['node_id' => 'set', 'binding' => 'level', 'value' => 40, 'cooldown_seconds' => 30, 'max_per_minute' => 6, 'expires_at' => null, ...$more];
+$deployCompiled = static fn (int $generation): array => ['status' => 200, 'body' => json_encode(['valid' => true, 'definition' => [
+    'schema_version' => 'automation-workflow.v2', 'uuid' => '00000000-0000-4000-8000-0000000a1f18', 'version_uuid' => $operation('11'), 'organization_uuid' => $acme->uuid,
+    'bindings' => [['role' => 'level', 'device_uuid' => $tank, 'configuration_uuid' => $tankConfiguration, 'generation' => $generation, 'parameter_uuid' => $level, 'data_type' => 'number', 'unit' => '%', 'fresh_seconds' => 60]],
+    'nodes' => [['id' => 'src', 'type' => 'source.parameter.v1', 'config' => ['binding' => 'level']], ['id' => 'set', 'type' => 'action.command.v1', 'config' => ['settings' => ['level' => 40], 'cooldown_seconds' => 30]]],
+    'edges' => [['source' => 'src', 'target' => 'set']], 'limits' => (object) []], 'definition_hash' => 'deployed-hash-18', 'diagnostics' => []])];
+$made = static function (string $name) use (&$examples): void {
+    $examples[$name]['moments'] = ['deployment.created_at'];
+    $examples[$name]['numbered'] = ['deployment.id'];
+};
+$expect($vik->send('automations.deploy.viewer', 'POST', $guard, $deployBody('11')), 403, 'turning an automation on without the permission');
+$expect($asha->send('automations.deploy.check', 'POST', $guard, []), 422, 'turning one on with nothing');
+$expect($asha->send('automations.deploy.stale', 'POST', $guard, $deployBody('11', ['draft_revision' => 2])), 409, 'turning on an old revision');
+$expect($asha->send('automations.deploy.stopped', 'POST', $guard, $deployBody('11')), 409, 'turning one on while they are all stopped');
+$deployResume = "update public.automation_settings set stopped = false where organization_id = (select id from public.organizations where slug = 'acme-manufacturing')";
+DB::unprepared($deployResume);
+$examples['automations.deploys.resume'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $deployResume, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$asha->runtime = ['status' => 200, 'body' => '{"valid":false,"diagnostics":[{"message":"No trigger."}]}'];
+$expect($asha->send('automations.deploy.uncompiled', 'POST', $guard, $deployBody('11', ['command_grants' => [$grant()]])), 422, 'one that no longer compiles');
+$asha->runtime = $deployCompiled(3);
+$expect($asha->send('automations.deploy.no-grants', 'POST', $guard, $deployBody('11')), 422, 'one with no grant for its setting');
+$expect($asha->send('automations.deploy.grants-shape', 'POST', $guard, $deployBody('11', ['command_grants' => [$grant(['cooldown_seconds' => 0, 'max_per_minute' => 99, 'expires_at' => '2020-01-01T00:00:00Z', 'extra' => 1])]])), 422, 'a grant of the wrong shape');
+$expect($asha->send('automations.deploy.grant-mismatch', 'POST', $guard, $deployBody('11', ['command_grants' => [$grant(['value' => 41])]])), 422, 'a grant for another value');
+$expect($asha->send('automations.deploy.grant-twice', 'POST', $guard, $deployBody('11', ['command_grants' => [$grant(['node_id' => 'other'])]])), 422, 'a grant for another node');
+$expect($asha->send('automations.deploy.duration', 'POST', $guard, $deployBody('11', ['command_grants' => [$grant(['override_duration' => 'one_hour'])]])), 422, 'a duration on a setting with no automatic');
+$asha->runtime = $deployCompiled(4);
+$expect($asha->send('automations.deploy.binding-stale', 'POST', $guard, $deployBody('11', ['command_grants' => [$grant()]])), 422, 'a binding to a generation the tank does not run');
+$asha->runtime = $deployCompiled(3);
+$expect($asha->send('automations.deploy.activated', 'POST', $guard, $deployBody('11', ['command_grants' => [$grant(['max_per_minute' => '6'])]])), 202, 'turning it on');
+$made('automations.deploy.activated');
+$expect($asha->send('automations.deploy.again', 'POST', $guard, $deployBody('11', ['command_grants' => [$grant(['max_per_minute' => '6'])]])), 202, 'asking again');
+$made('automations.deploy.again');
+$expect($asha->send('automations.deploy.reused', 'POST', $guard, $deployBody('11', ['target_state' => 'inactive'])), 409, 'its operation for another request');
+$expect($asha->send('automations.deploy.pending', 'POST', $guard, $deployBody('12', ['expected_generation' => 1])), 409, 'another while it is pending');
+$oldGuard = $deploysOf('00000000-0000-4000-8000-0000000a1f19');
+$expect($asha->send('automations.deploy.moved', 'POST', $oldGuard, $deployBody('13')), 409, 'one bound to a device that moved');
+$expect($asha->send('automations.deploy.archived', 'POST', $deploysOf($workflowUuid(4)), $deployBody('14')), 409, 'an archived one');
+$expect($asha->send('automations.deploy.disable-grants', 'POST', $oldGuard, $deployBody('15', ['target_state' => 'inactive', 'command_grants' => [$grant()]])), 422, 'turning one off with grants');
+$expect($asha->send('automations.deploy.disabled', 'POST', $oldGuard, $deployBody('15', ['target_state' => 'inactive'])), 202, 'turning one off');
+$made('automations.deploy.disabled');
+
+$tankFence = $deploysOf('00000000-0000-4000-8000-0000000a1f20');
+$expect($vik->send('automations.fence.deploy.viewer', 'POST', $tankFence, $deployBody('16')), 403, 'turning a geofence on without the permission');
+$expect($asha->send('automations.fence.deploy.check', 'POST', $tankFence, ['operation_uuid' => 'x', 'target_state' => 'on', 'draft_revision' => 0]), 422, 'turning a geofence on with the wrong fields');
+$expect($asha->send('automations.fence.deploy.stale', 'POST', $tankFence, $deployBody('16', ['draft_revision' => 2])), 409, 'an old geofence revision');
+$expect($asha->send('automations.fence.deploy.binding', 'POST', $deploysOf('00000000-0000-4000-8000-0000000a1f21'), $deployBody('17')), 422, 'a geofence bound to an old generation');
+$asha->runtime = ['status' => 200, 'body' => '{"valid":true}'];
+$expect($asha->send('automations.fence.deploy.uncompiled', 'POST', $tankFence, $deployBody('16')), 503, 'a geofence the runtime did not compile');
+$asha->runtime = ['status' => 200, 'body' => '{"valid":true,"definition":{"binding":{"device_uuid":"'.$tank.'"},"zones":{}},"definition_hash":"fence-deployed-hash"}'];
+$expect($asha->send('automations.fence.deploy.activated', 'POST', $tankFence, $deployBody('16')), 202, 'turning a geofence on');
+$made('automations.fence.deploy.activated');
+unset($examples['automations.fence.deploy.activated']['numbered']);
+$expect($asha->send('automations.fence.deploy.again', 'POST', $tankFence, $deployBody('16')), 202, 'asking again for the geofence');
+$examples['automations.fence.deploy.again']['moments'] = ['deployment.created_at'];
+$expect($asha->send('automations.fence.deploy.reused', 'POST', $tankFence, $deployBody('16', ['target_state' => 'inactive'])), 409, "the geofence's operation for another request");
+$expect($asha->send('automations.fence.deploy.pending', 'POST', $tankFence, $deployBody('18', ['expected_generation' => 1])), 409, 'another while the geofence is pending');
+
+$deployEffects = <<<'SQL'
+    select json_build_object(
+        'deployments', (select json_agg(json_build_object('workflow', w.name, 'uuid', d.uuid, 'generation', d.generation, 'draft_revision', d.draft_revision, 'target', d.target,
+            'definition', d.definition::text, 'definition_hash', d.definition_hash, 'command_grants', d.command_grants::text, 'status', d.status, 'stopped_reason', d.stopped_reason,
+            'by', u.email, 'recent', d.created_at > '2026-01-12') order by d.uuid)
+            from public.automation_deployments d join public.automation_workflows w on w.id = d.automation_workflow_id left join public.users u on u.id = d.created_by
+            where d.automation_workflow_id between 910011 and 910014),
+        'workflows', (select json_agg(json_build_object('workflow', w.name, 'generation', w.deployment_generation, 'status', w.deployment_status,
+            'desired', w.desired_deployment_uuid, 'applied', w.applied_deployment_uuid, 'pending', w.pending_operation_uuid, 'touched', w.updated_at > '2026-01-12') order by w.id)
+            from public.automation_workflows w where w.id between 910011 and 910014),
+        'outbox', (select json_agg(json_build_object('type', o.type, 'payload', o.payload, 'recent', o.created_at > '2026-01-12') order by o.id)
+            from public.device_outbox o where o.type like 'workflow.deploy.%' and o.payload->>'rule_uuid' like '00000000-0000-4000-8000-0000000a1f%'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'by', u.email, 'workflow', w.name, 'properties', l.properties) order by l.id)
+            from public.activity_log l left join public.users u on u.id = l.causer_id left join public.automation_workflows w on w.uuid::text = l.subject_uuid::text
+            where l.event = 'workflow.deployment_requested'),
+        'settings', (select json_agg(json_build_object('enabled', s.enabled, 'stopped', s.stopped))
+            from public.automation_settings s where s.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'))
+    )::text as effects
+    SQL;
+$examples['automations.deploys.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $deployEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($deployEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+DB::table('activity_log')->where('event', 'workflow.deployment_requested')->delete();
+DB::table('device_outbox')->where('type', 'like', 'workflow.deploy.%')->whereRaw("payload->>'rule_uuid' like '00000000-0000-4000-8000-0000000a1f%'")->delete();
+DB::table('automation_workflows')->whereBetween('id', [910011, 910014])->update(['desired_deployment_uuid' => null, 'applied_deployment_uuid' => null, 'pending_operation_uuid' => null]);
+DB::table('automation_deployments')->whereBetween('automation_workflow_id', [910011, 910014])->delete();
+DB::table('automation_workflows')->whereBetween('id', [910011, 910014])->delete();
+
 DB::table('activity_log')->where('event', 'workflow.draft_saved')->delete();
 DB::table('automation_workflow_revisions')->whereIn('automation_workflow_id', DB::table('automation_workflows')
     ->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a1f%'")->orWhere('name', 'Recorded fence')->select('id'))->delete();

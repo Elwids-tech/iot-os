@@ -231,6 +231,10 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   PUT /v1/organizations/{organization}/workflows/{workflow}/layout:
     responses:
       '409':

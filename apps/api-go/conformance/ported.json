@@ -429,6 +429,10 @@
       "contract": "sha256:d2f88333c00cb70747ac6eb0188932d2bfc62a8e4e27a83ff91635ceb8ac6ccd",
       "ported_in": "402"
     },
+    "workflow.deploy": {
+      "contract": "sha256:087a5e427c2b1654cfb14aa490063b55c29512a2f655263ba876a5a24c4745e5",
+      "ported_in": "402"
+    },
     "workflow.show": {
       "contract": "sha256:b783dd0ef585853ae6cee13f5b5bbfb0ffb3d16499114c36c2869a615921972b",
       "ported_in": "401"

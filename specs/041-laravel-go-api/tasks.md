@@ -846,6 +846,17 @@ Notes from building Phase 4:
   rows. These routes lift the framework's JSON field and body limits to PHP's, and
   `DagController::store` now returns its payload so the contract documents 201 only.
   Deploying is left for Part 10c.
+
+  Part 10c turns them on and off: a deployment request for an automation (checked
+  against the stop switch, a device that moved away, the recompiled graph, the
+  applied configuration of every binding, and one reviewed command grant per command
+  node, each within the device's point map and override durations) and for a geofence
+  workflow (compiled by the runtime against the applied configuration and generation).
+  Each writes the deployment, moves the workflow's pointers, queues the outbox row the
+  runtime reads and records an audit event; the same operation asked again answers the
+  deployment it made. Database ids in an answer are masked as `numbered`, as the test
+  role cannot move a sequence, and a deployment read back carries PostgreSQL's text
+  time. `DagController::deploy` now returns its payload, like `store`.
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
