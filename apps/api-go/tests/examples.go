@@ -58,6 +58,9 @@ type Example struct {
 	// Generated are the places in the body (dotted paths) that hold a UUID made while
 	// answering: they must hold one in either answer, not the same one.
 	Generated []string `json:"generated"`
+	// Numbered are the places in the body (dotted paths) that hold an id a sequence
+	// made while answering: they must hold a whole number in either answer.
+	Numbered []string `json:"numbered"`
 	// Unordered are the lists of the body (top-level keys) that come in no order.
 	Unordered []string `json:"unordered"`
 }
@@ -388,6 +391,12 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 		}
 		generatedAt(expected, place)
 	}
+	for _, place := range example.Numbered {
+		if !numberedAt(got, strings.Split(place, ".")) {
+			differs("%s is not a whole number: %s", place, res.Body)
+		}
+		numberedAt(expected, strings.Split(place, "."))
+	}
 	for _, list := range example.Unordered {
 		unordered(got, list)
 		unordered(expected, list)
@@ -421,8 +430,10 @@ func atMoment(body any, path string) bool {
 		_, iso := time.Parse("2006-01-02T15:04:05-07:00", text)
 		// Or toIso8601ZuluString.
 		_, zulu := time.Parse("2006-01-02T15:04:05Z", text)
+		// Or PostgreSQL's own text, where a model keeps no cast for the column.
+		_, stored := time.Parse("2006-01-02 15:04:05-07", text)
 
-		return "a moment", serialized == nil || iso == nil || (zulu == nil && strings.HasSuffix(text, "Z"))
+		return "a moment", serialized == nil || iso == nil || stored == nil || (zulu == nil && strings.HasSuffix(text, "Z"))
 	})
 }
 
@@ -478,6 +489,25 @@ func placed(body any, keys []string, replace func(text string) (string, bool)) b
 	}
 
 	return fits
+}
+
+// numberedAt puts a placeholder where a body holds an id a sequence made. It is false
+// when a place holds no whole number.
+func numberedAt(body any, keys []string) bool {
+	object, ok := body.(map[string]any)
+	if !ok {
+		return false
+	}
+	if len(keys) > 1 {
+		return numberedAt(object[keys[0]], keys[1:])
+	}
+	number, ok := object[keys[0]].(float64)
+	if !ok || number != float64(int64(number)) {
+		return false
+	}
+	object[keys[0]] = "an id"
+
+	return true
 }
 
 // unordered sorts the list under a key of the body, so two answers that list the same

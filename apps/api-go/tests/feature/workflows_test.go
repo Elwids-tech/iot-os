@@ -7,10 +7,12 @@ import (
 	"app/tests"
 )
 
-// An organization's automations (spec 041, Part 10a): the settings that turn them on
+// An organization's automations (spec 041, Parts 10a to 10c): the settings that turn them on
 // and stop them, one automation as its editor reads it, its layout, what it asked for,
-// one deployment and the runtime's health, replayed against what the PHP application
-// answered, with the runtime faked on both sides.
+// one deployment and the runtime's health (Part 10a), drafts checked, kept and
+// simulated (Part 10b), then automations and geofence workflows turned on and off
+// (Part 10c), replayed against what the PHP application answered, with the runtime
+// faked on both sides.
 func Test_v1_workflows(t *testing.T) {
 	client, runtime := tests.NewWithRuntime(t)
 	var setup string
@@ -54,4 +56,59 @@ func Test_v1_workflows(t *testing.T) {
 		asha.Replay("automations." + name)
 	}
 	organizationEffects(t, client, "automations.effects")
+
+	// Part 10b: drafts checked, kept and simulated.
+	var drafts string
+	if err := json.Unmarshal(tests.Recorded(t, "automations.drafts.setup").Request.Body, &drafts); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, client, drafts)
+	vik.Replay("automations.validate.viewer")
+	for _, name := range []string{"validate.empty", "validate.shape", "validate.too-large", "validate.no-device", "validate.no-configuration",
+		"validate.no-parameter", "validate.no-mapping", "validate.bad-value", "validate.settings-refused", "validate.down", "validate.diagnosed"} {
+		asha.Replay("automations." + name)
+	}
+	vik.Replay("automations.store.viewer")
+	for _, name := range []string{"store.check", "store.diagnosed", "store.created",
+		"update.archived", "update.elsewhere", "update.check", "update.stale", "update.text-revision", "update.saved"} {
+		asha.Replay("automations." + name)
+	}
+	vik.Replay("automations.fence.store.viewer")
+	for _, name := range []string{"fence.store.check", "fence.store.binding-text", "fence.store.binding-fields", "fence.store.elsewhere",
+		"fence.store.no-device", "fence.store.wrong-configuration", "fence.store.uncompiled", "fence.store.created",
+		"fence.update.check", "fence.update.stale", "fence.update.saved"} {
+		asha.Replay("automations." + name)
+	}
+	vik.Replay("automations.simulate.viewer")
+	for _, name := range []string{"simulate.check", "simulate.stale", "simulate.outside", "simulate.ran",
+		"fence.simulate.stale", "fence.simulate.outside", "fence.simulate.empty-event", "fence.simulate.ran"} {
+		asha.Replay("automations." + name)
+	}
+	organizationEffects(t, client, "automations.drafts.effects")
+
+	// Part 10c: turned on and off.
+	recordedSQL := func(name string) {
+		var sql string
+		if err := json.Unmarshal(tests.Recorded(t, name).Request.Body, &sql); err != nil {
+			t.Fatal(err)
+		}
+		exec(t, client, sql)
+	}
+	recordedSQL("automations.deploys.setup")
+	vik.Replay("automations.deploy.viewer")
+	for _, name := range []string{"deploy.check", "deploy.stale", "deploy.stopped"} {
+		asha.Replay("automations." + name)
+	}
+	recordedSQL("automations.deploys.resume")
+	for _, name := range []string{"deploy.uncompiled", "deploy.no-grants", "deploy.grants-shape", "deploy.grant-mismatch", "deploy.grant-twice", "deploy.duration",
+		"deploy.binding-stale", "deploy.activated", "deploy.again", "deploy.reused", "deploy.pending", "deploy.moved", "deploy.archived",
+		"deploy.disable-grants", "deploy.disabled"} {
+		asha.Replay("automations." + name)
+	}
+	vik.Replay("automations.fence.deploy.viewer")
+	for _, name := range []string{"fence.deploy.check", "fence.deploy.stale", "fence.deploy.binding", "fence.deploy.uncompiled", "fence.deploy.activated",
+		"fence.deploy.again", "fence.deploy.reused", "fence.deploy.pending"} {
+		asha.Replay("automations." + name)
+	}
+	organizationEffects(t, client, "automations.deploys.effects")
 }

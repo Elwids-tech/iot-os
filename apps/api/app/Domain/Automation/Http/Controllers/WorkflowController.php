@@ -61,7 +61,7 @@ final class WorkflowController
     public function store(Request $request, Organization $organization)
     {
         if ($request->input('workflow.schema_version') === 'automation-workflow.v2') {
-            return app(DagController::class)->store($request, $organization);
+            return response()->json(app(DagController::class)->store($request, $organization), 201);
         }
         $this->authorization->authorize($request->user(), DevicePermission::MANAGE, $organization);
         $values = $this->compile($request, $organization, (string) Str::uuid());
@@ -168,7 +168,7 @@ final class WorkflowController
     public function deploy(Request $request, Organization $organization, Workflow $workflow)
     {
         if (($workflow->workflow['schema_version'] ?? '') === 'automation-workflow.v2') {
-            return app(DagController::class)->deploy($request, $organization, $workflow);
+            return response()->json(app(DagController::class)->deploy($request, $organization, $workflow), 202);
         }
         $this->authorization->authorize($request->user(), DevicePermission::ACTIVATE, $organization, $workflow);
         $input = $request->validate(['operation_uuid' => ['required', 'uuid'], 'target_state' => ['required', 'in:active,inactive'], 'draft_revision' => ['required', 'integer', 'min:1'], 'expected_generation' => ['required', 'integer', 'min:0']]);

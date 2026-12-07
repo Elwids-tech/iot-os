@@ -614,6 +614,19 @@ Things that have cost time before. Add to this list when something surprises you
   sealed one way do not open the other. Use `php.Serialize` with
   `crypt.EncryptString` (as `domain/authentication/secrets.go` does) for anything
   the PHP application reads with `decrypt()`.
+- **Laravel Go limits a JSON body as PHP limits a form.** The framework counts every
+  JSON member and list item against `MaxInputVars` (1000) and takes a body of 2 MiB;
+  PHP counts fields in forms only and takes a body up to `post_max_size` (26 MiB in
+  `deploy/docker/api/uploads.ini`). A route that takes a large JSON document (an
+  automation of a hundred nodes, a simulation of a thousand steps, a runtime batch)
+  answers 413 on Go where PHP accepts it. Such a handler lifts the limits before it
+  reads the body: `limits.Fields, limits.Body = web.NoLimit, runtimeBodyLimit`
+  (`domain/devices/workflowauthoring.go`, `domain/devices/runtime.go`).
+- **A controller that returns another controller's response gets a stray 200 in the
+  contract.** Scramble cannot see through `app(OtherController::class)->store(...)`,
+  so it documents 200 beside the 201 the other controller sends, and the Go
+  conformance report then wants a test that received 200. Have the inner method return
+  the payload and the outer one send the status (`WorkflowController::store`).
 - **`apps/api-go` is outside `go.work`.** Run its `go` commands with `GOWORK=off`, and
   run `node tooling/api-go/prebuild.mjs` first: `internal/buildinfo/buildinfo.json` is
   ignored by git and nothing compiles without it. A stale one fails the schema check

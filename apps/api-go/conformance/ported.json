@@ -413,6 +413,26 @@
       "contract": "sha256:085859ab45176253ff2605576039c84043b934ea02143e75f87bad42b5f7d6d4",
       "ported_in": "401"
     },
+    "dag.validateGraph": {
+      "contract": "sha256:d850053747e8ffc2964fbc3daa5da2a97a242b1df8e7262fd13b6efb2e75f997",
+      "ported_in": "402"
+    },
+    "workflow.store": {
+      "contract": "sha256:821faf7b3c07646a6812b750ec4ec0a6a5a3779c6e6c433477872e5bb6484908",
+      "ported_in": "402"
+    },
+    "workflow.update": {
+      "contract": "sha256:eee18a0c9100a0ef6b02c6b1a010d4ac9648ea893d194c8963e32a3565513859",
+      "ported_in": "402"
+    },
+    "workflow.simulate": {
+      "contract": "sha256:d2f88333c00cb70747ac6eb0188932d2bfc62a8e4e27a83ff91635ceb8ac6ccd",
+      "ported_in": "402"
+    },
+    "workflow.deploy": {
+      "contract": "sha256:087a5e427c2b1654cfb14aa490063b55c29512a2f655263ba876a5a24c4745e5",
+      "ported_in": "402"
+    },
     "workflow.show": {
       "contract": "sha256:b783dd0ef585853ae6cee13f5b5bbfb0ffb3d16499114c36c2869a615921972b",
       "ported_in": "401"

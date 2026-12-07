@@ -31,6 +31,8 @@ type field struct {
 	path  string
 	row   bool
 	rules []rule
+	// written is a row's rule path as written, with its `*`.
+	written string
 	// now is the time `after` and `before` count from.
 	now time.Time
 }
@@ -90,7 +92,7 @@ func ValidateAt(now time.Time, fields *php.Object, written [][2]string) *api.Inv
 			continue
 		}
 		for _, path := range rowsOf(fields, "", strings.Split(one[0], ".")) {
-			rows = append(rows, field{path: path, row: true, rules: rules, now: now})
+			rows = append(rows, field{path: path, row: true, rules: rules, now: now, written: one[0]})
 		}
 	}
 
@@ -406,6 +408,20 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 // duplicated is whether another row of the list holding this row has the same value,
 // as PHP's loose `in_array` finds it: numeric text by number, other text as written.
 func (f field) duplicated(fields *php.Object, value php.Value) bool {
+	if f.written != "" && !strings.HasSuffix(f.written, ".*") {
+		// A field of each row (`nodes.*.id`): the same field of the other rows.
+		for _, path := range rowsOf(fields, "", strings.Split(f.written, ".")) {
+			other, present := lookup(fields, path)
+			if path == f.path || !present || IsArray(other) {
+				continue
+			}
+			if looselyEqual(other, value) {
+				return true
+			}
+		}
+
+		return false
+	}
 	cut := strings.LastIndexByte(f.path, '.')
 	if cut < 0 {
 		return false

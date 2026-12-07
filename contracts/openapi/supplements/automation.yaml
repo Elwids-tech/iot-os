@@ -194,7 +194,27 @@ operations:
   POST /v1/organizations/{organization}/workflows:
     responses:
       '422':
-        $ref: '#/components/responses/ValidationFailed'
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  PUT /v1/organizations/{organization}/workflows/{workflow}:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  POST /v1/organizations/{organization}/workflows/{workflow}/simulate:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  POST /v1/organizations/{organization}/workflows/dag/validate:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   GET /v1/organizations/{organization}/workflows/dag/node-types:
     responses:
       '503':
@@ -211,6 +231,10 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   PUT /v1/organizations/{organization}/workflows/{workflow}/layout:
     responses:
       '409':

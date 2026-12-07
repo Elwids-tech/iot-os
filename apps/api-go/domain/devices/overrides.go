@@ -168,6 +168,23 @@ func ensureBuildingWrites(ctx context.Context, device int64, parameter *php.Obje
 	if refusal != nil {
 		return refuse(web.JSON(refusal).WithStatus(http.StatusConflict))
 	}
+
+	return insideMap(ctx, adapter, parameter, value)
+}
+
+// insidePointMap is BuildingWrites::ensureAllowed: a value the deployed point map does
+// not allow is refused, whatever the switches say. A device that is not collected passes.
+func insidePointMap(ctx context.Context, device int64, parameter *php.Object, value php.Value) error {
+	adapter, err := adapterOf(ctx, device)
+	if err != nil || adapter == nil {
+		return err
+	}
+
+	return insideMap(ctx, adapter, parameter, value)
+}
+
+// insideMap is BuildingWrites::ensureInside.
+func insideMap(ctx context.Context, adapter *collectedThrough, parameter *php.Object, value php.Value) error {
 	pointMap, err := appliedPointMap(ctx, adapter.AppliedRevisionUUID, false)
 	if err != nil {
 		return err

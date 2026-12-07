@@ -835,6 +835,28 @@ Notes from building Phase 4:
   ids. Revisions compare strictly, as PHP's `===` does: a revision sent as text is a
   conflict. A deployment keeps no model timestamps, so its times are PostgreSQL's
   text. Validating, saving, simulating and deploying are left for Parts 10b and 10c.
+
+  Part 10b writes them: a draft checked by the runtime without keeping it
+  (`dag/validate`), a new draft and the next revision of one (an automation when its
+  graph is schema v2, a geofence workflow otherwise, each compiled by the runtime and
+  kept with a revision snapshot and an audit event), and a simulation of the stored
+  draft. A revision's snapshot is what PHP's `toArray()` writes: for an automation,
+  every column in the table's order with the model's casts; for a geofence, its view.
+  `distinct` on a field of each row (`nodes.*.id`) compares the same field across the
+  rows. These routes lift the framework's JSON field and body limits to PHP's, and
+  `DagController::store` now returns its payload so the contract documents 201 only.
+  Deploying is left for Part 10c.
+
+  Part 10c turns them on and off: a deployment request for an automation (checked
+  against the stop switch, a device that moved away, the recompiled graph, the
+  applied configuration of every binding, and one reviewed command grant per command
+  node, each within the device's point map and override durations) and for a geofence
+  workflow (compiled by the runtime against the applied configuration and generation).
+  Each writes the deployment, moves the workflow's pointers, queues the outbox row the
+  runtime reads and records an audit event; the same operation asked again answers the
+  deployment it made. Database ids in an answer are masked as `numbered`, as the test
+  role cannot move a sequence, and a deployment read back carries PostgreSQL's text
+  time. `DagController::deploy` now returns its payload, like `store`.
 - [ ] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
