@@ -31,8 +31,28 @@ func organizationEffects(t *testing.T, client *laraveltest.Client, name string) 
 	if err := json.Unmarshal([]byte(value[string](t, client, query)), &got); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, want) {
+	if reflect.DeepEqual(got, want) {
+		return
+	}
+	// Each part that differs, as JSON.
+	gotParts, isMap := got.(map[string]any)
+	wantParts, alsoMap := want.(map[string]any)
+	if !isMap || !alsoMap {
 		t.Errorf("%s: this build left %v\nPHP left %v", name, got, want)
+
+		return
+	}
+	for key := range wantParts {
+		if !reflect.DeepEqual(gotParts[key], wantParts[key]) {
+			this, _ := json.Marshal(gotParts[key])
+			php, _ := json.Marshal(wantParts[key])
+			t.Errorf("%s: %s differs\nthis build: %s\nPHP:        %s", name, key, this, php)
+		}
+	}
+	for key := range gotParts {
+		if _, known := wantParts[key]; !known {
+			t.Errorf("%s: this build left %s, which PHP did not", name, key)
+		}
 	}
 }
 

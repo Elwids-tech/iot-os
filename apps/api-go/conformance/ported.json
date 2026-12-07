@@ -344,6 +344,22 @@
     "command.cancel": {
       "contract": "sha256:90a0f5488a206a8ac8bda548f47b906d0276b7c7da8313b368ff8ddca40ef896",
       "ported_in": "393"
+    },
+    "override.index": {
+      "contract": "sha256:c4bf223f6900e6fc6f426c52caf5f3d840dfc5943f3a5bfe8ce21a95882a1c62",
+      "ported_in": "394"
+    },
+    "override.device": {
+      "contract": "sha256:a110d4c99dfcccbad208d299c1d54717dea2c243465cb5525ab81dadec563d7e",
+      "ported_in": "394"
+    },
+    "override.release": {
+      "contract": "sha256:141ec391e36bae7ecd46a02b7438ea582268f953c1028d54fc3f12649cab54dd",
+      "ported_in": "394"
+    },
+    "override.updateDefault": {
+      "contract": "sha256:3208ade6ce6b38a1bd27a0d6ebcd1177bfe832cc3619f505193a7a8aa5c793a3",
+      "ported_in": "394"
     }
   }
 }

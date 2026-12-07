@@ -102,6 +102,12 @@ func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 		if err := json.Unmarshal(want.Body, &sent); err != nil {
 			rt.t.Fatal(err)
 		}
+		for _, place := range want.Generated {
+			if !generatedAt(got, place) {
+				rt.t.Errorf("example %s: %s in what was sent the runtime is not a UUID: %s", name, place, body)
+			}
+			generatedAt(sent, place)
+		}
 		if !reflect.DeepEqual(got, sent) {
 			rt.t.Errorf("example %s: sent the runtime %s, the PHP application sent %s", name, body, want.Body)
 		}
