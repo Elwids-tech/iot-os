@@ -34,3 +34,7 @@ const Passkey = `Laravel\Passkeys\Passkey`
 // DeviceAdapter is named in the answer to a report about no adapter of the tenant's.
 // The database never stores it, so it is not in Classes.
 const DeviceAdapter = `App\Domain\DeviceAdapters\Models\DeviceAdapter`
+
+// DeviceCommand is named in the answer to a path that names no command. The database
+// never stores it, so it is not in Classes.
+const DeviceCommand = `App\Domain\Devices\Models\DeviceCommand`

@@ -929,21 +929,9 @@ func commandStatus(ctx context.Context, device reportedDevice, p payload, now ti
 		}
 	}
 	if terminal {
-		// An observed command to an override point starts or ends an override (spec 040
-		// FR-018): overrides are not ported.
-		overrides, err := db.SelectOne[bool](ctx, `select exists (
-			select 1 from public.overrides o join public.device_commands c on c.device_id = o.device_id and c.parameter_uuid = o.parameter_uuid
-			 where c.id = ? and o.released_at is null)
-			or exists (
-			select 1 from public.device_installations i
-			  join public.device_adapter_candidates c on c.id = i.device_adapter_candidate_id
-			  join public.device_adapters a on a.id = c.device_adapter_id
-			 where i.device_id = ? and i.ended_at is null and a.adapter_connection_id is not null)`, command.ID, device.ID)
-		if err != nil {
+		// An observed command to an override point starts or ends an override (spec 040 FR-018).
+		if err := settleOverride(ctx, command.ID); err != nil {
 			return nil, err
-		}
-		if overrides {
-			return nil, &laterPart{"a command to a device collected from a building's server"}
 		}
 	}
 

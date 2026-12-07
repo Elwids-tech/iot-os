@@ -408,7 +408,7 @@ $browser = static function () use ($boot, &$examples): object {
             // An application of its own, so nothing of the request before carries over.
             $app = ($this->boot)();
             // The runtime is faked, and what the application asked it is kept with the example.
-            $asked = null;
+            $asked = [];
             $answer = $this->runtime;
             if ($answer === null) {
                 $app['config']->set('devices.runtime_token', null);
@@ -417,8 +417,10 @@ $browser = static function () use ($boot, &$examples): object {
             Http::fake(static function (RuntimeRequest $runtime) use (&$asked, $answer) {
                 $url = parse_url($runtime->url());
                 parse_str($url['query'] ?? '', $query);
-                $asked = ['method' => $runtime->method(), 'path' => $url['path'] ?? '/', 'query' => (object) $query,
-                    'headers' => ['Authorization' => $runtime->header('Authorization')[0] ?? null, 'Accept' => $runtime->header('Accept')[0] ?? null]];
+                $asked[] = ['method' => $runtime->method(), 'path' => $url['path'] ?? '/', 'query' => (object) $query,
+                    'headers' => ['Authorization' => $runtime->header('Authorization')[0] ?? null, 'Accept' => $runtime->header('Accept')[0] ?? null],
+                    // What a request that is not a read sends, as JSON.
+                    ...($runtime->method() === 'GET' ? [] : ['body' => json_decode($runtime->body(), false, 512, JSON_THROW_ON_ERROR)])];
                 if ($answer['refuse'] ?? false) {
                     return Http::failedConnection();
                 }
@@ -463,7 +465,12 @@ $browser = static function () use ($boot, &$examples): object {
                     ...($keptSignIn === null ? [] : ['kept_sign_in' => $keptSignIn]),
                     'body' => $content === '' ? null : (json_validate($content) ? json_decode($content, false, 512, JSON_THROW_ON_ERROR) : $content),
                 ],
-                ...($asked === null ? [] : ['runtime' => ['request' => $asked, 'response' => $answer]]),
+                // One request to the runtime, or every one of several in the order they were sent.
+                ...(match (count($asked)) {
+                    0 => [],
+                    1 => ['runtime' => ['request' => $asked[0], 'response' => $answer]],
+                    default => ['runtimes' => array_map(static fn (array $one) => ['request' => $one, 'response' => $answer], $asked)],
+                }),
             ];
 
             return $response->getStatusCode();
@@ -4234,6 +4241,346 @@ $examples['prune-notifications.left'] = ['request' => ['method' => 'SQL', 'path'
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($pruneLeft)->left, false, 512, JSON_THROW_ON_ERROR)]];
 DB::statement("delete from public.notifications where id::text like '00000000-0000-4000-8000-0000000d00%'");
 DB::statement("delete from public.push_summaries where uuid::text like '00000000-0000-4000-8000-0000000d010%'");
+
+/* ------------------------------------------------------- commanding devices */
+
+// A person commands a device (spec 040): a command is prepared, checked with the runtime,
+// confirmed and put on the outbox, or cancelled; one to an override point of a device
+// collected from a building's server takes it out of automatic for a while. Writing to a
+// building is turned on for this section only. The tables the commands write are copied
+// and put back; the fixtures are made by SQL a test runs again.
+putenv('IOT_BUILDING_WRITES_ENABLED=true');
+$_ENV['IOT_BUILDING_WRITES_ENABLED'] = $_SERVER['IOT_BUILDING_WRITES_ENABLED'] = 'true';
+$commandTables = ['device_commands', 'device_inbox', 'device_outbox', 'activity_log', 'overrides', 'integration_streams', 'integration_events', 'automation_alerts', 'automation_alert_devices', 'notifications'];
+DB::statement('create schema if not exists recorded_before');
+foreach ($commandTables as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+$acmeWrites = (bool) $acme->fresh()->building_writes_enabled;
+
+$commandSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        asha bigint := (select id from public.users where email = 'admin@example.test');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'));
+        artifact bigint := (select c.device_profile_artifact_id from public.device_configurations c where c.uuid = pump.applied_configuration_uuid);
+        plain bigint := nextval('public.devices_id_seq');
+        expiring bigint := nextval('public.devices_id_seq');
+        collected bigint := nextval('public.devices_id_seq');
+        closed bigint := nextval('public.devices_id_seq');
+        plain_configuration bigint := nextval('public.device_configurations_id_seq');
+        expiring_configuration bigint := nextval('public.device_configurations_id_seq');
+        collected_configuration bigint := nextval('public.device_configurations_id_seq');
+        closed_configuration bigint := nextval('public.device_configurations_id_seq');
+        open_connection bigint := nextval('public.adapter_connections_id_seq');
+        shut_connection bigint := nextval('public.adapter_connections_id_seq');
+        open_adapter bigint := nextval('public.device_adapters_id_seq');
+        shut_adapter bigint := nextval('public.device_adapters_id_seq');
+        open_unit bigint := nextval('public.device_adapter_candidates_id_seq');
+        shut_unit bigint := nextval('public.device_adapter_candidates_id_seq');
+        commander bigint := nextval('public.roles_id_seq');
+        -- What a device that is commanded directly takes: a number with a rule, a switch, a
+        -- colour, a count and a reading that takes no command.
+        plain_profile text := '{"parameters":['
+            '{"uuid":"00000000-0000-4000-8000-0000000c0a01","key":"setpoint","label":"Setpoint","data_type":"number","accepts_command":true,"reports_state":true,"validation":{"rule":{"<=":[{"var":"value"},100]}}},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0a02","key":"enabled","label":"Enabled","data_type":"boolean","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0a03","key":"colour","label":"Colour","data_type":"string","format":"hex_color","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0a04","key":"count","label":"Count","data_type":"integer","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0a05","key":"reading","label":"Reading","data_type":"number","accepts_command":false,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0a06","key":"stamp","label":"Stamp","data_type":"timestamp","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0a07","key":"blob","label":"Blob","data_type":"bytes","accepts_command":true,"reports_state":true}]}';
+        plain_mappings jsonb := '[{"parameter_uuid":"00000000-0000-4000-8000-0000000c0a01","command_metric":"setpoint/set"},{"parameter_uuid":"00000000-0000-4000-8000-0000000c0a02","command_metric":"enabled/set"},'
+            '{"parameter_uuid":"00000000-0000-4000-8000-0000000c0a03","command_metric":"colour/set"},{"parameter_uuid":"00000000-0000-4000-8000-0000000c0a04","command_metric":"count/set"},'
+            '{"parameter_uuid":"00000000-0000-4000-8000-0000000c0a05","metric":"reading"},{"parameter_uuid":"00000000-0000-4000-8000-0000000c0a06","command_metric":"stamp/set"},'
+            '{"parameter_uuid":"00000000-0000-4000-8000-0000000c0a07","command_metric":"blob/set"}]';
+        -- What a device collected from a building's server takes: a mode with an automatic
+        -- value, the state it reads back, a damper with limits and a point the map does not
+        -- mark as a command.
+        collected_profile text := '{"parameters":['
+            '{"uuid":"00000000-0000-4000-8000-0000000c0b01","key":"mode","label":"Mode","data_type":"integer","accepts_command":true,"reports_state":true,"display":{"states":[{"value":0,"label":"Auto"},{"value":1,"label":"Manual"}]}},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0b02","key":"mode_state","label":"Mode state","data_type":"integer","accepts_command":false,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0b03","key":"damper","label":"Damper","data_type":"number","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000c0b04","key":"fan","label":"Fan","data_type":"boolean","accepts_command":true,"reports_state":true}]}';
+        collected_mappings jsonb := '[{"parameter_uuid":"00000000-0000-4000-8000-0000000c0b01","command_metric":"mode/set"},{"parameter_uuid":"00000000-0000-4000-8000-0000000c0b03","command_metric":"damper/set"},'
+            '{"parameter_uuid":"00000000-0000-4000-8000-0000000c0b04","command_metric":"fan/set"}]';
+        point_map jsonb := '{"type":"opcua","point_map":{"rhythm_seconds":60,"readings":['
+            '{"key":"mode","command":{"states":[0,1,2],"override":{"automatic":0},"state_key":"mode_state"}},'
+            '{"key":"mode_state"},{"key":"damper","command":{"limits":[0,100]}},{"key":"fan"}]}}';
+    begin
+        -- Writing to a building is on for Acme; the person who set things up gets a role that commands devices.
+        update public.organizations set building_writes_enabled = true where id = acme;
+
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', plain, 'uuid', '00000000-0000-4000-8000-0000000c0d01', 'code', 'cmd-31',
+            'name', 'Command 31', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000c0c01', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000c0c01',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000c0c01')) made;
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', expiring, 'uuid', '00000000-0000-4000-8000-0000000c0d02', 'code', 'cmd-32',
+            'name', 'Command 32', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000c0c02', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000c0c02',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000c0c02')) made;
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', collected, 'uuid', '00000000-0000-4000-8000-0000000c0d03', 'code', 'vav-33',
+            'name', 'VAV 33', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000c0c03', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000c0c03',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000c0c03')) made;
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', closed, 'uuid', '00000000-0000-4000-8000-0000000c0d04', 'code', 'vav-34',
+            'name', 'VAV 34', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000c0c04', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000c0c04',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000c0c04')) made;
+        insert into public.device_configurations (id, uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
+            (plain_configuration, '00000000-0000-4000-8000-0000000c0c01', plain, artifact, 1, repeat('c', 64), jsonb_build_object('profile_canonical_json', plain_profile, 'mappings', plain_mappings), '2026-01-10 09:00:00+00'),
+            (expiring_configuration, '00000000-0000-4000-8000-0000000c0c02', expiring, artifact, 1, repeat('c', 64), jsonb_build_object('profile_canonical_json', plain_profile, 'mappings', plain_mappings), '2026-01-10 09:00:00+00'),
+            (collected_configuration, '00000000-0000-4000-8000-0000000c0c03', collected, artifact, 1, repeat('c', 64), jsonb_build_object('profile_canonical_json', collected_profile, 'mappings', collected_mappings), '2026-01-10 09:00:00+00'),
+            (closed_configuration, '00000000-0000-4000-8000-0000000c0c04', closed, artifact, 1, repeat('c', 64), jsonb_build_object('profile_canonical_json', collected_profile, 'mappings', collected_mappings), '2026-01-10 09:00:00+00');
+
+        -- Two connections to the building's server: one that writes, one that has writing off.
+        insert into public.adapter_connections (id, uuid, organization_id, name, endpoint_url, secrets, client_certificate, client_certificate_expires_at, state, write_enabled, write_identity, created_at, updated_at) values
+            (open_connection, '00000000-0000-4000-8000-0000000c0e01', acme, 'Tower server', 'opc.tcp://opcua.example.test:4840', 'recorded', 'recorded', '2099-01-01 00:00:00', 'active', true, 'username', '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (shut_connection, '00000000-0000-4000-8000-0000000c0e02', acme, 'Annex server', 'opc.tcp://annex.example.test:4840', 'recorded', 'recorded', '2099-01-01 00:00:00', 'active', false, 'username', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.device_adapters (id, uuid, organization_id, device_profile_artifact_id, name, code, fixtures, source, status, applied_revision_uuid, adapter_connection_id, created_by, created_at, updated_at) values
+            (open_adapter, '00000000-0000-4000-8000-0000000c0f01', acme, artifact, 'Tower points', '', '[]', point_map::json, 'running', '00000000-0000-4000-8000-0000000c1001', open_connection, asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (shut_adapter, '00000000-0000-4000-8000-0000000c0f02', acme, artifact, 'Annex points', '', '[]', point_map::json, 'running', '00000000-0000-4000-8000-0000000c1002', shut_connection, asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.device_adapter_revisions (uuid, device_adapter_id, revision, content_hash, definition, secret_snapshot, created_by, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000c1001', open_adapter, 1, repeat('f', 64), jsonb_build_object('source', point_map)::json, 'recorded', asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            ('00000000-0000-4000-8000-0000000c1002', shut_adapter, 1, repeat('f', 64), jsonb_build_object('source', point_map)::json, 'recorded', asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.device_adapter_candidates (id, uuid, organization_id, device_adapter_id, source_device_id, sparkplug_device_id, preview, last_seen_at, status, created_at, updated_at) values
+            (open_unit, '00000000-0000-4000-8000-0000000c1101', acme, open_adapter, 'L05/VAV-33', 'vav-33', '{}', '2026-01-10 09:00:00', 'installed', '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (shut_unit, '00000000-0000-4000-8000-0000000c1102', acme, shut_adapter, 'A01/VAV-34', 'vav-34', '{}', '2026-01-10 09:00:00', 'installed', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.device_installations (uuid, organization_id, device_id, device_adapter_candidate_id, adapter_revision_uuid, manufacturer_serial, started_at, created_by, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000c1201', acme, collected, open_unit, '00000000-0000-4000-8000-0000000c1001', 'serial', '2026-01-10 09:00:00', asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            ('00000000-0000-4000-8000-0000000c1202', acme, closed, shut_unit, '00000000-0000-4000-8000-0000000c1002', 'serial', '2026-01-10 09:00:00', asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+
+        -- Commands waiting: two whose time ran out, one of Asha's and one of a person who left.
+        insert into public.device_commands (uuid, device_id, device_configuration_id, parameter_uuid, idempotency_key, value, status, outstanding_key, created_by, confirmed_at, expires_at, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000c1301', expiring, expiring_configuration, '00000000-0000-4000-8000-0000000c0a01', '00000000-0000-4000-8000-0000000c1401', '12', 'prepared', 'cmd-32:setpoint', asha, null, '2026-01-10 09:00:00+00', '2026-01-10 08:55:00+00', '2026-01-10 08:55:00+00'),
+            ('00000000-0000-4000-8000-0000000c1302', expiring, expiring_configuration, '00000000-0000-4000-8000-0000000c0a02', '00000000-0000-4000-8000-0000000c1402', 'true', 'pending', 'cmd-32:enabled', asha, '2026-01-10 08:59:30+00', '2026-01-10 09:00:00+00', '2026-01-10 08:59:00+00', '2026-01-10 08:59:30+00'),
+            ('00000000-0000-4000-8000-0000000c1303', expiring, expiring_configuration, '00000000-0000-4000-8000-0000000c0a04', '00000000-0000-4000-8000-0000000c1403', '3', 'observed', null, null, '2026-01-10 08:50:30+00', '2026-01-10 08:51:00+00', '2026-01-10 08:50:00+00', '2026-01-10 08:50:40+00'),
+            ('00000000-0000-4000-8000-0000000c1304', plain, plain_configuration, '00000000-0000-4000-8000-0000000c0a02', '00000000-0000-4000-8000-0000000c1404', 'false', 'pending', 'cmd-31:enabled', asha, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000c1305', plain, plain_configuration, '00000000-0000-4000-8000-0000000c0a03', '00000000-0000-4000-8000-0000000c1405', '"#00ff00"', 'sent', 'cmd-31:colour', null, '2026-01-10 09:00:00+00', '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+
+        -- A role that commands devices but may not release other people's overrides.
+        insert into public.roles (id, organization_id, name, display_name, is_default, guard_name, created_at, updated_at)
+            values (commander, acme, 'custom-commander', 'Commander', false, 'web', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.role_has_permissions (role_id, permission_id)
+            select commander, p.id from public.permissions p where p.guard_name = 'web' and p.name in ('Organization.view', 'Device.view', 'Device.command');
+    end
+    $$
+    SQL;
+// Vik gets the role once the refusals without it are recorded.
+$commandGrant = <<<'SQL'
+    insert into public.model_has_roles (role_id, model_type, model_id, organization_id)
+        select r.id, 'App\Domain\Shared\Models\User', u.id, r.organization_id from public.roles r, public.users u
+         where r.name = 'custom-commander' and u.email = 'viewer@example.test'
+    SQL;
+DB::unprepared($commandSetup);
+$examples['commands.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $commandSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$examples['commands.grant'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $commandGrant, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+$commandsOf = static fn (string $device): string => "/api/v1/organizations/{$acme->uuid}/devices/{$device}/commands";
+const COMMAND_PLAIN = '00000000-0000-4000-8000-0000000c0d01';
+const COMMAND_EXPIRING = '00000000-0000-4000-8000-0000000c0d02';
+const COMMAND_COLLECTED = '00000000-0000-4000-8000-0000000c0d03';
+const COMMAND_CLOSED = '00000000-0000-4000-8000-0000000c0d04';
+$commandOrder = [];
+$runtimeSays = static fn (mixed $body, int $status = 200): array => ['status' => $status, 'body' => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
+// One command request, with what the runtime answers its checks, and the places of its answer that hold now or a new UUID.
+$commandSend = static function (object $session, string $name, string $method, string $path, ?array $body, int $status, ?array $runtime = null, array $moments = [], array $generated = [])
+    use (&$examples, $expect, &$commandOrder, $runtimeSays): array {
+    $session->runtime = $runtime ?? $runtimeSays(['ok' => true]);
+    $expect($session->send($name, $method, $path, $body), $status, $name);
+    if ($moments !== []) {
+        $examples[$name]['moments'] = $moments;
+    }
+    if ($generated !== []) {
+        $examples[$name]['generated'] = $generated;
+    }
+    $commandOrder[] = $name;
+
+    return (array) ($examples[$name]['response']['body']->data ?? []);
+};
+$made = ['data.uuid'];
+$preparedAt = ['data.created_at', 'data.expires_at'];
+$confirmedAt = ['data.created_at', 'data.expires_at', 'data.confirmed_at'];
+$key = static fn (int $n): string => sprintf('00000000-0000-4000-8000-0000000c15%02d', $n);
+$setpoint = '00000000-0000-4000-8000-0000000c0a01';
+$plainBody = static fn (array $more = []): array => ['configuration_uuid' => '00000000-0000-4000-8000-0000000c0c01', 'parameter_uuid' => $setpoint, ...$more];
+
+$guest = $browser();
+$guest->send('commands.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$commandSend($guest, 'commands.index.guest', 'GET', $commandsOf(COMMAND_PLAIN), null, 401);
+$commandSend($guest, 'commands.prepare.guest', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(1), 'value' => 20]), 401);
+
+$asha = $browser();
+$asha->signIn('commands.login.admin', $admin->email);
+// The listing settles what ran out of time: an unconfirmed request is cancelled, a sent one uncertain.
+$commandSend($asha, 'commands.index.expired', 'GET', $commandsOf(COMMAND_EXPIRING), null, 200, null, ['data.1.completed_at', 'data.2.completed_at']);
+$commandSend($asha, 'commands.index.again', 'GET', $commandsOf(COMMAND_EXPIRING), null, 200, null, ['data.1.completed_at', 'data.2.completed_at']);
+$commandSend($asha, 'commands.index.unknown-device', 'GET', $commandsOf(NO_SUCH), null, 404);
+$commandSend($asha, 'commands.index.not-a-uuid', 'GET', $commandsOf('cmd-31'), null, 404);
+$commandSend($asha, 'commands.index.elsewhere', 'GET', "/api/v1/organizations/{$acme->uuid}/devices/".Device::where('organization_id', $beacon->getKey())->value('uuid').'/commands', null, 404);
+
+// What a command must say.
+foreach ([
+    'empty' => [],
+    'types' => ['configuration_uuid' => 'first', 'parameter_uuid' => 7, 'idempotency_key' => ['x'], 'override' => 'one_hour'],
+    'blank' => ['configuration_uuid' => ' ', 'parameter_uuid' => '', 'idempotency_key' => null, 'value' => null],
+    'override.both' => $plainBody(['idempotency_key' => $key(2), 'value' => 20, 'override' => ['duration' => 'one_hour', 'release_at' => '2099-01-01T00:00:00Z']]),
+    'override.other-key' => $plainBody(['idempotency_key' => $key(2), 'value' => 20, 'override' => ['until' => 'later']]),
+    'override.empty' => $plainBody(['idempotency_key' => $key(2), 'value' => 20, 'override' => []]),
+    'override.list' => $plainBody(['idempotency_key' => $key(2), 'value' => 20, 'override' => ['one_hour']]),
+    'override.unknown-duration' => $plainBody(['idempotency_key' => $key(2), 'value' => 20, 'override' => ['duration' => 'forever']]),
+    'override.past' => $plainBody(['idempotency_key' => $key(2), 'value' => 20, 'override' => ['release_at' => '2020-01-01T00:00:00Z']]),
+    'override.far' => $plainBody(['idempotency_key' => $key(2), 'value' => 20, 'override' => ['release_at' => '2099-01-01T00:00:00Z']]),
+    'override.not-a-date' => $plainBody(['idempotency_key' => $key(2), 'value' => 20, 'override' => ['release_at' => 'soon']]),
+] as $case => $body) {
+    $commandSend($asha, "commands.prepare.check.{$case}", 'POST', $commandsOf(COMMAND_PLAIN), $body, 422);
+}
+// What the profile allows.
+foreach ([
+    'unknown-configuration' => [$plainBody(['configuration_uuid' => NO_SUCH, 'idempotency_key' => $key(3), 'value' => 20]), 409],
+    'reading' => [$plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a05', 'idempotency_key' => $key(3), 'value' => 20]), 422],
+    'unknown-parameter' => [$plainBody(['parameter_uuid' => NO_SUCH, 'idempotency_key' => $key(3), 'value' => 20]), 422],
+    'text-for-number' => [$plainBody(['idempotency_key' => $key(3), 'value' => '20']), 422],
+    'over-the-rule' => [$plainBody(['idempotency_key' => $key(3), 'value' => 150]), 422],
+    'number-for-switch' => [$plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a02', 'idempotency_key' => $key(3), 'value' => 1]), 422],
+    'bad-colour' => [$plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a03', 'idempotency_key' => $key(3), 'value' => 'green']), 422],
+    'fraction-for-count' => [$plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a04', 'idempotency_key' => $key(3), 'value' => 2.5]), 422],
+    'not-a-time' => [$plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a06', 'idempotency_key' => $key(3), 'value' => 'whenever']), 422],
+    'not-base64' => [$plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a07', 'idempotency_key' => $key(3), 'value' => '***']), 422],
+    'duration-for-plain' => [$plainBody(['idempotency_key' => $key(3), 'value' => 20, 'override' => ['duration' => 'one_hour']]), 422],
+] as $case => [$body, $status]) {
+    $commandSend($asha, "commands.prepare.refused.{$case}", 'POST', $commandsOf(COMMAND_PLAIN), $body, $status);
+}
+// What is outstanding already: by Asha, and by somebody who left.
+$commandSend($asha, 'commands.prepare.held', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a02', 'idempotency_key' => $key(4), 'value' => true]), 409);
+$commandSend($asha, 'commands.prepare.held.former', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a03', 'idempotency_key' => $key(4), 'value' => '#0000ff']), 409);
+// What the runtime refuses.
+foreach ([
+    'runtime-422' => [$runtimeSays(['message' => 'The device is not connected.'], 422), 422],
+    'runtime-500' => [$runtimeSays(['message' => 'down'], 500), 503],
+    'runtime-refused' => [['refuse' => true], 503],
+] as $case => [$given, $status]) {
+    $commandSend($asha, "commands.prepare.{$case}", 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(5), 'value' => 20]), $status, $given);
+}
+$asha->runtime = null;
+$expect($asha->send('commands.prepare.not-configured', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(5), 'value' => 20])), 503, 'a command with no runtime');
+$commandOrder[] = 'commands.prepare.not-configured';
+
+// Prepared, the same request again, and the key for something else.
+$prepared = $commandSend($asha, 'commands.prepare', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(6), 'value' => 21.5]), 201, null, $preparedAt, $made);
+$commandSend($asha, 'commands.prepare.repeated', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(6), 'value' => 21.5]), 201, null, $preparedAt, $made);
+$commandSend($asha, 'commands.prepare.repeated.other-value', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(6), 'value' => 22]), 409);
+$commandSend($asha, 'commands.prepare.repeated.whole', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(6), 'value' => 21.5]), 201, null, $preparedAt, $made);
+$commandSend($asha, 'commands.prepare.second', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(7), 'value' => 30]), 409);
+
+// Vik may see the device and command nothing, then may command it.
+$vik = $browser();
+$vik->signIn('commands.login.viewer', $viewer->email);
+$commandSend($vik, 'commands.index.viewer', 'GET', $commandsOf(COMMAND_PLAIN), null, 200, null, ['data.0.created_at', 'data.0.expires_at'], ['data.0.uuid']);
+$commandSend($vik, 'commands.prepare.viewer', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['idempotency_key' => $key(8), 'value' => 20]), 403);
+$commandSend($vik, 'commands.confirm.viewer', 'POST', $commandsOf(COMMAND_PLAIN)."/{$prepared['uuid']}/confirm", ['confirmed' => true], 403);
+DB::unprepared($commandGrant);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+$commandOrder[] = 'commands.grant';
+$commandSend($vik, 'commands.confirm.not-theirs', 'POST', $commandsOf(COMMAND_PLAIN)."/{$prepared['uuid']}/confirm", ['confirmed' => true], 403);
+$commandSend($vik, 'commands.cancel.not-theirs', 'POST', $commandsOf(COMMAND_PLAIN)."/{$prepared['uuid']}/cancel", null, 404);
+
+// Confirmed: what the parameter read before goes with it.
+$commandSend($asha, 'commands.confirm.check', 'POST', $commandsOf(COMMAND_PLAIN)."/{$prepared['uuid']}/confirm", ['confirmed' => false], 422);
+$commandSend($asha, 'commands.confirm.unknown', 'POST', $commandsOf(COMMAND_PLAIN).'/'.NO_SUCH.'/confirm', ['confirmed' => true], 404);
+$commandSend($asha, 'commands.confirm.other-device', 'POST', $commandsOf(COMMAND_EXPIRING)."/{$prepared['uuid']}/confirm", ['confirmed' => true], 404);
+$commandSend($asha, 'commands.confirm', 'POST', $commandsOf(COMMAND_PLAIN)."/{$prepared['uuid']}/confirm", ['confirmed' => 'yes'], 200,
+    $runtimeSays(['ok' => true, 'session_id' => 'session-31', 'current_value' => 20]), $confirmedAt);
+$commandSend($asha, 'commands.confirm.again', 'POST', $commandsOf(COMMAND_PLAIN)."/{$prepared['uuid']}/confirm", ['confirmed' => 1], 200, null, $confirmedAt);
+$commandSend($asha, 'commands.cancel.confirmed', 'POST', $commandsOf(COMMAND_PLAIN)."/{$prepared['uuid']}/cancel", null, 409);
+
+// Prepared and cancelled.
+$cancelled = $commandSend($asha, 'commands.prepare.to-cancel', 'POST', $commandsOf(COMMAND_PLAIN), $plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a04', 'idempotency_key' => $key(9), 'value' => 7]), 201, null, $preparedAt, $made);
+$commandSend($asha, 'commands.cancel', 'POST', $commandsOf(COMMAND_PLAIN)."/{$cancelled['uuid']}/cancel", null, 200, null, ['data.created_at', 'data.expires_at', 'data.completed_at']);
+$commandSend($asha, 'commands.cancel.again', 'POST', $commandsOf(COMMAND_PLAIN)."/{$cancelled['uuid']}/cancel", null, 409);
+$commandSend($asha, 'commands.confirm.cancelled', 'POST', $commandsOf(COMMAND_PLAIN)."/{$cancelled['uuid']}/confirm", ['confirmed' => true], 409);
+
+// Sent in one step, and already where it was asked to be.
+$commandSend($asha, 'commands.send.check', 'POST', $commandsOf(COMMAND_PLAIN).'/send', ['value' => 1], 422);
+$commandSend($asha, 'commands.send.already', 'POST', $commandsOf(COMMAND_PLAIN).'/send', $plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a04', 'idempotency_key' => $key(10), 'value' => 5]), 201,
+    $runtimeSays(['ok' => true, 'already_at_target' => true, 'current_value' => 5]), [...$confirmedAt, 'data.completed_at'], $made);
+$commandSend($asha, 'commands.send.stamp', 'POST', $commandsOf(COMMAND_PLAIN).'/send', $plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a06', 'idempotency_key' => $key(11), 'value' => '2026-03-01T10:00:00Z']), 201,
+    $runtimeSays(['ok' => true]), $confirmedAt, $made);
+$commandSend($asha, 'commands.send.runtime-refused', 'POST', $commandsOf(COMMAND_PLAIN).'/send', $plainBody(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0a07', 'idempotency_key' => $key(12), 'value' => 'AAEC']), 503, ['refuse' => true]);
+$commandSend($asha, 'commands.index', 'GET', $commandsOf(COMMAND_PLAIN), null, 200, null,
+    ['data.0.created_at', 'data.0.expires_at', 'data.0.confirmed_at', 'data.1.created_at', 'data.1.expires_at', 'data.1.confirmed_at', 'data.1.completed_at',
+        'data.2.created_at', 'data.2.expires_at', 'data.2.completed_at', 'data.3.created_at', 'data.3.expires_at', 'data.3.confirmed_at'],
+    ['data.0.uuid', 'data.1.uuid', 'data.2.uuid', 'data.3.uuid']);
+
+// A building's server: writing off on a connection, limits and states, a point the map does
+// not mark, and an override point taken out of automatic until a time.
+$collected = static fn (array $more): array => ['configuration_uuid' => '00000000-0000-4000-8000-0000000c0c03', ...$more];
+$commandSend($asha, 'commands.building.writing-off', 'POST', $commandsOf(COMMAND_CLOSED).'/send',
+    ['configuration_uuid' => '00000000-0000-4000-8000-0000000c0c04', 'parameter_uuid' => '00000000-0000-4000-8000-0000000c0b03', 'idempotency_key' => $key(20), 'value' => 50], 409);
+$commandSend($asha, 'commands.building.over-limit', 'POST', $commandsOf(COMMAND_COLLECTED).'/send', $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b03', 'idempotency_key' => $key(21), 'value' => 150]), 422);
+$commandSend($asha, 'commands.building.unknown-state', 'POST', $commandsOf(COMMAND_COLLECTED).'/send', $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01', 'idempotency_key' => $key(21), 'value' => 5]), 422);
+$commandSend($asha, 'commands.building.not-a-point', 'POST', $commandsOf(COMMAND_COLLECTED).'/send', $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b04', 'idempotency_key' => $key(21), 'value' => true]), 409);
+$commandSend($asha, 'commands.building.duration-for-damper', 'POST', $commandsOf(COMMAND_COLLECTED).'/send', $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b03', 'idempotency_key' => $key(21), 'value' => 40, 'override' => ['duration' => 'one_hour']]), 422);
+$commandSend($asha, 'commands.building.damper', 'POST', $commandsOf(COMMAND_COLLECTED).'/send', $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b03', 'idempotency_key' => $key(22), 'value' => 40]), 201,
+    $runtimeSays(['ok' => true, 'session_id' => 'session-33']), $confirmedAt, $made);
+$manual = $commandSend($asha, 'commands.building.manual', 'POST', $commandsOf(COMMAND_COLLECTED).'/send', $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01', 'idempotency_key' => $key(23), 'value' => 1, 'override' => ['duration' => 'one_hour']]), 201,
+    $runtimeSays(['ok' => true, 'session_id' => 'session-33', 'current_value' => 0]), [...$confirmedAt, 'data.override_release_at'], $made);
+// The runtime saw it: the mode is out of automatic, Asha's override.
+$expect($reporter->send('commands.building.observed', 'POST', '/api/internal/devices/events', ['uuid' => '00000000-0000-4000-8000-0000000c1601', 'type' => 'command.status.v1',
+    'payload' => ['organization_uuid' => $acme->uuid, 'device_uuid' => COMMAND_COLLECTED, 'command_uuid' => $manual['uuid'], 'status' => 'observed']], RUNTIME), 200, 'the override observed');
+$commandOrder[] = 'commands.building.observed';
+// Putting it back is somebody else's to do only with the permission; a new duration of Asha's moves it.
+$commandSend($vik, 'commands.building.release-not-theirs', 'POST', $commandsOf(COMMAND_COLLECTED).'/send', $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01', 'idempotency_key' => $key(24), 'value' => 0]), 403);
+$commandSend($vik, 'commands.building.vik-manual', 'POST', $commandsOf(COMMAND_COLLECTED), $collected(['parameter_uuid' => '00000000-0000-4000-8000-0000000c0b01', 'idempotency_key' => $key(25), 'value' => 2]), 201,
+    null, [...$preparedAt, 'data.override_release_at'], $made);
+$commandEffects = <<<'SQL'
+    select json_build_object(
+        'commands', (select json_agg(json_build_object('device', d.code, 'parameter', c.parameter_uuid, 'value', c.value, 'status', c.status, 'by', u.name,
+            'outstanding', c.outstanding_key, 'confirmed', c.confirmed_at is not null, 'completed', c.completed_at is not null, 'diagnostic', c.diagnostic, 'previous', c.previous_value,
+            'override', c.override_duration, 'release_at', c.override_release_at is not null, 'origin', c.origin, 'expires_in_seconds', case when c.confirmed_at is not null then round(extract(epoch from c.expires_at - c.confirmed_at)) end)
+            order by d.code, c.idempotency_key) from public.device_commands c join public.devices d on d.id = c.device_id left join public.users u on u.id = c.created_by
+            where d.code in ('cmd-31', 'cmd-32', 'vav-33', 'vav-34')),
+        'outbox', (select json_agg(o.payload - 'command_uuid' - 'confirmed_at' - 'expires_at' order by o.payload->>'parameter_uuid', o.payload->>'value')
+            from public.device_outbox o where o.type = 'device.command.v1' and o.payload->>'device_uuid' like '00000000-0000-4000-8000-0000000c0d0%'),
+        'activity', (select json_agg(json_build_object('event', a.event, 'by', u.name, 'properties', a.properties::jsonb - 'device_uuid' - 'command_uuid' - 'release_at') order by a.id)
+            from public.activity_log a left join public.users u on u.id = a.causer_id
+            where a.event like 'command.%' or a.event like 'override.%'),
+        'overrides', (select json_agg(json_build_object('device', d.code, 'key', o.parameter_key, 'value', o.value, 'automatic', o.automatic, 'by', u.name, 'release_at', o.release_at is not null,
+            'released', o.released_at is not null, 'ended', o.ended) order by o.id) from public.overrides o join public.devices d on d.id = o.device_id left join public.users u on u.id = o.made_by),
+        'events', (select json_agg(e.snapshot::jsonb - 'command_uuid' order by e.sequence) from public.integration_events e where e.type = 'command.status.v1' and e.device_uuid::text like '00000000-0000-4000-8000-0000000c0d0%')
+    )::text as effects
+    SQL;
+$examples['commands.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $commandEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($commandEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$examples['commands.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $commandOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Put back.
+// Children first out, parents first in.
+foreach (array_reverse($commandTables) as $table) {
+    DB::statement("delete from public.{$table}");
+}
+foreach ($commandTables as $table) {
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('drop schema recorded_before cascade');
+DB::statement("delete from public.model_has_roles where role_id in (select id from public.roles where name = 'custom-commander')");
+DB::statement("delete from public.role_has_permissions where role_id in (select id from public.roles where name = 'custom-commander')");
+DB::statement("delete from public.roles where name = 'custom-commander'");
+DB::statement("delete from public.device_installations where uuid::text like '00000000-0000-4000-8000-0000000c12%'");
+DB::statement("delete from public.device_adapter_candidates where uuid::text like '00000000-0000-4000-8000-0000000c11%'");
+DB::statement("delete from public.device_adapter_revisions where uuid::text like '00000000-0000-4000-8000-0000000c10%'");
+DB::statement("delete from public.device_adapters where uuid::text like '00000000-0000-4000-8000-0000000c0f%'");
+DB::statement("delete from public.adapter_connections where uuid::text like '00000000-0000-4000-8000-0000000c0e%'");
+DB::statement("delete from public.device_configurations where uuid::text like '00000000-0000-4000-8000-0000000c0c%'");
+DB::statement("delete from public.devices where uuid::text like '00000000-0000-4000-8000-0000000c0d%'");
+DB::table('organizations')->where('id', $acme->getKey())->update(['building_writes_enabled' => $acmeWrites]);
+app(PermissionRegistrar::class)->forgetCachedPermissions();
+putenv('IOT_BUILDING_WRITES_ENABLED');
+unset($_ENV['IOT_BUILDING_WRITES_ENABLED'], $_SERVER['IOT_BUILDING_WRITES_ENABLED']);
 
 /* ------------------------------------------------------------- keeping them */
 

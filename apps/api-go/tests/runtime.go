@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -22,7 +24,7 @@ type Runtime struct {
 	t        testing.TB
 	mu       sync.Mutex
 	name     string
-	expected *RuntimeExchange
+	expected []RuntimeExchange
 	asked    int
 }
 
@@ -35,12 +37,12 @@ func newRuntime(t testing.TB) *Runtime {
 	return runtime
 }
 
-// Expect sets what the next replayed example asks the runtime; nil when it asks
-// nothing.
-func (rt *Runtime) Expect(name string, exchange *RuntimeExchange) {
+// Expect sets what the next replayed example asks the runtime, in order; none when it
+// asks nothing.
+func (rt *Runtime) Expect(name string, exchanges []RuntimeExchange) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	rt.name, rt.expected, rt.asked = name, exchange, 0
+	rt.name, rt.expected, rt.asked = name, exchanges, 0
 }
 
 // Done fails the test when the example asked the runtime and this application did not.
@@ -48,21 +50,29 @@ func (rt *Runtime) Done() {
 	rt.t.Helper()
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	if rt.expected != nil && rt.asked == 0 {
-		rt.t.Errorf("example %s: the PHP application asked the runtime %s %s; this application did not", rt.name, rt.expected.Request.Method, rt.expected.Request.Path)
+	if rt.asked < len(rt.expected) {
+		missed := rt.expected[rt.asked].Request
+		rt.t.Errorf("example %s: the PHP application asked the runtime %s %s; this application did not", rt.name, missed.Method, missed.Path)
 	}
 }
 
 func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 	rt.mu.Lock()
-	expected, name := rt.expected, rt.name
+	exchanges, name := rt.expected, rt.name
 	rt.asked++
 	asked := rt.asked
 	rt.mu.Unlock()
 
 	// A client may try a dropped connection again; a runtime that cannot be reached
 	// refuses every try.
-	if expected == nil || (asked > 1 && !expected.Response.Refuse) {
+	var expected *RuntimeExchange
+	switch {
+	case asked <= len(exchanges):
+		expected = &exchanges[asked-1]
+	case len(exchanges) > 0 && exchanges[len(exchanges)-1].Response.Refuse:
+		expected = &exchanges[len(exchanges)-1]
+	}
+	if expected == nil {
 		rt.t.Errorf("example %s: this application asked the runtime %s %s, which the PHP application did not", name, r.Method, r.URL)
 		w.WriteHeader(http.StatusInternalServerError)
 
@@ -82,6 +92,19 @@ func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if !reflect.DeepEqual(query, want.Query) {
 		rt.t.Errorf("example %s: asked the runtime with %v, the PHP application with %v", name, query, want.Query)
+	}
+	if len(want.Body) > 0 {
+		var got, sent any
+		body, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(body, &got); err != nil {
+			rt.t.Errorf("example %s: sent the runtime a body that is not JSON: %s", name, body)
+		}
+		if err := json.Unmarshal(want.Body, &sent); err != nil {
+			rt.t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, sent) {
+			rt.t.Errorf("example %s: sent the runtime %s, the PHP application sent %s", name, body, want.Body)
+		}
 	}
 	for header, value := range want.Headers {
 		if value != nil && r.Header.Get(header) != *value {

@@ -50,6 +50,8 @@ type Example struct {
 	// Runtime is what the PHP application asked the device runtime while answering,
 	// and what the fake runtime answered; nil when it asked nothing.
 	Runtime *RuntimeExchange `json:"runtime"`
+	// Runtimes are the requests, in order, when it asked the runtime more than once.
+	Runtimes []RuntimeExchange `json:"runtimes"`
 	// Moments are the places in the body (dotted paths) that hold the time the request
 	// was answered: they must hold a time in either answer, not the same one.
 	Moments []string `json:"moments"`
@@ -67,6 +69,8 @@ type RuntimeExchange struct {
 		Path    string             `json:"path"`
 		Query   map[string]string  `json:"query"`
 		Headers map[string]*string `json:"headers"`
+		// Body is what a request that is not a read sent, as JSON.
+		Body json.RawMessage `json:"body"`
 	} `json:"request"`
 	Response struct {
 		Status int    `json:"status"`
@@ -146,6 +150,9 @@ type Browser struct {
 	SendToken bool
 	// Runtime is the fake device runtime the application asks, if it has one.
 	Runtime *Runtime
+	// Rewrite replaces text in a recorded path before it is sent: a UUID the PHP
+	// application made, by the one this application made in its place.
+	Rewrite map[string]string
 	token   string
 }
 
@@ -234,14 +241,23 @@ func (b *Browser) Replay(name string) *webtest.Response {
 		}
 	}
 	if b.Runtime != nil {
-		b.Runtime.Expect(name, example.Runtime)
+		exchanges := example.Runtimes
+		if example.Runtime != nil {
+			exchanges = []RuntimeExchange{*example.Runtime}
+		}
+		b.Runtime.Expect(name, exchanges)
 	}
-	res := b.Send(example.Request.Method, example.Request.Path, example.Request.Body, headers)
+	path, body := example.Request.Path, example.Request.Body
+	for recorded, made := range b.Rewrite {
+		path = strings.ReplaceAll(path, recorded, made)
+		body = bytes.ReplaceAll(body, []byte(recorded), []byte(made))
+	}
+	res := b.Send(example.Request.Method, path, body, headers)
 	if b.Runtime != nil {
 		b.Runtime.Done()
 	}
 
-	Matches(b.t, name, res)
+	matches(b.t, name, res, b.Rewrite)
 
 	return res
 }
@@ -275,6 +291,13 @@ var timed = []string{"Retry-After", "X-RateLimit-Reset"}
 // Matches fails the test where a response differs from a recorded example's, and
 // writes down that it matched when it does.
 func Matches(t testing.TB, name string, res *webtest.Response) {
+	t.Helper()
+	matches(t, name, res, nil)
+}
+
+// matches is Matches with the recorded UUIDs a browser rewrites read as the ones this
+// application made in their place.
+func matches(t testing.TB, name string, res *webtest.Response, rewrite map[string]string) {
 	t.Helper()
 	example := Recorded(t, name)
 	want := example.Response
@@ -328,6 +351,9 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 
 	// A body that says how long to wait says it in seconds, like the header.
 	body, recorded := res.Body, string(want.Body)
+	for made, instead := range rewrite {
+		recorded = strings.ReplaceAll(recorded, made, instead)
+	}
 	if wait, told := want.Headers["Retry-After"]; told && res.Header.Get("Retry-After") != "" {
 		body = strings.ReplaceAll(body, " "+res.Header.Get("Retry-After")+" seconds", " N seconds")
 		recorded = strings.ReplaceAll(recorded, " "+wait+" seconds", " N seconds")
@@ -398,6 +424,25 @@ func atMoment(body any, path string) bool {
 // placed replaces the text at a dotted path, where `*` is every item of a list. It is
 // false when the path leads nowhere or a place holds something else.
 func placed(body any, keys []string, replace func(text string) (string, bool)) bool {
+	if index, err := strconv.Atoi(keys[0]); err == nil {
+		items, ok := body.([]any)
+		if !ok || index < 0 || index >= len(items) {
+			return false
+		}
+		if len(keys) > 1 {
+			return placed(items[index], keys[1:], replace)
+		}
+		text, ok := items[index].(string)
+		if !ok {
+			return false
+		}
+		placeholder, fits := replace(text)
+		if fits {
+			items[index] = placeholder
+		}
+
+		return fits
+	}
 	if keys[0] == "*" {
 		items, ok := body.([]any)
 		if !ok {

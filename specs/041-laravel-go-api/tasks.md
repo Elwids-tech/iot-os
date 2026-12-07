@@ -639,6 +639,15 @@ Notes from building Phase 4:
 
 - [ ] T058 [US4] Port Devices by the recipe (the rest of it, commands and overrides
   included)
+
+  Part 8k opens device commands: the list, preparing, sending, confirming and
+  cancelling, with a building's command points (writing on the connection, limits,
+  states, a point the map does not mark) and the override a command opens or moves
+  (its duration, a time of its own, the permission to release somebody else's). A
+  runtime report of a command's outcome now settles its override on this build. The
+  overrides API, the timed release of an override and an automation's command actions
+  stay for the next part. Recording it found two statuses the contract missed (503 on
+  preparing, 409 on cancelling), now in the supplements.
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the

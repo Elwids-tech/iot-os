@@ -129,19 +129,15 @@ func Test_internal_devices_workflow_reports_queue_pushes(t *testing.T) {
 	}
 }
 
-// A command to an override point and the answer a device move waits for belong to
-// later phases: the report is refused whole and leaves the command and the operation
-// as they were, for the runtime to send again.
-func Test_internal_devices_events_refuse_overrides_and_moves(t *testing.T) {
+// The answer a device move waits for belongs to a later phase: the report is refused
+// whole and leaves the operation as it was, for the runtime to send again.
+func Test_internal_devices_events_refuse_moves(t *testing.T) {
 	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
 	var setup string
 	if err := json.Unmarshal(tests.Recorded(t, "events.setup").Request.Body, &setup); err != nil {
 		t.Fatal(err)
 	}
 	exec(t, client, setup)
-	exec(t, client, `insert into public.overrides (uuid, organization_id, device_id, parameter_uuid, parameter_key, value, automatic, started_at)
-		select gen_random_uuid(), d.organization_id, d.id, c.parameter_uuid, 'setpoint', '1', '0', now()
-		  from public.device_commands c join public.devices d on d.id = c.device_id where c.uuid = '00000000-0000-4000-8000-0000000e00e1'`)
 	exec(t, client, `with moved as (
 		insert into public.device_moves (uuid, operation_uuid, request_hash, source_organization_id, target_organization_id, billing_account_id, mover_id, origin, status, review, confirmed_at)
 		select gen_random_uuid(), gen_random_uuid(), repeat('a', 64), d.organization_id, d.organization_id, o.billing_account_id, (select min(id) from public.users), 'devices', 'stopping', '{}', now()
@@ -152,8 +148,7 @@ func Test_internal_devices_events_refuse_overrides_and_moves(t *testing.T) {
 
 	runtime := tests.NewBrowser(t, client.Client)
 	for name, part := range map[string]string{
-		"events.command.observed": "a command to a device collected from a building's server",
-		"events.applied":          "a device move",
+		"events.applied": "a device move",
 	} {
 		var report map[string]any
 		if err := json.Unmarshal(tests.Recorded(t, name).Request.Body, &report); err != nil {
