@@ -20,6 +20,7 @@ import (
 
 	"app/support/api"
 	"app/support/php"
+	"app/support/settings"
 )
 
 // applicationType is the model a token of an application belongs to, as Sanctum writes
@@ -65,10 +66,25 @@ type Token struct {
 	Ability string
 }
 
-func (t Token) Handle(r *web.Request, next web.Next) *web.Response {
+func (t Token) Handle(r *web.Request, next web.Next) *web.Response { return t.handle(r, next, false) }
+
+// Either is AuthenticateApplication with `partner`: a read a partner application may
+// also make with the token of the person who connected it (ADR-033). A bearer shaped
+// like a JWT is taken for a person's token; the read then runs with the application's
+// grant and abilities, and may add what that person could do. Anything else is an
+// application's token, as Token takes it.
+type Either struct {
+	Ability string
+}
+
+func (e Either) Handle(r *web.Request, next web.Next) *web.Response {
+	return Token{Ability: e.Ability}.handle(r, next, true)
+}
+
+func (t Token) handle(r *web.Request, next web.Next, people bool) *web.Response {
 	ctx := r.Context()
 	named := r.PathValue("organization")
-	organizations, err := db.Select[struct{ ID int64 }](ctx, `select id from public.organizations where uuid = ? and deleted_at is null limit 1`, named)
+	organizations, err := db.Select[boundOrganization](ctx, `select id, uuid::text as uuid, name, partner_connections_enabled as enabled from public.organizations where uuid = ? and deleted_at is null limit 1`, named)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -77,6 +93,9 @@ func (t Token) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	plain := api.Bearer(r.Header.Get("Authorization"))
+	if people && strings.Count(plain, ".") == 2 {
+		return t.person(r, next, organizations[0], plain)
+	}
 	if plain == "" || len(plain) > 256 {
 		return api.Message(http.StatusUnauthorized, "Application token required.")
 	}
@@ -202,4 +221,34 @@ func list(stored *string) []string {
 	}
 
 	return values
+}
+
+// person is AuthenticatePartner in front of a read: partner applications must be on for
+// the deployment and the token must be a person's (Passport's guard, asked for the user);
+// then the connection decides as it does for what a partner does, and the application
+// must hold the ability. Only what the read answers is kept out of caches.
+func (t Token) person(r *web.Request, next web.Next, organization boundOrganization, plain string) *web.Response {
+	ctx := r.Context()
+	if !settings.From(ctx).Partners {
+		return api.Message(http.StatusNotFound, "Partner applications are not available on this platform.")
+	}
+	found, err := personFor(ctx, "Bearer "+plain)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if found == nil {
+		return api.Message(http.StatusUnauthorized, "A person's token for this application is required.")
+	}
+
+	return acting(r.WithContext(context.WithValue(ctx, personKey{}, found)), func(r *web.Request) *web.Response {
+		// Refused here or answered by the read, it leaves through AuthenticatePartner,
+		// which keeps it out of caches.
+		res := api.Message(http.StatusForbidden, "Application ability is not granted.")
+		if application := partnerOf(r.Context()).application; slices.Contains(application.Abilities, t.Ability) {
+			res = next(r.WithContext(context.WithValue(r.Context(), askedKey{}, asked{application, application.Abilities})))
+		}
+		res.Header.Set("Cache-Control", "no-store, private")
+
+		return res
+	}, organization)
 }

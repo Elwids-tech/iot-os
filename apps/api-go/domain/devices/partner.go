@@ -179,3 +179,91 @@ func optional(text *string) php.Value {
 
 	return *text
 }
+
+// CommandableFor is ReadController::commandable: the parameters a person could command
+// on the device now, for a partner application reading it with their token (ADR-033,
+// spec 040 FR-029). Nothing unless they may command devices and the device is active
+// and running its configuration; then each parameter that accepts commands and reports
+// state through the applied mapping and, for a device collected from a building's
+// server, that the deployed point map marks a command while writing is on, with its
+// limits or states.
+func CommandableFor(ctx context.Context, device int64, mayCommand bool) (php.List, error) {
+	commandable := php.List{}
+	if !mayCommand {
+		return commandable, nil
+	}
+	found, err := db.Select[struct {
+		Lifecycle        string
+		DeploymentStatus string
+		Profile          *string
+		Mappings         *string
+	}](ctx, `select d.lifecycle, d.deployment_status, c.definition->>'profile_canonical_json' as profile, (c.definition->'mappings')::text as mappings
+		from public.devices d left join public.device_configurations c on c.device_id = d.id and c.uuid = d.applied_configuration_uuid
+		where d.id = ? order by c.id limit 1`, device)
+	if err != nil || len(found) == 0 {
+		return commandable, err
+	}
+	row := found[0]
+	if row.Lifecycle != "active" || (row.DeploymentStatus != "applied" && row.DeploymentStatus != "failed") {
+		return commandable, nil
+	}
+
+	// BuildingWrites::commandPoints: none for a device that is not collected, and every
+	// point closed while writing is off.
+	var points map[string]*php.Object
+	adapter, err := adapterOf(ctx, device)
+	if err != nil {
+		return nil, err
+	}
+	if adapter != nil {
+		points = map[string]*php.Object{}
+		refusal, err := writingRefusal(ctx, adapter.ConnectionID)
+		if err != nil {
+			return nil, err
+		}
+		if refusal == nil {
+			pointMap, err := appliedPointMap(ctx, adapter.AppliedRevisionUUID, false)
+			if err != nil {
+				return nil, err
+			}
+			points = mapCommands(pointMap)
+		}
+	}
+
+	mappings := decodedList(row.Mappings)
+	for _, value := range parametersOf(row.Profile) {
+		parameter, _ := php.ObjectOf(value)
+		if parameter == nil {
+			continue
+		}
+		uuid, _ := parameter.Get("uuid")
+		key, _ := parameter.Get("key")
+		var metric php.Value
+		if mapping := firstWhere(mappings, "parameter_uuid", rules.String(uuid)); mapping != nil {
+			metric, _ = mapping.Get("command_metric")
+		}
+		if !truthyKey(parameter, "accepts_command") || !truthyKey(parameter, "reports_state") || !rules.Truthy(metric) {
+			continue
+		}
+		entry := php.NewObject()
+		entry.Set("uuid", uuid)
+		entry.Set("key", key)
+		entry.Set("limits", nil)
+		entry.Set("states", nil)
+		if points != nil {
+			command := points[rules.String(key)]
+			if command == nil {
+				continue
+			}
+			if limits, _ := command.Get("limits"); limits != nil {
+				entry.Set("limits", limits)
+			}
+			if states, _ := command.Get("states"); states != nil {
+				entry.Set("states", states)
+			}
+		}
+		commandable = append(commandable, entry)
+	}
+
+	return commandable, nil
+}

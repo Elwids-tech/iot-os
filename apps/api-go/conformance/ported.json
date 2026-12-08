@@ -565,6 +565,10 @@
       "contract": "sha256:be27e503f98914e846ea5272d9d57a7289e3d0102dbb701e16646cfe8dcb0f5e",
       "ported_in": "404"
     },
+    "read.device": {
+      "contract": "sha256:b1acfea0f8b3d2608a5562756b9672a9b3937e0fe791c0ab7cd994387159f934",
+      "ported_in": "411"
+    },
     "read.devices": {
       "contract": "sha256:e11bd838e5705eb54d36d3de28f56fe58f9c53317c96e19a94bc32b35fb2119c",
       "ported_in": "409"

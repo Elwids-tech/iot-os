@@ -49,7 +49,9 @@ type Operation struct {
 	Application string
 	// Partner: only for a partner application acting for the person who connected it,
 	// with that person's token (the contract's `partnerToken`, ADR-033), counted for each
-	// person and for each connection.
+	// person and for each connection. With Application as well, either token will do: a
+	// read that a partner application may also make for the person (`partner` on
+	// AuthenticateApplication), counted for each address.
 	Partner bool
 }
 
@@ -212,6 +214,7 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.UpdateAccess, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-share-targets", Handler: dashboards.ShareTargets, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices", Handler: integrations.Devices, Throttle: &integrationLimit, Application: "devices:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}", Handler: integrations.Device, Throttle: &integrationLimit, Application: "devices:read", Partner: true},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/alerts", Handler: integrations.Alerts, Throttle: &integrationLimit, Application: "alerts:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/alerts/{uuid}", Handler: integrations.Alert, Throttle: &integrationLimit, Application: "alerts:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/sites", Handler: integrations.Sites, Throttle: &integrationLimit, Application: "entities:read"},
@@ -236,7 +239,7 @@ func API(route *routing.Router, cfg *config.Config) {
 			}
 		}
 		// A person's token is checked before anything is counted, as `auth:partner` is.
-		if operation.Partner {
+		if operation.Partner && operation.Application == "" {
 			guards = append(guards, integrations.Person{})
 		}
 		// Counted before anything else, so a refused sign-in costs a try too: Laravel's
@@ -260,10 +263,12 @@ func API(route *routing.Router, cfg *config.Config) {
 		if operation.Reporter {
 			guards = append(guards, adapters.Reporter{})
 		}
-		if operation.Application != "" {
+		switch {
+		case operation.Application != "" && operation.Partner:
+			guards = append(guards, integrations.Either{Ability: operation.Application})
+		case operation.Application != "":
 			guards = append(guards, integrations.Token{Ability: operation.Application})
-		}
-		if operation.Partner {
+		case operation.Partner:
 			guards = append(guards, integrations.Partner{})
 		}
 		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
