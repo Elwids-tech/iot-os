@@ -953,6 +953,14 @@ Notes from building Phase 4:
   may not see; the next cursor passes the ones left out. Each snapshot goes through PHP's
   decode and encode (`php.Decode`). The examples say where a sealed cursor is, and the
   tests open both and compare what they hold.
+
+  Part 11g ports the latest telemetry reads (`telemetry.latest`, `telemetry.latestBatch`):
+  the runtime's latest readings for a granted device, or up to 100 at once, passing on
+  the fields the contract names in the order the runtime gave them, under the keys it
+  used (`array_map` keeps them). The batch refuses the whole request when any device is
+  outside the grant, and fails, as PHP does, for a UUID sent in capitals (found by the
+  query, then missed as a key). The runtime's refusal (422) and timeout (504) were not
+  in the contract; they are now (drift log).
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25
