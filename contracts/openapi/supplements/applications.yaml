@@ -9,7 +9,17 @@ operations:
     responses:
       '422':
         $ref: '#/components/responses/Unprocessable'
+  PUT /v1/organizations/{organization}/applications/{application}:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
   POST /v1/organizations/{organization}/applications/{application}/token:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/applications/{application}/revoke:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'

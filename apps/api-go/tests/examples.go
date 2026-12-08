@@ -67,6 +67,9 @@ type Example struct {
 	// Sealed are the places in the body (dotted paths) that hold text encrypted with the
 	// application key: they must hold the same text once opened.
 	Sealed []string `json:"sealed"`
+	// Patterned are the places in the body (dotted paths) that hold a secret made while
+	// answering, each with the pattern it must match in either answer.
+	Patterned map[string]string `json:"patterned"`
 }
 
 // RuntimeExchange is one request to the device runtime and its answer.
@@ -406,6 +409,14 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 			differs("%s is not sealed with the application key: %s", place, res.Body)
 		}
 		sealedAt(expected, place)
+	}
+	for place, pattern := range example.Patterned {
+		shape := regexp.MustCompile(pattern)
+		matches := func(text string) (string, bool) { return "a secret shaped " + pattern, shape.MatchString(text) }
+		if !placed(got, strings.Split(place, "."), matches) {
+			differs("%s does not match %s: %s", place, pattern, res.Body)
+		}
+		placed(expected, strings.Split(place, "."), matches)
 	}
 	for _, list := range example.Unordered {
 		unordered(got, list)

@@ -969,6 +969,15 @@ Notes from building Phase 4:
   `earlier.<consumed>.<hops>.<cursor>` cursor; history asks every part at one bucket
   width and lists the earlier parts' series first. The window rule's pattern holds a
   pipe, so a `regex:/…/` rule now ends at its closing slash.
+  Part 11i ports managing applications (`application.index`, `store`, `update`,
+  `rotate`, `revoke`, `partnerClient`, `removePartnerClient`), thirty a minute for each
+  person: grants of devices or a scope checked as ApplicationController does, fifty to
+  an organization, each change under the application's lock and its revision (409 when
+  stale or revoked), a new token or grant retiring the old tokens and the pending
+  webhook deliveries, a partner client whose return addresses are https or http on
+  localhost, and revoking or removing it disconnecting everybody who connected it. The
+  contract now lists the 409 of `update` and `revoke` and the message-only 422 of
+  `rotate`.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25

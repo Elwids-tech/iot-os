@@ -7134,6 +7134,233 @@ DB::statement("delete from public.automation_alerts where uuid::text like '00000
 DB::statement("delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ab1d%'");
 DB::statement("delete from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000ab1f%'");
 
+/* ----------------------------------------------------- managing applications */
+
+// An organization's managers make integration applications, change their grants, issue
+// and revoke their tokens and make them partner applications (spec 030, ADR-033; spec
+// 041 Part 11i). Each person's thirty a minute starts afresh where a test's browser
+// does. All of it is undone afterwards.
+$manageSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        admin bigint := (select id from public.users where email = 'admin@example.test');
+        viewer bigint := (select id from public.users where email = 'viewer@example.test');
+        hall bigint := (select id from public.entities where path = 'PackagingHall' and organization_id = acme);
+        annex bigint := (select id from public.entities where path = 'Annex' and organization_id = acme);
+        pump1 text := (select uuid::text from public.devices where code = 'pump-01' and organization_id = acme);
+        pump2 text := (select uuid::text from public.devices where code = 'pump-02' and organization_id = acme);
+        fan6 text := (select uuid::text from public.devices where code = 'fan-06' and organization_id = acme);
+        till2 text := (select uuid::text from public.devices where code = 'till-02' and organization_id = harbour);
+    begin
+        -- A second manager, signed in as the admin is, so each keeps a thirty a minute of their own.
+        insert into public.users (id, name, email, password, email_verified_at, created_at, updated_at)
+          select 990031, 'Pat Partner', 'partners@example.test', password, email_verified_at, '2026-01-09 08:00:00', '2026-01-09 08:00:00' from public.users where id = admin;
+        insert into public.organization_user (organization_id, user_id)
+          select acme, id from public.users where email = 'partners@example.test';
+        insert into public.model_has_roles (role_id, model_type, model_id, organization_id)
+          select r.role_id, r.model_type, (select id from public.users where email = 'partners@example.test'), acme
+            from public.model_has_roles r where r.model_id = admin and r.organization_id = acme;
+        insert into public.entity_types
+          select (jsonb_populate_record(null::public.entity_types, to_jsonb(t) || jsonb_build_object('id', nextval('public.entity_types_id_seq'),
+              'uuid', '00000000-0000-4000-8000-0000000ab8a1', 'key', 'area', 'name', 'Area', 'top_level', false))).*
+            from public.entity_types t where t.key = 'site' and t.organization_id = acme;
+        insert into public.entities
+          select (jsonb_populate_record(null::public.entities, to_jsonb(e) || jsonb_build_object('id', nextval('public.entities_id_seq'), 'uuid', v.uuid,
+              'entity_type_id', coalesce(v.type, e.entity_type_id), 'parent_id', v.parent, 'name', v.name, 'path_name', v.path_name, 'path', v.path,
+              'depth', v.depth, 'archived_at', v.archived))).*
+            from public.entities e, (values
+                ('00000000-0000-4000-8000-0000000ab8b1', (select id from public.entity_types where uuid = '00000000-0000-4000-8000-0000000ab8a1'), hall, 'Line A', 'LineA', 'PackagingHall.LineA', 1, null::timestamptz),
+                ('00000000-0000-4000-8000-0000000ab8b2', null::bigint, null::bigint, 'Old store', 'OldStore', 'OldStore', 0, '2026-01-01 00:00:00+00'::timestamptz)) as v(uuid, type, parent, name, path_name, path, depth, archived)
+           where e.id = annex;
+        insert into public.entity_closure (ancestor_id, descendant_id, depth)
+          select hall, id, 1 from public.entities where uuid = '00000000-0000-4000-8000-0000000ab8b1'
+          union all select id, id, 0 from public.entities where uuid::text like '00000000-0000-4000-8000-0000000ab8b%';
+        insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab8c1', 'Hall scope', 'recorded', null, '["https:\/\/partner.example.com\/back"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00');
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, revision, grant_revision, revoked_at, oauth_client_id, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab0f1', acme, 'Plant reader', '["devices:read","events:read","telemetry:read"]', json_build_array(pump2, pump1), null, 1, 1, null, null, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab0f2', acme, 'Hall scope', '["devices:read","alerts:read"]', '[]',
+                json_build_array((select uuid::text from public.entities where id = hall), '00000000-0000-4000-8000-0000000ab8b1'), 3, 2, null, '00000000-0000-4000-8000-0000000ab8c1', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab0f3', acme, 'Retired', '["devices:read"]', json_build_array(fan6), null, 2, 1, '2026-01-08 00:00:00+00', null, '2026-01-07 08:00:00+00', '2026-01-08 00:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab0f4', harbour, 'Harbour reader', '["devices:read"]', json_build_array(till2), null, 1, 1, null, null, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.personal_access_tokens (id, tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at)
+          select 990000 + n, 'App\Domain\Integrations\Models\IntegrationApplication',
+              (select id from public.integration_applications where uuid = ('00000000-0000-4000-8000-0000000ab0f' || n - 19)::uuid),
+              'application', encode(sha256(convert_to('recorded-token-' || n, 'UTF8')), 'hex'), '["devices:read"]', timestamp '2099-01-01 00:00:00', '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from generate_series(20, 21) as n;
+        insert into public.agent_connections (uuid, user_id, organization_id, oauth_client_id, access_level, expires_at, integration_application_id, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab8d1', admin, acme, '00000000-0000-4000-8000-0000000ab8c1', 'operate', '2099-01-01 00:00:00+00',
+                (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ab0f2'), '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab8d2', viewer, acme, '00000000-0000-4000-8000-0000000ab8c1', 'operate', '2020-01-01 00:00:00+00',
+                (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ab0f2'), '2019-12-01 08:00:00+00', '2019-12-01 08:00:00+00');
+        insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at) values
+            ('recorded-partner-access-token', admin, '00000000-0000-4000-8000-0000000ab8c1', null, '["operate"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00', '2099-01-01 00:00:00');
+        insert into public.integration_events (uuid, organization_id, sequence, device_uuid, resource_uuid, type, snapshot, occurred_at, recorded_at) values
+            ('00000000-0000-4000-8000-0000000ab8e3', acme, 1, pump1::uuid, '00000000-0000-4000-8000-0000000ab8e4', 'command.status.v1', '{}', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.integration_webhooks (uuid, integration_application_id, url, secret, revision, grant_revision, enabled, cursor, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ab8f' || n)::uuid, (select id from public.integration_applications where uuid = ('00000000-0000-4000-8000-0000000ab0f' || n)::uuid),
+              'https://hooks.example.com/' || n, 'recorded', 1, 1, true, 1, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
+            from generate_series(1, 2) as n;
+        insert into public.integration_webhook_deliveries (uuid, integration_webhook_id, integration_event_id, webhook_revision, body, status, next_attempt_at, expires_at, delivered_at, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ab9d' || n)::uuid, (select id from public.integration_webhooks where uuid = ('00000000-0000-4000-8000-0000000ab8f' || n)::uuid),
+              (select id from public.integration_events where uuid = '00000000-0000-4000-8000-0000000ab8e3'), 1, '{}', case when n = 1 then 'pending' else 'delivered' end,
+              '2026-01-09 08:00:00+00', '2099-01-01 00:00:00+00', case when n = 2 then '2026-01-09 08:00:01+00'::timestamptz end, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
+            from generate_series(1, 2) as n;
+    end $$;
+    SQL;
+DB::unprepared($manageSetup);
+$examples['apps.manage-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $manageSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+// Each person's count of `throttle:30,1` starts again here, as a test's browser does.
+$freshCount = static function (User ...$people): void {
+    foreach ($people as $person) {
+        DB::table('cache')->where('key', 'like', '%'.sha1((string) $person->getKey()).'%')->delete();
+    }
+};
+$appsPath = static fn (?string $application = null, string $more = ''): string => "/api/v1/organizations/{$acme->uuid}/applications".($application === null ? '' : '/'.$application).$more;
+$plantReader = '00000000-0000-4000-8000-0000000ab0f1';
+$hallScope = '00000000-0000-4000-8000-0000000ab0f2';
+$acmeUuid = static fn (string $code): string => (string) Device::where('organization_id', $acme->getKey())->where('code', $code)->value('uuid');
+$entityUuid = static fn (string $path): string => (string) DB::table('entities')->where('organization_id', $acme->getKey())->where('path', $path)->value('uuid');
+// Partner applications on throughout, as a Go test's build has them from its start.
+foreach (['IOT_PARTNER_CONNECTIONS_ENABLED' => 'true'] as $variable => $value) {
+    putenv("{$variable}={$value}");
+    $_ENV[$variable] = $_SERVER[$variable] = $value;
+}
+$manager = $browser();
+$expect($manager->signIn('apps.manage.login', $admin->email), 200, 'sign-in for the applications');
+$freshCount($admin);
+$manage = static function (string $name, string $method, string $path, ?array $body, int $status, string $what, array $marks = []) use (&$manager, $expect, &$examples): void {
+    $expect($manager->send('apps.manage.'.$name, $method, $path, $body), $status, $what);
+    foreach ($marks as $kind => $places) {
+        $examples['apps.manage.'.$name][$kind] = $places;
+    }
+};
+$manage('index', 'GET', $appsPath(), null, 200, "the organization's applications");
+$manage('store.devices', 'POST', $appsPath(), ['name' => 'Line reader', 'abilities' => ['devices:read', 'telemetry:read'],
+    'device_uuids' => [strtoupper($acmeUuid('pump-01')), $acmeUuid('fan-06')]], 201, 'an application granted two devices, one written in capitals', ['generated' => ['data.uuid']]);
+$manage('store.scope', 'POST', $appsPath(), ['name' => 'Line scope', 'abilities' => ['alerts:read'], 'entity_uuids' => ['00000000-0000-4000-8000-0000000ab8b1', $entityUuid('PackagingHall')]],
+    201, 'an application granted a scope that is not all sites', ['generated' => ['data.uuid']]);
+$manage('store.sites', 'POST', $appsPath(), ['name' => 'Sites', 'abilities' => ['devices:read', 'locations:read'], 'site_uuids' => [$entityUuid('PackagingHall'), $entityUuid('Annex')]],
+    201, 'an application granted sites', ['generated' => ['data.uuid']]);
+$manage('store.invalid.empty', 'POST', $appsPath(), [], 422, 'an application with nothing');
+$manage('store.invalid.fields', 'POST', $appsPath(), ['name' => str_repeat('n', 256), 'abilities' => ['devices:read', 'devices:read', 'telemetry:write'], 'device_uuids' => ['pump-01', 7],
+    'entity_uuids' => 'hall', 'site_uuids' => array_map(static fn (int $n): string => sprintf('00000000-0000-4000-8000-%012d', $n), range(1, 51))], 422, 'every field wrong');
+$manage('store.invalid.both', 'POST', $appsPath(), ['name' => 'Both', 'abilities' => ['devices:read'], 'device_uuids' => [$acmeUuid('pump-01')], 'entity_uuids' => [$entityUuid('Annex')]], 422, 'devices and a scope');
+$manage('store.invalid.neither', 'POST', $appsPath(), ['name' => 'Neither', 'abilities' => ['devices:read'], 'device_uuids' => []], 422, 'neither devices nor a scope');
+$manage('store.invalid.entities-and-sites', 'POST', $appsPath(), ['name' => 'Two scopes', 'abilities' => ['devices:read'], 'entity_uuids' => [$entityUuid('Annex')], 'site_uuids' => [$entityUuid('Annex')]], 422, 'entities and sites');
+$manage('store.invalid.foreign-device', 'POST', $appsPath(), ['name' => 'Foreign', 'abilities' => ['devices:read'],
+    'device_uuids' => [(string) Device::where('organization_id', $harbour->getKey())->where('code', 'till-02')->value('uuid')]], 422, "another organization's device");
+$manage('store.invalid.device-twice', 'POST', $appsPath(), ['name' => 'Twice', 'abilities' => ['devices:read'], 'device_uuids' => [$acmeUuid('pump-01'), strtoupper($acmeUuid('pump-01'))]], 422, 'a device twice in two cases');
+$manage('store.invalid.archived', 'POST', $appsPath(), ['name' => 'Archived', 'abilities' => ['devices:read'], 'entity_uuids' => ['00000000-0000-4000-8000-0000000ab8b2']], 422, 'an archived entity');
+$manage('store.invalid.not-a-site', 'POST', $appsPath(), ['name' => 'Not a site', 'abilities' => ['devices:read'], 'site_uuids' => ['00000000-0000-4000-8000-0000000ab8b1']], 422, 'an entity that is no site');
+$manageFill = <<<'SQL'
+    insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, created_at, updated_at)
+      select ('00000000-0000-4000-8000-00000000c' || lpad(n::text, 3, '0'))::uuid, (select id from public.organizations where slug = 'acme-manufacturing'),
+          'Filler ' || n, '["devices:read"]', '[]', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
+        from generate_series(1, 50 - (select count(*) from public.integration_applications where organization_id = (select id from public.organizations where slug = 'acme-manufacturing'))) as n
+    SQL;
+DB::statement($manageFill);
+$examples['apps.manage-fill'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $manageFill, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$manage('store.limit', 'POST', $appsPath(), ['name' => 'One too many', 'abilities' => ['devices:read'], 'device_uuids' => [$acmeUuid('pump-01')]], 422, 'the fifty-first application');
+$manageEmpty = "delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-00000000c%'";
+DB::statement($manageEmpty);
+$examples['apps.manage-empty'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $manageEmpty, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$plantGrant = ['name' => 'Plant reader', 'abilities' => ['devices:read', 'events:read'], 'device_uuids' => [$acmeUuid('pump-01')]];
+$manage('update', 'PUT', $appsPath($plantReader), [...$plantGrant, 'revision' => 1], 200, "an application's grant changed");
+$manage('update.stale', 'PUT', $appsPath($plantReader), [...$plantGrant, 'revision' => 1], 409, 'a grant changed from a revision before');
+$manage('update.revoked', 'PUT', $appsPath('00000000-0000-4000-8000-0000000ab0f3'), [...$plantGrant, 'revision' => 2], 409, 'a revoked application');
+$manage('update.elsewhere', 'PUT', $appsPath('00000000-0000-4000-8000-0000000ab0f4'), [...$plantGrant, 'revision' => 1], 404, "another organization's application");
+$manage('update.unknown', 'PUT', $appsPath(NO_SUCH), [...$plantGrant, 'revision' => 1], 404, 'an application that is not there');
+$manage('update.no-revision', 'PUT', $appsPath($plantReader), $plantGrant, 422, 'a grant without its revision');
+$manage('rotate', 'POST', $appsPath($plantReader, '/token'), ['revision' => 2, 'abilities' => ['devices:read'], 'expires_in_days' => 30], 201, 'a token issued',
+    ['moments' => ['data.expires_at', 'data.application.credential.expires_at'], 'patterned' => ['data.token' => '^[0-9]+\|iot_app_[A-Za-z0-9]{64}$']]);
+$manage('rotate.exceeds', 'POST', $appsPath($plantReader, '/token'), ['revision' => 3, 'abilities' => ['telemetry:read'], 'expires_in_days' => 1], 422, 'a token with more than the grant');
+$manage('rotate.invalid', 'POST', $appsPath($plantReader, '/token'), ['revision' => 'three', 'abilities' => ['devices:read', 'fly'], 'expires_in_days' => 91], 422, 'a token asked for wrongly');
+$manage('revoke', 'POST', $appsPath($hallScope, '/revoke'), ['revision' => 3], 200, 'an application revoked, with its partner client', ['moments' => ['data.revoked_at']]);
+$manage('revoke.again', 'POST', $appsPath($hallScope, '/revoke'), ['revision' => 4], 409, 'an application revoked twice');
+$manage('index.after', 'GET', $appsPath(), null, 200, 'the applications afterwards', ['moments' => ['data.1.revoked_at', 'data.0.credential.expires_at'], 'generated' => ['data.3.uuid', 'data.4.uuid', 'data.5.uuid']]);
+$onlooker = $browser();
+$expect($onlooker->signIn('apps.manage.viewer.login', $viewer->email), 200, 'sign-in for a viewer');
+$freshCount($viewer);
+$expect($onlooker->send('apps.manage.viewer.index', 'GET', $appsPath()), 403, 'the applications for someone who may not manage devices');
+$partnerManager = User::where('email', 'partners@example.test')->firstOrFail();
+$manager = $browser();
+$expect($manager->signIn('apps.manage.partner.login', $partnerManager->email), 200, 'sign-in for the partner applications');
+$returns = ['https://partner.example.com/back', 'http://localhost:3000/callback'];
+$manage('partner-client', 'POST', $appsPath($plantReader, '/partner-client'), ['revision' => 3, 'redirect_uris' => $returns], 201, 'a partner client made',
+    ['generated' => ['data.client_id'], 'patterned' => ['data.client_secret' => '^[A-Za-z0-9]{40}$']]);
+$manage('partner-client.again', 'POST', $appsPath($plantReader, '/partner-client'), ['revision' => 4, 'redirect_uris' => ['http://[::1]:8080/back']], 201, 'a partner client made again',
+    ['generated' => ['data.client_id'], 'patterned' => ['data.client_secret' => '^[A-Za-z0-9]{40}$']]);
+$manage('partner-client.invalid', 'POST', $appsPath($plantReader, '/partner-client'), ['revision' => 6, 'redirect_uris' => ['http://partner.example.com/back', 'https://partner.example.com/#top',
+    'ftp://partner.example.com', 'not an address', 'https://partner.example.com/a', 'https://partner.example.com/a', 7]], 422, 'return addresses that will not do');
+$manage('partner-client.index', 'GET', $appsPath(), null, 200, 'the applications with a partner client', ['moments' => ['data.1.revoked_at', 'data.0.credential.expires_at'], 'generated' => ['data.0.partner.client_id', 'data.3.uuid', 'data.4.uuid', 'data.5.uuid']]);
+$manage('partner-client.remove', 'DELETE', $appsPath($plantReader, '/partner-client'), ['revision' => 6], 200, 'a partner client removed');
+$manage('partner-client.remove.stale', 'DELETE', $appsPath($plantReader, '/partner-client'), ['revision' => 6], 409, 'a partner client removed from a revision before');
+$manage('partner-client.remove.none', 'DELETE', $appsPath($plantReader, '/partner-client'), ['revision' => 7], 200, 'no partner client to remove');
+$manage('partner-client.revoked', 'POST', $appsPath($hallScope, '/partner-client'), ['revision' => 4, 'redirect_uris' => $returns], 409, 'a partner client for a revoked application');
+foreach (['IOT_PARTNER_CONNECTIONS_ENABLED' => 'false'] as $variable => $value) {
+    putenv("{$variable}={$value}");
+    $_ENV[$variable] = $_SERVER[$variable] = $value;
+}
+$manageEffects = <<<'SQL'
+    with apps as (select * from public.integration_applications
+        where organization_id = (select id from public.organizations where slug = 'acme-manufacturing'))
+    select json_build_object(
+        'applications', (select json_agg(json_build_object('name', a.name, 'abilities', a.abilities, 'device_uuids', a.device_uuids, 'entity_uuids', a.entity_uuids,
+            'revision', a.revision, 'grant_revision', a.grant_revision, 'revoked', a.revoked_at is not null, 'client', c.name, 'client_revoked', c.revoked) order by a.name)
+            from apps a left join public.oauth_clients c on c.id = a.oauth_client_id),
+        'tokens', (select json_agg(json_build_object('application', a.name, 'id', t.id < 990000, 'name', t.name, 'abilities', t.abilities,
+            'days', round(extract(epoch from t.expires_at - t.created_at) / 86400)) order by a.name, t.id)
+            from public.personal_access_tokens t join apps a on a.id = t.tokenable_id and t.tokenable_type = 'App\Domain\Integrations\Models\IntegrationApplication'),
+        'clients', (select json_agg(json_build_object('name', c.name, 'revoked', c.revoked, 'redirect_uris', c.redirect_uris, 'grant_types', c.grant_types,
+            'provider', c.provider, 'secret', left(c.secret, 4), 'secret_length', length(c.secret), 'owner', c.owner_id) order by c.created_at, c.redirect_uris)
+            from public.oauth_clients c where c.name in (select name from apps)),
+        'connections', (select json_agg(json_build_object('uuid', c.uuid, 'revoked', c.revoked_at is not null, 'reason', c.revoked_reason,
+            'by', (select email from public.users u where u.id = c.revoked_by_user_id)) order by c.uuid) from public.agent_connections c where c.uuid::text like '00000000-0000-4000-8000-0000000ab8d%'),
+        'access_tokens', (select json_agg(json_build_object('id', t.id, 'revoked', t.revoked)) from public.oauth_access_tokens t where t.id = 'recorded-partner-access-token'),
+        'webhooks', (select json_agg(json_build_object('uuid', w.uuid, 'enabled', w.enabled, 'diagnostic', w.diagnostic) order by w.uuid) from public.integration_webhooks w where w.uuid::text like '00000000-0000-4000-8000-0000000ab8f%'),
+        'deliveries', (select json_agg(json_build_object('uuid', d.uuid, 'status', d.status, 'diagnostic', d.diagnostic) order by d.uuid) from public.integration_webhook_deliveries d where d.uuid::text like '00000000-0000-4000-8000-0000000ab9d%'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'subject', case when l.subject_uuid::text like '00000000-0000-4000-8000-0000000ab0f%' then l.subject_uuid::text else 'made' end,
+            'causer', (select email from public.users u where u.id = l.causer_id), 'causer_type', l.causer_type, 'organization', l.organization_id is not null,
+            'properties', l.properties - 'expires_at', 'expires', jsonb_exists(l.properties, 'expires_at')) order by l.id)
+            from public.activity_log l where l.event like 'application.%')
+    )::text as effects
+    SQL;
+$examples['apps.manage-effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $manageEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($manageEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+// Where the platform has no partner applications, from a browser of its own (a Go test's
+// build has the switch from its start).
+$freshCount($admin);
+$withoutPartners = $browser();
+$expect($withoutPartners->signIn('apps.manage.off.login', $admin->email), 200, 'sign-in without partner applications');
+$expect($withoutPartners->send('apps.manage.partner-client.off', 'POST', $appsPath($plantReader, '/partner-client'), ['revision' => 3, 'redirect_uris' => ['https://partner.example.com/back']]),
+    404, 'a partner client where the platform has none');
+$freshCount($admin, $viewer);
+DB::statement("delete from public.activity_log where event like 'application.%'");
+DB::statement("delete from public.integration_webhook_deliveries where uuid::text like '00000000-0000-4000-8000-0000000ab9d%'");
+DB::statement("delete from public.integration_webhooks where uuid::text like '00000000-0000-4000-8000-0000000ab8f%'");
+DB::statement("delete from public.integration_events where uuid = '00000000-0000-4000-8000-0000000ab8e3'");
+DB::statement("delete from public.oauth_access_tokens where id = 'recorded-partner-access-token'");
+DB::statement("delete from public.agent_connections where uuid::text like '00000000-0000-4000-8000-0000000ab8d%'");
+$manageApps = DB::table('integration_applications')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000ab0f%'")
+    ->orWhere(fn ($query) => $query->where('organization_id', $acme->getKey())->whereIn('name', ['Line reader', 'Line scope', 'Sites']))->get(['id', 'oauth_client_id']);
+DB::table('personal_access_tokens')->where('tokenable_type', 'App\\Domain\\Integrations\\Models\\IntegrationApplication')->whereIn('tokenable_id', $manageApps->pluck('id'))->delete();
+$manageClients = $manageApps->pluck('oauth_client_id')->filter();
+DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0f%' or (organization_id = ? and name in ('Line reader', 'Line scope', 'Sites'))", [$acme->getKey()]);
+DB::table('oauth_clients')->where('id', '00000000-0000-4000-8000-0000000ab8c1')->orWhereIn('name', ['Plant reader'])->orWhereIn('id', $manageClients)->delete();
+DB::statement("delete from public.entity_closure where descendant_id in (select id from public.entities where uuid::text like '00000000-0000-4000-8000-0000000ab8b%')");
+DB::statement("delete from public.model_has_roles where model_id = ? and model_type = ?", [$partnerManager->getKey(), $partnerManager->getMorphClass()]);
+DB::statement('delete from public.organization_user where user_id = ?', [$partnerManager->getKey()]);
+DB::statement('delete from public.sessions where user_id = ?', [$partnerManager->getKey()]);
+$partnerManager->delete();
+DB::statement("delete from public.entities where uuid::text like '00000000-0000-4000-8000-0000000ab8b%'");
+DB::statement("delete from public.entity_types where uuid = '00000000-0000-4000-8000-0000000ab8a1'");
+
 /* ------------------------------------------- a partner application acting for a person */
 
 // A partner application acting for the person who connected it (ADR-033, spec 041 Part

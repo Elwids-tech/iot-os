@@ -624,6 +624,34 @@
     "telemetry.records": {
       "contract": "sha256:b37b5a298f293c3a8a713710beb7888c30b9fca94d28847e29bd4bde5b039e48",
       "ported_in": "414"
+    },
+    "application.index": {
+      "contract": "sha256:52cc643cc3cc64f7993bf2c2c360a7b466332b2a4afd5cce759c9f0c24b815af",
+      "ported_in": "415"
+    },
+    "application.store": {
+      "contract": "sha256:40f415ba36efe5874d01c2aabf35f956129ba9259a538dcfcf82ba219a85bac0",
+      "ported_in": "415"
+    },
+    "application.update": {
+      "contract": "sha256:4b4d83010c036b29409fdbe5326de43cb267eedc77ff5b118c0414a4884c2959",
+      "ported_in": "415"
+    },
+    "application.removePartnerClient": {
+      "contract": "sha256:1843bf6acc6d1ae879b48af80394cea33b1656052c32815594efe2b1f9f79711",
+      "ported_in": "415"
+    },
+    "application.partnerClient": {
+      "contract": "sha256:9dd2f786752c415d89e818379ed245dadaabb1245f81aaa37230980a85ad67a8",
+      "ported_in": "415"
+    },
+    "application.revoke": {
+      "contract": "sha256:12805b5e474503906a918a24587d6b5146004d07b4f1e0fc7dfd576d868c37ed",
+      "ported_in": "415"
+    },
+    "application.rotate": {
+      "contract": "sha256:0ca20f5cac641b52a9a9a7d2de750a5df629f69114f25104028615e9fc4ae243",
+      "ported_in": "415"
     }
   }
 }
