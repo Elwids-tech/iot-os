@@ -12,6 +12,7 @@ const OPEN = [
 ]
 const SIGNED_IN = 'app/domain/authentication.Required'
 const THROTTLE = 'app/support/api.Throttle'
+const APPLICATION = 'app/domain/integrations.Token'
 
 // A contract of three operations and one route outside it.
 function fixture() {
@@ -200,7 +201,7 @@ test('rate limits: compared whatever their order, and the route must carry the l
   ])
 })
 
-test('a token or abilities cannot be called correct before this check can compare them', () => {
+test('a token this check cannot compare yet keeps an operation from being correct', () => {
   const { input, hashes } = fixture()
   input.document.paths['/v1/status'].get.security = [{ token: [] }]
   input.document.paths['/v1/status'].get['x-abilities'] = { token: ['read'] }
@@ -211,7 +212,30 @@ test('a token or abilities cannot be called correct before this check can compar
   input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
 
   assert.deepEqual(state(report(input), 'status.show').problems, [
-    'this check does not know how the Go application spells token, abilities yet',
+    'this check does not know how the Go application spells token yet',
+  ])
+})
+
+test('an application token: its abilities are compared and the route must carry the guard', () => {
+  const { input, hashes } = fixture()
+  input.document.paths['/v1/status'].get.security = [{ applicationToken: [] }]
+  input.document.paths['/v1/status'].get['x-abilities'] = { all: ['devices:read'] }
+  Object.assign(hashes, Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash])))
+  port(input, hashes, 'status.show')
+  const declare = (abilities) =>
+    (input.guards = OPEN.map((guard) => (guard.path.endsWith('/status') ? { ...guard, authentication: ['applicationToken'], abilities } : guard)))
+  declare({ all: ['devices:read'] })
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status', middleware: [APPLICATION] }]
+  input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
+  assert.equal(state(report(input), 'status.show').state, 'correct')
+
+  declare({ all: ['alerts:read'] })
+  assert.match(state(report(input), 'status.show').problems[0], /its abilities are/)
+
+  declare({ all: ['devices:read'] })
+  input.routes[0].middleware = []
+  assert.deepEqual(state(report(input), 'status.show').problems, [
+    `the built application's route lacks the application token middleware (${APPLICATION})`,
   ])
 })
 

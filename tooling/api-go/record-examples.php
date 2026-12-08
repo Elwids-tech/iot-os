@@ -6588,6 +6588,178 @@ if ($settingsBefore !== []) {
 }
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();
 
+/* ------------------------------------------------------------- reading with an application token */
+
+// What an integration application reads with its token (spec 030, T032): the token
+// guard (missing, malformed, unknown, expired, revoked, another organization, an
+// ability the application or the token lacks, the 60 a minute per application), and
+// the devices, alerts, sites and entities its grant covers, by device list and by
+// entity scope. Undone afterwards.
+$app = $boot();
+$applicationSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        pump1 text := (select uuid::text from public.devices where code = 'pump-01' and organization_id = acme);
+        pump2 text := (select uuid::text from public.devices where code = 'pump-02' and organization_id = acme);
+        meter3 text := (select uuid::text from public.devices where code = 'meter-03' and organization_id = acme);
+        meter4 text := (select uuid::text from public.devices where code = 'meter-04' and organization_id = acme);
+        fan6 text := (select uuid::text from public.devices where code = 'fan-06' and organization_id = acme);
+        till1 text := (select uuid::text from public.devices where code = 'till-01' and organization_id = harbour);
+    begin
+        insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash)
+          select ('00000000-0000-4000-8000-0000000ab1f' || n)::uuid, case when n = 4 then harbour else acme end,
+              (array['Pump watch', 'Two pumps', 'Meter watch', 'Till watch'])[n], '{}', '{}', 'recorded'
+            from generate_series(1, 4) as n;
+        insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, status, created_at, definition, stopped_reason)
+          select ('00000000-0000-4000-8000-0000000ab1d' || n)::uuid, (select id from public.automation_workflows where uuid = ('00000000-0000-4000-8000-0000000ab1f' || n)::uuid),
+              1, 1, 'runtime', 'applied', '2026-01-10 08:00:00+00',
+              case n
+                when 2 then json_build_object(
+                  'nodes', json_build_array(json_build_object('id', 'a', 'type', 'source.parameter.v1', 'config', json_build_object('binding', 'command')),
+                    json_build_object('id', 'b', 'type', 'source.parameter.v1', 'config', json_build_object('binding', 'second')),
+                    json_build_object('id', 'c', 'type', 'source.parameter.v1', 'config', json_build_object('binding', 'first')),
+                    json_build_object('id', 'alert', 'type', 'action.alert.v1')),
+                  'edges', json_build_array(json_build_object('source', 'b', 'target', 'alert'), json_build_object('source', 'c', 'target', 'alert')),
+                  'bindings', json_build_array(
+                    json_build_object('role', 'command', 'device_uuid', fan6),
+                    json_build_object('role', 'first', 'device_uuid', pump2),
+                    json_build_object('role', 'second', 'device_uuid', meter3)))
+                when 1 then json_build_object('binding', json_build_object('device_uuid', pump1))
+                when 3 then json_build_object('binding', json_build_object('device_uuid', meter4))
+                else json_build_object('binding', json_build_object('device_uuid', till1))
+              end,
+              case when n = 3 then 'device_moved' end
+            from generate_series(1, 4) as n;
+        -- 1 and 2 by the pump, 3 and 4 by both pumps' rule (4 lists a device the scope lacks),
+        -- 5 by the meter, 6 a connectivity alert, 7 lists no device, 8 in Harbour.
+        insert into public.automation_alerts (uuid, organization_id, automation_workflow_id, automation_deployment_id, episode, kind, severity, activated_at, cleared_at,
+            acknowledged_at, created_at, updated_at, subject_device_id)
+          select ('00000000-0000-4000-8000-0000000ab0a' || n)::uuid, case when n = 8 then harbour else acme end,
+              (select id from public.automation_workflows where uuid = ('00000000-0000-4000-8000-0000000ab1f' || (case when n in (1, 2) then 1 when n in (3, 4, 7) then 2 when n = 5 then 3 when n = 8 then 4 end))::uuid),
+              (select id from public.automation_deployments where uuid = ('00000000-0000-4000-8000-0000000ab1d' || (case when n in (1, 2) then 1 when n in (3, 4, 7) then 2 when n = 5 then 3 when n = 8 then 4 end))::uuid),
+              n, case when n = 6 then 'device_offline' else 'workflow' end, 'warning',
+              '2026-01-10 08:00:00+00'::timestamptz + n * interval '1 minute' + interval '0.5 second' * (n % 2),
+              case when n in (2, 4) then '2026-01-10 09:00:00+00'::timestamptz end,
+              case when n = 2 then '2026-01-10 08:30:00+00'::timestamptz end,
+              '2026-01-10 08:00:00+00', '2026-01-10 08:00:00+00',
+              case when n = 6 then (select id from public.devices where uuid = pump1::uuid) end
+            from generate_series(1, 8) as n;
+        insert into public.automation_alert_devices (automation_alert_id, device_id)
+          select a.id, d.id from public.automation_alerts a join public.devices d on d.organization_id = acme and d.code = any(case a.uuid::text
+              when '00000000-0000-4000-8000-0000000ab0a3' then array['pump-02', 'meter-03']
+              when '00000000-0000-4000-8000-0000000ab0a4' then array['pump-02', 'fan-06']
+              when '00000000-0000-4000-8000-0000000ab0a1' then array['pump-01']
+              else array[]::text[] end);
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, revoked_at, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ab0e' || n)::uuid, case when n = 4 then harbour else acme end,
+              (array['Line reader', 'Hall scope', 'Retired', 'Harbour reader', 'Devices only', 'Nothing yet', 'Busy reader'])[n],
+              case n when 5 then '["devices:read"]'::json else '["devices:read","alerts:read","entities:read"]'::json end,
+              case n
+                when 1 then json_build_array(fan6, meter3, meter4, pump1, pump2)
+                when 4 then json_build_array(till1)
+                when 5 then json_build_array(pump1)
+                when 7 then json_build_array(pump1)
+                else '[]'::json end,
+              case n when 2 then (select json_agg(uuid::text) from public.entities where path = 'PackagingHall' and organization_id = acme) when 6 then '[]'::json end,
+              case when n = 3 then '2026-01-09 08:00:00+00'::timestamptz end,
+              '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
+            from generate_series(1, 7) as n;
+        -- Each token's secret is its name; it is sent as `id|secret`, or as the bare secret.
+        insert into public.personal_access_tokens (id, tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at)
+          select 990000 + n, case when n = 9 then 'App\Domain\Shared\Models\User' else 'App\Domain\Integrations\Models\IntegrationApplication' end,
+              case when n = 9 then (select id from public.users where email = 'admin@example.test')
+                   else (select id from public.integration_applications where uuid = ('00000000-0000-4000-8000-0000000ab0e' || (array[1, 1, 1, 3, 4, 5, 2, 1, 0, 6, 7, 5])[n])::uuid) end,
+              'application', encode(sha256(convert_to('recorded-token-' || n, 'UTF8')), 'hex'),
+              case when n in (8, 12) then '["devices:read"]' when n = 6 then '["devices:read","alerts:read"]' else '["devices:read","alerts:read","entities:read"]' end,
+              case when n = 2 then timestamp '2026-01-01 00:00:00' when n = 3 then null else timestamp '2099-01-01 00:00:00' end,
+              '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from generate_series(1, 12) as n;
+    end $$;
+    SQL;
+DB::unprepared($applicationSetup);
+$examples['apps.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $applicationSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$integration = static fn (Organization $organization, string $more): string => "/api/integration/v1/organizations/{$organization->uuid}/{$more}";
+$bearer = static fn (int $n): array => ['Authorization' => 'Bearer '.(990000 + $n).'|recorded-token-'.$n];
+$reader = $browser();
+$read = static function (string $name, string $path, array $headers, int $status, string $what) use ($reader, $expect): void {
+    $expect($reader->send('apps.'.$name, 'GET', $path, null, $headers), $status, $what);
+};
+$read('no-token', $integration($acme, 'devices'), [], 401, 'a read without a token');
+$read('not-bearer', $integration($acme, 'devices'), ['Authorization' => 'Basic '.base64_encode('990001:recorded-token-1')], 401, 'a read with another scheme');
+$read('long', $integration($acme, 'devices'), ['Authorization' => 'Bearer 990001|'.str_repeat('x', 250)], 401, 'a token over 256 characters');
+$read('wrong', $integration($acme, 'devices'), ['Authorization' => 'Bearer 990001|recorded-token-2'], 401, 'a token whose secret is another');
+$read('unknown', $integration($acme, 'devices'), ['Authorization' => 'Bearer 999999|recorded-token-1'], 401, 'a token that is not there');
+$read('bare', $integration($acme, 'devices?per_page=1'), ['Authorization' => 'Bearer recorded-token-1'], 200, 'a token sent as its bare secret');
+$read('bare-unknown', $integration($acme, 'devices'), ['Authorization' => 'Bearer recorded-token-x'], 401, 'a bare secret that is no token');
+$read('expired', $integration($acme, 'devices'), $bearer(2), 401, 'an expired token');
+$read('no-expiry', $integration($acme, 'devices'), $bearer(3), 401, 'a token without an expiry');
+$read('revoked', $integration($acme, 'devices'), $bearer(4), 401, 'the token of a revoked application');
+$read('person', $integration($acme, 'devices'), $bearer(9), 401, "a person's own token");
+$read('elsewhere', $integration($harbour, 'devices'), $bearer(1), 404, "another organization's devices");
+$read('harbour', $integration($acme, 'devices'), $bearer(5), 404, "a Harbour application on Acme's devices");
+$read('no-organization', '/api/integration/v1/organizations/00000000-0000-4000-8000-0000000ab0ff/devices', $bearer(1), 404, 'an organization that is not there');
+$read('no-organization.no-token', '/api/integration/v1/organizations/00000000-0000-4000-8000-0000000ab0ff/devices', [], 404, 'an organization that is not there, without a token');
+$read('malformed', $integration($acme, 'devices'), ['Authorization' => 'Bearer abc|recorded-token-1'], 401, 'a token whose id is no number');
+$read('lower-case', $integration($acme, 'devices?per_page=1'), ['Authorization' => 'bearer 990001|recorded-token-1'], 200, 'a scheme in lower case');
+$read('two', $integration($acme, 'devices?per_page=1'), ['Authorization' => 'Bearer 990001|recorded-token-1, Bearer x'], 401, 'a header with two tokens');
+$read('application-lacks', $integration($acme, 'alerts'), $bearer(6), 403, 'alerts for an application without the ability');
+$read('token-lacks', $integration($acme, 'alerts'), $bearer(8), 403, 'alerts with a token without the ability');
+$read('application-lacks.entities', $integration($acme, 'sites'), $bearer(6), 403, 'sites for an application without the ability');
+foreach (['' => 200, '?per_page=2' => 200, '?per_page=2&page=2' => 200, '?page=9' => 200, '?per_page=0' => 422, '?per_page=101' => 422, '?page=abc' => 422,
+    '?page=100001' => 422, '?per_page=2.5' => 422] as $query => $status) {
+    $read('devices'.str_replace(['?', '&', '='], ['.', '.', '-'], $query), $integration($acme, 'devices'.$query), $bearer(1), $status, 'the devices '.$query);
+}
+$read('devices.scope', $integration($acme, 'devices'), $bearer(7), 200, 'the devices of a scope');
+$read('devices.nothing', $integration($acme, 'devices'), $bearer(10), 200, 'the devices of an empty scope');
+$read('devices.harbour', $integration($harbour, 'devices'), $bearer(5), 200, "a Harbour application's devices");
+foreach (['' => 200, '?condition=active' => 200, '?condition=cleared' => 200, '?condition=open' => 422, '?condition=active&per_page=1&page=2' => 200, '?per_page=x' => 422] as $query => $status) {
+    $read('alerts'.str_replace(['?', '&', '='], ['.', '.', '-'], $query), $integration($acme, 'alerts'.$query), $bearer(1), $status, 'the alerts '.$query);
+}
+$read('alerts.scope', $integration($acme, 'alerts'), $bearer(7), 200, 'the alerts of a scope');
+$read('alerts.harbour', $integration($harbour, 'alerts'), $bearer(5), 200, "a Harbour application's alerts");
+foreach (['1' => 200, '2' => 200, '3' => 200, '4' => 200, '5' => 200, '6' => 404, '7' => 404, '8' => 404, 'f' => 404] as $n => $status) {
+    $read('alert.'.$n, $integration($acme, 'alerts/00000000-0000-4000-8000-0000000ab0a'.$n), $bearer(1), $status, 'alert '.$n);
+}
+$read('alert.scope.1', $integration($acme, 'alerts/00000000-0000-4000-8000-0000000ab0a1'), $bearer(7), 200, 'a scope sees an alert of its devices');
+$read('alert.scope.3', $integration($acme, 'alerts/00000000-0000-4000-8000-0000000ab0a3'), $bearer(7), 404, 'a scope does not see one that lists a device beyond it');
+$read('alert.not-a-uuid', $integration($acme, 'alerts/nope'), $bearer(1), 404, 'an alert that is no UUID');
+$read('sites', $integration($acme, 'sites'), $bearer(1), 200, 'the sites');
+$read('sites.scope', $integration($acme, 'sites'), $bearer(7), 200, 'the sites of a scope');
+$read('entities', $integration($acme, 'entities'), $bearer(1), 200, 'the entities of a device list');
+$read('entities.scope', $integration($acme, 'entities'), $bearer(7), 200, 'the entities of a scope');
+$read('entities.nothing', $integration($acme, 'entities'), $bearer(10), 200, 'the entities of an empty scope');
+$cursor = rtrim(strtr(base64_encode((string) json_encode(['Annex', 2])), '+/', '-_'), '=');
+$read('entities.after', $integration($acme, 'entities?cursor='.$cursor), $bearer(1), 200, 'the entities after a cursor');
+$read('entities.bad-cursor', $integration($acme, 'entities?cursor=nope'), $bearer(1), 422, 'a cursor that is not one');
+$read('entities.long-cursor', $integration($acme, 'entities?cursor='.str_repeat('a', 2049)), $bearer(1), 422, 'a cursor over 2048 characters');
+$read('entities.wrong-cursor', $integration($acme, 'entities?cursor='.rtrim(base64_encode('["Annex","2"]'), '=')), $bearer(1), 422, 'a cursor whose id is text');
+// Sixty a minute for each application: the sixty-first is refused, whoever's address.
+$busy = $browser();
+for ($i = 1; $i <= 60; $i++) {
+    $expect($busy->send('apps.busy.'.$i, 'GET', $integration($acme, 'devices?per_page=1'), null, $bearer(11)), 200, 'busy read '.$i);
+}
+$expect($busy->send('apps.busy.61', 'GET', $integration($acme, 'devices?per_page=1'), null, $bearer(11)), 429, 'the sixty-first read in a minute');
+$other = $browser();
+$expect($other->send('apps.busy.elsewhere', 'GET', $integration($acme, 'devices?per_page=1'), null, $bearer(11)), 429, 'the same application from another address');
+$expect($other->send('apps.busy.other', 'GET', $integration($acme, 'devices?per_page=1'), null, $bearer(12)), 200, "another application's token is counted apart");
+$readerEffects = <<<'SQL'
+    select json_build_object(
+        'tokens', (select json_agg(json_build_object('id', t.id, 'used', t.last_used_at is not null) order by t.id) from public.personal_access_tokens t where t.id between 990001 and 990012)
+    )::text as effects
+    SQL;
+$examples['apps.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $readerEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($readerEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+DB::table('personal_access_tokens')->whereBetween('id', [990001, 990012])->delete();
+DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0e%'");
+DB::statement("delete from public.automation_alert_devices where automation_alert_id in (select id from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000ab0a%')");
+DB::statement("delete from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000ab0a%'");
+DB::statement("delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ab1d%'");
+DB::statement("delete from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000ab1f%'");
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

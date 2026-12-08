@@ -912,3 +912,6 @@ func geofenceEvent(ctx context.Context, target *automationTarget, transition map
 
 	return err
 }
+
+// ReadDevices is readDevices for the integration API's alert snapshot.
+func ReadDevices(definition php.Value) []string { return readDevices(definition) }

@@ -908,7 +908,18 @@ Notes from building Phase 4:
   `required_if` against a row's own field, `after` and `before` against another field,
   strict `distinct` and the state value of a state colour.
 - [x] T072 [US4] Port the rest of Dashboards by the recipe
-- [ ] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
+
+  Part 11c ports the application token guard and the reads that need nothing more: the
+  devices, alerts, sites and entities an application's grant covers, by device list
+  and by entity scope. A token is found as Sanctum finds it (`id|secret` by its id, a
+  bare secret by its hash), must belong to an application of the organization that is
+  not revoked, carry an expiry still ahead and hold the ability on both the
+  application and the token; each application may ask sixty times a minute, whatever
+  its address. The progress check reads `applicationToken` and `x-abilities` from the
+  route table. PHP answered 500 to a token whose id is no number; it now answers 401,
+  in both builds. Left for later parts: the partner (person's token) routes, the event
+  feed, telemetry, locations and geofences, and the applications' own management.
+- [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25
   operations that take a token are all here)
