@@ -197,6 +197,24 @@ development database), and this repository.
   match to the second. A difference only the running portal showed: the framework answers `/api` to every origin
   with `*` where PHP names the allowed origin and allows cookies (the layer has its
   own rules, read from `CORS_ALLOWED_ORIGINS`).
+- **Validation (checked 2026-12-07, after Part 10e)**: the port judges input with its
+  own `support/rules`, the PHP rule strings and PHP's messages, not with the
+  framework's `validation` package. Seven typical inputs sent through both PHP's
+  validator and the framework's: the framework matched on missing fields, lengths,
+  `in` and duplicate list items, and differed on four.
+  - It binds `"true"` into a `bool`, where PHP's `boolean` refuses it.
+  - It says "must be a list." where PHP says "must be an array.".
+  - It stops at the field's type, so `123` against `string|uuid` gets one message
+    where PHP gives two.
+  - It has no `required_without_all`, `required_if` or `prohibits`; `rule.When`
+    gives the generic "is required." message.
+
+  Message overrides could fix the wording; the lenient binding and the stop after a
+  type check cannot be overridden. The framework also binds into structs, which
+  loses the key order and number forms of the free-form JSON the port stores as PHP
+  does (automation graphs, mappings, adapter reports). So `support/rules` stays while
+  the wire is PHP's, and moving to the framework's validation belongs after the
+  switch, when answers may change.
 
 ## R12. Signing in, tokens and permissions
 

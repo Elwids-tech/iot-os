@@ -634,6 +634,12 @@ Things that have cost time before. Add to this list when something surprises you
   answers 413 on Go where PHP accepts it. Such a handler lifts the limits before it
   reads the body: `limits.Fields, limits.Body = web.NoLimit, runtimeBodyLimit`
   (`domain/devices/workflowauthoring.go`, `domain/devices/runtime.go`).
+- **Laravel Go's validation does not answer as PHP's does.** It binds `"true"` into a
+  `bool` (PHP's `boolean` refuses it), says "must be a list." for "must be an
+  array.", stops at a field's type (one message where PHP gives two) and has no
+  `required_without_all`, `required_if` or `prohibits`. Until the switch, validate
+  ported operations with `support/rules`, written with PHP's rule strings
+  ([research R11](../../specs/041-laravel-go-api/research.md#r11-matching-responses-exactly)).
 - **A controller that returns another controller's response gets a stray 200 in the
   contract.** Scramble cannot see through `app(OtherController::class)->store(...)`,
   so it documents 200 beside the 201 the other controller sends, and the Go
