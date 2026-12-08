@@ -871,7 +871,17 @@ Notes from building Phase 4:
   --switch-to-go` onboards the devices on PHP, lets the Go build claim the database and
   runs the automation verification script on it: the alert opens and the Go worker's
   command reaches the device.
-- [ ] T071 [US4] On a Go build: the automation verification script passes and an
+
+  Part 10e ports who an automation's alerts reach (NotificationSettingsController):
+  the settings shown and saved by someone who manages devices, refused over a stale
+  revision, checked so every recipient is a verified member who may view devices, and
+  the picker of such members, 50 a page by id, filtered after the page as PHP does.
+  verify-automation then sends its alert to the person who made the automation and
+  follows it to the bell, to the harness's own SMTP server and, decrypted, to a browser
+  whose push endpoint points at the harness's own push service
+  (`tooling/lib/delivery-sinks.mjs`). Both builds now mail through SMTP with push on,
+  and the PHP run has an alerts queue worker too.
+- [x] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
 ## Phase 11: Dashboards and integrations — User Story 4 (P2)

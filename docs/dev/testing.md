@@ -260,6 +260,9 @@ node tooling/test-devices.mjs --automation-only --switch-to-go   # automations o
 `IOT_API_BUILD=go` serves the whole run from the Go build of the API (spec 041);
 `--switch-to-go` onboards the devices on PHP and switches to Go before the
 automation checks, the way a stack switches. Either needs `psql` on the `PATH`.
+The run's mail and browser pushes land in its own SMTP server and push service
+(`mail/` and `push/` in the printed directory), so the automation check follows its
+alert to the bell, the mailbox and a subscribed browser on either build.
 
 [`tooling/test-devices.mjs`](../../tooling/test-devices.mjs) creates its own
 Compose project and database, provisions TLS and broker ACLs, starts the Sparkplug

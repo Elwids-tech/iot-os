@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Runs only against the disposable Devices harness and its MQTT simulator.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes, createCipheriv, createHash, createHmac } from "node:crypto";
+import { browserKeys, mailDirectory, pushDirectory, readPush } from "./lib/delivery-sinks.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(join(root, "apps/portal/package.json"));
 const { request } = require("@playwright/test");
@@ -54,13 +56,38 @@ async function until(label, read, predicate, seconds = 35) {
   }
   throw new Error(`${label}: ${JSON.stringify(value)}`);
 }
+// laravelEncrypt is Crypt::encryptString with the application's key, as the
+// `encrypted` cast stores a value.
+function laravelEncrypt(text) {
+  const key = Buffer.from(env.apiEnv.APP_KEY.replace(/^base64:/, ""), "base64");
+  const iv = randomBytes(16);
+  const cipher = createCipheriv("aes-256-cbc", key, iv);
+  const value = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]).toString("base64");
+  const ivText = iv.toString("base64");
+  const mac = createHmac("sha256", key).update(ivText + value).digest("hex");
+  return Buffer.from(JSON.stringify({ iv: ivText, value, mac, tag: "" })).toString("base64");
+}
+function sql(statement) {
+  const result = spawnSync("psql", ["-h", "127.0.0.1", "-p", String(env.ports.postgres), "-U", "devices_test", "-d", "iot_devices_test", "-v", "ON_ERROR_STOP=1", "-Atqc", statement], {
+    env: { ...process.env, PGPASSWORD: env.DEVICE_TEST_DB_PASSWORD },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+function landed(folder) {
+  return readdirSync(folder).sort().map((name) => JSON.parse(readFileSync(join(folder, name), "utf8")));
+}
 let saved;
+let pushDevice;
 const base = `/api/v1/organizations/${resources.org}/workflows`;
 try {
-  await api("POST", "/api/v1/auth/login", {
-    email: "shared.operator@example.test",
-    password: "password",
-  });
+  const me = (
+    await api("POST", "/api/v1/auth/login", {
+      email: "shared.operator@example.test",
+      password: "password",
+    })
+  ).data;
   const settings = (await api("GET", base + "/dag/settings")).data;
   await api("PUT", base + "/dag/settings", {
     revision: settings.revision,
@@ -196,6 +223,40 @@ try {
       },
     ],
   };
+  // The alert goes to the person who made the automation: to the bell, the mailbox and
+  // a browser that turned push on. The browser's push service is the harness's own:
+  // the endpoint is registered as a push service's https address, then pointed at it.
+  const notifications = (await api("GET", path + "/notifications")).data;
+  await api("PUT", path + "/notifications", {
+    revision: notifications.revision,
+    enabled: true,
+    notify_on_clear: false,
+    recipient_ids: [me.id],
+  });
+  const browser = browserKeys();
+  const channel = randomUUID();
+  pushDevice = (
+    await api(
+      "POST",
+      "/api/v1/notifications/push/devices",
+      {
+        endpoint: `https://push.example.test/verify/${channel}`,
+        keys: { p256dh: browser.p256dh, auth: browser.auth },
+        content_encoding: "aes128gcm",
+        label: "Verification browser",
+      },
+      201,
+    )
+  ).data;
+  const push = (await api("GET", "/api/v1/notifications/push")).data;
+  await api("PUT", "/api/v1/notifications/push", {
+    revision: push.revision,
+    enabled: true,
+    levels: { critical: true, warning: true, info: true, recovery: true },
+  });
+  const endpoint = `http://127.0.0.1:${env.ports.push}/verify/${channel}`;
+  const endpointHash = createHash("sha256").update(endpoint).digest("hex");
+  sql(`update public.push_devices set endpoint = '${laravelEncrypt(endpoint)}', endpoint_hash = '${endpointHash}' where uuid = '${pushDevice.uuid}'`);
   await api("POST", path + "/deployments", operation, 202);
   await api("POST", path + "/deployments", operation, 202);
   await until(
@@ -221,6 +282,32 @@ try {
       (a) => a.kind === "action.alert.v1" && a.status === "succeeded",
     ),
   );
+  const bell = await until(
+    "Alert in the bell",
+    () => api("GET", `/api/v1/organizations/${resources.org}/alert-notifications`),
+    (r) => r.data.some((n) => JSON.stringify(n).includes(saved.name)),
+  );
+  assert.ok(bell.meta.unread >= 1, JSON.stringify(bell.meta));
+  const unfolded = (text) => text.replace(/=\r\n/g, "").replace(/\r\n[ \t]+/g, " ");
+  const mail = await until(
+    "Alert in the mailbox",
+    () => landed(mailDirectory(env.directory)),
+    (messages) =>
+      messages.some(
+        (m) => m.to.some((to) => to.includes(me.email)) && unfolded(m.message).includes(saved.name),
+      ),
+  );
+  assert.ok(mail.length > 0);
+  const pushed = await until(
+    "Alert pushed to the browser",
+    () => landed(pushDirectory(env.directory)),
+    (requests) => requests.some((r) => r.path === `/verify/${channel}`),
+  );
+  const delivered = pushed.find((r) => r.path === `/verify/${channel}`);
+  assert.equal(delivered.headers["content-encoding"], "aes128gcm");
+  assert.match(delivered.headers.authorization ?? "", /^vapid t=.+, k=.+/);
+  const payload = JSON.parse(readPush(Buffer.from(delivered.body, "base64"), browser));
+  assert.match(payload.url, new RegExp(`/organizations/${resources.org}/alerts`), JSON.stringify(payload));
   const health = (await api("GET", base + "/dag/health")).data;
   assert.equal(health.consumer_healthy, true);
   console.log(
@@ -228,6 +315,9 @@ try {
   );
   console.log(
     "PASS real committed telemetry → finalized DAG join → durable alert + authorized MQTT command → observed target; activation retry deduplicated",
+  );
+  console.log(
+    "PASS the alert reached the bell, the mailbox and a subscribed browser (decrypted push)",
   );
 } finally {
   if (saved) {
@@ -249,6 +339,15 @@ try {
       () => api("GET", base + "/" + saved.uuid),
       (r) => r.data.deployment_status === "inactive",
     );
+  }
+  // Removing the browser also signs this session out, so it goes last.
+  if (pushDevice) {
+    const cookie = (await context.storageState()).cookies.find((c) => c.name === "XSRF-TOKEN");
+    const removed = await context.fetch(`/api/v1/notifications/push/devices/${pushDevice.uuid}`, {
+      method: "DELETE",
+      headers: cookie ? { "X-XSRF-TOKEN": decodeURIComponent(cookie.value) } : {},
+    });
+    if (!removed.ok()) console.error(`Removing the verification browser answered ${removed.status()}`);
   }
   await context.dispose();
 }

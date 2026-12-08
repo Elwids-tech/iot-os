@@ -6,6 +6,7 @@ import { dirname, resolve, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { createServer } from "node:net"
 import { randomBytes } from "node:crypto"
+import { startDeliverySinks, vapidKeys } from "./lib/delivery-sinks.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const directory = mkdtempSync(join(tmpdir(), "iot-devices-v1-"))
@@ -19,6 +20,9 @@ const ports = {
   runtime: 8086,
   portal: 4176,
   admin: 4177,
+  // Where alert mail and browser pushes land (tooling/lib/delivery-sinks.mjs).
+  mail: 12525,
+  push: 18087,
 }
 const children = []
 // The background processes by name, and those stopped on purpose (a build switch).
@@ -27,6 +31,7 @@ const stopped = new Set()
 let baseEnv = { ...process.env }
 let dockerStarted = false
 let cleaning = false
+let stopSinks = () => {}
 const compose = [
   "compose",
   "--project-name",
@@ -108,6 +113,7 @@ async function waitFor(url, seconds = 60) {
 async function cleanup() {
   if (cleaning) return
   cleaning = true
+  stopSinks()
   for (const child of children.reverse()) {
     try {
       process.kill(-child.pid, "SIGTERM")
@@ -173,8 +179,6 @@ async function startGoApi(apiEnv, secrets) {
     SESSION_DRIVER: "database",
     CACHE_STORE: "database",
     QUEUE_CONNECTION: "database",
-    // The framework has no array mailer; mail is written to the log instead.
-    MAIL_MAILER: "log",
     SERVER_HOST: "127.0.0.1",
     SERVER_PORT: String(ports.api),
   }
@@ -230,6 +234,8 @@ try {
     },
   })
   await waitFor(`http://127.0.0.1:${ports.brokerAdmin}/health/ready`)
+  stopSinks = await startDeliverySinks(directory, ports)
+  const vapid = vapidKeys()
   const apiEnv = {
     ...baseEnv,
     APP_ENV: "testing",
@@ -251,7 +257,15 @@ try {
     SESSION_DRIVER: "database",
     CACHE_STORE: "array",
     QUEUE_CONNECTION: "sync",
-    MAIL_MAILER: "array",
+    // Mail goes to the harness's own SMTP server, and push is on with a key pair made
+    // for this run: verify-automation follows an alert to the mailbox and a browser.
+    MAIL_MAILER: "smtp",
+    MAIL_HOST: "127.0.0.1",
+    MAIL_PORT: String(ports.mail),
+    MAIL_FROM_ADDRESS: "alerts@example.test",
+    WEBPUSH_VAPID_SUBJECT: "mailto:alerts@example.test",
+    WEBPUSH_VAPID_PUBLIC_KEY: vapid.publicKey,
+    WEBPUSH_VAPID_PRIVATE_KEY: vapid.privateKey,
     LOG_CHANNEL: "stderr",
     SANCTUM_STATEFUL_DOMAINS: `127.0.0.1:${ports.portal},127.0.0.1:${ports.admin},127.0.0.1:${ports.api}`,
     CORS_ALLOWED_ORIGINS: `http://127.0.0.1:${ports.portal},http://127.0.0.1:${ports.admin}`,
@@ -306,6 +320,7 @@ try {
     )
     await waitFor(`http://127.0.0.1:${ports.api}/up`)
     background("automation-worker", "php", ["artisan", "automation:work", "--max-time=3600"], { cwd: apiDirectory, env: apiEnv })
+    background("alerts-worker", "php", ["artisan", "queue:work", "alerts", "--queue=alerts", "--sleep=1", "--timeout=30", "--max-time=3600"], { cwd: apiDirectory, env: apiEnv })
   }
   console.log("Checking protocol, storage, retention, and recovery contracts…")
   const runtimeTest = await run("go", ["test", "-race", "-p", "1", "./..."], {
@@ -405,7 +420,7 @@ try {
     )
     if (switchToGo) {
       console.log("Switching the API to the Go build…")
-      await stopBackground("api", "automation-worker")
+      await stopBackground("api", "automation-worker", "alerts-worker")
       await startGoApi(environment.apiEnv, secrets)
     }
     await run(process.execPath, ["tooling/verify-automation.mjs", join(directory, "environment.json")], { stdio: "inherit" })
