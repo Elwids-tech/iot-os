@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/config"
@@ -61,6 +62,16 @@ var integrationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(240, "ip", f
 // partnerLimit is the same limit where a person's token comes first: Laravel's throttle
 // counts a signed-in person's requests by the person.
 var partnerLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(240, "ip", integrations.PersonKey)}}
+
+// personLimit is `throttle:30,1` on a signed-in route: thirty a minute for each person,
+// counted across every route that has it.
+var personLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string {
+	if user := authentication.Current(r); user != nil {
+		return "person:" + strconv.FormatInt(user.ID, 10)
+	}
+
+	return "person:" + r.IP()
+})}}
 
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
@@ -198,6 +209,13 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/notifications/push/devices/sync", Handler: devices.SyncPushDevice, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/notifications/push/devices/{pushDevice}", Handler: devices.DestroyPushDevice, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/notifications/push/devices/{pushDevice}/test", Handler: devices.TestPushDevice, SignedIn: true, Throttle: &devices.PushTestLimiter},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/applications", Handler: integrations.ApplicationIndex, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications", Handler: integrations.ApplicationStore, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/applications/{application}", Handler: integrations.ApplicationUpdate, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications/{application}/token", Handler: integrations.ApplicationRotate, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications/{application}/revoke", Handler: integrations.ApplicationRevoke, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications/{application}/partner-client", Handler: integrations.ApplicationPartnerClient, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/applications/{application}/partner-client", Handler: integrations.ApplicationRemovePartnerClient, SignedIn: true, Organization: true, Throttle: &personLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards", Handler: dashboards.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/dashboards", Handler: dashboards.Store, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},

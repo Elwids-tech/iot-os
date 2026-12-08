@@ -413,6 +413,12 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 		if !isText || !IsURL(text, rule.args) {
 			return name + "must be a valid URL."
 		}
+	case "return_address":
+		// ApplicationController::partnerClient's closure: an https address, or http on
+		// localhost, with a host and no fragment, as parse_url reads it.
+		if !isText || !ReturnAddress(text) {
+			return "Each return address must be an https address, or http on localhost."
+		}
 	case "browser_key":
 		// The PHP application's closure for a browser's push key: base64url of so many
 		// bytes, starting with the given byte (in hex) when one is named.
@@ -884,4 +890,35 @@ func From(value any) php.Value {
 	}
 
 	return value
+}
+
+// ReturnAddress is the check ApplicationController::partnerClient makes of a partner
+// application's return address with parse_url: a host, no fragment, and https, or http
+// to localhost, 127.0.0.1 or [::1]. The scheme and host keep the case they were sent in.
+func ReturnAddress(text string) bool {
+	scheme, rest, found := strings.Cut(text, "://")
+	if !found || strings.Contains(text, "#") {
+		return false
+	}
+	authority, _, _ := strings.Cut(rest, "/")
+	authority, _, _ = strings.Cut(authority, "?")
+	if at := strings.LastIndex(authority, "@"); at >= 0 {
+		authority = authority[at+1:]
+	}
+	host := authority
+	if strings.HasPrefix(authority, "[") {
+		end := strings.Index(authority, "]")
+		if end < 0 {
+			return false
+		}
+		host = authority[:end+1]
+	} else if colon := strings.LastIndex(authority, ":"); colon >= 0 {
+		host = authority[:colon]
+	}
+	if host == "" {
+		return false
+	}
+	local := host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+
+	return scheme == "https" || (scheme == "http" && local)
 }

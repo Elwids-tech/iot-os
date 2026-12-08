@@ -34,7 +34,15 @@ type Context struct {
 	Alert *Alert
 	// Workflow is the path's automation, of whichever organization, if it names one.
 	Workflow *Workflow
-	held     map[string]bool
+	// Application is the path's integration application, of whichever organization.
+	Application *IntegrationApplication
+	held        map[string]bool
+}
+
+// IntegrationApplication is an integration application a path names.
+type IntegrationApplication struct {
+	ID             int64
+	OrganizationID int64
 }
 
 // Device is a device a path names.
@@ -217,6 +225,21 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		dashboard = &dashboards[0]
 	}
 
+	var application *IntegrationApplication
+	if named := r.PathValue("application"); named != "" {
+		applications, err := db.Select[IntegrationApplication](r.Context(),
+			`select id, organization_id from public.integration_applications where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(applications) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.IntegrationApplication+"] "+named))
+		}
+		application = &applications[0]
+	}
+
 	if !user.IsSuperAdmin {
 		member, err := db.Select[int](r.Context(),
 			`select 1 from public.organization_user where user_id = ? and organization_id = ? limit 1`, user.ID, organization.ID)
@@ -247,6 +270,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Command:          command,
 		Alert:            alert,
 		Workflow:         workflow,
+		Application:      application,
 		held:             held[organization.ID],
 	})))
 }
