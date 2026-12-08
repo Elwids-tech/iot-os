@@ -6063,6 +6063,187 @@ $examples['automations.notifications.effects'] = ['request' => ['method' => 'SQL
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($notificationEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
 DB::table('activity_log')->where('event', 'workflow.notifications_updated')->delete();
 
+// Part 11a: an organization's dashboards beyond the show (spec 041, T072). The list
+// with its archive filter, starring, archiving and restoring, deleting, the versions
+// kept, who a dashboard is open to and the Share dialog's people and roles. Each
+// person meets each refusal their abilities give them.
+$dashboardSetup = <<<'SQL'
+    with acme as (select id from public.organizations where slug = 'acme-manufacturing'),
+         harbour as (select id from public.organizations where slug = 'harbour-shop'),
+         asha as (select id from public.users where email = 'admin@example.test'),
+         vik as (select id from public.users where email = 'viewer@example.test'),
+         nora as (select id from public.users where email = 'nobody@example.test')
+    insert into public.dashboards (uuid, organization_id, name, widgets, layouts, created_by, updated_by, created_at, updated_at, revision, defaults, tags, folder, access, archived_at, archived_by)
+    values
+        ('00000000-0000-4000-8000-0000000db001', (select id from acme), 'Floor board',
+         '[{"id":"w-1","schema_version":2,"type":"stat","title":"Flow","config":{"sources":[{"device_uuid":"00000000-0000-4000-8000-0000000db0ff","parameter_key":"flow"}]}},{"id":"w-2","type":"text"}]',
+         '{"lg":[{"i":"w-1","x":0,"y":0,"w":4,"h":3}]}', (select id from vik), (select id from asha), '2026-01-11 08:00:00+00', '2026-01-12 08:30:00+00', 3,
+         '{"range":{"mode":"relative","preset":"1h"},"timezone":"site","refresh":15}', '["ops","floor"]', 'Floor', 'organization', null, null),
+        ('00000000-0000-4000-8000-0000000db002', (select id from acme), 'Restricted plan', '[]', '{}', (select id from asha), (select id from asha),
+         '2026-01-11 09:00:00+00', '2026-01-11 09:00:00+00', 1, null, '[]', null, 'restricted', null, null),
+        ('00000000-0000-4000-8000-0000000db003', (select id from acme), 'archived board', '[]', '{}', (select id from asha), null,
+         '2026-01-11 10:00:00+00', '2026-01-11 10:00:00+00', 1, null, '[]', 'Old', 'organization', '2026-01-13 07:00:00+00', (select id from asha)),
+        ('00000000-0000-4000-8000-0000000db004', (select id from acme), 'To delete', '[]', '{}', (select id from asha), (select id from asha),
+         '2026-01-11 11:00:00+00', '2026-01-11 11:00:00+00', 1, null, '[]', null, 'organization', null, null),
+        ('00000000-0000-4000-8000-0000000db005', (select id from acme), 'Hidden', '[]', '{}', (select id from asha), (select id from asha),
+         '2026-01-11 12:00:00+00', '2026-01-11 12:00:00+00', 1, null, '[]', null, 'restricted', null, null),
+        ('00000000-0000-4000-8000-0000000db006', (select id from harbour), 'Harbour mine', '[]', '{}', (select id from asha), (select id from asha),
+         '2026-01-11 13:00:00+00', '2026-01-11 13:00:00+00', 1, null, '[]', null, 'restricted', null, null),
+        ('00000000-0000-4000-8000-0000000db007', (select id from harbour), 'Harbour open', '[]', '{}', (select id from nora), (select id from nora),
+         '2026-01-11 14:00:00+00', '2026-01-11 14:00:00+00', 1, null, '[]', null, 'organization', null, null);
+    insert into public.dashboard_revisions (dashboard_id, revision, name, widgets, layouts, defaults, tags, folder, created_by, created_at, updated_at, origin)
+    select d.id, v.revision, v.name, v.widgets::jsonb, '{}', v.defaults::json, v.tags::jsonb, v.folder, (select id from public.users where email = v.by), v.at::timestamptz, v.at::timestamptz, v.origin
+      from public.dashboards d,
+           (values (1, 'Floor', '[]', null, '[]', null, 'viewer@example.test', '2026-01-11 08:00:00+00', null),
+                   (2, 'Floor board', '[{"id":"w-1","type":"status","config":{"thresholds":[{"value":1,"color":"#16a34a"}],"sources":[{"device_uuid":"x","parameter_key":"state"}]}}]',
+                    '{"range":{"mode":"relative","preset":"24h"},"refresh":10}', '["ops"]', 'Floor', null, '2026-01-12 08:00:00+00', 'assistant'),
+                   (3, 'Floor board', '[{"id":"w-1","type":"stat"},{"id":"w-2","type":"text"}]', null, '["ops","floor"]', 'Floor', 'admin@example.test', '2026-01-12 08:30:00+00', 'agent'))
+           as v (revision, name, widgets, defaults, tags, folder, by, at, origin)
+     where d.uuid = '00000000-0000-4000-8000-0000000db001';
+    insert into public.dashboard_shares (dashboard_id, role_id, user_id, level, created_at, updated_at)
+    select d.id, s.role_id, s.user_id, s.level, '2026-01-11 09:00:00', '2026-01-11 09:00:00'
+      from public.dashboards d,
+           (values ((select id from public.roles where organization_id = (select id from public.organizations where slug = 'acme-manufacturing') and name = 'member'), null::bigint, 'view'),
+                   (null, (select id from public.users where email = 'viewer@example.test'), 'edit'))
+           as s (role_id, user_id, level)
+     where d.uuid = '00000000-0000-4000-8000-0000000db002';
+    insert into public.dashboard_user (dashboard_id, user_id, starred, last_viewed_at)
+    select d.id, (select id from public.users where email = 'viewer@example.test'), true, '2026-01-12 09:00:00+00'
+      from public.dashboards d where d.uuid = '00000000-0000-4000-8000-0000000db001';
+    SQL;
+DB::unprepared($dashboardSetup);
+$examples['dashboards.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $dashboardSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$boards = static fn (Organization $organization, string $more = ''): string => "/api/v1/organizations/{$organization->uuid}/dashboards{$more}";
+$board11 = static fn (int $n, string $more = '', ?Organization $organization = null): string => $boards($organization ?? $acme, '/00000000-0000-4000-8000-0000000db00'.$n.$more);
+$targets = static fn (Organization $organization, string $query = ''): string => "/api/v1/organizations/{$organization->uuid}/dashboard-share-targets{$query}";
+$memberRole = (int) DB::table('roles')->where('organization_id', $acme->getKey())->where('name', 'member')->value('id');
+$harbourRole = (int) DB::table('roles')->where('organization_id', $harbour->getKey())->where('name', 'moderator')->value('id');
+
+$guest = $browser();
+$guest->send('dashboards.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($guest->send('dashboards.index.guest', 'GET', $boards($acme)), 401, 'the dashboards for a guest');
+$expect($guest->send('dashboards.targets.guest', 'GET', $targets($acme)), 401, 'the share targets for a guest');
+
+$nora = $browser();
+$nora->signIn('dashboards.login.nobody', $nobody->email);
+$expect($nora->send('dashboards.index.outsider', 'GET', $boards($acme)), 403, 'the dashboards of an organization she is not in');
+$expect($nora->send('dashboards.index.no-permission', 'GET', $boards($harbour)), 403, 'the dashboards without the permission');
+$expect($nora->send('dashboards.targets.no-permission', 'GET', $targets($harbour)), 403, 'the share targets without the permission');
+$expect($nora->send('dashboards.star.no-permission', 'PUT', $board11(7, '/star', $harbour), ['starred' => true]), 403, 'a star without the permission');
+
+$vik = $browser();
+$vik->signIn('dashboards.login.viewer', $viewer->email);
+$expect($vik->send('dashboards.index.viewer', 'GET', $boards($acme)), 200, 'the dashboards a member can open');
+$expect($vik->send('dashboards.index.viewer.archived', 'GET', $boards($acme, '?archived=only')), 200, 'the archived dashboards a member can open');
+$expect($vik->send('dashboards.star.viewer.off', 'PUT', $board11(1, '/star'), ['starred' => false]), 200, 'a member unstars a dashboard');
+$expect($vik->send('dashboards.star.viewer.on', 'PUT', $board11(2, '/star'), ['starred' => '1']), 200, 'a member stars a shared dashboard');
+$expect($vik->send('dashboards.star.viewer.hidden', 'PUT', $board11(5, '/star'), ['starred' => true]), 403, 'a star on a dashboard she cannot open');
+$expect($vik->send('dashboards.archive.viewer', 'POST', $board11(2, '/archive')), 403, 'a member archives a dashboard shared with her');
+$expect($vik->send('dashboards.destroy.viewer', 'DELETE', $board11(2)), 403, 'a member deletes a dashboard shared with her');
+$expect($vik->send('dashboards.access.viewer.owned', 'GET', $board11(1, '/access')), 200, 'who her own dashboard is open to');
+$expect($vik->send('dashboards.access.viewer', 'GET', $board11(2, '/access')), 403, 'who a dashboard shared with her is open to');
+$expect($vik->send('dashboards.targets.viewer', 'GET', $targets($acme)), 403, 'the share targets for a member');
+$expect($vik->send('dashboards.revisions.viewer', 'GET', $board11(1, '/revisions')), 200, 'the versions for a member');
+$expect($vik->send('dashboards.revisions.viewer.hidden', 'GET', $board11(5, '/revisions')), 403, 'the versions of a dashboard she cannot open');
+
+$asha = $browser();
+$asha->signIn('dashboards.login.admin', $admin->email);
+foreach (['all' => '', 'only' => '?archived=only', 'include' => '?archived=include', 'empty' => '?archived='] as $case => $query) {
+    $expect($asha->send("dashboards.index.{$case}", 'GET', $boards($acme, $query)), 200, "the dashboards, {$case}");
+}
+$expect($asha->send('dashboards.index.check.unknown', 'GET', $boards($acme, '?archived=all')), 422, 'an archive filter nobody knows');
+$expect($asha->send('dashboards.index.check.list', 'GET', $boards($acme, '?archived[]=only')), 422, 'an archive filter as a list');
+$expect($asha->send('dashboards.index.harbour', 'GET', $boards($harbour)), 200, 'the dashboards a moderator can open');
+foreach (['missing' => [], 'text' => ['starred' => 'yes'], 'null' => ['starred' => null]] as $case => $body) {
+    $expect($asha->send("dashboards.star.check.{$case}", 'PUT', $board11(1, '/star'), $body), 422, "a star with {$case}");
+}
+$expect($asha->send('dashboards.star.on', 'PUT', $board11(1, '/star'), ['starred' => true]), 200, 'a star');
+$expect($asha->send('dashboards.star.off', 'PUT', $board11(1, '/star'), ['starred' => '0']), 200, 'a star taken back, as text');
+$expect($asha->send('dashboards.star.archived', 'PUT', $board11(3, '/star'), ['starred' => 1]), 200, 'a star on an archived dashboard');
+$expect($asha->send('dashboards.star.elsewhere', 'PUT', $board11(6, '/star'), ['starred' => true]), 404, "a star on Harbour's dashboard through Acme");
+$expect($asha->send('dashboards.star.unknown', 'PUT', $boards($acme, '/'.Str::uuid().'/star'), ['starred' => true]), 404, 'a star on a dashboard nobody has');
+$expect($asha->send('dashboards.revisions', 'GET', $board11(1, '/revisions')), 200, 'the versions kept');
+$expect($asha->send('dashboards.revisions.none', 'GET', $board11(2, '/revisions')), 200, 'a dashboard without versions');
+foreach (['1' => 200, '2' => 200, '3' => 200, '9' => 404, '0' => 404] as $number => $status) {
+    $expect($asha->send("dashboards.revision.{$number}", 'GET', $board11(1, "/revisions/{$number}")), $status, "version {$number}");
+}
+$expect($asha->send('dashboards.access', 'GET', $board11(2, '/access')), 200, 'who a restricted dashboard is open to');
+$expect($asha->send('dashboards.access.open', 'GET', $board11(1, '/access')), 200, 'who an organization dashboard is open to');
+$valid = ['access' => 'restricted', 'shares' => [['type' => 'role', 'id' => $memberRole, 'level' => 'view']]];
+foreach ([
+    'nothing' => [],
+    'access' => ['access' => 'everyone'] + $valid,
+    'no-shares' => ['access' => 'organization'],
+    'shares-text' => ['shares' => 'all'] + $valid,
+    'too-many' => ['shares' => array_fill(0, 101, ['type' => 'role', 'id' => $memberRole, 'level' => 'view'])] + $valid,
+    'rows' => ['shares' => [['type' => 'team', 'id' => 'x', 'level' => 'own'], ['level' => 'edit'], 'role']] + $valid,
+] as $case => $body) {
+    $expect($asha->send("dashboards.access.check.{$case}", 'PUT', $board11(2, '/access'), $body), 422, "access with {$case}");
+}
+$expect($asha->send('dashboards.access.foreign-role', 'PUT', $board11(2, '/access'), ['shares' => [['type' => 'role', 'id' => $harbourRole, 'level' => 'view']]] + $valid), 422, "a share with Harbour's role");
+$expect($asha->send('dashboards.access.foreign-user', 'PUT', $board11(2, '/access'), ['shares' => [['type' => 'user', 'id' => $nobody->getKey(), 'level' => 'view']]] + $valid), 422, 'a share with someone outside');
+$expect($asha->send('dashboards.access.archived', 'PUT', $board11(3, '/access'), $valid), 409, 'access to an archived dashboard');
+$expect($asha->send('dashboards.access.saved', 'PUT', $board11(2, '/access'), ['access' => 'restricted', 'shares' => [
+    ['type' => 'user', 'id' => $viewer->getKey(), 'level' => 'view'],
+    ['type' => 'role', 'id' => $memberRole, 'level' => 'edit'],
+    ['type' => 'user', 'id' => $viewer->getKey(), 'level' => 'edit'],
+    ['type' => 'user', 'id' => $admin->getKey(), 'level' => 'view'],
+    ['type' => 'user', 'id' => (string) $twoStep->getKey(), 'level' => 'view'],
+]]), 200, 'shares saved, the owner and a repeat left out');
+$expect($asha->send('dashboards.access.same', 'PUT', $board11(2, '/access'), ['access' => 'restricted', 'shares' => [
+    ['type' => 'role', 'id' => $memberRole, 'level' => 'edit'],
+    ['type' => 'user', 'id' => $viewer->getKey(), 'level' => 'view'],
+    ['type' => 'user', 'id' => $twoStep->getKey(), 'level' => 'view'],
+]]), 200, 'the same shares again');
+$expect($asha->send('dashboards.access.opened', 'PUT', $board11(1, '/access'), ['access' => 'restricted', 'shares' => []]), 200, 'an organization dashboard made restricted');
+$expect($asha->send('dashboards.access.after', 'GET', $board11(2, '/access')), 200, 'who it is open to now');
+foreach (['all' => '', 'search' => '?search=vik', 'email' => '?search=TWOSTEP@', 'role' => '?search=member', 'none' => '?search=zzz', 'empty' => '?search=', 'wildcard' => '?search=%25'] as $case => $query) {
+    $expect($asha->send("dashboards.targets.{$case}", 'GET', $targets($acme, $query)), 200, "the share targets, {$case}");
+}
+$expect($asha->send('dashboards.targets.check.long', 'GET', $targets($acme, '?search='.str_repeat('a', 121))), 422, 'a search too long');
+$expect($asha->send('dashboards.targets.check.list', 'GET', $targets($acme, '?search[]=a')), 422, 'a search as a list');
+$expect($asha->send('dashboards.targets.harbour', 'GET', $targets($harbour)), 200, 'the share targets for a moderator');
+$expect($asha->send('dashboards.archive', 'POST', $board11(1, '/archive')), 200, 'a dashboard archived');
+$examples['dashboards.archive']['moments'] = ['data.archived_at'];
+$expect($asha->send('dashboards.archive.again', 'POST', $board11(1, '/archive')), 200, 'a dashboard archived again');
+$examples['dashboards.archive.again']['moments'] = ['data.archived_at'];
+$expect($asha->send('dashboards.archive.already', 'POST', $board11(3, '/archive')), 200, 'a dashboard archived long ago');
+$expect($asha->send('dashboards.unarchive', 'POST', $board11(1, '/restore')), 200, 'a dashboard restored');
+$expect($asha->send('dashboards.unarchive.again', 'POST', $board11(1, '/restore')), 200, 'a dashboard restored again');
+$expect($asha->send('dashboards.archive.elsewhere', 'POST', $board11(6, '/archive')), 404, "Harbour's dashboard through Acme");
+$expect($asha->send('dashboards.destroy', 'DELETE', $board11(4)), 204, 'a dashboard deleted');
+$expect($asha->send('dashboards.destroy.again', 'DELETE', $board11(4)), 404, 'a dashboard deleted twice');
+$expect($asha->send('dashboards.destroy.elsewhere', 'DELETE', $board11(6)), 404, "deleting Harbour's dashboard through Acme");
+$expect($asha->send('dashboards.access.harbour.owned', 'GET', $board11(6, '/access', $harbour)), 200, 'who a moderator\'s own dashboard is open to');
+$expect($asha->send('dashboards.access.harbour', 'GET', $board11(7, '/access', $harbour)), 403, 'who someone else\'s dashboard is open to');
+$expect($asha->send('dashboards.archive.harbour', 'POST', $board11(7, '/archive', $harbour)), 403, 'a moderator archives someone else\'s dashboard');
+$expect($asha->send('dashboards.destroy.harbour', 'DELETE', $board11(7, '', $harbour)), 403, 'a moderator deletes someone else\'s dashboard');
+$expect($asha->send('dashboards.unarchive.harbour.owned', 'POST', $board11(6, '/restore', $harbour)), 200, 'a moderator restores her own dashboard that was not archived');
+
+$dashboardEffects = <<<'SQL'
+    select json_build_object(
+        'dashboards', (select json_agg(json_build_object('dashboard', right(d.uuid::text, 2), 'name', d.name, 'access', d.access, 'archived', d.archived_at is not null,
+                'archived_by', a.email, 'revision', d.revision, 'touched', d.updated_at > '2026-02-01') order by d.uuid)
+            from public.dashboards d left join public.users a on a.id = d.archived_by where d.uuid::text like '00000000-0000-4000-8000-0000000db0%'),
+        'shares', (select json_agg(json_build_object('dashboard', right(d.uuid::text, 2), 'role', r.name, 'user', u.email, 'level', s.level) order by d.uuid, r.name, u.email)
+            from public.dashboard_shares s join public.dashboards d on d.id = s.dashboard_id left join public.roles r on r.id = s.role_id left join public.users u on u.id = s.user_id
+            where d.uuid::text like '00000000-0000-4000-8000-0000000db0%'),
+        'preferences', (select json_agg(json_build_object('dashboard', right(d.uuid::text, 2), 'user', u.email, 'starred', p.starred, 'viewed', p.last_viewed_at) order by d.uuid, u.email)
+            from public.dashboard_user p join public.dashboards d on d.id = p.dashboard_id join public.users u on u.id = p.user_id
+            where d.uuid::text like '00000000-0000-4000-8000-0000000db0%'),
+        'revisions', (select count(*) from public.dashboard_revisions r join public.dashboards d on d.id = r.dashboard_id where d.uuid::text like '00000000-0000-4000-8000-0000000db0%'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'by', u.email, 'organization', o.slug, 'subject', l.subject_uuid, 'subject_type', l.subject_type, 'name', l.subject_name,
+                'properties', l.properties, 'changes', l.attribute_changes) order by l.id)
+            from public.activity_log l left join public.users u on u.id = l.causer_id left join public.organizations o on o.id = l.organization_id
+            where l.event like 'dashboard.%' and l.subject_uuid::text like '00000000-0000-4000-8000-0000000db0%')
+    )::text as effects
+    SQL;
+$examples['dashboards.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $dashboardEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($dashboardEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+DB::table('activity_log')->where('event', 'like', 'dashboard.%')->whereRaw("subject_uuid::text like '00000000-0000-4000-8000-0000000db0%'")->delete();
+DB::table('dashboards')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000db0%'")->delete();
+
 DB::table('activity_log')->where('event', 'workflow.draft_saved')->delete();
 DB::table('automation_workflow_revisions')->whereIn('automation_workflow_id', DB::table('automation_workflows')
     ->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a1f%'")->orWhere('name', 'Recorded fence')->select('id'))->delete();

@@ -48,3 +48,7 @@ const Workflow = `App\Domain\Automation\Models\Workflow`
 
 // Deployment is named when a path names no deployment of its automation.
 const Deployment = `App\Domain\Automation\Models\Deployment`
+
+// DashboardRevision is named in the answer to a path that names no kept version of a
+// dashboard. The database never stores it, so it is not in Classes.
+const DashboardRevision = `App\Domain\Dashboards\Models\DashboardRevision`

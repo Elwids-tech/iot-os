@@ -180,7 +180,17 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/notifications/push/devices/sync", Handler: devices.SyncPushDevice, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/notifications/push/devices/{pushDevice}", Handler: devices.DestroyPushDevice, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/notifications/push/devices/{pushDevice}/test", Handler: devices.TestPushDevice, SignedIn: true, Throttle: &devices.PushTestLimiter},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards", Handler: dashboards.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/dashboards/{dashboard}", Handler: dashboards.Destroy, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/archive", Handler: dashboards.Archive, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/restore", Handler: dashboards.Unarchive, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/star", Handler: dashboards.Star, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/revisions", Handler: dashboards.Revisions, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/revisions/{number}", Handler: dashboards.Revision, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.Access, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.UpdateAccess, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-share-targets", Handler: dashboards.ShareTargets, SignedIn: true, Organization: true},
 }
 
 // API registers the operations, under /api.
@@ -278,17 +288,25 @@ var uuids = map[string]bool{
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true,
 }
 
-// numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`).
-var numbers = map[string]bool{"{user}": true, "{passkey}": true, "{member}": true, "{role}": true}
+// numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
+// each with the most digits it may have, or 0 for any number of them (a dashboard's
+// version is `[0-9]{1,9}`).
+var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9}
 
-func digits(value string) bool {
+func number(segment string) bool {
+	_, constrained := numbers[segment]
+
+	return constrained
+}
+
+func digits(value string, most int) bool {
 	for _, c := range value {
 		if c < '0' || c > '9' {
 			return false
 		}
 	}
 
-	return value != ""
+	return value != "" && (most == 0 || len(value) <= most)
 }
 
 func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
@@ -306,8 +324,8 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 			switch {
 			case uuids[segment]:
 				wellFormed = wellFormed && api.IsUUID(asked[i])
-			case numbers[segment]:
-				wellFormed = wellFormed && digits(asked[i])
+			case number(segment):
+				wellFormed = wellFormed && digits(asked[i], numbers[segment])
 			case strings.HasPrefix(segment, "{"):
 			default:
 				matches = matches && segment == asked[i]

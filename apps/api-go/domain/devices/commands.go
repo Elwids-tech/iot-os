@@ -1,11 +1,8 @@
 package devices
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -19,6 +16,7 @@ import (
 	"app/domain/audit"
 	"app/domain/authorization"
 	"app/support/api"
+	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/runtime"
@@ -29,23 +27,10 @@ import (
 // send; an unconfirmed one can be cancelled. The PHP application's CommandController and
 // DeviceCommandService.
 
-// answered is a refusal found inside a transaction: the transaction is rolled back and
-// the response given as it is.
-type answered struct{ res *web.Response }
-
-func (a *answered) Error() string { return "refused" }
-
-func refuse(res *web.Response) error { return &answered{res} }
+func refuse(res *web.Response) error { return input.Refuse(res) }
 
 // answerOf is the response a refusal carries, or nil for any other error.
-func answerOf(err error) *web.Response {
-	var refusal *answered
-	if errors.As(err, &refusal) {
-		return refusal.res
-	}
-
-	return nil
-}
+func answerOf(err error) *web.Response { return input.AnswerOf(err) }
 
 // invalidValue is a ValidationException on one field.
 func invalidValue(field, message string) error {
@@ -350,49 +335,11 @@ type commandValues struct {
 	Application *int64
 }
 
-// commandFields are the request's fields as Laravel's middleware leaves them: text
-// trimmed, blank text null, numbers whole or not as they were sent.
-func commandFields(r *web.Request) *php.Object {
-	if !r.IsJSON() {
-		return php.NewObject()
-	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil || len(bytes.TrimSpace(body)) == 0 {
-		return php.NewObject()
-	}
-	decoded, isJSON := php.Decode(body)
-	if !isJSON {
-		return php.NewObject()
-	}
-	fields, isArray := php.ObjectOf(trimmedValue(decoded))
-	if !isArray {
-		return php.NewObject()
-	}
-
-	return fields
-}
+// commandFields are the request's fields as Laravel's middleware leaves them.
+func commandFields(r *web.Request) *php.Object { return input.JSON(r) }
 
 // trimmedValue is TrimStrings and ConvertEmptyStringsToNull at any depth.
-func trimmedValue(value php.Value) php.Value {
-	switch value := value.(type) {
-	case string:
-		if value = strings.Trim(value, " \t\n\r\x00\x0B"); value == "" {
-			return nil
-		}
-
-		return value
-	case php.List:
-		for i, item := range value {
-			value[i] = trimmedValue(item)
-		}
-	case *php.Object:
-		for key, item := range value.Values {
-			value.Values[key] = trimmedValue(item)
-		}
-	}
-
-	return value
-}
+func trimmedValue(value php.Value) php.Value { return input.Trimmed(value) }
 
 // overrideDurations are what a person is offered (Overrides::DURATIONS).
 var overrideDurations = []string{"one_hour", "four_hours", "next_morning", "until_released"}

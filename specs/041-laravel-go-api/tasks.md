@@ -886,6 +886,15 @@ Notes from building Phase 4:
 
 ## Phase 11: Dashboards and integrations — User Story 4 (P2)
 
+  Part 11a ports the dashboards that need no dashboard document checked: the list with
+  its archive filter and count, stars, archiving and restoring (no edit, so the
+  dashboard keeps when it last changed), deleting, the versions kept and one version,
+  who a dashboard is open to and saving that (never with anyone outside the
+  organization, the owner and a repeat left out, the change in the activity log), and
+  the Share dialog's roles and members. A version's number is at most nine digits, as
+  the PHP route has it. PHP answered 500 to the Share dialog's list without a `search`;
+  it now lists the first roles and members, in both builds. Left for 11b: creating,
+  saving, duplicating and restoring a version (DashboardDefinition and SaveDashboard).
 - [ ] T072 [US4] Port the rest of Dashboards by the recipe
 - [ ] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check

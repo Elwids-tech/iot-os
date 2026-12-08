@@ -15,6 +15,7 @@ first.
 - `domain/<name>` what the application does, by the PHP application's domains: `authentication`, `authorization`, `organizations`, `branding`
 - `support/api` the response layer: timestamps, error bodies, validation messages, cache headers, rate limits, cross-origin rules
 - `support/stateful` a session only for requests from the application's own pages; `support/settings` the deployment's settings; `support/php` the PHP class names the database stores
+- `support/input` a request's fields as Laravel's middleware leaves them, and a refusal carried out of a transaction
 - `support/build` one build at a time: the claim, the process guard, the schema check
 - `support/conformance` the gate that answers what is not ported
 - `conformance/ported.json` the gate list: what this build serves, each with its contract hash

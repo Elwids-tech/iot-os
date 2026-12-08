@@ -5,6 +5,46 @@
       "contract": "sha256:70bcb47a993c316493962ea0b8fd380a01405be01d05b4868ce7f4dbf9ecdb59",
       "ported_in": "368"
     },
+    "dashboard.index": {
+      "contract": "sha256:e6cfaf97defae94be78a2ca05aaa6f3c20dfe5b310e584a32a68edcfec5258a8",
+      "ported_in": "407"
+    },
+    "dashboard.star": {
+      "contract": "sha256:388b53be9c9197d882eda9f6699908a60405f59a1f6d828159cb3ab8df5ebea0",
+      "ported_in": "407"
+    },
+    "dashboard.archive": {
+      "contract": "sha256:c34412f0451648ef3d1b723ee59334c5ea15f2a0b91cbd98b9ecf6230da728d0",
+      "ported_in": "407"
+    },
+    "dashboard.unarchive": {
+      "contract": "sha256:6fd0a49a4bcacb7843d55ca5d77437eeda101078af31f67bd0d2b17fb4c20af1",
+      "ported_in": "407"
+    },
+    "dashboard.destroy": {
+      "contract": "sha256:a752bb99ec1626f95f73ec0052daec61ba59338d34e4e1f93572cd9045a776f4",
+      "ported_in": "407"
+    },
+    "dashboard.revisions": {
+      "contract": "sha256:c3a4c649ab774ba0038c0c6f10b3028904720dd8effcf712d24d1bd50239f7a5",
+      "ported_in": "407"
+    },
+    "dashboard.revision": {
+      "contract": "sha256:f70f649ea8930e8663aa3ccc5b067c74d94c9d310597f0146bd4b37d99db8651",
+      "ported_in": "407"
+    },
+    "dashboard.access": {
+      "contract": "sha256:18c836555e607f6c9880ff89ad5dd8df8917e1b279095c45dc37f694cbfc4398",
+      "ported_in": "407"
+    },
+    "dashboard.updateAccess": {
+      "contract": "sha256:d5c55e55831696cf90a0f44517eff2f576f5fedf58dc63eadf85a1eb163ff55e",
+      "ported_in": "407"
+    },
+    "dashboard.shareTargets": {
+      "contract": "sha256:f8cb30669bb0833f12356f2a5d787d0cc519120299869fb7a6eb9ca21d33c41e",
+      "ported_in": "407"
+    },
     "device.latest": {
       "contract": "sha256:20828b50e5efbc157f6afcc27aabd5e31d6b7350d5ab1340249367496cd7b80f",
       "ported_in": "367"
