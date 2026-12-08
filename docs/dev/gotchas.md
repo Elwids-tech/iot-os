@@ -645,6 +645,13 @@ Things that have cost time before. Add to this list when something surprises you
   so it documents 200 beside the 201 the other controller sends, and the Go
   conformance report then wants a test that received 200. Have the inner method return
   the payload and the outer one send the status (`WorkflowController::store`).
+- **An `auth:` guard runs before `throttle`, and then the throttle counts the person.**
+  Laravel's middleware priority puts authentication ahead of `throttle:240,1`, so a
+  partner route refuses a missing person's token with no rate-limit headers, and once
+  `auth:partner` has made the person the request's user the limit counts that person,
+  not the address. `AuthenticateApplication` is not an `auth:` guard: it runs after
+  the throttle and the organization's binding, so the integration reads count by
+  address (spec 041, Part 11d).
 - **`apps/api-go` is outside `go.work`.** Run its `go` commands with `GOWORK=off`, and
   run `node tooling/api-go/prebuild.mjs` first: `internal/buildinfo/buildinfo.json` is
   ignored by git and nothing compiles without it. A stale one fails the schema check

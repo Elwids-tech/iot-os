@@ -72,6 +72,9 @@ type Settings struct {
 	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
 	OpsEnabled bool
 	WorkerName string
+	// PassportPublicKey checks the signature of a person's token that a partner
+	// application sends (PASSPORT_PUBLIC_KEY, ADR-033). Empty: no such token is valid.
+	PassportPublicKey string
 }
 
 // Source is how the settings reach a request: the application's services embed it.
@@ -152,6 +155,8 @@ func Read(env *config.Env) Settings {
 		BrokerURL:        env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
 		OpsEnabled:       truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:       env.String("IOT_WORKER_NAME", ""),
+		// Passport reads a key written on one line with `\n` for its line breaks too.
+		PassportPublicKey: strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
 	}
 }
 

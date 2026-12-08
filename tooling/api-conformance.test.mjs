@@ -13,6 +13,7 @@ const OPEN = [
 const SIGNED_IN = 'app/domain/authentication.Required'
 const THROTTLE = 'app/support/api.Throttle'
 const APPLICATION = 'app/domain/integrations.Token'
+const PARTNER = 'app/domain/integrations.Partner'
 
 // A contract of three operations and one route outside it.
 function fixture() {
@@ -236,6 +237,31 @@ test('an application token: its abilities are compared and the route must carry 
   input.routes[0].middleware = []
   assert.deepEqual(state(report(input), 'status.show').problems, [
     `the built application's route lacks the application token middleware (${APPLICATION})`,
+  ])
+})
+
+test("a person's token: the route must carry the partner guard, and only a route the contract gives one", () => {
+  const { input, hashes } = fixture()
+  input.document.paths['/v1/status'].get.security = [{ partnerToken: [] }]
+  Object.assign(hashes, Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash])))
+  port(input, hashes, 'status.show')
+  input.guards = OPEN.map((guard) => (guard.path.endsWith('/status') ? { ...guard, authentication: ['partnerToken'] } : guard))
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status', middleware: [PARTNER] }]
+  input.records = [{ test: 'T', operation: 'status.show', status: 200, result: 'validated' }]
+  assert.equal(state(report(input), 'status.show').state, 'correct')
+
+  input.routes[0].middleware = []
+  assert.deepEqual(state(report(input), 'status.show').problems, [
+    `the built application's route lacks the person's token middleware (${PARTNER})`,
+  ])
+
+  input.document.paths['/v1/status'].get.security = []
+  Object.assign(hashes, Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash])))
+  port(input, hashes, 'status.show')
+  input.guards = OPEN
+  input.routes[0].middleware = [PARTNER]
+  assert.deepEqual(state(report(input), 'status.show').problems, [
+    `the built application's route has the person's token middleware (${PARTNER})`,
   ])
 })
 

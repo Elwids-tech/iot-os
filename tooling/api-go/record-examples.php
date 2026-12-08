@@ -6760,6 +6760,317 @@ DB::statement("delete from public.automation_alerts where uuid::text like '00000
 DB::statement("delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ab1d%'");
 DB::statement("delete from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000ab1f%'");
 
+/* ------------------------------------------- a partner application acting for a person */
+
+// A partner application acting for the person who connected it (ADR-033, spec 041 Part
+// 11d): Passport's check of the person's token, the connection's (level, expiry, revoked,
+// its application, the organization, both switches, membership, 120 a minute), then
+// sending a command, reading one and acknowledging an alert as that person, within the
+// application's grant. The tokens are signed with a key pair made here; its public half
+// is kept with the examples. Undone afterwards.
+$partnerTables = ['oauth_clients', 'integration_applications', 'agent_connections', 'oauth_access_tokens', 'oauth_refresh_tokens',
+    'automation_alerts', 'automation_alert_devices', 'device_commands', 'device_inbox', 'device_outbox', 'activity_log', 'integration_streams', 'integration_events', 'notifications'];
+$app = $boot();
+DB::statement('create schema if not exists recorded_before');
+foreach ($partnerTables as $table) {
+    DB::statement("create table recorded_before.{$table} as table public.{$table}");
+}
+$partnerKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+openssl_pkey_export($partnerKey, $partnerPrivate);
+$partnerPublic = openssl_pkey_get_details($partnerKey)['key'];
+$partners = static function (string $on) use ($partnerPrivate, $partnerPublic): void {
+    foreach (['IOT_PARTNER_CONNECTIONS_ENABLED' => $on, 'PASSPORT_PRIVATE_KEY' => $partnerPrivate, 'PASSPORT_PUBLIC_KEY' => $partnerPublic] as $variable => $value) {
+        putenv("{$variable}={$value}");
+        $_ENV[$variable] = $_SERVER[$variable] = $value;
+    }
+};
+$partners('true');
+$examples['partners.key'] = ['request' => ['method' => 'KEY', 'path' => '', 'body' => $partnerPublic, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$acmePartners = (bool) $acme->fresh()->partner_connections_enabled;
+
+$partnerSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        asha bigint := (select id from public.users where email = 'admin@example.test');
+        vik bigint := (select id from public.users where email = 'viewer@example.test');
+        nora bigint := (select id from public.users where email = 'nobody@example.test');
+        busy bigint := (select id from public.users where email = 'twostep@example.test');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'));
+        pump2 bigint := (select id from public.devices where code = 'pump-02' and organization_id = (select id from public.organizations where slug = 'acme-manufacturing'));
+        artifact bigint := (select c.device_profile_artifact_id from public.device_configurations c where c.uuid = pump.applied_configuration_uuid);
+        device bigint := nextval('public.devices_id_seq');
+        configuration bigint := nextval('public.device_configurations_id_seq');
+        workflow bigint;
+        deployment bigint;
+        other_workflow bigint;
+        other_deployment bigint;
+        profile text := '{"parameters":['
+            '{"uuid":"00000000-0000-4000-8000-0000000ad401","key":"setpoint","label":"Setpoint","data_type":"number","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000ad402","key":"enabled","label":"Enabled","data_type":"boolean","accepts_command":true,"reports_state":true}]}';
+        mappings jsonb := '[{"parameter_uuid":"00000000-0000-4000-8000-0000000ad401","command_metric":"setpoint/set"},{"parameter_uuid":"00000000-0000-4000-8000-0000000ad402","command_metric":"enabled/set"}]';
+    begin
+        update public.organizations set partner_connections_enabled = true where id = acme;
+
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', device, 'uuid', '00000000-0000-4000-8000-0000000ad1d1', 'code', 'cmd-41',
+            'name', 'Command 41', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f1', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f1',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f1')) made;
+        insert into public.device_configurations (id, uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
+            (configuration, '00000000-0000-4000-8000-0000000ad1f1', device, artifact, 1, repeat('a', 64), jsonb_build_object('profile_canonical_json', profile, 'mappings', mappings), '2026-01-10 09:00:00+00');
+
+        -- Clients: 1 the partner's, 2 revoked, 3 to 7 each with one connection that fails.
+        insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ad1c' || n)::uuid, 'Partner client ' || n, null, null, '["https://partner.example.test/callback"]',
+              '["authorization_code","refresh_token"]', n = 2, '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from generate_series(1, 7) as n;
+        -- Applications: 1 the partner's, granted the commanded device and pump 1; 2 revoked.
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, revoked_at, oauth_client_id, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ad1e1', acme, 'Partner line', '["devices:read","alerts:read"]', json_build_array('00000000-0000-4000-8000-0000000ad1d1', pump.uuid), null, null,
+                '00000000-0000-4000-8000-0000000ad1c1', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ad1e2', acme, 'Partner retired', '["devices:read","alerts:read"]', json_build_array('00000000-0000-4000-8000-0000000ad1d1'), null,
+                '2026-01-09 09:00:00+00', '00000000-0000-4000-8000-0000000ad1c6', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        -- Connections: Asha, Vik, Nora (no member of Acme) and a busy person on client 1;
+        -- Asha on 3 only reading, on 4 expired, on 5 revoked, on 6 through the retired
+        -- application, on 7 through an application of another client.
+        insert into public.agent_connections (uuid, user_id, organization_id, oauth_client_id, access_level, last_used_at, expires_at, revoked_at, revoked_reason, integration_application_id, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ad1a' || n)::uuid, (array[asha, vik, nora, busy, asha, asha, asha, asha, asha])[n], acme,
+              ('00000000-0000-4000-8000-0000000ad1c' || (array[1, 1, 1, 1, 3, 4, 5, 6, 7])[n])::uuid,
+              case when n = 5 then 'read' else 'operate' end,
+              case when n = 2 then timestamp '2099-01-01 00:00:00' end,
+              case when n = 6 then timestamp '2026-01-01 00:00:00' else timestamp '2099-01-01 00:00:00' end,
+              case when n = 7 then timestamp '2026-01-09 09:00:00' end,
+              case when n = 7 then 'person' end,
+              case when n = 5 then null else (select id from public.integration_applications where uuid = (case when n = 8 then '00000000-0000-4000-8000-0000000ad1e2' else '00000000-0000-4000-8000-0000000ad1e1' end)::uuid) end,
+              '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from generate_series(1, 9) as n;
+
+        -- A command waiting on the commanded device, and one on pump 2, outside the grant.
+        insert into public.device_commands (uuid, device_id, device_configuration_id, parameter_uuid, idempotency_key, value, status, outstanding_key, created_by, confirmed_at, expires_at, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ad1b1', device, configuration, '00000000-0000-4000-8000-0000000ad402', '00000000-0000-4000-8000-0000000ad301', 'true', 'observed', null, asha,
+                '2026-01-10 09:00:00+00', '2026-01-10 09:01:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:30+00'),
+            ('00000000-0000-4000-8000-0000000ad1b2', pump2, configuration,
+                '00000000-0000-4000-8000-0000000ad402', '00000000-0000-4000-8000-0000000ad302', 'true', 'observed', null, asha,
+                '2026-01-10 09:00:00+00', '2026-01-10 09:01:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:30+00');
+
+        -- Alerts: 1 of the commanded device, 2 of pump 2's automation, 3 a connectivity alert.
+        insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash)
+            values ('00000000-0000-4000-8000-0000000ad2f1', acme, 'Partner watch', '{}', '{}', 'recorded') returning id into workflow;
+        insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, status, created_at, definition)
+            values ('00000000-0000-4000-8000-0000000ad2d1', workflow, 1, 1, 'runtime', 'applied', '2026-01-10 08:00:00+00',
+                json_build_object('binding', json_build_object('device_uuid', '00000000-0000-4000-8000-0000000ad1d1'))) returning id into deployment;
+        insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash)
+            values ('00000000-0000-4000-8000-0000000ad2f2', acme, 'Pump 2 watch', '{}', '{}', 'recorded') returning id into other_workflow;
+        insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, status, created_at, definition)
+            values ('00000000-0000-4000-8000-0000000ad2d2', other_workflow, 1, 1, 'runtime', 'applied', '2026-01-10 08:00:00+00',
+                json_build_object('binding', json_build_object('device_uuid', (select uuid from public.devices where id = pump2)))) returning id into other_deployment;
+        insert into public.automation_alerts (uuid, organization_id, automation_workflow_id, automation_deployment_id, episode, kind, severity, activated_at, created_at, updated_at, subject_device_id)
+          select ('00000000-0000-4000-8000-0000000ad2a' || n)::uuid, acme, case n when 1 then workflow when 2 then other_workflow end, case n when 1 then deployment when 2 then other_deployment end, n, case when n = 3 then 'device_offline' else 'workflow' end, 'warning',
+              '2026-01-10 08:00:00+00'::timestamptz + n * interval '1 minute', '2026-01-10 08:00:00+00', '2026-01-10 08:00:00+00', case when n = 3 then device end
+            from generate_series(1, 3) as n;
+        insert into public.automation_alert_devices (automation_alert_id, device_id)
+          select a.id, d from public.automation_alerts a, unnest(case a.uuid::text
+              when '00000000-0000-4000-8000-0000000ad2a1' then array[device]
+              when '00000000-0000-4000-8000-0000000ad2a2' then array[device, pump2]
+              else array[]::bigint[] end) as d
+           where a.uuid::text like '00000000-0000-4000-8000-0000000ad2a%';
+    end $$;
+    SQL;
+DB::unprepared($partnerSetup);
+$examples['partners.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $partnerSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// The person's tokens, as Passport signs them. Each has a row of its own unless noted.
+$partnerTokens = [];
+$partnerSign = static function (int $n, string $email, int $client, string $expires) use ($partnerPrivate): array {
+    $user = (string) User::query()->where('email', $email)->value('id');
+    $id = str_pad('partner'.$n, 80, '0', STR_PAD_LEFT);
+    $token = new \Laravel\Passport\Bridge\AccessToken($user, [], new \Laravel\Passport\Bridge\Client('00000000-0000-4000-8000-0000000ad1c'.$client));
+    $token->setIdentifier($id);
+    $token->setExpiryDateTime(new DateTimeImmutable($expires));
+    $token->setPrivateKey(new \League\OAuth2\Server\CryptKey($partnerPrivate, null, false));
+
+    return [$id, (int) $user, $token->toString()];
+};
+foreach ([
+    1 => ['admin@example.test', 1, ''], 2 => ['viewer@example.test', 1, ''], 3 => ['nobody@example.test', 1, ''], 4 => ['admin@example.test', 2, ''],
+    5 => ['admin@example.test', 3, ''], 6 => ['admin@example.test', 4, ''], 7 => ['admin@example.test', 5, ''], 8 => ['admin@example.test', 6, ''],
+    9 => ['admin@example.test', 7, ''], 10 => ['admin@example.test', 1, 'revoked'], 11 => ['admin@example.test', 1, 'expired'],
+    12 => ['admin@example.test', 1, 'no row'], 13 => ['twostep@example.test', 1, ''],
+] as $n => [$email, $client, $how]) {
+    [$id, $user, $jwt] = $partnerSign($n, $email, $client, $how === 'expired' ? '2026-01-01 00:00:00' : '2099-01-01 00:00:00');
+    $partnerTokens[$n] = $jwt;
+    if ($how !== 'no row') {
+        DB::table('oauth_access_tokens')->insert(['id' => $id, 'user_id' => $user, 'client_id' => '00000000-0000-4000-8000-0000000ad1c'.$client, 'name' => null,
+            'scopes' => '[]', 'revoked' => $how === 'revoked', 'created_at' => '2026-01-09 08:00:00', 'updated_at' => '2026-01-09 08:00:00', 'expires_at' => '2099-01-01 00:00:00']);
+    }
+}
+$partnerRows = 'insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at) values '.implode(', ', array_map(
+    static fn (object $row): string => sprintf("('%s', (select id from public.users where email = '%s'), '%s', null, '[]', %s, '2026-01-09 08:00:00', '2026-01-09 08:00:00', '2099-01-01 00:00:00')",
+        trim($row->id), User::query()->whereKey($row->user_id)->value('email'), $row->client_id, $row->revoked ? 'true' : 'false'),
+    DB::table('oauth_access_tokens')->where('client_id', 'like', '00000000-0000-4000-8000-0000000ad1c%')->orderBy('id')->get()->all()));
+$examples['partners.tokens'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $partnerRows, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$partnerOrder = [];
+$partner = $browser();
+$partner->address = '198.51.100.141';
+$as = static fn (int $n): array => ['Authorization' => 'Bearer '.$partnerTokens[$n]];
+$ask = static function (string $name, string $method, string $path, ?array $body, array $headers, int $status, array $moments = [], array $generated = [], ?object $session = null)
+    use (&$examples, &$partnerOrder, $expect, $partner, $runtimeSays): void {
+    $session ??= $partner;
+    $session->runtime = $runtimeSays(['ok' => true]);
+    $expect($session->send('partners.'.$name, $method, $path, $body, $headers), $status, 'partners.'.$name);
+    if ($moments !== []) {
+        $examples['partners.'.$name]['moments'] = $moments;
+    }
+    if ($generated !== []) {
+        $examples['partners.'.$name]['generated'] = $generated;
+    }
+    $partnerOrder[] = 'partners.'.$name;
+};
+$step = static function (string $name, string $sql) use (&$examples, &$partnerOrder): void {
+    DB::unprepared($sql);
+    $examples['partners.'.$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sql, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+    $partnerOrder[] = 'partners.'.$name;
+};
+$waiting = $integration($acme, 'commands/00000000-0000-4000-8000-0000000ad1b1');
+$send = $integration($acme, 'devices/00000000-0000-4000-8000-0000000ad1d1/commands/send');
+$setpoint = '00000000-0000-4000-8000-0000000ad401';
+$tampered = $partnerTokens[1];
+$tampered[strlen($tampered) - 2] = $tampered[strlen($tampered) - 2] === 'A' ? 'B' : 'A';
+
+// Nothing earlier sections counted carries into this one: the route's limit counts a
+// person, whom they may have counted too.
+DB::table('cache')->delete();
+// With the deployment's switch off, nothing acts for a person. Answered by a build of
+// its own, so what it counted is forgotten again.
+$partners('false');
+$ask('deployment-off', 'GET', $waiting, null, $as(13), 404);
+$partners('true');
+DB::table('cache')->delete();
+
+// Passport's check, then the connection's.
+$ask('no-token', 'GET', $waiting, null, [], 401);
+$ask('application-token', 'GET', $waiting, null, ['Authorization' => 'Bearer 990001|recorded-token-1'], 401);
+$ask('not-a-token', 'GET', $waiting, null, ['Authorization' => 'Bearer a.b.c'], 401);
+$ask('tampered', 'GET', $waiting, null, ['Authorization' => 'Bearer '.$tampered], 401);
+foreach ([4 => 'client-revoked', 10 => 'token-revoked', 11 => 'token-expired', 12 => 'token-unknown'] as $n => $case) {
+    $ask($case, 'GET', $waiting, null, $as($n), 401);
+}
+$ask('no-organization', 'GET', '/api/integration/v1/organizations/00000000-0000-4000-8000-0000000ad0ff/commands/00000000-0000-4000-8000-0000000ad1b1', null, $as(1), 404);
+$ask('no-organization.no-token', 'GET', '/api/integration/v1/organizations/00000000-0000-4000-8000-0000000ad0ff/commands/00000000-0000-4000-8000-0000000ad1b1', null, [], 401);
+foreach ([5 => 'only-reading', 6 => 'connection-expired', 7 => 'connection-revoked', 8 => 'application-revoked', 9 => 'application-elsewhere'] as $n => $case) {
+    $ask($case, 'GET', $waiting, null, $as($n), 401);
+}
+$ask('elsewhere', 'GET', $integration($harbour, 'commands/00000000-0000-4000-8000-0000000ad1b1'), null, $as(1), 404);
+$ask('not-a-member', 'GET', $waiting, null, $as(3), 403);
+$step('switch-off', "update public.organizations set partner_connections_enabled = false where slug = 'acme-manufacturing'");
+$ask('switched-off', 'GET', $waiting, null, $as(1), 403);
+$step('switch-on', "update public.organizations set partner_connections_enabled = true where slug = 'acme-manufacturing'");
+
+// Reading a command.
+$ask('show', 'GET', $waiting, null, $as(1), 200);
+$ask('show.viewer', 'GET', $waiting, null, $as(2), 200);
+$ask('show.outside', 'GET', $integration($acme, 'commands/00000000-0000-4000-8000-0000000ad1b2'), null, $as(1), 404);
+$ask('show.unknown', 'GET', $integration($acme, 'commands/'.NO_SUCH), null, $as(1), 404);
+$ask('show.not-a-uuid', 'GET', $integration($acme, 'commands/nope'), null, $as(1), 404);
+
+// Sending one.
+$ask('send.viewer', 'POST', $send, ['parameter_uuid' => $setpoint, 'value' => 20], $as(2), 403);
+$ask('send.outside', 'POST', $integration($acme, 'devices/'.Device::where('organization_id', $acme->getKey())->where('code', 'pump-02')->value('uuid').'/commands/send'), ['parameter_uuid' => $setpoint, 'value' => 20], $as(1), 404);
+$ask('send.empty', 'POST', $send, [], $as(1), 422);
+$ask('send.types', 'POST', $send, ['parameter_uuid' => 'first', 'idempotency_key' => 'x', 'configuration_uuid' => 7, 'override' => 'one_hour'], $as(1), 422);
+$ask('send.unknown-configuration', 'POST', $send, ['parameter_uuid' => $setpoint, 'value' => 20, 'configuration_uuid' => NO_SUCH], $as(1), 409);
+$ask('send.unknown-parameter', 'POST', $send, ['parameter_uuid' => NO_SUCH, 'value' => 20], $as(1), 422);
+$ask('send.override-for-plain', 'POST', $send, ['parameter_uuid' => $setpoint, 'value' => 20, 'override' => ['duration' => 'one_hour']], $as(1), 422);
+$partner->runtime = $runtimeSays(['message' => 'The device is not connected.'], 422);
+$expect($partner->send('partners.send.runtime-422', 'POST', $send, ['parameter_uuid' => $setpoint, 'value' => 20], $as(1)), 422, 'a command the runtime refuses');
+$partnerOrder[] = 'partners.send.runtime-422';
+$sent = ['data.created_at', 'data.confirmed_at', 'data.expires_at'];
+$ask('send', 'POST', $send, ['parameter_uuid' => $setpoint, 'value' => 21.5, 'idempotency_key' => '00000000-0000-4000-8000-0000000ad303'], $as(1), 201, $sent, ['data.uuid']);
+$ask('send.again', 'POST', $send, ['parameter_uuid' => $setpoint, 'value' => 21.5, 'idempotency_key' => '00000000-0000-4000-8000-0000000ad303'], $as(1), 201, $sent, ['data.uuid']);
+$ask('send.held', 'POST', $send, ['parameter_uuid' => $setpoint, 'value' => 22], $as(1), 409);
+$ask('send.no-key', 'POST', $send, ['parameter_uuid' => '00000000-0000-4000-8000-0000000ad402', 'value' => false, 'configuration_uuid' => '00000000-0000-4000-8000-0000000ad1f1'], $as(1), 201, $sent, ['data.uuid']);
+// Without a key the platform makes one, and asks the runtime with it.
+foreach (['partners.send.override-for-plain', 'partners.send.runtime-422', 'partners.send.no-key'] as $keyless) {
+    if (isset($examples[$keyless]['runtime'])) {
+        $examples[$keyless]['runtime']['request']['generated'] = ['idempotency_key'];
+    }
+    // Only the check before a command is made sends its key; the one that confirms it does not.
+    if (isset($examples[$keyless]['runtimes'])) {
+        $examples[$keyless]['runtimes'][0]['request']['generated'] = ['idempotency_key'];
+    }
+}
+$made = (string) DB::table('device_commands')->where('idempotency_key', '00000000-0000-4000-8000-0000000ad303')->value('uuid');
+$examples['partners.send']['made'] = $made;
+$ask('show.sent', 'GET', $integration($acme, 'commands/'.$made), null, $as(1), 200, $sent, ['data.uuid']);
+
+// Acknowledging an alert.
+$ack = static fn (string $n): string => $integration($acme, "alerts/00000000-0000-4000-8000-0000000ad2a{$n}/acknowledge");
+$ask('acknowledge.viewer', 'POST', $ack('1'), null, $as(2), 403);
+$ask('acknowledge.outside', 'POST', $ack('2'), null, $as(1), 404);
+$ask('acknowledge.connectivity', 'POST', $ack('3'), null, $as(1), 404);
+$ask('acknowledge.unknown', 'POST', $ack('f'), null, $as(1), 404);
+$ask('acknowledge', 'POST', $ack('1'), null, $as(1), 200, ['data.acknowledged_at']);
+$ask('acknowledge.again', 'POST', $ack('1'), null, $as(1), 200, ['data.acknowledged_at']);
+
+// 120 a minute for each connection, from any address.
+$busyPartner = $browser();
+$busyPartner->address = '198.51.100.142';
+for ($i = 1; $i <= 121; $i++) {
+    $ask('busy.'.$i, 'GET', $waiting, null, $as(13), $i <= 120 ? 200 : 429, [], [], $busyPartner);
+}
+$ask('busy.other', 'GET', $waiting, null, $as(1), 200);
+
+
+$partnerEffects = <<<'SQL'
+    select json_build_object(
+        'tokens', (select json_agg(json_build_object('id', trim(t.id), 'revoked', t.revoked) order by t.id) from public.oauth_access_tokens t where t.client_id::text like '00000000-0000-4000-8000-0000000ad1c%'),
+        'connections', (select json_agg(json_build_object('uuid', c.uuid, 'used', c.last_used_at is not null,
+            'expires', case when c.expires_at > '2098-01-01' then 'as it was' when c.expires_at > now() + interval '89 days' then 'ninety days on' else c.expires_at::text end) order by c.uuid)
+            from public.agent_connections c where c.uuid::text like '00000000-0000-4000-8000-0000000ad1a%'),
+        'commands', (select json_agg(json_build_object('parameter', c.parameter_uuid, 'value', c.value, 'status', c.status, 'by', u.email, 'through', a.name) order by c.id)
+            from public.device_commands c left join public.users u on u.id = c.created_by left join public.integration_applications a on a.id = c.integration_application_id
+            where c.device_id = (select id from public.devices where uuid = '00000000-0000-4000-8000-0000000ad1d1')),
+        'alerts', (select json_agg(json_build_object('uuid', a.uuid, 'acknowledged_by', u.email) order by a.uuid)
+            from public.automation_alerts a left join public.users u on u.id = a.acknowledged_by where a.uuid::text like '00000000-0000-4000-8000-0000000ad2a%'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'by', u.email, 'application', l.properties -> 'application') order by l.id)
+            from public.activity_log l left join public.users u on u.id = l.causer_id
+            where l.event in ('command.prepared', 'command.confirmed', 'alert.acknowledged') and l.organization_id = (select id from public.organizations where slug = 'acme-manufacturing')
+              and l.created_at > now() - interval '1 hour')
+    )::text as effects
+    SQL;
+$examples['partners.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $partnerEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($partnerEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$examples['partners.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $partnerOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Put back: children first out, parents first in.
+foreach (array_reverse($partnerTables) as $table) {
+    DB::statement("delete from public.{$table}");
+}
+foreach ($partnerTables as $table) {
+    DB::statement("insert into public.{$table} select * from recorded_before.{$table}");
+}
+DB::statement('drop schema recorded_before cascade');
+DB::statement("delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ad2d%'");
+DB::statement("delete from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000ad2f%'");
+DB::statement("delete from public.device_configurations where uuid = '00000000-0000-4000-8000-0000000ad1f1'");
+DB::statement("delete from public.devices where uuid = '00000000-0000-4000-8000-0000000ad1d1'");
+DB::table('organizations')->where('id', $acme->getKey())->update(['partner_connections_enabled' => $acmePartners]);
+foreach (['IOT_PARTNER_CONNECTIONS_ENABLED' => 'false', 'PASSPORT_PRIVATE_KEY' => null, 'PASSPORT_PUBLIC_KEY' => null] as $variable => $value) {
+    if ($value === null) {
+        putenv($variable);
+        unset($_ENV[$variable], $_SERVER[$variable]);
+    } else {
+        putenv("{$variable}={$value}");
+        $_ENV[$variable] = $_SERVER[$variable] = $value;
+    }
+}
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();

@@ -87,6 +87,20 @@ func (c *Context) Can(permission string) bool {
 
 type key struct{}
 
+// For is the context of a person acting in an organization without a session: a
+// partner application acting for them (ADR-033). Their permissions are read here.
+func For(ctx context.Context, user *authentication.User, organization int64, uuid, name string) (*Context, error) {
+	held, err := authorization.HeldBy(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Context{OrganizationID: organization, OrganizationUUID: uuid, OrganizationName: name, User: user, held: held[organization]}, nil
+}
+
+// With puts the context on a request's context, as the Organization middleware does.
+func With(ctx context.Context, in *Context) context.Context { return context.WithValue(ctx, key{}, in) }
+
 // In returns the request's organization context; the Organization middleware set it.
 func In(ctx context.Context) *Context {
 	found, _ := ctx.Value(key{}).(*Context)

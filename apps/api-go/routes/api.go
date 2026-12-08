@@ -47,10 +47,18 @@ type Operation struct {
 	// (the contract's `applicationToken` and `x-abilities`), counted for each address
 	// and for each application.
 	Application string
+	// Partner: only for a partner application acting for the person who connected it,
+	// with that person's token (the contract's `partnerToken`, ADR-033), counted for each
+	// person and for each connection.
+	Partner bool
 }
 
 // integrationLimit is the integration API's limit for each address (`throttle:240,1`).
 var integrationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(240, "ip", func(r *web.Request) string { return r.IP() })}}
+
+// partnerLimit is the same limit where a person's token comes first: Laravel's throttle
+// counts a signed-in person's requests by the person.
+var partnerLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(240, "ip", integrations.PersonKey)}}
 
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
@@ -208,6 +216,9 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/alerts/{uuid}", Handler: integrations.Alert, Throttle: &integrationLimit, Application: "alerts:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/sites", Handler: integrations.Sites, Throttle: &integrationLimit, Application: "entities:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/entities", Handler: integrations.Entities, Throttle: &integrationLimit, Application: "entities:read"},
+	{Method: http.MethodPost, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/commands/send", Handler: integrations.Send, Throttle: &partnerLimit, Partner: true},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/commands/{uuid}", Handler: integrations.Command, Throttle: &partnerLimit, Partner: true},
+	{Method: http.MethodPost, Path: "/integration/v1/organizations/{organization}/alerts/{uuid}/acknowledge", Handler: integrations.Acknowledge, Throttle: &partnerLimit, Partner: true},
 }
 
 // API registers the operations, under /api.
@@ -223,6 +234,10 @@ func API(route *routing.Router, cfg *config.Config) {
 			if !setUpExempt(operation.Path) {
 				guards = append(guards, authentication.SetUp{})
 			}
+		}
+		// A person's token is checked before anything is counted, as `auth:partner` is.
+		if operation.Partner {
+			guards = append(guards, integrations.Person{})
 		}
 		// Counted before anything else, so a refused sign-in costs a try too: Laravel's
 		// middleware priority puts `throttle` ahead of what the route lists before it.
@@ -247,6 +262,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		}
 		if operation.Application != "" {
 			guards = append(guards, integrations.Token{Ability: operation.Application})
+		}
+		if operation.Partner {
+			guards = append(guards, integrations.Partner{})
 		}
 		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
 	}
@@ -291,6 +309,11 @@ func Declared() []Guards {
 			guards.Authentication = append(guards.Authentication, "applicationToken")
 			guards.Abilities = abilitiesOf(operation.Application)
 			guards.RateLimits = append(guards.RateLimits, api.Described{Limit: integrations.RequestsPerMinute, Per: "minute", Key: "application"})
+		}
+		if operation.Partner {
+			guards.Authentication = append(guards.Authentication, "partnerToken")
+			guards.RateLimits = append(guards.RateLimits, api.Described{Limit: integrations.PartnerPerMinute, Per: "minute", Key: "connection"},
+				api.Described{Limit: integrations.PartnerPerHour, Per: "hour", Key: "connection"})
 		}
 		declared[i] = guards
 	}

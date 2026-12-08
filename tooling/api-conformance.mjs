@@ -114,6 +114,7 @@ function canonical(value) {
 const SIGNED_IN = 'app/domain/authentication.Required'
 const THROTTLE = 'app/support/api.Throttle'
 const APPLICATION = 'app/domain/integrations.Token'
+const PARTNER = 'app/domain/integrations.Partner'
 const SESSION = 'go.laravel.com/middleware.StartSession'
 
 /** What the contract says guards an operation, in the words of the Go application's table. */
@@ -181,12 +182,13 @@ function judge(entry, { ported, records, routes, guards }) {
         [SIGNED_IN, want.authentication.includes('session'), 'sign-in'],
         [THROTTLE, want.rate_limits.length > 0, 'rate limit'],
         [APPLICATION, want.authentication.includes('applicationToken'), 'application token'],
+        [PARTNER, want.authentication.includes('partnerToken'), "person's token"],
       ]) {
         if (middleware.includes(name) !== wanted) {
           mismatch(`the built application's route ${wanted ? 'lacks' : 'has'} the ${what} middleware (${name})`)
         }
       }
-      const other = want.authentication.filter((scheme) => !['session', 'applicationToken'].includes(scheme))
+      const other = want.authentication.filter((scheme) => !['session', 'applicationToken', 'partnerToken'].includes(scheme))
       if (other.length > 0) {
         mismatch(`this check does not know how the Go application spells ${other.join(', ')} yet`)
       }
