@@ -29,3 +29,26 @@ func Test_integration_telemetry_latest_NeedsARuntime(t *testing.T) {
 	tests.NewBrowser(t, client.Client).Replay("apps.telemetry.latest.not-configured")
 }
 
+
+// Stored readings and history an application reads (spec 041, Part 11h): a window of
+// one parameter, a page at a time or bucketed, and for a moved device the readings from
+// before each move its history was shared across, under the parameter each profile copy
+// mapped.
+func Test_integration_telemetry_records_and_history(t *testing.T) {
+	client, runtime := tests.NewWithRuntime(t)
+	exec(t, client, recordedSQL(t, "apps.telemetry-moves-setup"))
+
+	reader := tests.NewBrowser(t, client.Client)
+	reader.Runtime = runtime
+	for _, name := range []string{"records.moved", "records.moved.full-page", "records.moved.earlier-page", "records.moved.earlier-cursor",
+		"records.moved.older-part", "records.moved.past-parts", "records.moved.limit", "records.moved.own-cursor", "records.moved.other-parameter",
+		"records.stopped", "records.moved.cursor.consumed the whole limit", "records.moved.cursor.a count that is no number",
+		"records.moved.cursor.hops that are no number", "records.moved.cursor.nothing after the prefix", "records.runtime-500", "records.runtime-422",
+		"records.outside", "records.invalid.no-parameter", "records.invalid.date-only", "records.invalid.backwards", "records.invalid.long",
+		"records.invalid.offset", "records.invalid.limit-zero", "records.invalid.limit-text", "records.invalid.page-size", "records.invalid.cursor-long",
+		"history.moved", "history.moved.max-points", "history.moved.too-many", "history.other-parameter", "history.stopped", "history.runtime-504",
+		"history.runtime-422", "history.outside", "history.invalid.max-points-low", "history.invalid.max-points-high", "history.invalid.long",
+		"history.invalid.no-to"} {
+		reader.Replay("apps.telemetry." + name)
+	}
+}

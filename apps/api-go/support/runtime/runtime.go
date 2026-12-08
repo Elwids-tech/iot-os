@@ -22,6 +22,9 @@ import (
 // Timeout is how long a read may take (RuntimeClient's default).
 const Timeout = 10 * time.Second
 
+// RangeTimeout is how long a read over a range may take (RuntimeClient::RANGE_TIMEOUT).
+const RangeTimeout = 30 * time.Second
+
 // Param is one query parameter. A nil value is left out, as PHP's http_build_query
 // leaves out null.
 type Param struct {
@@ -39,6 +42,11 @@ var ErrNotJSONArray = errors.New("the device runtime answered with JSON that is 
 // Get asks the runtime and returns its answer as PHP decoded it, or the response PHP
 // gives when it cannot. An error is for the caller to report as a server error.
 func Get(ctx context.Context, path string, query []Param) (php.Value, *web.Response, error) {
+	return GetWithin(ctx, Timeout, path, query)
+}
+
+// GetWithin is Get with the time the runtime has to answer.
+func GetWithin(ctx context.Context, timeout time.Duration, path string, query []Param) (php.Value, *web.Response, error) {
 	values := make([]string, 0, len(query))
 	for _, param := range query {
 		if param.Value != nil {
@@ -49,22 +57,22 @@ func Get(ctx context.Context, path string, query []Param) (php.Value, *web.Respo
 		path += "?" + strings.Join(values, "&")
 	}
 
-	return send(ctx, http.MethodGet, path, nil)
+	return send(ctx, timeout, http.MethodGet, path, nil)
 }
 
 // Post sends the runtime a JSON body, as RuntimeClient::request does for anything but
 // a read, and returns its answer as Get does.
 func Post(ctx context.Context, path string, body php.Value) (php.Value, *web.Response, error) {
-	return send(ctx, http.MethodPost, path, php.Encode(body))
+	return send(ctx, Timeout, http.MethodPost, path, php.Encode(body))
 }
 
-func send(ctx context.Context, method, path string, body []byte) (php.Value, *web.Response, error) {
+func send(ctx context.Context, timeout time.Duration, method, path string, body []byte) (php.Value, *web.Response, error) {
 	config := settings.From(ctx)
 	if config.RuntimeToken == "" {
 		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime is not configured."), nil
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var reader io.Reader
 	if body != nil {

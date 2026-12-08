@@ -961,6 +961,14 @@ Notes from building Phase 4:
   outside the grant, and fails, as PHP does, for a UUID sent in capitals (found by the
   query, then missed as a key). The runtime's refusal (422) and timeout (504) were not
   in the contract; they are now (drift log).
+
+  Part 11h ports stored readings and history (`telemetry.records`, `telemetry.history`),
+  DeviceReadings with EarlierReadings: a moved device's pages continue into each earlier
+  part it may read, newest first, under the parameter each profile copy mapped (the
+  newest copy first; a key PHP holds as an integer is passed over), with the
+  `earlier.<consumed>.<hops>.<cursor>` cursor; history asks every part at one bucket
+  width and lists the earlier parts' series first. The window rule's pattern holds a
+  pipe, so a `regex:/…/` rule now ends at its closing slash.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25
