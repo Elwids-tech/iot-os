@@ -895,7 +895,19 @@ Notes from building Phase 4:
   the PHP route has it. PHP answered 500 to the Share dialog's list without a `search`;
   it now lists the first roles and members, in both builds. Left for 11b: creating,
   saving, duplicating and restoring a version (DashboardDefinition and SaveDashboard).
-- [ ] T072 [US4] Port the rest of Dashboards by the recipe
+
+  Part 11b ports them. A dashboard document is checked as DashboardDefinition checks it:
+  its rules, in the order Laravel reports wildcard rows (a list's plain values before
+  the rows that hold arrays), then each panel against the devices, parameters, alerts,
+  geofences and workflows of the organization, and the layouts against the panels. A
+  save holds the dashboard while it checks the version read (409 when it is archived
+  or another session saved it), keeps a version and prunes past fifty, and logs the
+  names, folders and tags it changed and which other parts changed. A copy keeps who
+  the original was open to. Restoring a version checks it again as a save, so a device
+  that left the organization cannot come back. The validation engine learned
+  `required_if` against a row's own field, `after` and `before` against another field,
+  strict `distinct` and the state value of a state colour.
+- [x] T072 [US4] Port the rest of Dashboards by the recipe
 - [ ] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25

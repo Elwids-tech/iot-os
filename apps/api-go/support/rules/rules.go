@@ -91,7 +91,11 @@ func ValidateAt(now time.Time, fields *php.Object, written [][2]string) *api.Inv
 
 			continue
 		}
-		for _, path := range rowsOf(fields, "", strings.Split(one[0], ".")) {
+		paths := rowsOf(fields, "", strings.Split(one[0], "."))
+		if strings.HasSuffix(one[0], ".*") {
+			paths = leavesFirst(fields, paths)
+		}
+		for _, path := range paths {
 			rows = append(rows, field{path: path, row: true, rules: rules, now: now, written: one[0]})
 		}
 	}
@@ -137,6 +141,53 @@ func rowsOf(value php.Value, prefix string, parts []string) []string {
 	return paths
 }
 
+// leavesFirst orders the rows of a rule that ends in a wildcard (`points.*`) as Laravel
+// finds them: it reads the report flattened to dotted keys, so a row that is no array, or
+// an empty one, is found where it is, and the rows holding more are added after them.
+func leavesFirst(fields *php.Object, paths []string) []string {
+	var leaves, more []string
+	for _, path := range paths {
+		value, _ := lookup(fields, path)
+		if inside, isArray := php.ObjectOf(value); isArray && len(inside.Keys) > 0 {
+			more = append(more, path)
+		} else {
+			leaves = append(leaves, path)
+		}
+	}
+
+	return append(leaves, more...)
+}
+
+// resolve is a field another rule names, with each `*` the row's own key, as Laravel
+// reads `required_if:points.*.kind,…` for the row `points.2`. It is true when a `*` was
+// filled in: such a field is named as it is written.
+func (f field) resolve(other string) (string, bool) {
+	if f.written == "" || !strings.Contains(other, "*") {
+		return other, false
+	}
+	written, at := strings.Split(f.written, "."), strings.Split(f.path, ".")
+	var keys []string
+	for i, part := range written {
+		if part == "*" && i < len(at) {
+			keys = append(keys, at[i])
+		}
+	}
+	for _, key := range keys {
+		other = strings.Replace(other, "*", key, 1)
+	}
+
+	return other, true
+}
+
+// named is how a message names another field.
+func named(path string, row bool) string {
+	if row {
+		return path
+	}
+
+	return field{path: path}.display()
+}
+
 // lookup is `Arr::get` and `Arr::has` of a dotted path.
 func lookup(fields *php.Object, path string) (php.Value, bool) {
 	var at php.Value = fields
@@ -178,13 +229,15 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			}
 		case "required_if":
 			needed = true
-			if other, named := otherIs(fields, rule.args); named && !Required(value) {
-				message = "The " + f.display() + " field is required when " + rule.args[0] + " is " + other + "."
+			path, row := f.resolve(rule.args[0])
+			if other, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); holds && !Required(value) {
+				message = "The " + f.display() + " field is required when " + ifNamed(rule.args[0], path, row) + " is " + other + "."
 			}
 		case "present_if":
 			needed = true
-			if other, named := otherIs(fields, rule.args); named && !present {
-				message = "The " + f.display() + " field must be present when " + rule.args[0] + " is " + other + "."
+			path, row := f.resolve(rule.args[0])
+			if other, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); holds && !present {
+				message = "The " + f.display() + " field must be present when " + ifNamed(rule.args[0], path, row) + " is " + other + "."
 			}
 		case "accepted":
 			// Implicit, as `required` is: judged when the field is missing too.
@@ -239,10 +292,20 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 	}
 }
 
+// ifNamed is how `required_if` names the field it depends on: as written, or as the
+// row's own field when it has a `*`.
+func ifNamed(written, path string, row bool) string {
+	if row {
+		return path
+	}
+
+	return written
+}
+
 // otherIs reports whether the field a rule depends on holds one of the rule's values,
 // and which.
 func otherIs(fields *php.Object, args []string) (string, bool) {
-	other, _ := fields.Get(args[0])
+	other, _ := lookup(fields, args[0])
 	text, isText := other.(string)
 	if !isText {
 		return "", false
@@ -309,17 +372,29 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 		}
 	case "distinct":
 		// A row whose value another row of the same list holds, compared loosely.
-		if f.duplicated(fields, value) {
+		if f.duplicated(fields, value, contains(rule.args, "strict")) {
 			return name + "has a duplicate value."
 		}
-	case "after", "before":
+	case "after", "before", "after_or_equal", "before_or_equal":
 		at, valid := ParseTime(text)
 		against, known := relative(f.now, rule.args[0])
-		// PHP compares an unreadable date as null, which is before every date.
-		later := valid && at.Unix() > against.Unix()
-		earlier := !valid || at.Unix() < against.Unix()
-		if !isText || !known || (rule.name == "after" && !later) || (rule.name == "before" && !earlier) {
-			return name + "must be a date " + rule.name + " " + rule.args[0] + "."
+		shown := rule.args[0]
+		if !known {
+			// Not a time: the date another field holds, if it holds one.
+			path, row := f.resolve(rule.args[0])
+			shown = named(path, row)
+			if other, isText := lookupText(fields, path); isText {
+				against, known = ParseTime(other)
+			}
+		}
+		if !isText || !inOrder(valid, at, known, against, rule.name) {
+			return name + "must be a date " + strings.ReplaceAll(strings.ReplaceAll(rule.name, "_or_equal", " or equal to"), "_", " ") + " " + shown + "."
+		}
+	case "state_value":
+		// DashboardDefinition's closure for a state a panel colours: true or false, or
+		// the value as reported, up to 120 characters.
+		if _, isBool := value.(bool); !isBool && (!isText || text == "" || utf8.RuneCountInString(text) > 120) {
+			return "Enter the state value as reported, up to 120 characters."
 		}
 	case "url":
 		if !isText || !IsURL(text, rule.args) {
@@ -407,7 +482,11 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 
 // duplicated is whether another row of the list holding this row has the same value,
 // as PHP's loose `in_array` finds it: numeric text by number, other text as written.
-func (f field) duplicated(fields *php.Object, value php.Value) bool {
+func (f field) duplicated(fields *php.Object, value php.Value, strict bool) bool {
+	same := looselyEqual
+	if strict {
+		same = strictlyEqual
+	}
 	if f.written != "" && !strings.HasSuffix(f.written, ".*") {
 		// A field of each row (`nodes.*.id`): the same field of the other rows.
 		for _, path := range rowsOf(fields, "", strings.Split(f.written, ".")) {
@@ -415,7 +494,7 @@ func (f field) duplicated(fields *php.Object, value php.Value) bool {
 			if path == f.path || !present || IsArray(other) {
 				continue
 			}
-			if looselyEqual(other, value) {
+			if same(other, value) {
 				return true
 			}
 		}
@@ -435,12 +514,21 @@ func (f field) duplicated(fields *php.Object, value php.Value) bool {
 		if key == f.path[cut+1:] {
 			continue
 		}
-		if looselyEqual(rows.Values[key], value) {
+		if same(rows.Values[key], value) {
 			return true
 		}
 	}
 
 	return false
+}
+
+// strictlyEqual is PHP's `===` of two values that are no arrays.
+func strictlyEqual(a, b php.Value) bool {
+	if IsArray(a) || IsArray(b) {
+		return false
+	}
+
+	return a == b
 }
 
 // looselyEqual is PHP's `==` of two values as far as `distinct` needs it.
@@ -509,6 +597,47 @@ func accepted(value php.Value) bool {
 	}
 
 	return false
+}
+
+// lookupText is a field's value when it is text.
+func lookupText(fields *php.Object, path string) (string, bool) {
+	value, _ := lookup(fields, path)
+	text, isText := value.(string)
+
+	return text, isText
+}
+
+// inOrder is PHP's comparison of two dates for `after`, `before` and their or-equal
+// forms. A date that cannot be read is null, and PHP compares null with a time as false
+// with true.
+func inOrder(valid bool, at time.Time, known bool, against time.Time, rule string) bool {
+	var first, second int64
+	switch {
+	case valid && known:
+		first, second = at.Unix(), against.Unix()
+	case valid:
+		first, second = boolNumber(at.Unix() != 0), 0
+	case known:
+		first, second = 0, boolNumber(against.Unix() != 0)
+	}
+	switch rule {
+	case "after":
+		return first > second
+	case "before":
+		return first < second
+	case "after_or_equal":
+		return first >= second
+	}
+
+	return first <= second
+}
+
+func boolNumber(truth bool) int64 {
+	if truth {
+		return 1
+	}
+
+	return 0
 }
 
 // relative is the time a rule names: `now`, or now and a whole number of days
