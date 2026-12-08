@@ -6977,6 +6977,136 @@ $teleBatch('lacks', [$uuidOf('pump-01')], null, 403, 'an application that reads 
 $bare = $browser();
 $bare->runtime = null;
 $expect($bare->send('apps.telemetry.latest.not-configured', 'GET', $integration($acme, $latestOf($uuidOf('pump-01'))), null, $bearer(16)), 503, 'no runtime configured');
+// Stored readings and history an application reads (spec 030; spec 041 Part 11h): a
+// window of one parameter, a page at a time or bucketed. Relay 30 (Harbour) came from
+// Relay 29 (Acme), which came from Relay 28 (Harbour): the move to Harbour shared its
+// history, so both earlier parts are read, under the parameter each profile copy
+// mapped. Long retentions keep the January windows whole. A browser of its own, and an
+// application of Harbour's. All of it is undone afterwards.
+$movesSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        meter bigint := (select id from public.device_profiles where name = 'Meter' and organization_id = acme);
+        sensor bigint := (select id from public.device_profiles where name = 'Sensor' and organization_id = acme);
+        meter_artifact bigint := (select min(id) from public.device_profile_artifacts where device_profile_id = meter);
+        sensor_artifact bigint := (select min(id) from public.device_profile_artifacts where device_profile_id = sensor);
+    begin
+        if exists (select 1 from public.device_profile_copies) then
+            raise exception 'the recording expects no profile copies yet';
+        end if;
+        insert into public.devices
+          select (jsonb_populate_record(null::public.devices, to_jsonb(d) || jsonb_build_object('id', nextval('public.devices_id_seq'),
+              'uuid', v.uuid, 'code', v.code, 'name', v.name, 'organization_id', v.organization, 'site_id', null, 'entity_id', null, 'draft', v.draft,
+              'applied_configuration_uuid', null, 'last_applied_configuration_uuid', null, 'reserved_source_uuid', null, 'device_discovery_candidate_id', null))).*
+            from public.devices d, (values
+                ('00000000-0000-4000-8000-0000000ab6d8', 'relay-28', 'Relay 28', harbour,
+                    jsonb_build_object('artifact_uuid', (select uuid::text from public.device_profile_artifacts where id = sensor_artifact))),
+                ('00000000-0000-4000-8000-0000000ab6d9', 'relay-29', 'Relay 29', acme, 'null'::jsonb),
+                ('00000000-0000-4000-8000-0000000ab6da', 'relay-30', 'Relay 30', harbour, 'null'::jsonb)) as v(uuid, code, name, organization, draft)
+           where d.code = 'pump-01' and d.organization_id = acme
+           order by v.code;
+        insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at)
+          select '00000000-0000-4000-8000-0000000ab6f9', id, meter_artifact, 1, 'recorded',
+              jsonb_build_object('profile_artifact_uuid', (select uuid::text from public.device_profile_artifacts where id = meter_artifact), 'mappings', '[]'::jsonb),
+              '2026-01-02 00:00:00+00'
+            from public.devices where uuid = '00000000-0000-4000-8000-0000000ab6d9';
+        update public.devices set last_applied_configuration_uuid = '00000000-0000-4000-8000-0000000ab6f9' where uuid = '00000000-0000-4000-8000-0000000ab6d9';
+        insert into public.device_links (uuid, predecessor_device_id, successor_device_id, source_organization_id, target_organization_id, cutover_at, history_included, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab6e1', (select id from public.devices where uuid = '00000000-0000-4000-8000-0000000ab6d8'),
+                (select id from public.devices where uuid = '00000000-0000-4000-8000-0000000ab6d9'), harbour, acme, '2026-01-05 00:00:00+00', false, '2026-01-05 00:00:00+00', '2026-01-05 00:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab6e2', (select id from public.devices where uuid = '00000000-0000-4000-8000-0000000ab6d9'),
+                (select id from public.devices where uuid = '00000000-0000-4000-8000-0000000ab6da'), acme, harbour, '2026-01-08 00:00:00+00', true, '2026-01-08 00:00:00+00', '2026-01-08 00:00:00+00');
+        -- The newest copy to Harbour maps the parameter under a key PHP holds as an integer: passed over.
+        insert into public.device_profile_copies (source_profile_id, source_artifact_id, target_organization_id, target_profile_id, target_artifact_id, parameter_map, created_at, updated_at) values
+            (meter, meter_artifact, harbour, sensor, sensor_artifact, '{"00000000-0000-4000-8000-0000000ab6f1": "00000000-0000-4000-8000-0000000ab6f0"}', '2026-01-08 00:00:00+00', '2026-01-08 00:00:00+00'),
+            (sensor, sensor_artifact, acme, meter, meter_artifact, '{"00000000-0000-4000-8000-0000000ab6f2": "00000000-0000-4000-8000-0000000ab6f1"}', '2026-01-05 00:00:00+00', '2026-01-05 00:00:00+00'),
+            (meter, sensor_artifact, harbour, meter, meter_artifact, '{"7": "00000000-0000-4000-8000-0000000ab6f0", "other": "00000000-0000-4000-8000-0000000ab6f3"}', '2026-01-09 00:00:00+00', '2026-01-09 00:00:00+00');
+        insert into public.telemetry_retention_settings (scope_key, organization_id, days, revision, created_at, updated_at)
+          select 'organization:' || uuid::text, id, case when id = harbour then 3000 else 3650 end, 1, '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00'
+            from public.organizations where id in (acme, harbour);
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab0ee', harbour, 'Harbour history', '["telemetry:read"]',
+                json_build_array('00000000-0000-4000-8000-0000000ab6da', (select uuid::text from public.devices where code = 'till-02' and organization_id = harbour)), null,
+                '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.personal_access_tokens (id, tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at)
+          select 990019, 'App\Domain\Integrations\Models\IntegrationApplication',
+              (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ab0ee'),
+              'application', encode(sha256(convert_to('recorded-token-19', 'UTF8')), 'hex'),
+              '["telemetry:read"]', timestamp '2099-01-01 00:00:00', '2026-01-09 08:00:00', '2026-01-09 08:00:00';
+    end $$;
+    SQL;
+DB::unprepared($movesSetup);
+$examples['apps.telemetry-moves-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $movesSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$moves = $browser();
+$relay30 = '00000000-0000-4000-8000-0000000ab6da';
+$till02 = (string) Device::where('organization_id', $harbour->getKey())->where('code', 'till-02')->value('uuid');
+$movedParameter = '00000000-0000-4000-8000-0000000ab6f0';
+$movesRead = static function (string $name, string $device, string $read, array $query, ?array $runtime, int $status, string $what) use ($moves, $expect, $integration, $harbour, $bearer): void {
+    $asking = $moves;
+    $asking->runtime = $runtime;
+    $expect($asking->send('apps.telemetry.'.$name, 'GET', $integration($harbour, 'devices/'.$device.'/telemetry/'.$read.'?'.http_build_query($query)), null, $bearer(19)), $status, $what);
+};
+$window = static fn (array $more = []): array => ['parameter_uuid' => $movedParameter, 'from' => '2026-01-01T00:00:00Z', 'to' => '2026-01-20T00:00:00Z', ...$more];
+// The runtime gives every part the same answer; its parameter is not the one asked for,
+// so the earlier parts' records show the device's own parameter in its place.
+$record = static fn (int $n, array $more = []): array => ['event_uuid' => sprintf('00000000-0000-4000-8000-0000000ab7%02d', $n),
+    'installation_uuid' => '7f0f1a52-0000-4000-8000-000000000001', 'adapter_revision_uuid' => '7f0f1a52-0000-4000-8000-000000000002',
+    'configuration_uuid' => '00000000-0000-4000-8000-0000000ab6c1', 'parameter_uuid' => '00000000-0000-4000-8000-0000000ab6f1',
+    'received_at' => sprintf('2026-01-%02dT09:00:00.000000Z', 20 - $n), 'observed_at' => sprintf('2026-01-%02dT08:59:59.500000Z', 20 - $n),
+    'data_type' => 'number', 'unit' => '°C', 'value' => 20 + $n / 4, 'quality' => 'good', 'timestamp_source' => 'device', 'historical' => $n === 2, 'tags' => [], ...$more];
+$records = static fn (array $meta, int $count = 2): array => $teleAnswer(['data' => array_map($record, range(1, $count)),
+    'meta' => ['from' => '2026-01-01T00:00:00.000000Z', 'to' => '2026-01-20T00:00:00.000000Z', 'limit' => 500, 'page_size' => 5,
+        'returned' => $count, 'consumed' => $count, 'next_cursor' => null, 'has_more' => false, 'limit_reached' => false, 'scanned' => 9, ...$meta]]);
+$movesRead('records.moved', $relay30, 'records', $window(['page_size' => 5]), $records([]), 200, "a moved device's records, then each earlier part's");
+$movesRead('records.moved.full-page', $relay30, 'records', $window(['page_size' => 2]), $records(['from' => '2026-01-03T00:00:00.000000Z']), 200, 'a full page of its own, the earlier parts on the next');
+$movesRead('records.moved.earlier-page', $relay30, 'records', $window(['page_size' => 2, 'cursor' => 'earlier.2.1.']), $records(['next_cursor' => 'rt-1', 'has_more' => true]), 200, 'the first earlier part, which goes on');
+$movesRead('records.moved.earlier-cursor', $relay30, 'records', $window(['page_size' => 2, 'cursor' => 'earlier.4.1.rt-1']), $records([]), 200, 'the rest of the first earlier part, the older one next');
+$movesRead('records.moved.older-part', $relay30, 'records', $window(['page_size' => 2, 'cursor' => 'earlier.6.2.']), $records(['limit_reached' => true]), 200, 'the oldest part');
+$movesRead('records.moved.past-parts', $relay30, 'records', $window(['page_size' => 2, 'cursor' => 'earlier.6.3.rt-9']), $records([]), 200, 'a cursor past every part');
+$movesRead('records.moved.limit', $relay30, 'records', $window(['limit' => 3]), $records([]), 200, 'the limit reached in the first earlier part');
+$movesRead('records.moved.own-cursor', $relay30, 'records', $window(['page_size' => 2]), $records(['next_cursor' => 'own-2', 'has_more' => true]), 200, 'its own records go on');
+$movesRead('records.moved.other-parameter', $relay30, 'records', $window(['parameter_uuid' => '00000000-0000-4000-8000-0000000ab6f3']), $records([]), 200, 'a parameter only the newest copy maps, under a key that is no UUID');
+$movesRead('records.stopped', $till02, 'records', $window(), $records([]), 200, 'a device whose move stopped sharing');
+foreach (['earlier.500.1.' => 'consumed the whole limit', 'earlier.x.1.' => 'a count that is no number', 'earlier.2.y.' => 'hops that are no number', 'earlier.' => 'nothing after the prefix'] as $cursor => $why) {
+    $movesRead('records.moved.cursor.'.$why, $relay30, 'records', $window(['cursor' => $cursor]), null, 422, 'an earlier cursor: '.$why);
+}
+$movesRead('records.runtime-500', $relay30, 'records', $window(), $teleAnswer(['message' => 'storage unavailable'], 500), 503, 'a runtime that fails');
+$movesRead('records.runtime-422', $relay30, 'records', $window(), $teleAnswer(['message' => 'The cursor does not match the query.'], 422), 422, 'a runtime that refuses');
+$movesRead('records.outside', $uuidOf('pump-01'), 'records', $window(), null, 404, 'a device outside the grant');
+foreach (['no-parameter' => ['parameter_uuid' => null], 'date-only' => ['from' => '2026-01-01'], 'backwards' => ['to' => '2025-12-31T00:00:00Z'],
+    'long' => ['to' => '2026-02-01T00:00:01Z'], 'offset' => ['from' => '2026-01-01T02:00:00+02:00', 'to' => '2026-02-01T01:59:59+02:00', 'page_size' => 1000],
+    'limit-zero' => ['limit' => 0], 'limit-text' => ['limit' => 'many'], 'page-size' => ['page_size' => 101], 'cursor-long' => ['cursor' => str_repeat('c', 513)]] as $case => $more) {
+    $movesRead('records.invalid.'.$case, $relay30, 'records', array_filter($window($more), static fn (mixed $value): bool => $value !== null), null, 422, 'records with '.$case);
+}
+// History: each answer's series in turn, the earlier parts' first, at one bucket width.
+$series = static fn (int $points, array $more = []): array => ['configuration_uuid' => '00000000-0000-4000-8000-0000000ab6c1', 'unit' => '°C', 'data_type' => 'number',
+    'configurations' => [['configuration_uuid' => '00000000-0000-4000-8000-0000000ab6c1', 'from' => '2026-01-01T00:00:00.000000Z']],
+    'points' => array_map(static fn (int $n): array => ['at' => gmdate('Y-m-d\TH:i:s.000000\Z', strtotime('2026-01-02T00:00:00Z') + $n * 6567), 'value' => 20 + $n / 8,
+        'min' => 19.5, 'max' => 22, 'count' => $n % 5, 'extra' => 'left out'], range(0, $points - 1)), ...$more];
+$history = static fn (array $data, array $more = []): array => $teleAnswer(['from' => '2026-01-01T00:00:00.000000Z', 'to' => '2026-01-20T00:00:00.000000Z',
+    'bucket_seconds' => 6567, 'data' => $data, ...$more]);
+$movesRead('history.moved', $relay30, 'history', $window(), $history([$series(3), $series(1, ['unit' => null, 'data_type' => 'boolean'])]), 200, "a moved device's history, the earlier parts' series first");
+$movesRead('history.moved.max-points', $relay30, 'history', $window(['max_points' => 1000]), $history([$series(2)], ['from' => null, 'to' => null]), 200, 'more points, and a runtime that names no window');
+$movesRead('history.moved.too-many', $relay30, 'history', $window(), $history([$series(700)]), 422, 'more than 2000 points over every answer');
+$movesRead('history.other-parameter', $relay30, 'history', $window(['parameter_uuid' => '00000000-0000-4000-8000-0000000ab6f3', 'max_points' => 10]), $history([$series(2)]), 200, 'a parameter only the newest copy maps, under a key that is no UUID');
+$movesRead('history.stopped', $till02, 'history', $window(), $history([]), 200, 'a device whose move stopped sharing');
+$movesRead('history.runtime-504', $relay30, 'history', $window(), $teleAnswer(['message' => 'The range took too long.'], 504), 504, 'a runtime that ran out of time');
+$movesRead('history.runtime-422', $relay30, 'history', $window(), $teleAnswer(['message' => 'The configuration does not compile.'], 422), 422, 'a runtime that refuses');
+$movesRead('history.outside', $uuidOf('pump-01'), 'history', $window(), null, 404, 'a device outside the grant');
+foreach (['max-points-low' => ['max_points' => 9], 'max-points-high' => ['max_points' => 1001], 'long' => ['to' => '2026-02-01T00:00:01Z'], 'no-to' => ['to' => null]] as $case => $more) {
+    $movesRead('history.invalid.'.$case, $relay30, 'history', array_filter($window($more), static fn (mixed $value): bool => $value !== null), null, 422, 'history with '.$case);
+}
+DB::table('personal_access_tokens')->where('id', 990019)->delete();
+DB::statement("delete from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ab0ee'");
+DB::statement('delete from public.telemetry_retention_settings where organization_id in (?, ?)', [$acme->getKey(), $harbour->getKey()]);
+DB::statement('delete from public.device_profile_copies');
+DB::statement("delete from public.device_links where uuid::text like '00000000-0000-4000-8000-0000000ab6e%'");
+DB::statement("update public.devices set last_applied_configuration_uuid = null where uuid = '00000000-0000-4000-8000-0000000ab6d9'");
+DB::statement("delete from public.device_configurations where uuid = '00000000-0000-4000-8000-0000000ab6f9'");
+DB::statement("delete from public.devices where uuid::text like '00000000-0000-4000-8000-0000000ab6d%'");
 // Sixty a minute for each application: the sixty-first is refused, whoever's address.
 $busy = $browser();
 for ($i = 1; $i <= 60; $i++) {
@@ -6993,7 +7123,7 @@ $readerEffects = <<<'SQL'
     SQL;
 $examples['apps.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $readerEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($readerEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
-DB::table('personal_access_tokens')->whereBetween('id', [990001, 990018])->delete();
+DB::table('personal_access_tokens')->whereBetween('id', [990001, 990019])->delete();
 DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0e%'");
 DB::statement("delete from public.parameter_placements where uuid::text like '00000000-0000-4000-8000-0000000ab4c%'");
 DB::statement("delete from public.entity_placements where uuid::text like '00000000-0000-4000-8000-0000000ab4b%'");

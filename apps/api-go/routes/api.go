@@ -217,6 +217,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/events", Handler: integrations.Events, Throttle: &integrationLimit, Application: "events:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/telemetry/latest", Handler: integrations.TelemetryLatest, Throttle: &integrationLimit, Application: "telemetry:read"},
 	{Method: http.MethodPost, Path: "/integration/v1/organizations/{organization}/telemetry/latest/query", Handler: integrations.TelemetryLatestBatch, Throttle: &integrationLimit, Application: "telemetry:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/telemetry/records", Handler: integrations.TelemetryRecords, Throttle: &integrationLimit, Application: "telemetry:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/telemetry/history", Handler: integrations.TelemetryHistory, Throttle: &integrationLimit, Application: "telemetry:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices", Handler: integrations.Devices, Throttle: &integrationLimit, Application: "devices:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}", Handler: integrations.Device, Throttle: &integrationLimit, Application: "devices:read", Partner: true},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/alerts", Handler: integrations.Alerts, Throttle: &integrationLimit, Application: "alerts:read"},

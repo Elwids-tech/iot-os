@@ -616,6 +616,14 @@
     "telemetry.latestBatch": {
       "contract": "sha256:fb2f0fcbb02c0f627bb510c925e68de1d343a24e3ff76b85df14f58c4d4aa2bf",
       "ported_in": "413"
+    },
+    "telemetry.history": {
+      "contract": "sha256:458ca89edaffb951f4afe4964aa1a0620916d74ff16145bc1d17170318c6898d",
+      "ported_in": "414"
+    },
+    "telemetry.records": {
+      "contract": "sha256:b37b5a298f293c3a8a713710beb7888c30b9fca94d28847e29bd4bde5b039e48",
+      "ported_in": "414"
     }
   }
 }

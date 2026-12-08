@@ -60,7 +60,20 @@ func (f field) display() string {
 
 func rulesOf(written string) []rule {
 	var rules []rule
-	for _, one := range strings.Split(written, "|") {
+	for written != "" {
+		one, rest, _ := strings.Cut(written, "|")
+		// A pattern between slashes may hold a pipe of its own: it ends at the slash
+		// before the next rule (Go's syntax, without PHP's delimiters).
+		if strings.HasPrefix(written, "regex:/") {
+			end := strings.Index(written[len("regex:/"):], "/|")
+			if end < 0 {
+				one, rest = written, ""
+			} else {
+				one, rest = written[:len("regex:/")+end+1], written[len("regex:/")+end+2:]
+			}
+			one = "regex:" + strings.TrimSuffix(strings.TrimPrefix(one, "regex:/"), "/")
+		}
+		written = rest
 		name, args, _ := strings.Cut(one, ":")
 		parsed := rule{name: name}
 		if name == "regex" {
