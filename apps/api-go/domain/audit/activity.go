@@ -58,6 +58,14 @@ const userClass = `App\Domain\Shared\Models\User`
 // so a rolled-back change leaves no event.
 func Record(ctx context.Context, entry Entry) error {
 	details := scrub(entry.Details)
+	// What Within added comes first, and the event's own details win.
+	if within, _ := ctx.Value(withinKey{}).(map[string]any); len(within) > 0 {
+		merged := scrub(within)
+		for key, value := range details {
+			merged[key] = value
+		}
+		details = merged
+	}
 	if entry.ImpersonatedBy != nil && entry.Actor != nil {
 		details["impersonated_by"] = *entry.ImpersonatedBy
 	}
@@ -107,6 +115,25 @@ func Record(ctx context.Context, entry Entry) error {
 		causerType, entry.Actor, entry.Organization, changes, string(propertiesJSON), now, now)
 
 	return err
+}
+
+type withinKey struct{}
+
+// Within adds details to every event recorded with the context it returns, as
+// ActivityLog::within does: a partner application's name beside what a person did
+// through it (ADR-033).
+func Within(ctx context.Context, details map[string]any) context.Context {
+	merged := map[string]any{}
+	if before, _ := ctx.Value(withinKey{}).(map[string]any); before != nil {
+		for key, value := range before {
+			merged[key] = value
+		}
+	}
+	for key, value := range details {
+		merged[key] = value
+	}
+
+	return context.WithValue(ctx, withinKey{}, merged)
 }
 
 // scrub drops secret-looking keys at any depth, as ActivityChanges::scrub does.

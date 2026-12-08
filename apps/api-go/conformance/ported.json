@@ -584,6 +584,18 @@
     "entityRead.entities": {
       "contract": "sha256:adb0406b059ea73196962cbd206809f4ec968523a86f075f9e46835f024e9770",
       "ported_in": "409"
+    },
+    "partner.send": {
+      "contract": "sha256:ef477864bf5a2f35d8a3760be1983c78394b7cb768ff49619e2df66f99e67f17",
+      "ported_in": "410"
+    },
+    "partner.show": {
+      "contract": "sha256:ee761e1261c132115ff81e27632e36dedfcff3f431b1455b69da1e9e69575625",
+      "ported_in": "410"
+    },
+    "partner.acknowledge": {
+      "contract": "sha256:dd33166eaf02913062a92bff4188ef1428366d42f3d6e9629585213235398d79",
+      "ported_in": "410"
     }
   }
 }

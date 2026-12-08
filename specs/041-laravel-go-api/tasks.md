@@ -919,6 +919,19 @@ Notes from building Phase 4:
   route table. PHP answered 500 to a token whose id is no number; it now answers 401,
   in both builds. Left for later parts: the partner (person's token) routes, the event
   feed, telemetry, locations and geofences, and the applications' own management.
+  Part 11d ports what a partner application does for the person who connected it
+  (ADR-033): send a command, read one, acknowledge an alert. The person's token is a
+  Passport JWT checked as league/oauth2-server checks it (RS256 by the platform's
+  public key, `PASSPORT_PUBLIC_KEY`; its time; its row not revoked; its client not
+  revoked) before anything is counted, and from then on the route's 240 a minute
+  counts the person, not the address. The connection must be `operate`, not revoked
+  or idle, through its application, not revoked and still on the token's client;
+  otherwise every token that client holds for the person is revoked. Then the
+  organization's switch, the person's membership and 120 a minute and 2000 an hour
+  for each connection; a use renews the idle window at most once a minute, and every
+  event recorded names the application (`ActivityLog::within`). The recording signs
+  its tokens with a key pair it makes and keeps the public half with the examples.
+  Reading a device with a person's token is left for Part 11e, with the device read.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25
