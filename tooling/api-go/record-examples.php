@@ -6796,6 +6796,110 @@ $read('device.not-a-uuid', $integration($acme, 'devices/nope'), $bearer(1), 404,
 $read('device.no-token', $integration($acme, $sensor()), [], 401, 'a device without a token');
 $read('device.harbour', $integration($acme, $sensor()), $bearer(5), 404, "a Harbour application on an Acme device");
 $read('device.person-token', $integration($acme, $sensor()), ['Authorization' => 'Bearer a.b.c'], 404, "a person's token where partner applications are off");
+// The event feed (spec 030, ADR-032; spec 041 Part 11f): a checkpoint at the head, the
+// events after a cursor the grant covers now (an alert event only when the grant may see
+// its alert), a page at a time, and the cursors the feed refuses: unreadable, another
+// application's, from before the grant changed, or past the head. A cursor is sealed with
+// the application key; the examples say where one is, and the tests compare what it holds.
+$eventSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        pump1 text := (select uuid::text from public.devices where code = 'pump-01' and organization_id = acme);
+        pump2 text := (select uuid::text from public.devices where code = 'pump-02' and organization_id = acme);
+        meter3 text := (select uuid::text from public.devices where code = 'meter-03' and organization_id = acme);
+        fan6 text := (select uuid::text from public.devices where code = 'fan-06' and organization_id = acme);
+        valve5 text := (select uuid::text from public.devices where code = 'valve-05' and organization_id = acme);
+    begin
+        if exists (select 1 from public.integration_streams where organization_id in (acme, harbour)) then
+            raise exception 'an earlier section left integration events behind';
+        end if;
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, grant_revision, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab0e8', acme, 'Event reader', '["events:read","alerts:read"]', json_build_array(pump1, pump2, meter3), null, 3, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab0e9', acme, 'Event scope', '["events:read","alerts:read"]', '[]',
+                (select json_agg(uuid::text) from public.entities where path = 'PackagingHall' and organization_id = acme), 1, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab0ea', acme, 'Events alone', '["events:read"]', json_build_array(pump1), null, 1, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.personal_access_tokens (id, tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at)
+          select 990000 + n, 'App\Domain\Integrations\Models\IntegrationApplication',
+              (select id from public.integration_applications where uuid = ('00000000-0000-4000-8000-0000000ab0e' || (array['8', '9', 'a'])[n - 12])::uuid),
+              'application', encode(sha256(convert_to('recorded-token-' || n, 'UTF8')), 'hex'),
+              case when n = 15 then '["events:read"]' else '["events:read","alerts:read"]' end, timestamp '2099-01-01 00:00:00', '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from generate_series(13, 15) as n;
+        -- 1 an alert of the pump's rule, 2 one of both pumps' rule (it lists pump 2 and meter 3),
+        -- 3 one that lists the fan too, 4 the fan's command, 5 the valve's, 6 a command told
+        -- under a connectivity alert's UUID, with a snapshot PHP reshapes, 7 an alert of meter
+        -- 4's rule told on meter 3, 8 the first one cleared; 9 is past the head, and Harbour
+        -- has its own journal.
+        insert into public.integration_streams (organization_id, sequence) values (acme, 8), (harbour, 1);
+        insert into public.integration_events (uuid, organization_id, sequence, device_uuid, resource_uuid, type, snapshot, occurred_at, recorded_at)
+          select ('00000000-0000-4000-8000-0000000ab5e' || e.n)::uuid, acme, e.n::int, e.device::uuid, a.uuid, e.type,
+              json_build_object('uuid', a.uuid, 'episode', a.episode,
+                  'activated_at', to_char(a.activated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                  'cleared_at', to_char(a.cleared_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                  'acknowledged_at', to_char(a.acknowledged_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                  'condition', case when e.type = 'alert.cleared.v1' then 'cleared' else 'active' end, 'workflow_uuid', w.uuid, 'workflow_name', w.name,
+                  'device_uuid', e.device, 'execution_stopped_reason', dep.stopped_reason),
+              '2026-01-10 08:00:00+00'::timestamptz + e.n::int * interval '1 minute', '2026-01-10 08:00:02+00'::timestamptz + e.n::int * interval '1 minute'
+            from (values ('1', pump1, '00000000-0000-4000-8000-0000000ab0a1', 'alert.activated.v1'), ('2', pump2, '00000000-0000-4000-8000-0000000ab0a3', 'alert.activated.v1'),
+                  ('3', pump2, '00000000-0000-4000-8000-0000000ab0a4', 'alert.activated.v1'), ('7', meter3, '00000000-0000-4000-8000-0000000ab0a5', 'alert.activated.v1'),
+                  ('8', pump1, '00000000-0000-4000-8000-0000000ab0a1', 'alert.cleared.v1')) as e (n, device, alert, type)
+            join public.automation_alerts a on a.uuid = e.alert::uuid
+            join public.automation_workflows w on w.id = a.automation_workflow_id
+            join public.automation_deployments dep on dep.id = a.automation_deployment_id;
+        insert into public.integration_events (uuid, organization_id, sequence, device_uuid, resource_uuid, type, snapshot, occurred_at, recorded_at)
+          select ('00000000-0000-4000-8000-0000000ab5e' || e.n)::uuid, case when e.n = 'a' then harbour else acme end, case when e.n = 'a' then 1 else e.n::int end,
+              e.device::uuid, e.resource::uuid, 'command.status.v1',
+              coalesce(e.snapshot, json_build_object('command_uuid', '00000000-0000-4000-8000-0000000ab5c' || e.n, 'device_uuid', e.device, 'parameter_uuid', '00000000-0000-4000-8000-0000000ab5b1',
+                  'value', 21.5, 'status', 'observed', 'diagnostic', null, 'reason', null, 'application_uuid', null)::text)::json,
+              '2026-01-10 08:00:00+00'::timestamptz + (case when e.n = 'a' then 10 else e.n::int end) * interval '1 minute',
+              '2026-01-10 08:00:02+00'::timestamptz + (case when e.n = 'a' then 10 else e.n::int end) * interval '1 minute'
+            from (values ('4', fan6, '00000000-0000-4000-8000-0000000ab5f4', null), ('5', valve5, '00000000-0000-4000-8000-0000000ab5f5', null),
+                  ('6', pump1, '00000000-0000-4000-8000-0000000ab0a6', '{"command_uuid":"00000000-0000-4000-8000-0000000ab5c6","device_uuid":"' || pump1 || '",'
+                      '"parameter_uuid":"00000000-0000-4000-8000-0000000ab5b1","value":1.0,"status":"sent","status":"observed","diagnostic":"a/b é \u2028 <b>",'
+                      '"reason":null,"application_uuid":null}'),
+                  ('9', pump1, '00000000-0000-4000-8000-0000000ab5f9', null), ('a', pump1, '00000000-0000-4000-8000-0000000ab5fa', null)) as e (n, device, resource, snapshot);
+    end $$;
+    SQL;
+DB::unprepared($eventSetup);
+$examples['apps.events-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $eventSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$sealed = static fn (array|string $value): string => Crypt::encryptString(is_string($value) ? $value : (string) json_encode($value));
+$position = static fn (int $after, array $more = []): array => array_merge(['version' => 1, 'application' => '00000000-0000-4000-8000-0000000ab0e8',
+    'organization' => $acme->getKey(), 'grant_revision' => 3, 'after' => $after], $more);
+$events = static function (string $name, string $query, int $status, string $what, int $token = 13, string $path = 'events') use ($read, $integration, $acme, $bearer, &$examples): void {
+    $read($name, $integration($acme, $path.$query), $token === 0 ? [] : $bearer($token), $status, $what);
+    if ($status === 200) {
+        $examples['apps.'.$name]['sealed'] = [$path === 'events' ? 'next_cursor' : 'cursor'];
+    }
+};
+$events('events.checkpoint', '', 200, 'a checkpoint at the head', 13, 'events/checkpoint');
+$events('events.checkpoint.scope', '', 200, "a scope's checkpoint", 14, 'events/checkpoint');
+$events('events', '', 200, 'the events from the start');
+$events('events.limit-2', '?limit=2', 200, 'the first two events');
+$events('events.limit-2.after-2', '?limit=2&cursor='.urlencode($sealed($position(2))), 200, 'two events after the second');
+$events('events.limit-1.after-6', '?limit=1&cursor='.urlencode($sealed($position(6))), 200, 'the last event');
+$events('events.after-head', '?cursor='.urlencode($sealed($position(8))), 200, 'nothing after the head');
+$events('events.cursor-empty', '?cursor=', 200, 'an empty cursor reads from the start');
+$events('events.scope', '', 200, "a scope's events", 14);
+foreach (['limit-0' => '?limit=0', 'limit-101' => '?limit=101', 'limit-x' => '?limit=x', 'limit-2.5' => '?limit=2.5', 'cursor-long' => '?cursor='.str_repeat('a', 4097),
+    'cursor-list' => '?cursor[]=a', 'cursor-nope' => '?cursor=nope', 'cursor-version-2' => '?cursor='.urlencode($sealed($position(2, ['version' => 2]))),
+    'cursor-after-text' => '?cursor='.urlencode($sealed($position(2, ['after' => '2']))),
+    'cursor-after-float' => '?cursor='.urlencode($sealed(str_replace('"after":2', '"after":2.0', (string) json_encode($position(2))))),
+    'cursor-negative' => '?cursor='.urlencode($sealed($position(-1))), 'cursor-json-list' => '?cursor='.urlencode($sealed('[1]')),
+    'cursor-not-json' => '?cursor='.urlencode($sealed('x')), 'cursor-serialized' => '?cursor='.urlencode(Crypt::encrypt((string) json_encode($position(2)))),
+    'cursor-other' => '?cursor='.urlencode($sealed($position(2, ['application' => '00000000-0000-4000-8000-0000000ab0e9']))),
+    'cursor-organization-text' => '?cursor='.urlencode($sealed($position(2, ['organization' => (string) $acme->getKey()]))),
+    'cursor-revision' => '?cursor='.urlencode($sealed($position(2, ['grant_revision' => 2]))),
+    'cursor-revision-text' => '?cursor='.urlencode($sealed($position(2, ['grant_revision' => '3']))),
+    'beyond-head' => '?cursor='.urlencode($sealed($position(9)))] as $case => $query) {
+    $events('events.'.$case, $query, str_contains($case, 'revision') || $case === 'beyond-head' ? 409 : 422, 'the events with '.$case);
+}
+$events('events.without-alerts', '', 403, 'the events for an application that reads no alerts or geofences', 15);
+$events('events.lacks', '', 403, 'the events for an application without the ability', 1);
+$events('events.no-token', '', 401, 'the events without a token', 0);
+DB::statement("delete from public.integration_events where uuid::text like '00000000-0000-4000-8000-0000000ab5e%'");
+DB::statement('delete from public.integration_streams where organization_id in (?, ?)', [$acme->getKey(), $harbour->getKey()]);
 // Sixty a minute for each application: the sixty-first is refused, whoever's address.
 $busy = $browser();
 for ($i = 1; $i <= 60; $i++) {
@@ -6812,7 +6916,7 @@ $readerEffects = <<<'SQL'
     SQL;
 $examples['apps.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $readerEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($readerEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
-DB::table('personal_access_tokens')->whereBetween('id', [990001, 990012])->delete();
+DB::table('personal_access_tokens')->whereBetween('id', [990001, 990015])->delete();
 DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0e%'");
 DB::statement("delete from public.parameter_placements where uuid::text like '00000000-0000-4000-8000-0000000ab4c%'");
 DB::statement("delete from public.entity_placements where uuid::text like '00000000-0000-4000-8000-0000000ab4b%'");

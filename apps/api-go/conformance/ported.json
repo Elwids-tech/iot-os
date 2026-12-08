@@ -600,6 +600,14 @@
     "partner.acknowledge": {
       "contract": "sha256:dd33166eaf02913062a92bff4188ef1428366d42f3d6e9629585213235398d79",
       "ported_in": "410"
+    },
+    "event.index": {
+      "contract": "sha256:49fca556adcf857fcc5410227c996effeee7e23b41d430036caeaa7df4614122",
+      "ported_in": "412"
+    },
+    "event.checkpoint": {
+      "contract": "sha256:db80e81ffa097b50af3c103810d7308f5eaa1963bbde768db222efed14627960",
+      "ported_in": "412"
     }
   }
 }
