@@ -672,6 +672,14 @@
     "webhook.disable": {
       "contract": "sha256:dafe8591b80f77a65845a0f0494d97e55291f6e37440c059ba8edfb2a7f74021",
       "ported_in": "416"
+    },
+    "location.bindings": {
+      "contract": "sha256:a011cdbf235ad6c6e633d5ae65b7514399db167e74ddb7ef4939fd1f6899bc40",
+      "ported_in": "417"
+    },
+    "location.show": {
+      "contract": "sha256:735b2a688958e67b44433dc5bdbd938e263d8aa48a172ed95e3185d2aaef1f11",
+      "ported_in": "417"
     }
   }
 }
