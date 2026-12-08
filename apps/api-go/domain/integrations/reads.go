@@ -147,11 +147,19 @@ func Devices(r *web.Request) *web.Response {
 }
 
 // seenAlerts is ApplicationGrant::alertQuery over the organization's workflow alerts
-// aliased `a`: one whose rule has a single binding is seen when that device is granted;
-// one whose automation reads several, when it lists devices and every one is granted.
+// aliased `a`.
 func seenAlerts(application *Application) (string, []any) {
+	seen, args := seenCondition(application)
+
+	return `a.organization_id = ? and a.kind = 'workflow' and ` + seen, append([]any{application.OrganizationID}, args...)
+}
+
+// seenCondition is whether the grant may see the workflow alert aliased `a`: one whose
+// rule has a single binding is seen when that device is granted; one whose automation
+// reads several, when it lists devices and every one is granted.
+func seenCondition(application *Application) (string, []any) {
 	granted, args := grant(application)
-	where := `a.organization_id = ? and a.kind = 'workflow' and (
+	where := `(
 		exists (select 1 from public.automation_deployments dep where dep.id = a.automation_deployment_id
 			and (dep.definition->'binding'->>'device_uuid') in (select cast(d.uuid as varchar) from public.devices d where ` + granted + `))
 		or (exists (select 1 from public.automation_deployments dep where dep.id = a.automation_deployment_id and (dep.definition->'binding'->>'device_uuid') is null)
@@ -159,7 +167,7 @@ func seenAlerts(application *Application) (string, []any) {
 			and not exists (select 1 from public.automation_alert_devices ad where ad.automation_alert_id = a.id
 				and ad.device_id not in (select d.id from public.devices d where ` + granted + `))))`
 
-	return where, append(append([]any{application.OrganizationID}, args...), args...)
+	return where, append(append([]any{}, args...), args...)
 }
 
 type alertRow struct {

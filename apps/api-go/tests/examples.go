@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.laravel.com/crypt"
 	"go.laravel.com/webtest"
 
 	"app/support/api"
@@ -63,6 +64,9 @@ type Example struct {
 	Numbered []string `json:"numbered"`
 	// Unordered are the lists of the body (top-level keys) that come in no order.
 	Unordered []string `json:"unordered"`
+	// Sealed are the places in the body (dotted paths) that hold text encrypted with the
+	// application key: they must hold the same text once opened.
+	Sealed []string `json:"sealed"`
 }
 
 // RuntimeExchange is one request to the device runtime and its answer.
@@ -397,6 +401,12 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 		}
 		numberedAt(expected, strings.Split(place, "."))
 	}
+	for _, place := range example.Sealed {
+		if !sealedAt(got, place) {
+			differs("%s is not sealed with the application key: %s", place, res.Body)
+		}
+		sealedAt(expected, place)
+	}
 	for _, list := range example.Unordered {
 		unordered(got, list)
 		unordered(expected, list)
@@ -419,6 +429,27 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 func generatedAt(body any, path string) bool {
 	return placed(body, strings.Split(path, "."), func(text string) (string, bool) { return "a UUID", api.IsUUID(text) })
 }
+
+// sealedAt puts what a place holds, opened with the application key both applications
+// are given, where the body holds it sealed. It is false when a place holds nothing the
+// key opens.
+func sealedAt(body any, path string) bool {
+	return placed(body, strings.Split(path, "."), func(text string) (string, bool) {
+		plain, err := applicationKey().DecryptString(text)
+
+		return "sealed " + plain, err == nil
+	})
+}
+
+// applicationKey is the encrypter for the APP_KEY the tests and the recorder share.
+var applicationKey = sync.OnceValue(func() *crypt.Encrypter {
+	encrypter, err := crypt.New(AppKey, crypt.AES256CBC)
+	if err != nil {
+		panic(err)
+	}
+
+	return encrypter
+})
 
 // atMoment puts a placeholder where a body holds the time it was answered, so two
 // answers given at different times compare equal. It is false when a place holds

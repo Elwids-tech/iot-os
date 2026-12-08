@@ -943,6 +943,16 @@ Notes from building Phase 4:
   parameter is gone left out); with a person's token, the parameters that person could
   command now, closed while writing to the building is off and limited to what the
   deployed point map marks a command.
+
+  Part 11f ports the event feed (`event.index`, `event.checkpoint`). A cursor is the
+  position sealed with the application key as `Crypt::encryptString` seals it, so a
+  cursor either build gave opens on the other; it names the application, its
+  organization and its grant's revision, each compared as PHP compares them (an integer
+  must be written as one). A page lists the journal's events after the cursor, up to the
+  head, whose device the grant covers now, less the events of a workflow alert the grant
+  may not see; the next cursor passes the ones left out. Each snapshot goes through PHP's
+  decode and encode (`php.Decode`). The examples say where a sealed cursor is, and the
+  tests open both and compare what they hold.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25

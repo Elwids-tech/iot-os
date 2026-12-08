@@ -10,9 +10,9 @@ import (
 
 // What an integration application reads with its token (spec 041, T032): the token
 // guard, the sixty a minute for each application, and the devices, alerts, sites and
-// entities its grant covers by device list and by entity scope, and one device with its
-// place, replayed against what
-// the PHP application answered, in the order it answered.
+// entities its grant covers by device list and by entity scope, one device with its
+// place, and the event feed, replayed against what the PHP application answered, in the
+// order it answered.
 func Test_integration_reads(t *testing.T) {
 	client := tests.New(t)
 	var setup string
@@ -37,6 +37,16 @@ func Test_integration_reads(t *testing.T) {
 	exec(t, client, recordedSQL(t, "apps.device-setup"))
 	for _, name := range []string{"device", "device.token-lacks", "device.scope", "device.devices-only", "device.pump", "device.last-applied",
 		"device.outside", "device.scope-outside", "device.unknown", "device.not-a-uuid", "device.no-token", "device.harbour", "device.person-token"} {
+		reader.Replay("apps." + name)
+	}
+
+	// The event feed (Part 11f).
+	exec(t, client, recordedSQL(t, "apps.events-setup"))
+	for _, name := range []string{"events.checkpoint", "events.checkpoint.scope", "events", "events.limit-2", "events.limit-2.after-2", "events.limit-1.after-6",
+		"events.after-head", "events.cursor-empty", "events.scope", "events.limit-0", "events.limit-101", "events.limit-x", "events.limit-2.5", "events.cursor-long",
+		"events.cursor-list", "events.cursor-nope", "events.cursor-version-2", "events.cursor-after-text", "events.cursor-after-float", "events.cursor-negative",
+		"events.cursor-json-list", "events.cursor-not-json", "events.cursor-serialized", "events.cursor-other", "events.cursor-organization-text",
+		"events.cursor-revision", "events.cursor-revision-text", "events.beyond-head", "events.without-alerts", "events.lacks", "events.no-token"} {
 		reader.Replay("apps." + name)
 	}
 

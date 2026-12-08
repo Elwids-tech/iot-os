@@ -213,6 +213,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.Access, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.UpdateAccess, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-share-targets", Handler: dashboards.ShareTargets, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/events/checkpoint", Handler: integrations.EventCheckpoint, Throttle: &integrationLimit, Application: "events:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/events", Handler: integrations.Events, Throttle: &integrationLimit, Application: "events:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices", Handler: integrations.Devices, Throttle: &integrationLimit, Application: "devices:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}", Handler: integrations.Device, Throttle: &integrationLimit, Application: "devices:read", Partner: true},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/alerts", Handler: integrations.Alerts, Throttle: &integrationLimit, Application: "alerts:read"},

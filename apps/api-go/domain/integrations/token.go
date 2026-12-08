@@ -41,6 +41,8 @@ type Application struct {
 	// DeviceUUIDs is the device list it was granted; when empty, EntityUUIDs is its scope.
 	DeviceUUIDs []string
 	EntityUUIDs []string
+	// GrantRevision counts the changes to its grant; an event cursor names it.
+	GrantRevision int64
 }
 
 type asked struct {
@@ -111,7 +113,7 @@ func (t Token) handle(r *web.Request, next web.Next, people bool) *web.Response 
 		return api.Message(http.StatusNotFound, "")
 	}
 	application := &Application{ID: token.ApplicationID, UUID: token.UUID, OrganizationID: token.OrganizationID,
-		Abilities: list(&token.Abilities), DeviceUUIDs: list(&token.DeviceUUIDs), EntityUUIDs: list(token.EntityUUIDs)}
+		Abilities: list(&token.Abilities), DeviceUUIDs: list(&token.DeviceUUIDs), EntityUUIDs: list(token.EntityUUIDs), GrantRevision: token.GrantRevision}
 	held := list(token.TokenAbilities)
 	both := func(ability string) bool {
 		return slices.Contains(application.Abilities, ability) && slices.Contains(held, ability)
@@ -169,12 +171,13 @@ type found struct {
 	Abilities      string
 	DeviceUUIDs    string  `db:"device_uuids"`
 	EntityUUIDs    *string `db:"entity_uuids"`
+	GrantRevision  int64
 	Revoked        bool
 }
 
 const selectTokens = `select t.id, t.tokenable_type as type, t.token as secret, t.abilities as token_abilities, t.expires_at,
 	coalesce(a.id, 0) as application_id, coalesce(a.uuid::text, '') as uuid, coalesce(a.organization_id, 0) as organization_id,
-	coalesce(a.abilities::text, '[]') as abilities, coalesce(a.device_uuids::text, '[]') as device_uuids, a.entity_uuids::text as entity_uuids,
+	coalesce(a.abilities::text, '[]') as abilities, coalesce(a.device_uuids::text, '[]') as device_uuids, a.entity_uuids::text as entity_uuids, coalesce(a.grant_revision, 0) as grant_revision,
 	a.revoked_at is not null as revoked
 	from public.personal_access_tokens t
 	left join public.integration_applications a on t.tokenable_type = '` + applicationType + `' and a.id = t.tokenable_id`

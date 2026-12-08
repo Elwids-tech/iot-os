@@ -39,6 +39,10 @@ import (
 	"app/tests/template"
 )
 
+// AppKey is the application key of the tests, the one the PHP application recorded the
+// examples with.
+const AppKey = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
 const (
 	role         = "iot_api_go"
 	rolePassword = "iot_api_go_test_only"
@@ -107,7 +111,7 @@ func build(t testing.TB, probe *Probe, more map[string]string, with ...laravelte
 	variables := map[string]string{
 		"APP_ENV":   "testing",
 		"APP_DEBUG": "true",
-		"APP_KEY":   "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		"APP_KEY":   AppKey,
 		// As tooling/api-go/record-examples.php sets them for the PHP application, so
 		// the recorded answers are answers to the same deployment.
 		"APP_NAME":                        "Laravel",
