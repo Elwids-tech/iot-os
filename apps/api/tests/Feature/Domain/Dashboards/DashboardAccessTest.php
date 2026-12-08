@@ -129,6 +129,8 @@ final class DashboardAccessTest extends TestCase
         $targets = $this->getJson('/api/v1/organizations/'.$this->organization->uuid.'/dashboard-share-targets?search=acme')->assertOk()->json('data');
         $this->assertContains('Acme Member', array_column($targets['users'], 'name'));
         $this->assertNotContains('Northstar Member', array_column($targets['users'], 'name'));
+        $everyone = $this->getJson('/api/v1/organizations/'.$this->organization->uuid.'/dashboard-share-targets')->assertOk()->json('data');
+        $this->assertContains('Acme Member', array_column($everyone['users'], 'name'));
         $this->actAs('acme.member@example.test');
         $this->getJson('/api/v1/organizations/'.$this->organization->uuid.'/dashboard-share-targets')->assertForbidden();
     }

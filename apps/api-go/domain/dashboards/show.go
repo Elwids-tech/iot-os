@@ -52,38 +52,67 @@ type row struct {
 // abilities is what a person may do to one dashboard (DashboardAccess::abilities).
 type abilities struct{ view, edit, share, delete bool }
 
-// Show answers `GET .../dashboards/{dashboard}` and records that the person opened it.
-func Show(r *web.Request) *web.Response {
+// selectRows reads dashboards with the names of the people they name.
+const selectRows = `
+	select d.id, d.uuid::text as uuid, d.name, d.layouts::text as layouts, d.revision, d.folder, d.access,
+	       d.created_by, d.created_at, d.updated_at, d.archived_at, d.archived_by,
+	       d.widgets::text as widgets, d.defaults::text as defaults, d.tags::text as tags,
+	       creator.name as creator, updater.name as updater, archiver.name as archiver
+	  from public.dashboards d
+	  left join public.users creator on creator.id = d.created_by
+	  left join public.users updater on updater.id = d.updated_by
+	  left join public.users archiver on archiver.id = d.archived_by`
+
+// load reads one dashboard; false when it is gone.
+func load(ctx context.Context, id int64) (row, bool, error) {
+	found, err := db.Select[row](ctx, selectRows+` where d.id = ?`, id)
+	if err != nil || len(found) == 0 {
+		return row{}, false, err
+	}
+
+	return found[0], true, nil
+}
+
+// authorized is the controller's authorizeDashboard: 404 for a dashboard of another
+// organization, 403 with a reason when the person cannot open it, and a bare 403 when
+// they cannot do what they asked. It answers with the dashboard and what they may do.
+func authorized(r *web.Request, ability func(abilities) bool) (*access.Context, row, abilities, *web.Response) {
 	in := access.In(r.Context())
 	if in.Dashboard == nil || in.Dashboard.OrganizationID != in.OrganizationID {
-		return api.Message(http.StatusNotFound, "")
+		return in, row{}, abilities{}, api.Message(http.StatusNotFound, "")
 	}
-
-	found, err := db.Select[row](r.Context(), `
-		select d.id, d.uuid::text as uuid, d.name, d.layouts::text as layouts, d.revision, d.folder, d.access,
-		       d.created_by, d.created_at, d.updated_at, d.archived_at, d.archived_by,
-		       d.widgets::text as widgets, d.defaults::text as defaults, d.tags::text as tags,
-		       creator.name as creator, updater.name as updater, archiver.name as archiver
-		  from public.dashboards d
-		  left join public.users creator on creator.id = d.created_by
-		  left join public.users updater on updater.id = d.updated_by
-		  left join public.users archiver on archiver.id = d.archived_by
-		 where d.id = ?`, in.Dashboard.ID)
-	if err != nil || len(found) == 0 {
+	dashboard, found, err := load(r.Context(), in.Dashboard.ID)
+	if err != nil || !found {
 		r.Report(err)
 
-		return api.ServerError()
+		return in, row{}, abilities{}, api.ServerError()
 	}
-	dashboard := found[0]
-
 	can, err := abilitiesOf(r.Context(), in, dashboard)
 	if err != nil {
 		r.Report(err)
 
-		return api.ServerError()
+		return in, row{}, abilities{}, api.ServerError()
 	}
 	if !can.view {
-		return api.Message(http.StatusForbidden, "You don't have access to this dashboard.")
+		return in, row{}, abilities{}, api.Message(http.StatusForbidden, "You don't have access to this dashboard.")
+	}
+	if !ability(can) {
+		return in, row{}, abilities{}, api.Message(http.StatusForbidden, "")
+	}
+
+	return in, dashboard, can, nil
+}
+
+func toView(can abilities) bool   { return can.view }
+func toEdit(can abilities) bool   { return can.edit }
+func toShare(can abilities) bool  { return can.share }
+func toDelete(can abilities) bool { return can.delete }
+
+// Show answers `GET .../dashboards/{dashboard}` and records that the person opened it.
+func Show(r *web.Request) *web.Response {
+	in, dashboard, can, refused := authorized(r, toView)
+	if refused != nil {
+		return refused
 	}
 
 	// Laravel writes `now()` to the second.
@@ -95,69 +124,135 @@ func Show(r *web.Request) *web.Response {
 
 		return api.ServerError()
 	}
-	preference, err := db.Select[struct {
-		Starred      bool
-		LastViewedAt *time.Time
-	}](r.Context(), `select starred, last_viewed_at from public.dashboard_user where dashboard_id = ? and user_id = ? limit 1`,
-		dashboard.ID, in.User.ID)
+
+	return personal(r, in, dashboard, can)
+}
+
+// personal answers with the dashboard as the person sees it: the view with their star
+// and when they last opened it.
+func personal(r *web.Request, in *access.Context, dashboard row, can abilities) *web.Response {
+	preferences, err := preferencesOf(r.Context(), in.User.ID, []int64{dashboard.ID})
+	if err != nil {
+		r.Report(err)
+
+		return api.ServerError()
+	}
+	view, err := fullView(r.Context(), in.OrganizationID, dashboard, can, preferences[dashboard.ID])
 	if err != nil {
 		r.Report(err)
 
 		return api.ServerError()
 	}
 
-	view, err := viewOf(r.Context(), in.OrganizationID, dashboard, can)
-	if err != nil {
-		r.Report(err)
+	return answer(view)
+}
 
-		return api.ServerError()
+// preference is a person's row of dashboard_user.
+type preference struct {
+	DashboardID  int64
+	Starred      bool
+	LastViewedAt *time.Time
+}
+
+// preferencesOf reads the person's stars and visits of the dashboards, by dashboard.
+func preferencesOf(ctx context.Context, user int64, ids []int64) (map[int64]*preference, error) {
+	found := map[int64]*preference{}
+	if len(ids) == 0 {
+		return found, nil
+	}
+	rows, err := db.Select[preference](ctx, `select dashboard_id, starred, last_viewed_at from public.dashboard_user where user_id = ? and dashboard_id = any(?)`, user, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		found[rows[i].DashboardID] = &rows[i]
+	}
+
+	return found, nil
+}
+
+// fullView is the controller's view(): the dashboard, the person's preference and the
+// names of who made and last changed it.
+func fullView(ctx context.Context, organization int64, dashboard row, can abilities, mine *preference) (*php.Object, error) {
+	view, err := viewOf(ctx, organization, dashboard, can)
+	if err != nil {
+		return nil, err
 	}
 	starred, viewed := false, (*time.Time)(nil)
-	if len(preference) > 0 {
-		starred, viewed = preference[0].Starred, preference[0].LastViewedAt
+	if mine != nil {
+		starred, viewed = mine.Starred, mine.LastViewedAt
 	}
 	view.Set("starred", starred)
 	view.Set("last_viewed_at", stamp(viewed))
 	view.Set("created_by_name", name(dashboard.Creator))
 	view.Set("updated_by_name", name(dashboard.Updater))
 
+	return view, nil
+}
+
+// answer is `['data' => $value]`.
+func answer(value php.Value) *web.Response {
 	data := php.NewObject()
-	data.Set("data", view)
+	data.Set("data", value)
 
 	return runtime.JSON(data)
 }
 
-// abilitiesOf is DashboardAccess::abilities: Dashboard.view is the floor,
-// Dashboard.manage opens everything, the owner may edit, share and delete, and a
-// restricted dashboard opens only to its owner and the people and roles it is shared
-// with. A share grants view or edit, never share or delete.
+// abilitiesOf is DashboardAccess::abilities for one dashboard.
 func abilitiesOf(ctx context.Context, in *access.Context, dashboard row) (abilities, error) {
-	if !in.Can(authorization.DashboardView) {
-		return abilities{}, nil
-	}
-	if in.Can(authorization.DashboardManage) {
-		return abilities{true, true, true, true}, nil
-	}
-	levels, err := db.Select[string](ctx, `
-		select share.level from public.dashboard_shares share
-		 where share.dashboard_id = ?
-		   and (share.user_id = ? or share.role_id in (
-		       select assignment.role_id from public.model_has_roles assignment
-		        where assignment.model_type = ? and assignment.model_id = ? and assignment.organization_id = ?))`,
-		dashboard.ID, in.User.ID, php.User, in.User.ID, in.OrganizationID)
+	levels, err := sharedLevels(ctx, in, []int64{dashboard.ID})
 	if err != nil {
 		return abilities{}, err
 	}
-	shared := ""
-	for _, level := range levels {
-		if shared != "edit" {
-			shared = level
-		}
+
+	return abilitiesWith(in, dashboard, levels[dashboard.ID]), nil
+}
+
+// abilitiesWith is DashboardAccess::abilitiesWith: Dashboard.view is the floor,
+// Dashboard.manage opens everything, the owner may edit, share and delete, and a
+// restricted dashboard opens only to its owner and the people and roles it is shared
+// with. A share grants view or edit, never share or delete.
+func abilitiesWith(in *access.Context, dashboard row, shared string) abilities {
+	if !in.Can(authorization.DashboardView) {
+		return abilities{}
+	}
+	if in.Can(authorization.DashboardManage) {
+		return abilities{true, true, true, true}
 	}
 	owner := dashboard.CreatedBy != nil && *dashboard.CreatedBy == in.User.ID
 	view := owner || dashboard.Access != "restricted" || shared != ""
 
-	return abilities{view: view, edit: view && (owner || shared == "edit"), share: owner, delete: owner}, nil
+	return abilities{view: view, edit: view && (owner || shared == "edit"), share: owner, delete: owner}
+}
+
+// sharedLevels is DashboardAccess::sharedLevels: the strongest level each dashboard is
+// shared with the person, directly or through one of their roles here.
+func sharedLevels(ctx context.Context, in *access.Context, ids []int64) (map[int64]string, error) {
+	levels := map[int64]string{}
+	if len(ids) == 0 {
+		return levels, nil
+	}
+	shares, err := db.Select[struct {
+		DashboardID int64
+		Level       string
+	}](ctx, `
+		select share.dashboard_id, share.level from public.dashboard_shares share
+		 where share.dashboard_id = any(?)
+		   and (share.user_id = ? or share.role_id in (
+		       select assignment.role_id from public.model_has_roles assignment
+		        where assignment.model_type = ? and assignment.model_id = ? and assignment.organization_id = ?))
+		 order by share.id`,
+		ids, in.User.ID, php.User, in.User.ID, in.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	for _, share := range shares {
+		if levels[share.DashboardID] != "edit" {
+			levels[share.DashboardID] = share.Level
+		}
+	}
+
+	return levels, nil
 }
 
 // viewOf is the controller's view() up to the person's own preferences, in its order.

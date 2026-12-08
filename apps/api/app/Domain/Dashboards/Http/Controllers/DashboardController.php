@@ -315,7 +315,8 @@ final class DashboardController
     {
         $capabilities = $this->access->capabilities($request->user(), $organization);
         abort_unless($capabilities['create'] || $capabilities['manage'], 403);
-        $search = trim((string) $request->validate(['search' => ['nullable', 'string', 'max:120']])['search']);
+        // Without a search the dialog lists the first roles and members.
+        $search = trim((string) ($request->validate(['search' => ['nullable', 'string', 'max:120']])['search'] ?? ''));
         $like = '%'.mb_strtolower($search).'%';
         $roles = Role::query()->where('organization_id', $organization->id)
             ->addSelect(['roles.*', 'users_count' => DB::table(config('permission.table_names.model_has_roles'))->selectRaw('count(*)')->whereColumn('role_id', 'roles.id')])

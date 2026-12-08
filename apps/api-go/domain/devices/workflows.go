@@ -16,6 +16,7 @@ import (
 	"app/domain/authorization"
 	"app/domain/moves"
 	"app/support/api"
+	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/runtime"
@@ -401,18 +402,7 @@ func strictInt(sent php.Value, stored int64) bool {
 }
 
 // boolOf is the value Laravel's `boolean` rule let through, as the database takes it.
-func boolOf(value php.Value) bool {
-	switch value := value.(type) {
-	case bool:
-		return value
-	case php.Int:
-		return value == 1
-	case string:
-		return value == "1"
-	}
-
-	return false
-}
+func boolOf(value php.Value) bool { return input.Bool(value) }
 
 // AutomationSettings answers GET and PUT /v1/organizations/{organization}/workflows/dag/settings:
 // whether automations run in the organization, and the switch that stops them all.
