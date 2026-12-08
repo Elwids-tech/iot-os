@@ -10,7 +10,8 @@ import (
 
 // What an integration application reads with its token (spec 041, T032): the token
 // guard, the sixty a minute for each application, and the devices, alerts, sites and
-// entities its grant covers by device list and by entity scope, replayed against what
+// entities its grant covers by device list and by entity scope, and one device with its
+// place, replayed against what
 // the PHP application answered, in the order it answered.
 func Test_integration_reads(t *testing.T) {
 	client := tests.New(t)
@@ -30,6 +31,12 @@ func Test_integration_reads(t *testing.T) {
 		"alerts.scope", "alerts.harbour",
 		"alert.1", "alert.2", "alert.3", "alert.4", "alert.5", "alert.6", "alert.7", "alert.8", "alert.f", "alert.scope.1", "alert.scope.3", "alert.not-a-uuid",
 		"sites", "sites.scope", "entities", "entities.scope", "entities.nothing", "entities.after", "entities.bad-cursor", "entities.long-cursor", "entities.wrong-cursor"} {
+		reader.Replay("apps." + name)
+	}
+	// One device, with its profile, site, parameters and place (Part 11e).
+	exec(t, client, recordedSQL(t, "apps.device-setup"))
+	for _, name := range []string{"device", "device.token-lacks", "device.scope", "device.devices-only", "device.pump", "device.last-applied",
+		"device.outside", "device.scope-outside", "device.unknown", "device.not-a-uuid", "device.no-token", "device.harbour", "device.person-token"} {
 		reader.Replay("apps." + name)
 	}
 

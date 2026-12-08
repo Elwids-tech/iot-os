@@ -115,6 +115,8 @@ const SIGNED_IN = 'app/domain/authentication.Required'
 const THROTTLE = 'app/support/api.Throttle'
 const APPLICATION = 'app/domain/integrations.Token'
 const PARTNER = 'app/domain/integrations.Partner'
+// An operation that takes either token: an application's, or a person's (ADR-033).
+const EITHER = 'app/domain/integrations.Either'
 const SESSION = 'go.laravel.com/middleware.StartSession'
 
 /** What the contract says guards an operation, in the words of the Go application's table. */
@@ -178,11 +180,16 @@ function judge(entry, { ported, records, routes, guards }) {
         }
       }
       const middleware = routesFor(method)[0]?.middleware ?? []
+      const application = want.authentication.includes('applicationToken')
+      const person = want.authentication.includes('partnerToken')
+      const applicationOnly = application && !person
+      const partnerOnly = person && !application
       for (const [name, wanted, what] of [
         [SIGNED_IN, want.authentication.includes('session'), 'sign-in'],
         [THROTTLE, want.rate_limits.length > 0, 'rate limit'],
-        [APPLICATION, want.authentication.includes('applicationToken'), 'application token'],
-        [PARTNER, want.authentication.includes('partnerToken'), "person's token"],
+        [APPLICATION, applicationOnly, 'application token'],
+        [PARTNER, partnerOnly, "person's token"],
+        [EITHER, applicationOnly === false && partnerOnly === false && want.authentication.includes('applicationToken'), "application's or person's token"],
       ]) {
         if (middleware.includes(name) !== wanted) {
           mismatch(`the built application's route ${wanted ? 'lacks' : 'has'} the ${what} middleware (${name})`)

@@ -932,6 +932,17 @@ Notes from building Phase 4:
   event recorded names the application (`ActivityLog::within`). The recording signs
   its tokens with a key pair it makes and keeps the public half with the examples.
   Reading a device with a person's token is left for Part 11e, with the device read.
+
+  Part 11e ports reading one device (`read.device`), the one read that takes either
+  token: a bearer shaped like a JWT is a person's, checked as Part 11d checks it, and
+  the read then runs with the application's grant and abilities; anything else is an
+  application's token. The progress check spells that guard `integrations.Either`.
+  The device comes with its profile, site and parameters; with `entities:read`, its
+  anchor and its points (`EntityPoints::at`: names from the placement or the parameter
+  placement, the earlier one keeping a name at an entity, points that clash or whose
+  parameter is gone left out); with a person's token, the parameters that person could
+  command now, closed while writing to the building is off and limited to what the
+  deployed point map marks a command.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25

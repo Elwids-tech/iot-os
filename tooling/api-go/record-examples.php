@@ -6737,6 +6737,65 @@ $read('entities.after', $integration($acme, 'entities?cursor='.$cursor), $bearer
 $read('entities.bad-cursor', $integration($acme, 'entities?cursor=nope'), $bearer(1), 422, 'a cursor that is not one');
 $read('entities.long-cursor', $integration($acme, 'entities?cursor='.str_repeat('a', 2049)), $bearer(1), 422, 'a cursor over 2048 characters');
 $read('entities.wrong-cursor', $integration($acme, 'entities?cursor='.rtrim(base64_encode('["Annex","2"]'), '=')), $bearer(1), 422, 'a cursor whose id is text');
+
+// One device, with its profile, site and parameters, and where its points are for an
+// application that reads the hierarchy (spec 030 FR-014, spec 009 FR-026). Sensor 51
+// is placed in the Packaging hall, naming its flow `Flow`; its pressure is placed on its
+// own in the Annex, its valve on its own in the hall as `FLOW`, before the configuration
+// that defines `Flow`, so the flow clashes; a parameter the configuration lacks and a
+// placement that ended are left out.
+$deviceSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = acme);
+        hall bigint := (select id from public.entities where organization_id = acme and path = 'PackagingHall');
+        annex bigint := (select id from public.entities where organization_id = acme and path = 'Annex');
+        artifact bigint := (select c.device_profile_artifact_id from public.device_configurations c where c.uuid = pump.applied_configuration_uuid);
+        sensor bigint := nextval('public.devices_id_seq');
+        meter bigint := (select id from public.devices where code = 'meter-03' and organization_id = acme);
+    begin
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', sensor, 'uuid', '00000000-0000-4000-8000-0000000ab4d1', 'code', 'sensor-51',
+            'name', 'Sensor 51', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1, 'site_id', hall, 'entity_id', hall,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000ab4f1', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000ab4f1',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000ab4f1')) made;
+        -- The profile as an object here; other configurations keep it as a JSON string.
+        insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
+            ('00000000-0000-4000-8000-0000000ab4f1', sensor, artifact, 1, repeat('b', 64), jsonb_build_object('profile_canonical_json', '{"parameters":['
+                '{"uuid":"00000000-0000-4000-8000-0000000ab4a1","key":"flow","label":"Flow rate","unit":"L/min","data_type":"number","display":{"precision":1},"accepts_command":false,"reports_state":true},'
+                '{"uuid":"00000000-0000-4000-8000-0000000ab4a2","key":"pressure","unit":"kPa","data_type":"number","display":{"precision":"2"},"reports_state":true},'
+                '{"uuid":"00000000-0000-4000-8000-0000000ab4a3","key":"valve","label":"Valve","data_type":"boolean","accepts_command":true,"reports_state":true},'
+                '{"uuid":"00000000-0000-4000-8000-0000000ab4a4","key":"note","label":"Note","data_type":"string"}]}'::jsonb, 'mappings', '[]'::jsonb), '2026-01-10 09:00:00+00');
+        insert into public.entity_placements (uuid, organization_id, device_id, entity_id, leaf_names, started_at) values
+            ('00000000-0000-4000-8000-0000000ab4b1', acme, sensor, hall, '{"00000000-0000-4000-8000-0000000ab4a1":"Flow"}', '2026-01-10 08:00:00'),
+            ('00000000-0000-4000-8000-0000000ab4b2', acme, meter, annex, null, '2026-01-10 08:00:00');
+        insert into public.parameter_placements (uuid, organization_id, device_id, parameter_uuid, parameter_key, entity_id, leaf_name, started_at, ended_at) values
+            ('00000000-0000-4000-8000-0000000ab4c1', acme, sensor, '00000000-0000-4000-8000-0000000ab4a2', 'pressure', annex, 'Pressure', '2026-01-10 08:30:00', null),
+            ('00000000-0000-4000-8000-0000000ab4c2', acme, sensor, '00000000-0000-4000-8000-0000000ab4a3', 'valve', hall, 'FLOW', '2026-01-10 08:40:00', null),
+            ('00000000-0000-4000-8000-0000000ab4c3', acme, sensor, '00000000-0000-4000-8000-0000000ab4a9', 'ghost', annex, 'Ghost', '2026-01-10 08:45:00', null),
+            ('00000000-0000-4000-8000-0000000ab4c4', acme, sensor, '00000000-0000-4000-8000-0000000ab4a4', 'note', annex, 'Old note', '2026-01-10 07:00:00', '2026-01-10 07:30:00');
+        update public.integration_applications set device_uuids = (device_uuids::jsonb || '["00000000-0000-4000-8000-0000000ab4d1"]'::jsonb)::json
+            where uuid = '00000000-0000-4000-8000-0000000ab0e1';
+    end $$;
+    SQL;
+DB::unprepared($deviceSetup);
+$examples['apps.device-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $deviceSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$sensor = static fn (): string => 'devices/00000000-0000-4000-8000-0000000ab4d1';
+$deviceOf = static fn (string $code): string => 'devices/'.Device::where('organization_id', $acme->getKey())->where('code', $code)->value('uuid');
+$read('device', $integration($acme, $sensor()), $bearer(1), 200, 'a device with its place');
+$read('device.token-lacks', $integration($acme, $sensor()), $bearer(8), 200, 'a device, with a token that does not read the hierarchy');
+$read('device.scope', $integration($acme, $sensor()), $bearer(7), 200, 'a device in a scope');
+$read('device.devices-only', $integration($acme, $deviceOf('pump-01')), $bearer(6), 200, 'a device for an application that only reads devices');
+$read('device.pump', $integration($acme, $deviceOf('pump-01')), $bearer(1), 200, 'a seeded device');
+$read('device.last-applied', $integration($acme, $deviceOf('fan-06')), $bearer(1), 200, 'a device with only a configuration it had');
+$read('device.outside', $integration($acme, $deviceOf('valve-05')), $bearer(1), 404, 'a device outside the grant');
+$read('device.scope-outside', $integration($acme, $deviceOf('meter-03')), $bearer(7), 404, 'a device outside the scope');
+$read('device.unknown', $integration($acme, 'devices/'.NO_SUCH), $bearer(1), 404, 'a device that is not there');
+$read('device.not-a-uuid', $integration($acme, 'devices/nope'), $bearer(1), 404, 'a device that is no UUID');
+$read('device.no-token', $integration($acme, $sensor()), [], 401, 'a device without a token');
+$read('device.harbour', $integration($acme, $sensor()), $bearer(5), 404, "a Harbour application on an Acme device");
+$read('device.person-token', $integration($acme, $sensor()), ['Authorization' => 'Bearer a.b.c'], 404, "a person's token where partner applications are off");
 // Sixty a minute for each application: the sixty-first is refused, whoever's address.
 $busy = $browser();
 for ($i = 1; $i <= 60; $i++) {
@@ -6755,6 +6814,10 @@ $examples['apps.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'bod
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($readerEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
 DB::table('personal_access_tokens')->whereBetween('id', [990001, 990012])->delete();
 DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0e%'");
+DB::statement("delete from public.parameter_placements where uuid::text like '00000000-0000-4000-8000-0000000ab4c%'");
+DB::statement("delete from public.entity_placements where uuid::text like '00000000-0000-4000-8000-0000000ab4b%'");
+DB::statement("delete from public.device_configurations where uuid = '00000000-0000-4000-8000-0000000ab4f1'");
+DB::statement("delete from public.devices where uuid = '00000000-0000-4000-8000-0000000ab4d1'");
 DB::statement("delete from public.automation_alert_devices where automation_alert_id in (select id from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000ab0a%')");
 DB::statement("delete from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000ab0a%'");
 DB::statement("delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ab1d%'");
@@ -6949,6 +7012,7 @@ DB::table('cache')->delete();
 // its own, so what it counted is forgotten again.
 $partners('false');
 $ask('deployment-off', 'GET', $waiting, null, $as(13), 404);
+$ask('read.deployment-off', 'GET', $integration($acme, 'devices/00000000-0000-4000-8000-0000000ad1d1'), null, $as(13), 404);
 $partners('true');
 DB::table('cache')->delete();
 
@@ -7017,6 +7081,94 @@ $ask('acknowledge.unknown', 'POST', $ack('f'), null, $as(1), 404);
 $ask('acknowledge', 'POST', $ack('1'), null, $as(1), 200, ['data.acknowledged_at']);
 $ask('acknowledge.again', 'POST', $ack('1'), null, $as(1), 200, ['data.acknowledged_at']);
 
+// Reading a device with a person's token: the application's grant and abilities, and
+// what the person could command on it now. Two devices collected from a building's
+// server join the grant, one whose connection writes and one whose does not.
+putenv('IOT_BUILDING_WRITES_ENABLED=true');
+$_ENV['IOT_BUILDING_WRITES_ENABLED'] = $_SERVER['IOT_BUILDING_WRITES_ENABLED'] = 'true';
+$acmeBuildingWrites = (bool) $acme->fresh()->building_writes_enabled;
+$step('read-setup', <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        asha bigint := (select id from public.users where email = 'admin@example.test');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = acme);
+        artifact bigint := (select c.device_profile_artifact_id from public.device_configurations c where c.uuid = pump.applied_configuration_uuid);
+        open_device bigint := nextval('public.devices_id_seq');
+        shut_device bigint := nextval('public.devices_id_seq');
+        open_connection bigint := nextval('public.adapter_connections_id_seq');
+        shut_connection bigint := nextval('public.adapter_connections_id_seq');
+        open_adapter bigint := nextval('public.device_adapters_id_seq');
+        shut_adapter bigint := nextval('public.device_adapters_id_seq');
+        open_unit bigint := nextval('public.device_adapter_candidates_id_seq');
+        shut_unit bigint := nextval('public.device_adapter_candidates_id_seq');
+        -- A mode with states, the state it reads back, a damper with limits, a fan the map
+        -- does not mark as a command and a reading that takes none.
+        profile text := '{"parameters":['
+            '{"uuid":"00000000-0000-4000-8000-0000000ad501","key":"mode","label":"Mode","data_type":"integer","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000ad502","key":"mode_state","label":"Mode state","data_type":"integer","accepts_command":false,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000ad503","key":"damper","label":"Damper","unit":"%","data_type":"number","display":{"precision":0},"accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000ad504","key":"fan","label":"Fan","data_type":"boolean","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000ad505","key":"speed","label":"Speed","data_type":"number","accepts_command":true,"reports_state":true}]}';
+        mappings jsonb := '[{"parameter_uuid":"00000000-0000-4000-8000-0000000ad501","command_metric":"mode/set"},{"parameter_uuid":"00000000-0000-4000-8000-0000000ad503","command_metric":"damper/set"},'
+            '{"parameter_uuid":"00000000-0000-4000-8000-0000000ad504","command_metric":"fan/set"}]';
+        point_map jsonb := '{"type":"opcua","point_map":{"rhythm_seconds":60,"readings":['
+            '{"key":"mode","command":{"states":[0,1,2],"override":{"automatic":0},"state_key":"mode_state"}},'
+            '{"key":"mode_state"},{"key":"damper","command":{"limits":[0,100]}},{"key":"fan"},{"key":"speed","command":{}}]}}';
+    begin
+        update public.organizations set building_writes_enabled = true where id = acme;
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', open_device, 'uuid', '00000000-0000-4000-8000-0000000ad1d3', 'code', 'vav-43',
+            'name', 'VAV 43', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f3', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f3',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f3')) made;
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', shut_device, 'uuid', '00000000-0000-4000-8000-0000000ad1d4', 'code', 'vav-44',
+            'name', 'VAV 44', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f4', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f4',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000ad1f4')) made;
+        insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
+            ('00000000-0000-4000-8000-0000000ad1f3', open_device, artifact, 1, repeat('d', 64), jsonb_build_object('profile_canonical_json', profile, 'mappings', mappings), '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ad1f4', shut_device, artifact, 1, repeat('d', 64), jsonb_build_object('profile_canonical_json', profile, 'mappings', mappings), '2026-01-10 09:00:00+00');
+        insert into public.adapter_connections (id, uuid, organization_id, name, endpoint_url, secrets, client_certificate, client_certificate_expires_at, state, write_enabled, write_identity, created_at, updated_at) values
+            (open_connection, '00000000-0000-4000-8000-0000000ad5e1', acme, 'Partner tower', 'opc.tcp://opcua.example.test:4840', 'recorded', 'recorded', '2099-01-01 00:00:00', 'active', true, 'username', '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (shut_connection, '00000000-0000-4000-8000-0000000ad5e2', acme, 'Partner annex', 'opc.tcp://annex.example.test:4840', 'recorded', 'recorded', '2099-01-01 00:00:00', 'active', false, 'username', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.device_adapters (id, uuid, organization_id, device_profile_artifact_id, name, code, fixtures, source, status, applied_revision_uuid, adapter_connection_id, created_by, created_at, updated_at) values
+            (open_adapter, '00000000-0000-4000-8000-0000000ad5f1', acme, artifact, 'Partner tower points', '', '[]', point_map::json, 'running', '00000000-0000-4000-8000-0000000ad5a1', open_connection, asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (shut_adapter, '00000000-0000-4000-8000-0000000ad5f2', acme, artifact, 'Partner annex points', '', '[]', point_map::json, 'running', '00000000-0000-4000-8000-0000000ad5a2', shut_connection, asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.device_adapter_revisions (uuid, device_adapter_id, revision, content_hash, definition, secret_snapshot, created_by, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ad5a1', open_adapter, 1, repeat('f', 64), jsonb_build_object('source', point_map)::json, 'recorded', asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            ('00000000-0000-4000-8000-0000000ad5a2', shut_adapter, 1, repeat('f', 64), jsonb_build_object('source', point_map)::json, 'recorded', asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.device_adapter_candidates (id, uuid, organization_id, device_adapter_id, source_device_id, sparkplug_device_id, preview, last_seen_at, status, created_at, updated_at) values
+            (open_unit, '00000000-0000-4000-8000-0000000ad5b1', acme, open_adapter, 'L05/VAV-43', 'vav-43', '{}', '2026-01-10 09:00:00', 'installed', '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (shut_unit, '00000000-0000-4000-8000-0000000ad5b2', acme, shut_adapter, 'A01/VAV-44', 'vav-44', '{}', '2026-01-10 09:00:00', 'installed', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.device_installations (uuid, organization_id, device_id, device_adapter_candidate_id, adapter_revision_uuid, manufacturer_serial, started_at, created_by, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ad5c1', acme, open_device, open_unit, '00000000-0000-4000-8000-0000000ad5a1', 'serial', '2026-01-10 09:00:00', asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            ('00000000-0000-4000-8000-0000000ad5c2', acme, shut_device, shut_unit, '00000000-0000-4000-8000-0000000ad5a2', 'serial', '2026-01-10 09:00:00', asha, '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        -- The commanded device is placed in the Packaging hall, so the place shows.
+        insert into public.entity_placements (uuid, organization_id, device_id, entity_id, leaf_names, started_at)
+            select '00000000-0000-4000-8000-0000000ad5d1', acme, d.id, e.id, null, '2026-01-10 08:00:00'
+              from public.devices d, public.entities e where d.uuid = '00000000-0000-4000-8000-0000000ad1d1' and e.organization_id = acme and e.path = 'PackagingHall';
+        update public.integration_applications set abilities = '["devices:read","alerts:read","entities:read"]',
+            device_uuids = (device_uuids::jsonb || '["00000000-0000-4000-8000-0000000ad1d3","00000000-0000-4000-8000-0000000ad1d4"]'::jsonb)::json
+            where uuid = '00000000-0000-4000-8000-0000000ad1e1';
+    end $$;
+    SQL);
+$readDevice = static fn (string $uuid): string => $integration($acme, 'devices/'.$uuid);
+$ask('read', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d1'), null, $as(1), 200);
+$ask('read.viewer', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d1'), null, $as(2), 200);
+$ask('read.collected', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d3'), null, $as(1), 200);
+$ask('read.writing-off', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d4'), null, $as(1), 200);
+$ask('read.seeded', 'GET', $readDevice((string) Device::where('organization_id', $acme->getKey())->where('code', 'pump-01')->value('uuid')), null, $as(1), 200);
+$ask('read.outside', 'GET', $readDevice((string) Device::where('organization_id', $acme->getKey())->where('code', 'pump-02')->value('uuid')), null, $as(1), 404);
+$ask('read.unknown', 'GET', $readDevice(NO_SUCH), null, $as(1), 404);
+$ask('read.no-token', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d1'), null, [], 401);
+$ask('read.tampered', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d1'), null, ['Authorization' => 'Bearer '.$tampered], 401);
+$ask('read.token-revoked', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d1'), null, $as(10), 401);
+$ask('read.not-a-member', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d1'), null, $as(3), 403);
+$ask('read.elsewhere', 'GET', $integration($harbour, 'devices/00000000-0000-4000-8000-0000000ad1d1'), null, $as(1), 404);
+$step('read-retire', "update public.integration_applications set abilities = '[\"alerts:read\"]' where uuid = '00000000-0000-4000-8000-0000000ad1e1'");
+$ask('read.application-lacks', 'GET', $readDevice('00000000-0000-4000-8000-0000000ad1d1'), null, $as(1), 403);
+$step('read-restore', "update public.integration_applications set abilities = '[\"devices:read\",\"alerts:read\",\"entities:read\"]' where uuid = '00000000-0000-4000-8000-0000000ad1e1'");
+
 // 120 a minute for each connection, from any address.
 $busyPartner = $browser();
 $busyPartner->address = '198.51.100.142';
@@ -7059,8 +7211,17 @@ DB::statement('drop schema recorded_before cascade');
 DB::statement("delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ad2d%'");
 DB::statement("delete from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000ad2f%'");
 DB::statement("delete from public.device_configurations where uuid = '00000000-0000-4000-8000-0000000ad1f1'");
-DB::statement("delete from public.devices where uuid = '00000000-0000-4000-8000-0000000ad1d1'");
-DB::table('organizations')->where('id', $acme->getKey())->update(['partner_connections_enabled' => $acmePartners]);
+DB::statement("delete from public.entity_placements where uuid = '00000000-0000-4000-8000-0000000ad5d1'");
+DB::statement("delete from public.device_installations where uuid::text like '00000000-0000-4000-8000-0000000ad5c%'");
+DB::statement("delete from public.device_adapter_candidates where uuid::text like '00000000-0000-4000-8000-0000000ad5b%'");
+DB::statement("delete from public.device_adapter_revisions where uuid::text like '00000000-0000-4000-8000-0000000ad5a%'");
+DB::statement("delete from public.device_adapters where uuid::text like '00000000-0000-4000-8000-0000000ad5f%'");
+DB::statement("delete from public.adapter_connections where uuid::text like '00000000-0000-4000-8000-0000000ad5e%'");
+DB::statement("delete from public.device_configurations where uuid in ('00000000-0000-4000-8000-0000000ad1f3', '00000000-0000-4000-8000-0000000ad1f4')");
+DB::statement("delete from public.devices where uuid in ('00000000-0000-4000-8000-0000000ad1d1', '00000000-0000-4000-8000-0000000ad1d3', '00000000-0000-4000-8000-0000000ad1d4')");
+DB::table('organizations')->where('id', $acme->getKey())->update(['partner_connections_enabled' => $acmePartners, 'building_writes_enabled' => $acmeBuildingWrites]);
+putenv('IOT_BUILDING_WRITES_ENABLED');
+unset($_ENV['IOT_BUILDING_WRITES_ENABLED'], $_SERVER['IOT_BUILDING_WRITES_ENABLED']);
 foreach (['IOT_PARTNER_CONNECTIONS_ENABLED' => 'false', 'PASSPORT_PRIVATE_KEY' => null, 'PASSPORT_PUBLIC_KEY' => null] as $variable => $value) {
     if ($value === null) {
         putenv($variable);
