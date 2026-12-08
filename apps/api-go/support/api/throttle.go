@@ -159,3 +159,15 @@ func hit(r *web.Request, key string, limit Rule) error {
 
 	return err
 }
+
+// Attempt is Laravel's `RateLimiter::attempt` for one rule: refused, with the seconds
+// until the window ends, when it is used up; else the request is counted.
+func Attempt(r *web.Request, key string, rule Rule) (refused bool, retryAfter int, err error) {
+	sum := sha256.Sum256([]byte(key))
+	counted := "limiter:" + hex.EncodeToString(sum[:])
+	if refused, retryAfter, err := tooMany(r, counted, rule); err != nil || refused {
+		return refused, retryAfter, err
+	}
+
+	return false, 0, hit(r, counted, rule)
+}

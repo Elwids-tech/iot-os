@@ -14,6 +14,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/domain/integrations"
 	"app/support/api"
 )
 
@@ -42,7 +43,14 @@ type Operation struct {
 	Runtime bool
 	// Reporter: for an adapter runtime, whose reports the handler itself measures.
 	Reporter bool
+	// Application: only for an integration application's token holding this ability
+	// (the contract's `applicationToken` and `x-abilities`), counted for each address
+	// and for each application.
+	Application string
 }
+
+// integrationLimit is the integration API's limit for each address (`throttle:240,1`).
+var integrationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(240, "ip", func(r *web.Request) string { return r.IP() })}}
 
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
@@ -195,6 +203,11 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.Access, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.UpdateAccess, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-share-targets", Handler: dashboards.ShareTargets, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices", Handler: integrations.Devices, Throttle: &integrationLimit, Application: "devices:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/alerts", Handler: integrations.Alerts, Throttle: &integrationLimit, Application: "alerts:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/alerts/{uuid}", Handler: integrations.Alert, Throttle: &integrationLimit, Application: "alerts:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/sites", Handler: integrations.Sites, Throttle: &integrationLimit, Application: "entities:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/entities", Handler: integrations.Entities, Throttle: &integrationLimit, Application: "entities:read"},
 }
 
 // API registers the operations, under /api.
@@ -232,6 +245,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		if operation.Reporter {
 			guards = append(guards, adapters.Reporter{})
 		}
+		if operation.Application != "" {
+			guards = append(guards, integrations.Token{Ability: operation.Application})
+		}
 		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
 	}
 }
@@ -255,10 +271,9 @@ type Guards struct {
 	Method         string   `json:"method"`
 	Path           string   `json:"path"`
 	Authentication []string `json:"authentication"`
-	// Abilities is the contract's `x-abilities` for a token: none of the operations
-	// here takes one yet.
-	Abilities  map[string][]string `json:"abilities"`
-	RateLimits []api.Described     `json:"rate_limits"`
+	// Abilities is the contract's `x-abilities` for a token.
+	Abilities  map[string]any  `json:"abilities"`
+	RateLimits []api.Described `json:"rate_limits"`
 }
 
 // Declared describes every operation's guards in the contract's own words.
@@ -272,10 +287,30 @@ func Declared() []Guards {
 		if operation.Throttle != nil {
 			guards.RateLimits = operation.Throttle.Describe()
 		}
+		if operation.Application != "" {
+			guards.Authentication = append(guards.Authentication, "applicationToken")
+			guards.Abilities = abilitiesOf(operation.Application)
+			guards.RateLimits = append(guards.RateLimits, api.Described{Limit: integrations.RequestsPerMinute, Per: "minute", Key: "application"})
+		}
 		declared[i] = guards
 	}
 
 	return declared
+}
+
+// abilitiesOf is what a token must hold for an operation, as the contract writes it:
+// the ability, and what AuthenticateApplication asks for besides.
+func abilitiesOf(ability string) map[string]any {
+	switch ability {
+	case "events:read":
+		return map[string]any{"all": []string{ability}, "any_of": [][]string{{"alerts:read", "geofences:read"}}}
+	case "geofences:activate":
+		return map[string]any{"all": []string{ability, "geofences:manage"}}
+	case "telemetry:stream":
+		return map[string]any{"all": []string{ability, "telemetry:read"}}
+	}
+
+	return map[string]any{"all": []string{ability}}
 }
 
 // WellFormed answers a path whose organization, device or other record is no UUID as
@@ -285,11 +320,11 @@ type WellFormed struct{}
 
 // uuids are the path parameters the PHP routes constrain to UUIDs
 // (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php,
-// apps/api/app/Domain/Administration/routes/api.php).
+// apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php).
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
-	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true,
+	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),

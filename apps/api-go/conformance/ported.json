@@ -564,6 +564,26 @@
     "notificationSettings.recipients": {
       "contract": "sha256:be27e503f98914e846ea5272d9d57a7289e3d0102dbb701e16646cfe8dcb0f5e",
       "ported_in": "404"
+    },
+    "read.devices": {
+      "contract": "sha256:e11bd838e5705eb54d36d3de28f56fe58f9c53317c96e19a94bc32b35fb2119c",
+      "ported_in": "409"
+    },
+    "read.alerts": {
+      "contract": "sha256:e0fa28d99aa421cda875edbe4928902c1789b880dc235c1aa11248e1785fb4bf",
+      "ported_in": "409"
+    },
+    "read.alert": {
+      "contract": "sha256:482e7ddea944d64577dc35c476414e5bbca0d126a1e04d543b65bfd9d38c7bcd",
+      "ported_in": "409"
+    },
+    "siteRead.sites": {
+      "contract": "sha256:a52c51113d0869c0c65212a7c2bbe84cb78c897dec0726a1359ee7e5d0b3607c",
+      "ported_in": "409"
+    },
+    "entityRead.entities": {
+      "contract": "sha256:adb0406b059ea73196962cbd206809f4ec968523a86f075f9e46835f024e9770",
+      "ported_in": "409"
     }
   }
 }

@@ -90,6 +90,15 @@ final class ApplicationTest extends TestCase
         $this->api($issued['token'], 'GET', $this->read.'/devices?per_page=101')->assertUnprocessable();
     }
 
+    public function test_a_token_whose_id_is_no_number_is_invalid(): void
+    {
+        $issued = $this->token($this->create());
+        [, $secret] = explode('|', $issued['token'], 2);
+        foreach (['abc', '', '+1', '-1', '1e3'] as $id) {
+            $this->api($id.'|'.$secret, 'GET', $this->read.'/devices')->assertUnauthorized()->assertJsonPath('message', 'Application token is invalid or expired.');
+        }
+    }
+
     public function test_credential_lifecycle_and_ability_intersection(): void
     {
         $issued = $this->token($this->create());

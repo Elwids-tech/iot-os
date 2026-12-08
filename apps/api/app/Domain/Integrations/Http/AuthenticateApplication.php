@@ -39,7 +39,10 @@ final class AuthenticateApplication
             });
         }
         abort_unless($plain && strlen($plain) <= 256, 401, 'Application token required.');
-        $token = PersonalAccessToken::findToken($plain);
+        // Sanctum finds an `id|secret` token by its id: an id that is no number is no
+        // token, where PostgreSQL would refuse to compare it.
+        $id = strstr($plain, '|', true);
+        $token = $id !== false && ! ctype_digit($id) ? null : PersonalAccessToken::findToken($plain);
         $application = $token?->tokenable;
         abort_unless($application instanceof IntegrationApplication && ! $application->revoked_at && $token->expires_at && $token->expires_at->isFuture(), 401, 'Application token is invalid or expired.');
         $organization = $request->route('organization');

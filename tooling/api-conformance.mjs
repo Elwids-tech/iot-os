@@ -113,6 +113,7 @@ function canonical(value) {
 // How the Go application spells a guard in its route list (`route:list --json`).
 const SIGNED_IN = 'app/domain/authentication.Required'
 const THROTTLE = 'app/support/api.Throttle'
+const APPLICATION = 'app/domain/integrations.Token'
 const SESSION = 'go.laravel.com/middleware.StartSession'
 
 /** What the contract says guards an operation, in the words of the Go application's table. */
@@ -179,14 +180,15 @@ function judge(entry, { ported, records, routes, guards }) {
       for (const [name, wanted, what] of [
         [SIGNED_IN, want.authentication.includes('session'), 'sign-in'],
         [THROTTLE, want.rate_limits.length > 0, 'rate limit'],
+        [APPLICATION, want.authentication.includes('applicationToken'), 'application token'],
       ]) {
         if (middleware.includes(name) !== wanted) {
           mismatch(`the built application's route ${wanted ? 'lacks' : 'has'} the ${what} middleware (${name})`)
         }
       }
-      const other = want.authentication.filter((scheme) => scheme !== 'session')
-      if (other.length > 0 || want.abilities !== null) {
-        mismatch(`this check does not know how the Go application spells ${[...other, ...(want.abilities === null ? [] : ['abilities'])].join(', ')} yet`)
+      const other = want.authentication.filter((scheme) => !['session', 'applicationToken'].includes(scheme))
+      if (other.length > 0) {
+        mismatch(`this check does not know how the Go application spells ${other.join(', ')} yet`)
       }
     }
   }
