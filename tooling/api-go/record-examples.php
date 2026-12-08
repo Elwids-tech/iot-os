@@ -6900,6 +6900,83 @@ $events('events.lacks', '', 403, 'the events for an application without the abil
 $events('events.no-token', '', 401, 'the events without a token', 0);
 DB::statement("delete from public.integration_events where uuid::text like '00000000-0000-4000-8000-0000000ab5e%'");
 DB::statement('delete from public.integration_streams where organization_id in (?, ?)', [$acme->getKey(), $harbour->getKey()]);
+// The latest telemetry an application reads (spec 030; spec 041 Part 11g): one device's
+// readings and up to 100 devices' at once, from the runtime, with the fields the contract
+// names. A browser of its own, so the route's count for its address starts afresh.
+$telemetrySetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        pump1 text := (select uuid::text from public.devices where code = 'pump-01' and organization_id = acme);
+        pump2 text := (select uuid::text from public.devices where code = 'pump-02' and organization_id = acme);
+        fan6 text := (select uuid::text from public.devices where code = 'fan-06' and organization_id = acme);
+    begin
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab0eb', acme, 'Telemetry reader', '["devices:read","telemetry:read"]', json_build_array(pump1, pump2, fan6), null, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab0ec', acme, 'Telemetry scope', '["telemetry:read"]', '[]',
+                (select json_agg(uuid::text) from public.entities where path = 'PackagingHall' and organization_id = acme), '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab0ed', acme, 'Devices only', '["devices:read"]', json_build_array(pump1), null, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.personal_access_tokens (id, tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at)
+          select 990000 + n, 'App\Domain\Integrations\Models\IntegrationApplication',
+              (select id from public.integration_applications where uuid = ('00000000-0000-4000-8000-0000000ab0e' || (array['b', 'c', 'd'])[n - 15])::uuid),
+              'application', encode(sha256(convert_to('recorded-token-' || n, 'UTF8')), 'hex'),
+              '["devices:read","telemetry:read"]', timestamp '2099-01-01 00:00:00', '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from generate_series(16, 18) as n;
+    end $$;
+    SQL;
+DB::unprepared($telemetrySetup);
+$examples['apps.telemetry-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $telemetrySetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$tele = $browser();
+$teleAnswer = static fn (mixed $body, int $status = 200): array => ['status' => $status, 'body' => is_string($body) ? $body : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
+$teleReading = static fn (array $more = []): array => ['installation_uuid' => '7f0f1a52-0000-4000-8000-000000000001', 'adapter_revision_uuid' => '7f0f1a52-0000-4000-8000-000000000002',
+    'manufacturer_serial' => 'SN-0001', 'parameter_uuid' => '7f0f1a52-0000-4000-8000-000000000003', 'key' => 'temperature', 'label' => 'Temperature', 'data_type' => 'float',
+    'unit' => '°C', 'value' => 21.5, 'quality' => 'good', 'observed_at' => '2026-01-10T09:00:00.123456Z', 'timestamp_source' => 'device',
+    'received_at' => '2026-01-10T09:00:00.2Z', 'historical' => false, ...$more];
+$uuidOf = static fn (string $code): string => (string) Device::where('organization_id', $acme->getKey())->where('code', $code)->value('uuid');
+$teleRead = static function (string $name, string $path, ?array $runtime, int $status, string $what, int $token = 16, string $method = 'GET', ?array $body = null) use ($tele, $expect, $integration, $acme, $bearer): void {
+    $asking = $tele;
+    $asking->runtime = $runtime;
+    $expect($asking->send('apps.telemetry.'.$name, $method, $integration($acme, $path), $body, $token === 0 ? [] : $bearer($token)), $status, $what);
+};
+$latestOf = static fn (string $code): string => 'devices/'.$code.'/telemetry/latest';
+$teleRead('latest', $latestOf($uuidOf('pump-01')), $teleAnswer(['configuration_uuid' => '00000000-0000-4000-8000-0000000ab6c1', 'presence' => 'online', 'processing' => 'active',
+    'data' => [$teleReading(['last_valid_received_at' => '2026-01-10T09:00:00Z', 'extra' => (object) []]),
+        ['value' => true, 'key' => 'running', 'historical' => true, 'tags' => [], ...array_diff_key($teleReading(), ['value' => 0, 'key' => 0, 'historical' => 0])]]]), 200, 'the latest telemetry, each reading with the fields the contract names in the order the runtime gave them');
+$teleRead('latest.last-applied', $latestOf($uuidOf('fan-06')), $teleAnswer(['data' => []]), 200, 'a device that only ran a configuration, with what the runtime leaves out');
+$teleRead('latest.nulls', $latestOf($uuidOf('pump-01')), $teleAnswer(['configuration_uuid' => null, 'presence' => null, 'data' => [$teleReading()]]), 200, 'a runtime that names no configuration or presence');
+$teleRead('latest.runtime-null', $latestOf($uuidOf('pump-01')), $teleAnswer('null'), 200, 'a runtime that answers null');
+$teleRead('latest.runtime-list', $latestOf($uuidOf('pump-01')), $teleAnswer('[1, 2]'), 200, 'a runtime that answers a list');
+$teleRead('latest.runtime-422', $latestOf($uuidOf('pump-01')), $teleAnswer(['message' => 'The configuration does not compile.'], 422), 422, 'a runtime that refuses');
+$teleRead('latest.runtime-500', $latestOf($uuidOf('pump-01')), $teleAnswer(['message' => 'storage unavailable'], 500), 503, 'a runtime that fails');
+$teleRead('latest.runtime-refused', $latestOf($uuidOf('pump-01')), ['refuse' => true], 503, 'a runtime out of reach');
+$teleRead('latest.outside', $latestOf($uuidOf('valve-05')), null, 404, 'a device outside the grant');
+$teleRead('latest.unknown', $latestOf(NO_SUCH), null, 404, 'a device that is not there');
+$teleRead('latest.not-a-uuid', $latestOf('pump-01'), null, 404, 'a code where the UUID goes');
+$teleRead('latest.scope', $latestOf($uuidOf('pump-01')), $teleAnswer(['data' => []]), 200, 'a device of a scope', 17);
+$teleRead('latest.lacks', $latestOf($uuidOf('pump-01')), null, 403, 'an application that reads no telemetry', 18);
+$teleRead('latest.no-token', $latestOf($uuidOf('pump-01')), null, 401, 'no token', 0);
+$teleBatch = static fn (string $name, mixed $uuids, ?array $runtime, int $status, string $what, int $token = 16) => $teleRead('batch.'.$name, 'telemetry/latest/query', $runtime, $status, $what, $token, 'POST',
+    $uuids === null ? [] : ['device_uuids' => $uuids]);
+$teleBatch('two', [$uuidOf('pump-02'), $uuidOf('pump-01')], $teleAnswer(['data' => [$uuidOf('pump-01') => ['configuration_uuid' => '00000000-0000-4000-8000-0000000ab6c1', 'presence' => 'offline',
+    'data' => [$teleReading(), [...$teleReading(['key' => 'running', 'value' => false]), 'note' => 'left out']]], 'elsewhere' => ['data' => []]]]), 200, 'two devices at once, one the runtime has nothing for');
+$teleBatch('keyed', ['first' => $uuidOf('fan-06')], $teleAnswer(['data' => (object) []]), 200, 'device UUIDs under keys');
+$teleBatch('runtime-list', [$uuidOf('pump-01')], $teleAnswer('[]'), 200, 'a runtime that answers an empty list');
+$teleBatch('outside', [$uuidOf('pump-01'), $uuidOf('valve-05')], null, 404, 'a device outside the grant refuses the request');
+$teleBatch('unknown', [NO_SUCH], null, 404, 'a device that is not there');
+$teleBatch('duplicate', [$uuidOf('pump-01'), $uuidOf('pump-01')], null, 422, 'a device twice');
+$teleBatch('empty', [], null, 422, 'no devices');
+$teleBatch('missing', null, null, 422, 'no list');
+$teleBatch('text', 'pump-01', null, 422, 'a list that is text');
+$teleBatch('not-a-uuid', ['pump-01'], null, 422, 'a code where a UUID goes');
+$teleBatch('too-many', array_map(static fn (int $n): string => sprintf('00000000-0000-4000-8000-%012d', $n), range(1, 101)), null, 422, 'over 100 devices');
+$teleBatch('runtime-504', [$uuidOf('pump-01')], $teleAnswer(['message' => 'The range took too long.'], 504), 504, 'a runtime that ran out of time');
+$teleBatch('scope', [$uuidOf('pump-01')], $teleAnswer(['data' => []]), 200, 'a device of a scope', 17);
+$teleBatch('lacks', [$uuidOf('pump-01')], null, 403, 'an application that reads no telemetry', 18);
+// Without a runtime configured, from a browser of its own.
+$bare = $browser();
+$bare->runtime = null;
+$expect($bare->send('apps.telemetry.latest.not-configured', 'GET', $integration($acme, $latestOf($uuidOf('pump-01'))), null, $bearer(16)), 503, 'no runtime configured');
 // Sixty a minute for each application: the sixty-first is refused, whoever's address.
 $busy = $browser();
 for ($i = 1; $i <= 60; $i++) {
@@ -6916,7 +6993,7 @@ $readerEffects = <<<'SQL'
     SQL;
 $examples['apps.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $readerEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($readerEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
-DB::table('personal_access_tokens')->whereBetween('id', [990001, 990015])->delete();
+DB::table('personal_access_tokens')->whereBetween('id', [990001, 990018])->delete();
 DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0e%'");
 DB::statement("delete from public.parameter_placements where uuid::text like '00000000-0000-4000-8000-0000000ab4c%'");
 DB::statement("delete from public.entity_placements where uuid::text like '00000000-0000-4000-8000-0000000ab4b%'");

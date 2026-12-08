@@ -1492,11 +1492,17 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
           },
           "503": {
             "$ref": "#/components/responses/RuntimeUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/RangeTimeout"
           }
         },
         "security": [
@@ -1524,7 +1530,7 @@
           }
         ],
         "summary": "Read the latest telemetry of a granted device",
-        "description": "Retained latest values with their quality and timestamps, from the device runtime. 503 when the runtime is not configured or unavailable; never an empty result in its place."
+        "description": "Retained latest values with their quality and timestamps, from the device runtime. 422 when the runtime refuses the read, 504 when it takes too long, 503 when it is not configured or unavailable; never an empty result in its place."
       }
     },
     "/integration/v1/organizations/{organization}/devices/{uuid}/telemetry/records": {
@@ -3403,6 +3409,9 @@
           },
           "503": {
             "$ref": "#/components/responses/RuntimeUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/RangeTimeout"
           }
         },
         "security": [
@@ -3429,7 +3438,7 @@
             "key": "application"
           }
         ],
-        "description": "One snapshot of a plant: the retained latest values of 1 to 100 granted devices from one request, each entry carrying the device read's `presence` and `last_seen_at` beside the readings the single-device latest read would return. Entries follow the request order. 404 for the whole request when any device is not granted, revealing nothing about it; 422 for more than 100 devices, a repeated device or a malformed UUID; 503 when the runtime is not configured or unavailable, never an empty result in its place."
+        "description": "One snapshot of a plant: the retained latest values of 1 to 100 granted devices from one request, each entry carrying the device read's `presence` and `last_seen_at` beside the readings the single-device latest read would return. Entries follow the request order. 404 for the whole request when any device is not granted, revealing nothing about it; 422 for more than 100 devices, a repeated device or a malformed UUID, or when the runtime refuses the read; 504 when the runtime takes too long; 503 when it is not configured or unavailable, never an empty result in its place."
       }
     },
     "/integration/v1/organizations/{organization}/telemetry/stream": {
