@@ -29,7 +29,6 @@ func Test_integration_telemetry_latest_NeedsARuntime(t *testing.T) {
 	tests.NewBrowser(t, client.Client).Replay("apps.telemetry.latest.not-configured")
 }
 
-
 // Stored readings and history an application reads (spec 041, Part 11h): a window of
 // one parameter, a page at a time or bucketed, and for a moved device the readings from
 // before each move its history was shared across, under the parameter each profile copy
