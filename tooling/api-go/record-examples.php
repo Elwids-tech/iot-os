@@ -6244,6 +6244,330 @@ $examples['dashboards.effects'] = ['request' => ['method' => 'SQL', 'path' => ''
 DB::table('activity_log')->where('event', 'like', 'dashboard.%')->whereRaw("subject_uuid::text like '00000000-0000-4000-8000-0000000db0%'")->delete();
 DB::table('dashboards')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000db0%'")->delete();
 
+// Part 11b: saving dashboards (spec 041, T072). A new dashboard, saving over one, a copy
+// and bringing back a kept version, with every check of the dashboard document: the
+// validator's rules, then the panel checks one at a time against the organization's
+// devices, their applied profiles, workflows and geofences.
+$boardSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        asha bigint := (select id from public.users where email = 'admin@example.test');
+        vik bigint := (select id from public.users where email = 'viewer@example.test');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'));
+        artifact bigint := (select c.device_profile_artifact_id from public.device_configurations c where c.uuid = pump.applied_configuration_uuid);
+        board bigint := nextval('public.devices_id_seq');
+        spare bigint := nextval('public.devices_id_seq');
+        foreign_meter bigint := nextval('public.devices_id_seq');
+        second bigint := nextval('public.devices_id_seq');
+        profile text := '{"parameters":['
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a1","key":"temperature","label":"Temperature","data_type":"number","unit":"°C","kind":"measurement"},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a2","key":"pressure","label":"Pressure","data_type":"number","unit":"kPa"},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a3","key":"running","label":"Running","data_type":"boolean"},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a4","key":"mode","label":"Mode","data_type":"enum"},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a5","key":"colour","label":"Colour","data_type":"string","format":"hex_color","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a6","key":"energy","label":"Energy","data_type":"number","unit":"kWh","kind":"counter"},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a7","key":"setpoint","label":"Setpoint","data_type":"number","unit":"°C","accepts_command":true,"reports_state":true,"display":{"widget":"slider"}},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a8","key":"derived","label":"Derived","data_type":"number","kind":"derived","accepts_command":true,"reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1a9","key":"note","label":"Note","data_type":"string"},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1aa","key":"pulses","label":"Pulses","data_type":"integer","unit":"kWh","kind":"counter"},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1ab","key":"hue","label":"Hue","data_type":"string","display":{"widget":"color"}},'
+            '{"uuid":"00000000-0000-4000-8000-0000000db1ac","key":"lamp","label":"Lamp","data_type":"boolean","accepts_command":true,"reports_state":true}]}';
+        mappings jsonb := '[{"parameter_uuid":"00000000-0000-4000-8000-0000000db1a5","command_metric":"colour/set"},{"parameter_uuid":"00000000-0000-4000-8000-0000000db1a7","command_metric":"setpoint/set"},'
+            '{"parameter_uuid":"00000000-0000-4000-8000-0000000db1a8","command_metric":"derived/set"},{"parameter_uuid":"00000000-0000-4000-8000-0000000db1ac","metric":"lamp"}]';
+        first_panel text := '[{"id":"p-1","schema_version":2,"type":"status","title":"First","description":"","config":{"sources":[{"device_uuid":"00000000-0000-4000-8000-0000000db1d1",'
+            '"parameter_uuid":"00000000-0000-4000-8000-0000000db1a2","device_name":"Board meter","label":"Pressure","unit":"kPa","data_type":"number","format":null,"display_widget":null,'
+            '"precision":null,"color":"#2563eb","base":{"label":"Current","color":"#64748b"},"thresholds":[]}]}}]';
+    begin
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', board, 'uuid', '00000000-0000-4000-8000-0000000db1d1', 'code', 'board-41',
+            'name', 'Board meter', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1, 'site_id', null, 'entity_id', null,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000db1c1', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000db1c1',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000db1c1')) made;
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', spare, 'uuid', '00000000-0000-4000-8000-0000000db1d2', 'code', 'board-42',
+            'name', 'Spare meter', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1, 'site_id', null, 'entity_id', null,
+            'lifecycle', 'deactivated', 'applied_configuration_uuid', null, 'desired_configuration_uuid', null,
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000db1c2')) made;
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', foreign_meter, 'uuid', '00000000-0000-4000-8000-0000000db1d3', 'code', 'board-43',
+            'organization_id', harbour, 'name', 'Harbour meter', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1, 'site_id', null, 'entity_id', null,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000db1c3', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000db1c3',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000db1c3')) made;
+        insert into public.devices select made.* from jsonb_populate_record(pump, jsonb_build_object('id', second, 'uuid', '00000000-0000-4000-8000-0000000db1d4', 'code', 'board-44',
+            'name', 'Second meter', 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null, 'state_revision', 1, 'site_id', null, 'entity_id', null,
+            'applied_configuration_uuid', '00000000-0000-4000-8000-0000000db1c4', 'desired_configuration_uuid', '00000000-0000-4000-8000-0000000db1c4',
+            'last_applied_configuration_uuid', '00000000-0000-4000-8000-0000000db1c4')) made;
+        insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
+            ('00000000-0000-4000-8000-0000000db1c1', board, artifact, 1, repeat('d', 64), jsonb_build_object('profile_canonical_json', profile, 'mappings', mappings), '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000db1c2', spare, artifact, 1, repeat('d', 64), jsonb_build_object('profile_canonical_json', profile, 'mappings', mappings), '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000db1c3', foreign_meter, artifact, 1, repeat('d', 64), jsonb_build_object('profile_canonical_json', profile, 'mappings', mappings), '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000db1c4', second, artifact, 1, repeat('d', 64), jsonb_build_object('profile_canonical_json', profile, 'mappings', mappings), '2026-01-10 09:00:00+00');
+        insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash, created_at, updated_at, deployment_generation, deployment_status) values
+            ('00000000-0000-4000-8000-0000000db1f1', acme, 'Board alerts', '{"schema_version":"automation-workflow.v2"}', '{}', repeat('b', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00', 0, 'draft'),
+            ('00000000-0000-4000-8000-0000000db1f2', harbour, 'Harbour alerts', '{"schema_version":"automation-workflow.v2"}', '{}', repeat('b', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00', 0, 'draft');
+        insert into public.geofences (uuid, organization_id, name, geometry, revision, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000db1e1', acme, 'Board yard', '{"type":"Polygon","coordinates":[]}', 1, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            ('00000000-0000-4000-8000-0000000db1e2', harbour, 'Harbour yard', '{"type":"Polygon","coordinates":[]}', 1, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+
+        insert into public.dashboards (uuid, organization_id, name, widgets, layouts, created_by, updated_by, created_at, updated_at, revision, defaults, tags, folder, access) values
+            ('00000000-0000-4000-8000-0000000db1b1', acme, 'B11 board', first_panel::jsonb, '{"lg":[{"i":"p-1","x":0,"y":0,"w":4,"h":8}]}', asha, asha,
+             '2026-01-11 08:00:00+00', '2026-01-12 08:00:00+00', 3, '{"range":{"mode":"relative","preset":"6h"},"timezone":"browser","refresh":5}', '["ops"]', 'Plant', 'organization'),
+            ('00000000-0000-4000-8000-0000000db1b2', acme, 'B11 restricted', '[]', '{}', asha, asha, '2026-01-11 09:00:00+00', '2026-01-11 09:00:00+00', 1, null, '["night"]', 'Night', 'restricted'),
+            ('00000000-0000-4000-8000-0000000db1b3', acme, 'B11 archived', '[]', '{}', asha, asha, '2026-01-11 10:00:00+00', '2026-01-11 10:00:00+00', 1, null, '[]', null, 'organization'),
+            ('00000000-0000-4000-8000-0000000db1b4', acme, 'B11 many', '[]', '{}', asha, asha, '2026-01-11 11:00:00+00', '2026-01-11 11:00:00+00', 50, null, '[]', null, 'organization'),
+            ('00000000-0000-4000-8000-0000000db1b5', harbour, 'B11 harbour', '[]', '{}', asha, asha, '2026-01-11 12:00:00+00', '2026-01-11 12:00:00+00', 1, null, '[]', null, 'organization');
+        update public.dashboards set archived_at = '2026-01-13 07:00:00+00', archived_by = asha where uuid = '00000000-0000-4000-8000-0000000db1b3';
+        insert into public.dashboard_revisions (dashboard_id, revision, name, widgets, layouts, defaults, tags, folder, created_by, created_at, updated_at, origin)
+        select d.id, v.revision, v.name, v.widgets::jsonb, v.layouts::jsonb, v.defaults::json, v.tags::jsonb, v.folder, asha, v.at::timestamptz, v.at::timestamptz, null
+          from public.dashboards d,
+               (values (1, 'B11 first', first_panel, '{"lg":[{"i":"p-1","x":0,"y":0,"w":4,"h":8}]}', null, '[]', null, '2026-01-11 08:00:00+00'),
+                       (2, 'B11 broken', replace(first_panel, '0000000db1a2', '0000000db1ff'), '{"lg":[{"i":"p-1","x":0,"y":0,"w":4,"h":8}]}',
+                        '{"range":{"mode":"relative","preset":"1h"},"timezone":"utc","refresh":10}', '["ops"]', 'Plant', '2026-01-11 09:00:00+00'),
+                       (3, 'B11 board', first_panel, '{"lg":[{"i":"p-1","x":0,"y":0,"w":4,"h":8}]}',
+                        '{"range":{"mode":"relative","preset":"6h"},"timezone":"browser","refresh":5}', '["ops"]', 'Plant', '2026-01-12 08:00:00+00'))
+               as v (revision, name, widgets, layouts, defaults, tags, folder, at)
+         where d.uuid = '00000000-0000-4000-8000-0000000db1b1';
+        insert into public.dashboard_revisions (dashboard_id, revision, name, widgets, layouts, defaults, tags, folder, created_by, created_at, updated_at, origin)
+        select d.id, n, 'B11 many', '[]', '{}', null, '[]', null, asha, '2026-01-11 11:00:00+00', '2026-01-11 11:00:00+00', null
+          from public.dashboards d, generate_series(1, 50) n where d.uuid = '00000000-0000-4000-8000-0000000db1b4';
+        insert into public.dashboard_shares (dashboard_id, role_id, user_id, level, created_at, updated_at)
+        select d.id, s.role_id, s.user_id, s.level, '2026-01-11 09:00:00', '2026-01-11 09:00:00'
+          from public.dashboards d,
+               (values ((select id from public.roles where organization_id = acme and name = 'member'), null::bigint, 'view'), (null, vik, 'edit')) as s (role_id, user_id, level)
+         where d.uuid = '00000000-0000-4000-8000-0000000db1b2';
+    end $$;
+    SQL;
+DB::unprepared($boardSetup);
+$examples['boards.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $boardSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$board = static fn (string $n, string $more = '', ?Organization $organization = null): string => $boards($organization ?? $acme, '/00000000-0000-4000-8000-0000000db1b'.$n.$more);
+$meter = '00000000-0000-4000-8000-0000000db1d1';
+$spareMeter = '00000000-0000-4000-8000-0000000db1d2';
+$harbourMeter = '00000000-0000-4000-8000-0000000db1d3';
+$secondMeter = '00000000-0000-4000-8000-0000000db1d4';
+$parameter = static fn (string $n): string => '00000000-0000-4000-8000-0000000db1a'.$n;
+$source = static fn (string $device, string $n, array $more = []): array => ['device_uuid' => $device, 'parameter_uuid' => $parameter($n), 'label' => '', 'unit' => null,
+    'data_type' => 'number', 'color' => '#2563eb', 'base' => ['label' => 'Current', 'color' => '#64748b'], 'thresholds' => [], ...$more];
+$panel = static fn (string $id, string $type, array $config, array $more = []): array => ['id' => $id, 'schema_version' => 2, 'type' => $type, 'title' => 'Panel '.$id, 'config' => $config, ...$more];
+$relative = ['range' => ['mode' => 'relative', 'preset' => '6h'], 'timezone' => 'browser', 'refresh' => 5];
+// A document of the given panels, each in the large layout one under the other.
+$document = static function (array $widgets, array $more = []) use ($relative): array {
+    $layout = [];
+    foreach ($widgets as $at => $widget) {
+        if (is_string($widget['id'] ?? null)) {
+            $layout[] = ['i' => $widget['id'], 'x' => 0, 'y' => $at * 8, 'w' => 6, 'h' => 8];
+        }
+    }
+
+    return ['name' => 'B11 check', 'widgets' => $widgets, 'layouts' => ['lg' => $layout], 'defaults' => $relative, ...$more];
+};
+$status = static fn (array $sources, array $more = []): array => $document([$panel('s-1', 'status', ['sources' => $sources])], $more);
+
+$guest = $browser();
+$guest->send('boards.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($guest->send('boards.store.guest', 'POST', $boards($acme), $status([$source($meter, '2')])), 401, 'a guest saves a dashboard');
+
+$vik = $browser();
+$vik->signIn('boards.login.viewer', $viewer->email);
+$expect($vik->send('boards.store.viewer', 'POST', $boards($acme), $status([$source($meter, '2')])), 403, 'a member without Dashboard.create saves a dashboard');
+$expect($vik->send('boards.update.viewer', 'PUT', $board('1'), $status([$source($meter, '2')], ['revision' => 3])), 403, 'a member saves over a dashboard she may only view');
+$expect($vik->send('boards.update.shared', 'PUT', $board('2'), $status([$source($meter, '2')], ['revision' => 1, 'name' => 'B11 restricted'])), 200, 'a member saves over a dashboard shared with her to edit');
+$examples['boards.update.shared']['moments'] = ['data.updated_at'];
+$expect($vik->send('boards.duplicate.viewer', 'POST', $board('1', '/duplicate'), ['name' => 'Mine']), 403, 'a member without Dashboard.create copies a dashboard');
+$expect($vik->send('boards.restore.viewer', 'POST', $board('1', '/revisions/1/restore'), ['revision' => 3]), 403, 'a member brings back a version of a dashboard she may only view');
+
+$asha = $browser();
+$asha->signIn('boards.login.admin', $admin->email);
+$checks = [
+    'empty' => [],
+    'types' => ['name' => 5, 'revision' => 'x', 'widgets' => 'x', 'layouts' => 'x', 'tags' => 'x', 'folder' => 5, 'defaults' => 'x'],
+    'defaults' => $document([], ['defaults' => ['range' => ['mode' => 'absolute', 'from' => 'not a date', 'to' => '2099-01-01'], 'timezone' => 'site', 'refresh' => 7, 'extra' => 1]]),
+    'range-order' => $document([], ['defaults' => ['range' => ['mode' => 'absolute', 'from' => '2026-02-01T00:00:00Z', 'to' => '2026-01-01T00:00:00Z'], 'timezone' => 'utc', 'refresh' => 0]]),
+    'range-long' => $document([], ['defaults' => ['range' => ['mode' => 'absolute', 'from' => '2024-01-01T00:00:00Z', 'to' => '2026-01-01T00:00:00Z'], 'timezone' => 'utc', 'refresh' => 0]]),
+    'range-relative' => $document([], ['defaults' => ['range' => ['mode' => 'relative'], 'timezone' => 'browser', 'refresh' => 5]]),
+    'range-preset' => $document([], ['defaults' => ['range' => ['mode' => 'relative', 'preset' => '2h'], 'timezone' => 'browser', 'refresh' => '5']]),
+    'range-mode' => $document([], ['defaults' => ['range' => ['mode' => 'sliding', 'preset' => '1h', 'from' => '2026-01-01'], 'timezone' => 'browser', 'refresh' => 5]]),
+    'widget-shape' => $document([
+        ['id' => 'a', 'schema_version' => 1, 'type' => 'pie', 'title' => '', 'description' => 5, 'config' => ['sources' => 'x', 'bogus' => 1], 'extra' => 1],
+        $panel('a', 'status', ['sources' => [$source($meter, '2')]]),
+        'a panel',
+        ['id' => str_repeat('i', 101), 'schema_version' => '2', 'type' => 'status', 'title' => str_repeat('t', 121), 'description' => str_repeat('d', 1001), 'config' => 'x'],
+    ]),
+    'widget-needs' => $document([$panel('g', 'gauge', ['sources' => []]), $panel('t', 'text', ['sources' => []]), $panel('h', 'device_health', ['sources' => []]),
+        $panel('n', 'timeseries', ['sources' => [], 'min' => 'low', 'text' => 5, 'devices' => [], 'columns' => 5, 'bucket' => '2h', 'period' => 'week', 'trail_window' => '2d',
+            'show_trails' => 'yes', 'show_labels' => 2, 'alert_limits' => 'on', 'workflow_uuid' => 'x', 'geofence_uuid' => 'y', 'location_device_uuids' => ['z', null]])]),
+    'widget-config' => $document([$panel('c', 'device_health', ['sources' => [], 'devices' => [['device_uuid' => 'x', 'device_name' => 5, 'extra' => 1], 'b', []]]),
+        $panel('d', 'text', ['sources' => [], 'text' => str_repeat('x', 4001)]), $panel('e', 'gauge', ['sources' => [], 'min' => 0, 'max' => 'high'])]),
+    'sources' => $document([$panel('s', 'status', ['sources' => [
+        ['device_uuid' => 'x', 'parameter_uuid' => 5, 'device_name' => 5, 'label' => 5, 'unit' => str_repeat('u', 101), 'data_type' => 5, 'format' => 5, 'display_widget' => 5,
+            'precision' => 11, 'color' => 'red', 'base' => ['label' => '', 'color' => '#12345', 'extra' => 1], 'thresholds' => [['value' => 'a', 'label' => '', 'color' => '#zzzzzz', 'extra' => 1], 'x'],
+            'state_colors' => [['value' => '', 'color' => '#000000'], ['value' => 5, 'color' => '#000000'], ['value' => str_repeat('v', 121), 'color' => 'black'], ['value' => false, 'color' => '#ffffff', 'x' => 1]], 'extra' => 1],
+        ['device_uuid' => $meter, 'parameter_uuid' => $parameter('2'), 'data_type' => 'number', 'color' => '#2563eb', 'base' => 'x', 'thresholds' => 'x', 'precision' => '2.5', 'state_colors' => 'x'],
+        ['device_uuid' => $meter],
+    ]])]),
+    'layouts' => $document([$panel('a', 'status', ['sources' => [$source($meter, '2')]])], ['layouts' => ['xl' => [], 'lg' => [['i' => 'a', 'x' => 13, 'y' => -1, 'w' => 0, 'h' => 201, 'z' => 1], ['i' => 5], 'x']]]),
+    'layouts-list' => $document([], ['layouts' => [[]]]),
+    'tags' => $document([], ['tags' => [...array_map(fn (int $n) => 'tag '.$n, range(1, 10)), str_repeat('t', 33)], 'folder' => str_repeat('f', 61), 'name' => str_repeat('n', 121)]),
+    'tags-blank' => $document([], ['tags' => ['ops', '   ', null, 5]]),
+    'settings' => $document([$panel('s', 'status', ['sources' => [$source($meter, '2')], 'min' => 1])]),
+    'text-sources' => $document([$panel('t', 'text', ['sources' => [$source($meter, '2')], 'text' => 'Hello'])]),
+    'health-foreign' => $document([$panel('h', 'device_health', ['sources' => [], 'devices' => [['device_uuid' => $meter], ['device_uuid' => $harbourMeter]]])]),
+    'health-twice' => $document([$panel('h', 'device_health', ['sources' => [], 'devices' => [['device_uuid' => $meter], ['device_uuid' => $meter]]])]),
+    'health-sources' => $document([$panel('h', 'device_health', ['sources' => [$source($meter, '2')], 'devices' => [['device_uuid' => $meter]]])]),
+    'gauge-range' => $document([$panel('g', 'gauge', ['sources' => [$source($meter, '2')], 'min' => 10, 'max' => '5'])]),
+    'gauge-many' => $document([$panel('g', 'gauge', ['sources' => [$source($meter, '1'), $source($meter, '2'), $source($meter, '6'), $source($meter, '7'), $source($secondMeter, '1')], 'min' => 0, 'max' => 100])]),
+    'gauge-boolean' => $document([$panel('g', 'gauge', ['sources' => [$source($meter, '3')], 'min' => 0, 'max' => 1])]),
+    'location-sources' => $document([$panel('l', 'location', ['sources' => [$source($meter, '2')], 'location_device_uuids' => [$meter]])]),
+    'location-none' => $document([$panel('l', 'location', ['sources' => []])]),
+    'location-twice' => $document([$panel('l', 'location', ['sources' => [], 'location_device_uuids' => [$meter, $meter]])]),
+    'location-foreign' => $document([$panel('l', 'location', ['sources' => [], 'location_device_uuids' => [$meter, $harbourMeter]])]),
+    'location-fence' => $document([$panel('l', 'location', ['sources' => [], 'location_device_uuids' => [$meter], 'geofence_uuid' => '00000000-0000-4000-8000-0000000db1e2'])]),
+    'location-workflow' => $document([$panel('l', 'location', ['sources' => [], 'workflow_uuid' => '00000000-0000-4000-8000-0000000db1f2'])]),
+    'alerts-none' => $document([$panel('a', 'alerts', ['sources' => []])]),
+    'alerts-foreign' => $document([$panel('a', 'alerts', ['sources' => [], 'workflow_uuid' => '00000000-0000-4000-8000-0000000db1f2'])]),
+    'alerts-sources' => $document([$panel('a', 'alerts', ['sources' => [$source($meter, '2')], 'workflow_uuid' => '00000000-0000-4000-8000-0000000db1f1'])]),
+    'parameter-none' => $document([$panel('s', 'status', ['sources' => []])]),
+    'parameter-workflow' => $document([$panel('s', 'timeseries', ['sources' => [$source($meter, '2')], 'workflow_uuid' => '00000000-0000-4000-8000-0000000db1f1'])]),
+    'columns' => $document([$panel('s', 'timeseries', ['sources' => [$source($meter, '2')], 'columns' => 2])]),
+    'source-twice' => $status([$source($meter, '2'), $source($meter, '2', ['label' => 'Again'])]),
+    'source-unknown' => $status([$source($meter, 'f')]),
+    'source-foreign' => $status([$source($harbourMeter, '2')]),
+    'source-case' => $status([$source(strtoupper($meter), '2')]),
+    'controls-unapplied' => $document([$panel('c', 'controls', ['sources' => [$source($spareMeter, '7')]])]),
+    'controls-derived' => $document([$panel('c', 'controls', ['sources' => [$source($meter, '8')]])]),
+    'controls-unmapped' => $document([$panel('c', 'controls', ['sources' => [$source($meter, 'c')]])]),
+    'controls-reading' => $document([$panel('c', 'controls', ['sources' => [$source($meter, '2')]])]),
+    'consumption-reading' => $document([$panel('c', 'consumption', ['sources' => [$source($meter, '1')]])]),
+    'consumption-many' => $document([$panel('c', 'consumption', ['sources' => [$source($meter, '6'), $source($meter, 'a'), $source($secondMeter, '6'), $source($secondMeter, 'a'), $source($spareMeter, '6')]])]),
+    'consumption-bucket' => $document([$panel('c', 'consumption', ['sources' => [$source($meter, '6')], 'period' => 'month', 'bucket' => '1h'])]),
+    'consumption-units' => $document([$panel('c', 'consumption', ['sources' => [$source($meter, '6'), $source($meter, 'a')]]), $panel('t', 'timeseries', ['sources' => [$source($meter, '1'), $source($meter, '2')]])]),
+    'state-number' => $document([$panel('h', 'state_history', ['sources' => [$source($meter, '2')]])]),
+    'colour-plain' => $document([$panel('h', 'color_history', ['sources' => [$source($meter, '9')]])]),
+    'thresholds-text' => $status([$source($meter, '9', ['thresholds' => [['value' => 1, 'label' => 'High', 'color' => '#dc2626']]])]),
+    'timeseries-boolean' => $document([$panel('t', 'timeseries', ['sources' => [$source($meter, '3')]])]),
+    'state-colours' => $document([$panel('h', 'state_history', ['sources' => [$source($meter, '3', ['state_colors' => [['value' => true, 'color' => '#16a34a'], ['value' => 'on', 'color' => '#dc2626']]])]])]),
+    'state-text' => $document([$panel('h', 'state_history', ['sources' => [$source($meter, '4', ['state_colors' => [['value' => 'auto', 'color' => '#16a34a'], ['value' => false, 'color' => '#dc2626']]])]])]),
+    'state-twice' => $document([$panel('h', 'state_history', ['sources' => [$source($meter, '4', ['state_colors' => [['value' => 'auto', 'color' => '#16a34a'], ['value' => 'auto', 'color' => '#dc2626']]])]])]),
+    'thresholds-twice' => $status([$source($meter, '2', ['thresholds' => [['value' => 5, 'label' => 'High', 'color' => '#dc2626'], ['value' => '5.0', 'label' => 'Higher', 'color' => '#7f1d1d']]])]),
+    'thresholds-infinite' => $status([$source($meter, '2', ['thresholds' => [['value' => '1e400', 'label' => 'Far', 'color' => '#dc2626']]])]),
+    'layout-missing' => $document([$panel('a', 'status', ['sources' => [$source($meter, '2')]]), $panel('b', 'status', ['sources' => [$source($meter, '1')]])], ['layouts' => ['lg' => [['i' => 'a', 'x' => 0, 'y' => 0, 'w' => 4, 'h' => 8]]]]),
+    'layout-outside' => $document([$panel('a', 'status', ['sources' => [$source($meter, '2')]])], ['layouts' => ['lg' => [['i' => 'a', 'x' => 0, 'y' => 0, 'w' => 4, 'h' => 8]], 'sm' => [['i' => 'a', 'x' => 4, 'y' => 0, 'w' => 4, 'h' => 8]]]]),
+    'layout-extra' => $document([$panel('a', 'status', ['sources' => [$source($meter, '2')]])], ['layouts' => ['lg' => [['i' => 'a', 'x' => 0, 'y' => 0, 'w' => 4, 'h' => 8], ['i' => 'z', 'x' => 4, 'y' => 0, 'w' => 4, 'h' => 8]]]]),
+    'layout-twice' => $document([$panel('a', 'status', ['sources' => [$source($meter, '2')]])], ['layouts' => ['lg' => [['i' => 'a', 'x' => 0, 'y' => 0, 'w' => 4, 'h' => 8], ['i' => 'a', 'x' => 4, 'y' => 0, 'w' => 4, 'h' => 8]]]]),
+];
+foreach ($checks as $check => $body) {
+    $expect($asha->send('boards.store.check.'.$check, 'POST', $boards($acme), $body), 422, 'a dashboard that fails the check '.$check);
+}
+
+// Everything a saved document gains or loses: parameter metadata from the applied profile,
+// thresholds in order, tags without repeats, a blank folder, settings only the panel uses.
+$full = $document([
+    $panel('status', 'status', ['sources' => [$source($meter, '1', ['label' => '  ', 'unit' => 'F', 'data_type' => 'string', 'device_name' => 'Old name', 'precision' => 1,
+        'thresholds' => [['value' => '30', 'label' => 'Hot', 'color' => '#dc2626'], ['value' => 10.5, 'label' => 'Warm', 'color' => '#f59e0b']]])]], ['description' => 'Line A']),
+    $panel('chart', 'timeseries', ['sources' => [$source($meter, '1', ['label' => 'Inlet']), $source($secondMeter, '1', ['label' => '0'])], 'alert_limits' => false]),
+    $panel('chart-2', 'timeseries', ['sources' => [$source($meter, '2', ['state_colors' => [['value' => true, 'color' => '#16a34a']]])], 'alert_limits' => '1']),
+    $panel('controls', 'controls', ['sources' => [$source($meter, '7', ['thresholds' => [['value' => 1, 'label' => 'Gone', 'color' => '#dc2626']]]), $source($meter, '5')], 'columns' => '2']),
+    $panel('controls-2', 'controls', ['sources' => [$source($meter, '7')], 'columns' => 'auto']),
+    $panel('states', 'state_history', ['sources' => [$source($meter, '3', ['state_colors' => [['value' => true, 'color' => '#16a34a'], ['value' => false, 'color' => '#64748b']]]),
+        $source($meter, '4', ['state_colors' => [['value' => 'auto', 'color' => '#2563eb']], 'thresholds' => [['value' => 1, 'label' => 'x', 'color' => '#000000']]])]]),
+    $panel('colours', 'color_history', ['sources' => [$source($meter, '5'), $source($meter, 'b')]]),
+    $panel('gauge', 'gauge', ['sources' => [$source($meter, '2')], 'min' => '0', 'max' => 250]),
+    $panel('energy', 'consumption', ['sources' => [$source($meter, '6'), $source($secondMeter, 'a')], 'period' => 'month', 'bucket' => 'auto']),
+    $panel('notes', 'text', ['sources' => [], 'text' => 'Shift handover at 06:00.']),
+    $panel('health', 'device_health', ['sources' => [], 'devices' => [['device_uuid' => $meter, 'device_name' => 'Old'], ['device_uuid' => $secondMeter]]]),
+    $panel('map', 'location', ['sources' => [], 'location_device_uuids' => [$meter, $secondMeter], 'geofence_uuid' => '00000000-0000-4000-8000-0000000db1e1', 'show_trails' => true,
+        'show_labels' => '0', 'trail_window' => '24h']),
+    $panel('alerts', 'alerts', ['sources' => [], 'workflow_uuid' => '00000000-0000-4000-8000-0000000db1f1'], ['description' => null]),
+    $panel('table', 'table', ['sources' => [$source($meter, '2'), $source($meter, '9'), $source($spareMeter, '1')]]),
+], ['name' => '  B11 made  ', 'tags' => ['Ops', 'ops', ' Floor ', 'OPS'], 'folder' => '   ', 'uuid' => '00000000-0000-4000-8000-0000000db1b1', 'access' => 'restricted', 'revision' => 7,
+    'layouts' => ['lg' => [], 'xs' => []], 'defaults' => ['range' => ['mode' => 'absolute', 'from' => '2026-01-01T00:00:00Z', 'to' => '2026-01-31T00:00:00+05:30'], 'timezone' => 'utc', 'refresh' => 60]]);
+foreach ($full['widgets'] as $at => $widget) {
+    $full['layouts']['lg'][] = ['i' => $widget['id'], 'x' => ($at % 2) * 6, 'y' => intdiv($at, 2) * 8, 'w' => 6, 'h' => 8];
+    $full['layouts']['xs'][] = ['i' => $widget['id'], 'x' => 0, 'y' => $at * 8, 'w' => 1, 'h' => 8];
+}
+$expect($asha->send('boards.store', 'POST', $boards($acme), $full), 200, 'a dashboard saved with every kind of panel');
+$examples['boards.store']['moments'] = ['data.created_at', 'data.updated_at'];
+$examples['boards.store']['generated'] = ['data.uuid'];
+$made = $examples['boards.store']['response']['body']->data->uuid;
+$expect($asha->send('boards.store.harbour', 'POST', $boards($harbour), $document([], ['name' => 'B11 harbour made'])), 200, 'a moderator saves a dashboard');
+$examples['boards.store.harbour']['moments'] = ['data.created_at', 'data.updated_at'];
+$examples['boards.store.harbour']['generated'] = ['data.uuid'];
+
+$changed = $status([$source($meter, '2', ['thresholds' => [['value' => 50, 'label' => 'High', 'color' => '#dc2626']]])], ['revision' => 3, 'name' => 'B11 board renamed', 'tags' => ['ops', 'night'], 'folder' => 'Plant']);
+$expect($asha->send('boards.update.check.revision', 'PUT', $board('1'), $status([$source($meter, '2')])), 422, 'saving over a dashboard without the version it was read at');
+$expect($asha->send('boards.update.check.revision-text', 'PUT', $board('1'), $status([$source($meter, '2')], ['revision' => 'three'])), 422, 'a version that is no number');
+$expect($asha->send('boards.update.check.invalid', 'PUT', $board('3'), $status([$source($meter, 'f')], ['revision' => 1])), 422, 'an archived dashboard saved with a broken document');
+$expect($asha->send('boards.update.stale', 'PUT', $board('1'), [...$changed, 'revision' => 2]), 409, 'saving over a dashboard that changed since');
+$expect($asha->send('boards.update.archived', 'PUT', $board('3'), $status([$source($meter, '2')], ['revision' => 1])), 409, 'saving over an archived dashboard');
+$expect($asha->send('boards.update.elsewhere', 'PUT', $board('5'), $status([$source($meter, '2')], ['revision' => 1])), 404, "saving over Harbour's dashboard through Acme");
+$expect($asha->send('boards.update.missing', 'PUT', $boards($acme, '/00000000-0000-4000-8000-0000000db1bf'), $status([$source($meter, '2')], ['revision' => 1])), 404, 'saving over no dashboard');
+$expect($asha->send('boards.update', 'PUT', $board('1'), $changed), 200, 'a dashboard saved over');
+$examples['boards.update']['moments'] = ['data.updated_at'];
+$expect($asha->send('boards.update.same', 'PUT', $board('1'), [...$changed, 'revision' => 4]), 200, 'a dashboard saved again as it is');
+$examples['boards.update.same']['moments'] = ['data.updated_at'];
+$expect($asha->send('boards.update.prune', 'PUT', $board('4'), $document([], ['name' => 'B11 many', 'revision' => 50])), 200, 'the fifty-first version of a dashboard');
+$examples['boards.update.prune']['moments'] = ['data.updated_at'];
+$expect($asha->send('boards.update.made', 'PUT', $boards($acme, '/'.$made), [...$full, 'revision' => 1, 'name' => 'B11 made again']), 200, 'the new dashboard saved over');
+$examples['boards.update.made']['moments'] = ['data.created_at', 'data.updated_at'];
+
+$expect($asha->send('boards.duplicate.check', 'POST', $board('2', '/duplicate'), []), 422, 'a copy without a name');
+$expect($asha->send('boards.duplicate.check.long', 'POST', $board('2', '/duplicate'), ['name' => str_repeat('n', 121)]), 422, 'a copy with a long name');
+$expect($asha->send('boards.duplicate.check.blank', 'POST', $board('2', '/duplicate'), ['name' => '   ']), 422, 'a copy with a blank name');
+$expect($asha->send('boards.duplicate.check.list', 'POST', $board('2', '/duplicate'), ['name' => ['x']]), 422, 'a copy named with a list');
+$expect($asha->send('boards.duplicate', 'POST', $board('2', '/duplicate'), ['name' => '  B11 copy  ']), 200, 'a restricted dashboard copied with its shares');
+$examples['boards.duplicate']['moments'] = ['data.created_at', 'data.updated_at'];
+$examples['boards.duplicate']['generated'] = ['data.uuid'];
+$expect($asha->send('boards.duplicate.archived', 'POST', $board('3', '/duplicate'), ['name' => 'B11 archived copy']), 200, 'an archived dashboard copied');
+$examples['boards.duplicate.archived']['moments'] = ['data.created_at', 'data.updated_at'];
+$examples['boards.duplicate.archived']['generated'] = ['data.uuid'];
+$expect($asha->send('boards.duplicate.saved', 'POST', $board('1', '/duplicate'), ['name' => 'B11 board copy']), 200, 'a saved dashboard copied');
+$examples['boards.duplicate.saved']['moments'] = ['data.created_at', 'data.updated_at'];
+$examples['boards.duplicate.saved']['generated'] = ['data.uuid'];
+$expect($asha->send('boards.duplicate.elsewhere', 'POST', $board('5', '/duplicate'), ['name' => 'x']), 404, "copying Harbour's dashboard through Acme");
+
+$expect($asha->send('boards.restore.check', 'POST', $board('1', '/revisions/1/restore'), []), 422, 'bringing back a version without the version the dashboard was read at');
+$expect($asha->send('boards.restore.check.zero', 'POST', $board('1', '/revisions/1/restore'), ['revision' => 0]), 422, 'a dashboard version of zero');
+$expect($asha->send('boards.restore.stale', 'POST', $board('1', '/revisions/1/restore'), ['revision' => 3]), 409, 'bringing back a version of a dashboard that changed since');
+$expect($asha->send('boards.restore.missing', 'POST', $board('1', '/revisions/99/restore'), ['revision' => 5]), 404, 'bringing back a version that is not kept');
+$expect($asha->send('boards.restore.invalid', 'POST', $board('1', '/revisions/2/restore'), ['revision' => 5]), 422, 'bringing back a version that no longer validates');
+$expect($asha->send('boards.restore.archived', 'POST', $board('3', '/revisions/1/restore'), ['revision' => 1]), 409, 'bringing back a version of an archived dashboard');
+$expect($asha->send('boards.restore', 'POST', $board('1', '/revisions/1/restore'), ['revision' => 5]), 200, 'a version brought back');
+$examples['boards.restore']['moments'] = ['data.updated_at'];
+$expect($asha->send('boards.restore.latest', 'POST', $board('1', '/revisions/6/restore'), ['revision' => 6]), 200, 'the latest version brought back');
+$examples['boards.restore.latest']['moments'] = ['data.updated_at'];
+$expect($asha->send('boards.revisions', 'GET', $board('1', '/revisions')), 200, 'the versions after saves and restores');
+$examples['boards.revisions']['moments'] = ['data.0.created_at', 'data.1.created_at', 'data.2.created_at', 'data.3.created_at'];
+
+$boardEffects = <<<'SQL'
+    with kept as (select d.*, case when d.uuid::text like '00000000-0000-4000-8000-0000000db1%' then right(d.uuid::text, 2) else 'made' end as label
+                    from public.dashboards d where d.name like 'B11%')
+    select json_build_object(
+        'dashboards', (select json_agg(json_build_object('dashboard', k.label, 'organization', o.slug, 'name', k.name, 'access', k.access, 'revision', k.revision, 'folder', k.folder,
+                'tags', k.tags, 'defaults', k.defaults, 'widgets', k.widgets, 'layouts', k.layouts, 'created_by', c.email, 'updated_by', u.email, 'archived', k.archived_at is not null,
+                'touched', k.updated_at > '2026-02-01', 'created', k.created_at > '2026-02-01') order by k.label, k.name)
+            from kept k join public.organizations o on o.id = k.organization_id left join public.users c on c.id = k.created_by left join public.users u on u.id = k.updated_by),
+        'shares', (select json_agg(json_build_object('dashboard', k.label, 'name', k.name, 'role', r.name, 'user', u.email, 'level', s.level) order by k.label, k.name, r.name, u.email)
+            from public.dashboard_shares s join kept k on k.id = s.dashboard_id left join public.roles r on r.id = s.role_id left join public.users u on u.id = s.user_id),
+        'revisions', (select json_agg(json_build_object('dashboard', k.label, 'name', k.name, 'revision', r.revision, 'as', r.name, 'by', u.email, 'origin', r.origin, 'widgets', r.widgets,
+                'layouts', r.layouts, 'defaults', r.defaults, 'tags', r.tags, 'folder', r.folder, 'new', r.created_at > '2026-02-01') order by k.label, k.name, r.revision)
+            from public.dashboard_revisions r join kept k on k.id = r.dashboard_id left join public.users u on u.id = r.created_by where k.uuid::text <> '00000000-0000-4000-8000-0000000db1b4' or r.revision < 3 or r.revision > 49),
+        'many', (select json_build_object('count', count(*), 'first', min(r.revision), 'last', max(r.revision)) from public.dashboard_revisions r join kept k on k.id = r.dashboard_id
+            where k.uuid::text = '00000000-0000-4000-8000-0000000db1b4'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'by', u.email, 'organization', o.slug, 'subject', coalesce(k.label, 'gone'), 'subject_type', l.subject_type,
+                'name', l.subject_name, 'properties', l.properties, 'changes', l.attribute_changes) order by l.id)
+            from public.activity_log l left join kept k on k.uuid = l.subject_uuid left join public.users u on u.id = l.causer_id left join public.organizations o on o.id = l.organization_id
+            where l.event like 'dashboard.%' and l.subject_name like 'B11%')
+    )::text as effects
+    SQL;
+$examples['boards.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $boardEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($boardEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+DB::table('activity_log')->where('event', 'like', 'dashboard.%')->where('subject_name', 'like', 'B11%')->delete();
+DB::table('dashboards')->where('name', 'like', 'B11%')->delete();
+DB::table('geofences')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000db1e%'")->delete();
+DB::table('automation_workflows')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000db1f%'")->delete();
+DB::table('device_configurations')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000db1c%'")->delete();
+DB::table('devices')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000db1d%'")->delete();
+
 DB::table('activity_log')->where('event', 'workflow.draft_saved')->delete();
 DB::table('automation_workflow_revisions')->whereIn('automation_workflow_id', DB::table('automation_workflows')
     ->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a1f%'")->orWhere('name', 'Recorded fence')->select('id'))->delete();
