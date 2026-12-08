@@ -49,6 +49,9 @@ final class WebhookController
             $hook = Webhook::where('integration_application_id', $app->id)->lockForUpdate()->first();
             abort_unless(($hook?->revision ?? 0) === (int) $input['revision'], 409, 'Webhook changed. Reload before saving.');
             WebhookDispatch::cancel($app->id, 'Webhook was reconfigured.');
+            // Cancelling disabled the row: read it again, or saving it would see no change
+            // to `enabled` and `diagnostic` and leave the new endpoint disabled.
+            $hook?->refresh();
             $secret = 'whsec_'.bin2hex(random_bytes(32));
             $values = ['url' => $input['url'], 'secret' => $secret, 'enabled' => true, 'grant_revision' => $app->grant_revision, 'revision' => ($hook?->revision ?? 0) + 1, 'cursor' => (int) DB::table('integration_streams')->where('organization_id', $app->organization_id)->value('sequence'), 'diagnostic' => null, 'next_dispatch_at' => null];
             if ($hook) {

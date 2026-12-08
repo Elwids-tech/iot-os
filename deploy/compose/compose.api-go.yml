@@ -62,7 +62,7 @@ services:
     networks:
       - internal
 
-  # The automation worker takes alert and event actions; webhooks-worker is not ported yet and holds the claim doing nothing (apps/api-go/commands/idle.go).
+  # The automation worker takes alert and event actions; webhooks-worker delivers application webhooks.
   automation-worker:
     image: *api-go-image
     build: *api-go-build
