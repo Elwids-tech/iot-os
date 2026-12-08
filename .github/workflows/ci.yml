@@ -70,6 +70,9 @@ jobs:
       # The AI agent tool catalogue (spec 004) is a public contract too.
       - run: php artisan agents:tools --check
       - run: php artisan contract:check --base=origin/main
+      # Every boot reads .env; without one, phpdotenv's silenced read still reaches Collision's
+      # printer and marks each test that boots the app as a warning (!). The job's env holds the settings.
+      - run: touch .env
       # The suite checks every in-scope response against the contract (G4) and records what it checked.
       - run: php artisan test --compact
       - run: php artisan contract:coverage
