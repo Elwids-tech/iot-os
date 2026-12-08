@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -53,6 +54,12 @@ type Settings struct {
 	// ReceiverToken is what the webhook receiver signs its reports with
 	// (IOT_WEBHOOK_RECEIVER_TOKEN). With none it reports to nobody.
 	ReceiverToken string
+	// WebhookHosts are the hosts an application's webhook may name
+	// (IOT_WEBHOOK_ALLOWED_HOSTS, comma separated).
+	WebhookHosts []string
+	// WebhookLocalSink lets a webhook name the local verification sink, in a local or
+	// testing environment only (IOT_WEBHOOK_LOCAL_SINK_ENABLED).
+	WebhookLocalSink bool
 	// BrokerURL is where the runtime reaches the MQTT broker (`devices.broker_url`).
 	BrokerURL string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
@@ -152,12 +159,25 @@ func Read(env *config.Env) Settings {
 		RuntimeURL:       strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
 		RuntimeToken:     runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
 		ReceiverToken:    env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
-		BrokerURL:        env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
-		OpsEnabled:       truthy(env.String("IOT_OPS_ENABLED", "")),
-		WorkerName:       env.String("IOT_WORKER_NAME", ""),
+		WebhookHosts:     nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
+		WebhookLocalSink: truthy(env.String("IOT_WEBHOOK_LOCAL_SINK_ENABLED", "")) &&
+			slices.Contains([]string{"local", "testing"}, env.String("APP_ENV", "production")),
+		BrokerURL:  env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
+		OpsEnabled: truthy(env.String("IOT_OPS_ENABLED", "")),
+		WorkerName: env.String("IOT_WORKER_NAME", ""),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
 		PassportPublicKey: strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
 	}
+}
+
+// trimmed is each value without the spaces around it.
+func trimmed(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		out = append(out, strings.TrimSpace(value))
+	}
+
+	return out
 }
 
 // runtimeToken is PHP's `env('DEVICE_RUNTIME_TOKEN')` where the PHP application asks

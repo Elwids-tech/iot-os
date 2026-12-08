@@ -209,6 +209,11 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/notifications/push/devices/sync", Handler: devices.SyncPushDevice, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/notifications/push/devices/{pushDevice}", Handler: devices.DestroyPushDevice, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/notifications/push/devices/{pushDevice}/test", Handler: devices.TestPushDevice, SignedIn: true, Throttle: &devices.PushTestLimiter},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/applications/{application}/webhook", Handler: integrations.WebhookShow, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/applications/{application}/webhook", Handler: integrations.WebhookConfigure, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications/{application}/webhook/disable", Handler: integrations.WebhookDisable, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/applications/{application}/webhook/deliveries", Handler: integrations.WebhookDeliveries, SignedIn: true, Organization: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications/{application}/webhook/deliveries/{delivery}/retry", Handler: integrations.WebhookRetry, SignedIn: true, Organization: true, Throttle: &personLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/applications", Handler: integrations.ApplicationIndex, SignedIn: true, Organization: true, Throttle: &personLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/applications", Handler: integrations.ApplicationStore, SignedIn: true, Organization: true, Throttle: &personLimit},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/applications/{application}", Handler: integrations.ApplicationUpdate, SignedIn: true, Organization: true, Throttle: &personLimit},
@@ -376,7 +381,7 @@ type WellFormed struct{}
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
-	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true,
+	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),

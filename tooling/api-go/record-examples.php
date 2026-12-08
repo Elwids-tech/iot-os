@@ -34,6 +34,8 @@ use App\Domain\Devices\Models\DiscoveryCandidate;
 use App\Domain\Devices\Models\Site;
 use App\Domain\Devices\Models\SparkplugConnection;
 use App\Domain\Devices\Models\SparkplugGateway;
+use App\Domain\Integrations\Services\WebhookDispatch;
+use App\Domain\Integrations\Services\WebhookTransport;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
@@ -6898,6 +6900,181 @@ foreach (['limit-0' => '?limit=0', 'limit-101' => '?limit=101', 'limit-x' => '?l
 $events('events.without-alerts', '', 403, 'the events for an application that reads no alerts or geofences', 15);
 $events('events.lacks', '', 403, 'the events for an application without the ability', 1);
 $events('events.no-token', '', 401, 'the events without a token', 0);
+// An application's webhook (spec 030; spec 041 Part 11j): configuring it, with the
+// destinations refused, its deliveries a page at a time, retrying a failed one and
+// disabling it; then the worker delivering the events Event reader may see, with the
+// receiver faked: a 503 and a retry, a 400, no answer, a lapsed deadline and a
+// destination no longer allowed. The local sink stands in for a receiver.
+$hookEnv = static function (bool $on): void {
+    foreach (['IOT_WEBHOOK_LOCAL_SINK_ENABLED' => 'true', 'IOT_WEBHOOK_ALLOWED_HOSTS' => 'hooks.example.test,hooks.example.invalid'] as $variable => $value) {
+        putenv($on ? "{$variable}={$value}" : $variable);
+        if ($on) {
+            $_ENV[$variable] = $_SERVER[$variable] = $value;
+        } else {
+            unset($_ENV[$variable], $_SERVER[$variable]);
+        }
+    }
+};
+$hookEnv(true);
+$hookSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        pump1 text := (select uuid::text from public.devices where code = 'pump-01' and organization_id = acme);
+        scope bigint := (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ab0e9');
+    begin
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, grant_revision, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab0eb', acme, 'Hookless', '["events:read"]', json_build_array(pump1), null, 1, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.integration_webhooks (uuid, integration_application_id, url, secret, revision, grant_revision, enabled, cursor, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab8f5', scope, 'https://hooks.example.test/in', 'whsec_recorded', 1, 1, true, 3, '2026-01-10 08:00:00+00', '2026-01-10 08:00:00+00');
+        insert into public.integration_webhook_deliveries (uuid, integration_webhook_id, integration_event_id, webhook_revision, body, status, attempts, attempt_limit,
+            retry_revision, next_attempt_at, expires_at, delivered_at, diagnostic, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ab9d' || d.n)::uuid, (select id from public.integration_webhooks where uuid = '00000000-0000-4000-8000-0000000ab8f5'),
+              (select id from public.integration_events where uuid = ('00000000-0000-4000-8000-0000000ab5e' || d.event)::uuid), 1, '{"recorded":true}', d.status, d.attempts, 5, 0,
+              d.next::timestamptz, '2026-01-11 08:00:00+00', d.delivered::timestamptz, d.diagnostic, '2026-01-10 08:00:00+00', '2026-01-10 08:00:00+00'
+            from (values ('5', '1', 'failed', 5, '2026-01-10 08:20:00+00', null, 'Receiver did not confirm delivery; outcome may be uncertain.'),
+                ('6', '2', 'delivered', 1, '2026-01-10 08:00:10+00', '2026-01-10 08:00:01+00', null),
+                ('7', '8', 'pending', 0, '2026-01-10 08:30:00+00', null, null)) as d (n, event, status, attempts, next, delivered, diagnostic);
+        insert into public.integration_webhook_attempts (integration_webhook_delivery_id, attempt, http_status, outcome, created_at)
+          select (select id from public.integration_webhook_deliveries where uuid = '00000000-0000-4000-8000-0000000ab9d5'), n, case when n = 3 then null else 503 end, 'unconfirmed',
+              '2026-01-10 08:00:00+00'::timestamptz + n * interval '1 minute'
+            from generate_series(1, 5) as n
+          union all select (select id from public.integration_webhook_deliveries where uuid = '00000000-0000-4000-8000-0000000ab9d6'), 1, 204, 'accepted', '2026-01-10 08:00:01+00';
+    end $$;
+    SQL;
+DB::unprepared($hookSetup);
+$examples['apps.webhooks-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $hookSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$hookPath = static fn (string $application, string $more = ''): string => "/api/v1/organizations/{$acme->uuid}/applications/{$application}/webhook{$more}";
+$reader = '00000000-0000-4000-8000-0000000ab0e8';
+$scoped = '00000000-0000-4000-8000-0000000ab0e9';
+$hookless = '00000000-0000-4000-8000-0000000ab0eb';
+$sink = 'http://webhook-sink:8080/events';
+$hooker = $browser();
+$expect($hooker->signIn('apps.webhooks.login', $admin->email), 200, 'sign-in for the webhooks');
+DB::table('cache')->where('key', 'like', '%'.sha1((string) $admin->getKey()).'%')->delete();
+$hook = static function (string $name, string $method, string $path, ?array $body, int $status, string $what, array $marks = []) use ($hooker, $expect, &$examples): void {
+    $expect($hooker->send('apps.webhooks.'.$name, $method, $path, $body), $status, $what);
+    foreach ($marks as $kind => $places) {
+        $examples['apps.webhooks.'.$name][$kind] = $places;
+    }
+};
+$hook('show.none', 'GET', $hookPath($reader), null, 200, 'an application without a webhook');
+$hook('configure.invalid', 'PUT', $hookPath($reader), ['revision' => -1, 'url' => str_repeat('u', 2049)], 422, 'a webhook asked for wrongly');
+$hook('configure.empty', 'PUT', $hookPath($reader), [], 422, 'a webhook with nothing');
+$hook('configure.host', 'PUT', $hookPath($reader), ['revision' => 0, 'url' => 'https://elsewhere.example.com/in'], 422, 'a host the operator has not approved');
+$hook('configure.port', 'PUT', $hookPath($reader), ['revision' => 0, 'url' => 'https://hooks.example.test:8443/in'], 422, 'an approved host on another port');
+$hook('configure.query', 'PUT', $hookPath($reader), ['revision' => 0, 'url' => 'https://hooks.example.test/in?key=1'], 422, 'an approved host with a query');
+$hook('configure.unresolved', 'PUT', $hookPath($reader), ['revision' => 0, 'url' => 'https://hooks.example.invalid/in'], 422, 'an approved host that does not resolve');
+$hook('configure.abilities', 'PUT', $hookPath($hookless), ['revision' => 0, 'url' => $sink], 409, 'an application that reads no alerts');
+$hook('configure.stale', 'PUT', $hookPath($reader), ['revision' => 1, 'url' => $sink], 409, 'a webhook from a revision that is not there');
+$hook('configure', 'PUT', $hookPath($reader), ['revision' => 0, 'url' => $sink], 200, 'a webhook to the local sink',
+    ['generated' => ['data.uuid'], 'patterned' => ['data.signing_secret' => '^whsec_[0-9a-f]{64}$']]);
+$hook('show', 'GET', $hookPath($reader), null, 200, 'the webhook, without its secret', ['generated' => ['data.uuid']]);
+$hook('configure.again', 'PUT', $hookPath($reader), ['revision' => 1, 'url' => $sink], 200, 'the webhook given a new secret',
+    ['generated' => ['data.uuid'], 'patterned' => ['data.signing_secret' => '^whsec_[0-9a-f]{64}$']]);
+$hook('deliveries', 'GET', $hookPath($scoped, '/deliveries'), null, 200, "a webhook's deliveries, newest first");
+$hook('deliveries.page-2', 'GET', $hookPath($scoped, '/deliveries?page=2'), null, 200, 'the page after the last');
+$hook('deliveries.invalid', 'GET', $hookPath($scoped, '/deliveries?page=0'), null, 422, 'page 0');
+$hook('deliveries.none', 'GET', $hookPath($hookless, '/deliveries'), null, 404, 'the deliveries of an application without a webhook');
+$hook('retry.delivered', 'POST', $hookPath($scoped, '/deliveries/00000000-0000-4000-8000-0000000ab9d6/retry'), ['retry_revision' => 0], 409, 'retrying a delivered delivery');
+$hook('retry.stale', 'POST', $hookPath($scoped, '/deliveries/00000000-0000-4000-8000-0000000ab9d5/retry'), ['retry_revision' => 1], 409, 'retrying from a revision before');
+$hook('retry.invalid', 'POST', $hookPath($scoped, '/deliveries/00000000-0000-4000-8000-0000000ab9d5/retry'), ['retry_revision' => 'one'], 422, 'a retry asked for wrongly');
+$hook('retry.unknown', 'POST', $hookPath($scoped, '/deliveries/'.NO_SUCH.'/retry'), ['retry_revision' => 0], 404, 'retrying a delivery that is not there');
+$hook('retry', 'POST', $hookPath($scoped, '/deliveries/00000000-0000-4000-8000-0000000ab9d5/retry'), ['retry_revision' => 0], 202, 'a failed delivery retried');
+$hook('deliveries.after', 'GET', $hookPath($scoped, '/deliveries'), null, 200, 'the deliveries after the retry',
+    ['moments' => ['data.2.next_attempt_at', 'data.2.expires_at']]);
+$hook('disable.stale', 'POST', $hookPath($scoped, '/disable'), ['revision' => 5], 409, 'disabling from a revision that is not there');
+$hook('disable', 'POST', $hookPath($scoped, '/disable'), ['revision' => 1], 200, 'the webhook disabled');
+$hook('retry.inactive', 'POST', $hookPath($scoped, '/deliveries/00000000-0000-4000-8000-0000000ab9d5/retry'), ['retry_revision' => 1], 409, 'retrying under a disabled webhook');
+$hook('disable.none', 'POST', $hookPath($hookless, '/disable'), ['revision' => 1], 404, 'disabling a webhook that is not there');
+$hookEffects = <<<'SQL'
+    select json_build_object(
+        'webhooks', (select json_agg(json_build_object('application', a.name, 'url', w.url, 'revision', w.revision, 'grant_revision', w.grant_revision, 'enabled', w.enabled,
+            'cursor', w.cursor, 'diagnostic', w.diagnostic, 'secret', case when w.secret = 'whsec_recorded' then 'recorded' when w.secret like 'eyJ%' then 'sealed' else w.secret end, 'next_dispatch', w.next_dispatch_at is not null) order by a.name)
+            from public.integration_webhooks w join public.integration_applications a on a.id = w.integration_application_id where a.uuid::text like '00000000-0000-4000-8000-0000000ab0e%'),
+        'deliveries', (select json_agg(json_build_object('uuid', d.uuid, 'status', d.status, 'attempts', d.attempts, 'attempt_limit', d.attempt_limit, 'retry_revision', d.retry_revision,
+            'diagnostic', d.diagnostic, 'due', d.next_attempt_at <= now(), 'hours', round(extract(epoch from d.expires_at - d.next_attempt_at) / 3600)) order by d.uuid)
+            from public.integration_webhook_deliveries d where d.uuid::text like '00000000-0000-4000-8000-0000000ab9d%'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'subject', case when l.subject_uuid::text like '00000000-0000-4000-8000-0000000ab%' then l.subject_uuid::text else 'made' end,
+            'causer', (select email from public.users u where u.id = l.causer_id), 'properties', l.properties) order by l.id)
+            from public.activity_log l where l.event like 'webhook.%')
+    )::text as effects
+    SQL;
+$examples['apps.webhooks-effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $hookEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($hookEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+// The worker, from the start of Event reader's journal, with the receiver faked.
+$app = $boot();
+$hookAnswers = [];
+$hookSent = [];
+$app->instance(WebhookTransport::class, new class($hookAnswers, $hookSent) extends WebhookTransport
+{
+    /** @param list<int|null> $answers @param list<array<string, mixed>> $sent */
+    public function __construct(private array &$answers, private array &$sent) {}
+
+    public function send(string $url, array $target, string $body, string $id, string $secret): ?int
+    {
+        $this->sent[] = ['url' => $url, 'body' => $body, 'delivery' => $id];
+
+        return array_shift($this->answers);
+    }
+});
+$hookStep = static function (string $name, string $sql) use (&$examples): void {
+    DB::unprepared($sql);
+    $examples['apps.webhooks-'.$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sql, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+};
+$readerHook = static fn (): int => (int) DB::table('integration_webhooks')->where('integration_application_id', DB::table('integration_applications')->where('uuid', '00000000-0000-4000-8000-0000000ab0e8')->value('id'))->value('id');
+$later = "update public.integration_webhooks set next_dispatch_at = now() - interval '1 second' where next_dispatch_at is not null;
+    update public.integration_webhook_deliveries set next_attempt_at = now() - interval '1 second' where status = 'pending'";
+$hookStep('rewind', "update public.integration_webhooks set cursor = 0 where integration_application_id = (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ab0e8')");
+$order = [];
+foreach ([[503], [], 'later', [204], 'later', [400], 'later', [null], 'lapse', [], 'later', 'elsewhere', [204]] as $step) {
+    if (is_string($step)) {
+        $hookStep($step, match ($step) {
+            'later' => $later,
+            'lapse' => $later.";\n    update public.integration_webhook_deliveries set expires_at = now() - interval '1 second' where status = 'pending'",
+            'elsewhere' => "update public.integration_webhooks set url = 'https://elsewhere.example.com/in' where integration_application_id = (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ab0e8')",
+        });
+        $order[] = 'apps.webhooks-'.$step;
+
+        continue;
+    }
+    array_push($hookAnswers, ...$step);
+    app(WebhookDispatch::class)->tick($readerHook());
+    $order[] = 'tick:'.json_encode($step);
+}
+$examples['apps.webhooks.order'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $order, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$examples['apps.webhooks.sent'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => '', 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => array_map(static fn (array $sent): array => [
+        'url' => $sent['url'], 'body' => $sent['body'],
+        'event' => (int) DB::table('integration_webhook_deliveries')->join('integration_events', 'integration_events.id', '=', 'integration_webhook_deliveries.integration_event_id')
+            ->where('integration_webhook_deliveries.uuid', $sent['delivery'])->value('integration_events.sequence'),
+    ], $hookSent)]];
+$hookWorked = <<<'SQL'
+    select json_build_object(
+        'webhook', (select json_build_object('cursor', w.cursor, 'enabled', w.enabled, 'diagnostic', w.diagnostic, 'url', w.url, 'next_dispatch', w.next_dispatch_at is not null)
+            from public.integration_webhooks w join public.integration_applications a on a.id = w.integration_application_id where a.uuid = '00000000-0000-4000-8000-0000000ab0e8'),
+        'deliveries', (select json_agg(json_build_object('event', e.sequence, 'revision', d.webhook_revision, 'status', d.status, 'attempts', d.attempts, 'attempt_limit', d.attempt_limit,
+            'diagnostic', d.diagnostic, 'delivered', d.delivered_at is not null, 'delay', case when d.attempts > 0 and d.diagnostic is distinct from 'Retry deadline expired.' then round(extract(epoch from d.next_attempt_at - d.updated_at)) end,
+            'attempts_made', (select json_agg(json_build_object('attempt', t.attempt, 'http_status', t.http_status, 'outcome', t.outcome) order by t.attempt)
+                from public.integration_webhook_attempts t where t.integration_webhook_delivery_id = d.id)) order by e.sequence)
+            from public.integration_webhook_deliveries d join public.integration_events e on e.id = d.integration_event_id
+            join public.integration_webhooks w on w.id = d.integration_webhook_id join public.integration_applications a on a.id = w.integration_application_id
+            where a.uuid = '00000000-0000-4000-8000-0000000ab0e8')
+    )::text as effects
+    SQL;
+$examples['apps.webhooks-worked'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $hookWorked, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($hookWorked)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$hookEnv(false);
+$app = $boot();
+DB::statement("delete from public.activity_log where event like 'webhook.%'");
+DB::statement('delete from public.integration_webhook_attempts');
+DB::statement('delete from public.integration_webhook_deliveries');
+DB::statement('delete from public.integration_webhooks');
+DB::statement("delete from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ab0eb'");
+DB::table('cache')->where('key', 'like', '%'.sha1((string) $admin->getKey()).'%')->delete();
 DB::statement("delete from public.integration_events where uuid::text like '00000000-0000-4000-8000-0000000ab5e%'");
 DB::statement('delete from public.integration_streams where organization_id in (?, ?)', [$acme->getKey(), $harbour->getKey()]);
 // The latest telemetry an application reads (spec 030; spec 041 Part 11g): one device's

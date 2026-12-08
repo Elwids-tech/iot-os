@@ -80,21 +80,9 @@ func Events(r *web.Request) *web.Response {
 		limit = int(rules.Whole(value))
 	}
 
-	granted, args := grant(application)
-	seen, seenArgs := seenCondition(application)
-	args = append(append([]any{application.OrganizationID}, args...), seenArgs...)
-	rows, err := db.Select[struct {
-		UUID                   string
-		Sequence               int64
-		Type                   string
-		OccurredAt, RecordedAt time.Time
-		Snapshot               string
-	}](ctx, `select e.uuid::text as uuid, e.sequence, e.type, e.occurred_at, e.recorded_at, e.snapshot::text as snapshot
-		from public.integration_events e
-		where e.organization_id = ?
-			and e.device_uuid in (select d.uuid from public.devices d where `+granted+`)
-			and not exists (select 1 from public.automation_alerts a where a.uuid = e.resource_uuid and a.kind = 'workflow' and not `+seen+`)
-			and e.sequence > ? and e.sequence <= ?
+	scope, args := eventScope(application)
+	rows, err := db.Select[eventRow](ctx, `select `+eventColumns+` from public.integration_events e
+		where `+scope+` and e.sequence > ? and e.sequence <= ?
 		order by e.sequence limit ?`, append(args, after, head, limit+1)...)
 	if err != nil {
 		return web.Fail(err)
@@ -105,17 +93,10 @@ func Events(r *web.Request) *web.Response {
 	}
 	data := php.List{}
 	for _, row := range rows {
-		snapshot, decoded := php.Decode([]byte(row.Snapshot))
-		if !decoded {
-			return web.Fail(errUnreadableSnapshot)
+		event, err := row.envelope()
+		if err != nil {
+			return web.Fail(err)
 		}
-		event := php.NewObject()
-		event.Set("id", row.UUID)
-		event.Set("schema_version", "integration-event.v1")
-		event.Set("type", row.Type)
-		event.Set("occurred_at", iso(row.OccurredAt))
-		event.Set("recorded_at", iso(row.RecordedAt))
-		event.Set("data", snapshot)
 		data = append(data, event)
 	}
 	// Past the events the grant does not cover too; a grant that changes makes this
@@ -134,6 +115,47 @@ func Events(r *web.Request) *web.Response {
 	answer.Set("has_more", more)
 
 	return runtime.JSON(answer)
+}
+
+// eventScope is ApplicationGrant::eventQuery over `integration_events e`: the
+// organization's events of the devices the grant covers, an alert's only where the
+// grant may see the alert.
+func eventScope(application *Application) (string, []any) {
+	granted, args := grant(application)
+	seen, seenArgs := seenCondition(application)
+
+	return `e.organization_id = ?
+			and e.device_uuid in (select d.uuid from public.devices d where ` + granted + `)
+			and not exists (select 1 from public.automation_alerts a where a.uuid = e.resource_uuid and a.kind = 'workflow' and not ` + seen + `)`,
+		append(append([]any{application.OrganizationID}, args...), seenArgs...)
+}
+
+type eventRow struct {
+	ID                     int64
+	UUID                   string
+	Sequence               int64
+	Type                   string
+	OccurredAt, RecordedAt time.Time
+	Snapshot               string
+}
+
+const eventColumns = `e.id, e.uuid::text as uuid, e.sequence, e.type, e.occurred_at, e.recorded_at, e.snapshot::text as snapshot`
+
+// envelope is an event as the feed and a webhook tell it.
+func (row eventRow) envelope() (*php.Object, error) {
+	snapshot, decoded := php.Decode([]byte(row.Snapshot))
+	if !decoded {
+		return nil, errUnreadableSnapshot
+	}
+	event := php.NewObject()
+	event.Set("id", row.UUID)
+	event.Set("schema_version", "integration-event.v1")
+	event.Set("type", row.Type)
+	event.Set("occurred_at", iso(row.OccurredAt))
+	event.Set("recorded_at", iso(row.RecordedAt))
+	event.Set("data", snapshot)
+
+	return event, nil
 }
 
 type eventError string

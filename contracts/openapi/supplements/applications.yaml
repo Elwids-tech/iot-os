@@ -27,6 +27,12 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/applications/{application}/webhook/disable:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
   POST /v1/organizations/{organization}/applications/{application}/webhook/deliveries/{delivery}/retry:
     responses:
       '409':

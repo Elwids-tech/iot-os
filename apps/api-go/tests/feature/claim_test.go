@@ -307,7 +307,7 @@ func TestTheSchedulerChecksTheClaimAsATask(t *testing.T) {
 	}
 }
 
-func TestTheUnportedLongRunningCommandsExistAndRunTheTicks(t *testing.T) {
+func TestTheLongRunningCommandsExistAndRunTheTicks(t *testing.T) {
 	client := tests.New(t)
 
 	listed := client.Command("list").AssertSuccessful()

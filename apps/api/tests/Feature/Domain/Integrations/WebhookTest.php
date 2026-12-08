@@ -161,6 +161,9 @@ final class WebhookTest extends TestCase
         app(WebhookDispatch::class)->tick($hook->id);
         $this->assertDatabaseCount('integration_webhook_deliveries', 0);
         $this->api('PUT', $this->url, ['revision' => 0, 'url' => 'https://receiver.example.test/events'])->assertConflict();
+        // A new endpoint revision is enabled again, without the cancellation's diagnostic.
+        $this->api('PUT', $this->url, ['revision' => 1, 'url' => 'https://receiver.example.test/events'])->assertOk()
+            ->assertJsonPath('data.revision', 2)->assertJsonPath('data.enabled', true)->assertJsonPath('data.diagnostic', null);
     }
 
     public function test_destination_policy_rejects_private_mixed_and_unapproved_hosts(): void

@@ -495,9 +495,8 @@ Things that have cost time before. Add to this list when something surprises you
 - **A Go build refuses what it has not ported, routes outside the contract included.**
   `/sanctum/csrf-cookie`, `/api/internal/devices/*` (the runtime's calls) and
   `/health/ready` answer `501 not_available_in_this_build` like any closed operation.
-  The `automation:work` and `integrations:webhooks-work` services hold the claim and
-  do nothing, and `devices:up` skips `devices:reprovision-broker`. Do not leave a
-  stack with devices on the Go build.
+  `devices:up` skips `devices:reprovision-broker`. Do not leave a stack with devices
+  on the Go build.
 - **An operation is open on a Go build only while its hash matches.**
   `apps/api-go/conformance/ported.json` records each ported operation's contract hash;
   the pre-build step computes it again from `contracts/openapi/openapi.json` (and the

@@ -978,6 +978,14 @@ Notes from building Phase 4:
   localhost, and revoking or removing it disconnecting everybody who connected it. The
   contract now lists the 409 of `update` and `revoke` and the message-only 422 of
   `rotate`.
+  Part 11j ports an application's webhook (show, configure, disable, deliveries,
+  retry) and the `integrations:webhooks-work` worker: an operator-approved HTTPS host
+  on 443 that resolves only to public IPv4 addresses, the connection kept to the
+  address checked; each delivery and its body kept before the send, signed over the
+  time, its identity and the body, retried after 10, 30, 120 and 600 seconds within
+  a day. PHP fix: reconfiguring a webhook left it disabled (the model saved after the
+  cancellation saw no change). The contract now lists configure's message-only 422
+  and disable's 409.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25
