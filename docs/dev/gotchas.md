@@ -566,6 +566,18 @@ Things that have cost time before. Add to this list when something surprises you
   `api.Early`. A path that fails a route constraint (`whereUuid`) is no route at all
   in PHP, so it starts no session and sets no cookie: `routes.WellFormed` answers it
   before the API's middleware. The recorded examples compare both.
+- **The Go build has no `array` mailer.** Laravel Go takes `smtp`, `log`, `ses`,
+  `resend` or `failover` and refuses to start on anything else. The disposable Devices
+  harness sends both builds' mail to its own SMTP server
+  (`tooling/lib/delivery-sinks.mjs`) and reads what lands in the run's `mail` folder.
+- **Removing a push browser signs that session out.** `DELETE
+  /v1/notifications/push/devices/{device}` ends the sign-in it was turned on in (spec
+  033, a lost phone), so a script that registered one from its own session removes it
+  last.
+- **Two recorder blocks with the same example name overwrite each other silently.**
+  The recorder keeps examples in one array, so a second `notifications.effects` replaced
+  the first and the count fell by one. Prefix a part's names with its area
+  (`automations.notifications.*`) and watch the "recorded N examples" line.
 - **A list and a page of the same thing can differ in PHP, and the port keeps the
   difference.** The device list loads a data source with six columns, so
   `candidate.adapter.source_name` is always null there, while the device's own page

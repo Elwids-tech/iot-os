@@ -111,4 +111,19 @@ func Test_v1_workflows(t *testing.T) {
 		asha.Replay("automations." + name)
 	}
 	organizationEffects(t, client, "automations.deploys.effects")
+
+	// Part 10e: who their alerts reach.
+	for _, name := range []string{"show", "update", "recipients"} {
+		vik.Replay("automations.notifications." + name + ".viewer")
+		asha.Replay("automations.notifications." + name + ".elsewhere")
+	}
+	for _, name := range []string{"show.automation", "show.geofence",
+		"update.check.nothing", "update.check.no-revision", "update.check.negative-revision", "update.check.text-enabled", "update.check.no-clear",
+		"update.check.no-recipients", "update.check.recipients-text", "update.check.too-many", "update.check.twice", "update.check.zero", "update.check.named",
+		"update.none", "update.unverified", "update.outsider", "update.unknown", "update.stale", "update.saved", "update.text", "update.off", "show.saved",
+		"recipients.all", "recipients.search", "recipients.lower", "recipients.wildcard", "recipients.zero", "recipients.empty", "recipients.page",
+		"recipients.check.page-zero", "recipients.check.page-text", "recipients.check.long", "recipients.check.list"} {
+		asha.Replay("automations.notifications." + name)
+	}
+	organizationEffects(t, client, "automations.notifications.effects")
 }

@@ -496,6 +496,18 @@
     "alert.retry": {
       "contract": "sha256:7ab2d4c78952e83faa036d7e9880a986894cc74c9cd44c5ce158903d0fe8782f",
       "ported_in": "400"
+    },
+    "notificationSettings.show": {
+      "contract": "sha256:7f1b6f29546ef5c0b758e123b6d20334b1d71c6a72b06ddb7631ddb5c2d6a23c",
+      "ported_in": "404"
+    },
+    "notificationSettings.update": {
+      "contract": "sha256:4dc979abf28f93707335023e49a3b1b15bdd0cf92e483ac194c08bfed11b0d47",
+      "ported_in": "404"
+    },
+    "notificationSettings.recipients": {
+      "contract": "sha256:be27e503f98914e846ea5272d9d57a7289e3d0102dbb701e16646cfe8dcb0f5e",
+      "ported_in": "404"
     }
   }
 }

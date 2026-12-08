@@ -5999,6 +5999,70 @@ DB::table('automation_workflows')->whereBetween('id', [910011, 910014])->update(
 DB::table('automation_deployments')->whereBetween('automation_workflow_id', [910011, 910014])->delete();
 DB::table('automation_workflows')->whereBetween('id', [910011, 910014])->delete();
 
+
+// Part 10e: who an automation's alerts reach. Settings shown and saved by someone who
+// manages devices, refused to a member who does not, checked, saved over a stale
+// revision, and the picker of verified members who may view devices.
+$notifications = static fn (int $n, string $more = '/notifications'): string => $workflowsPath($acme, '/'.$workflowUuid($n).$more);
+$expect($vik->send('automations.notifications.show.viewer', 'GET', $notifications(1)), 403, 'the alert recipients without the permission');
+$expect($vik->send('automations.notifications.update.viewer', 'PUT', $notifications(1), ['revision' => 0, 'enabled' => false, 'notify_on_clear' => false, 'recipient_ids' => []]), 403, 'saving them without the permission');
+$expect($vik->send('automations.notifications.recipients.viewer', 'GET', $notifications(1, '/notification-recipients')), 403, 'the picker without the permission');
+$expect($asha->send('automations.notifications.show.elsewhere', 'GET', $notifications(5)), 404, "Harbour's alert recipients");
+$expect($asha->send('automations.notifications.update.elsewhere', 'PUT', $notifications(5), ['revision' => 0, 'enabled' => false, 'notify_on_clear' => false, 'recipient_ids' => []]), 404, "saving Harbour's");
+$expect($asha->send('automations.notifications.recipients.elsewhere', 'GET', $notifications(5, '/notification-recipients')), 404, "Harbour's picker");
+$expect($asha->send('automations.notifications.show.automation', 'GET', $notifications(1)), 200, 'an automation nobody hears from');
+$expect($asha->send('automations.notifications.show.geofence', 'GET', $notifications(3)), 200, 'a geofence workflow nobody hears from');
+$valid = ['revision' => 0, 'enabled' => true, 'notify_on_clear' => false, 'recipient_ids' => [$admin->getKey()]];
+foreach ([
+    'nothing' => [],
+    'no-revision' => array_diff_key($valid, ['revision' => 1]),
+    'negative-revision' => ['revision' => -1] + $valid,
+    'text-enabled' => ['enabled' => 'yes'] + $valid,
+    'no-clear' => array_diff_key($valid, ['notify_on_clear' => 1]),
+    'no-recipients' => array_diff_key($valid, ['recipient_ids' => 1]),
+    'recipients-text' => ['recipient_ids' => 'everyone'] + $valid,
+    'too-many' => ['recipient_ids' => range(1, 21)] + $valid,
+    'twice' => ['recipient_ids' => [$admin->getKey(), $admin->getKey()]] + $valid,
+    'zero' => ['recipient_ids' => [0]] + $valid,
+    'named' => ['recipient_ids' => ['asha']] + $valid,
+] as $case => $body) {
+    $expect($asha->send("automations.notifications.update.check.{$case}", 'PUT', $notifications(1), $body), 422, "alert recipients with {$case}");
+}
+$expect($asha->send('automations.notifications.update.none', 'PUT', $notifications(1), ['recipient_ids' => []] + $valid), 422, 'alerts on for nobody');
+$expect($asha->send('automations.notifications.update.unverified', 'PUT', $notifications(1), ['recipient_ids' => [$viewer->getKey()]] + $valid), 422, 'a member who has not verified her address');
+$expect($asha->send('automations.notifications.update.outsider', 'PUT', $notifications(1), ['recipient_ids' => [$nobody->getKey()]] + $valid), 422, 'someone outside the organization');
+$expect($asha->send('automations.notifications.update.unknown', 'PUT', $notifications(1), ['recipient_ids' => [999999]] + $valid), 422, 'nobody at all');
+$expect($asha->send('automations.notifications.update.stale', 'PUT', $notifications(1), ['revision' => 4] + $valid), 409, 'over a revision that moved on');
+$expect($asha->send('automations.notifications.update.saved', 'PUT', $notifications(1), ['recipient_ids' => [$twoStep->getKey(), $admin->getKey()]] + $valid), 200, 'two people hear from it');
+$expect($asha->send('automations.notifications.update.text', 'PUT', $notifications(1), ['revision' => '1', 'enabled' => '0', 'notify_on_clear' => 1, 'recipient_ids' => [(string) $twoStep->getKey()]]), 200, 'written as text');
+$expect($asha->send('automations.notifications.update.off', 'PUT', $notifications(3), ['revision' => 0, 'enabled' => false, 'notify_on_clear' => false, 'recipient_ids' => []]), 200, 'a geofence workflow turned off for nobody');
+$expect($asha->send('automations.notifications.show.saved', 'GET', $notifications(1)), 200, 'what was saved');
+foreach ([
+    'all' => [],
+    'search' => ['search' => 'Tess'],
+    'lower' => ['search' => 'tess'],
+    'wildcard' => ['search' => 'A_ha'],
+    'zero' => ['search' => '0'],
+    'empty' => ['search' => ''],
+    'page' => ['page' => '2'],
+] as $case => $query) {
+    $expect($asha->send("automations.notifications.recipients.{$case}", 'GET', $notifications(1, '/notification-recipients').($query ? '?'.http_build_query($query) : '')), 200, "the picker, {$case}");
+}
+foreach (['page-zero' => ['page' => '0'], 'page-text' => ['page' => 'two'], 'long' => ['search' => str_repeat('a', 256)], 'list' => ['search' => ['a']]] as $case => $query) {
+    $expect($asha->send("automations.notifications.recipients.check.{$case}", 'GET', $notifications(1, '/notification-recipients').'?'.http_build_query($query)), 422, "the picker with {$case}");
+}
+$notificationEffects = <<<'SQL'
+    select json_build_object(
+        'workflows', (select json_agg(json_build_object('workflow', right(w.uuid::text, 2), 'settings', w.notification_settings::text, 'revision', w.notification_revision) order by w.uuid)
+            from public.automation_workflows w where w.uuid::text like '00000000-0000-4000-8000-0000000a1f0%'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'by', u.email, 'subject', l.subject_uuid, 'properties', l.properties) order by l.id)
+            from public.activity_log l left join public.users u on u.id = l.causer_id where l.event = 'workflow.notifications_updated')
+    )::text as effects
+    SQL;
+$examples['automations.notifications.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $notificationEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($notificationEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+DB::table('activity_log')->where('event', 'workflow.notifications_updated')->delete();
+
 DB::table('activity_log')->where('event', 'workflow.draft_saved')->delete();
 DB::table('automation_workflow_revisions')->whereIn('automation_workflow_id', DB::table('automation_workflows')
     ->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000a1f%'")->orWhere('name', 'Recorded fence')->select('id'))->delete();
