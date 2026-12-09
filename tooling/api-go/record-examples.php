@@ -6994,7 +6994,7 @@ $hookEffects = <<<'SQL'
             'cursor', w.cursor, 'diagnostic', w.diagnostic, 'secret', case when w.secret = 'whsec_recorded' then 'recorded' when w.secret like 'eyJ%' then 'sealed' else w.secret end, 'next_dispatch', w.next_dispatch_at is not null) order by a.name)
             from public.integration_webhooks w join public.integration_applications a on a.id = w.integration_application_id where a.uuid::text like '00000000-0000-4000-8000-0000000ab0e%'),
         'deliveries', (select json_agg(json_build_object('uuid', d.uuid, 'status', d.status, 'attempts', d.attempts, 'attempt_limit', d.attempt_limit, 'retry_revision', d.retry_revision,
-            'diagnostic', d.diagnostic, 'due', d.next_attempt_at <= now(), 'hours', round(extract(epoch from d.expires_at - d.next_attempt_at) / 3600)) order by d.uuid)
+            'diagnostic', d.diagnostic, 'due', d.next_attempt_at <= clock_timestamp(), 'hours', round(extract(epoch from d.expires_at - d.next_attempt_at) / 3600)) order by d.uuid)
             from public.integration_webhook_deliveries d where d.uuid::text like '00000000-0000-4000-8000-0000000ab9d%'),
         'activity', (select json_agg(json_build_object('event', l.event, 'subject', case when l.subject_uuid::text like '00000000-0000-4000-8000-0000000ab%' then l.subject_uuid::text else 'made' end,
             'causer', (select email from public.users u where u.id = l.causer_id), 'properties', l.properties) order by l.id)
@@ -7284,6 +7284,101 @@ DB::statement("delete from public.device_links where uuid::text like '00000000-0
 DB::statement("update public.devices set last_applied_configuration_uuid = null where uuid = '00000000-0000-4000-8000-0000000ab6d9'");
 DB::statement("delete from public.device_configurations where uuid = '00000000-0000-4000-8000-0000000ab6f9'");
 DB::statement("delete from public.devices where uuid::text like '00000000-0000-4000-8000-0000000ab6d%'");
+// The location bindings an application reads, and one location event under a version of
+// one (spec 039; spec 041 Part 11k): every applied version of a device's binding, from
+// the automations of the organization. Versions that failed, ran elsewhere, bind another
+// schema, another organization's or another device are left out. Each binding keeps the
+// order and the extra keys it was stored with. A browser of its own.
+$locationSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        acme_uuid text := (select uuid::text from public.organizations where id = acme);
+        pump1 text := (select uuid::text from public.devices where code = 'pump-01' and organization_id = acme);
+        pump2 text := (select uuid::text from public.devices where code = 'pump-02' and organization_id = acme);
+    begin
+        insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ab8f1', acme, 'Yard fence', '{}', '{}', 'recorded', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000ab8f2', harbour, 'Harbour fence', '{}', '{}', 'recorded', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, status, created_at, definition)
+          select v.uuid::uuid, (select id from public.automation_workflows where uuid = v.workflow::uuid), v.generation, 1, v.target, v.status, '2026-01-09 08:00:00+00',
+              json_build_object('nodes', '[]'::json, 'binding', json_build_object(
+                  'uuid', '00000000-0000-4000-8000-0000000ab8b1', 'device_uuid', v.device, 'schema_version', v.schema, 'revision', v.generation,
+                  'organization_uuid', v.organization, 'configuration_uuid', '00000000-0000-4000-8000-0000000ab6c1', 'generation', v.generation,
+                  'latitude_parameter_uuid', '00000000-0000-4000-8000-0000000ab8a1', 'longitude_parameter_uuid', '00000000-0000-4000-8000-0000000ab8a2',
+                  'accuracy_parameter_uuid', null, 'pairing', 'same_event', 'max_age_seconds', 3600,
+                  'max_future_skew_seconds', 120, 'allow_unknown_accuracy', v.generation = 1, 'device_name', 'left out', 'accuracy', 2.50))
+            from (values
+                ('00000000-0000-4000-8000-0000000ab8d1', '00000000-0000-4000-8000-0000000ab8f1', 1, 'active', 'succeeded', pump1, 'location-binding.v1', acme_uuid),
+                ('00000000-0000-4000-8000-0000000ab8d2', '00000000-0000-4000-8000-0000000ab8f1', 2, 'active', 'succeeded', pump1, 'location-binding.v1', acme_uuid),
+                ('00000000-0000-4000-8000-0000000ab8d3', '00000000-0000-4000-8000-0000000ab8f1', 3, 'active', 'failed', pump1, 'location-binding.v1', acme_uuid),
+                ('00000000-0000-4000-8000-0000000ab8d4', '00000000-0000-4000-8000-0000000ab8f1', 4, 'runtime', 'succeeded', pump1, 'location-binding.v1', acme_uuid),
+                ('00000000-0000-4000-8000-0000000ab8d5', '00000000-0000-4000-8000-0000000ab8f1', 5, 'active', 'succeeded', pump1, 'location-binding.v2', acme_uuid),
+                ('00000000-0000-4000-8000-0000000ab8d6', '00000000-0000-4000-8000-0000000ab8f1', 6, 'active', 'succeeded', pump1, 'location-binding.v1', '00000000-0000-4000-8000-0000000ab0ff'),
+                ('00000000-0000-4000-8000-0000000ab8d7', '00000000-0000-4000-8000-0000000ab8f2', 1, 'active', 'succeeded', pump1, 'location-binding.v1', acme_uuid),
+                ('00000000-0000-4000-8000-0000000ab8d8', '00000000-0000-4000-8000-0000000ab8f1', 8, 'active', 'succeeded', pump2, 'location-binding.v1', acme_uuid))
+              as v(uuid, workflow, generation, target, status, device, schema, organization);
+    end $$;
+    SQL;
+DB::unprepared($locationSetup);
+$examples['apps.locations-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $locationSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$locate = $browser();
+$locateRead = static function (string $name, string $path, ?array $runtime, int $status, string $what, int $token = 16) use ($locate, $expect, $integration, $acme, $bearer): void {
+    $asking = $locate;
+    $asking->runtime = $runtime;
+    $expect($asking->send('apps.locations.'.$name, 'GET', $integration($acme, $path), null, $token === 0 ? [] : $bearer($token)), $status, $what);
+};
+$pump1 = $uuidOf('pump-01');
+$bindingsOf = static fn (string $device, string $query = ''): string => 'devices/'.$device.'/location-bindings'.$query;
+$locateRead('bindings', $bindingsOf($pump1), null, 200, "every applied version of a device's binding, oldest first");
+$locateRead('bindings.page', $bindingsOf($pump1, '?per_page=1&page=2'), null, 200, 'the second page of one');
+$locateRead('bindings.past', $bindingsOf($pump1, '?page=9'), null, 200, 'a page past the last');
+$locateRead('bindings.other-device', $bindingsOf($uuidOf('pump-02')), null, 200, "another device's binding");
+$locateRead('bindings.none', $bindingsOf($uuidOf('fan-06')), null, 200, 'a device with no binding');
+$locateRead('bindings.upper-case', $bindingsOf(strtoupper($pump1)), null, 200, 'a device UUID in upper case finds the device, but no binding');
+$locateRead('bindings.scope', $bindingsOf($pump1), null, 200, 'a device of a scope', 17);
+foreach (['per-page-zero' => '?per_page=0', 'per-page-high' => '?per_page=101', 'page-text' => '?page=abc', 'page-zero' => '?page=0'] as $case => $query) {
+    $locateRead('bindings.invalid.'.$case, $bindingsOf($pump1, $query), null, 422, 'bindings with '.$case);
+}
+$locateRead('bindings.outside', $bindingsOf($uuidOf('valve-05')), null, 404, 'a device outside the grant');
+$locateRead('bindings.unknown', $bindingsOf(NO_SUCH), null, 404, 'a device that is not there');
+$locateRead('bindings.not-a-uuid', $bindingsOf('pump-01'), null, 404, 'a code where the UUID goes');
+$locateRead('bindings.lacks', $bindingsOf($pump1), null, 403, 'an application that reads no telemetry', 18);
+$locateRead('bindings.no-token', $bindingsOf($pump1), null, 401, 'no token', 0);
+$event = '00000000-0000-4000-8000-0000000ab8e1';
+$locationOf = static fn (string $device, ?string $version, string $event = '00000000-0000-4000-8000-0000000ab8e1'): string => 'devices/'.$device.'/locations/'.$event
+    .($version === null ? '' : '?version_uuid='.$version);
+// The fix as the contract's fixture has it, under this event; the runtime's numbers are
+// passed on as PHP reads them (51.0 stays a float).
+$fix = ['event_id' => $event, ...array_diff_key(json_decode((string) file_get_contents(__DIR__.'/../../contracts/location/v1/fix.fixture.json'), true), ['event_id' => 0])];
+$located = $teleAnswer(['found' => true, 'data' => $fix]);
+$locateRead('show', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), $located, 200, 'a location event under a version of the binding, the binding sent to the runtime as it was stored');
+$locateRead('show.newer', $locationOf($pump1, '00000000-0000-4000-8000-0000000AB8D2'), $located, 200, 'under the newer version, named in upper case');
+$locateRead('show.scope', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), $located, 200, 'a device of a scope', 17);
+$locateRead('show.not-found', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), $teleAnswer(['found' => false]), 404, 'an event the runtime does not have');
+$locateRead('show.found-text', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), $teleAnswer(['found' => 'yes', 'data' => $fix]), 200, 'a runtime that answers found as text');
+$locateRead('show.runtime-null', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), $teleAnswer('null'), 404, 'a runtime that answers null');
+$locateRead('show.runtime-list', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), $teleAnswer('[1, 2]'), 404, 'a runtime that answers a list');
+$locateRead('show.runtime-422', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), $teleAnswer(['message' => 'The binding does not compile.'], 422), 422, 'a runtime that refuses');
+$locateRead('show.runtime-500', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), $teleAnswer(['message' => 'storage unavailable'], 500), 503, 'a runtime that fails');
+$locateRead('show.runtime-refused', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), ['refuse' => true], 503, 'a runtime out of reach');
+$locateRead('show.no-version', $locationOf($pump1, null), null, 422, 'no version');
+$locateRead('show.bad-version', $locationOf($pump1, 'v1'), null, 422, 'a version that is no UUID');
+$locateRead('show.failed-version', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d3'), null, 404, 'a version that failed');
+$locateRead('show.elsewhere-version', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d7'), null, 404, "a version of another organization's automation");
+$locateRead('show.other-device-version', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d8'), null, 404, "a version of another device's binding");
+$locateRead('show.outside', $locationOf($uuidOf('valve-05'), '00000000-0000-4000-8000-0000000ab8d1'), null, 404, 'a device outside the grant');
+$locateRead('show.outside.no-version', $locationOf($uuidOf('valve-05'), null), null, 422, 'a device outside the grant, without a version');
+$locateRead('show.not-an-event', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1', 'event-1'), null, 404, 'an event that is no UUID');
+$locateRead('show.lacks', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), null, 403, 'an application that reads no telemetry', 18);
+$locateRead('show.no-token', $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1'), null, 401, 'no token', 0);
+$bareLocate = $browser();
+$bareLocate->runtime = null;
+$expect($bareLocate->send('apps.locations.show.not-configured', 'GET', $integration($acme, $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1')), null, $bearer(16)), 503, 'no runtime configured');
+DB::statement("delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ab8d%'");
+DB::statement("delete from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000ab8f%'");
 // Sixty a minute for each application: the sixty-first is refused, whoever's address.
 $busy = $browser();
 for ($i = 1; $i <= 60; $i++) {

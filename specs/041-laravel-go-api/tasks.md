@@ -986,6 +986,12 @@ Notes from building Phase 4:
   a day. PHP fix: reconfiguring a webhook left it disabled (the model saved after the
   cancellation saw no change). The contract now lists configure's message-only 422
   and disable's 409.
+  Part 11k ports the location reads: a page of the versions of a device's location
+  binding the runtime applied (failed, pending and other organizations' left out),
+  each with the binding's fields in the order it was stored, and one location event
+  under a version, read from the runtime with the whole binding and the retention in
+  effect. The recorded webhook effects now compare a delivery's due time with the
+  wall clock, which a slow CI run had shown the Go test's transaction time hid.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25
