@@ -14,6 +14,7 @@ import (
 	"app/domain/administration"
 	"app/domain/agents"
 	"app/domain/authentication"
+	"app/domain/billing"
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/geospatial"
@@ -137,6 +138,21 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/admin/settings/telemetry-retention/organizations", Handler: administration.RetentionOrganizations, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/settings/telemetry-retention", Handler: administration.PlatformRetention, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/settings/telemetry-retention", Handler: administration.UpdatePlatformRetention, SignedIn: true},
+	// Billing (spec 041, T078): the catalog, for staff who manage organizations.
+	{Method: http.MethodGet, Path: "/v1/admin/billing/tax-rates", Handler: billing.TaxRates, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing/tax-rates", Handler: billing.StoreTaxRate, SignedIn: true},
+	{Method: http.MethodPatch, Path: "/v1/admin/billing/tax-rates/{taxRate}", Handler: billing.UpdateTaxRate, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing/tax-rates/{taxRate}/archive", Handler: billing.ArchiveTaxRate, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing/settings", Handler: billing.BillingSettings, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing/settings", Handler: billing.UpdateBillingSettings, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-plans", Handler: billing.Plans, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-plans", Handler: billing.StorePlan, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-plans/{billingPlan}", Handler: billing.Plan, SignedIn: true},
+	{Method: http.MethodPatch, Path: "/v1/admin/billing-plans/{billingPlan}", Handler: billing.UpdatePlan, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-plans/{billingPlan}", Handler: billing.DestroyPlan, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-plans/{billingPlan}/prices", Handler: billing.SetPlanPrices, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-plans/{billingPlan}/archive", Handler: billing.ArchivePlan, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-plans/{billingPlan}/restore", Handler: billing.RestorePlan, SignedIn: true},
 	// The device runtime's own routes, outside the public contract.
 	{Method: http.MethodGet, Path: "/internal/devices/state", Handler: devices.RuntimeState, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/outbox/claim", Handler: devices.ClaimOutbox, Runtime: true},
@@ -428,7 +444,7 @@ var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{geofence}": true,
+	"{geofence}": true, "{taxRate}": true, "{billingPlan}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
