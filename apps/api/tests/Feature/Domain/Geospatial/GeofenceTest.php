@@ -106,6 +106,29 @@ final class GeofenceTest extends TestCase
         $this->getJson('/api/v1/organizations/'.$other->uuid.'/geofences/'.$this->fence->uuid.'/events')->assertNotFound();
     }
 
+    public function test_events_at_the_same_moment_list_the_later_recorded_first(): void
+    {
+        $assignment = GeofenceAssignment::where('geofence_id', $this->fence->id)->firstOrFail();
+        $at = now()->toIso8601String();
+        // Rows written out of id order, so neither the order written nor chance sorts them.
+        $base = (int) DB::table('geofence_events')->max('id') + 100;
+        $ids = [];
+        foreach ([3, 1, 5, 2, 4, 7, 6] as $i => $offset) {
+            $uuid = (string) Str::uuid();
+            $ids[$uuid] = $base + $offset;
+            $type = $i % 2 === 0 ? 'entered' : 'exited';
+            $event = ['uuid' => $uuid, 'geofence_uuid' => $this->fence->uuid, 'type' => $type, 'occurred_at' => $at];
+            DB::table('geofence_events')->insert(['id' => $base + $offset, 'uuid' => $uuid, 'organization_id' => $this->organization->id,
+                'geofence_id' => $this->fence->id, 'geofence_assignment_id' => $assignment->id, 'transition_id' => str_repeat((string) $i, 64),
+                'type' => $type, 'source_event_uuid' => (string) Str::uuid(), 'snapshot' => json_encode($event, JSON_THROW_ON_ERROR),
+                'occurred_at' => $at, 'recorded_at' => now()]);
+        }
+        arsort($ids);
+
+        $listed = collect($this->getJson($this->url.'/events')->assertOk()->json('data'))->pluck('uuid')->all();
+        $this->assertSame(array_keys($ids), $listed);
+    }
+
     public function test_directory_accepts_an_empty_search_query(): void
     {
         $this->getJson('/api/v1/organizations/'.$this->organization->uuid.'/geofences?search=&page=1')

@@ -37,21 +37,41 @@ type Context struct {
 	Workflow *Workflow
 	// Application is the path's integration application, of whichever organization.
 	Application *IntegrationApplication
-	// Bound are the records the path names through a Binding, by parameter, of
-	// whichever organization.
-	Bound map[string]Bound
+	// bound are the other rows the path names, by parameter (pathModels).
+	bound map[string]*Bound
 	held  map[string]bool
 }
 
-// Binding is a record a path names by UUID, bound as Laravel binds a route's model:
-// one nobody has is a 404 naming the model, before anyone's membership is looked at.
-// A domain registers its own from an init function, the outer record of a path first
-// (`adapter` before `candidate`), which is the order they are bound in.
+// Bound is a row a path names by its UUID, of whichever organization.
+type Bound struct {
+	ID             int64
+	OrganizationID int64
+}
+
+// pathModel is a path parameter Laravel binds to a model by its UUID: a missing row is
+// a 404 naming the model, before anyone's membership is looked at.
+type pathModel struct {
+	param, table, class string
+	// after is the path's segment just before the parameter, or "" for any: routes of
+	// other domains may give the same parameter to another model
+	// (`agent-connections/{connection}`, `adapter-connections/{connection}`).
+	after string
+	// organization is the row's organization column, or "" when it has none.
+	organization string
+}
+
+// pathModels are bound in this order, which is each route's parameter order.
+var pathModels = []pathModel{
+	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, "", "organization_id"},
+	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, "", "organization_id"},
+}
+
+// Binding is a path model another domain binds: a domain registers its own from an init
+// function, the outer record of a path first (`adapter` before `candidate`).
 type Binding struct {
 	// Parameter is the path's parameter, without braces.
 	Parameter string
-	// After is the path's segment just before the parameter: routes of other domains
-	// may give the same parameter to another model (`agent-connections/{connection}`).
+	// After is the path's segment just before the parameter.
 	After string
 	// Table is the record's table, in schema public; it has `id` and `uuid`.
 	Table string
@@ -61,17 +81,12 @@ type Binding struct {
 	Organization string
 }
 
-// Bound is a record a Binding found.
-type Bound struct {
-	ID int64
-	// OrganizationID is the record's organization; 0 when it has none.
-	OrganizationID int64
+// Bind registers a binding. It is meant for init functions.
+func Bind(binding Binding) {
+	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization})
 }
 
-var bindings []Binding
-
-// Bind registers a binding. It is meant for init functions.
-func Bind(binding Binding) { bindings = append(bindings, binding) }
+func (c *Context) BoundAt(param string) *Bound { return c.bound[param] }
 
 // IntegrationApplication is an integration application a path names.
 type IntegrationApplication struct {
@@ -274,27 +289,26 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		application = &applications[0]
 	}
 
-	bound := map[string]Bound{}
-	for _, binding := range bindings {
-		named := r.PathValue(binding.Parameter)
-		if named == "" || !strings.Contains(r.URL.Path+"/", "/"+binding.After+"/"+named+"/") {
+	bound := map[string]*Bound{}
+	for _, model := range pathModels {
+		named := r.PathValue(model.param)
+		if named == "" || (model.after != "" && !strings.Contains(r.URL.Path+"/", "/"+model.after+"/"+named+"/")) {
 			continue
 		}
 		organizationColumn := "0"
-		if binding.Organization != "" {
-			organizationColumn = "coalesce(" + binding.Organization + ", 0)"
+		if model.organization != "" {
+			organizationColumn = "coalesce(" + model.organization + ", 0)"
 		}
-		found, err := db.Select[Bound](r.Context(),
-			`select id, `+organizationColumn+` as organization_id from public.`+binding.Table+` where uuid = ? limit 1`, named)
+		rows, err := db.Select[Bound](r.Context(), `select id, `+organizationColumn+` as organization_id from public.`+model.table+` where uuid = ? limit 1`, named)
 		if err != nil {
 			r.Report(err)
 
 			return api.ServerError()
 		}
-		if len(found) == 0 {
-			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+binding.Class+"] "+named))
+		if len(rows) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+model.class+"] "+named))
 		}
-		bound[binding.Parameter] = found[0]
+		bound[model.param] = &rows[0]
 	}
 
 	if !user.IsSuperAdmin {
@@ -328,7 +342,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Alert:            alert,
 		Workflow:         workflow,
 		Application:      application,
-		Bound:            bound,
+		bound:            bound,
 		held:             held[organization.ID],
 	})))
 }

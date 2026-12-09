@@ -32,7 +32,7 @@ func allowed(r *web.Request, parameter string, permissions ...string) *web.Respo
 	}
 	in := access.In(r.Context())
 	if parameter != "" {
-		if bound, named := in.Bound[parameter]; !named || bound.OrganizationID != in.OrganizationID {
+		if bound := in.BoundAt(parameter); bound == nil || bound.OrganizationID != in.OrganizationID {
 			return api.Message(http.StatusNotFound, "")
 		}
 	}
@@ -47,7 +47,7 @@ func allowed(r *web.Request, parameter string, permissions ...string) *web.Respo
 
 // pathAdapter is the data source the path names; allowed has checked it is here.
 func pathAdapter(r *web.Request) (*adapterRow, error) {
-	adapter, err := adapterByID(r.Context(), access.In(r.Context()).Bound["adapter"].ID)
+	adapter, err := adapterByID(r.Context(), access.In(r.Context()).BoundAt("adapter").ID)
 	if err == nil && adapter == nil {
 		err = errGone
 	}
@@ -231,7 +231,7 @@ func Credentials(r *web.Request) *web.Response {
 		Username  string
 		RevokedAt *time.Time
 	}](r.Context(), `select uuid::text as uuid, name, username, revoked_at from public.device_adapter_credentials where device_adapter_id = ?
-		order by created_at desc, id desc limit 100`, access.In(r.Context()).Bound["adapter"].ID)
+		order by created_at desc, id desc limit 100`, access.In(r.Context()).BoundAt("adapter").ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -279,7 +279,7 @@ func Proposals(r *web.Request) *web.Response {
 	}](r.Context(), `select id, uuid::text as uuid, device_adapter_id, conversation_id::text as conversation_id, user_id, draft_revision, code, summary,
 		evidence::text as evidence, content_hash, status, created_at, updated_at, organization_id, kind, name, artifact_uuid::text as artifact_uuid,
 		source::text as source, fixtures::text as fixtures, removed_fixtures::text as removed_fixtures
-		from public.device_adapter_proposals where device_adapter_id = ? and user_id = ? order by created_at desc, id desc limit 30`, in.Bound["adapter"].ID, in.User.ID)
+		from public.device_adapter_proposals where device_adapter_id = ? and user_id = ? order by created_at desc, id desc limit 30`, in.BoundAt("adapter").ID, in.User.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -509,7 +509,7 @@ func Deliveries(r *web.Request) *web.Response {
 	for _, kind := range kinds {
 		found, err := db.Select[delivery](r.Context(), `select id, uuid::text as uuid, kind, reason, source, source_address, path, content_type, size, delivery_id, error,
 			input::text as input, received_at from public.device_adapter_deliveries where device_adapter_id = ? and kind = ? and received_at >= ?
-			order by received_at desc, id desc limit 20`, access.In(r.Context()).Bound["adapter"].ID, kind, wall(time.Now().Add(-7*24*time.Hour)))
+			order by received_at desc, id desc limit 20`, access.In(r.Context()).BoundAt("adapter").ID, kind, wall(time.Now().Add(-7*24*time.Hour)))
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -566,7 +566,7 @@ func Connections(r *web.Request) *web.Response {
 
 // pathConnection is the connection the path names; allowed has checked it is here.
 func pathConnection(r *web.Request) (*connectionRow, error) {
-	found, err := connectionsWhere(r.Context(), `c.id = ?`, access.In(r.Context()).Bound["connection"].ID)
+	found, err := connectionsWhere(r.Context(), `c.id = ?`, access.In(r.Context()).BoundAt("connection").ID)
 	if err != nil {
 		return nil, err
 	}
