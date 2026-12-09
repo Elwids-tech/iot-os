@@ -701,7 +701,7 @@ func viewOf(ctx context.Context, app managed) (*php.Object, error) {
 			args = append(args, one)
 		}
 		rows, err := db.Select[struct{ UUID, Name, Code string }](ctx, `select uuid::text as uuid, name, code from public.devices where organization_id = ? and uuid in (`+
-			strings.TrimSuffix(strings.Repeat("?, ", len(listed)), ", ")+`)`, args...)
+			strings.TrimSuffix(strings.Repeat("?, ", len(listed)), ", ")+`) order by id`, args...)
 		if err != nil {
 			return nil, err
 		}

@@ -35,7 +35,7 @@ final class OverviewQuery
             ->first();
         $alerts = Alert::where('organization_id', $organization->id);
         $workflows = Workflow::where('organization_id', $organization->id)->where('workflow->schema_version', 'automation-workflow.v2')->whereNull('archived_at');
-        $activeAlerts = (clone $alerts)->whereNull('cleared_at')->with(['workflow:id,name', 'deployment', 'subjectDevice:id,name'])->latest('activated_at')->limit(5)->get();
+        $activeAlerts = (clone $alerts)->whereNull('cleared_at')->with(['workflow:id,name', 'deployment', 'subjectDevice:id,name'])->latest('activated_at')->orderByDesc('id')->limit(5)->get();
         $alertDevices = Device::where('organization_id', $organization->id)->whereIn('uuid', $activeAlerts->map(fn (Alert $alert) => AlertQuery::boundDevice($alert))->filter())->pluck('name', 'uuid');
         $commands = DeviceCommand::whereIn('device_id', Device::where('organization_id', $organization->id)->select('id'))->latest('id')->limit(5)->get();
         $commandDevices = Device::whereIn('id', $commands->pluck('device_id'))->pluck('name', 'id');
@@ -55,7 +55,7 @@ final class OverviewQuery
                     'acknowledged' => $alert->acknowledged_at !== null,
                 ])->values(),
             ],
-            'automations' => (clone $workflows)->selectRaw('deployment_status, count(*) AS count')->groupBy('deployment_status')->pluck('count', 'deployment_status')->map(fn ($count) => (int) $count),
+            'automations' => (clone $workflows)->selectRaw('deployment_status, count(*) AS count')->groupBy('deployment_status')->orderBy('deployment_status')->pluck('count', 'deployment_status')->map(fn ($count) => (int) $count),
             'discovery' => ['pending' => DiscoveryCandidate::where('organization_id', $organization->id)->availableToOnboard()->count()],
             'commands' => [
                 'uncertain' => DeviceCommand::whereIn('device_id', Device::where('organization_id', $organization->id)->select('id'))->where('status', 'uncertain')->count(),

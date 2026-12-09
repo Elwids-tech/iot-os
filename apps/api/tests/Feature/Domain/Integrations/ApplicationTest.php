@@ -8,6 +8,8 @@ use App\Domain\Automation\Models\Alert;
 use App\Domain\Automation\Models\Deployment;
 use App\Domain\Automation\Models\Workflow;
 use App\Domain\Devices\Models\Device;
+use App\Domain\Entities\Models\Entity;
+use App\Domain\Entities\Models\EntityType;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -72,6 +74,24 @@ final class ApplicationTest extends TestCase
     private function contractFixture(string $path): array
     {
         return json_decode((string) file_get_contents(config('devices.contracts_path').'/'.$path), true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** A listed application's devices come in the order they were made, whatever order the database finds them in. */
+    public function test_an_application_lists_its_devices_in_a_fixed_order(): void
+    {
+        // Two places, so an index on (organization, entity) finds the later device first,
+        // and uuids that sort the same way.
+        $site = EntityType::query()->create(['organization_id' => $this->org->id, 'key' => 'yard', 'name' => 'Yard', 'top_level' => true, 'parent_type_keys' => [], 'member_type_keys' => [],
+            'accepts_devices' => true, 'carries_timezone' => true, 'carries_location' => true, 'preset_keys' => []]);
+        [$near, $far] = array_map(fn (string $name) => Entity::query()->create(['organization_id' => $this->org->id, 'entity_type_id' => $site->id, 'name' => $name,
+            'path_name' => $name, 'depth' => 0, 'path' => $name, 'timezone' => 'UTC'])->id, ['Near yard', 'Far yard']);
+        $first = Device::create(['organization_id' => $this->org->id, 'entity_id' => $far, 'code' => 'sdk-1', 'name' => 'First tag', 'uuid' => 'ffffffff-ffff-4fff-8fff-ffffffffffff']);
+        $later = Device::create(['organization_id' => $this->org->id, 'entity_id' => $near, 'code' => 'sdk-2', 'name' => 'Second tag', 'uuid' => '00000000-0000-4000-8000-000000000002']);
+        $this->api($this->admin, 'POST', $this->manage, ['name' => 'Two tags', 'device_uuids' => [$later->uuid, $first->uuid], 'abilities' => ['devices:read']])->assertCreated();
+
+        $listed = $this->api($this->admin, 'GET', $this->manage)->assertOk()->json('data.0.devices');
+
+        $this->assertSame([$first->uuid, $later->uuid], array_column($listed, 'uuid'));
     }
 
     public function test_scopes_and_portal_separation(): void

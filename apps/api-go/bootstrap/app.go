@@ -17,6 +17,7 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/domain/authentication"
+	"app/domain/billing"
 	"app/domain/branding"
 	"app/domain/devices"
 	"app/domain/tickets"
@@ -46,7 +47,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
-		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, tickets.DeliverTicketEmail{}},
+		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, tickets.DeliverTicketEmail{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 

@@ -45,6 +45,29 @@ final class OverviewTest extends TestCase
             'cleared_at' => $active ? null : now(), 'acknowledged_at' => $acknowledged ? now() : null]);
     }
 
+    public function test_alerts_activated_together_and_automation_states_come_in_a_stable_order(): void
+    {
+        $first = $this->device($this->org, 'first', 'active', 'online', 5, 0);
+        $second = $this->device($this->org, 'second', 'active', 'online', 5, 0);
+        $this->alert($this->org, $first, active: true, acknowledged: false);
+        $this->alert($this->org, $second, active: true, acknowledged: false);
+        Alert::query()->update(['activated_at' => now()->subHour()->startOfSecond()]);
+        $actor = User::where('is_super_admin', true)->firstOrFail();
+        foreach (['pending', 'applied', 'failed'] as $status) {
+            Workflow::create(['organization_id' => $this->org->id, 'name' => 'State '.$status, 'workflow' => ['schema_version' => 'automation-workflow.v2', 'nodes' => []],
+                'deployment_status' => $status, 'definition' => [], 'definition_hash' => str_repeat('a', 64), 'updated_by' => $actor->id]);
+        }
+
+        $this->actingAs(User::where('email', 'acme.member@example.test')->firstOrFail(), 'sanctum');
+        $data = $this->getJson('/api/v1/organizations/'.$this->org->uuid.'/overview')->assertOk()->json('data');
+
+        $this->assertSame(['Second', 'First'], array_column($data['alerts']['latest_active'], 'device_name'));
+        $states = array_keys($data['automations']);
+        $sorted = $states;
+        sort($sorted);
+        $this->assertSame($sorted, $states);
+    }
+
     public function test_home_summarizes_attention_items_with_the_device_list_presence_rule(): void
     {
         $online = $this->device($this->org, 'online', 'active', 'online', 5, 0);
