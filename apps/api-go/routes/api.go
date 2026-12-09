@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 	"app/domain/billing"
 	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/domain/entities"
 	"app/domain/geospatial"
 	"app/domain/integrations"
 	"app/support/api"
@@ -226,6 +228,13 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
 	// An organization's automations (spec 041, Part 10a).
 	// The portal's geofences, location bindings and map (spec 041, T056).
+	// The hierarchy's types and presets (spec 041, T055).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeStore, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/entity-types/{type}", Handler: entities.TypeUpdate, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entity-types/{type}", Handler: entities.TypeDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-presets", Handler: entities.PresetIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-presets/{preset}/apply", Handler: entities.PresetApply, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalStore, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences/{geofence}", Handler: geospatial.GeofencePortalShow, SignedIn: true, Organization: true},
@@ -472,7 +481,7 @@ var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{geofence}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
+	"{geofence}": true, "{type}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true,
 }
 
@@ -480,6 +489,10 @@ var uuids = map[string]bool{
 // each with the most digits it may have, or 0 for any number of them (a dashboard's
 // version is `[0-9]{1,9}`).
 var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0}
+
+// shapes are the path parameters the PHP routes constrain with a pattern of their own
+// (`->where('preset', '[a-z_]+')`).
+var shapes = map[string]*regexp.Regexp{"{preset}": regexp.MustCompile(`^[a-z_]+$`)}
 
 func number(segment string) bool {
 	_, constrained := numbers[segment]
@@ -514,6 +527,8 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):
 				wellFormed = wellFormed && digits(asked[i], numbers[segment])
+			case shapes[segment] != nil:
+				wellFormed = wellFormed && shapes[segment].MatchString(asked[i])
 			case strings.HasPrefix(segment, "{"):
 			default:
 				matches = matches && segment == asked[i]

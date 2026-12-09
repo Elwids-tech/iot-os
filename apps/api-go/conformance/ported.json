@@ -969,6 +969,30 @@
       "contract": "sha256:ffd62d1f763b6e13b8dc42dee3314f4d87b556e4f5781980d1e2df8493cdd424",
       "ported_in": "435"
     },
+    "entityType.index": {
+      "contract": "sha256:3cd4542e2907d6c682dc1d81feb814abcec5808dd518e3fa24908697ecc0a77c",
+      "ported_in": "433"
+    },
+    "entityType.store": {
+      "contract": "sha256:bc9dc2558d156a900875ceeb683b442171cb89b19e4193efebda549a65c78f75",
+      "ported_in": "433"
+    },
+    "entityType.update": {
+      "contract": "sha256:33065292977a790b2d593d61789990723a72f964fb9284fc48d7cf9b05118b4d",
+      "ported_in": "433"
+    },
+    "entityType.destroy": {
+      "contract": "sha256:2b4d4447b65256e34558be7a0f929b51baae06c32847aa9cd658ad4ac716c280",
+      "ported_in": "433"
+    },
+    "entityPreset.index": {
+      "contract": "sha256:8a71495d3197942baa82fefd919762b95e77817dadad87b63c7a980a58d84f72",
+      "ported_in": "433"
+    },
+    "entityPreset.apply": {
+      "contract": "sha256:190d77dcaaf8b0d88dbdc6d064e855f03f358e192d282b70edf29a49fe983082",
+      "ported_in": "433"
+    },
     "adapter.index": {
       "contract": "sha256:8e1cb0cc293c64fb8037727bede5e421da312e3245d1f97ac132969f1a14334f",
       "ported_in": "432"
