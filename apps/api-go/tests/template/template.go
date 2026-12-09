@@ -50,6 +50,7 @@ var sources = []string{
 	"tooling/api-go/record-examples.php",
 	"tooling/api-go/record-examples-geospatial.php",
 	"tooling/api-go/record-examples-entities.php",
+	"tooling/api-go/record",
 	"services/runtime/internal/storage/schema.sql",
 	"tooling/api-go/role.sql",
 }
