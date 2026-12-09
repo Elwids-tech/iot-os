@@ -340,7 +340,7 @@ $examples['adapter-reads.order'] = ['request' => ['method' => 'ORDER', 'path' =>
 
 // Put back what was there.
 $app = $boot();
-DB::unprepared(<<<'SQL'
+$adapterReadsCleanup = <<<'SQL'
     delete from public.device_adapter_outcome_counts where device_adapter_id between 970000 and 979999;
     delete from public.device_adapter_poll_runs where id between 970000 and 979999;
     delete from public.device_adapter_deliveries where id between 970000 and 979999;
@@ -357,4 +357,5 @@ DB::unprepared(<<<'SQL'
     delete from public.device_adapter_tenants where id between 970000 and 979999;
     delete from public.device_profile_artifacts where id between 970000 and 979999;
     delete from public.device_profiles where id between 970000 and 979999;
-    SQL);
+    SQL;
+DB::unprepared($adapterReadsCleanup);

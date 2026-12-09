@@ -98,6 +98,9 @@ type RuntimeExchange struct {
 		Moments []string `json:"moments"`
 		// Unordered are the lists of the body (dotted paths) that come in no order.
 		Unordered []string `json:"unordered"`
+		// Patterned are the places in the body that hold a secret made while answering
+		// (a password, a generated signing secret), each with the pattern it must match.
+		Patterned map[string]string `json:"patterned"`
 	} `json:"request"`
 	Response struct {
 		Status int    `json:"status"`

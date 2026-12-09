@@ -70,14 +70,14 @@ func NewWithRuntime(t testing.TB, with ...laraveltest.Option) (*laraveltest.Clie
 	t.Helper()
 	runtime := newRuntime(t)
 
-	return build(t, nil, map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken}, with...), runtime
+	return build(t, nil, runtimeVariables(runtime), with...), runtime
 }
 
 // NewWithRuntimeEnv is NewWithRuntime with more environment variables.
 func NewWithRuntimeEnv(t testing.TB, env map[string]string, with ...laraveltest.Option) (*laraveltest.Client, *Runtime) {
 	t.Helper()
 	runtime := newRuntime(t)
-	variables := map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken}
+	variables := runtimeVariables(runtime)
 	for name, value := range env {
 		variables[name] = value
 	}
@@ -91,13 +91,20 @@ func NewWithRuntimeEnv(t testing.TB, env map[string]string, with ...laraveltest.
 func NewWithProviders(t testing.TB, env map[string]string, with ...laraveltest.Option) (*laraveltest.Client, *Runtime) {
 	t.Helper()
 	runtime := newRuntime(t)
-	variables := map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken,
-		"OPENAI_URL": runtime.URL + "/openai/v1", "ANTHROPIC_URL": runtime.URL + "/anthropic/v1"}
+	variables := runtimeVariables(runtime)
+	variables["OPENAI_URL"] = runtime.URL + "/openai/v1"
+	variables["ANTHROPIC_URL"] = runtime.URL + "/anthropic/v1"
 	for name, value := range env {
 		variables[name] = value
 	}
 
 	return build(t, nil, variables, with...), runtime
+}
+
+// runtimeVariables point the device runtime and the adapter manager at the fake.
+func runtimeVariables(runtime *Runtime) map[string]string {
+	return map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken,
+		"IOT_ADAPTER_MANAGER_URL": runtime.URL, "IOT_ADAPTER_MANAGER_TOKEN": ManagerToken}
 }
 
 // Probe is an application changed for one test of the test tooling itself: routes
