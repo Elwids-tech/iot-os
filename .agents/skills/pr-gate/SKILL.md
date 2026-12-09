@@ -56,6 +56,7 @@ Run every row that applies to the sorted change. Fix what fails before pushing.
 | `services/runtime/**` | `gofmt` and `go test ./...` from `services/runtime` |
 | `apps/portal/**`, `apps/admin/**`, `packages/**` | `pnpm --filter @iot-os/portal lint` (and admin), plus the unit tests of the touched package |
 | `services/adapters/**`, `tooling/**/*.py` | that job's tests |
+| any `*.md` (docs, specs, skills) | `python3 tooling/docs/check_links.py`: a relative link must resolve from where its file sits, including in a copied skill |
 
 A change that the running application serves also goes through
 [local-container-verification](../../../.agents/skills/local-container-verification/SKILL.md).
