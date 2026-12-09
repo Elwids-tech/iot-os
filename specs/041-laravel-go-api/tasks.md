@@ -632,6 +632,12 @@ Notes from building Phase 4:
 ## Phase 6: Places and reference — User Story 4 (P2)
 
 - [ ] T055 [US4] Port Entities by the recipe
+  Part 13b (#433) ported the hierarchy's types and presets: types listed (the Site type made
+  on first use), made, changed and deleted with their rules and messages, and the
+  built-in presets previewed and applied (a type name taken gets the preset's name in
+  brackets). A type of another organization is not found before membership is
+  checked; a preset key outside `[a-z_]+` is no route at all. Naming templates match
+  as PCRE does, a final line break included.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read

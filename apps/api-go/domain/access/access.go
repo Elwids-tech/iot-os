@@ -82,6 +82,7 @@ type pathModel struct {
 var pathModels = []pathModel{
 	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, "", "organization_id"},
 	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, "", "organization_id"},
+	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`, "", "organization_id"},
 }
 
 // Binding is a path model another domain binds: a domain registers its own from an init

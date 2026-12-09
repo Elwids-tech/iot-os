@@ -10612,6 +10612,10 @@ DB::table('jobs')->delete();
 
 require __DIR__.'/record-examples-geospatial.php';
 
+/* ------------------------------------------- the hierarchy's types and presets */
+
+require __DIR__.'/record-examples-entities.php';
+
 /* ------------------------------------------- sections kept in files of their own */
 
 // Larger sections live in tooling/api-go/record, one file each, run in name order with
