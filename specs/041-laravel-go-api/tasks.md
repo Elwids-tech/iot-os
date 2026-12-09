@@ -649,6 +649,10 @@ Notes from building Phase 4:
   422, retry's 409 and a location binding's message-only 422. Events at the same
   moment list the later recorded first, in PHP too (it had no tie-break).
 - [ ] T057 [P] [US4] Port Overview, Help and Connectivity by the recipe
+  Part 13h ports Help (3 operations: a section's page, the article list and search,
+  an article). The pre-build step embeds `apps/api/resources/help`; the build checks
+  the library as HelpCatalog does and renders it with goldmark, whose HTML matched
+  League CommonMark's on every section. Left: Overview and Connectivity's own parts.
 
 ## Phase 7: Devices — User Story 4 (P2)
 

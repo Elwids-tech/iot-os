@@ -20,6 +20,7 @@ import (
 	"app/domain/devices"
 	"app/domain/entities"
 	"app/domain/geospatial"
+	"app/domain/help"
 	"app/domain/integrations"
 	"app/domain/tickets"
 	"app/support/api"
@@ -111,6 +112,10 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/auth/confirm-passkey/options", Handler: authentication.ConfirmPasskeyOptions, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/confirm-passkey", Handler: authentication.ConfirmWithPasskey, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/two-step/reset", Handler: authentication.ResetTwoStep, SignedIn: true},
+	// The Help library (spec 007, spec 041 T057).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/page", Handler: help.Page, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles", Handler: help.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles/{slug}", Handler: help.Show, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/context", Handler: administration.Context, SignedIn: true, Organization: true},
 	// The administration routes bind the organization and authorize in the handler, as
 	// the PHP controllers do: platform staff who manage organizations reach any of them.
@@ -510,7 +515,11 @@ var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}
 
 // shapes are the path parameters the PHP routes constrain with a pattern of their own
 // (`->where('preset', '[a-z_]+')`).
-var shapes = map[string]*regexp.Regexp{"{preset}": regexp.MustCompile(`^[a-z_]+$`)}
+var shapes = map[string]*regexp.Regexp{
+	"{preset}": regexp.MustCompile(`^[a-z_]+$`),
+	// A Help article's slug.
+	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
+}
 
 func number(segment string) bool {
 	_, constrained := numbers[segment]
