@@ -8610,6 +8610,8 @@ $token = static function (string $name, array|string $body, int $status, array $
     // A token is made while answering: the Go tests open and check each one.
     if ($status === 200) {
         $examples['oauth.token.'.$name]['patterned'] = ['access_token' => '^eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$', 'refresh_token' => '^def50200[0-9a-f]+$'];
+        // PHP counts the seconds left when it answers, 3600 or 3599 across a second.
+        $examples['oauth.token.'.$name]['numbered'] = ['expires_in'];
         if (! isset(json_decode(json_encode($examples['oauth.token.'.$name]['response']['body']), true)['refresh_token'])) {
             unset($examples['oauth.token.'.$name]['patterned']['refresh_token']);
         }
