@@ -1097,7 +1097,18 @@ Notes from building Phase 4:
   still answers 409 until confirmed, and once confirmed keeps the old period for the
   grace days. Billing emails are not ported yet: a change that would owe one (a
   shortened retention on an account with owners, a device-limit threshold reached) is
-  refused as not ported, whole, until the part that ports the emails.
+  refused as not ported, whole, until the part that ports the emails. Part 13b ports
+  them and lifts the holds: the notices ledger (`billing_notices`, once per account,
+  kind and key) and `DeliverBillingEmail` on the alerts queue, which checks ownership
+  and a verified address again before it sends. The retention reduction and usage
+  threshold emails are written as PHP's plain-text views write them, and go out once
+  the change commits, as `DB::afterCommit` sends them. Part 13c ports the platform's
+  billing accounts (7 operations): the list and its filters, an account's page (its
+  allowances by source, this month's usage with shares, prices with overrides and its
+  history in PHP's words, ties ordered by rank), creating, editing, deleting and owners.
+  Deleting ends the plan, records an ended trial and releases the portal addresses.
+  `?plan=` with a value that is not a UUID answers 500 in PHP (PostgreSQL refuses the
+  cast), so the recording asks with an unknown UUID instead.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe
