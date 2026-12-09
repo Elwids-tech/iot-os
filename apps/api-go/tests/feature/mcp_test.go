@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
@@ -15,9 +16,14 @@ import (
 // asked, then what it left behind held against what PHP left.
 
 func Test_mcp(t *testing.T) {
-	client := oauthBuild(t, oauthKeys(t), "true", "true", "*")
+	keys := oauthKeys(t)
+	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_AGENTS_ENABLED": "true", "IOT_PARTNER_CONNECTIONS_ENABLED": "true",
+		"IOT_AGENTS_REDIRECT_DOMAINS": "*", "PASSPORT_PRIVATE_KEY": keys.Private, "PASSPORT_PUBLIC_KEY": keys.Public})
 	exec(t, client, recordedSQL(t, "mcp.setup"))
 	agent := tests.NewBrowser(t, client.Client)
+	// The agent's calls are checked against what the PHP application asked the runtime:
+	// nothing, but for get_device_health.
+	agent.Runtime = runtime
 	order := recordedOrder(t, "mcp.order")
 	if len(order) == 0 {
 		t.Fatal("no recorded request to replay")
@@ -40,6 +46,60 @@ func Test_mcp(t *testing.T) {
 	agent.Replay("mcp.busy")
 	t.Logf("%d recorded requests replayed", len(order)+1)
 	organizationEffects(t, client, "mcp.effects")
+
+	// The tools, each recorded in the connection's activity.
+	tools := recordedOrder(t, "mcp.tool.order")
+	if len(tools) == 0 {
+		t.Fatal("no recorded tool call to replay")
+	}
+	for _, name := range tools {
+		agent.Replay(name)
+	}
+	organizationEffects(t, client, "mcp.tool.effects")
+
+	// The overview (Part 12f): the portal's home for each person, and get_overview, over
+	// fixtures in every state.
+	exec(t, client, recordedSQL(t, "overview.setup"))
+	admin, viewer, nobody, guest := tests.NewBrowser(t, client.Client), tests.NewBrowser(t, client.Client), tests.NewBrowser(t, client.Client), tests.NewBrowser(t, client.Client)
+	for _, person := range []struct {
+		browser *tests.Browser
+		email   string
+	}{{admin, "admin@example.test"}, {viewer, "viewer@example.test"}, {nobody, "nobody@example.test"}} {
+		if res := person.browser.SignIn(person.email); res.Status != http.StatusOK {
+			t.Fatalf("%s is not signed in: %d %s", person.email, res.Status, res.Body)
+		}
+	}
+	overview := recordedOrder(t, "overview.order")
+	if len(overview) == 0 {
+		t.Fatal("no recorded overview to replay")
+	}
+	for _, name := range overview {
+		browser := admin
+		switch {
+		case strings.HasPrefix(name, "mcp.tool."):
+			browser = agent
+		case name == "overview.viewer":
+			browser = viewer
+		case name == "overview.nobody":
+			browser = nobody
+		case name == "overview.guest":
+			browser = guest
+		}
+		browser.Replay(name)
+	}
+	organizationEffects(t, client, "overview.effects")
+
+	// One device's health (get_device_health): its state, source, offline alert and
+	// readings, with the runtime answering each way it may.
+	exec(t, client, recordedSQL(t, "health.setup"))
+	health := recordedOrder(t, "health.order")
+	if len(health) == 0 {
+		t.Fatal("no recorded health call to replay")
+	}
+	for _, name := range health {
+		agent.Replay(name)
+	}
+	organizationEffects(t, client, "health.effects")
 }
 
 // With agents switched off the endpoint is not there, whatever the token.
