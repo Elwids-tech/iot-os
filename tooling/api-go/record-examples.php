@@ -9149,6 +9149,202 @@ foreach ($accessWas as $was) {
     DB::table('organizations')->where('id', $was->id)->update((array) $was);
 }
 
+/* ------------------------------------------------------------------ the MCP endpoint */
+
+// The endpoint agents call (spec 041, Part 12d, T076): laravel/mcp's JSON-RPC over HTTP
+// behind Passport's token and the connection the token belongs to. Each agent's token
+// is signed as Passport signs one, for a connection in each state AuthenticateAgent
+// weighs; the tools' own answers are recorded with their port.
+$app = $boot();
+$oauthEnv('true', 'true');
+$mcpSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        vault bigint := (select id from public.organizations where slug = 'vault-works');
+        admin bigint := (select id from public.users where email = 'admin@example.test');
+        viewer bigint := (select id from public.users where email = 'viewer@example.test');
+    begin
+        update public.organizations set partner_connections_enabled = true where id = acme;
+        update public.organizations set agent_access_enabled = true where id = vault;
+        insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at)
+          select ('00000000-0000-4000-8000-00000000ac4' || n)::uuid, name, null, null, '["https:\/\/agent.example.test\/callback"]', '["authorization_code","refresh_token"]', false,
+              '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from (values (1, 'Claude'), (2, 'Drafting agent'), (3, 'Plant partner'), (4, 'Harbour agent'), (5, 'Vault agent'), (6, 'Expired agent'), (7, 'Lost agent'), (8, 'Busy agent')) as v(n, name);
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, revoked_at, oauth_client_id, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ac4e3', acme, 'Plant partner', '["devices:read"]', '[]', null, null, '00000000-0000-4000-8000-00000000ac43', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.agent_connections (uuid, user_id, organization_id, oauth_client_id, access_level, integration_application_id, last_used_at, expires_at, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ac4a' || n)::uuid, person, organization, ('00000000-0000-4000-8000-00000000ac4' || n)::uuid, level,
+              case when n = 3 then (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ac4e3') end,
+              used, expires, '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from (values (1, admin, acme, 'read', null::timestamp, '2099-01-01 00:00:00'::timestamp), (2, viewer, acme, 'draft', null, '2099-01-01 00:00:00'),
+                (3, admin, acme, 'operate', null, '2099-01-01 00:00:00'), (4, admin, harbour, 'read', null, '2099-01-01 00:00:00'),
+                (5, admin, vault, 'read', null, '2099-01-01 00:00:00'), (6, admin, acme, 'read', null, '2026-01-01 00:00:00'),
+                (8, admin, acme, 'read', '2099-01-01 00:00:00', '2099-01-01 00:00:00')) as v(n, person, organization, level, used, expires);
+        insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at)
+          select lpad('mcp' || n, 80, '0'), case when n = 2 then viewer else admin end, ('00000000-0000-4000-8000-00000000ac4' || least(n, 8))::uuid,
+              null, '["mcp:use"]', n = 9, '2026-01-09 08:00:00', '2026-01-09 08:00:00', '2099-01-01 00:00:00'
+            from generate_series(1, 9) as n;
+        update public.oauth_access_tokens set client_id = '00000000-0000-4000-8000-00000000ac41' where id = lpad('mcp9', 80, '0');
+        insert into public.oauth_refresh_tokens (id, access_token_id, revoked, expires_at)
+          select lpad('mcp-refresh' || n, 80, '0'), lpad('mcp' || n, 80, '0'), false, '2099-01-01 00:00:00' from generate_series(6, 7) as n;
+    end $$;
+    SQL;
+DB::unprepared($mcpSetup);
+$examples['mcp.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $mcpSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// The agents' tokens, as Passport signs them: 1–8 for the client of the same number
+// (2 is Vik's), 9 is revoked, 10 has no row.
+$mcpTokens = [];
+foreach (range(1, 10) as $n) {
+    $person = (string) User::query()->where('email', $n === 2 ? 'viewer@example.test' : 'admin@example.test')->value('id');
+    $token = new \Laravel\Passport\Bridge\AccessToken($person, [], new \Laravel\Passport\Bridge\Client('00000000-0000-4000-8000-00000000ac4'.min($n === 9 ? 1 : $n, 8)));
+    $token->setIdentifier(str_pad('mcp'.$n, 80, '0', STR_PAD_LEFT));
+    $token->setExpiryDateTime(new DateTimeImmutable('2099-01-01 00:00:00'));
+    $token->setPrivateKey(new \League\OAuth2\Server\CryptKey($oauthPrivate, null, false));
+    $mcpTokens[$n] = $token->toString();
+}
+
+$mcpOrder = [];
+$mcpAgent = $browser();
+$mcpAgent->address = '198.51.100.142';
+$mcp = static function (string $name, ?int $token, string $raw, int $status, array $headers = [], string $method = 'POST') use (&$mcpOrder, $mcpAgent, $mcpTokens, $expect): void {
+    // The text is sent as it is: Laravel still reads `application/json; charset=utf-8` as JSON.
+    $headers = ['Accept' => 'application/json, text/event-stream', 'Content-Type' => 'application/json; charset=utf-8',
+        ...($token === null ? [] : ['Authorization' => 'Bearer '.$mcpTokens[$token]]), ...$headers];
+    $expect($mcpAgent->sendForm('mcp.'.$name, $method, '/mcp', $raw, $headers), $status, 'mcp.'.$name);
+    $mcpOrder[] = 'mcp.'.$name;
+};
+$latest = '{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}';
+$now = static fn (string $method, ?string $name = null): array => ['MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => $method, ...($name === null ? [] : ['Mcp-Name' => $name])];
+
+// Who may call, and who is turned away.
+$mcp('guest', null, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('garbage', null, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401, ['Authorization' => 'Bearer nonsense']);
+$mcp('revoked', 9, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('no-row', 10, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('no-connection', 7, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('expired', 6, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('expired.again', 6, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('partner', 3, '{"jsonrpc":"2.0","id":"p-1","method":"tools/list"}', 200);
+$mcp('switched-off', 4, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}', 200);
+$mcp('not-member', 5, '{"jsonrpc":"2.0","id":2.5,"method":"tools/list"}', 200);
+$mcp('not-member.garbage', 5, '{not json', 200);
+$mcp('get', 1, '', 405, [], 'GET');
+$mcp('delete', 1, '', 405, [], 'DELETE');
+$mcp('get.guest', null, '', 405, [], 'GET');
+
+// The session an agent opens today (the 2025 protocol, no _meta).
+$mcp('initialize', 1, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-ai","version":"0.1.0"}}}', 200);
+$mcp('initialize.old', 1, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}', 200);
+$mcp('initialize.header', 1, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}', 200, ['MCP-Protocol-Version' => '2025-11-25']);
+$mcp('initialize.header-old', 1, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}', 400, ['MCP-Protocol-Version' => '2024-11-05']);
+$mcp('initialize.drafts', 2, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}', 200);
+$mcp('initialized', 1, '{"jsonrpc":"2.0","method":"notifications/initialized"}', 202);
+$mcp('ping', 1, '{"jsonrpc":"2.0","id":"ping-1","method":"ping"}', 200);
+$mcp('tools', 1, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}', 200);
+$mcp('tools.drafts', 2, '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}', 200);
+$mcp('tools.page', 1, '{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"per_page":3}}', 200);
+$mcp('tools.next', 1, '{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"per_page":3,"cursor":"'.base64_encode('{"offset":3}').'"}}', 200);
+$mcp('tools.last', 1, '{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{"per_page":3,"cursor":"'.base64_encode('{"offset":6}').'"}}', 200);
+$mcp('tools.past', 1, '{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{"cursor":"'.base64_encode('{"offset":40}').'"}}', 200);
+$mcp('tools.bad-cursor', 1, '{"jsonrpc":"2.0","id":6,"method":"tools/list","params":{"cursor":"nonsense"}}', 200);
+$mcp('tools.negative', 1, '{"jsonrpc":"2.0","id":6,"method":"tools/list","params":{"per_page":2,"cursor":"'.base64_encode('{"offset":-4}').'"}}', 200);
+$mcp('tools.many', 1, '{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"per_page":500}}', 200);
+$mcp('tools.per-page-text', 1, '{"jsonrpc":"2.0","id":8,"method":"tools/list","params":{"per_page":"2"}}', 500);
+$mcp('resources', 1, '{"jsonrpc":"2.0","id":9,"method":"resources/list"}', 200);
+$mcp('templates', 1, '{"jsonrpc":"2.0","id":10,"method":"resources/templates/list"}', 200);
+$mcp('prompts', 1, '{"jsonrpc":"2.0","id":11,"method":"prompts/list"}', 200);
+$mcp('prompts.get', 1, '{"jsonrpc":"2.0","id":12,"method":"prompts/get","params":{"name":"summary"}}', 400);
+$mcp('resources.read', 1, '{"jsonrpc":"2.0","id":13,"method":"resources/read","params":{"uri":"file:///devices"}}', 400);
+$mcp('completion', 1, '{"jsonrpc":"2.0","id":14,"method":"completion/complete","params":{}}', 404);
+$mcp('discover', 1, '{"jsonrpc":"2.0","id":15,"method":"server/discover"}', 200);
+$mcp('listen', 1, '{"jsonrpc":"2.0","id":16,"method":"subscriptions/listen"}', 200);
+$mcp('unknown', 1, '{"jsonrpc":"2.0","id":17,"method":"tools/destroy"}', 404);
+$mcp('notification.unknown', 1, '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}', 202);
+$mcp('call.no-name', 1, '{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"arguments":{}}}', 400);
+$mcp('call.unknown', 1, '{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"delete_device","arguments":{}}}', 400);
+$mcp('call.arguments-list', 1, '{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"list_sites","arguments":[1]}}', 400);
+
+// What is not a JSON-RPC request.
+$mcp('parse', 1, '{"jsonrpc":', 400);
+$mcp('empty', 1, '', 400);
+$mcp('version', 1, '{"jsonrpc":"1.0","id":21,"method":"ping"}', 400);
+$mcp('no-version', 1, '{"id":21,"method":"ping"}', 400);
+$mcp('id-null', 1, '{"jsonrpc":"2.0","id":null,"method":"ping"}', 400);
+$mcp('id-list', 1, '{"jsonrpc":"2.0","id":[1],"method":"ping"}', 400);
+$mcp('method-number', 1, '{"jsonrpc":"2.0","id":22,"method":5}', 400);
+$mcp('params-list', 1, '{"jsonrpc":"2.0","id":23,"method":"ping","params":[1,2]}', 400);
+$mcp('batch', 1, '[{"jsonrpc":"2.0","id":24,"method":"ping"}]', 400);
+$mcp('scalar', 1, '"ping"', 500);
+$mcp('notification.no-method', 1, '{"jsonrpc":"2.0"}', 400);
+$mcp('notification.params-list', 1, '{"jsonrpc":"2.0","method":"notifications/initialized","params":[1]}', 400);
+$mcp('notification.version', 1, '{"method":"notifications/initialized"}', 400);
+
+// The 2026 protocol: each request names its version and the headers mirror the body.
+$mcp('latest.tools', 1, '{"jsonrpc":"2.0","id":30,"method":"tools/list","params":{"_meta":'.$latest.'}}', 200, $now('tools/list'));
+$mcp('latest.ping', 1, '{"jsonrpc":"2.0","id":31,"method":"ping","params":{"_meta":'.$latest.'}}', 200, $now('ping'));
+$mcp('latest.discover', 1, '{"jsonrpc":"2.0","id":32,"method":"server/discover","params":{"_meta":'.$latest.'}}', 200, $now('server/discover'));
+$mcp('latest.no-headers', 1, '{"jsonrpc":"2.0","id":33,"method":"tools/list","params":{"_meta":'.$latest.'}}', 400);
+$mcp('latest.method-differs', 1, '{"jsonrpc":"2.0","id":34,"method":"tools/list","params":{"_meta":'.$latest.'}}', 400, $now('ping'));
+$mcp('latest.version-differs', 1, '{"jsonrpc":"2.0","id":35,"method":"tools/list","params":{"_meta":'.$latest.'}}', 400, ['MCP-Protocol-Version' => '2025-06-18', 'Mcp-Method' => 'tools/list']);
+$mcp('latest.no-name', 1, '{"jsonrpc":"2.0","id":36,"method":"tools/call","params":{"name":"list_sites","_meta":'.$latest.'}}', 400, $now('tools/call'));
+$mcp('latest.name-differs', 1, '{"jsonrpc":"2.0","id":37,"method":"tools/call","params":{"name":"list_sites","_meta":'.$latest.'}}', 400, $now('tools/call', 'get_overview'));
+$mcp('latest.name-encoded', 1, '{"jsonrpc":"2.0","id":38,"method":"tools/call","params":{"name":"delete_device","_meta":'.$latest.'}}', 400, $now('tools/call', '=?base64?'.base64_encode('delete_device').'?='));
+$mcp('latest.unsupported', 1, '{"jsonrpc":"2.0","id":39,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-06-18","io.modelcontextprotocol/clientCapabilities":{}}}}', 400,
+    ['MCP-Protocol-Version' => '2025-06-18', 'Mcp-Method' => 'tools/list']);
+$mcp('latest.no-capabilities', 1, '{"jsonrpc":"2.0","id":40,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}', 400, $now('tools/list'));
+$mcp('latest.capabilities-list', 1, '{"jsonrpc":"2.0","id":41,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":[1]}}}', 400, $now('tools/list'));
+$mcp('latest.initialize', 1, '{"jsonrpc":"2.0","id":42,"method":"initialize","params":{"protocolVersion":"2025-06-18","_meta":'.$latest.'}}', 200, $now('initialize'));
+$mcp('latest.notification', 1, '{"jsonrpc":"2.0","method":"notifications/initialized","params":{"_meta":'.$latest.'}}', 202);
+
+// A connection that calls too often: the 121st request in a minute is turned away.
+foreach (range(1, 120) as $n) {
+    $mcpAgent->sendForm('mcp.busy.warm', 'POST', '/mcp', '{"jsonrpc":"2.0","id":'.$n.',"method":"ping"}',
+        ['Accept' => 'application/json, text/event-stream', 'Content-Type' => 'application/json', 'Authorization' => 'Bearer '.$mcpTokens[8]]);
+}
+unset($examples['mcp.busy.warm']);
+$mcp('busy', 8, '{"jsonrpc":"2.0","id":121,"method":"ping"}', 200);
+$examples['mcp.busy']['patterned'] = ['error.message' => '^Too many requests from this connection\\. Retry in [0-9]+ seconds\\.$'];
+$mcpOrder = array_values(array_diff($mcpOrder, ['mcp.busy']));
+
+$mcpEffects = <<<'SQL'
+    select json_build_object(
+        'connections', (select json_agg(json_build_object('uuid', c.uuid, 'used', c.last_used_at > now() - interval '1 hour',
+                'extended', c.expires_at > now() + interval '89 days' and c.expires_at < now() + interval '91 days', 'revoked', c.revoked_at is not null) order by c.uuid)
+            from public.agent_connections c where c.uuid::text like '00000000-0000-4000-8000-0000000ac4a%'),
+        'tokens', (select json_agg(json_build_object('id', ltrim(t.id, '0'), 'revoked', t.revoked,
+                'refresh', (select json_agg(r.revoked) from public.oauth_refresh_tokens r where r.access_token_id = t.id)) order by t.id)
+            from public.oauth_access_tokens t where t.client_id::text like '00000000-0000-4000-8000-00000000ac4%'),
+        'activity', (select count(*) from public.agent_activity a join public.agent_connections c on c.id = a.agent_connection_id
+            where c.uuid::text like '00000000-0000-4000-8000-0000000ac4a%')
+    ) as effects
+    SQL;
+$examples['mcp.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $mcpEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($mcpEffects)->effects)]];
+$examples['mcp.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $mcpOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// With agents switched off the endpoint is not there.
+$oauthEnv('false', 'true');
+$mcp('off', 1, '{"jsonrpc":"2.0","id":1,"method":"ping"}', 404);
+$mcp('off.get', 1, '', 404, [], 'GET');
+$oauthEnv('true', 'false');
+
+// Put back what was there.
+$app = $boot();
+DB::statement("delete from public.oauth_refresh_tokens where access_token_id in (select id from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac4%')");
+DB::statement("delete from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac4%'");
+DB::statement("delete from public.agent_activity where agent_connection_id in (select id from public.agent_connections where uuid::text like '00000000-0000-4000-8000-0000000ac4a%')");
+DB::statement("delete from public.agent_connections where uuid::text like '00000000-0000-4000-8000-0000000ac4a%'");
+DB::statement("delete from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ac4e3'");
+DB::statement("delete from public.oauth_clients where id::text like '00000000-0000-4000-8000-00000000ac4%'");
+DB::statement("update public.organizations set partner_connections_enabled = false where slug = 'acme-manufacturing'");
+DB::statement("update public.organizations set agent_access_enabled = false where slug = 'vault-works'");
+DB::statement('delete from public.cache where key like ?', ['%agent-connection:%']);
+
 // Put back what was there.
 $app = $boot();
 // Agent connections recorded before refer to clients there were: only what this part
