@@ -58,6 +58,7 @@ var pathModels = []pathModel{
 	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`},
 	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`},
 	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`},
+	{"entity", "entities", `App\Domain\Entities\Models\Entity`},
 }
 
 // BoundAt is the row the path parameter names, or nil when the path names none.

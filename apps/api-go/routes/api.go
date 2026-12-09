@@ -72,13 +72,19 @@ var partnerLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(240, "ip", integ
 
 // personLimit is `throttle:30,1` on a signed-in route: thirty a minute for each person,
 // counted across every route that has it.
-var personLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string {
+var personLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", personKey)}}
+
+// searchLimit is `throttle:120,1`: Laravel keys a plain throttle by the person alone,
+// whatever its limit, so it counts the same requests as personLimit.
+var searchLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(120, "user", personKey)}}
+
+func personKey(r *web.Request) string {
 	if user := authentication.Current(r); user != nil {
 		return "person:" + strconv.FormatInt(user.ID, 10)
 	}
 
 	return "person:" + r.IP()
-})}}
+}
 
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
@@ -180,6 +186,11 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
 	// An organization's automations (spec 041, Part 10a).
 	// The portal's geofences, location bindings and map (spec 041, T056).
+	// The hierarchy's entities (spec 041, T055): search and the suggestion before {entity}.
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities", Handler: entities.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/search", Handler: entities.Search, SignedIn: true, Organization: true, Throttle: &searchLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/path-name-suggestion", Handler: entities.PathNameSuggestion, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}", Handler: entities.Show, SignedIn: true, Organization: true},
 	// The hierarchy's types and presets (spec 041, T055).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeStore, SignedIn: true, Organization: true},
@@ -432,7 +443,7 @@ var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{geofence}": true, "{type}": true,
+	"{geofence}": true, "{type}": true, "{entity}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
@@ -462,6 +473,9 @@ func digits(value string, most int) bool {
 
 func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 	asked := strings.Split(r.URL.Path, "/")
+	// A path refused by one route's constraints may be another route's own
+	// (`entities/search` beside `entities/{entity}`): refuse only when none takes it.
+	refused := false
 	for _, operation := range Operations {
 		if operation.Method != r.Method {
 			continue
@@ -484,9 +498,13 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 				matches = matches && segment == asked[i]
 			}
 		}
-		if matches && !wellFormed {
-			return api.RouteNotFound(r)
+		if matches && wellFormed {
+			return next(r)
 		}
+		refused = refused || matches
+	}
+	if refused {
+		return api.RouteNotFound(r)
 	}
 
 	return next(r)

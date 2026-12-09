@@ -154,3 +154,121 @@ foreach ($typesBefore as $kept) {
 }
 DB::table('activity_log')->where('event', 'like', 'entity_type.%')->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();
+
+/* ---------------------------------------------------------- reading the tree */
+
+// A branch under the Packaging hall: an Area that keeps its type's rules, one under it
+// that breaks both (an Area may only sit under a Site; `Mix` is no `A<number>`) and
+// sets a time zone, one under that inheriting it, and an archived Area.
+$app = $boot();
+$readsSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        admin bigint := (select id from public.users where email = 'admin@example.test');
+        hall bigint := (select id from public.entities where organization_id = acme and name = 'Packaging hall');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        area bigint; quay bigint;
+        a1 bigint; mix bigint; deep bigint; old bigint;
+    begin
+        insert into public.entity_types (uuid, organization_id, key, name, top_level, parent_type_keys, member_type_keys, accepts_devices, carries_timezone,
+            carries_location, naming_template, naming_example, preset_keys, created_by, updated_by, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000e7c00', acme, 'area', 'Area', false, '["site"]', '[]', true, true, true, 'A<number>', 'A1', '[]',
+              admin, admin, '2026-01-09 08:00:00', '2026-01-09 08:00:00')
+          returning id into area;
+        insert into public.entities (uuid, organization_id, entity_type_id, parent_id, name, path_name, depth, path, description, timezone, address, latitude, longitude,
+            custom_attributes, created_by, updated_by, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000e7c01', acme, area, hall, 'Area 1', 'A1', 1, 'PackagingHall.A1', null, null, '1 Dock Road', 43.651070, -79.347015,
+              '{"floor":2,"wet":true,"zone":"north"}', admin, admin, '2026-01-09 08:00:00', '2026-01-09 09:00:00')
+          returning id into a1;
+        insert into public.entities (uuid, organization_id, entity_type_id, parent_id, name, path_name, depth, path, description, timezone, created_by, updated_by, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000e7c02', acme, area, a1, 'Mixing bay 50%_off', 'Mix', 2, 'PackagingHall.A1.Mix', 'Where the batches are mixed', 'Europe/Paris',
+              admin, admin, '2026-01-09 08:00:00', '2026-01-09 08:00:00')
+          returning id into mix;
+        insert into public.entities (uuid, organization_id, entity_type_id, parent_id, name, path_name, depth, path, custom_attributes, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000e7c03', acme, area, mix, 'deep corner', 'A4', 3, 'PackagingHall.A1.Mix.A4', '[]', '2026-01-09 08:00:00', '2026-01-09 08:00:00')
+          returning id into deep;
+        insert into public.entities (uuid, organization_id, entity_type_id, parent_id, name, path_name, depth, path, archived_at, archived_by, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000e7c04', acme, area, hall, 'Old area', 'A9', 1, 'PackagingHall.A9', '2026-01-09 10:00:00', admin, '2026-01-09 08:00:00', '2026-01-09 10:00:00')
+          returning id into old;
+        insert into public.entity_types (uuid, organization_id, key, name, top_level, parent_type_keys, member_type_keys, accepts_devices, carries_timezone,
+            carries_location, preset_keys, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000e7c10', harbour, 'quay', 'Quay', true, '[]', '[]', true, true, true, '[]', '2026-01-09 08:00:00', '2026-01-09 08:00:00')
+          returning id into quay;
+        insert into public.entities (uuid, organization_id, entity_type_id, name, path_name, depth, path, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000e7c11', harbour, quay, 'North quay', 'NorthQuay', 0, 'NorthQuay', '2026-01-09 08:00:00', '2026-01-09 08:00:00');
+        insert into public.entity_closure (ancestor_id, descendant_id, depth)
+          select id, id, 0 from public.entities where uuid = '00000000-0000-4000-8000-0000000e7c11';
+        insert into public.entity_closure (ancestor_id, descendant_id, depth) values
+            (a1, a1, 0), (hall, a1, 1), (mix, mix, 0), (a1, mix, 1), (hall, mix, 2),
+            (deep, deep, 0), (mix, deep, 1), (a1, deep, 2), (hall, deep, 3), (old, old, 0), (hall, old, 1);
+    end $$;
+    SQL;
+DB::unprepared($readsSetup);
+$examples['entities.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $readsSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$hallUuid = (string) DB::table('entities')->where('name', 'Packaging hall')->value('uuid');
+$harbourEntity = '00000000-0000-4000-8000-0000000e7c11';
+$entitiesPath = static fn (string $more = ''): string => "/api/v1/organizations/{$acme->uuid}/entities{$more}";
+// Nothing earlier sections counted carries into this one: search's limit counts a
+// person, whom they may have counted too.
+DB::table('cache')->delete();
+
+$guest = $browser();
+$guest->send('entities.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($guest->send('entities.index.guest', 'GET', $entitiesPath()), 401, 'the tree for a guest');
+$nora = $browser();
+$nora->signIn('entities.login.nobody', $nobody->email);
+$expect($nora->send('entities.index.nobody', 'GET', $entitiesPath()), 403, 'the tree of an organization she is not in');
+$expect($nora->send('entities.show.nobody', 'GET', $entitiesPath('/00000000-0000-4000-8000-0000000e7c01')), 403, 'an entity of an organization she is not in');
+$vik = $browser();
+$vik->signIn('entities.login.viewer', $viewer->email);
+$expect($vik->send('entities.index.viewer', 'GET', $entitiesPath()), 200, 'the top level he may see');
+$expect($vik->send('entities.show.viewer', 'GET', $entitiesPath('/00000000-0000-4000-8000-0000000e7c02')), 200, 'an entity he may see');
+$expect($vik->send('entities.show.viewer.harbour', 'GET', $entitiesPath('/'.$harbourEntity)), 404, "Harbour's entity, not found");
+
+$asha = $browser();
+$asha->signIn('entities.login.admin', $admin->email);
+$entities = static function (string $name, string $more, int $status, string $what) use ($asha, $expect, $entitiesPath): void {
+    $expect($asha->send('entities.'.$name, 'GET', $entitiesPath($more)), $status, $what);
+};
+$entities('index', '', 200, 'the top level by name');
+$entities('index.children', '?parent='.$hallUuid, 200, "the hall's active children");
+$entities('index.archived-only', '?parent='.$hallUuid.'&archived=only', 200, "the hall's archived children");
+$entities('index.archived-with', '?parent='.$hallUuid.'&archived=with', 200, "all the hall's children");
+$entities('index.archived-empty', '?archived=', 200, 'an empty archived filter, which keeps archived ones out');
+$entities('index.deeper', '?parent=00000000-0000-4000-8000-0000000e7c01', 200, 'a level further down');
+$entities('index.page-2', '?parent='.$hallUuid.'&page=2', 200, 'a page past the end');
+$entities('index.invalid', '?parent=hall&archived=all&page=0', 422, 'filters of the wrong shape');
+$entities('index.unknown-parent', '?parent=00000000-0000-4000-8000-0000000e7cff', 404, 'a parent that is not there');
+$entities('index.harbour-parent', '?parent='.$harbourEntity, 404, "a parent of Harbour's");
+$entities('search.missing', '/search', 422, 'a search without text');
+$entities('search.short', '/search?q=a', 422, 'a search of one character');
+$entities('search', '/search?q=AREA', 200, 'names holding the text, whatever its case, shallowest first');
+$entities('search.path', '/search?q=hall.a1.', 200, 'paths holding the text');
+$entities('search.wildcards', '/search?q=50%25_', 200, 'percent and underscore taken as they are');
+$entities('search.nothing', '/search?q=zz', 200, 'a search that finds nothing');
+$entities('show', '/00000000-0000-4000-8000-0000000e7c01', 200, 'an entity with its attributes and location');
+$entities('show.outside', '/00000000-0000-4000-8000-0000000e7c02', 200, 'an entity outside its type\'s rules, with its own time zone');
+$entities('show.inherited', '/00000000-0000-4000-8000-0000000e7c03', 200, 'an entity taking its time zone from above');
+$entities('show.archived', '/00000000-0000-4000-8000-0000000e7c04', 200, 'an archived entity');
+$entities('show.site', '/'.$hallUuid, 200, 'a site');
+$entities('show.harbour', '/'.$harbourEntity, 404, "Harbour's entity");
+$entities('show.unknown', '/00000000-0000-4000-8000-0000000e7cff', 404, 'an entity that is not there');
+$entities('show.not-a-uuid', '/hall', 404, 'a path no entity could have');
+$entities('suggestion.missing', '/path-name-suggestion', 422, 'a suggestion without a name');
+$entities('suggestion', '/path-name-suggestion?name='.rawurlencode('Filler pump P-201'), 200, 'a path name from a name');
+$entities('suggestion.accents', '/path-name-suggestion?name='.rawurlencode('Crème brûlée étage 2'), 200, 'accents folded away');
+$entities('suggestion.nothing', '/path-name-suggestion?name='.rawurlencode('!!! ¿?'), 200, 'nothing usable left');
+$entities('suggestion.long', '/path-name-suggestion?name='.str_repeat('ab+', 40), 200, 'a suggestion cut to 64 characters');
+
+$examples['entities.order'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => array_values(array_filter(array_keys($examples),
+    static fn (string $name): bool => str_starts_with($name, 'entities.') && ! in_array($name, ['entities.setup'], true))),
+    'headers' => new stdClass], 'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Put back what was there.
+$app = $boot();
+DB::table('entities')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000e7c%'")->orderByDesc('depth')->get(['id'])
+    ->each(static fn (object $row) => DB::table('entities')->where('id', $row->id)->delete());
+DB::table('entity_types')->whereIn('uuid', ['00000000-0000-4000-8000-0000000e7c00', '00000000-0000-4000-8000-0000000e7c10'])->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();

@@ -638,6 +638,12 @@ Notes from building Phase 4:
   brackets). A type of another organization is not found before membership is
   checked; a preset key outside `[a-z_]+` is no route at all. Naming templates match
   as PCRE does, a final line break included.
+  Part 13c reads the tree: a level (active, archived or both), a search by name or
+  path (wildcards taken literally, `throttle:120,1` counted with the person's other
+  limits), one entity with its breadcrumb, effective time zone and the rules it
+  breaks, and a path name suggested from a display name. Another organization's
+  entity is not found; `entities/search` beside `entities/{entity}` is refused as no
+  route only when no route takes the path.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read
