@@ -43,6 +43,8 @@ type Application struct {
 	EntityUUIDs []string
 	// GrantRevision counts the changes to its grant; an event cursor names it.
 	GrantRevision int64
+	// TokenID is the token the request came with, none for a person's.
+	TokenID int64
 }
 
 type asked struct {
@@ -113,7 +115,8 @@ func (t Token) handle(r *web.Request, next web.Next, people bool) *web.Response 
 		return api.Message(http.StatusNotFound, "")
 	}
 	application := &Application{ID: token.ApplicationID, UUID: token.UUID, OrganizationID: token.OrganizationID,
-		Abilities: list(&token.Abilities), DeviceUUIDs: list(&token.DeviceUUIDs), EntityUUIDs: list(token.EntityUUIDs), GrantRevision: token.GrantRevision}
+		Abilities: list(&token.Abilities), DeviceUUIDs: list(&token.DeviceUUIDs), EntityUUIDs: list(token.EntityUUIDs), GrantRevision: token.GrantRevision,
+		TokenID: token.ID}
 	held := list(token.TokenAbilities)
 	both := func(ability string) bool {
 		return slices.Contains(application.Abilities, ability) && slices.Contains(held, ability)

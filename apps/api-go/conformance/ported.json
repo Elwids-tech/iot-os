@@ -708,6 +708,10 @@
     "geospatial.map": {
       "contract": "sha256:eb3ece054c169d20eaaaa67d5b68321984efdd8927f4ad779b19b46971d9d912",
       "ported_in": "419"
+    },
+    "telemetryStream.stream": {
+      "contract": "sha256:107706ea1befc27d1989a847472ae3d23a013849752f3dfc43f686a9b816e640",
+      "ported_in": "419"
     }
   }
 }

@@ -244,6 +244,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/telemetry/history", Handler: integrations.TelemetryHistory, Throttle: &integrationLimit, Application: "telemetry:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/location-bindings", Handler: integrations.LocationBindings, Throttle: &integrationLimit, Application: "telemetry:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/locations/{event}", Handler: integrations.LocationShow, Throttle: &integrationLimit, Application: "telemetry:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/telemetry/stream", Handler: integrations.TelemetryStream, Throttle: &integrationLimit, Application: "telemetry:stream"},
 	{Method: http.MethodPost, Path: "/integration/v1/organizations/{organization}/location-map/query", Handler: integrations.LocationMap, Throttle: &integrationLimit, Application: "locations:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/geofences", Handler: integrations.GeofenceIndex, Throttle: &integrationLimit, Application: "geofences:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/geofences/{uuid}", Handler: integrations.GeofenceShow, Throttle: &integrationLimit, Application: "geofences:read"},

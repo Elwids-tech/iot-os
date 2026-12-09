@@ -103,8 +103,8 @@ func GeofenceShow(r *web.Request) *web.Response {
 	return runtime.JSON(out)
 }
 
-// authorizeGeofenceDevices refuses a request naming a device outside the grant.
-func authorizeGeofenceDevices(ctx context.Context, application *Application, requested []string) *web.Response {
+// grantCovers is whether every device named is in the grant.
+func grantCovers(ctx context.Context, application *Application, requested []string) (bool, error) {
 	unique := []string{}
 	for _, uuid := range requested {
 		if !slices.Contains(unique, uuid) {
@@ -114,10 +114,17 @@ func authorizeGeofenceDevices(ctx context.Context, application *Application, req
 	granted, args := grant(application)
 	counted, err := db.SelectOne[int64](ctx, `select count(*) from public.devices d where `+granted+` and d.uuid::text = any(?::text[])`,
 		append(args, uuidArray(unique))...)
+
+	return counted == int64(len(unique)), err
+}
+
+// authorizeGeofenceDevices refuses a request naming a device outside the grant.
+func authorizeGeofenceDevices(ctx context.Context, application *Application, requested []string) *web.Response {
+	covered, err := grantCovers(ctx, application, requested)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if counted != int64(len(unique)) {
+	if !covered {
 		return api.Message(http.StatusForbidden, "A requested device is outside the application grant.")
 	}
 

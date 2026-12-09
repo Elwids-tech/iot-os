@@ -253,7 +253,8 @@ func (b *Browser) Replay(name string) *webtest.Response {
 	example := Recorded(b.t, name)
 	headers := map[string]string{}
 	for header, value := range example.Request.Headers {
-		if header != "Accept" && header != "Content-Type" {
+		// Send asks for JSON itself; a request that asked for something else says so.
+		if header != "Content-Type" && (header != "Accept" || value != "application/json") {
 			headers[header] = value
 		}
 	}
@@ -378,6 +379,21 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 
 	// A role's key is random where the role was made: the same shape is enough.
 	body, recorded = randomKey.ReplaceAllString(body, `"key":"custom-*"`), randomKey.ReplaceAllString(recorded, `"key":"custom-*"`)
+
+	// An event stream is text, frame by frame as PHP wrote it.
+	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
+		var text string
+		if len(want.Body) > 0 && string(want.Body) != "null" {
+			if err := json.Unmarshal([]byte(recorded), &text); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if body != text {
+			differs("the stream differs.\nthis application:     %q\nthe PHP application:  %q", body, text)
+		}
+		body, recorded = "", ""
+		want.Body = nil
+	}
 
 	var got, expected any
 	if strings.TrimSpace(body) != "" {
