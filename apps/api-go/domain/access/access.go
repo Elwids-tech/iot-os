@@ -7,6 +7,7 @@ package access
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -51,15 +52,40 @@ type Bound struct {
 // a 404 naming the model, before anyone's membership is looked at.
 type pathModel struct {
 	param, table, class string
+	// after is the path's segment just before the parameter, or "" for any: routes of
+	// other domains may give the same parameter to another model
+	// (`agent-connections/{connection}`, `adapter-connections/{connection}`).
+	after string
+	// organization is the row's organization column, or "" when it has none.
+	organization string
 }
 
 // pathModels are bound in this order, which is each route's parameter order.
 var pathModels = []pathModel{
-	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`},
-	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`},
+	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, "", "organization_id"},
+	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, "", "organization_id"},
 }
 
-// BoundAt is the row the path parameter names, or nil when the path names none.
+// Binding is a path model another domain binds: a domain registers its own from an init
+// function, the outer record of a path first (`adapter` before `candidate`).
+type Binding struct {
+	// Parameter is the path's parameter, without braces.
+	Parameter string
+	// After is the path's segment just before the parameter.
+	After string
+	// Table is the record's table, in schema public; it has `id` and `uuid`.
+	Table string
+	// Class is the PHP model's class, as the 404 names it.
+	Class string
+	// Organization is the record's organization column, or "" when it has none.
+	Organization string
+}
+
+// Bind registers a binding. It is meant for init functions.
+func Bind(binding Binding) {
+	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization})
+}
+
 func (c *Context) BoundAt(param string) *Bound { return c.bound[param] }
 
 // IntegrationApplication is an integration application a path names.
@@ -266,10 +292,14 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 	bound := map[string]*Bound{}
 	for _, model := range pathModels {
 		named := r.PathValue(model.param)
-		if named == "" {
+		if named == "" || (model.after != "" && !strings.Contains(r.URL.Path+"/", "/"+model.after+"/"+named+"/")) {
 			continue
 		}
-		rows, err := db.Select[Bound](r.Context(), `select id, organization_id from public.`+model.table+` where uuid = ? limit 1`, named)
+		organizationColumn := "0"
+		if model.organization != "" {
+			organizationColumn = "coalesce(" + model.organization + ", 0)"
+		}
+		rows, err := db.Select[Bound](r.Context(), `select id, `+organizationColumn+` as organization_id from public.`+model.table+` where uuid = ? limit 1`, named)
 		if err != nil {
 			r.Report(err)
 
