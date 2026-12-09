@@ -105,6 +105,32 @@ type Settings struct {
 	// AgentRedirectDomains are the return addresses an agent may register, as URL
 	// prefixes, or `*` for any (IOT_AGENTS_REDIRECT_DOMAINS, `mcp.redirect_domains`).
 	AgentRedirectDomains []string
+	// Billing is config/billing.php and Stripe's keys (config/cashier.php).
+	Billing Billing
+}
+
+// Billing is what billing reads from the environment (specs 028 and 029).
+type Billing struct {
+	// Currency is the deployment's one currency, upper case (BILLING_CURRENCY).
+	Currency string
+	// StripeSecret and StripeWebhookSecret: card payments are on when both are set.
+	StripeSecret, StripeWebhookSecret string
+	// RetentionGraceDays is how long cleanup keeps the previous period after a billing
+	// change shortens an organization's retention (BILLING_RETENTION_GRACE_DAYS).
+	RetentionGraceDays int
+	// DefaultSMS is the SMS allowance of an account no plan or override sets
+	// (BILLING_DEFAULT_SMS_ALLOWANCE).
+	DefaultSMS int
+	// UsageStaleSeconds: an open month not reported for longer shows as stale.
+	UsageStaleSeconds int
+	// InvoiceDueDays after issue, InvoiceWaitDays after a month ends before an account
+	// whose usage is not final is listed anyway, and CardMinimum, the least Stripe charges.
+	InvoiceDueDays, InvoiceWaitDays, CardMinimum int
+}
+
+// PaymentsEnabled is Payments::enabled.
+func (b Billing) PaymentsEnabled() bool {
+	return strings.TrimSpace(b.StripeSecret) != "" && strings.TrimSpace(b.StripeWebhookSecret) != ""
 }
 
 // Source is how the settings reach a request: the application's services embed it.
@@ -200,6 +226,17 @@ func Read(env *config.Env) Settings {
 		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
 		AppKey:               passport.Key(env.String("APP_KEY", "")),
 		AgentRedirectDomains: compact(strings.Split(env.String("IOT_AGENTS_REDIRECT_DOMAINS", "*"), ",")),
+		Billing: Billing{
+			Currency:            strings.ToUpper(env.String("BILLING_CURRENCY", "USD")),
+			StripeSecret:        env.String("STRIPE_SECRET", ""),
+			StripeWebhookSecret: env.String("STRIPE_WEBHOOK_SECRET", ""),
+			RetentionGraceDays:  phpInt(env.String("BILLING_RETENTION_GRACE_DAYS", "30")),
+			DefaultSMS:          phpInt(env.String("BILLING_DEFAULT_SMS_ALLOWANCE", "0")),
+			UsageStaleSeconds:   phpInt(env.String("BILLING_USAGE_REPORT_STALE_SECONDS", "300")),
+			InvoiceDueDays:      phpInt(env.String("BILLING_INVOICE_DUE_DAYS", "14")),
+			InvoiceWaitDays:     phpInt(env.String("BILLING_INVOICE_WAIT_DAYS", "3")),
+			CardMinimum:         phpInt(env.String("BILLING_CARD_MINIMUM", "50")),
+		},
 	}
 }
 
