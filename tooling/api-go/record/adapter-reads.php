@@ -231,7 +231,10 @@ $adapterRead($readsAsha, 'connection.unknown', $readsPrefix.'/adapter-connection
 $adapterRead($readsAsha, 'certificate.pem', $readsPrefix.'/adapter-connections/00000000-0000-4000-8000-0000000ad060/client-certificate?format=pem', 200);
 $adapterRead($readsAsha, 'certificate.der', $readsPrefix.'/adapter-connections/00000000-0000-4000-8000-0000000ad060/client-certificate', 200);
 // DER is no text: the recording keeps it as base64, and the test compares that.
-$examples['adapter-reads.certificate.der']['response']['body'] = base64_encode((string) $examples['adapter-reads.certificate.der']['response']['body']);
+// The recorder keeps a body that is not text in `body_base64`; this test reads it from `body`.
+$examples['adapter-reads.certificate.der']['response']['body'] = $examples['adapter-reads.certificate.der']['response']['body_base64']
+    ?? base64_encode((string) $examples['adapter-reads.certificate.der']['response']['body']);
+unset($examples['adapter-reads.certificate.der']['response']['body_base64']);
 $adapterRead($readsAsha, 'certificate.unknown-format', $readsPrefix.'/adapter-connections/00000000-0000-4000-8000-0000000ad060/client-certificate?format=crt', 422);
 $adapterRead($readsAsha, 'certificate.elsewhere', $readsPrefix.'/adapter-connections/00000000-0000-4000-8000-0000000ad062/client-certificate', 404);
 
