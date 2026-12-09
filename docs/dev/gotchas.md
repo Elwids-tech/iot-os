@@ -549,9 +549,16 @@ Things that have cost time before. Add to this list when something surprises you
   `apps/api-go/tests/template/template.go` (`sources`) changed. A section `require`d
   from `record-examples.php` (`record-examples-geospatial.php`) was edited, the
   template said it was up to date and the Go test kept replaying the old answers
-  (12-09). List the file there, or rebuild with `--force`. The recorder also needs
-  more memory than PHP's default 128 MB: every request boots the application again
-  and every answer is kept, about 3 MB a request.
+  (12-09). List the file there, or rebuild with `--force`.
+- **Every application the recorder boots stays in memory.** Booting Laravel again in
+  one PHP process keeps about 2 MB of the application before, even after
+  `gc_collect_cycles()` and clearing Eloquent's and the facades' statics; thousands of
+  requests then run out of PHP's default 128 MB (12-09). CI never saw it, because
+  setup-php sets no memory limit. The recorder now flushes the application a request
+  booted before it boots the next (about 0.4 MB is still kept per request) and sets no
+  memory limit of its own: a fixed one lowers a machine whose limit is higher (Herd
+  sets 8 GB). Never keep a request's application for later: it is empty
+  once the next request boots.
 - **A recorder example name is global, and a later one replaces it silently.**
   `alerts.setup`, `alerts.effects` and `workflows.effects` each belonged to an earlier
   section when a new section recorded the same name; the earlier tests then failed

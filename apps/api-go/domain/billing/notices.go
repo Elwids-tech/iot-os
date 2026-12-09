@@ -1,0 +1,237 @@
+package billing
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"go.laravel.com/db"
+	"go.laravel.com/mail"
+	"go.laravel.com/queue"
+
+	"app/support/settings"
+)
+
+// Billing emails (PHP's Notices): each sent once per account, kind and key, through the
+// `billing_notices` ledger. The ledger row goes in first and the owners' emails are
+// queued in the same transaction only when it was inserted, on the alerts queue, so a
+// notice is never queued twice nor recorded without its emails. An account with no one
+// to email gets no notice.
+
+// BillingMail is one billing email's plain values, which the queued job turns into a
+// message when it runs; it carries nothing that can go stale.
+type BillingMail struct {
+	// Kind is "usage_threshold" or "retention_reduced".
+	Kind         string `json:"kind"`
+	AccountUUID  string `json:"account_uuid"`
+	AccountName  string `json:"account_name"`
+	Allowance    string `json:"allowance,omitempty"`
+	Month        string `json:"month,omitempty"`
+	Percent      int64  `json:"percent,omitempty"`
+	Count        int64  `json:"count,omitempty"`
+	Limit        int64  `json:"limit,omitempty"`
+	Organization string `json:"organization,omitempty"`
+	FromDays     int    `json:"from_days,omitempty"`
+	ToDays       int    `json:"to_days,omitempty"`
+	DeletionFrom string `json:"deletion_from,omitempty"`
+	Reminder     bool   `json:"reminder,omitempty"`
+}
+
+// sendNotice is Notices::send: the account's owners get the email once for this kind
+// and key. It reports whether the notice was new.
+func sendNotice(ctx context.Context, account int64, kind, key string, message BillingMail) (bool, error) {
+	owners, err := db.Select[int64](ctx, `select owner.user_id from public.billing_account_owners owner
+		join public.users on users.id = owner.user_id where owner.billing_account_id = ? order by owner.user_id`, account)
+	if err != nil || len(owners) == 0 {
+		return false, err
+	}
+	sent := false
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		result, err := db.Exec(ctx, `insert into public.billing_notices (billing_account_id, kind, key, sent_at) values (?, ?, ?, ?)
+			on conflict do nothing`, account, kind, key, stampNow(ctx))
+		if err != nil {
+			return err
+		}
+		if inserted, err := result.RowsAffected(); err != nil || inserted == 0 {
+			return err
+		}
+		for _, owner := range owners {
+			if _, err := queue.Dispatch(ctx, DeliverBillingEmail{User: owner, Account: account, Mail: message}); err != nil {
+				return err
+			}
+		}
+		sent = true
+
+		return nil
+	})
+
+	return sent, err
+}
+
+// CheckThresholds is UsageThresholds::check (call it once the count commits): an owner hears when a limited allowance
+// passes 80% and again when it is used up, once per threshold, allowance and month.
+// Unlimited allowances, and nothing used, send nothing.
+func CheckThresholds(ctx context.Context, account int64, kind, month string, count int64, limit *int64) error {
+	if limit == nil || count == 0 {
+		return nil
+	}
+	named, err := db.SelectOne[struct {
+		UUID string
+		Name string
+	}](ctx, `select uuid::text as uuid, name from public.billing_accounts where id = ?`, account)
+	if err != nil {
+		return err
+	}
+	for _, percent := range []int64{80, 100} {
+		if count*100 < percent**limit {
+			continue
+		}
+		if _, err := sendNotice(ctx, account, "usage_threshold", fmt.Sprintf("%s:%s:%d", kind, month[:7], percent), BillingMail{
+			Kind: "usage_threshold", AccountUUID: named.UUID, AccountName: named.Name,
+			Allowance: kind, Month: month, Percent: percent, Count: count, Limit: *limit,
+		}); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// DeliverBillingEmail is the PHP job of that name: one billing email to one owner of the
+// account. Ownership and a verified address are checked again when it runs, so someone
+// no longer an owner gets nothing.
+type DeliverBillingEmail struct {
+	User    int64       `json:"user_id"`
+	Account int64       `json:"billing_account_id"`
+	Mail    BillingMail `json:"mail"`
+}
+
+func (DeliverBillingEmail) JobOptions() queue.Options {
+	return queue.Options{
+		Queue:   "alerts",
+		Tries:   5,
+		Backoff: []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute},
+		Timeout: 30 * time.Second,
+	}
+}
+
+func (j DeliverBillingEmail) Handle(ctx context.Context) error {
+	found, err := db.Select[string](ctx, `select users.email from public.users
+		join public.billing_account_owners owner on owner.user_id = users.id and owner.billing_account_id = ?
+		join public.billing_accounts account on account.id = owner.billing_account_id
+		where users.id = ? and users.email_verified_at is not null`, j.Account, j.User)
+	if err != nil || len(found) == 0 {
+		return err
+	}
+	subject, text := j.Mail.render(settings.From(ctx).Portal)
+
+	return mail.Send(ctx, mail.Message{To: []mail.Address{{Email: found[0]}}, Subject: subject, Text: text})
+}
+
+// render is the mailable's subject and its plain-text view.
+func (m BillingMail) render(portal string) (string, string) {
+	link := "Open the billing account: " + strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID
+	owner := "You receive this because you own this billing account."
+	switch m.Kind {
+	case "retention_reduced":
+		return m.retentionReduced(link, owner)
+	default:
+		return m.usageThreshold(link, owner)
+	}
+}
+
+func (m BillingMail) retentionReduced(link, owner string) (string, string) {
+	deletion, _ := time.Parse(time.RFC3339, m.DeletionFrom)
+	date := deletion.UTC().Format("2 January 2006")
+	subject := fmt.Sprintf("Telemetry retention of %s shortened to %d days", m.Organization, m.ToDays)
+	lead := fmt.Sprintf("A change to the billing account %s shortened telemetry retention of %s from %d to %d days.", m.AccountName, m.Organization, m.FromDays, m.ToDays)
+	if m.Reminder {
+		subject = fmt.Sprintf("Telemetry history of %s will be shortened in 7 days", m.Organization)
+		lead = fmt.Sprintf("On %s, telemetry history of %s older than %d days will start to be deleted.", date, m.Organization, m.ToDays)
+	}
+	grace := fmt.Sprintf("History is kept for %d days until %s. From then on, measurements older than %d days are deleted, and deleted history cannot be restored.", m.FromDays, date, m.ToDays)
+	undo := "If this is not what you want, ask the platform operator to change it back before that date: nothing is deleted then."
+
+	return subject, strings.Join([]string{lead, grace, undo, link, owner}, "\n\n") + "\n"
+}
+
+func (m BillingMail) usageThreshold(link, owner string) (string, string) {
+	kind, _ := allowanceKindNamed(m.Allowance)
+	usedUp := m.Percent >= 100
+	devices := m.Allowance == "devices"
+	label := kind.Label
+	month := ""
+	if at, err := time.Parse(time.DateOnly, m.Month); err == nil {
+		month = at.Format("January 2006")
+	}
+
+	var subject string
+	switch {
+	case usedUp && devices:
+		subject = fmt.Sprintf("%s reached: %s", upperFirst(label), m.AccountName)
+	case usedUp:
+		subject = fmt.Sprintf("%s used up: %s", upperFirst(label), m.AccountName)
+	case devices:
+		subject = fmt.Sprintf("%s %d%% reached: %s", upperFirst(label), m.Percent, m.AccountName)
+	default:
+		subject = fmt.Sprintf("%s %d%% used: %s", upperFirst(label), m.Percent, m.AccountName)
+	}
+
+	var lead string
+	switch {
+	case devices && usedUp:
+		lead = fmt.Sprintf("The billing account %s has reached its device limit.", m.AccountName)
+	case devices:
+		lead = fmt.Sprintf("The billing account %s has %d%% of its device limit active.", m.AccountName, m.Percent)
+	case m.Allowance == "sms" && usedUp && m.Count < m.Limit:
+		lead = fmt.Sprintf("The billing account %s has too little of its %s left for %s to send the next SMS.", m.AccountName, label, month)
+	case usedUp:
+		lead = fmt.Sprintf("The billing account %s has used up its %s for %s.", m.AccountName, label, month)
+	default:
+		lead = fmt.Sprintf("The billing account %s has used %d%% of its %s for %s.", m.AccountName, m.Percent, label, month)
+	}
+
+	var consequence string
+	switch m.Allowance {
+	case "alerts":
+		consequence = "Alerts past the allowance are still recorded and sent on every channel, and are counted as overage."
+	case "data_points":
+		consequence = "Readings past the allowance are still stored and shown in history, and are counted as overage."
+	case "sms":
+		switch {
+		case usedUp && m.Count < m.Limit:
+			consequence = "SMS that do not fit in what is left are cancelled until next month. Email and the other channels are unaffected."
+		case usedUp:
+			consequence = "Further SMS are cancelled until next month. Email and the other channels are unaffected."
+		default:
+			consequence = "Once it is used up, SMS are cancelled until next month. Email and the other channels are unaffected."
+		}
+	case "devices":
+		consequence = "At the limit, activating another device is refused until one is deactivated. Registering devices and editing their configuration are not affected."
+	}
+
+	footer := owner
+	if kind.Monthly {
+		footer = owner + " Allowances reset on the first day of each month (UTC)."
+	}
+
+	var text strings.Builder
+	text.WriteString(lead + "\n\n")
+	text.WriteString("Used: " + numberFormat(m.Count) + " of " + numberFormat(m.Limit) + "\n")
+	text.WriteString("Left: " + numberFormat(max(0, m.Limit-m.Count)) + "\n")
+	if consequence != "" {
+		text.WriteString("\n" + consequence + "\n")
+	}
+	text.WriteString("\n" + link + "\n\n" + footer + "\n")
+
+	return subject, text.String()
+}
+
+func upperFirst(text string) string {
+	if text == "" {
+		return text
+	}
+
+	return strings.ToUpper(text[:1]) + text[1:]
+}

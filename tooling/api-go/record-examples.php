@@ -2800,6 +2800,594 @@ DB::table('activity_log')->whereIn('event', ['retention.cleanup', 'telemetry.ret
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
 
+/* ---------------------------------------- the billing catalog, for the platform */
+
+// Tax rates, the operator's billing settings and plans (spec 041, T078, Part 13a):
+// Mona manages organizations, so she runs billing. Three groups, each replayed in
+// order from the template on its own: what one group changes is undone before the
+// next. Growth is Acme Group's plan, Basic is Beacon Holdings' (an account nobody
+// owns), Legacy was Beacon's once and is archived, Spare was never assigned.
+$billingOrders = [];
+$billingSince = \Carbon\CarbonImmutable::now()->subSecond();
+// The places in a body that hold a time made while recording: Laravel's dates, a
+// resource's ISO 8601 text, or PostgreSQL's own text.
+$billingMoments = static function (mixed $body, string $at = '') use (&$billingMoments, $billingSince): array {
+    $found = [];
+    if (is_object($body) || is_array($body)) {
+        foreach ((array) $body as $key => $value) {
+            $found = [...$found, ...$billingMoments($value, $at === '' ? (string) $key : $at.'.'.$key)];
+        }
+
+        return $found;
+    }
+    if (is_string($body) && preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/', $body) === 1) {
+        try {
+            if (\Carbon\CarbonImmutable::parse($body)->greaterThanOrEqualTo($billingSince)) {
+                $found[] = $at;
+            }
+        } catch (Throwable) {
+        }
+    }
+
+    return $found;
+};
+$billingStep = static function (string $group, string $name, object $session, string $method, string $path, ?array $body, int $status) use (&$billingOrders, &$examples, $expect, $billingMoments): void {
+    $expect($session->send($name, $method, $path, $body), $status, $name);
+    $billingOrders[$group][] = $name;
+    $moments = $billingMoments($examples[$name]['response']['body']);
+    if ($moments !== []) {
+        $examples[$name]['moments'] = $moments;
+    }
+    // A new row's UUID is made while answering; PHP lists a shortening's organizations
+    // in no order (RetentionGuard reads them without one).
+    $answer = $examples[$name]['response']['body'];
+    if ($status === 201 && is_object($answer) && isset($answer->data->uuid)) {
+        $examples[$name]['generated'] = ['data.uuid'];
+    }
+    if ($status === 409 && is_object($answer) && isset($answer->retention->organizations)) {
+        $examples[$name]['unordered'] = ['retention.organizations'];
+    }
+};
+$billingSQL = static function (string $name, string $sql) use (&$examples): void {
+    DB::unprepared($sql);
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sql, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+};
+$billingEffects = static function (string $name, string $sql) use (&$examples): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sql, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($sql)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$billingKeepOrder = static function (string $group) use (&$examples, &$billingOrders): void {
+    $examples[$group.'.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $billingOrders[$group], 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+};
+$billingPeople = static function (string $group) use ($browser, $admin, $manager, $managerSecret, $authenticator, $codesUsed, $billingStep, $twoStepPath): array {
+    $guest = $browser();
+    $asha = $browser();
+    $asha->signIn($group.'.login.admin', $admin->email);
+    $codesUsed();
+    $mona = $browser();
+    $mona->signIn($group.'.login.manager', $manager->email);
+    $billingStep($group, $group.'.login.manager.two-step', $mona, 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)], 200);
+
+    return [$guest, $asha, $mona];
+};
+const BILLING_NOBODY = '0b1a0000-0000-4000-8000-00000000dead';
+
+/* tax rates */
+
+$billingSQL('billing-tax.setup', <<<'SQL'
+    insert into public.billing_tax_rates (id, uuid, name, basis_points, archived_at, created_at, updated_at) values
+        (9201, '0b1a0000-0000-4000-8000-000000009201', 'GST', 500, null, '2026-01-02 09:00:00+00', '2026-01-02 09:00:00+00'),
+        (9202, '0b1a0000-0000-4000-8000-000000009202', 'Old VAT', 2000, '2026-02-01 09:00:00+00', '2026-01-02 09:00:00+00', '2026-02-01 09:00:00+00'),
+        (9203, '0b1a0000-0000-4000-8000-000000009203', 'Exempt', 0, null, '2026-01-02 09:00:00+00', '2026-01-02 09:00:00+00');
+    SQL);
+$taxRates = '/api/v1/admin/billing/tax-rates';
+$taxRate = static fn (string $uuid, string $more = ''): string => '/api/v1/admin/billing/tax-rates/'.$uuid.$more;
+[$guest, $asha, $mona] = $billingPeople('billing-tax');
+$billingStep('billing-tax', 'billing-tax.index.guest', $guest, 'GET', $taxRates, null, 401);
+$billingStep('billing-tax', 'billing-tax.store.guest', $guest, 'POST', $taxRates, ['name' => 'VAT', 'basis_points' => 2000], 401);
+$billingStep('billing-tax', 'billing-tax.index.admin', $asha, 'GET', $taxRates, null, 403);
+$billingStep('billing-tax', 'billing-tax.store.admin', $asha, 'POST', $taxRates, ['name' => 'VAT', 'basis_points' => 2000], 403);
+$billingStep('billing-tax', 'billing-tax.update.admin', $asha, 'PATCH', $taxRate('0b1a0000-0000-4000-8000-000000009201'), ['basis_points' => 1], 403);
+$billingStep('billing-tax', 'billing-tax.update.admin.unknown', $asha, 'PATCH', $taxRate(BILLING_NOBODY), ['basis_points' => 1], 404);
+$billingStep('billing-tax', 'billing-tax.archive.admin', $asha, 'POST', $taxRate('0b1a0000-0000-4000-8000-000000009201', '/archive'), null, 403);
+$billingStep('billing-tax', 'billing-tax.index', $mona, 'GET', $taxRates, null, 200);
+foreach (['empty' => [], 'blank' => ['name' => '  ', 'basis_points' => ''], 'long' => ['name' => str_repeat('n', 101), 'basis_points' => 10001],
+    'negative' => ['name' => 'Negative', 'basis_points' => -1], 'text' => ['name' => 'Text', 'basis_points' => 'many'], 'fraction' => ['name' => 'Fraction', 'basis_points' => 12.5],
+    'list' => ['name' => ['VAT'], 'basis_points' => [1]], 'taken' => ['name' => 'GST', 'basis_points' => 700], 'taken-archived' => ['name' => 'Old VAT', 'basis_points' => 700]] as $case => $body) {
+    $billingStep('billing-tax', "billing-tax.store.check.{$case}", $mona, 'POST', $taxRates, $body, 422);
+}
+$billingStep('billing-tax', 'billing-tax.store', $mona, 'POST', $taxRates, ['name' => 'Reduced rate', 'basis_points' => 1250], 201);
+$billingStep('billing-tax', 'billing-tax.store.text-number', $mona, 'POST', $taxRates, ['name' => 'Text number', 'basis_points' => '300'], 201);
+$reduced = (string) DB::table('billing_tax_rates')->where('name', 'Reduced rate')->value('uuid');
+$billingStep('billing-tax', 'billing-tax.update.unknown', $mona, 'PATCH', $taxRate(BILLING_NOBODY), ['basis_points' => 1], 404);
+$billingStep('billing-tax', 'billing-tax.update.not-a-uuid', $mona, 'PATCH', $taxRate('gst'), ['basis_points' => 1], 404);
+foreach (['blank' => ['name' => ''], 'text' => ['basis_points' => 'x'], 'large' => ['name' => str_repeat('n', 101), 'basis_points' => 10001], 'taken' => ['name' => 'GST']] as $case => $body) {
+    $billingStep('billing-tax', "billing-tax.update.check.{$case}", $mona, 'PATCH', $taxRate($reduced), $body, 422);
+}
+$billingStep('billing-tax', 'billing-tax.update.own-name', $mona, 'PATCH', $taxRate($reduced), ['name' => 'Reduced rate', 'basis_points' => 1300], 200);
+$billingStep('billing-tax', 'billing-tax.update.rename', $mona, 'PATCH', $taxRate($reduced), ['name' => 'Lower rate'], 200);
+$billingStep('billing-tax', 'billing-tax.update.nothing', $mona, 'PATCH', $taxRate($reduced), [], 200);
+$billingStep('billing-tax', 'billing-tax.update.archived', $mona, 'PATCH', $taxRate('0b1a0000-0000-4000-8000-000000009202'), ['basis_points' => 1900], 200);
+$billingStep('billing-tax', 'billing-tax.archive', $mona, 'POST', $taxRate($reduced, '/archive'), null, 200);
+$billingStep('billing-tax', 'billing-tax.archive.again', $mona, 'POST', $taxRate($reduced, '/archive'), null, 200);
+$billingStep('billing-tax', 'billing-tax.archive.unknown', $mona, 'POST', $taxRate(BILLING_NOBODY, '/archive'), null, 404);
+$billingStep('billing-tax', 'billing-tax.index.after', $mona, 'GET', $taxRates, null, 200);
+$billingEffects('billing-tax.effects', <<<'SQL'
+    select json_build_object(
+        'rates', (select json_agg(json_build_object('name', name, 'basis_points', basis_points, 'archived', archived_at is not null,
+            'stamped', created_at is not null and updated_at is not null) order by name) from public.billing_tax_rates),
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'organization', organization_id, 'subject_type', subject_type,
+            'subject_name', subject_name, 'subject', (select name from public.billing_tax_rates where uuid = subject_uuid),
+            'causer', (select email from public.users where id = causer_id), 'properties', properties, 'changes', attribute_changes) order by id), '[]')
+            from public.activity_log where event like 'billing_tax_rate.%')
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-tax');
+DB::table('billing_tax_rates')->delete();
+DB::table('activity_log')->where('event', 'like', 'billing_tax_rate.%')->delete();
+
+/* billing settings */
+
+$billingSettings = '/api/v1/admin/billing/settings';
+$billingFilled = ['revision' => 0, 'legal_name' => 'Example Operator Ltd', 'address' => "1 Example Street\nExample City", 'tax_registration_number' => 'TAX-123',
+    'invoice_footer' => 'Thank you.', 'invoice_prefix' => 'EX-', 'credit_note_prefix' => 'EXC-'];
+[$guest, $asha, $mona] = $billingPeople('billing-settings');
+$billingStep('billing-settings', 'billing-settings.show.guest', $guest, 'GET', $billingSettings, null, 401);
+$billingStep('billing-settings', 'billing-settings.update.guest', $guest, 'PUT', $billingSettings, $billingFilled, 401);
+$billingStep('billing-settings', 'billing-settings.show.admin', $asha, 'GET', $billingSettings, null, 403);
+$billingStep('billing-settings', 'billing-settings.update.admin', $asha, 'PUT', $billingSettings, $billingFilled, 403);
+$billingStep('billing-settings', 'billing-settings.show', $mona, 'GET', $billingSettings, null, 200);
+foreach (['empty' => [], 'text' => ['revision' => 'first', 'legal_name' => null, 'address' => null, 'tax_registration_number' => null, 'invoice_footer' => null,
+    'invoice_prefix' => 'INV 1', 'credit_note_prefix' => 'CN#'], 'long' => ['revision' => -1, 'legal_name' => str_repeat('l', 256), 'address' => str_repeat('a', 2001),
+    'tax_registration_number' => str_repeat('t', 65), 'invoice_footer' => str_repeat('f', 2001), 'invoice_prefix' => str_repeat('I', 17), 'credit_note_prefix' => ''],
+    'lists' => ['revision' => [0], 'legal_name' => ['x'], 'address' => 5, 'tax_registration_number' => true, 'invoice_footer' => null, 'invoice_prefix' => ['INV-'], 'credit_note_prefix' => 7]] as $case => $body) {
+    $billingStep('billing-settings', "billing-settings.update.check.{$case}", $mona, 'PUT', $billingSettings, $body, 422);
+}
+$billingStep('billing-settings', 'billing-settings.update.stale', $mona, 'PUT', $billingSettings, [...$billingFilled, 'revision' => 4], 409);
+$billingStep('billing-settings', 'billing-settings.update', $mona, 'PUT', $billingSettings, [...$billingFilled, 'currency' => 'EUR'], 200);
+$billingStep('billing-settings', 'billing-settings.update.same', $mona, 'PUT', $billingSettings, [...$billingFilled, 'revision' => '1'], 200);
+$billingStep('billing-settings', 'billing-settings.update.cleared', $mona, 'PUT', $billingSettings, ['revision' => 2, 'legal_name' => null, 'address' => '', 'tax_registration_number' => ' TAX-9 ',
+    'invoice_footer' => null, 'invoice_prefix' => 'A/B_c-1', 'credit_note_prefix' => 'CN-'], 200);
+$billingStep('billing-settings', 'billing-settings.show.after', $mona, 'GET', $billingSettings, null, 200);
+$billingEffects('billing-settings.effects', <<<'SQL'
+    select json_build_object(
+        'settings', (select json_build_object('legal_name', legal_name, 'address', address, 'tax_registration_number', tax_registration_number,
+            'invoice_footer', invoice_footer, 'invoice_prefix', invoice_prefix, 'credit_note_prefix', credit_note_prefix, 'revision', revision,
+            'by', (select email from public.users where id = updated_by), 'stamped', updated_at is not null) from public.billing_settings where id = 1),
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'organization', organization_id, 'subject_type', subject_type,
+            'subject_uuid', subject_uuid, 'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id), '[]')
+            from public.activity_log where event = 'billing_settings.updated')
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-settings');
+DB::table('billing_settings')->where('id', 1)->update(['legal_name' => null, 'address' => null, 'tax_registration_number' => null, 'invoice_footer' => null,
+    'invoice_prefix' => 'INV-', 'credit_note_prefix' => 'CN-', 'revision' => 0, 'updated_by' => null, 'updated_at' => null]);
+DB::table('activity_log')->where('event', 'billing_settings.updated')->delete();
+
+/* plans */
+
+$billingSQL('billing-plans.setup', <<<'SQL'
+    do $$
+    declare
+        acme_group bigint := (select billing_account_id from public.organizations where slug = 'acme-manufacturing');
+        beacon_holdings bigint := (select billing_account_id from public.organizations where slug = 'beacon-labs');
+        this_month date := date_trunc('month', now() at time zone 'UTC')::date;
+    begin
+        insert into public.billing_plans (id, uuid, name, description, archived_at, created_at, updated_at) values
+            (9301, '0b1a0000-0000-4000-8000-000000009301', 'Growth', 'For growing fleets', null, '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00'),
+            (9302, '0b1a0000-0000-4000-8000-000000009302', 'Basic', null, null, '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00'),
+            (9303, '0b1a0000-0000-4000-8000-000000009303', 'Legacy', 'Before 2026', '2026-02-01 00:00:00+00', '2025-06-01 10:00:00+00', '2026-02-01 00:00:00+00'),
+            (9304, '0b1a0000-0000-4000-8000-000000009304', 'Spare', null, null, '2026-01-04 10:00:00+00', '2026-01-04 10:00:00+00');
+        insert into public.billing_plan_allowances (billing_plan_id, kind, value) values
+            (9301, 'devices', 10), (9301, 'alerts', 500), (9301, 'retention_days', 400), (9301, 'branding', 1), (9301, 'data_points', null),
+            (9302, 'devices', 3), (9302, 'retention_days', 400), (9302, 'sms', 0),
+            (9303, 'organizations', 2);
+        insert into public.billing_plan_prices (billing_plan_id, effective_from, base_price, alert_overage_price, data_point_overage_price, data_point_block_size, created_at) values
+            (9301, '2026-01-01', 3900, 5, 150, 1000000, '2026-01-03 10:00:00+00'),
+            (9301, this_month, 4900, 5, 200, 1000000, '2026-01-03 10:00:00+00'),
+            (9301, (this_month + interval '1 month')::date, 5900, 7, 200, 500000, '2026-01-03 10:00:00+00'),
+            (9303, '2025-06-01', 1000, 0, 0, 1000000, '2025-06-01 10:00:00+00');
+        insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at, ended_at, end_reason) values
+            ('0b1a0000-0000-4000-8000-000000009311', acme_group, 9301, 'paid', '2026-01-05 08:00:00+00', null, null),
+            ('0b1a0000-0000-4000-8000-000000009312', beacon_holdings, 9303, 'paid', '2025-07-01 08:00:00+00', '2026-01-06 08:00:00+00', 'plan_changed'),
+            ('0b1a0000-0000-4000-8000-000000009313', beacon_holdings, 9302, 'paid', '2026-01-06 08:00:00+00', null, null);
+        insert into public.activity_log (log_name, description, event, subject_type, subject_id, subject_uuid, subject_name, causer_type, causer_id, properties, created_at, updated_at)
+            select 'default', 'billing_plan.created', 'billing_plan.created', 'App\Domain\Billing\Models\BillingPlan', 9301, '0b1a0000-0000-4000-8000-000000009301', 'Growth',
+                'App\Domain\Shared\Models\User', id, '{"name": "Growth", "allowances": {"alerts": 500, "devices": 10, "branding": 1, "data_points": null, "retention_days": 400}}',
+                '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00' from public.users where email = 'super@example.test';
+        insert into public.activity_log (log_name, description, event, subject_type, subject_id, subject_uuid, subject_name, properties, created_at, updated_at) values
+            ('default', 'billing_plan.prices_set', 'billing_plan.prices_set', 'App\Domain\Billing\Models\BillingPlan', 9301, '0b1a0000-0000-4000-8000-000000009301', 'Growth',
+                '{"effective_from": "2026-02-01", "from": {"base_price": 3900, "alert_overage_price": 5, "data_point_overage_price": 150, "data_point_block_size": 1000000},
+                  "to": {"base_price": 490050, "alert_overage_price": 5, "data_point_overage_price": 200, "data_point_block_size": 2500000}}',
+                '2026-01-04 10:00:00+00', '2026-01-04 10:00:00+00'),
+            ('default', 'billing_plan.updated', 'billing_plan.updated', 'App\Domain\Billing\Models\BillingPlan', 9301, '0b1a0000-0000-4000-8000-000000009301', 'Growth',
+                '{"changes": {"description": {"from": null, "to": "For growing fleets"}}, "allowances": {"sms": {"from": 5}, "branding": {"from": 0, "to": 1}, "devices": {"from": null, "to": 10}}}',
+                '2026-01-04 10:00:00+00', '2026-01-04 10:00:00+00');
+    end
+    $$
+    SQL);
+$billingPlans = '/api/v1/admin/billing-plans';
+$billingPlan = static fn (string $uuid, string $more = ''): string => '/api/v1/admin/billing-plans/'.$uuid.$more;
+$growth = '0b1a0000-0000-4000-8000-000000009301';
+$basic = '0b1a0000-0000-4000-8000-000000009302';
+$legacy = '0b1a0000-0000-4000-8000-000000009303';
+$spare = '0b1a0000-0000-4000-8000-000000009304';
+[$guest, $asha, $mona] = $billingPeople('billing-plans');
+$billingStep('billing-plans', 'billing-plans.index.guest', $guest, 'GET', $billingPlans, null, 401);
+$billingStep('billing-plans', 'billing-plans.store.guest', $guest, 'POST', $billingPlans, ['name' => 'Guest plan'], 401);
+$billingStep('billing-plans', 'billing-plans.index.admin', $asha, 'GET', $billingPlans, null, 403);
+$billingStep('billing-plans', 'billing-plans.show.admin', $asha, 'GET', $billingPlan($growth), null, 403);
+$billingStep('billing-plans', 'billing-plans.show.admin.unknown', $asha, 'GET', $billingPlan(BILLING_NOBODY), null, 404);
+$billingStep('billing-plans', 'billing-plans.update.admin', $asha, 'PATCH', $billingPlan($growth), ['name' => 'Mine'], 403);
+$billingStep('billing-plans', 'billing-plans.destroy.admin', $asha, 'DELETE', $billingPlan($spare), null, 403);
+$billingStep('billing-plans', 'billing-plans.prices.admin', $asha, 'PUT', $billingPlan($growth, '/prices'), ['base_price' => 1, 'alert_overage_price' => 1, 'data_point_overage_price' => 1, 'data_point_block_size' => 1], 403);
+$billingStep('billing-plans', 'billing-plans.archive.admin', $asha, 'POST', $billingPlan($growth, '/archive'), null, 403);
+$billingStep('billing-plans', 'billing-plans.restore.admin', $asha, 'POST', $billingPlan($legacy, '/restore'), null, 403);
+foreach (['all' => '', 'search' => '?search=%20GRO%20', 'current' => '?archived=0', 'archived' => '?archived=1', 'page' => '?per_page=1&page=2', 'large' => '?per_page=500',
+    'small' => '?per_page=0&search=', 'nothing' => '?search=nobody'] as $case => $query) {
+    $billingStep('billing-plans', "billing-plans.index.{$case}", $mona, 'GET', $billingPlans.$query, null, 200);
+}
+foreach (['archived' => '?archived=2', 'per-page' => '?per_page=many', 'search' => '?search[]=a', 'long' => '?search='.str_repeat('s', 256)] as $case => $query) {
+    $billingStep('billing-plans', "billing-plans.index.check.{$case}", $mona, 'GET', $billingPlans.$query, null, 422);
+}
+foreach (['growth' => $growth, 'basic' => $basic, 'legacy' => $legacy, 'spare' => $spare] as $case => $uuid) {
+    $billingStep('billing-plans', "billing-plans.show.{$case}", $mona, 'GET', $billingPlan($uuid), null, 200);
+}
+$billingStep('billing-plans', 'billing-plans.show.unknown', $mona, 'GET', $billingPlan(BILLING_NOBODY), null, 404);
+$billingStep('billing-plans', 'billing-plans.show.not-a-uuid', $mona, 'GET', $billingPlan('growth'), null, 404);
+foreach (['empty' => [], 'long' => ['name' => str_repeat('p', 121), 'description' => str_repeat('d', 2001)], 'blank' => ['name' => '   ', 'description' => 5],
+    'allowances-text' => ['name' => 'Text', 'allowances' => 'many'], 'allowances-unknown' => ['name' => 'Unknown', 'allowances' => ['alerts' => 1, 'seats' => 4]],
+    'allowances-list' => ['name' => 'List', 'allowances' => [1, 2]],
+    'allowances-values' => ['name' => 'Values', 'allowances' => ['alerts' => 'x', 'sms' => -1, 'devices' => 1.5, 'data_points' => 1000000000001, 'retention_days' => null,
+        'organizations' => 100001, 'branding' => 2, 'custom_domain' => null, 'hide_powered_by' => '1']],
+    'retention-zero' => ['name' => 'Zero', 'allowances' => ['retention_days' => 0, 'organizations' => '0']],
+    'taken' => ['name' => ' growth ', 'allowances' => ['alerts' => 'x']], 'taken-archived' => ['name' => 'LEGACY']] as $case => $body) {
+    $billingStep('billing-plans', "billing-plans.store.check.{$case}", $mona, 'POST', $billingPlans, $body, 422);
+}
+$billingStep('billing-plans', 'billing-plans.store', $mona, 'POST', $billingPlans, ['name' => 'Pilot', 'description' => 'Trial customers',
+    'allowances' => ['retention_days' => 30, 'devices' => '5', 'alerts' => null, 'custom_domain' => 1, 'hide_powered_by' => 0]], 201);
+$pilot = (string) DB::table('billing_plans')->where('name', 'Pilot')->value('uuid');
+$billingStep('billing-plans', 'billing-plans.store.bare', $mona, 'POST', $billingPlans, ['name' => 'Bare', 'description' => null], 201);
+$bare = (string) DB::table('billing_plans')->where('name', 'Bare')->value('uuid');
+$billingStep('billing-plans', 'billing-plans.store.empty-allowances', $mona, 'POST', $billingPlans, ['name' => 'Empty', 'allowances' => []], 201);
+$billingStep('billing-plans', 'billing-plans.show.pilot', $mona, 'GET', $billingPlan($pilot), null, 200);
+$billingStep('billing-plans', 'billing-plans.update.unknown', $mona, 'PATCH', $billingPlan(BILLING_NOBODY), ['name' => 'Nobody'], 404);
+foreach (['blank' => ['name' => ''], 'confirm' => ['confirm_affected' => -1, 'confirm_retention' => 'maybe'], 'confirm-text' => ['confirm_affected' => 'one'],
+    'allowances' => ['allowances' => ['devices' => 'x', 'retention_days' => null]], 'taken' => ['name' => 'GROWTH'], 'null-name' => ['name' => null]] as $case => $body) {
+    $billingStep('billing-plans', "billing-plans.update.check.{$case}", $mona, 'PATCH', $billingPlan($pilot), $body, 422);
+}
+$billingStep('billing-plans', 'billing-plans.update.rename', $mona, 'PATCH', $billingPlan($pilot), ['name' => 'Pilot plus', 'description' => null], 200);
+$billingStep('billing-plans', 'billing-plans.update.own-name', $mona, 'PATCH', $billingPlan($pilot), ['name' => 'pilot PLUS'], 200);
+$billingStep('billing-plans', 'billing-plans.update.same', $mona, 'PATCH', $billingPlan($pilot), ['name' => 'pilot PLUS', 'description' => null,
+    'allowances' => ['retention_days' => 30, 'devices' => 5, 'alerts' => null, 'custom_domain' => 1, 'hide_powered_by' => 0]], 200);
+$billingStep('billing-plans', 'billing-plans.update.defaults', $mona, 'PATCH', $billingPlan($pilot), ['allowances' => []], 200);
+$growthAllowances = ['devices' => 20, 'alerts' => 500, 'retention_days' => 400, 'branding' => 1, 'data_points' => null];
+$billingStep('billing-plans', 'billing-plans.update.affected', $mona, 'PATCH', $billingPlan($growth), ['allowances' => $growthAllowances], 409);
+$billingStep('billing-plans', 'billing-plans.update.affected.wrong', $mona, 'PATCH', $billingPlan($growth), ['name' => 'Growth 2', 'allowances' => $growthAllowances, 'confirm_affected' => 2], 409);
+$billingStep('billing-plans', 'billing-plans.update.affected.unchanged', $mona, 'PATCH', $billingPlan($growth), ['allowances' => [...$growthAllowances, 'devices' => 10]], 200);
+$billingStep('billing-plans', 'billing-plans.update.affected.confirmed', $mona, 'PATCH', $billingPlan($growth), ['allowances' => $growthAllowances, 'confirm_affected' => '1'], 200);
+$billingStep('billing-plans', 'billing-plans.update.retention', $mona, 'PATCH', $billingPlan($basic), ['allowances' => ['devices' => 3, 'retention_days' => 100, 'sms' => 0], 'confirm_affected' => 1], 409);
+$examples['billing-plans.update.retention']['moments'] = ['retention.deletion_from'];
+$billingStep('billing-plans', 'billing-plans.update.retention.longer', $mona, 'PATCH', $billingPlan($basic), ['allowances' => ['devices' => 3, 'retention_days' => 500, 'sms' => 0], 'confirm_affected' => 1], 200);
+$billingStep('billing-plans', 'billing-plans.update.retention.confirmed', $mona, 'PATCH', $billingPlan($basic),
+    ['allowances' => ['devices' => 3, 'retention_days' => 100, 'sms' => 0], 'confirm_affected' => 1, 'confirm_retention' => true], 200);
+foreach (['empty' => [], 'text' => ['base_price' => 'x', 'alert_overage_price' => 1.5, 'data_point_overage_price' => [1], 'data_point_block_size' => 'many'],
+    'range' => ['base_price' => -1, 'alert_overage_price' => 1000000000001, 'data_point_overage_price' => 0, 'data_point_block_size' => 0],
+    'block' => ['base_price' => 0, 'alert_overage_price' => 0, 'data_point_overage_price' => 0, 'data_point_block_size' => 1000000001]] as $case => $body) {
+    $billingStep('billing-plans', "billing-plans.prices.check.{$case}", $mona, 'PUT', $billingPlan($growth, '/prices'), $body, 422);
+}
+$billingStep('billing-plans', 'billing-plans.prices.unknown', $mona, 'PUT', $billingPlan(BILLING_NOBODY, '/prices'), ['base_price' => 1, 'alert_overage_price' => 1, 'data_point_overage_price' => 1, 'data_point_block_size' => 1], 404);
+$billingStep('billing-plans', 'billing-plans.prices.growth', $mona, 'PUT', $billingPlan($growth, '/prices'), ['base_price' => 6900, 'alert_overage_price' => '7', 'data_point_overage_price' => 250, 'data_point_block_size' => 500000], 200);
+$billingStep('billing-plans', 'billing-plans.prices.pilot', $mona, 'PUT', $billingPlan($pilot, '/prices'), ['base_price' => 123456789, 'alert_overage_price' => 0, 'data_point_overage_price' => 1, 'data_point_block_size' => 1234567], 200);
+$billingStep('billing-plans', 'billing-plans.prices.back', $mona, 'PUT', $billingPlan($pilot, '/prices'), ['base_price' => 0, 'alert_overage_price' => 0, 'data_point_overage_price' => 0, 'data_point_block_size' => 1000000], 200);
+$billingStep('billing-plans', 'billing-plans.show.growth.after', $mona, 'GET', $billingPlan($growth), null, 200);
+$billingStep('billing-plans', 'billing-plans.show.basic.after', $mona, 'GET', $billingPlan($basic), null, 200);
+$billingStep('billing-plans', 'billing-plans.archive', $mona, 'POST', $billingPlan($pilot, '/archive'), null, 200);
+$billingStep('billing-plans', 'billing-plans.archive.again', $mona, 'POST', $billingPlan($pilot, '/archive'), null, 200);
+$billingStep('billing-plans', 'billing-plans.restore', $mona, 'POST', $billingPlan($pilot, '/restore'), null, 200);
+$billingStep('billing-plans', 'billing-plans.restore.again', $mona, 'POST', $billingPlan($pilot, '/restore'), null, 200);
+$billingStep('billing-plans', 'billing-plans.archive.unknown', $mona, 'POST', $billingPlan(BILLING_NOBODY, '/archive'), null, 404);
+$billingStep('billing-plans', 'billing-plans.restore.unknown', $mona, 'POST', $billingPlan(BILLING_NOBODY, '/restore'), null, 404);
+$billingStep('billing-plans', 'billing-plans.destroy.assigned', $mona, 'DELETE', $billingPlan($legacy), null, 409);
+$billingStep('billing-plans', 'billing-plans.destroy', $mona, 'DELETE', $billingPlan($bare), null, 204);
+$billingStep('billing-plans', 'billing-plans.destroy.again', $mona, 'DELETE', $billingPlan($bare), null, 404);
+$billingStep('billing-plans', 'billing-plans.show.pilot.after', $mona, 'GET', $billingPlan($pilot), null, 200);
+$billingStep('billing-plans', 'billing-plans.index.after', $mona, 'GET', $billingPlans, null, 200);
+$billingEffects('billing-plans.effects', <<<'SQL'
+    select json_build_object(
+        'plans', (select json_agg(json_build_object('name', name, 'description', description, 'archived', archived_at is not null,
+            'stamped', created_at is not null and updated_at is not null,
+            'allowances', (select coalesce(json_object_agg(kind, value order by kind), '{}') from public.billing_plan_allowances where billing_plan_id = plan.id),
+            'prices', (select coalesce(json_agg(json_build_object('from', effective_from - date_trunc('month', now() at time zone 'UTC')::date, 'base', base_price,
+                'alert', alert_overage_price, 'data_points', data_point_overage_price, 'block', data_point_block_size,
+                'by', (select email from public.users where id = set_by)) order by effective_from), '[]') from public.billing_plan_prices where billing_plan_id = plan.id),
+            'accounts', (select count(*) from public.billing_plan_assignments where billing_plan_id = plan.id)) order by name) from public.billing_plans plan),
+        'floors', (select coalesce(json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id), 'days', days,
+            'reason', reason, 'until', until::date - current_date) order by organization_id), '[]') from public.telemetry_retention_floors),
+        'peaks', (select coalesce(json_agg(json_build_object('account', (select name from public.billing_accounts where id = billing_account_id),
+            'this_month', month = date_trunc('month', now() at time zone 'UTC')::date, 'peak', peak) order by billing_account_id), '[]') from public.billing_device_peaks),
+        'notices', (select count(*) from public.billing_notices),
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'organization', organization_id, 'subject_type', subject_type,
+            'subject_name', subject_name, 'subject', (select name from public.billing_plans where uuid = subject_uuid), 'kept_uuid', subject_uuid is not null,
+            'causer', (select email from public.users where id = causer_id), 'properties', properties, 'changes', attribute_changes) order by id), '[]')
+            from public.activity_log where event like 'billing_plan.%' and created_at > '2026-06-01')
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-plans');
+DB::table('billing_plan_assignments')->whereIn('billing_plan_id', [9301, 9302, 9303])->delete();
+DB::table('billing_plans')->delete();
+DB::table('telemetry_retention_floors')->delete();
+DB::table('billing_device_peaks')->delete();
+DB::table('activity_log')->where('event', 'like', 'billing_plan.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
+
+/* emails */
+
+// A plan edit that owes the owners an email (spec 029 FR-020, FR-025): Fleet, on Acme
+// Group's account, whose owner is Asha. Confirming a shorter retention emails her once per
+// shortened organization. Four of its devices hold a place: a limit of 5 warns at 80%, a
+// limit of 4 at 100%, once each this month, so lowering it to 3 sends nothing new. The emails go out
+// once the change commits, on the alerts queue, and the worker's turn sends them.
+$billingSQL('billing-emails.setup', <<<'SQL'
+    do $$
+    declare
+        acme_group bigint := (select billing_account_id from public.organizations where slug = 'acme-manufacturing');
+    begin
+        insert into public.billing_plans (id, uuid, name, description, archived_at, created_at, updated_at) values
+            (9401, '0b1a0000-0000-4000-8000-000000009401', 'Fleet', null, null, '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00');
+        insert into public.billing_plan_allowances (billing_plan_id, kind, value) values (9401, 'devices', 1000), (9401, 'retention_days', 400);
+        insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at, ended_at, end_reason) values
+            ('0b1a0000-0000-4000-8000-000000009411', acme_group, 9401, 'paid', '2026-01-05 08:00:00+00', null, null);
+        update public.devices set limit_place_at = '2026-01-05 08:00:00+00' where id in (select device.id from public.devices device
+            join public.organizations organization on organization.id = device.organization_id
+            where organization.billing_account_id = acme_group order by device.id limit 4);
+    end
+    $$
+    SQL);
+$fleet = $billingPlan('0b1a0000-0000-4000-8000-000000009401');
+[, , $mona] = $billingPeople('billing-emails');
+$billingStep('billing-emails', 'billing-emails.retention', $mona, 'PATCH', $fleet,
+    ['allowances' => ['devices' => 1000, 'retention_days' => 100], 'confirm_affected' => 1, 'confirm_retention' => true], 200);
+foreach (['near' => 5, 'reached' => 4, 'lower' => 3] as $case => $devices) {
+    $billingStep('billing-emails', "billing-emails.devices.{$case}", $mona, 'PATCH', $fleet,
+        ['allowances' => ['devices' => $devices, 'retention_days' => 100], 'confirm_affected' => 1], 200);
+}
+$billingEffects('billing-emails.effects', <<<'SQL'
+    select json_build_object(
+        'notices', (select coalesce(json_agg(json_build_object('account', (select name from public.billing_accounts where id = billing_account_id), 'kind', kind,
+            'key', regexp_replace(regexp_replace(key, ':floor:[0-9]+$', ':floor:'), ':[0-9]{4}-[0-9]{2}:', ':month:'),
+            'organization', (select slug from public.organizations where uuid::text = split_part(key, ':', 1)),
+            'floor', (select json_build_object('organization', (select slug from public.organizations where id = floor.organization_id), 'days', floor.days)
+                from public.telemetry_retention_floors floor where key like '%:floor:' || floor.id),
+            'sent', sent_at is not null) order by kind, key), '[]') from public.billing_notices),
+        'floors', (select coalesce(json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id), 'days', days,
+            'reason', reason, 'until', until::date - current_date) order by organization_id), '[]') from public.telemetry_retention_floors),
+        'peaks', (select coalesce(json_agg(json_build_object('account', (select name from public.billing_accounts where id = billing_account_id),
+            'this_month', month = date_trunc('month', now() at time zone 'UTC')::date, 'peak', peak) order by billing_account_id), '[]') from public.billing_device_peaks)
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-emails');
+// The worker's turn: each billing email queued, in order.
+config(['mail.default' => 'array']);
+app('mail.manager')->forgetMailers();
+foreach (DB::table('jobs')->where('queue', 'alerts')->orderBy('id')->get() as $row) {
+    DB::table('jobs')->where('id', $row->id)->delete();
+    app()->call([unserialize(json_decode($row->payload, false, 512, JSON_THROW_ON_ERROR)->data->command), 'handle']);
+}
+$examples['billing-emails.mails'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()
+        ->map(function ($sent): array {
+            $email = $sent->getOriginalMessage();
+
+            return [
+                'from' => array_map(fn ($a) => ['email' => $a->getAddress(), 'name' => $a->getName()], $email->getFrom()),
+                'to' => array_map(fn ($a) => ['email' => $a->getAddress(), 'name' => $a->getName()], $email->getTo()),
+                'subject' => $email->getSubject(),
+                'text' => $email->getTextBody(),
+            ];
+        })->values()->all()]];
+config(['mail.default' => 'log']);
+app('mail.manager')->forgetMailers();
+DB::table('billing_plan_assignments')->where('billing_plan_id', 9401)->delete();
+DB::table('billing_plans')->where('id', 9401)->delete();
+DB::table('devices')->where('limit_place_at', '2026-01-05 08:00:00+00')->update(['limit_place_at' => null]);
+DB::table('telemetry_retention_floors')->delete();
+DB::table('billing_device_peaks')->delete();
+DB::table('billing_notices')->delete();
+DB::table('activity_log')->where('event', 'like', 'billing_plan.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
+
+/* accounts */
+
+// Billing accounts for the platform (spec 023 US2, 028 US2, 029 US6): the list and its
+// filters, an account's page, creating, editing and deleting one, and its owners. Cobalt
+// Partners has no organization, a card, billing details, overrides and is past due; Dune
+// Trading is on a trial ending in 3 days and Ember Ltd on one that ended without a card.
+// Acme Group, on Scale, has used 90 of its 100 alerts this month.
+$billingSQL('billing-accounts.setup', <<<'SQL'
+    do $$
+    declare
+        acme_group bigint := (select billing_account_id from public.organizations where slug = 'acme-manufacturing');
+        manager bigint := (select id from public.users where email = 'manager@example.test');
+        super bigint := (select id from public.users where email = 'super@example.test');
+        this_month date := date_trunc('month', now() at time zone 'UTC')::date;
+    begin
+        insert into public.billing_tax_rates (id, uuid, name, basis_points, archived_at, created_at, updated_at) values
+            (9511, '0b1a0000-0000-4000-8000-000000009511', 'VAT', 1500, null, '2026-01-02 10:00:00+00', '2026-01-02 10:00:00+00');
+        insert into public.billing_accounts (id, uuid, name, contact_email, notes, created_at, updated_at, billing_address, tax_number, billing_tax_rate_id,
+                pm_type, pm_last_four, pm_expires, past_due_since) values
+            (9501, '0b1a0000-0000-4000-8000-000000009501', 'Cobalt Partners', 'cobalt@example.test', 'Pays by card', '2026-01-02 09:00:00+00', '2026-01-02 09:00:00+00',
+                E'1 Cobalt Road\nExample City', 'CB-77', 9511, 'visa', '4242', '2027-08', '2026-11-20 00:00:00+00'),
+            (9502, '0b1a0000-0000-4000-8000-000000009502', 'Dune Trading', null, null, '2026-01-03 09:00:00+00', '2026-01-03 09:00:00+00', null, null, null, null, null, null, null),
+            (9503, '0b1a0000-0000-4000-8000-000000009503', 'Ember Ltd', 'ember@example.test', null, '2026-01-04 09:00:00+00', '2026-01-04 09:00:00+00', null, null, null, null, null, null, null);
+        insert into public.billing_plans (id, uuid, name, description, archived_at, created_at, updated_at) values
+            (9521, '0b1a0000-0000-4000-8000-000000009521', 'Scale', null, null, '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00'),
+            (9522, '0b1a0000-0000-4000-8000-000000009522', 'Starter', null, '2026-02-01 00:00:00+00', '2026-01-03 10:00:00+00', '2026-02-01 00:00:00+00');
+        insert into public.billing_plan_allowances (billing_plan_id, kind, value) values
+            (9521, 'alerts', 100), (9521, 'devices', 50), (9521, 'organizations', 5), (9521, 'retention_days', 365), (9521, 'branding', 1),
+            (9522, 'alerts', 10), (9522, 'devices', 2);
+        insert into public.billing_plan_prices (billing_plan_id, effective_from, base_price, alert_overage_price, data_point_overage_price, data_point_block_size, created_at) values
+            (9521, '2026-01-01', 9900, 3, 100, 1000000, '2026-01-03 10:00:00+00'),
+            (9522, '2026-01-01', 1900, 5, 200, 500000, '2026-01-03 10:00:00+00');
+        insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at, ended_at, end_reason, trial_ends_at) values
+            ('0b1a0000-0000-4000-8000-000000009531', acme_group, 9522, 'paid', '2026-01-05 08:00:00+00', '2026-03-01 00:00:00+00', 'plan_changed', null),
+            ('0b1a0000-0000-4000-8000-000000009532', acme_group, 9521, 'paid', '2026-03-01 00:00:00+00', null, null, null),
+            ('0b1a0000-0000-4000-8000-000000009533', 9502, 9521, 'trial', '2026-01-03 09:00:00+00', null, null, date_trunc('day', now()) + interval '3 days'),
+            ('0b1a0000-0000-4000-8000-000000009534', 9503, 9522, 'trial_unpaid', '2026-01-04 09:00:00+00', null, null, null);
+        insert into public.billing_allowance_overrides (billing_account_id, kind, value, note, set_by, created_at, updated_at) values
+            (9501, 'sms', 50, 'Pilot texts', super, '2026-01-06 10:00:00+00', '2026-01-06 10:00:00+00'),
+            (9501, 'organizations', null, '', super, '2026-01-06 10:00:00+00', '2026-01-06 10:00:00+00'),
+            (9501, 'custom_domain', 1, 'Agreed', super, '2026-01-06 10:00:00+00', '2026-01-06 10:00:00+00');
+        insert into public.billing_price_overrides (billing_account_id, price, effective_from, value, note, set_by, created_at) values
+            (acme_group, 'base_price', '2026-02-01', 8900, 'Loyalty', super, '2026-01-20 10:00:00+00'),
+            (acme_group, 'base_price', (this_month + interval '1 month')::date, 7900, 'Longer loyalty', super, '2026-01-21 10:00:00+00'),
+            (acme_group, 'alert_overage_price', (this_month + interval '1 month')::date, 2, null, super, '2026-01-21 10:00:00+00'),
+            (acme_group, 'data_point_overage_price', '2026-02-01', 90, 'Removed later', super, '2026-01-20 10:00:00+00'),
+            (acme_group, 'data_point_overage_price', '2026-03-01', null, null, super, '2026-02-20 10:00:00+00');
+        insert into public.billing_usage (billing_account_id, kind, month, count, overage, updated_at) values
+            (acme_group, 'alerts', this_month, 90, 0, now()),
+            (acme_group, 'data_points', this_month, 1500000, 500000, now()),
+            (acme_group, 'alerts', (this_month - interval '1 month')::date, 120, 20, now()),
+            (9502, 'alerts', this_month, 5, 0, now());
+        insert into public.billing_usage_shares (billing_account_id, kind, month, organization_uuid, organization_id, organization_name, count)
+            select acme_group, 'alerts', this_month, uuid, id, name, case when slug = 'acme-manufacturing' then 60 else 30 end
+            from public.organizations where billing_account_id = acme_group;
+        insert into public.billing_device_peaks (billing_account_id, month, peak) values (acme_group, this_month, 7);
+        insert into public.activity_log (log_name, description, event, subject_type, subject_uuid, causer_type, causer_id, properties, created_at, updated_at) values
+            ('default', 'billing_account.created', 'billing_account.created', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"name": "Cobalt"}', '2026-01-02 09:00:00+00', '2026-01-02 09:00:00+00'),
+            ('default', 'billing_account.updated', 'billing_account.updated', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"changes": {"name": {"from": "Cobalt", "to": "Cobalt Partners"}, "notes": {"from": null, "to": "Pays by card"}}}', '2026-01-02 09:00:00+00', '2026-01-02 09:00:00+00'),
+            ('default', 'billing_account.owner_added', 'billing_account.owner_added', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', manager,
+                '{"user_id": 4242, "user_name": "Former Owner"}', '2026-01-05 09:00:00+00', '2026-01-05 09:00:00+00'),
+            ('default', 'billing_account.owner_removed', 'billing_account.owner_removed', null, '0b1a0000-0000-4000-8000-000000009501', null, null,
+                '{"user_id": 4242, "user_name": "Former Owner"}', '2026-01-05 09:30:00+00', '2026-01-05 09:30:00+00'),
+            ('default', 'billing_account.allowance_overridden', 'billing_account.allowance_overridden', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"kind": "sms", "from": 0, "to": 50, "note": "Pilot texts"}', '2026-01-06 10:00:00+00', '2026-01-06 10:00:00+00'),
+            ('default', 'billing_account.allowance_overridden', 'billing_account.allowance_overridden', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"kind": "organizations", "from": 3, "to": null}', '2026-01-06 10:00:00+00', '2026-01-06 10:00:00+00'),
+            ('default', 'billing_account.allowance_overridden', 'billing_account.allowance_overridden', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"kind": "custom_domain", "from": 0, "to": 1}', '2026-01-06 10:00:00+00', '2026-01-06 10:00:00+00'),
+            ('default', 'billing_account.allowance_override_removed', 'billing_account.allowance_override_removed', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"kind": "alerts", "from": 5, "to": 100}', '2026-01-06 11:00:00+00', '2026-01-06 11:00:00+00'),
+            ('default', 'billing_account.billing_details_updated', 'billing_account.billing_details_updated', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"changes": {"tax_number": {"from": null, "to": "CB-77"}, "tax_rate": {"from": null, "to": "VAT"}}}', '2026-01-07 10:00:00+00', '2026-01-07 10:00:00+00'),
+            ('default', 'billing_account.price_overridden', 'billing_account.price_overridden', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"price": "base_price", "from": null, "to": 123456, "effective_from": "2026-02-01", "note": null}', '2026-01-08 10:00:00+00', '2026-01-08 10:00:00+00'),
+            ('default', 'billing_account.price_overridden', 'billing_account.price_overridden', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"price": "base_price", "from": 123456, "to": null, "effective_from": "2026-03-01", "note": null}', '2026-01-09 10:00:00+00', '2026-01-09 10:00:00+00'),
+            ('default', 'billing_account.plan_assigned', 'billing_account.plan_assigned', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"from": null, "to": {"uuid": "0b1a0000-0000-4000-8000-000000009521", "name": "Scale"}}', '2026-01-10 10:00:00+00', '2026-01-10 10:00:00+00'),
+            ('default', 'billing_account.plan_removed', 'billing_account.plan_removed', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"from": {"uuid": "0b1a0000-0000-4000-8000-000000009521", "name": "Scale"}, "to": null}', '2026-01-11 10:00:00+00', '2026-01-11 10:00:00+00'),
+            ('default', 'billing_account.trial_started', 'billing_account.trial_started', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"plan": {"name": "Scale"}, "ends_at": "2026-02-12T00:00:00+00:00"}', '2026-01-12 10:00:00+00', '2026-01-12 10:00:00+00'),
+            ('default', 'billing_account.trial_changed', 'billing_account.trial_changed', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"from": {"plan": "Scale", "ends_at": "2026-02-12T00:00:00+00:00"}, "to": {"plan": "Starter", "ends_at": null}}', '2026-01-13 10:00:00+00', '2026-01-13 10:00:00+00'),
+            ('default', 'billing_account.trial_ended', 'billing_account.trial_ended', null, '0b1a0000-0000-4000-8000-000000009501', 'App\Domain\Shared\Models\User', super,
+                '{"plan": {"name": "Starter"}, "from": "trial", "to": "paid", "at": "2026-01-14T10:00:00+00:00"}', '2026-01-14 10:00:00+00', '2026-01-14 10:00:00+00'),
+            ('default', 'billing_account.trial_ended', 'billing_account.trial_ended', null, '0b1a0000-0000-4000-8000-000000009501', null, null,
+                '{"plan": {"name": "Starter"}, "from": "trial_unpaid", "reason": "plan_changed"}', '2026-01-15 10:00:00+00', '2026-01-15 10:00:00+00'),
+            ('default', 'billing_account.trial_ended', 'billing_account.trial_ended', null, '0b1a0000-0000-4000-8000-000000009501', null, null,
+                '{"plan": {"name": "Starter"}, "from": "trial"}', '2026-01-16 10:00:00+00', '2026-01-16 10:00:00+00'),
+            ('default', 'billing_account.deleted', 'billing_account.deleted', null, '0b1a0000-0000-4000-8000-000000009501', null, null,
+                '{"name": "Not listed"}', '2026-01-17 10:00:00+00', '2026-01-17 10:00:00+00');
+    end
+    $$
+    SQL);
+$billingAccounts = '/api/v1/admin/billing-accounts';
+$billingAccount = static fn (string $uuid, string $more = ''): string => '/api/v1/admin/billing-accounts/'.$uuid.$more;
+$cobalt = '0b1a0000-0000-4000-8000-000000009501';
+$dune = '0b1a0000-0000-4000-8000-000000009502';
+$acmeGroup = (string) $branded->uuid;
+[$guest, $asha, $mona] = $billingPeople('billing-accounts');
+$billingStep('billing-accounts', 'billing-accounts.index.guest', $guest, 'GET', $billingAccounts, null, 401);
+$billingStep('billing-accounts', 'billing-accounts.index.admin', $asha, 'GET', $billingAccounts, null, 403);
+$billingStep('billing-accounts', 'billing-accounts.show.admin', $asha, 'GET', $billingAccount($acmeGroup), null, 403);
+$billingStep('billing-accounts', 'billing-accounts.store.admin', $asha, 'POST', $billingAccounts, ['name' => 'Mine'], 403);
+$billingStep('billing-accounts', 'billing-accounts.owners.update.admin', $asha, 'PUT', $billingAccount($cobalt, '/owners/'.$admin->getKey()), null, 403);
+$billingStep('billing-accounts', 'billing-accounts.show.unknown', $mona, 'GET', $billingAccount(BILLING_NOBODY), null, 404);
+foreach ([
+    'index' => '', 'index.search' => '?search=EXAMPLE.TEST', 'index.search.name' => '?search=une', 'index.plan' => '?plan=0b1a0000-0000-4000-8000-000000009521',
+    'index.plan.none' => '?plan=none', 'index.plan.unknown' => '?plan=0b1a0000-0000-4000-8000-000000009599', 'index.usage' => '?usage_at_least=80', 'index.usage.full' => '?usage_at_least=100',
+    'index.past-due' => '?past_due=1', 'index.past-due.off' => '?past_due=0', 'index.trial' => '?trial=active', 'index.trial.ending' => '?trial=ending',
+    'index.trial.unpaid' => '?trial=ended_unpaid', 'index.page' => '?per_page=2&page=2', 'index.page.big' => '?per_page=500', 'index.page.small' => '?per_page=0',
+] as $case => $query) {
+    $billingStep('billing-accounts', "billing-accounts.{$case}", $mona, 'GET', $billingAccounts.$query, null, 200);
+}
+foreach ([
+    'usage' => '?usage_at_least=0', 'usage.text' => '?usage_at_least=most', 'trial' => '?trial=soon', 'past-due' => '?past_due=maybe',
+    'page' => '?per_page=many', 'search' => '?search[]=a', 'plan' => '?plan='.str_repeat('p', 65),
+] as $case => $query) {
+    $billingStep('billing-accounts', "billing-accounts.index.check.{$case}", $mona, 'GET', $billingAccounts.$query, null, 422);
+}
+foreach (['acme' => $acmeGroup, 'cobalt' => $cobalt, 'dune' => $dune, 'ember' => '0b1a0000-0000-4000-8000-000000009503'] as $case => $uuid) {
+    $billingStep('billing-accounts', "billing-accounts.show.{$case}", $mona, 'GET', $billingAccount($uuid), null, 200);
+}
+foreach ([
+    'empty' => [], 'blank' => ['name' => ' ', 'contact_email' => 'not an email'], 'long' => ['name' => str_repeat('n', 256), 'contact_email' => str_repeat('e', 250).'@example.test', 'notes' => str_repeat('x', 2001)],
+    'types' => ['name' => ['Fog'], 'notes' => 5],
+] as $case => $body) {
+    $billingStep('billing-accounts', "billing-accounts.store.check.{$case}", $mona, 'POST', $billingAccounts, $body, 422);
+}
+$billingStep('billing-accounts', 'billing-accounts.store', $mona, 'POST', $billingAccounts, ['name' => '  Fog Holdings ', 'contact_email' => 'fog@example.test', 'notes' => 'New'], 201);
+$fog = $examples['billing-accounts.store']['response']['body']->data->uuid;
+$billingStep('billing-accounts', 'billing-accounts.store.minimal', $mona, 'POST', $billingAccounts, ['name' => 'Fog Holdings', 'extra' => 'ignored'], 201);
+$fog2 = $examples['billing-accounts.store.minimal']['response']['body']->data->uuid;
+foreach (['blank' => ['name' => ''], 'email' => ['contact_email' => 'nope'], 'notes' => ['notes' => str_repeat('x', 2001)]] as $case => $body) {
+    $billingStep('billing-accounts', "billing-accounts.update.check.{$case}", $mona, 'PATCH', $billingAccount($fog), $body, 422);
+}
+$billingStep('billing-accounts', 'billing-accounts.update', $mona, 'PATCH', $billingAccount($fog), ['name' => 'Fog Group', 'contact_email' => null, 'notes' => 'Changed'], 200);
+$billingStep('billing-accounts', 'billing-accounts.update.same', $mona, 'PATCH', $billingAccount($fog), ['name' => 'Fog Group', 'notes' => 'Changed'], 200);
+$billingStep('billing-accounts', 'billing-accounts.update.nothing', $mona, 'PATCH', $billingAccount($fog), [], 200);
+$billingStep('billing-accounts', 'billing-accounts.update.unknown', $mona, 'PATCH', $billingAccount(BILLING_NOBODY), ['name' => 'Nobody'], 404);
+$billingStep('billing-accounts', 'billing-accounts.owners.update', $mona, 'PUT', $billingAccount($fog, '/owners/'.$viewer->getKey()), null, 200);
+$billingStep('billing-accounts', 'billing-accounts.owners.update.second', $mona, 'PUT', $billingAccount($fog, '/owners/'.$admin->getKey()), null, 200);
+$billingStep('billing-accounts', 'billing-accounts.owners.update.again', $mona, 'PUT', $billingAccount($fog, '/owners/'.$viewer->getKey()), null, 200);
+$billingStep('billing-accounts', 'billing-accounts.owners.update.unknown', $mona, 'PUT', $billingAccount($fog, '/owners/999999'), null, 404);
+$billingStep('billing-accounts', 'billing-accounts.owners.update.account', $mona, 'PUT', $billingAccount(BILLING_NOBODY, '/owners/'.$viewer->getKey()), null, 404);
+$billingStep('billing-accounts', 'billing-accounts.show.fog', $mona, 'GET', $billingAccount($fog), null, 200);
+$billingStep('billing-accounts', 'billing-accounts.owners.destroy', $mona, 'DELETE', $billingAccount($fog, '/owners/'.$viewer->getKey()), null, 204);
+$billingStep('billing-accounts', 'billing-accounts.owners.destroy.again', $mona, 'DELETE', $billingAccount($fog, '/owners/'.$viewer->getKey()), null, 204);
+$billingStep('billing-accounts', 'billing-accounts.owners.destroy.unknown', $mona, 'DELETE', $billingAccount($fog, '/owners/999999'), null, 404);
+$billingStep('billing-accounts', 'billing-accounts.destroy.organizations', $mona, 'DELETE', $billingAccount($acmeGroup), null, 409);
+$billingStep('billing-accounts', 'billing-accounts.destroy', $mona, 'DELETE', $billingAccount($fog), null, 204);
+$billingStep('billing-accounts', 'billing-accounts.destroy.again', $mona, 'DELETE', $billingAccount($fog), null, 404);
+$billingStep('billing-accounts', 'billing-accounts.destroy.cobalt', $mona, 'DELETE', $billingAccount($cobalt), null, 204);
+$billingStep('billing-accounts', 'billing-accounts.show.deleted', $mona, 'GET', $billingAccount($cobalt), null, 404);
+$billingStep('billing-accounts', 'billing-accounts.index.after', $mona, 'GET', $billingAccounts, null, 200);
+$billingEffects('billing-accounts.effects', <<<'SQL'
+    select json_build_object(
+        'accounts', (select json_agg(json_build_object('name', name, 'contact_email', contact_email, 'notes', notes, 'deleted', deleted_at is not null,
+            'stamped', created_at is not null and updated_at is not null,
+            'owners', (select coalesce(json_agg(json_build_object('email', u.email, 'added_by', (select email from public.users where id = o.added_by), 'stamped', o.created_at is not null) order by u.email), '[]')
+                from public.billing_account_owners o join public.users u on u.id = o.user_id where o.billing_account_id = account.id),
+            'plans', (select coalesce(json_agg(json_build_object('plan', (select name from public.billing_plans where id = billing_plan_id), 'kind', kind,
+                'ended', ended_at is not null, 'reason', end_reason, 'by', (select email from public.users where id = ended_by)) order by started_at), '[]')
+                from public.billing_plan_assignments where billing_account_id = account.id)) order by name, id) from public.billing_accounts account),
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'organization', organization_id,
+            'subject', (select name from public.billing_accounts where uuid = subject_uuid), 'causer', (select email from public.users where id = causer_id),
+            'properties', properties) order by id), '[]')
+            from public.activity_log where event like 'billing_account.%' and created_at > '2026-06-01')
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-accounts');
+DB::table('activity_log')->where('event', 'like', 'billing_account.%')->delete();
+DB::table('billing_account_owners')->whereIn('billing_account_id', DB::table('billing_accounts')->whereIn('uuid', [$fog, $fog2, $cobalt, $dune, '0b1a0000-0000-4000-8000-000000009503'])->select('id'))->delete();
+DB::table('billing_usage_shares')->delete();
+DB::table('billing_usage')->delete();
+DB::table('billing_device_peaks')->delete();
+DB::table('billing_price_overrides')->where('billing_account_id', $branded->getKey())->delete();
+DB::table('billing_allowance_overrides')->where('billing_account_id', 9501)->delete();
+DB::table('billing_plan_assignments')->whereIn('billing_plan_id', [9521, 9522])->delete();
+DB::table('billing_plan_prices')->whereIn('billing_plan_id', [9521, 9522])->delete();
+DB::table('billing_plans')->whereIn('id', [9521, 9522])->delete();
+DB::table('billing_accounts')->whereIn('uuid', [$fog, $fog2, $cobalt, $dune, '0b1a0000-0000-4000-8000-000000009503'])->delete();
+DB::table('billing_tax_rates')->where('id', 9511)->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
+
 /* ------------------------------------------- what the device runtime asks and collects */
 
 // The runtime's own routes (spec 041, T062, T063): the snapshot it reconciles against and
@@ -9336,6 +9924,53 @@ $mcpEffects = <<<'SQL'
 $examples['mcp.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $mcpEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($mcpEffects)->effects)]];
 $examples['mcp.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $mcpOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// The tools an agent calls (Part 12e): list_sites, find_devices and list_alerts, each
+// answered in the envelope AgentTool writes and recorded in agent_activity.
+$toolOrder = [];
+$tool = static function (string $name, string $tool, ?string $arguments, int $token = 1) use (&$toolOrder, $mcpAgent, $mcpTokens, $expect): void {
+    $params = '"name":"'.$tool.'"'.($arguments === null ? '' : ',"arguments":'.$arguments);
+    $expect($mcpAgent->sendForm('mcp.tool.'.$name, 'POST', '/mcp', '{"jsonrpc":"2.0","id":"'.$name.'","method":"tools/call","params":{'.$params.'}}',
+        ['Accept' => 'application/json, text/event-stream', 'Content-Type' => 'application/json; charset=utf-8', 'Authorization' => 'Bearer '.$mcpTokens[$token]]), 200, 'mcp.tool.'.$name);
+    $toolOrder[] = 'mcp.tool.'.$name;
+};
+$acmeId = (int) DB::table('organizations')->where('slug', 'acme-manufacturing')->value('id');
+$acmeSite = (string) DB::table('entities')->where('organization_id', $acmeId)->whereNull('parent_id')->whereNull('archived_at')->orderBy('name')->value('uuid');
+$acmeDevice = (string) DB::table('devices')->where('organization_id', $acmeId)->orderBy('name')->value('uuid');
+$tool('sites', 'list_sites', null);
+$tool('sites.arguments', 'list_sites', '{"ignored":true}');
+$tool('devices', 'find_devices', '{}');
+$tool('devices.drafts', 'find_devices', '{"limit":3}', 2);
+$tool('devices.page', 'find_devices', '{"limit":5}');
+$tool('devices.next', 'find_devices', '{"limit":5,"cursor":"2"}');
+$tool('devices.past', 'find_devices', '{"limit":5,"cursor":"9"}');
+$tool('devices.search', 'find_devices', '{"search":"'.substr((string) DB::table('devices')->where('uuid', $acmeDevice)->value('name'), 0, 4).'"}');
+$tool('devices.site', 'find_devices', '{"site_uuid":"'.$acmeSite.'"}');
+$tool('devices.active', 'find_devices', '{"lifecycle":"active","limit":3}');
+$tool('devices.offline', 'find_devices', '{"presence":"offline"}');
+$tool('devices.tag', 'find_devices', '{"tag":"nothing-tagged"}');
+$tool('devices.invalid', 'find_devices', '{"limit":0,"cursor":"x","lifecycle":"gone","site_uuid":"nope","presence":5}');
+$tool('devices.limit-text', 'find_devices', '{"limit":"3"}');
+$tool('devices.no-arguments', 'find_devices', null);
+$tool('alerts', 'list_alerts', '{}');
+$tool('alerts.cleared', 'list_alerts', '{"condition":"cleared"}');
+$tool('alerts.page', 'list_alerts', '{"limit":2}');
+$tool('alerts.next', 'list_alerts', '{"limit":2,"cursor":"3"}');
+$tool('alerts.kind', 'list_alerts', '{"kind":"device_offline"}');
+$tool('alerts.device', 'list_alerts', '{"device_uuid":"'.$acmeDevice.'"}');
+$tool('alerts.site', 'list_alerts', '{"site_uuid":"'.$acmeSite.'"}');
+$tool('alerts.invalid', 'list_alerts', '{"condition":"open","kind":"fire","limit":51,"cursor":"0"}');
+$toolEffects = <<<'SQL'
+    select json_agg(json_build_object('tool', a.tool, 'outcome', a.outcome, 'reason', a.reason, 'targets', a.targets, 'person', u.email,
+            'organization', o.slug, 'connection', c.uuid) order by a.id) as effects
+        from public.agent_activity a join public.agent_connections c on c.id = a.agent_connection_id
+        join public.users u on u.id = a.user_id join public.organizations o on o.id = a.organization_id
+        where c.uuid::text like '00000000-0000-4000-8000-0000000ac4a%'
+    SQL;
+$examples['mcp.tool.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $toolEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($toolEffects)->effects)]];
+$examples['mcp.tool.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $toolOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
 // With agents switched off the endpoint is not there.

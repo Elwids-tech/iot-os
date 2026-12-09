@@ -1088,6 +1088,11 @@ Notes from building Phase 4:
   hour; use extends it by 90 days. The tools are listed from a copy of
   contracts/agents/tools.json that a test keeps equal to it; calling one answers that it
   is not available in this build until Part 12e ports them with their activity log.
+  Part 12e ports `list_sites`, `find_devices` and `list_alerts` in AgentTool's envelope
+  (the text JSON-encoded as laravel/mcp does, byte for byte), with every call recorded in
+  `agent_activity` and refusals as tool errors (`invalid_input` with Laravel's messages,
+  `permission`, `too_large`). The device list gains the tools' `presence` filter and the
+  alert list their `site` filter.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 
@@ -1095,6 +1100,26 @@ Notes from building Phase 4:
 
 - [ ] T078 [US4] Port Billing by the recipe: accounts, plans, allowances, the payment
   provider and its webhooks, in test mode
+  Part 13a ports the platform's billing catalog: tax rates, the operator's billing
+  settings and plans (14 operations, `domain/billing`). A plan's allowances are
+  checked with PHP's attribute names for each kind (`rules.ValidateLabelled`); its
+  history reads the activity log as PHP's `PlanHistory` does, price and allowance
+  changes in the same words. A plan change that shortens an organization's retention
+  still answers 409 until confirmed, and once confirmed keeps the old period for the
+  grace days. Billing emails are not ported yet: a change that would owe one (a
+  shortened retention on an account with owners, a device-limit threshold reached) is
+  refused as not ported, whole, until the part that ports the emails. Part 13b ports
+  them and lifts the holds: the notices ledger (`billing_notices`, once per account,
+  kind and key) and `DeliverBillingEmail` on the alerts queue, which checks ownership
+  and a verified address again before it sends. The retention reduction and usage
+  threshold emails are written as PHP's plain-text views write them, and go out once
+  the change commits, as `DB::afterCommit` sends them. Part 13c ports the platform's
+  billing accounts (7 operations): the list and its filters, an account's page (its
+  allowances by source, this month's usage with shares, prices with overrides and its
+  history in PHP's words, ties ordered by rank), creating, editing, deleting and owners.
+  Deleting ends the plan, records an ended trial and releases the portal addresses.
+  `?plan=` with a value that is not a UUID answers 500 in PHP (PostgreSQL refuses the
+  cast), so the recording asks with an unknown UUID instead.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe
