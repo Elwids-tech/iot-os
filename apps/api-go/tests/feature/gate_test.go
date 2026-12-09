@@ -220,7 +220,7 @@ func TestARouteOutsideTheContractIsRefusedByItsName(t *testing.T) {
 func TestAParameterThatTakesTheRestOfThePathIsRefusedAtAnyDepth(t *testing.T) {
 	client := tests.New(t)
 
-	for _, path := range []string{"/storage/a.txt", "/storage/a/b/c.txt", "/.well-known/oauth-protected-resource/mcp/x"} {
+	for _, path := range []string{"/storage/a.txt", "/storage/a/b/c.txt"} {
 		res := client.GetJSON(path)
 
 		res.AssertStatus(http.StatusNotImplemented)

@@ -19,6 +19,15 @@ row says who read it.
 | `rsc.io/qr` | v0.2.0 | Russ Cox (the Go authors' licence, BSD) | Draws the QR code a person scans to set up two-step sign-in: the authenticator address, secret included, as a grid of modules. Nothing leaves the process | No: it encodes what it is given and keeps nothing | 2026-12-06, pull request 4a: the root package and `coding` read; pure Go, no cgo (only the unused `libqrencode` package needs C); it uses mask 0 every time, which the QR standard allows and scanners read | Adopted. The PHP application draws the same address with BaconQrCode; the two pictures differ, the address does not |
 | `github.com/go-webauthn/webauthn` | v0.18.2 | The go-webauthn project (BSD-3-Clause) | Checks passkey ceremonies: parses what the browser posts (CBOR attestation, client data), checks the challenge, origin, relying party, user presence and verification, and the signature against the stored key. Stores and sends nothing: this application stores the credential in the PHP library's JSON itself | Yes: sign-in | 2026-12-06, pull request 4c: read `protocol` for the paths used, `ParseCredentialCreationResponseBytes` and `ParseCredentialRequestResponseBytes`, `ParsedCredentialCreationData.Verify` (client data, the attestation object, the attested id equal to `rawId`), `ParsedCredentialAssertionData.Verify` (client data, authenticator data, the signature over it and the client data hash), `CollectedClientData.Verify` (ceremony type, the challenge compared in constant time, the origin) and the `none` attestation format. The `webauthn` package (its own sessions and user interface) and the metadata service are not used. Counters, backup flags, the user handle and duplicates are checked here, in the PHP library's order. A passkey either build added signs in on the other, shown by tests that drive the PHP-side software authenticator | Adopted. The PHP application uses web-auth/webauthn-lib through laravel/passkeys |
 
+Not adopted for the OAuth server (pull request 421, T075): a Go OAuth server or JWT
+module. The tokens PHP already issued have to keep working, so this build writes
+Passport's own formats, which only the standard library needs: RS256 over SHA-256
+(`crypto/rsa`) for access tokens, and Defuse's password format (PBKDF2, HKDF,
+AES-256-CTR and HMAC-SHA256, all in the standard library since Go 1.24) for codes
+and refresh tokens ([`support/passport`](support/passport/passport.go)). Tests have
+PHP's lcobucci/jwt and defuse/php-encryption open what this build writes, and this
+build open what they wrote.
+
 Not adopted: the Go port of the PHP application's permission package, published by
 that package's maintainers. Its source has **not** been read. Pull request 3a reads
 the permission and role tables with its own queries

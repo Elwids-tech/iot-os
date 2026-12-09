@@ -1,0 +1,715 @@
+package agents
+
+import (
+	"context"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/hash"
+	"go.laravel.com/web"
+
+	"app/support/api"
+	"app/support/passport"
+	"app/support/php"
+	"app/support/settings"
+)
+
+// Lifetimes the PHP application gives Passport (AgentsServiceProvider) and league's
+// authorization code lifetime (PassportServiceProvider).
+const (
+	accessLifetime  = time.Hour
+	refreshLifetime = 90 * 24 * time.Hour
+	codeLifetime    = 10 * time.Minute
+)
+
+// TokenLimit is the token endpoint's `throttle:60,1`: counted for each address, with
+// every other limit written on a route.
+var TokenLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(60, "ip", func(r *web.Request) string { return r.IP() })}}
+
+// Token answers `POST /oauth/token` as Passport's AccessTokenController does: an
+// authorization code, a refresh token or a client's own credentials for an access
+// token. Passport's password, implicit and device grants are off in the PHP
+// application.
+func Token(r *web.Request) *web.Response {
+	ctx := r.Context()
+	key := passport.PrivateKey(settings.From(ctx).PassportPrivateKey)
+	if key == nil {
+		// Passport cannot build its server without the key, whatever is asked.
+		return api.ServerError()
+	}
+	grants := map[string]func(*web.Request, *grantRequest) (*web.Response, error){
+		"authorization_code": authorizationCode,
+		"refresh_token":      refreshToken,
+		"client_credentials": clientCredentials,
+	}
+	request := &grantRequest{fields: inputOf(r), header: r.Header.Values("Authorization"), key: key}
+	grantType, _ := request.fields.body.Get("grant_type")
+	name, isText := grantType.(string)
+	grant, found := grants[name]
+	if !isText || !found {
+		return unsupportedGrantType().response()
+	}
+	res, err := grant(r, request)
+	if failure, isOAuth := err.(*oauthError); isOAuth {
+		return failure.response()
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return res
+}
+
+type grantRequest struct {
+	fields *fields
+	header []string
+	key    *rsa.PrivateKey
+}
+
+// oauthError is league's OAuthServerException as Passport renders it.
+type oauthError struct {
+	status       int
+	kind         string
+	message      string
+	hint         *string
+	authenticate string
+}
+
+func (e *oauthError) Error() string { return e.kind }
+
+func (e *oauthError) response() *web.Response {
+	payload := ordered("error", e.kind, "error_description", e.message)
+	if e.hint != nil {
+		payload.Set("hint", *e.hint)
+	}
+	res := phpJSON(e.status, payload)
+	if e.authenticate != "" {
+		res = res.WithHeader("WWW-Authenticate", e.authenticate)
+	}
+
+	return res
+}
+
+func hint(text string) *string { return &text }
+
+func unsupportedGrantType() *oauthError {
+	return &oauthError{http.StatusBadRequest, "unsupported_grant_type", "The authorization grant type is not supported by the authorization server.",
+		hint("Check that all required parameters have been provided"), ""}
+}
+
+func invalidRequest(parameter string, why ...string) *oauthError {
+	text := fmt.Sprintf("Check the `%s` parameter", parameter)
+	if len(why) > 0 {
+		text = why[0]
+	}
+
+	return &oauthError{http.StatusBadRequest, "invalid_request", "The request is missing a required parameter, includes an invalid parameter value, " +
+		"includes a parameter more than once, or is otherwise malformed.", hint(text), ""}
+}
+
+// invalidClient says how the client may authenticate when the request tried to.
+func invalidClient(header []string) *oauthError {
+	failure := &oauthError{http.StatusUnauthorized, "invalid_client", "Client authentication failed", nil, ""}
+	if len(header) > 0 && header[0] != "" {
+		failure.authenticate = `Basic realm="OAuth"`
+		if strings.HasPrefix(header[0], "Bearer") {
+			failure.authenticate = `Bearer realm="OAuth"`
+		}
+	}
+
+	return failure
+}
+
+func invalidScope(scope string) *oauthError {
+	text := fmt.Sprintf("Check the `%s` scope", specialChars(scope))
+	if scope == "" {
+		text = "Specify a scope in the request or set a default scope"
+	}
+
+	return &oauthError{http.StatusBadRequest, "invalid_scope", "The requested scope is invalid, unknown, or malformed", hint(text), ""}
+}
+
+func serverError(why string) *oauthError {
+	return &oauthError{http.StatusInternalServerError, "server_error",
+		"The authorization server encountered an unexpected condition which prevented it from fulfilling the request: " + why, nil, ""}
+}
+
+func invalidRefreshToken(why string) *oauthError {
+	return &oauthError{http.StatusBadRequest, "invalid_grant", "The refresh token is invalid.", hint(why), ""}
+}
+
+func invalidGrant(why string) *oauthError {
+	return &oauthError{http.StatusBadRequest, "invalid_grant", "The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token " +
+		"is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.", hint(why), ""}
+}
+
+func unauthorizedClient() *oauthError {
+	return &oauthError{http.StatusBadRequest, "unauthorized_client", "The authenticated client is not authorized to use this authorization grant type.", nil, ""}
+}
+
+// specialChars is htmlspecialchars with ENT_QUOTES that leaves entities alone.
+var entity = regexp.MustCompile(`^&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
+
+func specialChars(text string) string {
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		switch c := text[i]; c {
+		case '&':
+			if entity.MatchString(text[i:]) {
+				out.WriteByte(c)
+			} else {
+				out.WriteString("&amp;")
+			}
+		case '"':
+			out.WriteString("&quot;")
+		case '\'':
+			out.WriteString("&#039;")
+		case '<':
+			out.WriteString("&lt;")
+		case '>':
+			out.WriteString("&gt;")
+		default:
+			out.WriteByte(c)
+		}
+	}
+
+	return out.String()
+}
+
+// param is AbstractGrant::parseParam over the body: a scalar as text, trimmed, and the
+// fallback when that leaves nothing. An array is an invalid request.
+func (g *grantRequest) param(name string, fallback *string) (*string, *oauthError) {
+	value, _ := g.fields.body.Get(name)
+	var text string
+	switch value := value.(type) {
+	case nil:
+	case string:
+		text = value
+	case bool:
+		if value {
+			text = "1"
+		}
+	case php.Int:
+		text = strconv.FormatInt(int64(value), 10)
+	case php.Float:
+		text = php.FormatFloat(float64(value))
+	default:
+		return nil, invalidRequest(name)
+	}
+	if text = phpTrim(text); text != "" {
+		return &text, nil
+	}
+	if fallback == nil {
+		return nil, nil
+	}
+	if text = phpTrim(*fallback); text == "" {
+		return nil, nil
+	}
+
+	return &text, nil
+}
+
+func phpTrim(text string) string { return strings.Trim(text, " \t\n\r\x00\x0B") }
+
+// basic is AbstractGrant::getBasicAuthCredentials.
+func (g *grantRequest) basic() (user, password *string) {
+	if len(g.header) == 0 || len(g.header[0]) < 6 || !strings.EqualFold(g.header[0][:6], "Basic ") {
+		return nil, nil
+	}
+	decoded, ok := strictBase64(g.header[0][6:])
+	if !ok {
+		return nil, nil
+	}
+	name, secret, found := strings.Cut(decoded, ":")
+	if !found || name == "" {
+		return nil, nil
+	}
+
+	return &name, &secret
+}
+
+// strictBase64 is base64_decode($text, true): whitespace skipped, anything else outside
+// the alphabet refused.
+func strictBase64(text string) (string, bool) {
+	cleaned := strings.Map(func(c rune) rune {
+		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			return -1
+		}
+
+		return c
+	}, text)
+	trimmed := strings.TrimRight(cleaned, "=")
+	if decoded, err := base64.RawStdEncoding.DecodeString(trimmed); err == nil {
+		return string(decoded), true
+	}
+
+	return "", false
+}
+
+// client is an oauth_clients row as league's ClientRepository gives it.
+type client struct {
+	ID           string
+	Name         string
+	Secret       *string
+	RedirectURIs string
+	GrantTypes   string
+}
+
+func (c *client) grants() []string {
+	var grants []string
+	_ = json.Unmarshal([]byte(c.GrantTypes), &grants)
+
+	return grants
+}
+
+func (c *client) supports(grant string) bool { return slices.Contains(c.grants(), grant) }
+
+// confidential is a client with a secret (`! empty($secret)`).
+func (c *client) confidential() bool { return c.Secret != nil && *c.Secret != "" && *c.Secret != "0" }
+
+func (c *client) redirects() []string {
+	var uris []string
+	_ = json.Unmarshal([]byte(c.RedirectURIs), &uris)
+
+	return uris
+}
+
+// activeClient is Passport's findActive: a client by a well-formed id, not revoked.
+func activeClient(ctx context.Context, id string) (*client, error) {
+	if !api.IsUUID(id) {
+		return nil, nil
+	}
+	found, err := db.Select[client](ctx, `select id::text, name, secret, redirect_uris, grant_types from public.oauth_clients where id = ? and revoked = false`, id)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+
+	return &found[0], nil
+}
+
+// clientFor is getClientEntityOrFail: the client, which must handle the grant.
+func clientFor(ctx context.Context, id string, header []string, grant string) (*client, error) {
+	found, err := activeClient(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if found == nil {
+		return nil, invalidClient(header)
+	}
+	if !found.supports(grant) {
+		return nil, unauthorizedClient()
+	}
+
+	return found, nil
+}
+
+// validateClient is AbstractGrant::validateClient: the client named in the body or by
+// basic authentication, with its secret checked when it has one.
+func (g *grantRequest) validateClient(ctx context.Context, grant string) (*client, error) {
+	user, password := g.basic()
+	id, failure := g.param("client_id", user)
+	if failure != nil {
+		return nil, failure
+	}
+	if id == nil {
+		return nil, invalidRequest("client_id")
+	}
+	secret, failure := g.param("client_secret", password)
+	if failure != nil {
+		return nil, failure
+	}
+	found, err := clientFor(ctx, *id, g.header, grant)
+	if err != nil {
+		return nil, err
+	}
+	if found.confidential() {
+		if secret == nil {
+			return nil, invalidRequest("client_secret")
+		}
+		if *secret == "0" || !hash.Check(*secret, *found.Secret) {
+			return nil, invalidClient(g.header)
+		}
+	}
+
+	return found, nil
+}
+
+// scopesOf is validateScopes: each scope Passport knows of, from the text split on
+// spaces or a list.
+func scopesOf(text *string) ([]string, error) {
+	if text == nil {
+		return []string{}, nil
+	}
+
+	return knownScopes(strings.Split(strings.TrimSpace(*text), " "))
+}
+
+func knownScopes(requested []string) ([]string, error) {
+	scopes := []string{}
+	for _, scope := range requested {
+		if scope == "" {
+			continue
+		}
+		if !knownScope(scope) {
+			return nil, invalidScope(scope)
+		}
+		scopes = append(scopes, scope)
+	}
+
+	return scopes, nil
+}
+
+// finalized is the ScopeRepository's finalizeScopes: `*` only for a client's own
+// token, every other scope one Passport knows of. Clients here have no scopes of their
+// own, so they hold every scope.
+func finalized(scopes []string, grant string) []string {
+	kept := []string{}
+	for _, scope := range scopes {
+		if scope == "*" && grant != "client_credentials" {
+			continue
+		}
+		if knownScope(scope) {
+			kept = append(kept, scope)
+		}
+	}
+
+	return kept
+}
+
+// authorizationCode is league's AuthCodeGrant::respondToAccessTokenRequest.
+func authorizationCode(r *web.Request, g *grantRequest) (*web.Response, error) {
+	ctx := r.Context()
+	found, err := g.validateClient(ctx, "authorization_code")
+	if err != nil {
+		return nil, err
+	}
+	sealed, failure := g.param("code", nil)
+	if failure != nil {
+		return nil, failure
+	}
+	if sealed == nil {
+		return nil, invalidRequest("code")
+	}
+	opened, err := passport.Open(*sealed, settings.From(ctx).AppKey)
+	if err != nil {
+		// Defuse calls every code it cannot open a wrong key or a changed text, which
+		// league answers as a grant it cannot validate.
+		return nil, invalidGrant("Cannot validate the provided authorization code")
+	}
+	decoded, isJSON := php.Decode(opened)
+	code, isObject := decoded.(*php.Object)
+	if !isJSON || !isObject {
+		return nil, fmt.Errorf("agents: an authorization code sealed with this key holds no object")
+	}
+	if _, has := code.Get("auth_code_id"); !has {
+		return nil, invalidRequest("code", "Authorization code malformed")
+	}
+	if expires, _ := code.Get("expire_time"); float64(date.Now(ctx).Unix()) > number(expires) {
+		return nil, invalidGrant("Authorization code has expired")
+	}
+	codeID := textOf(code.Values["auth_code_id"])
+	live, err := db.Select[int](ctx, `select 1 from public.oauth_auth_codes where id = ? and revoked = false`, codeID)
+	if err != nil {
+		return nil, err
+	}
+	if len(live) == 0 {
+		return nil, invalidGrant("Authorization code has been revoked")
+	}
+	if issuedTo, isText := code.Values["client_id"].(string); !isText || issuedTo != found.ID {
+		return nil, invalidRequest("code", "Authorization code was not issued to this client")
+	}
+	redirect, failure := g.param("redirect_uri", nil)
+	if failure != nil {
+		return nil, failure
+	}
+	stored := code.Values["redirect_uri"]
+	if stored != nil && redirect == nil {
+		return nil, invalidRequest("redirect_uri")
+	}
+	if redirect != nil {
+		if storedText, isText := stored.(string); !isText || storedText != *redirect {
+			return nil, invalidRequest("redirect_uri", "Invalid redirect URI")
+		}
+	}
+	requested := []string{}
+	if list, isList := code.Values["scopes"].(php.List); isList {
+		for _, scope := range list {
+			requested = append(requested, textOf(scope))
+		}
+	}
+	scopes, err := knownScopes(requested)
+	if err != nil {
+		return nil, err
+	}
+	scopes = finalized(scopes, "authorization_code")
+
+	verifier, failure := g.param("code_verifier", nil)
+	if failure != nil {
+		return nil, failure
+	}
+	challenge, hasChallenge := code.Values["code_challenge"].(string)
+	if code.Values["code_challenge"] == nil {
+		hasChallenge = false
+	}
+	if !hasChallenge && verifier != nil {
+		return nil, invalidRequest("code_challenge", "code_verifier received when no code_challenge is present")
+	}
+	if hasChallenge {
+		if err := checkVerifier(code, challenge, verifier); err != nil {
+			return nil, err
+		}
+	}
+
+	user := textOf(code.Values["user_id"])
+	res, err := issue(ctx, g, found, &user, scopes)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(ctx, `update public.oauth_auth_codes set revoked = true where id = ?`, codeID); err != nil {
+		return nil, err
+	}
+
+	return res, nil
+}
+
+var verifierShape = regexp.MustCompile(`^[A-Za-z0-9-._~]{43,128}$`)
+
+// checkVerifier is AuthCodeGrant::validateCodeChallenge.
+func checkVerifier(code *php.Object, challenge string, verifier *string) error {
+	if verifier == nil {
+		return invalidRequest("code_verifier")
+	}
+	if !verifierShape.MatchString(*verifier) {
+		return invalidRequest("code_verifier", "Code Verifier must follow the specifications of RFC-7636.")
+	}
+	method, has := code.Get("code_challenge_method")
+	if !has {
+		return nil
+	}
+	var expected string
+	switch textOf(method) {
+	case "S256":
+		digest := sha256.Sum256([]byte(*verifier))
+		expected = base64.RawURLEncoding.EncodeToString(digest[:])
+	case "plain":
+		expected = *verifier
+	default:
+		return serverError(fmt.Sprintf("Unsupported code challenge method `%s`", textOf(method)))
+	}
+	if subtle.ConstantTimeCompare([]byte(expected), []byte(challenge)) != 1 {
+		return invalidGrant("Failed to verify `code_verifier`.")
+	}
+
+	return nil
+}
+
+// refreshToken is league's RefreshTokenGrant::respondToAccessTokenRequest. The old
+// access and refresh tokens are revoked (Passport's revokeRefreshTokenAfterUse).
+func refreshToken(r *web.Request, g *grantRequest) (*web.Response, error) {
+	ctx := r.Context()
+	found, err := g.validateClient(ctx, "refresh_token")
+	if err != nil {
+		return nil, err
+	}
+	sealed, failure := g.param("refresh_token", nil)
+	if failure != nil {
+		return nil, failure
+	}
+	if sealed == nil {
+		return nil, invalidRequest("refresh_token")
+	}
+	opened, err := passport.Open(*sealed, settings.From(ctx).AppKey)
+	if err != nil {
+		return nil, invalidRefreshToken("Cannot decrypt the refresh token")
+	}
+	decoded, _ := php.Decode(opened)
+	old, _ := decoded.(*php.Object)
+	if old == nil {
+		old = php.NewObject()
+	}
+	if issuedTo, isText := old.Values["client_id"].(string); !isText || issuedTo != found.ID {
+		return nil, invalidRefreshToken("Token is not linked to client")
+	}
+	if number(old.Values["expire_time"]) < float64(date.Now(ctx).Unix()) {
+		return nil, invalidRefreshToken("Token has expired")
+	}
+	refreshID := textOf(old.Values["refresh_token_id"])
+	live, err := db.Select[int](ctx, `select 1 from public.oauth_refresh_tokens where id = ? and revoked = false`, refreshID)
+	if err != nil {
+		return nil, err
+	}
+	if len(live) == 0 {
+		return nil, invalidRefreshToken("Token has been revoked")
+	}
+	held := []string{}
+	if list, isList := old.Values["scopes"].(php.List); isList {
+		for _, scope := range list {
+			held = append(held, textOf(scope))
+		}
+	}
+	joined := strings.Join(held, " ")
+	asked, failure := g.param("scope", &joined)
+	if failure != nil {
+		return nil, failure
+	}
+	scopes, err := scopesOf(asked)
+	if err != nil {
+		return nil, err
+	}
+	for _, scope := range scopes {
+		if !slices.Contains(held, scope) {
+			return nil, invalidScope(scope)
+		}
+	}
+	scopes = finalized(scopes, "refresh_token")
+	var user *string
+	if id := old.Values["user_id"]; id != nil {
+		text := textOf(id)
+		user = &text
+	}
+
+	if _, err := db.Exec(ctx, `update public.oauth_access_tokens set revoked = true where id = ?`, textOf(old.Values["access_token_id"])); err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(ctx, `update public.oauth_refresh_tokens set revoked = true where id = ?`, refreshID); err != nil {
+		return nil, err
+	}
+
+	return issue(ctx, g, found, user, scopes)
+}
+
+// clientCredentials is league's ClientCredentialsGrant: a confidential client's own
+// token, with no refresh token.
+func clientCredentials(r *web.Request, g *grantRequest) (*web.Response, error) {
+	ctx := r.Context()
+	found, err := g.validateClient(ctx, "client_credentials")
+	if err != nil {
+		return nil, err
+	}
+	if !found.confidential() {
+		return nil, invalidClient(g.header)
+	}
+	asked, failure := g.param("scope", nil)
+	if failure != nil {
+		return nil, failure
+	}
+	scopes, err := scopesOf(asked)
+	if err != nil {
+		return nil, err
+	}
+
+	return issueOnly(ctx, g, found, nil, finalized(scopes, "client_credentials"))
+}
+
+// issue gives an access token and, when the client may refresh, a refresh token.
+func issue(ctx context.Context, g *grantRequest, to *client, user *string, scopes []string) (*web.Response, error) {
+	return issueWith(ctx, g, to, user, scopes, to.supports("refresh_token"))
+}
+
+func issueOnly(ctx context.Context, g *grantRequest, to *client, user *string, scopes []string) (*web.Response, error) {
+	return issueWith(ctx, g, to, user, scopes, false)
+}
+
+// issueWith stores and signs the access token as Passport's repositories and
+// league's BearerTokenResponse do, and seals the refresh token.
+func issueWith(ctx context.Context, g *grantRequest, to *client, user *string, scopes []string, refresh bool) (*web.Response, error) {
+	now := date.Now(ctx).UTC()
+	id, err := passport.Identifier()
+	if err != nil {
+		return nil, err
+	}
+	expires := now.Add(accessLifetime)
+	stored := php.List{}
+	for _, scope := range scopes {
+		stored = append(stored, scope)
+	}
+	var userID any
+	if user != nil {
+		userID = *user
+	}
+	if _, err := db.Exec(ctx, `insert into public.oauth_access_tokens (id, user_id, client_id, scopes, revoked, expires_at, updated_at, created_at) values (?, ?, ?, ?, false, ?, ?, ?)`,
+		id, userID, to.ID, php.EncodeStored(stored, false), expires.Format(time.DateTime), now.Format(time.DateTime), now.Format(time.DateTime)); err != nil {
+		return nil, err
+	}
+	subject := to.ID
+	if user != nil {
+		subject = *user
+	}
+	signed, err := passport.Sign(passport.Token{Client: to.ID, ID: id, Issued: now, Expires: expires, Subject: subject, Scopes: scopes}, g.key)
+	if err != nil {
+		return nil, err
+	}
+	body := ordered("token_type", "Bearer", "expires_in", php.Int(expires.Unix()-now.Unix()), "access_token", signed)
+	if refresh {
+		refreshID, err := passport.Identifier()
+		if err != nil {
+			return nil, err
+		}
+		refreshExpires := now.Add(refreshLifetime)
+		if _, err := db.Exec(ctx, `insert into public.oauth_refresh_tokens (id, access_token_id, revoked, expires_at) values (?, ?, false, ?)`,
+			refreshID, id, refreshExpires.Format(time.DateTime)); err != nil {
+			return nil, err
+		}
+		payload := ordered("client_id", to.ID, "refresh_token_id", refreshID, "access_token_id", id, "scopes", stored, "user_id", nil, "expire_time", php.Int(refreshExpires.Unix()))
+		if user != nil {
+			payload.Set("user_id", *user)
+		}
+		sealed, err := passport.Seal([]byte(php.EncodeStored(payload, false)), settings.From(ctx).AppKey)
+		if err != nil {
+			return nil, err
+		}
+		body.Set("refresh_token", sealed)
+	}
+
+	return web.Text(php.EncodeStored(body, false)).
+		WithHeader("Pragma", "no-cache").
+		// Symfony adds "private" to what league sends.
+		WithHeader("Cache-Control", "no-store, private").
+		WithHeader("Content-Type", "application/json; charset=UTF-8"), nil
+}
+
+// textOf is PHP's string of a scalar from a decoded payload.
+func textOf(value php.Value) string {
+	switch value := value.(type) {
+	case string:
+		return value
+	case php.Int:
+		return strconv.FormatInt(int64(value), 10)
+	case php.Float:
+		return php.FormatFloat(float64(value))
+	case bool:
+		if value {
+			return "1"
+		}
+	}
+
+	return ""
+}
+
+// number is a decoded payload's time as PHP compares it.
+func number(value php.Value) float64 {
+	switch value := value.(type) {
+	case php.Int:
+		return float64(value)
+	case php.Float:
+		return float64(value)
+	case string:
+		parsed, _ := strconv.ParseFloat(strings.TrimSpace(value), 64)
+
+		return parsed
+	}
+
+	return 0
+}
