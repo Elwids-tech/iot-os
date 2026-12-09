@@ -228,6 +228,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.Connections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.Connection, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/client-certificate", Handler: adapters.ClientCertificate, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/last-report", Handler: adapters.LastReport, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},

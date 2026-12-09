@@ -28,6 +28,7 @@ import (
 func init() {
 	access.Bind(access.Binding{Parameter: "adapter", After: "device-adapters", Table: "device_adapters", Class: php.DeviceAdapter, Organization: "organization_id"})
 	access.Bind(access.Binding{Parameter: "connection", After: "adapter-connections", Table: "adapter_connections", Class: php.AdapterConnection, Organization: "organization_id"})
+	access.Bind(access.Binding{Parameter: "candidate", After: "candidates", Table: "device_adapter_candidates", Class: php.AdapterCandidate, Organization: "organization_id"})
 }
 
 // adapterRow is a data source with its json columns as stored.

@@ -165,6 +165,30 @@ $adapterReadsSetup = strtr(<<<'SQL'
                 case when n % 5 = 0 then 'The vendor API is unavailable.' end, case when n % 5 = 0 then timestamp '2026-02-03 11:00:00' end,
                 '2026-02-03 10:00:00', '2026-02-03 10:00:00'
             from generate_series(1, 22) n;
+
+        -- What the data sources discovered (spec 038): the line's sources newest first, one that reported
+        -- nothing, one active in Beacon Labs, one seen in the same second as another; the server's
+        -- equipment by the names a person reads; and births the line's gateway stored.
+        update public.device_adapters set sparkplug_gateway_id = (select id from public.sparkplug_gateways where organization_id = acme and edge_node_id = 'line-1')
+            where id = 970041;
+        update public.device_adapter_candidates set last_seen_at = moment - interval '1 hour',
+                preview = '{"metrics": [{"name": "flow", "value": 12, "datatype": "Double"}, {"name": "noise", "value": 3, "datatype": "Double"}]}'
+            where id = 970071;
+        insert into public.device_adapter_candidates (id, uuid, organization_id, device_adapter_id, source_device_id, sparkplug_device_id, preview, last_seen_at, status, created_at, updated_at) values
+            (970201, '00000000-0000-4000-8000-0000000ad0c1', acme, 970041, 'M-3', 'src-m3', '{}', '2026-02-01 10:05:00', 'discovered', '2026-02-01 10:05:00', '2026-02-01 10:05:00'),
+            (970202, '00000000-0000-4000-8000-0000000ad0c2', acme, 970041, 'M-4', 'src-m4', '{"retained": true, "metrics": [{"name": "flow", "value": 40, "datatype": "Double"}]}',
+                '2026-02-01 10:06:00', 'activated', '2026-02-01 10:06:00', '2026-02-01 10:06:00'),
+            (970203, '00000000-0000-4000-8000-0000000ad0c3', acme, 970044, 'L03/VAV-1', 'L03/VAV-1', '{}', '2026-02-04 10:01:00', 'discovered', '2026-02-04 10:01:00', '2026-02-04 10:01:00'),
+            (970204, '00000000-0000-4000-8000-0000000ad0c4', acme, 970044, 'L03/VAV-9', 'L03/VAV-9', '{}', '2026-02-04 10:02:00', 'discovered', '2026-02-04 10:02:00', '2026-02-04 10:02:00');
+        insert into public.device_installations (id, uuid, organization_id, device_id, device_adapter_candidate_id, adapter_revision_uuid, manufacturer_serial, started_at, created_by, created_at, updated_at)
+            values (970205, '00000000-0000-4000-8000-0000000ad0c5', beacon, (select id from public.devices where organization_id = beacon and code = 'pump-01'), 970202,
+                '00000000-0000-4000-8000-0000000ad021', 'M-4', '2026-02-01 10:07:00', asha, '2026-02-01 10:07:00', '2026-02-01 10:07:00');
+        insert into public.device_discovery_candidates (id, uuid, organization_id, sparkplug_gateway_id, source_device_id, status, presence, birth_revision, metrics, last_seen_at, created_at, updated_at)
+            select 970206 + n, ('00000000-0000-4000-8000-0000000ad0d' || n)::uuid, acme, gateway.id, 'src-m' || (n + 1), 'pending', 'online', 1,
+                json_build_array(json_build_object('name', 'flow', 'value', 9 + n, 'datatype', 'Double',
+                    'timestamp', to_char(moment - interval '5 days', 'YYYY-MM-DD"T"HH24:MI:SS".000Z"'))),
+                '2026-02-01 10:00:00', '2026-02-01 10:00:00', '2026-02-01 10:00:00'
+            from (select id from public.sparkplug_gateways where organization_id = acme and edge_node_id = 'line-1') gateway, unnest(array[0, 1, 3]) n;
     end
     $$
     SQL, [
@@ -212,6 +236,17 @@ $adapterRead($readsAsha, 'show.no-revision', $readsPrefix.'/device-adapters/'.DB
 $adapterRead($readsAsha, 'show.elsewhere', $readsPrefix.'/device-adapters/00000000-0000-4000-8000-0000000ad070', 404);
 $adapterRead($readsAsha, 'show.unknown', $readsPrefix.'/device-adapters/00000000-0000-4000-8000-0000000adfff', 404);
 $adapterRead($readsAsha, 'show.not-a-uuid', $readsPrefix.'/device-adapters/line-meters', 404);
+$adapterRead($readsAsha, 'candidates', $adapterPaths['line'].'/candidates', 200);
+$adapterRead($readsAsha, 'candidates.server', $adapterPaths['server'].'/candidates', 200);
+$adapterRead($readsAsha, 'candidates.none', $adapterPaths['hook'].'/candidates', 200);
+$adapterRead($readsAsha, 'candidates.elsewhere', $readsPrefix.'/device-adapters/00000000-0000-4000-8000-0000000ad070/candidates', 404);
+// What activating a source would keep: its preview, a stored birth, nothing, a retained preview.
+foreach (['m1' => 'ad025', 'm2' => 'ad026', 'm3' => 'ad0c1', 'm4' => 'ad0c2'] as $readsSource => $readsCandidate) {
+    $adapterRead($readsAsha, "last-report.{$readsSource}", $adapterPaths['line'].'/candidates/00000000-0000-4000-8000-0000000'.$readsCandidate.'/last-report', 200);
+}
+$adapterRead($readsAsha, 'last-report.other-adapter', $adapterPaths['server'].'/candidates/00000000-0000-4000-8000-0000000ad025/last-report', 404);
+$adapterRead($readsAsha, 'last-report.unknown', $adapterPaths['line'].'/candidates/00000000-0000-4000-8000-0000000adfff/last-report', 404);
+$adapterRead($readsAsha, 'last-report.not-a-uuid', $adapterPaths['line'].'/candidates/m-1/last-report', 404);
 $adapterRead($readsAsha, 'credentials', $adapterPaths['line'].'/credentials', 200);
 $adapterRead($readsAsha, 'credentials.none', $adapterPaths['hook'].'/credentials', 200);
 $adapterRead($readsAsha, 'proposals', $adapterPaths['line'].'/proposals', 200);
@@ -246,6 +281,8 @@ $adapterRead($readsVik, 'viewer.index', $readsPrefix.'/device-adapters', 200);
 $adapterRead($readsVik, 'viewer.profiles', $readsPrefix.'/device-adapter-profiles', 200);
 $adapterRead($readsVik, 'viewer.show', $adapterPaths['line'], 200);
 $adapterRead($readsVik, 'viewer.credentials', $adapterPaths['line'].'/credentials', 403);
+$adapterRead($readsVik, 'viewer.candidates', $adapterPaths['line'].'/candidates', 200);
+$adapterRead($readsVik, 'viewer.last-report', $adapterPaths['line'].'/candidates/00000000-0000-4000-8000-0000000ad025/last-report', 403);
 $adapterRead($readsVik, 'viewer.proposals', $adapterPaths['line'].'/proposals', 403);
 $adapterRead($readsVik, 'viewer.runs', $adapterPaths['api'].'/poll-runs', 200);
 $adapterRead($readsVik, 'viewer.webhook', $adapterPaths['hook'].'/webhook', 200);
@@ -256,6 +293,7 @@ $beaconAdapter = '/api/v1/organizations/'.$beacon->uuid.'/device-adapters/000000
 $adapterRead($readsVik, 'manager.index', '/api/v1/organizations/'.$beacon->uuid.'/device-adapters', 200);
 $adapterRead($readsVik, 'manager.credentials', $beaconAdapter.'/credentials', 403);
 $adapterRead($readsVik, 'manager.proposals', $beaconAdapter.'/proposals', 200);
+$adapterRead($readsVik, 'manager.candidates', $beaconAdapter.'/candidates', 200);
 $adapterRead($readsVik, 'manager.connections', '/api/v1/organizations/'.$beacon->uuid.'/adapter-connections', 200);
 
 // Nora belongs to no organization of these; Sam is a super administrator who owes a
@@ -289,6 +327,14 @@ foreach (['deliveries', 'deliveries.rejected', 'viewer.deliveries'] as $readsNam
     $examples['adapter-reads.'.$readsName]['moments'] = ['data.*.received_at'];
 }
 
+foreach (['candidates', 'viewer.candidates'] as $readsName) {
+    $examples['adapter-reads.'.$readsName]['moments'] = ['data.0.last_seen_at'];
+}
+$examples['adapter-reads.last-report.m1']['moments'] = ['data.observed_at', 'data.readings.0.observed_at'];
+foreach (['m2', 'm4'] as $readsSource) {
+    $examples['adapter-reads.last-report.'.$readsSource]['moments'] = ['data.observed_at', 'data.readings.0.observed_at'];
+}
+
 $examples['adapter-reads.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $adapterReadsOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
@@ -302,6 +348,7 @@ DB::unprepared(<<<'SQL'
     delete from public.device_adapter_proposals where id between 970000 and 979999;
     delete from public.device_adapter_credentials where id between 970000 and 979999;
     delete from public.device_installations where id between 970000 and 979999;
+    delete from public.device_discovery_candidates where id between 970000 and 979999;
     delete from public.device_adapter_candidates where id between 970000 and 979999;
     delete from public.device_adapter_operations where id between 970000 and 979999;
     delete from public.device_adapter_revisions where id between 970000 and 979999;
