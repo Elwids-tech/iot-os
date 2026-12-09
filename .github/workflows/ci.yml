@@ -11,8 +11,40 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # The PHP suite takes about 19 minutes. A change to the Laravel Go build alone (its
+  # application, tooling, image and spec) cannot change what it checks, so it is
+  # skipped there; a skipped job passes the required check. Anything else runs it, and
+  # a release always does.
+  api-changes:
+    name: API (PostgreSQL) changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # As for the Go build's check below: the first parent is what the change is compared with.
+          fetch-depth: 2
+      - id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          run=true
+          if [ "$EVENT" = pull_request ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; }; then
+            go_only='^(apps/api-go/|tooling/api-go/|tooling/api-conformance|deploy/docker/api-go/|specs/041-laravel-go-api/|\.github/workflows/api-go\.yml$)'
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -Evq "$go_only"; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   api:
     name: API (PostgreSQL)
+    needs: api-changes
+    if: needs.api-changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     # The suite alone takes about 17-19 minutes; 20 cut it off (#348).
     timeout-minutes: 30

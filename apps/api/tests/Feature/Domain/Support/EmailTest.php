@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Domain\Support;
 
+use App\Domain\Shared\Models\User;
 use App\Domain\Support\Jobs\DeliverTicketEmail;
 use App\Domain\Support\Mail\TicketActivityMail;
 use App\Domain\Support\Services\TicketAccess;
@@ -140,6 +141,23 @@ final class EmailTest extends SupportTestCase
             (new DeliverTicketEmail((int) $id))->handle(app(TicketAccess::class));
         }
         Mail::assertSent(TicketActivityMail::class, 2);
+    }
+
+    public function test_deliveries_are_queued_in_the_order_of_the_people(): void
+    {
+        // Super administrators made after the seeded one, in no order of name.
+        $later = collect(['Zed Team', 'Abe Team'])->map(fn (string $name): int => (int) User::factory()->create([
+            'name' => $name, 'email' => Str::slug($name).'@example.test', 'is_super_admin' => true,
+        ])->id)->all();
+        // An update writes the seeded administrator's row again, after the others: a
+        // query without an order now reads it last.
+        User::query()->where('email', 'super-admin@example.test')->update(['name' => 'Platform Super Admin']);
+
+        $ticket = $this->file();
+
+        $team = DB::table('support_ticket_email_deliveries')->where('ticket_id', DB::table('support_tickets')->where('uuid', $ticket['uuid'])->value('id'))->orderBy('id')->pluck('user_id')->map(fn ($id): int => (int) $id)->all();
+        $this->assertSame(User::query()->where('is_super_admin', true)->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all(), $team);
+        $this->assertSame($later, array_slice($team, -2));
     }
 
     /**

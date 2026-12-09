@@ -18,9 +18,11 @@ import (
 	"app/domain/billing"
 	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/domain/entities"
 	"app/domain/geospatial"
 	"app/domain/help"
 	"app/domain/integrations"
+	"app/domain/tickets"
 	"app/support/api"
 )
 
@@ -62,6 +64,8 @@ type Operation struct {
 	// Agents: only while the deployment offers agents or partner applications
 	// (RequireAgentAccess:any).
 	Agents bool
+	// Uploads: the handler reads a form with files itself, as PHP does (support tickets).
+	Uploads bool
 }
 
 // integrationLimit is the integration API's limit for each address (`throttle:240,1`).
@@ -232,6 +236,13 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
 	// An organization's automations (spec 041, Part 10a).
 	// The portal's geofences, location bindings and map (spec 041, T056).
+	// The hierarchy's types and presets (spec 041, T055).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeStore, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/entity-types/{type}", Handler: entities.TypeUpdate, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entity-types/{type}", Handler: entities.TypeDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-presets", Handler: entities.PresetIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-presets/{preset}/apply", Handler: entities.PresetApply, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalStore, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences/{geofence}", Handler: geospatial.GeofencePortalShow, SignedIn: true, Organization: true},
@@ -336,6 +347,18 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/agent-authorizations/current", Handler: agents.ConsentCurrent, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve", Handler: agents.ConsentApprove, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/deny", Handler: agents.ConsentDeny, SignedIn: true, Agents: true},
+	// Support tickets for the people on them (spec 015, spec 041 T081).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets", Handler: tickets.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets", Handler: tickets.Store, SignedIn: true, Organization: true, Throttle: &tickets.SupportTickets, Uploads: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/summary", Handler: tickets.Summary, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}", Handler: tickets.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/tickets/{ticket}", Handler: tickets.Update, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets/{ticket}/messages", Handler: tickets.Reply, SignedIn: true, Organization: true, Throttle: &tickets.SupportMessages, Uploads: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets/{ticket}/read", Handler: tickets.Read, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}/attachments/{attachment}", Handler: tickets.Attachment, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}/people", Handler: tickets.People, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/tickets/{ticket}/participants/{user}", Handler: tickets.Tag, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/tickets/{ticket}/participants/{user}", Handler: tickets.Untag, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-access", Handler: agents.AccessShow, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/agent-access", Handler: agents.AccessUpdate, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-connections", Handler: agents.ConnectionIndex, SignedIn: true, Organization: true, Agents: true},
@@ -349,6 +372,9 @@ var Operations = []Operation{
 func API(route *routing.Router, cfg *config.Config) {
 	for _, operation := range Operations {
 		var guards []web.Middleware
+		if operation.Uploads {
+			guards = append(guards, web.MiddlewareFunc(tickets.Uploads))
+		}
 		// A guest is turned away before anything is counted, as `auth:sanctum` comes
 		// before a route's own limit in PHP.
 		if operation.SignedIn {
@@ -478,7 +504,7 @@ var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{geofence}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
+	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true,
 }
 
@@ -487,8 +513,13 @@ var uuids = map[string]bool{
 // version is `[0-9]{1,9}`).
 var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0}
 
-// helpSlug is the pattern of a Help article's `{slug}`.
-var helpSlug = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+// shapes are the path parameters the PHP routes constrain with a pattern of their own
+// (`->where('preset', '[a-z_]+')`).
+var shapes = map[string]*regexp.Regexp{
+	"{preset}": regexp.MustCompile(`^[a-z_]+$`),
+	// A Help article's slug.
+	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
+}
 
 func number(segment string) bool {
 	_, constrained := numbers[segment]
@@ -508,6 +539,9 @@ func digits(value string, most int) bool {
 
 func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 	asked := strings.Split(r.URL.Path, "/")
+	// A path that one route takes is that route's, though another's constraint refuses
+	// it (`tickets/summary` beside `tickets/{ticket}`).
+	refused := false
 	for _, operation := range Operations {
 		if operation.Method != r.Method {
 			continue
@@ -523,17 +557,22 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):
 				wellFormed = wellFormed && digits(asked[i], numbers[segment])
-			case segment == "{slug}":
-				// A Help article's slug (`[a-z][a-z0-9-]*`).
-				wellFormed = wellFormed && helpSlug.MatchString(asked[i])
+			case shapes[segment] != nil:
+				wellFormed = wellFormed && shapes[segment].MatchString(asked[i])
 			case strings.HasPrefix(segment, "{"):
 			default:
 				matches = matches && segment == asked[i]
 			}
 		}
-		if matches && !wellFormed {
-			return api.RouteNotFound(r)
+		switch {
+		case matches && wellFormed:
+			return next(r)
+		case matches:
+			refused = true
 		}
+	}
+	if refused {
+		return api.RouteNotFound(r)
 	}
 
 	return next(r)

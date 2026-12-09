@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"go.laravel.com/web"
 
@@ -41,7 +43,7 @@ func JSON(r *web.Request) *php.Object {
 func Trimmed(value php.Value) php.Value {
 	switch value := value.(type) {
 	case string:
-		if value = strings.Trim(value, " \t\n\r\x00\x0B"); value == "" {
+		if value = trimStrings(value); value == "" {
 			return nil
 		}
 
@@ -91,3 +93,29 @@ func AnswerOf(err error) *web.Response {
 
 	return nil
 }
+
+// trimStrings is TrimStrings::transform, Laravel's Str::trim: space at either end as
+// PCRE's `\s` with `/u` reads it (PHP compiles it with UCP, so every Unicode space),
+// PHP's trim() characters and Str::INVISIBLE_CHARACTERS; text that is not UTF-8 gets
+// PHP's trim().
+func trimStrings(value string) string {
+	if !utf8.ValidString(value) {
+		return strings.Trim(value, " \t\n\r\x00\x0B")
+	}
+
+	return strings.TrimFunc(value, func(c rune) bool {
+		switch {
+		case c == '\t', c == '\n', c == '\v', c == '\f', c == '\r', c == 0:
+			return true
+		case unicode.Is(unicode.Z, c):
+			return true
+		}
+
+		return strings.ContainsRune(invisible, c)
+	})
+}
+
+// invisible is Str::INVISIBLE_CHARACTERS.
+const invisible = "\u0009\u0020\u00A0\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007" +
+	"\u2008\u2009\u200A\u200B\u200C\u200D\u200E\u200F\u202F\u205F\u2060\u2061\u2062\u2063\u2064\u2065\u206A\u206B\u206C\u206D\u206E" +
+	"\u206F\u3000\u2800\u3164\uFEFF\uFFA0\U0001D159\U0001D173\U0001D174\U0001D175\U0001D176\U0001D177\U0001D178\U0001D179\U0001D17A\U000E0020"

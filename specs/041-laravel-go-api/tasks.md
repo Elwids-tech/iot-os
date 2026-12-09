@@ -632,6 +632,12 @@ Notes from building Phase 4:
 ## Phase 6: Places and reference — User Story 4 (P2)
 
 - [ ] T055 [US4] Port Entities by the recipe
+  Part 13b (#433) ported the hierarchy's types and presets: types listed (the Site type made
+  on first use), made, changed and deleted with their rules and messages, and the
+  built-in presets previewed and applied (a type name taken gets the preset's name in
+  brackets). A type of another organization is not found before membership is
+  checked; a preset key outside `[a-z_]+` is no route at all. Naming templates match
+  as PCRE does, a final line break included.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read
@@ -1153,6 +1159,12 @@ Notes from building Phase 4:
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe
 - [ ] T081 [P] [US4] Port Support by the recipe
+  Part 13s-1 ports a person's tickets (11 operations: list, file, summary, read, edit,
+  attachments, replies, people, tag and untag, mark read). Attachments go to the
+  `local` disk at `support/<ticket>/<uuid>.<ext>` and are served with PHP's headers;
+  the build parses multipart itself (`Operation.Uploads`). Team emails are queued on
+  `alerts` as `DeliverTicketEmail` and compared with PHP's mails in the replay test.
+  Left: the team's side (`adminTicket.*`).
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time

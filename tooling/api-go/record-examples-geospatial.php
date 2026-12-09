@@ -50,7 +50,9 @@ $lotSetup = <<<'SQL'
               '00000000-0000-4000-8000-0000000abaa1', '00000000-0000-4000-8000-0000000abaa2', case when v.n = 1 then '00000000-0000-4000-8000-0000000abaa3'::uuid end,
               600, 30, v.n <> 1, v.n, admin, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
             from (values (1, 'pump-01'), (2, 'pump-02'), (3, 'meter-03')) as v(n, code)
-            join public.devices d on d.code = v.code and d.organization_id = acme;
+            join public.devices d on d.code = v.code and d.organization_id = acme
+           -- The list answers them by id: without an order the join's plan picks it.
+           order by v.n;
         insert into public.automation_workflows (uuid, organization_id, name, draft_revision, workflow, definition, definition_hash, updated_by, created_at, updated_at,
             deployment_generation, deployment_status)
           values ('00000000-0000-4000-8000-0000000f7f01', acme, 'Dock — Meter 03', 1, '{"schema_version":"automation-workflow.v1","nodes":[],"edges":[]}', '{}', 'dock-hash',

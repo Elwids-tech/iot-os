@@ -568,6 +568,19 @@ Things that have cost time before. Add to this list when something surprises you
   tests saw sequence 5 where PHP recorded 1. A fixture whose id an answer shows (a
   deployment in the actions list) gets a fixed id, as the sequence has moved on by
   the time a test replays the set-up.
+- **A recorder request at a set time in the past loses its own cookies.** Symfony's
+  `Cookie::isCleared()` asks the real clock, so with Carbon travelled back (the support
+  tickets section answers at fixed times) every fresh session cookie looked expired and
+  the next request got 419. The recorder's browser compares a cookie's expiry with
+  `now()` instead.
+- **A Go route that another route's constraint refuses is still that route's.**
+  `tickets/summary` sits beside `tickets/{ticket}`: the UUID constraint refused
+  `summary` and the Go build answered 404 before trying the literal route. A path is
+  refused as malformed only when no route takes it.
+- **Laravel trims Unicode space, not just ASCII.** `TrimStrings` uses `Str::trim`,
+  which strips every `\s` under `/u` plus `Str::INVISIBLE_CHARACTERS`; a title of
+  `"\u{2003}ab"` is `"ab"` and fails `min:3`. The Go build's `input.Trimmed` does the
+  same.
 - **The Go tests' memory session store cannot end other sessions.** Laravel Go's
   `DestroyOtherSessions` works only with a store that indexes sessions by person (the
   database store, as the stack runs). A test of "ends the person's other sign-ins"
