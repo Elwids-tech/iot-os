@@ -76,13 +76,17 @@ type pathModel struct {
 	after string
 	// organization is the row's organization column, or "" when it has none.
 	organization string
+	// scope narrows the rows, as a model's global scope does.
+	scope string
 }
 
 // pathModels are bound in this order, which is each route's parameter order.
 var pathModels = []pathModel{
-	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, "", "organization_id"},
-	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, "", "organization_id"},
-	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`, "", "organization_id"},
+	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, "", "organization_id", ""},
+	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, "", "organization_id", ""},
+	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`, "", "organization_id", ""},
+	{"entity", "entities", `App\Domain\Entities\Models\Entity`, "", "organization_id", ""},
+	{"site", "entities", `App\Domain\Devices\Models\Site`, "", "organization_id", `archived_at is null and entity_type_id in (select id from public.entity_types where key = 'site')`},
 }
 
 // Binding is a path model another domain binds: a domain registers its own from an init
@@ -102,7 +106,7 @@ type Binding struct {
 
 // Bind registers a binding. It is meant for init functions.
 func Bind(binding Binding) {
-	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization})
+	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization, ""})
 }
 
 func (c *Context) BoundAt(param string) *Bound { return c.bound[param] }
@@ -318,7 +322,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		if model.organization != "" {
 			organizationColumn = "coalesce(" + model.organization + ", 0)"
 		}
-		rows, err := db.Select[Bound](r.Context(), `select id, `+organizationColumn+` as organization_id from public.`+model.table+` where uuid = ? limit 1`, named)
+		rows, err := db.Select[Bound](r.Context(), `select id, `+organizationColumn+` as organization_id from public.`+model.table+` where uuid = ?`+scoped(model.scope)+` limit 1`, named)
 		if err != nil {
 			r.Report(err)
 
@@ -409,4 +413,12 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		bound:            bound,
 		held:             held[organization.ID],
 	})))
+}
+
+func scoped(scope string) string {
+	if scope == "" {
+		return ""
+	}
+
+	return ` and ` + scope
 }

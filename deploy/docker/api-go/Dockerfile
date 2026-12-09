@@ -11,6 +11,7 @@ COPY tooling/api-go/prebuild.mjs tooling/api-go/operation-hash.mjs tooling/api-g
 # operation's hash.
 COPY contracts contracts
 COPY apps/api/database/migrations apps/api/database/migrations
+COPY apps/api/resources/help apps/api/resources/help
 RUN node tooling/api-go/prebuild.mjs
 
 FROM golang:1.27.4-bookworm AS build

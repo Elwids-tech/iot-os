@@ -919,6 +919,11 @@ operations:
     responses:
       '422':
         $ref: '#/components/responses/ValidationFailed'
+  PATCH /v1/organizations/{organization}/sites/{site}:
+    description: Deprecated (spec 009). Changes the site entity; use `PATCH entities/{entity}`.
+    responses:
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
   DELETE /v1/organizations/{organization}/sites/{site}:
     description: Deprecated (spec 009). Refused while entities sit under the site; otherwise the devices placed there are unplaced and the site entity is archived. Use the entity routes.
     responses:

@@ -380,6 +380,11 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 		if !isText || !api.IsUUID(text) {
 			return name + "must be a valid UUID."
 		}
+	case "timezone":
+		// `timezone:all`: one of PHP's identifiers, exactly; a number is never one.
+		if !isText || !timezones[text] {
+			return name + "must be a valid timezone."
+		}
 	case "in":
 		if IsArray(value) || !contains(rule.args, String(value)) {
 			return "The selected " + f.display() + " is invalid."
