@@ -40,6 +40,12 @@ var toolRuns = map[string]toolRun{
 	"find_devices": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentFindDevices(ctx, in, settings.From(ctx).Portal, arguments)
 	},
+	"get_device_health": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		return devices.AgentDeviceHealth(ctx, in, settings.From(ctx).Portal, arguments)
+	},
+	"get_overview": func(ctx context.Context, call *agentCall, in *access.Context, _ *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		return devices.AgentOverview(ctx, in, settings.From(ctx).Portal, call.timezone)
+	},
 	"list_alerts": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentListAlerts(ctx, in, settings.From(ctx).Portal, arguments)
 	},

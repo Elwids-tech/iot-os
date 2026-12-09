@@ -1078,6 +1078,13 @@ Notes from building Phase 4:
   `agent_activity` and refusals as tool errors (`invalid_input` with Laravel's messages,
   `permission`, `too_large`). The device list gains the tools' `presence` filter and the
   alert list their `site` filter.
+  Part 12f ports the portal's home (`overview.overview`) and `get_overview` over one
+  summary, a device's offline-alert settings and tracker state
+  (`deviceConnectivity.show`), and `get_device_health`, which asks the runtime for the
+  readings and then the tracker's state, as the PHP application does. It also fixes a PHP
+  ordering bug: alerts activated in the same instant, and automation states, now come in
+  a stable order. `get_measurements` and `get_ingestion_diagnostics` still answer
+  that they are not available.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 

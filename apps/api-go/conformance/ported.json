@@ -792,6 +792,14 @@
     "connection.disconnectMine": {
       "contract": "sha256:d12d6d3baf01ddbe9689c8fe6826e2f0d2d73fd6254fea977d7badb5ed376876",
       "ported_in": "424"
+    },
+    "overview.overview": {
+      "contract": "sha256:5caa36514f5632a736f4ceb5e02bb2135788149d6887e8ecc0ad87acbc6227c3",
+      "ported_in": "PR"
+    },
+    "deviceConnectivity.show": {
+      "contract": "sha256:a388fb87e2e5327b9cf15afc88e7410d865935e0f8d8503875ad78611aec232f",
+      "ported_in": "PR"
     }
   }
 }
