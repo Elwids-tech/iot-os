@@ -652,6 +652,9 @@ Notes from building Phase 4:
   scopes told first) and deleted when they never held anything, each refused as
   EntityTree refuses it and logged as PHP logs it. `timezone:all` takes PHP's own
   list of identifiers, generated into the rules package.
+  The sites API (the compatibility view of the active Site entities: list, make,
+  change, delete, and the organization's own time zone) runs on the same tree code;
+  the contract now lists the 422 a site change answers.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read

@@ -51,14 +51,17 @@ type Bound struct {
 // a 404 naming the model, before anyone's membership is looked at.
 type pathModel struct {
 	param, table, class string
+	// scope narrows the rows, as a model's global scope does.
+	scope string
 }
 
 // pathModels are bound in this order, which is each route's parameter order.
 var pathModels = []pathModel{
-	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`},
-	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`},
-	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`},
-	{"entity", "entities", `App\Domain\Entities\Models\Entity`},
+	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, ""},
+	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, ""},
+	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`, ""},
+	{"entity", "entities", `App\Domain\Entities\Models\Entity`, ""},
+	{"site", "entities", `App\Domain\Devices\Models\Site`, `archived_at is null and entity_type_id in (select id from public.entity_types where key = 'site')`},
 }
 
 // BoundAt is the row the path parameter names, or nil when the path names none.
@@ -271,7 +274,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		if named == "" {
 			continue
 		}
-		rows, err := db.Select[Bound](r.Context(), `select id, organization_id from public.`+model.table+` where uuid = ? limit 1`, named)
+		rows, err := db.Select[Bound](r.Context(), `select id, organization_id from public.`+model.table+` where uuid = ?`+scoped(model.scope)+` limit 1`, named)
 		if err != nil {
 			r.Report(err)
 
@@ -317,4 +320,12 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		bound:            bound,
 		held:             held[organization.ID],
 	})))
+}
+
+func scoped(scope string) string {
+	if scope == "" {
+		return ""
+	}
+
+	return ` and ` + scope
 }

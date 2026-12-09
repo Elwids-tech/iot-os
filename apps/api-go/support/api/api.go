@@ -85,6 +85,15 @@ func (v *Invalid) Add(field, message string) {
 	v.messages[field] = append(v.messages[field], message)
 }
 
+// Merge adds another set's messages after this one's, field by field in its order.
+func (v *Invalid) Merge(other *Invalid) {
+	for _, field := range other.fields {
+		for _, message := range other.messages[field] {
+			v.Add(field, message)
+		}
+	}
+}
+
 // Any reports whether anything was recorded.
 func (v *Invalid) Any() bool { return len(v.fields) > 0 }
 

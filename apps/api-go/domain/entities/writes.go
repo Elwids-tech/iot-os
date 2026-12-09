@@ -404,44 +404,31 @@ func (d detail) placeholder() string {
 	return "?"
 }
 
-// Store answers `POST .../entities`: a new entity under a parent, or at the top level.
-func Store(r *web.Request) *web.Response {
-	ctx := r.Context()
-	if refused := access.Authorize(ctx, PermissionManage); refused != nil {
-		return refused
-	}
-	fields := input.JSON(r)
-	written, answer := entityRules(fields, true)
-	if answer != nil {
-		return answer
-	}
-	if invalid := validated(fields, append([][2]string{{"type_key", "required|string|max:40"}, {"parent_uuid", "sometimes|nullable|uuid"}}, written...)); invalid != nil {
-		return invalid
-	}
-	values := sent(fields, entityFields...)
+// createEntity is EntityTree::create, in the caller's transaction: the entity's id.
+func createEntity(ctx context.Context, organization int64, values map[string]php.Value, log bool) (int64, error) {
 	in := access.In(ctx)
 	var made int64
-	err := db.Transaction(ctx, func(ctx context.Context) error {
-		if err := lockTree(ctx, in.OrganizationID); err != nil {
+	err := func() error {
+		if err := lockTree(ctx, organization); err != nil {
 			return err
 		}
-		if _, err := EnsureSite(ctx, in.OrganizationID); err != nil {
+		if _, err := EnsureSite(ctx, organization); err != nil {
 			return err
 		}
-		t, err := orgType(ctx, in.OrganizationID, textOfValue(values["type_key"]))
+		t, err := orgType(ctx, organization, textOfValue(values["type_key"]))
 		if err != nil {
 			return err
 		}
 		var parent *Entity
 		if uuid := values["parent_uuid"]; uuid != nil {
-			if parent, err = entityWhere(ctx, `e.organization_id = ? and e.uuid = ?`, in.OrganizationID, rules.String(uuid)); err != nil {
+			if parent, err = entityWhere(ctx, `e.organization_id = ? and e.uuid = ?`, organization, rules.String(uuid)); err != nil {
 				return err
 			}
 			if parent == nil || parent.ArchivedAt != nil {
 				return refused("parent_uuid", "Choose an active entity of this organization.")
 			}
 		}
-		count, err := db.SelectOne[int64](ctx, `select count(*) from public.entities where organization_id = ?`, in.OrganizationID)
+		count, err := db.SelectOne[int64](ctx, `select count(*) from public.entities where organization_id = ?`, organization)
 		if err != nil {
 			return err
 		}
@@ -467,7 +454,7 @@ func Store(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		if err := checkSibling(ctx, in.OrganizationID, parentID, pathName, nil, "path_name"); err != nil {
+		if err := checkSibling(ctx, organization, parentID, pathName, nil, "path_name"); err != nil {
 			return err
 		}
 		chosen, err := details(t, values, nil)
@@ -477,7 +464,7 @@ func Store(r *web.Request) *web.Response {
 		at := storedTime(now(ctx))
 		columns := []string{"organization_id", "entity_type_id", "parent_id", "name", "path_name", "depth", "path", "created_by", "updated_by", "uuid", "created_at", "updated_at"}
 		marks := []string{"?", "?", "?", "?", "?", "?", "?", "?", "?", "gen_random_uuid()", "?", "?"}
-		args := []any{in.OrganizationID, t.ID, parentID, name, pathName, depth, joined(parent, pathName), in.User.ID, in.User.ID, at, at}
+		args := []any{organization, t.ID, parentID, name, pathName, depth, joined(parent, pathName), in.User.ID, in.User.ID, at, at}
 		for _, d := range chosen {
 			columns, marks, args = append(columns, d.column), append(marks, d.placeholder()), append(args, d.argument())
 		}
@@ -503,7 +490,38 @@ func Store(r *web.Request) *web.Response {
 			return err
 		}
 
+		if !log {
+			return nil
+		}
+
 		return logEntity(ctx, "entity.created", entity, map[string]any{"path": entity.Path, "type": t.Key}, nil, nil)
+	}()
+
+	return made, err
+}
+
+// Store answers `POST .../entities`: a new entity under a parent, or at the top level.
+func Store(r *web.Request) *web.Response {
+	ctx := r.Context()
+	if refused := access.Authorize(ctx, PermissionManage); refused != nil {
+		return refused
+	}
+	fields := input.JSON(r)
+	written, answer := entityRules(fields, true)
+	if answer != nil {
+		return answer
+	}
+	if invalid := validated(fields, append([][2]string{{"type_key", "required|string|max:40"}, {"parent_uuid", "sometimes|nullable|uuid"}}, written...)); invalid != nil {
+		return invalid
+	}
+	values := sent(fields, entityFields...)
+	in := access.In(ctx)
+	var made int64
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		var err error
+		made, err = createEntity(ctx, in.OrganizationID, values, true)
+
+		return err
 	})
 	if answer := input.AnswerOf(err); answer != nil {
 		return answer
@@ -645,6 +663,118 @@ func refreshSites(ctx context.Context, e *Entity) error {
 	return err
 }
 
+// updateEntity is EntityTree::update, in the caller's transaction.
+func updateEntity(ctx context.Context, id int64, values map[string]php.Value, log bool) error {
+	in := access.In(ctx)
+	b0, err := entityWhere(ctx, `e.id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if err := lockTree(ctx, b0.OrganizationID); err != nil {
+		return err
+	}
+	b, err := freshEntity(ctx, id)
+	if err != nil {
+		return err
+	}
+	if b.ArchivedAt != nil {
+		return refused("name", "Restore this entity before changing it.")
+	}
+	before := described(b)
+	t := b.t
+	if key, present := values["type_key"]; present {
+		if t, err = orgType(ctx, b.OrganizationID, textOfValue(key)); err != nil {
+			return err
+		}
+	}
+	retyped := t.ID != b.TypeID
+	if retyped {
+		if err := checkRetype(ctx, b, t); err != nil {
+			return err
+		}
+	}
+	name := b.Name
+	if value, present := values["name"]; present {
+		if name, err = entityName(value); err != nil {
+			return err
+		}
+	}
+	pathName := b.PathName
+	if value, present := values["path_name"]; present {
+		if pathName, err = pathNameOf(value, name, t); err != nil {
+			return err
+		}
+	}
+	renamed := pathName != b.PathName
+	if renamed {
+		if err := checkSibling(ctx, b.OrganizationID, b.ParentID, pathName, &b.ID, "path_name"); err != nil {
+			return err
+		}
+	} else if retyped {
+		if err := checkNaming(t, pathName); err != nil {
+			return err
+		}
+	}
+	chosen, err := details(t, values, b.Entity)
+	if err != nil {
+		return err
+	}
+	sets, args := []string{}, []any{}
+	for _, d := range chosen {
+		if dirty(d, b.Entity) {
+			sets, args = append(sets, d.column+" = "+d.placeholder()), append(args, d.argument())
+		}
+	}
+	if name != b.Name {
+		sets, args = append(sets, "name = ?"), append(args, name)
+	}
+	if retyped {
+		sets, args = append(sets, "entity_type_id = ?"), append(args, t.ID)
+	}
+	if len(sets) == 0 && !renamed {
+		return nil
+	}
+	// `forceFill(['updated_by' => ...])->save()` writes only what changed.
+	if len(sets) > 0 || b.updatedBy(ctx) != in.User.ID {
+		sets = append(sets, "updated_by = ?", "updated_at = ?")
+		args = append(args, in.User.ID, storedTime(now(ctx)), b.ID)
+		if _, err := db.Exec(ctx, `update public.entities set `+strings.Join(sets, ", ")+` where id = ?`, args...); err != nil {
+			return err
+		}
+	}
+	if renamed {
+		if err := rewriteBranch(ctx, b.Entity, joined(b.parent, pathName), pathName, 0); err != nil {
+			return err
+		}
+		if err := change(ctx, b.Entity, "renamed", map[string]any{"old_path_name": b.PathName, "new_path_name": pathName}); err != nil {
+			return err
+		}
+	}
+	if retyped {
+		if err := change(ctx, b.Entity, "retyped", map[string]any{"old_type_id": b.TypeID, "new_type_id": t.ID}); err != nil {
+			return err
+		}
+		if err := refreshSites(ctx, b.Entity); err != nil {
+			return err
+		}
+	}
+	after, err := freshEntity(ctx, b.ID)
+	if err != nil {
+		return err
+	}
+	action := "entity.updated"
+	if retyped {
+		action = "entity.retyped"
+	}
+	changed, old := describedChanges(before, described(after))
+
+	if !log {
+		return nil
+	}
+
+	return logEntity(ctx, action, after.Entity, map[string]any{"path": after.Path}, changed, old)
+}
+
 // Update answers `PATCH .../entities/{entity}`: name, path name (renaming the branch's
 // paths), type, description, time zone, location and attributes.
 func Update(r *web.Request) *web.Response {
@@ -665,107 +795,8 @@ func Update(r *web.Request) *web.Response {
 		return invalid
 	}
 	values := sent(fields, entityFields...)
-	in := access.In(ctx)
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		if err := lockTree(ctx, bound.OrganizationID); err != nil {
-			return err
-		}
-		b, err := freshEntity(ctx, bound.ID)
-		if err != nil {
-			return err
-		}
-		if b.ArchivedAt != nil {
-			return refused("name", "Restore this entity before changing it.")
-		}
-		before := described(b)
-		t := b.t
-		if key, present := values["type_key"]; present {
-			if t, err = orgType(ctx, b.OrganizationID, textOfValue(key)); err != nil {
-				return err
-			}
-		}
-		retyped := t.ID != b.TypeID
-		if retyped {
-			if err := checkRetype(ctx, b, t); err != nil {
-				return err
-			}
-		}
-		name := b.Name
-		if value, present := values["name"]; present {
-			if name, err = entityName(value); err != nil {
-				return err
-			}
-		}
-		pathName := b.PathName
-		if value, present := values["path_name"]; present {
-			if pathName, err = pathNameOf(value, name, t); err != nil {
-				return err
-			}
-		}
-		renamed := pathName != b.PathName
-		if renamed {
-			if err := checkSibling(ctx, b.OrganizationID, b.ParentID, pathName, &b.ID, "path_name"); err != nil {
-				return err
-			}
-		} else if retyped {
-			if err := checkNaming(t, pathName); err != nil {
-				return err
-			}
-		}
-		chosen, err := details(t, values, b.Entity)
-		if err != nil {
-			return err
-		}
-		sets, args := []string{}, []any{}
-		for _, d := range chosen {
-			if dirty(d, b.Entity) {
-				sets, args = append(sets, d.column+" = "+d.placeholder()), append(args, d.argument())
-			}
-		}
-		if name != b.Name {
-			sets, args = append(sets, "name = ?"), append(args, name)
-		}
-		if retyped {
-			sets, args = append(sets, "entity_type_id = ?"), append(args, t.ID)
-		}
-		if len(sets) == 0 && !renamed {
-			return nil
-		}
-		// `forceFill(['updated_by' => ...])->save()` writes only what changed.
-		if len(sets) > 0 || b.updatedBy(ctx) != in.User.ID {
-			sets = append(sets, "updated_by = ?", "updated_at = ?")
-			args = append(args, in.User.ID, storedTime(now(ctx)), b.ID)
-			if _, err := db.Exec(ctx, `update public.entities set `+strings.Join(sets, ", ")+` where id = ?`, args...); err != nil {
-				return err
-			}
-		}
-		if renamed {
-			if err := rewriteBranch(ctx, b.Entity, joined(b.parent, pathName), pathName, 0); err != nil {
-				return err
-			}
-			if err := change(ctx, b.Entity, "renamed", map[string]any{"old_path_name": b.PathName, "new_path_name": pathName}); err != nil {
-				return err
-			}
-		}
-		if retyped {
-			if err := change(ctx, b.Entity, "retyped", map[string]any{"old_type_id": b.TypeID, "new_type_id": t.ID}); err != nil {
-				return err
-			}
-			if err := refreshSites(ctx, b.Entity); err != nil {
-				return err
-			}
-		}
-		after, err := freshEntity(ctx, b.ID)
-		if err != nil {
-			return err
-		}
-		action := "entity.updated"
-		if retyped {
-			action = "entity.retyped"
-		}
-		changed, old := describedChanges(before, described(after))
-
-		return logEntity(ctx, action, after.Entity, map[string]any{"path": after.Path}, changed, old)
+		return updateEntity(ctx, bound.ID, values, true)
 	})
 	if answer := input.AnswerOf(err); answer != nil {
 		return answer
@@ -820,6 +851,53 @@ func checkRetype(ctx context.Context, b *branch, t *Type) error {
 	return nil
 }
 
+// archiveEntity is EntityTree::archive, in the caller's transaction.
+func archiveEntity(ctx context.Context, id int64, log bool) error {
+	in := access.In(ctx)
+	b0, err := entityWhere(ctx, `e.id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if err := lockTree(ctx, b0.OrganizationID); err != nil {
+		return err
+	}
+	b, err := freshEntity(ctx, id)
+	if err != nil || b.ArchivedAt != nil {
+		return err
+	}
+	if held, err := exists(ctx, `select 1 from public.entities where parent_id = ? and archived_at is null`, b.ID); err != nil {
+		return err
+	} else if held {
+		return refused("entity", "Move or archive the entities under this one first.")
+	}
+	if held, err := exists(ctx, `select 1 from public.entity_placements where entity_id = ? and ended_at is null
+		union all select 1 from public.parameter_placements where entity_id = ? and ended_at is null`, b.ID, b.ID); err != nil {
+		return err
+	} else if held {
+		return refused("entity", "Move or unplace the devices here first.")
+	}
+	at := storedTime(now(ctx))
+	if _, err := db.Exec(ctx, `update public.entities set archived_at = ?, archived_by = ?, updated_by = ?, updated_at = ? where id = ?`,
+		at, in.User.ID, in.User.ID, at, b.ID); err != nil {
+		return err
+	}
+	if err := change(ctx, b.Entity, "archived", nil); err != nil {
+		return err
+	}
+	if err := integrations.EntityArchived(ctx, b.OrganizationID, b.UUID, b.Name, b.t.IsSite()); err != nil {
+		return err
+	}
+	if err := endMemberships(ctx, b.Entity, at); err != nil {
+		return err
+	}
+
+	if !log {
+		return nil
+	}
+
+	return logEntity(ctx, "entity.archived", b.Entity, map[string]any{"path": b.Path}, nil, nil)
+}
+
 // Archive answers `POST .../entities/{entity}/archive`: an entity with nothing active
 // under or at it leaves the tree and frees its path name.
 func Archive(r *web.Request) *web.Response {
@@ -831,42 +909,8 @@ func Archive(r *web.Request) *web.Response {
 	if refused := access.Authorize(ctx, PermissionManage); refused != nil {
 		return refused
 	}
-	in := access.In(ctx)
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		if err := lockTree(ctx, bound.OrganizationID); err != nil {
-			return err
-		}
-		b, err := freshEntity(ctx, bound.ID)
-		if err != nil || b.ArchivedAt != nil {
-			return err
-		}
-		if held, err := exists(ctx, `select 1 from public.entities where parent_id = ? and archived_at is null`, b.ID); err != nil {
-			return err
-		} else if held {
-			return refused("entity", "Move or archive the entities under this one first.")
-		}
-		if held, err := exists(ctx, `select 1 from public.entity_placements where entity_id = ? and ended_at is null
-			union all select 1 from public.parameter_placements where entity_id = ? and ended_at is null`, b.ID, b.ID); err != nil {
-			return err
-		} else if held {
-			return refused("entity", "Move or unplace the devices here first.")
-		}
-		at := storedTime(now(ctx))
-		if _, err := db.Exec(ctx, `update public.entities set archived_at = ?, archived_by = ?, updated_by = ?, updated_at = ? where id = ?`,
-			at, in.User.ID, in.User.ID, at, b.ID); err != nil {
-			return err
-		}
-		if err := change(ctx, b.Entity, "archived", nil); err != nil {
-			return err
-		}
-		if err := integrations.EntityArchived(ctx, b.OrganizationID, b.UUID, b.Name, b.t.IsSite()); err != nil {
-			return err
-		}
-		if err := endMemberships(ctx, b.Entity, at); err != nil {
-			return err
-		}
-
-		return logEntity(ctx, "entity.archived", b.Entity, map[string]any{"path": b.Path}, nil, nil)
+		return archiveEntity(ctx, bound.ID, true)
 	})
 	if answer := input.AnswerOf(err); answer != nil {
 		return answer

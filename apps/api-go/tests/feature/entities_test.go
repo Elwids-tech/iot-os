@@ -46,7 +46,8 @@ func Test_v1_entities(t *testing.T) {
 		}
 		browser.Replay(name)
 		// An entity a request made has a UUID of this build's own.
-		if called, ok := map[string]string{"entities.store": "Area 2", "entities.store.site": "Yard B", "entities.store.bin": "Bin 1", "entities.store.reused": "Area 9"}[name]; ok {
+		if called, ok := map[string]string{"entities.store": "Area 2", "entities.store.site": "Yard B", "entities.store.bin": "Bin 1", "entities.store.reused": "Area 9",
+			"entities.sites.store": "Depot", "entities.sites.store.again": "Depot!"}[name]; ok {
 			made[entityTypeMade(t, name)] = value[string](t, client, `select uuid::text from public.entities where name = '`+called+`'`)
 		}
 	}

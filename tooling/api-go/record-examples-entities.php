@@ -419,9 +419,47 @@ $write('destroy.member', 'DELETE', $e('05'), null, 422, 'an entity that was a me
 $write('destroy', 'DELETE', $e('03'), null, 204, 'an entity that never held anything');
 $write('show.destroyed', 'GET', $e('03'), null, 404, 'the entity deleted');
 
+// The sites API: the organization's active Site entities, the old shape. Depot is made,
+// refused a taken name, changed (a whole-number coordinate among them), then a second
+// site whose suggested path name is taken is made and deleted; the hall holds entities.
+$organizationBefore = (array) DB::table('organizations')->where('id', $acme->id)->first(['timezone', 'updated_at']);
+$hallBefore = (array) DB::table('entities')->where('uuid', $hallUuid)->first(['name', 'timezone', 'address', 'latitude', 'longitude', 'updated_by', 'updated_at']);
+$sitesPath = static fn (string $more = ''): string => "/api/v1/organizations/{$acme->uuid}/sites{$more}";
+$zonePath = "/api/v1/organizations/{$acme->uuid}/settings/timezone";
+$site = static function (string $name, string $method, string $more, ?array $body, int $status, string $what) use ($asha, $expect, $sitesPath): void {
+    $expect($asha->send('entities.sites.'.$name, $method, $sitesPath($more), $body), $status, $what);
+};
+$expect($vik->send('entities.sites.index.viewer', 'GET', $sitesPath()), 200, 'the sites, for a viewer');
+$expect($nora->send('entities.sites.index.nobody', 'GET', $sitesPath()), 403, 'the sites of an organization she is not in');
+$expect($vik->send('entities.sites.store.viewer', 'POST', $sitesPath(), ['name' => 'X', 'timezone' => 'UTC']), 403, 'a site made without the permission');
+$site('store.empty', 'POST', '', [], 422, 'a site without a name or time zone');
+$site('store.invalid', 'POST', '', ['name' => ' packaging HALL ', 'timezone' => 'Mars/Base', 'latitude' => 95], 422, 'a taken name, no time zone, a coordinate alone and out of range');
+$site('store', 'POST', '', ['name' => '  Depot  ', 'timezone' => 'Europe/Paris', 'address' => 'Quay 1', 'latitude' => 6.9, 'longitude' => 79.85], 201, 'a site, its name trimmed');
+$site('store.again', 'POST', '', ['name' => 'Depot!', 'timezone' => 'UTC'], 201, 'a site whose suggested path name is taken');
+$site('update.missing', 'PATCH', '/00000000-0000-4000-8000-0000000e7cff', ['name' => 'X'], 404, 'a site that is not there');
+$site('update.area', 'PATCH', '/00000000-0000-4000-8000-0000000e7c01', ['name' => 'X'], 404, 'an entity that is no site');
+$expect($vik->send('entities.sites.update.viewer', 'PATCH', $sitesPath('/'.$hallUuid), ['name' => 'X']), 403, 'a site changed without the permission');
+$site('update.taken', 'PATCH', '/'.$hallUuid, ['name' => 'Depot'], 422, "another site's name");
+$site('update.alone', 'PATCH', '/'.$hallUuid, ['latitude' => 10], 422, 'a coordinate alone');
+$site('update.same', 'PATCH', '/'.$hallUuid, ['name' => 'Packaging hall'], 200, 'its own name, which changes nothing');
+$site('update', 'PATCH', '/'.$hallUuid, ['address' => 'Dock road 4', 'latitude' => 7, 'longitude' => 80, 'timezone' => 'Asia/Colombo'], 200, 'the hall moved and its zone changed');
+$site('destroy.held', 'DELETE', '/'.$hallUuid, null, 422, 'a site holding entities');
+$expect($vik->send('entities.sites.destroy.viewer', 'DELETE', $sitesPath('/'.$hallUuid)), 403, 'a site deleted without the permission');
+$site('destroy.missing', 'DELETE', '/00000000-0000-4000-8000-0000000e7cff', null, 404, 'a site that is not there');
+$againUuid = (string) DB::table('entities')->where('name', 'Depot!')->value('uuid');
+$expect($asha->send('entities.sites.destroy', 'DELETE', $sitesPath('/'.$againUuid)), 204, 'a site with nothing under it');
+$site('destroy.again', 'DELETE', '/'.$againUuid, null, 404, 'a deleted site');
+$site('index', 'GET', '', null, 200, 'the sites left, with their devices counted');
+$expect($vik->send('entities.sites.zone.viewer', 'PUT', $zonePath, ['timezone' => 'UTC']), 403, 'the zone changed without the permission');
+$expect($asha->send('entities.sites.zone.missing', 'PUT', $zonePath, []), 422, 'no zone sent');
+$expect($asha->send('entities.sites.zone.invalid', 'PUT', $zonePath, ['timezone' => 'Nowhere']), 422, 'no zone');
+$expect($asha->send('entities.sites.zone', 'PUT', $zonePath, ['timezone' => 'Asia/Colombo']), 200, "the organization's zone");
+$expect($asha->send('entities.sites.zone.same', 'PUT', $zonePath, ['timezone' => 'Asia/Colombo']), 200, 'the same zone again');
+$expect($asha->send('entities.sites.zone.none', 'PUT', $zonePath, ['timezone' => null]), 200, 'no zone at all');
+
 $entitiesEffects = <<<'SQL'
     select json_build_object(
-        'entities', (select json_agg(json_build_object('uuid', case when e.name in ('Area 2', 'Yard B', 'Bin 1', 'Area 9') then 'made' else e.uuid::text end,
+        'entities', (select json_agg(json_build_object('uuid', case when e.name in ('Area 2', 'Yard B', 'Bin 1', 'Area 9', 'Depot', 'Depot!') then 'made' else e.uuid::text end,
             'name', e.name, 'path_name', e.path_name, 'path', e.path, 'depth', e.depth, 'parent', p.name, 'type', t.key, 'description', e.description, 'timezone', e.timezone,
             'address', e.address, 'latitude', e.latitude, 'longitude', e.longitude, 'attributes', e.custom_attributes::text, 'archived', e.archived_at is not null,
             'archived_by', e.archived_by, 'created_by', e.created_by, 'updated_by', e.updated_by, 'touched', e.updated_at > '2026-01-10') order by e.path, e.archived_at nulls first)
@@ -439,12 +477,16 @@ $entitiesEffects = <<<'SQL'
         'sensor', (select json_build_object('site', s.uuid, 'entity', e.uuid) from public.devices d left join public.entities s on s.id = d.site_id
             left join public.entities e on e.id = d.entity_id where d.code = 'sensor-61'),
         'activity', (select json_agg(json_build_object('event', l.event, 'subject_type', l.subject_type, 'subject_name', l.subject_name,
-            'subject', case when l.subject_type like '%Entity' and l.subject_name in ('Area 2', 'Yard B', 'Bin 1', 'Area 9') then 'made' else l.subject_uuid::text end,
+            'subject', case when l.subject_type not like '%Organization' and l.subject_name in ('Area 2', 'Yard B', 'Bin 1', 'Area 9', 'Depot', 'Depot!') then 'made' else l.subject_uuid::text end,
             'causer', l.causer_id, 'organization', l.organization_id, 'log', l.log_name, 'description', l.description, 'properties', l.properties::jsonb, 'changes', l.attribute_changes) order by l.id)
-            from public.activity_log l where l.event like 'entity.%' or l.event = 'application.grants_updated')
+            from public.activity_log l where l.event like 'entity.%' or l.event like 'site.%' or l.event in ('application.grants_updated', 'organization.timezone.updated')),
+        'zone', (select timezone from public.organizations where slug = 'acme-manufacturing')
     )::text as effects
     SQL;
 // What a write made or when it answered differs from build to build.
+foreach (['sites.store', 'sites.store.again'] as $made) {
+    $examples['entities.'.$made]['generated'] = ['data.uuid'];
+}
 foreach (['store', 'store.site', 'store.bin', 'store.reused'] as $made) {
     $examples['entities.'.$made]['generated'] = ['data.uuid'];
     $examples['entities.'.$made]['moments'] = ['data.created_at', 'data.updated_at'];
@@ -474,6 +516,9 @@ DB::table('devices')->where('uuid', '00000000-0000-4000-8000-0000000e7c31')->del
 DB::table('entities')->where(static fn ($query) => $query->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000e7c%'")->orWhere('id', '>', $entitiesMax))
     ->orderByDesc('depth')->get(['id'])->each(static fn (object $row) => DB::table('entities')->where('id', $row->id)->delete());
 DB::table('entity_types')->whereIn('uuid', ['00000000-0000-4000-8000-0000000e7c00', '00000000-0000-4000-8000-0000000e7c10', '00000000-0000-4000-8000-0000000e7c20'])->delete();
-DB::table('activity_log')->where(static fn ($query) => $query->where('event', 'like', 'entity.%')->orWhere('event', 'application.grants_updated'))->delete();
+DB::table('activity_log')->where(static fn ($query) => $query->where('event', 'like', 'entity.%')->orWhere('event', 'like', 'site.%')
+    ->orWhereIn('event', ['application.grants_updated', 'organization.timezone.updated']))->delete();
+DB::table('organizations')->where('id', $acme->id)->update($organizationBefore);
+DB::table('entities')->where('uuid', $hallUuid)->update($hallBefore);
 DB::table('cache')->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $nobody->getKey()])->delete();

@@ -900,6 +900,26 @@
     "entity.move": {
       "contract": "sha256:378965ef43dec6ee360f5be23d1f0d77397925cfca3898a473c735dd016103f5",
       "ported_in": "PENDING"
+    },
+    "site.index": {
+      "contract": "sha256:bca4f6cd086608677312cba7c78d64d2a0a689d8ebe701c05bec87081c38ab6e",
+      "ported_in": "PENDING"
+    },
+    "site.store": {
+      "contract": "sha256:a48b9487348482dadf1191406ff7ab17a8af6b60d7472d4c64651a6856748028",
+      "ported_in": "PENDING"
+    },
+    "site.update": {
+      "contract": "sha256:4da3009bc09ddc449dc95abd95affa46183c151d831a9de625fc0b52b2ef1e9f",
+      "ported_in": "PENDING"
+    },
+    "site.destroy": {
+      "contract": "sha256:814efbf488b0996053b97b43ffe806bc33bb86e98a4a106d6105a7feb03dff94",
+      "ported_in": "PENDING"
+    },
+    "site.updateOrganizationTimezone": {
+      "contract": "sha256:333f63fa9825b3c4e7e7ae3ecb3cb04c7ef5991a5f2fa61b67bad75151179ba4",
+      "ported_in": "PENDING"
     }
   }
 }
