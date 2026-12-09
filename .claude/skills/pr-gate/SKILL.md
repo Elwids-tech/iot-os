@@ -58,7 +58,7 @@ Run every row that applies to the sorted change. Fix what fails before pushing.
 | `services/adapters/**`, `tooling/**/*.py` | that job's tests |
 
 A change that the running application serves also goes through
-[local-container-verification](../local-container-verification/SKILL.md).
+[local-container-verification](../../../.agents/skills/local-container-verification/SKILL.md).
 
 ## 4. Push, then merge only when green
 
