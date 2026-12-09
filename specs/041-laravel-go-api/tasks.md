@@ -643,7 +643,13 @@ Notes from building Phase 4:
   limits), one entity with its breadcrumb, effective time zone and the rules it
   breaks, and a path name suggested from a display name. Another organization's
   entity is not found; `entities/search` beside `entities/{entity}` is refused as no
-  route only when no route takes the path.
+  route only when no route takes the path. It also changes the tree: entities made,
+  changed (a new path name renames the branch's paths; a new type is checked against
+  the parent, the children, the time zone and the location), archived (leaving
+  applications' scopes and their groups), restored (under a new path name when the
+  old one is taken) and deleted when they never held anything, each refused as
+  EntityTree refuses it and logged as PHP logs it. `timezone:all` takes PHP's own
+  list of identifiers, generated into the rules package.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read

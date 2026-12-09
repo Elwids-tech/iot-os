@@ -872,6 +872,26 @@
     "entity.pathNameSuggestion": {
       "contract": "sha256:4b32893bfe70e4bc0b7fdb52645ed233d8ae30019dde14e3f46166f9f803e89e",
       "ported_in": "PENDING"
+    },
+    "entity.store": {
+      "contract": "sha256:b210466b2265cac7ed0b05651b8e95447f4c298d9e66300fb2faf21b5315e9e6",
+      "ported_in": "PENDING"
+    },
+    "entity.update": {
+      "contract": "sha256:883a3ce158843a549071016a60d3fa982c5637aa83393fe5dd9a2c387d15415b",
+      "ported_in": "PENDING"
+    },
+    "entity.archive": {
+      "contract": "sha256:dd26b5e7fb002850fbf0ed5a7663f69cdb2a3c24464b9a1f708f2b3970dd29b5",
+      "ported_in": "PENDING"
+    },
+    "entity.restore": {
+      "contract": "sha256:7fdc50da37c99a5c5816167a4a4e5dce86f29d6a433326748980b3c0cf1e6878",
+      "ported_in": "PENDING"
+    },
+    "entity.destroy": {
+      "contract": "sha256:cf768db57d5a8c64dac585e62d9cb7ae8bef0e2500f6c2401490fc4a4e7b84a5",
+      "ported_in": "PENDING"
     }
   }
 }
