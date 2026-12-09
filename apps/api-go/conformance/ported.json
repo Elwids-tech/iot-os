@@ -792,6 +792,34 @@
     "locationMap.query": {
       "contract": "sha256:1900f6152d777d16e7532361c7372722df1ebddf65be8a7e236d54c277de815a",
       "ported_in": "PENDING"
+    },
+    "agentAccess.show": {
+      "contract": "sha256:d8a98d85a5d08a6c7887f311289b0bc7c23c30a1c3ca9eb398c7d322d6896755",
+      "ported_in": "424"
+    },
+    "agentAccess.update": {
+      "contract": "sha256:f5b6f89595f45615eee0a9f48021f96de76a3c51a4aa1d10fc3d096490429fef",
+      "ported_in": "424"
+    },
+    "connection.index": {
+      "contract": "sha256:2562cac06f07ed3dc83609b75042ea562a2ba597b1bc19569a1136d689b69d01",
+      "ported_in": "424"
+    },
+    "connection.disconnect": {
+      "contract": "sha256:e8ed73b1409bd482bad307d0cc45909822a57dffaa38bdf82da697448ec0cb61",
+      "ported_in": "424"
+    },
+    "connection.activity": {
+      "contract": "sha256:10da9c110bb52330b54bbaa4147869b5865216fde1f46ffb62b753558db9e904",
+      "ported_in": "424"
+    },
+    "connection.mine": {
+      "contract": "sha256:4a0a3891c7b0095985cfbd969b6a311f1c15931d99796483d86eb5c4452498e1",
+      "ported_in": "424"
+    },
+    "connection.disconnectMine": {
+      "contract": "sha256:d12d6d3baf01ddbe9689c8fe6826e2f0d2d73fd6254fea977d7badb5ed376876",
+      "ported_in": "424"
     }
   }
 }
