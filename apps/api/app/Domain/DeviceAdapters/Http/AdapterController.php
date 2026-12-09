@@ -52,7 +52,7 @@ final class AdapterController
 
         $diagnostics = app(AdapterDiagnostics::class);
 
-        return ['data' => DeviceAdapter::where('organization_id', $organization->id)->latest()->limit(100)->get()->map(fn ($a) => [...$a->only(['uuid', 'name', 'status', 'source', 'health', 'diagnostic']), 'profile_name' => $a->artifact->profile->name, 'source_state' => $diagnostics->sourceState($a), 'deletable' => $this->service->inUse($a) === null]),
+        return ['data' => DeviceAdapter::where('organization_id', $organization->id)->latest()->latest('id')->limit(100)->get()->map(fn ($a) => [...$a->only(['uuid', 'name', 'status', 'source', 'health', 'diagnostic']), 'profile_name' => $a->artifact->profile->name, 'source_state' => $diagnostics->sourceState($a), 'deletable' => $this->service->inUse($a) === null]),
             'webhooks_available' => app(WebhookRoutes::class)->available(), 'tenant' => AdapterTenant::where('organization_id', $organization->id)->first()?->only(['uuid', 'status', 'broker_url', 'diagnostic']), 'capabilities' => $this->authorization->capabilities($r->user(), $organization)];
     }
 
@@ -60,7 +60,7 @@ final class AdapterController
     {
         $this->authorize($r, $organization, null, DevicePermission::VIEW);
 
-        return ['data' => DeviceProfileArtifact::whereHas('profile', fn ($q) => $q->where('organization_id', $organization->id)->where('status', '!=', 'archived'))->latest()->limit(100)->get()->map(fn ($a) => ['uuid' => $a->uuid, 'name' => $a->profile->name, 'revision' => $a->revision, 'definition' => $a->definition])];
+        return ['data' => DeviceProfileArtifact::whereHas('profile', fn ($q) => $q->where('organization_id', $organization->id)->where('status', '!=', 'archived'))->latest()->latest('id')->limit(100)->get()->map(fn ($a) => ['uuid' => $a->uuid, 'name' => $a->profile->name, 'revision' => $a->revision, 'definition' => $a->definition])];
     }
 
     public function store(Request $r, Organization $organization)
@@ -242,7 +242,7 @@ final class AdapterController
     {
         $this->authorize($r, $organization, $adapter, DevicePermission::CONNECTIONS);
 
-        return ['data' => AdapterCredential::where('device_adapter_id', $adapter->id)->latest()->limit(100)->get()->map(fn ($c) => $c->only(['uuid', 'name', 'username', 'revoked_at']))];
+        return ['data' => AdapterCredential::where('device_adapter_id', $adapter->id)->latest()->latest('id')->limit(100)->get()->map(fn ($c) => $c->only(['uuid', 'name', 'username', 'revoked_at']))];
     }
 
     public function credential(Request $r, Organization $organization, DeviceAdapter $adapter)
@@ -294,7 +294,7 @@ final class AdapterController
     {
         $this->authorize($r, $organization, $adapter);
 
-        return ['data' => AdapterProposal::where('device_adapter_id', $adapter->id)->where('user_id', $r->user()->id)->latest()->limit(30)->get()];
+        return ['data' => AdapterProposal::where('device_adapter_id', $adapter->id)->where('user_id', $r->user()->id)->latest()->latest('id')->limit(30)->get()];
     }
 
     public function proposalDecision(Request $r, Organization $organization, DeviceAdapter $adapter, AdapterProposal $proposal): array

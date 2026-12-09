@@ -805,6 +805,15 @@ Notes from building Phase 4:
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked
   in both directions
+  Part 13a ports what a person reads of an organization's data sources: the adapter
+  list, profiles, one adapter with its revision and checklist, credentials, proposals,
+  poll runs, a webhook with its secrets and deliveries, and the connections with their
+  client certificates as PEM or DER. Adapter and connection paths bind in the
+  organization middleware (`access.Bind`) before the membership check, as PHP's route
+  model binding does. Secrets PHP sealed open with the same application key
+  (`encrypted` and `encrypted:array`); nothing is sealed yet. PHP's lists that ordered
+  by `latest()` alone now break ties by id, so two rows made in the same second come in
+  one order on both builds. Adapters are stored as before.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
