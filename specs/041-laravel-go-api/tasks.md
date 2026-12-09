@@ -671,6 +671,14 @@ Notes from building Phase 4:
   that the map commands, and the same device type revision); only a birth that would
   reconfigure the device is still refused. Before, every birth from the simulated
   tower stopped the runtime's queue on this build.
+
+  Part D1 ports a device's page and its writes: the detail view (installations,
+  building writes, override points, retention, reporting time zone, draft and
+  configurations), registering a device with its site or place, updating and archiving
+  it (placements, onboardings, the device limit, the activity log), and reading one of
+  its operations. Recording it found a 500 in PHP: a site or entity that is not a UUID
+  was looked up anyway; now refused by the uuid rule alone. Next: lifecycle,
+  activation and configuration (D2), then discovery and onboarding (D3).
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
