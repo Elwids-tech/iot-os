@@ -40671,6 +40671,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -40680,6 +40683,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The shared runtime's health for a portal to explain partial outages once. Any member may read it; it is kept for ten seconds. A runtime that cannot answer is `unavailable`; 422 when the runtime rejects the read.",
         "x-schema-status": "pending"
       }
     },

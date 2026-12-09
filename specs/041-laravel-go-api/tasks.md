@@ -874,6 +874,9 @@ Notes from building Phase 4:
   The devices domain lends its list view (`devices.Shown`) and the last report
   (`devices.LastReport`, which the runtime's first-activation readings use too).
   Candidates seen in the same second come newest id first on both builds.
+  It also ports the shared runtime's status (`devices.runtimeStatus`), kept ten seconds
+  in this build's own cache; the contract now lists the 422 a runtime's rejection
+  passes on.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
