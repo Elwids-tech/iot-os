@@ -40,7 +40,20 @@ function freePort() {
   });
 }
 
-async function start(args = [], { folder } = {}) {
+// start runs the simulator on two free ports. A port is free when it is picked, but the
+// simulator binds it later, and other test files run at the same time: when one takes the
+// port first, the simulator stops with "address already in use" and starts again on others.
+async function start(args = [], options = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await startOnce(args, options);
+    } catch (error) {
+      if (attempt >= 5 || !/address already in use/i.test(error.message)) throw error;
+    }
+  }
+}
+
+async function startOnce(args, { folder } = {}) {
   const port = await freePort();
   const controlPort = await freePort();
   const home = folder || fs.mkdtempSync(path.join(os.tmpdir(), "bms-"));
@@ -53,7 +66,7 @@ async function start(args = [], { folder } = {}) {
     { stdio: ["ignore", "pipe", "pipe"] },
   );
   let output = "";
-  await new Promise((resolve, reject) => {
+  const started = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error(`The simulator did not start:\n${output}`)), 60_000);
     const seen = (chunk) => {
       output += chunk;
@@ -69,6 +82,12 @@ async function start(args = [], { folder } = {}) {
       reject(Error(`The simulator exited (${code}):\n${output}`));
     });
   });
+  try {
+    await started;
+  } catch (error) {
+    child.kill();
+    throw error;
+  }
   const control = `http://127.0.0.1:${controlPort}`;
   const call = async (method, route, body) => {
     const response = await fetch(control + route, {
