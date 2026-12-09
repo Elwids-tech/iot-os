@@ -1172,6 +1172,54 @@
     "help.show": {
       "contract": "sha256:3b402b8a9c868377799e6fa7eae07c1e43af94ab795a82ece2d9e4a659ab08b7",
       "ported_in": "443"
+    },
+    "adminTicket.index": {
+      "contract": "sha256:b5c8c89024bec690318cd5d5c9135bc103ed79e62c5dd9b0e8a64e137afd09bf",
+      "ported_in": "445"
+    },
+    "adminTicket.assignees": {
+      "contract": "sha256:722aaadbd70d9fdf1c81646e83c35c8ff051d353766527fda3c68a1a8a5e8c21",
+      "ported_in": "445"
+    },
+    "adminTicket.summary": {
+      "contract": "sha256:eff1065941e57bf48bbcc85d7355e890082a3f1b05786812ccde713bd700feee",
+      "ported_in": "445"
+    },
+    "adminTicket.show": {
+      "contract": "sha256:2a1e783e1fc1b0c12558da6d1d24b6099f0c5efb910dfcecb9208552ac37dc67",
+      "ported_in": "445"
+    },
+    "adminTicket.destroy": {
+      "contract": "sha256:32c59306c4fe05d83a4a48db83d6a14e49c09cea1e4648dc5684ddd199efcb18",
+      "ported_in": "445"
+    },
+    "adminTicket.update": {
+      "contract": "sha256:41d41ba30497de0f37e6391a487bf02b4fbb452f9fb29ca652dd5194ae46647f",
+      "ported_in": "445"
+    },
+    "adminTicket.attachment": {
+      "contract": "sha256:2ebcee3ee154b634f8d4d728290fce89a4d9388a928b58e136621a01878a3e0c",
+      "ported_in": "445"
+    },
+    "adminTicket.message": {
+      "contract": "sha256:776ab4f00918a31a41c1549a91e1a8cd4db2d738fd672bab211e88a909072713",
+      "ported_in": "445"
+    },
+    "adminTicket.addParticipant": {
+      "contract": "sha256:d8f9a559e8f6ba7527444c5a09620e961e94129e66c964664f00d0365fc1abda",
+      "ported_in": "445"
+    },
+    "adminTicket.removeParticipant": {
+      "contract": "sha256:a811edfdb3a9192f3c9494816f3908370c80ce9aa465a138d768fa37fa790f79",
+      "ported_in": "445"
+    },
+    "adminTicket.people": {
+      "contract": "sha256:620d524e0794381b3ee423ff839fa3d12e61ba6196fb8b32df03dc35d593dde8",
+      "ported_in": "445"
+    },
+    "adminTicket.read": {
+      "contract": "sha256:fadc04c1b93c425a37bf8bbbec24dda86707b7608b0465970aad0eabb231b2e7",
+      "ported_in": "445"
     }
   }
 }

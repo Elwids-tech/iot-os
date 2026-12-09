@@ -1184,13 +1184,16 @@ Notes from building Phase 4:
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe
-- [ ] T081 [P] [US4] Port Support by the recipe
+- [x] T081 [P] [US4] Port Support by the recipe
   Part 13s-1 ports a person's tickets (11 operations: list, file, summary, read, edit,
   attachments, replies, people, tag and untag, mark read). Attachments go to the
   `local` disk at `support/<ticket>/<uuid>.<ext>` and are served with PHP's headers;
   the build parses multipart itself (`Operation.Uploads`). Team emails are queued on
   `alerts` as `DeliverTicketEmail` and compared with PHP's mails in the replay test.
-  Left: the team's side (`adminTicket.*`).
+  Part 13s-2 ports the team's queue (12 `adminTicket.*` operations): super
+  administrators only, path models bound before the 403; team replies and internal
+  notes with a status change under the revision, team edits, deletion with its
+  `support.ticket_deleted` audit entry, and the people's emails about team activity.
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time

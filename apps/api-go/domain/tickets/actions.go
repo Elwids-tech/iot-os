@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"app/domain/audit"
 	"context"
 	"errors"
 	"net/http"
@@ -254,6 +255,21 @@ type replying struct {
 // reply is Tickets::reply for a reporter or participant: a person's reply reopens a
 // resolved ticket and answers a request for information.
 func reply(ctx context.Context, author *authentication.User, t *ticket, values replying, files []*rules.Upload) error {
+	return replyAs(ctx, author, t, values, files, teamReply{})
+}
+
+// teamReply is how the team replies: as the team, maybe as an internal note, maybe
+// changing the status under the ticket's revision in the same action.
+type teamReply struct {
+	team     bool
+	internal bool
+	status   *string
+	revision *int64
+}
+
+// replyAs is Tickets::reply.
+func replyAs(ctx context.Context, author *authentication.User, t *ticket, values replying, files []*rules.Upload, as teamReply) error {
+	internal := as.team && as.internal
 	body, refused := bodyOf(values.Body, files)
 	if refused != nil {
 		return input.Refuse(api.Refused(refused.field, refused.message))
@@ -262,7 +278,7 @@ func reply(ctx context.Context, author *authentication.User, t *ticket, values r
 	if err != nil {
 		return err
 	}
-	if sent, err := sentBefore(ctx, author.ID, t, values.ClientID, body, false); sent || err != nil {
+	if sent, err := sentBefore(ctx, author.ID, t, values.ClientID, body, internal); sent || err != nil {
 		return err
 	}
 	var written []string
@@ -271,39 +287,65 @@ func reply(ctx context.Context, author *authentication.User, t *ticket, values r
 		if err != nil {
 			return err
 		}
-		if locked.Status == statusDeclined {
+		if (as.team && !author.IsSuperAdmin) || (!as.team && locked.Status == statusDeclined) {
 			return input.Refuse(api.Refused("body", "This ticket was declined, so it takes no more replies. File a new ticket about it instead."))
+		}
+		changesStatus := as.team && as.status != nil && *as.status != locked.Status
+		if changesStatus {
+			if err := guardRevision(locked, as.revision); err != nil {
+				return err
+			}
 		}
 		if err := ensureRoom(ctx, locked, len(checked)); err != nil {
 			return err
 		}
 		at := now(ctx)
-		message, err := addMessage(ctx, locked, author.ID, body, false, false, values.ClientID, at)
+		added, err := addMessage(ctx, locked, author.ID, body, internal, as.team, values.ClientID, at)
 		if err != nil {
 			return err
 		}
-		if err := storeAttachments(ctx, locked, message, checked, &written); err != nil {
+		if err := storeAttachments(ctx, locked, added, checked, &written); err != nil {
 			return err
 		}
 		var status *event
-		if locked.Status == statusNeedsInfo || locked.Status == statusResolved {
+		if !as.team && (locked.Status == statusNeedsInfo || locked.Status == statusResolved) {
 			cause := "reply"
-			if status, err = changeStatus(ctx, locked, author.ID, statusInReview, at, &cause, &message.ID); err != nil {
+			if status, err = changeStatus(ctx, locked, author.ID, statusInReview, at, &cause, &added.ID); err != nil {
 				return err
 			}
+		} else if changesStatus {
+			var cause *int64
+			if !internal {
+				cause = &added.ID
+			}
+			if status, err = changeStatus(ctx, locked, author.ID, *as.status, at, nil, cause); err != nil {
+				return err
+			}
+		}
+		if status != nil {
 			locked.Revision++
 		}
-		locked.AwaitingTeam = true
-		if err := touch(ctx, locked, author.ID, at, true); err != nil {
+		if !internal {
+			locked.AwaitingTeam = !as.team
+		}
+		if err := touch(ctx, locked, author.ID, at, !internal || status != nil); err != nil {
 			return err
 		}
+		if as.team {
+			var told *message
+			if !internal {
+				told = added
+			}
 
-		return notifyPersonReplied(ctx, locked, message, status)
+			return notifyTeamActed(ctx, locked, author.ID, told, status)
+		}
+
+		return notifyPersonReplied(ctx, locked, added, status)
 	})
 	if err != nil {
 		discard(ctx, written)
 		if uniqueViolation(err) {
-			if sent, again := sentBefore(ctx, author.ID, t, values.ClientID, body, false); sent || again != nil {
+			if sent, again := sentBefore(ctx, author.ID, t, values.ClientID, body, internal); sent || again != nil {
 				return again
 			}
 		}
@@ -364,6 +406,122 @@ func rename(ctx context.Context, actor *authentication.User, t *ticket, title *s
 	})
 
 	return changed, err
+}
+
+// guardRevision is Tickets::guardRevision: the team acts on the ticket it saw.
+func guardRevision(t *ticket, revision *int64) error {
+	if revision == nil || *revision != t.Revision {
+		return input.Refuse(api.Message(http.StatusConflict, "This ticket changed since you opened it. Reload it and try again."))
+	}
+
+	return nil
+}
+
+// teamChanges are the fields the team changes (AdminTicketController::update).
+type teamChanges struct {
+	status, priority, kind, title *string
+	assignee                      *int64
+	assigneeSent                  bool
+}
+
+// update is Tickets::update for the team, under the ticket's revision.
+func update(ctx context.Context, actor *authentication.User, t *ticket, changes teamChanges, revision int64) (*ticket, error) {
+	var changed *ticket
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		locked, err := find(ctx, t.ID, true)
+		if err != nil {
+			return err
+		}
+		changed = locked
+		if err := guardRevision(locked, &revision); err != nil {
+			return err
+		}
+		at := now(ctx)
+		public := false
+		events := 0
+		var status *event
+		if changes.status != nil && *changes.status != locked.Status {
+			if status, err = changeStatus(ctx, locked, actor.ID, *changes.status, at, nil, nil); err != nil {
+				return err
+			}
+			events, public = events+1, true
+		}
+		if changes.kind != nil && *changes.kind != locked.Type {
+			if _, err := addEvent(ctx, locked, &actor.ID, eventType, locked.Type, *changes.kind, nil, nil, at); err != nil {
+				return err
+			}
+			locked.Type = *changes.kind
+			events, public = events+1, true
+		}
+		if changes.title != nil && *changes.title != locked.Title {
+			if _, err := addEvent(ctx, locked, &actor.ID, eventTitle, locked.Title, *changes.title, nil, nil, at); err != nil {
+				return err
+			}
+			locked.Title = *changes.title
+			events, public = events+1, true
+		}
+		if changes.priority != nil && *changes.priority != locked.Priority {
+			if _, err := addEvent(ctx, locked, &actor.ID, eventPriority, locked.Priority, *changes.priority, nil, nil, at); err != nil {
+				return err
+			}
+			locked.Priority = *changes.priority
+			events++
+		}
+		if changes.assigneeSent && !sameID(changes.assignee, locked.AssigneeID) {
+			from, err := personOf(ctx, locked.AssigneeID)
+			if err != nil {
+				return err
+			}
+			to, err := personOf(ctx, changes.assignee)
+			if err != nil {
+				return err
+			}
+			if _, err := addEvent(ctx, locked, &actor.ID, eventAssignee, from, to, nil, nil, at); err != nil {
+				return err
+			}
+			locked.AssigneeID = changes.assignee
+			events++
+		}
+		if events == 0 {
+			return nil
+		}
+		locked.Revision++
+		if err := touch(ctx, locked, actor.ID, at, public); err != nil {
+			return err
+		}
+		if status != nil {
+			return notifyTeamActed(ctx, locked, actor.ID, nil, status)
+		}
+
+		return nil
+	})
+
+	return changed, err
+}
+
+func sameID(a, b *int64) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+
+// remove is Tickets::delete: the ticket with its messages, timeline and files, for
+// good, with an audit entry.
+func remove(ctx context.Context, actor *authentication.User, t *ticket) error {
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		locked, err := find(ctx, t.ID, true)
+		if err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, audit.Entry{Action: "support.ticket_deleted", Organization: locked.OrganizationID, Actor: &actor.ID,
+			SubjectUUID: locked.UUID, Details: map[string]any{"number": locked.ID, "reporter_id": locked.ReporterID}}); err != nil {
+			return err
+		}
+		_, err = db.Exec(ctx, `delete from public.support_tickets where id = ?`, locked.ID)
+
+		return err
+	})
+	if err != nil {
+		return err
+	}
+
+	return deleteAll(ctx, t)
 }
 
 // tag is Tickets::addParticipant.
@@ -503,4 +661,36 @@ func encodedContext(value php.Value) *string {
 	text := php.EncodeStored(value, false)
 
 	return &text
+}
+
+// markReadAsTeam is Tickets::markRead for the team: all activity up to the sequence
+// the page showed, and every public action.
+func markReadAsTeam(ctx context.Context, user int64, t *ticket, shown *int64) error {
+	fresh, err := find(ctx, t.ID, false)
+	if err != nil {
+		return err
+	}
+	upTo := fresh.Sequence
+	if shown != nil && *shown < upTo {
+		upTo = *shown
+	}
+	rows, err := db.Select[struct {
+		Sequence       int64
+		PublicSequence int64
+	}](ctx, `select sequence, public_sequence from public.support_ticket_reads where ticket_id = ? and user_id = ?`, fresh.ID, user)
+	if err != nil {
+		return err
+	}
+	public := fresh.PublicSequence
+	if len(rows) > 0 {
+		if rows[0].Sequence >= upTo {
+			return nil
+		}
+		public = max(public, rows[0].PublicSequence)
+	}
+	_, err = db.Exec(ctx, `insert into public.support_ticket_reads (ticket_id, user_id, sequence, public_sequence, read_at) values (?, ?, ?, ?, ?)
+		on conflict (ticket_id, user_id) do update set sequence = excluded.sequence, public_sequence = excluded.public_sequence, read_at = excluded.read_at`,
+		fresh.ID, user, upTo, public, now(ctx))
+
+	return err
 }
