@@ -769,6 +769,10 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   POST /v1/organizations/{organization}/devices/{device}/archive:
     responses:
       '409':
@@ -812,6 +816,8 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/devices/{device}/connection-kit:
     responses:
       '422':
@@ -822,10 +828,14 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/devices/{device}/lifecycle:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/devices/{device}/link/history:
     description: 'Stops sharing a moved device''s readings from before the move with the organization it moved to (spec 031 FR-052), with `{"enabled": false}`. Only on the archived device the move left here, and only with `Device.move` here; it records `device_link.history_stopped`. Sharing can''t be turned back on, and stopping again changes nothing. 404 for a device that didn''t move away, 409 when the move didn''t share its readings.'
     responses:
@@ -876,6 +886,10 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   GET /v1/organizations/{organization}/devices:
     description: The organization's devices, 25 per page by default. Each row carries `pipe` and `link` as `GET devices/{device}` does (spec 031).
   GET /v1/organizations/{organization}/devices/{device}:
