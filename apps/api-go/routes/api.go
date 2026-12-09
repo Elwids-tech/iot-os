@@ -21,6 +21,7 @@ import (
 	"app/domain/entities"
 	"app/domain/geospatial"
 	"app/domain/integrations"
+	"app/domain/tickets"
 	"app/support/api"
 )
 
@@ -62,6 +63,8 @@ type Operation struct {
 	// Agents: only while the deployment offers agents or partner applications
 	// (RequireAgentAccess:any).
 	Agents bool
+	// Uploads: the handler reads a form with files itself, as PHP does (support tickets).
+	Uploads bool
 }
 
 // integrationLimit is the integration API's limit for each address (`throttle:240,1`).
@@ -339,6 +342,18 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/agent-authorizations/current", Handler: agents.ConsentCurrent, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve", Handler: agents.ConsentApprove, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/deny", Handler: agents.ConsentDeny, SignedIn: true, Agents: true},
+	// Support tickets for the people on them (spec 015, spec 041 T081).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets", Handler: tickets.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets", Handler: tickets.Store, SignedIn: true, Organization: true, Throttle: &tickets.SupportTickets, Uploads: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/summary", Handler: tickets.Summary, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}", Handler: tickets.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/tickets/{ticket}", Handler: tickets.Update, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets/{ticket}/messages", Handler: tickets.Reply, SignedIn: true, Organization: true, Throttle: &tickets.SupportMessages, Uploads: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets/{ticket}/read", Handler: tickets.Read, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}/attachments/{attachment}", Handler: tickets.Attachment, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}/people", Handler: tickets.People, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/tickets/{ticket}/participants/{user}", Handler: tickets.Tag, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/tickets/{ticket}/participants/{user}", Handler: tickets.Untag, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-access", Handler: agents.AccessShow, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/agent-access", Handler: agents.AccessUpdate, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-connections", Handler: agents.ConnectionIndex, SignedIn: true, Organization: true, Agents: true},
@@ -352,6 +367,9 @@ var Operations = []Operation{
 func API(route *routing.Router, cfg *config.Config) {
 	for _, operation := range Operations {
 		var guards []web.Middleware
+		if operation.Uploads {
+			guards = append(guards, web.MiddlewareFunc(tickets.Uploads))
+		}
 		// A guest is turned away before anything is counted, as `auth:sanctum` comes
 		// before a route's own limit in PHP.
 		if operation.SignedIn {
@@ -481,7 +499,7 @@ var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{geofence}": true, "{type}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
+	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true,
 }
 
@@ -512,6 +530,9 @@ func digits(value string, most int) bool {
 
 func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 	asked := strings.Split(r.URL.Path, "/")
+	// A path that one route takes is that route's, though another's constraint refuses
+	// it (`tickets/summary` beside `tickets/{ticket}`).
+	refused := false
 	for _, operation := range Operations {
 		if operation.Method != r.Method {
 			continue
@@ -534,9 +555,15 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 				matches = matches && segment == asked[i]
 			}
 		}
-		if matches && !wellFormed {
-			return api.RouteNotFound(r)
+		switch {
+		case matches && wellFormed:
+			return next(r)
+		case matches:
+			refused = true
 		}
+	}
+	if refused {
+		return api.RouteNotFound(r)
 	}
 
 	return next(r)

@@ -765,6 +765,50 @@
       "contract": "sha256:21e6001416ff10dcb4cefd2e2c86a60325177663d0178b61dfad23b3b97d8249",
       "ported_in": "423"
     },
+    "ticket.index": {
+      "contract": "sha256:b832ab81d9099a671d42cbe1b5db48c5c04bd4c58a8e76affb2c822862ababc5",
+      "ported_in": "434"
+    },
+    "ticket.store": {
+      "contract": "sha256:dfbc98a03511310c4b0af6ae3d133b5c13f99947fc342faad0997c8f00fceb9a",
+      "ported_in": "434"
+    },
+    "ticket.summary": {
+      "contract": "sha256:95c9f4d0ce89ef3908aaed515245467fd404b6390ad60d4878a6ec88ddcac76f",
+      "ported_in": "434"
+    },
+    "ticket.show": {
+      "contract": "sha256:4904b2bfe238a8f7aa82566c1ef187dec5ebf8be44c77dd915efa0df7d2c03b6",
+      "ported_in": "434"
+    },
+    "ticket.update": {
+      "contract": "sha256:acba26a7a353d6ea357174c8f8ad4f2c80246c5f2f21b767286ba208e1585c98",
+      "ported_in": "434"
+    },
+    "ticket.attachment": {
+      "contract": "sha256:763edd7f656a3d18862f045690ff62e2b4baa3c0699b2d62e7b0cfc271fd9a4e",
+      "ported_in": "434"
+    },
+    "ticketMessage.store": {
+      "contract": "sha256:d0cbae241e39bbb4251f91d064bcd14a8b7c20a468680b140897d27eb0291281",
+      "ported_in": "434"
+    },
+    "ticketParticipant.update": {
+      "contract": "sha256:3f96570bb68871fe6661a86c255aa492db52371af85dec92f4fe9f886c0f1284",
+      "ported_in": "434"
+    },
+    "ticketParticipant.destroy": {
+      "contract": "sha256:db59ac7e270008cf433e74602f2eb7f07c4e8edd444d7326b54519e6a2162dd8",
+      "ported_in": "434"
+    },
+    "ticket.people": {
+      "contract": "sha256:a837e52de020e484491ffacb589742e080be5210cdbffe88043c2ee2fbc0c882",
+      "ported_in": "434"
+    },
+    "ticket.read": {
+      "contract": "sha256:ec3cbc7441cdc6bb2ec6875f60e7ae4f752d8a49f46c467789240501924e3054",
+      "ported_in": "434"
+    },
     "device.show": {
       "contract": "sha256:c4e5c60c08d7b74ce327780e0007710ad6a1110241c26b8a2aa61edf4665f15a",
       "ported_in": "436"

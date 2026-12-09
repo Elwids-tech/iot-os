@@ -3,7 +3,9 @@ package tests
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -47,7 +49,11 @@ type Example struct {
 		// KeptSignIn is the "keep me signed in" cookie the answer set, as the browser
 		// holds it.
 		KeptSignIn string `json:"kept_sign_in"`
+		// BodyBase64 is a body that is not text, such as a downloaded image, in base64.
+		BodyBase64 string `json:"body_base64"`
 	} `json:"response"`
+	// At is the time the request was answered at, when the recording set one.
+	At string `json:"at"`
 	// Runtime is what the PHP application asked the device runtime while answering,
 	// and what the fake runtime answered; nil when it asked nothing.
 	Runtime *RuntimeExchange `json:"runtime"`
@@ -170,7 +176,12 @@ type Browser struct {
 	// Rewrite replaces text in a recorded path before it is sent: a UUID the PHP
 	// application made, by the one this application made in its place.
 	Rewrite map[string]string
-	token   string
+	// Learn adds to Rewrite every UUID an answer holds where the recorded answer holds
+	// another, so later requests name what this application made.
+	Learn bool
+	// Clock sets this application's clock to an example's time before it is sent.
+	Clock func(at time.Time)
+	token string
 }
 
 var browsers struct {
@@ -265,9 +276,22 @@ func (b *Browser) Replay(name string) *webtest.Response {
 		}
 		b.Runtime.Expect(name, exchanges)
 	}
+	if example.At != "" && b.Clock != nil {
+		at, err := time.Parse(time.RFC3339, example.At)
+		if err != nil {
+			b.t.Fatal(err)
+		}
+		b.Clock(at)
+	}
 	path, body := example.Request.Path, example.Request.Body
-	// A form is kept as the text sent, and sent again as it was.
-	if kind := example.Request.Headers["Content-Type"]; kind != "" && kind != "application/json" {
+	for recorded, made := range b.Rewrite {
+		body = bytes.ReplaceAll(body, []byte(recorded), []byte(made))
+	}
+	// A form with files is kept as its fields and files, and sent as a browser sends it.
+	if kind := example.Request.Headers["Content-Type"]; kind == "multipart/form-data" {
+		body, headers["Content-Type"] = multipartOf(b.t, body)
+	} else if kind != "" && kind != "application/json" {
+		// A form is kept as the text sent, and sent again as it was.
 		var form string
 		if err := json.Unmarshal(body, &form); err != nil {
 			b.t.Fatal(err)
@@ -276,11 +300,19 @@ func (b *Browser) Replay(name string) *webtest.Response {
 	}
 	for recorded, made := range b.Rewrite {
 		path = strings.ReplaceAll(path, recorded, made)
-		body = bytes.ReplaceAll(body, []byte(recorded), []byte(made))
 	}
 	res := b.Send(example.Request.Method, path, body, headers)
 	if b.Runtime != nil {
 		b.Runtime.Done()
+	}
+	if b.Learn {
+		if b.Rewrite == nil {
+			b.Rewrite = map[string]string{}
+		}
+		var got, recorded any
+		if json.Unmarshal([]byte(res.Body), &got) == nil && json.Unmarshal(example.Response.Body, &recorded) == nil {
+			learn(recorded, got, b.Rewrite)
+		}
 	}
 
 	matches(b.t, name, res, b.Rewrite)
@@ -334,6 +366,18 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 		t.Errorf("example "+name+": "+format, args...)
 	}
 
+	// Bytes that are not text are compared as they are.
+	if want.BodyBase64 != "" {
+		content, err := base64.StdEncoding.DecodeString(want.BodyBase64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Body != string(content) {
+			differs("the bytes differ: %d of them, the PHP application sends %d", len(res.Body), len(content))
+		}
+		want.Body = nil
+		res = &webtest.Response{Status: res.Status, Header: res.Header}
+	}
 	if res.Status != want.Status {
 		differs("status %d, the PHP application answers %d\n%s", res.Status, want.Status, res.Body)
 	}
@@ -614,4 +658,74 @@ func unordered(body any, key string) {
 
 		return bytes.Compare(first, second)
 	})
+}
+
+// multipartOf is a recorded form with files as a browser sends it: the fields in
+// order, then the files.
+func multipartOf(t testing.TB, recorded json.RawMessage) (json.RawMessage, string) {
+	t.Helper()
+	var form struct {
+		Fields [][2]string `json:"fields"`
+		Files  []struct {
+			Field   string `json:"field"`
+			Name    string `json:"name"`
+			Content string `json:"content"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(recorded, &form); err != nil {
+		t.Fatal(err)
+	}
+	var written bytes.Buffer
+	writer := multipart.NewWriter(&written)
+	for _, field := range form.Fields {
+		if err := writer.WriteField(field[0], field[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range form.Files {
+		content, err := base64.StdEncoding.DecodeString(file.Content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		part, err := writer.CreateFormFile(file.Field, file.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	return written.Bytes(), writer.FormDataContentType()
+}
+
+// learn pairs the UUIDs of a recorded answer with this application's at the same
+// places, the timeline's `m-<uuid>` keys included.
+func learn(recorded, got any, rewrite map[string]string) {
+	switch recorded := recorded.(type) {
+	case map[string]any:
+		if other, isMap := got.(map[string]any); isMap {
+			for key, value := range recorded {
+				learn(value, other[key], rewrite)
+			}
+		}
+	case []any:
+		if other, isList := got.([]any); isList {
+			for i := range min(len(recorded), len(other)) {
+				learn(recorded[i], other[i], rewrite)
+			}
+		}
+	case string:
+		other, isText := got.(string)
+		if !isText || other == recorded {
+			return
+		}
+		was, made := strings.TrimPrefix(recorded, "m-"), strings.TrimPrefix(other, "m-")
+		if _, known := rewrite[was]; !known && api.IsUUID(was) && api.IsUUID(made) {
+			rewrite[was] = made
+		}
+	}
 }

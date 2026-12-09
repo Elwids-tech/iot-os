@@ -37,9 +37,27 @@ type Context struct {
 	Workflow *Workflow
 	// Application is the path's integration application, of whichever organization.
 	Application *IntegrationApplication
+	// Ticket is the path's support ticket, of whichever organization, if it names one;
+	// Attachment is its attachment, of whichever ticket.
+	Ticket     *Ticket
+	Attachment *Attachment
+	// Person is the person the path names (`{user}`), wherever they belong.
+	Person *int64
 	// bound are the other rows the path names, by parameter (pathModels).
 	bound map[string]*Bound
 	held  map[string]bool
+}
+
+// Ticket is a support ticket a path names.
+type Ticket struct {
+	ID             int64
+	OrganizationID *int64
+}
+
+// Attachment is a ticket's attachment a path names.
+type Attachment struct {
+	ID       int64
+	TicketID int64
 }
 
 // Bound is a row a path names by its UUID, of whichever organization.
@@ -312,6 +330,48 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		bound[model.param] = &rows[0]
 	}
 
+	// A ticket, its attachment and the person a ticket's path names are bound in the
+	// order the PHP route lists them.
+	var ticket *Ticket
+	if named := r.PathValue("ticket"); named != "" {
+		tickets, err := db.Select[Ticket](r.Context(), `select id, organization_id from public.support_tickets where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(tickets) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Ticket+"] "+named))
+		}
+		ticket = &tickets[0]
+	}
+	var attachment *Attachment
+	if named := r.PathValue("attachment"); named != "" {
+		attachments, err := db.Select[Attachment](r.Context(), `select id, ticket_id from public.support_ticket_attachments where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(attachments) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.TicketAttachment+"] "+named))
+		}
+		attachment = &attachments[0]
+	}
+	var person *int64
+	if named := r.PathValue("user"); named != "" && ticket != nil {
+		people, err := db.Select[int64](r.Context(), `select id from public.users where id = ?::bigint limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(people) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.User+"] "+named))
+		}
+		person = &people[0]
+	}
+
 	if !user.IsSuperAdmin {
 		member, err := db.Select[int](r.Context(),
 			`select 1 from public.organization_user where user_id = ? and organization_id = ? limit 1`, user.ID, organization.ID)
@@ -343,6 +403,9 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Alert:            alert,
 		Workflow:         workflow,
 		Application:      application,
+		Ticket:           ticket,
+		Attachment:       attachment,
+		Person:           person,
 		bound:            bound,
 		held:             held[organization.ID],
 	})))

@@ -1155,6 +1155,12 @@ Notes from building Phase 4:
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe
 - [ ] T081 [P] [US4] Port Support by the recipe
+  Part 13s-1 ports a person's tickets (11 operations: list, file, summary, read, edit,
+  attachments, replies, people, tag and untag, mark read). Attachments go to the
+  `local` disk at `support/<ticket>/<uuid>.<ext>` and are served with PHP's headers;
+  the build parses multipart itself (`Operation.Uploads`). Team emails are queued on
+  `alerts` as `DeliverTicketEmail` and compared with PHP's mails in the replay test.
+  Left: the team's side (`adminTicket.*`).
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
