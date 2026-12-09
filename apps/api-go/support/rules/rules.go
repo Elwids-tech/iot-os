@@ -595,7 +595,9 @@ func keysAmong(value php.Value, keys []string) bool {
 		}
 	case *php.Object:
 		for _, key := range value.Keys {
-			if !contains(keys, key) {
+			// Laravel hides a dot in a data key behind a placeholder before it checks,
+			// so a dotted key never matches the list, even one that names it.
+			if strings.Contains(key, ".") || !contains(keys, key) {
 				return false
 			}
 		}

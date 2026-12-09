@@ -1,0 +1,391 @@
+package devices
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"strings"
+	"time"
+
+	"go.laravel.com/db"
+
+	"app/support/php"
+)
+
+// Where devices are (spec 009, FR-009), as the PHP application's Placements and
+// DeviceAnchors keep it: a device has at most one current placement, at an active
+// entity of its own organization whose type accepts devices. Moving it ends the
+// current placement and starts the next; nothing is deleted.
+
+// Why a placement ended (EntityPlacement's constants).
+const (
+	placementMoved          = "moved"
+	placementUnplaced       = "unplaced"
+	placementDeviceArchived = "device_archived"
+)
+
+// deviceEntityManage is EntityPermission::MANAGE: placing a device anywhere but a site
+// needs it besides Device.manage (spec 009 FR-018).
+const deviceEntityManage = "Entity.manage"
+
+// pathNamePattern and pathNameRule are PathNames::PATTERN and PathNames::RULE.
+var pathNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+const pathNameRule = "Path names are 1 to 64 letters, digits, dots, dashes or underscores, without spaces."
+
+// placementRefusal is a hierarchy rule that refused a placement (HierarchyRuleBroken):
+// a 422 naming the field.
+type placementRefusal struct{ field, message string }
+
+func (p *placementRefusal) Error() string { return p.message }
+
+// lockEntityTree is EntityTree::lock: one change to an organization's tree at a time.
+func lockEntityTree(ctx context.Context, organization int64) error {
+	_, err := db.Exec(ctx, `select pg_advisory_xact_lock(hashtext('entity_tree'), ?::integer)`, organization)
+
+	return err
+}
+
+// placementDevice is what placing reads of a device.
+type placementDevice struct {
+	ID             int64
+	OrganizationID int64
+	Lifecycle      string
+}
+
+// placeDevice is Placements::place without leaf names and without its own log entry
+// (a device edit records one `device.updated`).
+func placeDevice(ctx context.Context, device placementDevice, entity int64, actor *int64, now time.Time) error {
+	if err := lockEntityTree(ctx, device.OrganizationID); err != nil {
+		return err
+	}
+	found, err := db.Select[struct {
+		ID             int64
+		OrganizationID int64
+		Name           string
+		Archived       bool
+		AcceptsDevices bool
+		TypeName       string
+	}](ctx, `select e.id, e.organization_id, e.name, e.archived_at is not null as archived, t.accepts_devices, t.name as type_name
+		from public.entities e join public.entity_types t on t.id = e.entity_type_id where e.id = ?`, entity)
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 {
+		return &placementRefusal{"entity_uuid", "Choose a place in this device's organization."}
+	}
+	place := found[0]
+	switch {
+	case place.OrganizationID != device.OrganizationID:
+		return &placementRefusal{"entity_uuid", "Choose a place in this device's organization."}
+	case place.Archived:
+		return &placementRefusal{"entity_uuid", place.Name + " is archived."}
+	case !place.AcceptsDevices:
+		return &placementRefusal{"entity_uuid", "Devices cannot be placed on a " + place.TypeName + "."}
+	case device.Lifecycle == "archived":
+		return &placementRefusal{"entity_uuid", "Archived devices are read-only."}
+	}
+	current, err := currentPlacement(ctx, device.ID)
+	if err != nil {
+		return err
+	}
+	if current != nil && current.EntityID == entity && current.noLeafNames() {
+		return nil
+	}
+	if err := checkDeviceLeaves(ctx, device.ID, entity); err != nil {
+		return err
+	}
+	stamp := now.UTC().Truncate(time.Second)
+	if current != nil {
+		if _, err := db.Exec(ctx, `update public.entity_placements set ended_at = ?, end_reason = ?, ended_by = ? where id = ?`,
+			stamp, placementMoved, actor, current.ID); err != nil {
+			return err
+		}
+	}
+	if _, err := db.Exec(ctx, `insert into public.entity_placements (uuid, organization_id, device_id, entity_id, leaf_names, started_at, started_by)
+		values (gen_random_uuid(), ?, ?, ?, null, ?, ?)`, device.OrganizationID, device.ID, entity, stamp, actor); err != nil {
+		return err
+	}
+
+	return refreshDeviceAnchors(ctx, device.ID)
+}
+
+// endDevicePlacement is Placements::end without its own log entry: the device is no
+// longer anywhere in the tree.
+func endDevicePlacement(ctx context.Context, device placementDevice, actor *int64, reason string, now time.Time) error {
+	if err := lockEntityTree(ctx, device.OrganizationID); err != nil {
+		return err
+	}
+	current, err := currentPlacement(ctx, device.ID)
+	if err != nil || current == nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `update public.entity_placements set ended_at = ?, end_reason = ?, ended_by = ? where id = ?`,
+		now.UTC().Truncate(time.Second), reason, actor, current.ID); err != nil {
+		return err
+	}
+
+	return refreshDeviceAnchors(ctx, device.ID)
+}
+
+// archivedDevicePlacement is Placements::archived: an archived device's placement ends,
+// it keeps the place as its anchor, and its parameters placed apart end too.
+func archivedDevicePlacement(ctx context.Context, device placementDevice, actor *int64, now time.Time) error {
+	if err := endDevicePlacement(ctx, device, actor, placementDeviceArchived, now); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, `update public.parameter_placements set ended_at = ?, end_reason = ?, ended_by = ? where device_id = ? and ended_at is null`,
+		now.UTC().Truncate(time.Second), placementDeviceArchived, actor, device.ID)
+
+	return err
+}
+
+type currentPlacementRow struct {
+	ID        int64
+	EntityID  int64
+	LeafNames *string
+}
+
+// noLeafNames is whether the placement names none of its leaves itself.
+func (p currentPlacementRow) noLeafNames() bool {
+	if p.LeafNames == nil {
+		return true
+	}
+	value, _ := php.Decode([]byte(*p.LeafNames))
+	switch value := value.(type) {
+	case nil:
+		return true
+	case php.List:
+		return len(value) == 0
+	}
+
+	return false
+}
+
+func currentPlacement(ctx context.Context, device int64) (*currentPlacementRow, error) {
+	found, err := db.Select[currentPlacementRow](ctx, `select id, entity_id, leaf_names::text as leaf_names from public.entity_placements
+		where device_id = ? and ended_at is null order by id limit 1 for update`, device)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+
+	return &found[0], nil
+}
+
+// refreshDeviceAnchors is DeviceAnchors::refreshDevices: the anchor from the placements
+// (the last one once archived), then the nearest site at or above it.
+func refreshDeviceAnchors(ctx context.Context, device int64) error {
+	if _, err := db.Exec(ctx, `update public.devices set entity_id = case when lifecycle = 'archived'
+		then (select p.entity_id from public.entity_placements p where p.device_id = devices.id order by p.ended_at is null desc, p.ended_at desc, p.id desc limit 1)
+		else (select p.entity_id from public.entity_placements p where p.device_id = devices.id and p.ended_at is null) end
+		where id = ?`, device); err != nil {
+		return err
+	}
+	_, err := db.Exec(ctx, `update public.devices set site_id = case when entity_id is null then null else (
+		select c.ancestor_id from public.entity_closure c join public.entities e on e.id = c.ancestor_id join public.entity_types t on t.id = e.entity_type_id
+		 where c.descendant_id = devices.entity_id and t.key = 'site' order by c.depth limit 1) end
+		where id = ?`, device)
+
+	return err
+}
+
+// deviceParameterKeys is DeviceParameters::of: a device's parameters, UUID and key in
+// its profile's order, from the applied configuration, else the last confirmed one.
+func deviceParameterKeys(ctx context.Context, device int64) ([][2]string, error) {
+	definitions, err := db.Select[*string](ctx, `select c.definition::text from public.devices d
+		join public.device_configurations c on c.uuid = coalesce(d.applied_configuration_uuid, d.last_applied_configuration_uuid)
+		where d.id = ? limit 1`, device)
+	if err != nil || len(definitions) == 0 || definitions[0] == nil {
+		return nil, err
+	}
+
+	return parameterKeysOf(*definitions[0]), nil
+}
+
+// parameterKeysOf reads the parameters of a configuration's definition.
+func parameterKeysOf(definition string) [][2]string {
+	decoded, _ := php.Decode([]byte(definition))
+	profile := lookupPath(decoded, "profile_canonical_json")
+	if text, isText := profile.(string); isText {
+		profile, _ = php.Decode([]byte(text))
+	}
+	var parameters php.List
+	switch listed := lookupPath(profile, "parameters").(type) {
+	case php.List:
+		parameters = listed
+	case *php.Object:
+		for _, key := range listed.Keys {
+			parameters = append(parameters, listed.Values[key])
+		}
+	}
+	var keys [][2]string
+	seen := map[string]int{}
+	for _, parameter := range parameters {
+		uuid, key := lookupPath(parameter, "uuid"), lookupPath(parameter, "key")
+		if uuid == nil || key == nil {
+			continue
+		}
+		pair := [2]string{phpStringOf(uuid), phpStringOf(key)}
+		if at, again := seen[pair[0]]; again {
+			keys[at] = pair
+
+			continue
+		}
+		seen[pair[0]] = len(keys)
+		keys = append(keys, pair)
+	}
+
+	return keys
+}
+
+// phpStringOf is PHP's (string) of a decoded scalar.
+func phpStringOf(value php.Value) string {
+	switch value := value.(type) {
+	case string:
+		return value
+	case bool:
+		if value {
+			return "1"
+		}
+
+		return ""
+	case php.Int, php.Float:
+		return strings.TrimSpace(string(php.Encode(value)))
+	}
+	encoded, _ := json.Marshal(value)
+
+	return string(encoded)
+}
+
+// checkDeviceLeaves is Placements::checkLeaves without leaf names: the device's
+// parameters take their keys as names at the entity, which must follow the path-name
+// rules and be free there. Its own placement is left out.
+func checkDeviceLeaves(ctx context.Context, device, entity int64) error {
+	parameters, err := deviceParameterKeys(ctx, device)
+	if err != nil || len(parameters) == 0 {
+		return err
+	}
+	elsewhere, err := db.Select[string](ctx, `select parameter_uuid::text from public.parameter_placements where device_id = ? and ended_at is null`, device)
+	if err != nil {
+		return err
+	}
+	taken, err := devicePointNamesAt(ctx, entity, device)
+	if err != nil {
+		return err
+	}
+	mine := map[string]bool{}
+	var clashes []string
+	for _, parameter := range parameters {
+		placedApart := false
+		for _, uuid := range elsewhere {
+			if uuid == parameter[0] {
+				placedApart = true
+			}
+		}
+		if placedApart {
+			continue
+		}
+		name := parameter[1]
+		if !pathNamePattern.MatchString(name) {
+			return &placementRefusal{"leaf_names", name + ": " + pathNameRule}
+		}
+		key := strings.ToLower(name)
+		if taken[key] || mine[key] {
+			clashes = append(clashes, name)
+		}
+		mine[key] = true
+	}
+	if len(clashes) > 0 {
+		path, err := db.SelectOne[string](ctx, `select path from public.entities where id = ?`, entity)
+		if err != nil {
+			return err
+		}
+
+		return &placementRefusal{"leaf_names", "These names are already used at " + path + ": " + strings.Join(clashes, ", ") + ". Rename their leaves."}
+	}
+
+	return nil
+}
+
+// devicePointNamesAt is EntityPoints::namesAt($entity, [$device, null]): the names in
+// use at an entity, lower-cased: its active children's path names and the points
+// placed there, leaving out the device's own placement.
+func devicePointNamesAt(ctx context.Context, entity, device int64) (map[string]bool, error) {
+	names := map[string]bool{}
+	children, err := db.Select[string](ctx, `select path_name from public.entities where parent_id = ? and archived_at is null`, entity)
+	if err != nil {
+		return nil, err
+	}
+	for _, child := range children {
+		names[strings.ToLower(child)] = true
+	}
+
+	// Each device placed there, its parameters under their leaf names, less those
+	// placed apart anywhere.
+	placements, err := db.Select[struct {
+		DeviceID   int64
+		LeafNames  *string
+		Definition *string
+	}](ctx, `select p.device_id, p.leaf_names::text as leaf_names, c.definition::text as definition
+		from public.entity_placements p join public.devices d on d.id = p.device_id
+		left join public.device_configurations c on c.uuid = coalesce(d.applied_configuration_uuid, d.last_applied_configuration_uuid)
+		where p.entity_id = ? and p.ended_at is null and p.device_id <> ?`, entity, device)
+	if err != nil {
+		return nil, err
+	}
+	for _, placement := range placements {
+		if placement.Definition == nil {
+			continue
+		}
+		apart, err := db.Select[string](ctx, `select parameter_uuid::text from public.parameter_placements where device_id = ? and ended_at is null`, placement.DeviceID)
+		if err != nil {
+			return nil, err
+		}
+		var leaves *php.Object
+		if placement.LeafNames != nil {
+			decoded, _ := php.Decode([]byte(*placement.LeafNames))
+			leaves, _ = decoded.(*php.Object)
+		}
+		for _, parameter := range parameterKeysOf(*placement.Definition) {
+			skip := false
+			for _, uuid := range apart {
+				skip = skip || uuid == parameter[0]
+			}
+			if skip {
+				continue
+			}
+			name := parameter[1]
+			if leaves != nil {
+				if leaf, named := leaves.Get(parameter[0]); named && leaf != nil {
+					name = phpStringOf(leaf)
+				}
+			}
+			names[strings.ToLower(name)] = true
+		}
+	}
+
+	// Parameters placed there on their own, while the device's profile still has them.
+	apart, err := db.Select[struct {
+		ParameterUUID string
+		LeafName      string
+		Definition    *string
+	}](ctx, `select p.parameter_uuid::text as parameter_uuid, p.leaf_name, c.definition::text as definition
+		from public.parameter_placements p join public.devices d on d.id = p.device_id
+		left join public.device_configurations c on c.uuid = coalesce(d.applied_configuration_uuid, d.last_applied_configuration_uuid)
+		where p.entity_id = ? and p.ended_at is null`, entity)
+	if err != nil {
+		return nil, err
+	}
+	for _, placed := range apart {
+		if placed.Definition == nil {
+			continue
+		}
+		for _, parameter := range parameterKeysOf(*placed.Definition) {
+			if parameter[0] == placed.ParameterUUID {
+				names[strings.ToLower(placed.LeafName)] = true
+			}
+		}
+	}
+
+	return names, nil
+}
