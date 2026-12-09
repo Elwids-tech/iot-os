@@ -16,6 +16,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/domain/geospatial"
 	"app/domain/integrations"
 	"app/domain/tickets"
 	"app/support/api"
@@ -179,6 +180,17 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/overrides/release", Handler: devices.ReleaseOverride, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
 	// An organization's automations (spec 041, Part 10a).
+	// The portal's geofences, location bindings and map (spec 041, T056).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalStore, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences/{geofence}", Handler: geospatial.GeofencePortalShow, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences/{geofence}/events", Handler: geospatial.GeofencePortalEvents, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/geofences/{geofence}", Handler: geospatial.GeofencePortalUpdate, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences/{geofence}/activations/{batch}", Handler: geospatial.GeofencePortalActivation, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/geofences/{geofence}/activations/{batch}/items/{item}/retry", Handler: geospatial.GeofencePortalRetry, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/location-bindings", Handler: geospatial.LocationBindingIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/location-bindings/{device}", Handler: geospatial.LocationBindingUpdate, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/location-map/query", Handler: geospatial.LocationMapPortal, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/settings", Handler: devices.AutomationSettings, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/workflows/dag/settings", Handler: devices.AutomationSettings, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/health", Handler: devices.AutomationHealth, SignedIn: true, Organization: true},
@@ -285,6 +297,13 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}/people", Handler: tickets.People, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/tickets/{ticket}/participants/{user}", Handler: tickets.Tag, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/tickets/{ticket}/participants/{user}", Handler: tickets.Untag, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-access", Handler: agents.AccessShow, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/agent-access", Handler: agents.AccessUpdate, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-connections", Handler: agents.ConnectionIndex, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/agent-connections/{connection}", Handler: agents.ConnectionDisconnect, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-connections/{connection}/activity", Handler: agents.ConnectionActivity, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodGet, Path: "/v1/me/agent-connections", Handler: agents.ConnectionMine, SignedIn: true, Agents: true},
+	{Method: http.MethodDelete, Path: "/v1/me/agent-connections/{connection}", Handler: agents.ConnectionDisconnectMine, SignedIn: true, Agents: true},
 }
 
 // API registers the operations, under /api.
@@ -422,7 +441,7 @@ var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{ticket}": true, "{attachment}": true,
+	"{ticket}": true, "{attachment}": true, "{geofence}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),

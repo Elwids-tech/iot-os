@@ -3,6 +3,14 @@
 # Statuses the code returns that inference missed. Bodies are inferred.
 # Format: ../meta/supplement.schema.json.
 operations:
+  PUT /v1/organizations/{organization}/agent-access:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  GET /v1/me/agent-connections:
+    responses:
+      '404':
+        $ref: '#/components/responses/NotFound'
   POST /v1/agent-authorizations/approve:
     responses:
       '404':

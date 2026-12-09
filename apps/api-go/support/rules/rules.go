@@ -391,6 +391,14 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 				}
 			}
 		}
+	case "different":
+		// Each other field the request sends must not hold the very same value (`!==`).
+		for _, other := range rule.args {
+			path, row := f.resolve(other)
+			if there, sent := lookup(fields, path); sent && string(php.Encode(there)) == string(php.Encode(value)) {
+				return name + "and " + named(path, row) + " must be different."
+			}
+		}
 	case "distinct":
 		// A row whose value another row of the same list holds, compared loosely.
 		if f.duplicated(fields, value, contains(rule.args, "strict")) {

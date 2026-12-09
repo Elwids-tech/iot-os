@@ -89,6 +89,10 @@ type Input struct {
 type Assignment struct {
 	Device string
 	Policy *php.Object
+	// Keys are the assignment's fields in the order the request sent them, when the
+	// rules keep the whole assignment (the portal's `assignments.*` rule); nil writes
+	// the device, then the policy.
+	Keys []string
 }
 
 // inputRules are GeospatialController::input's.
@@ -229,8 +233,17 @@ func RequestHash(fence *Fence, in Input) string {
 
 func (a Assignment) view() *php.Object {
 	view := php.NewObject()
-	view.Set("device_uuid", a.Device)
-	view.Set("policy", a.Policy)
+	keys := a.Keys
+	if keys == nil {
+		keys = []string{"device_uuid", "policy"}
+	}
+	for _, key := range keys {
+		if key == "device_uuid" {
+			view.Set("device_uuid", a.Device)
+		} else {
+			view.Set("policy", a.Policy)
+		}
+	}
 
 	return view
 }

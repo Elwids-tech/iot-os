@@ -42,7 +42,9 @@ type Context struct {
 	Attachment *Attachment
 	// Person is the person the path names (`{user}`), wherever they belong.
 	Person *int64
-	held   map[string]bool
+	// bound are the other rows the path names, by parameter (pathModels).
+	bound map[string]*Bound
+	held  map[string]bool
 }
 
 // Ticket is a support ticket a path names.
@@ -56,6 +58,27 @@ type Attachment struct {
 	ID       int64
 	TicketID int64
 }
+
+// Bound is a row a path names by its UUID, of whichever organization.
+type Bound struct {
+	ID             int64
+	OrganizationID int64
+}
+
+// pathModel is a path parameter Laravel binds to a model by its UUID: a missing row is
+// a 404 naming the model, before anyone's membership is looked at.
+type pathModel struct {
+	param, table, class string
+}
+
+// pathModels are bound in this order, which is each route's parameter order.
+var pathModels = []pathModel{
+	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`},
+	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`},
+}
+
+// BoundAt is the row the path parameter names, or nil when the path names none.
+func (c *Context) BoundAt(param string) *Bound { return c.bound[param] }
 
 // IntegrationApplication is an integration application a path names.
 type IntegrationApplication struct {
@@ -258,6 +281,24 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		application = &applications[0]
 	}
 
+	bound := map[string]*Bound{}
+	for _, model := range pathModels {
+		named := r.PathValue(model.param)
+		if named == "" {
+			continue
+		}
+		rows, err := db.Select[Bound](r.Context(), `select id, organization_id from public.`+model.table+` where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(rows) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+model.class+"] "+named))
+		}
+		bound[model.param] = &rows[0]
+	}
+
 	// A ticket, its attachment and the person a ticket's path names are bound in the
 	// order the PHP route lists them.
 	var ticket *Ticket
@@ -334,6 +375,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Ticket:           ticket,
 		Attachment:       attachment,
 		Person:           person,
+		bound:            bound,
 		held:             held[organization.ID],
 	})))
 }

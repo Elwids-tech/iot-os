@@ -5,7 +5,19 @@
 # Success bodies stay pending until the domain is described.
 # Format: ../meta/supplement.schema.json.
 operations:
+  POST /v1/organizations/{organization}/geofences:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   PUT /v1/organizations/{organization}/geofences/{geofence}:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/geofences/{geofence}/activations/{batch}/items/{item}/retry:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
@@ -13,3 +25,5 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
