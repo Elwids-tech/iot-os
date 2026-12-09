@@ -9655,6 +9655,10 @@ foreach (['IOT_AGENTS_ENABLED' => 'false', 'IOT_PARTNER_CONNECTIONS_ENABLED' => 
     }
 }
 
+/* ------------------------------------------- the portal's geofences and maps */
+
+require __DIR__.'/record-examples-geospatial.php';
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();
