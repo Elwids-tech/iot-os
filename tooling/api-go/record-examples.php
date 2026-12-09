@@ -15,6 +15,10 @@ declare(strict_types=1);
  *   DB_URL=postgres://... php tooling/api-go/record-examples.php
  */
 
+// Every request boots the application again in this one process, and every answer is
+// kept until the end: past a few thousand examples PHP's default 128 MB is not enough.
+ini_set('memory_limit', '4G');
+
 use App\Domain\Automation\Services\DagActions;
 use App\Domain\Administration\Services\OrganizationDefaultRoles;
 use App\Domain\Administration\Services\OrganizationRoleManager;
@@ -87,6 +91,11 @@ $boot = static function () use ($api): Application {
         foreach (array_keys($before->make('db')->getConnections()) as $connection) {
             $before->make('db')->disconnect($connection);
         }
+    }
+    // An application one request booted is let go of whole: otherwise each keeps about
+    // 2 MB to the end, and thousands of requests run out of memory.
+    if ($before->bound('recorder.request')) {
+        $before->flush();
     }
     $app = require $api.'/bootstrap/app.php';
     $app->make(ConsoleKernel::class)->bootstrap();
@@ -444,6 +453,7 @@ $browser = static function () use ($boot, &$examples): object {
 
             // An application of its own, so nothing of the request before carries over.
             $app = ($this->boot)();
+            $app->instance('recorder.request', true);
             // The runtime is faked, and what the application asked it is kept with the example.
             $asked = [];
             $given = [];
