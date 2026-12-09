@@ -141,6 +141,11 @@ func build(t testing.TB, probe *Probe, more map[string]string, with ...laravelte
 	// The services read Env and the framework reads Config: both from the same variables.
 	options.Env = env
 	options.Config = config.FromEnv(env)
+	// Files a test stores (a ticket's attachments) go to a folder of its own, gone with it.
+	if local, isLocal := options.Config.Filesystems.Disks["local"].(config.LocalDisk); isLocal {
+		local.Root = t.TempDir()
+		options.Config.Filesystems.Disks["local"] = local
+	}
 
 	// Outermost, so it sees every response as a client would (tests/conformance.go).
 	check := newChecker(t)

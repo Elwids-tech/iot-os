@@ -632,6 +632,29 @@ Notes from building Phase 4:
 ## Phase 6: Places and reference — User Story 4 (P2)
 
 - [ ] T055 [US4] Port Entities by the recipe
+  Part 13b (#433) ported the hierarchy's types and presets: types listed (the Site type made
+  on first use), made, changed and deleted with their rules and messages, and the
+  built-in presets previewed and applied (a type name taken gets the preset's name in
+  brackets). A type of another organization is not found before membership is
+  checked; a preset key outside `[a-z_]+` is no route at all. Naming templates match
+  as PCRE does, a final line break included.
+  Part 13c (#444) reads the tree: a level (active, archived or both), a search by name or
+  path (wildcards taken literally, `throttle:120,1` counted with the person's other
+  limits), one entity with its breadcrumb, effective time zone and the rules it
+  breaks, and a path name suggested from a display name. Another organization's
+  entity is not found; `entities/search` beside `entities/{entity}` is refused as no
+  route only when no route takes the path. It also changes the tree: entities made,
+  changed (a new path name renames the branch's paths; a new type is checked against
+  the parent, the children, the time zone and the location), archived (leaving
+  applications' scopes and their groups), restored (under a new path name when the
+  old one is taken), moved with their branch (closure, paths and depths rewritten,
+  devices' sites re-derived; a move's impact on devices, time zones and applications'
+  scopes told first) and deleted when they never held anything, each refused as
+  EntityTree refuses it and logged as PHP logs it. `timezone:all` takes PHP's own
+  list of identifiers, generated into the rules package.
+  The sites API (the compatibility view of the active Site entities: list, make,
+  change, delete, and the organization's own time zone) runs on the same tree code;
+  the contract now lists the 422 a site change answers.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read
@@ -643,6 +666,10 @@ Notes from building Phase 4:
   422, retry's 409 and a location binding's message-only 422. Events at the same
   moment list the later recorded first, in PHP too (it had no tie-break).
 - [ ] T057 [P] [US4] Port Overview, Help and Connectivity by the recipe
+  Part 13h ports Help (3 operations: a section's page, the article list and search,
+  an article). The pre-build step embeds `apps/api/resources/help`; the build checks
+  the library as HelpCatalog does and renders it with goldmark, whose HTML matched
+  League CommonMark's on every section. Left: Overview and Connectivity's own parts.
 
 ## Phase 7: Devices — User Story 4 (P2)
 
@@ -677,8 +704,15 @@ Notes from building Phase 4:
   configurations), registering a device with its site or place, updating and archiving
   it (placements, onboardings, the device limit, the activity log), and reading one of
   its operations. Recording it found a 500 in PHP: a site or entity that is not a UUID
-  was looked up anyway; now refused by the uuid rule alone. Next: lifecycle,
-  activation and configuration (D2), then discovery and onboarding (D3).
+  was looked up anyway; now refused by the uuid rule alone.
+
+  Part D2 ports a device's configuration and lifecycle: saving its draft, the mappings
+  its profile suggests, checking it with the runtime, activating it or rolling it
+  back, deactivating it, and stopping or resuming it under an operation UUID the
+  person chose (the device limit and its warnings, the outbox, the canonical
+  configuration hash). Recording it found a 500 in PHP: a command metric the source
+  never reported was read for its datatype; now the validation error it already
+  earned. Next: discovery and onboarding (D3).
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
@@ -798,6 +832,15 @@ Notes from building Phase 4:
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked
   in both directions
+  Part 13a ports what a person reads of an organization's data sources: the adapter
+  list, profiles, one adapter with its revision and checklist, credentials, proposals,
+  poll runs, a webhook with its secrets and deliveries, and the connections with their
+  client certificates as PEM or DER. Adapter and connection paths bind in the
+  organization middleware (`access.Bind`) before the membership check, as PHP's route
+  model binding does. Secrets PHP sealed open with the same application key
+  (`encrypted` and `encrypted:array`); nothing is sealed yet. PHP's lists that ordered
+  by `latest()` alone now break ties by id, so two rows made in the same second come in
+  one order on both builds. Adapters are stored as before.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -1133,6 +1176,12 @@ Notes from building Phase 4:
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe
 - [ ] T081 [P] [US4] Port Support by the recipe
+  Part 13s-1 ports a person's tickets (11 operations: list, file, summary, read, edit,
+  attachments, replies, people, tag and untag, mark read). Attachments go to the
+  `local` disk at `support/<ticket>/<uuid>.<ext>` and are served with PHP's headers;
+  the build parses multipart itself (`Operation.Uploads`). Team emails are queued on
+  `alerts` as `DeliverTicketEmail` and compared with PHP's mails in the replay test.
+  Left: the team's side (`adminTicket.*`).
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time

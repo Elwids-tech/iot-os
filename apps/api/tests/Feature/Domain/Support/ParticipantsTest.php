@@ -35,6 +35,25 @@ final class ParticipantsTest extends SupportTestCase
         $this->reply('acme.moderator@example.test', $ticket['uuid'], 'Same here on line 2.', files: [$this->png('line2.png')])->assertCreated();
     }
 
+    public function test_people_of_one_name_are_offered_in_the_order_they_joined(): void
+    {
+        $ticket = $this->file();
+        $twins = collect(['twin.b@example.test', 'twin.a@example.test'])->map(function (string $email): int {
+            $twin = User::factory()->create(['name' => 'Pat Twin', 'email' => $email]);
+            $this->acme->users()->attach($twin->id);
+
+            return (int) $twin->id;
+        })->all();
+        // The first twin's row is written again, after the second's: without a tie-break
+        // the second would come first.
+        User::query()->whereKey($twins[0])->update(['name' => 'Pat Twin']);
+
+        $this->actAs('acme.member@example.test');
+        $offered = $this->getJson($this->ticket($ticket['uuid']).'/people?search=twin')->assertOk()->json('data');
+
+        $this->assertSame($twins, array_column($offered, 'id'));
+    }
+
     public function test_only_members_of_the_ticket_organization_can_be_tagged(): void
     {
         $ticket = $this->file();

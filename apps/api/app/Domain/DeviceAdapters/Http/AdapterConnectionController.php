@@ -39,7 +39,7 @@ final class AdapterConnectionController
     {
         $this->authorize($r, $organization);
 
-        return ['data' => AdapterConnection::where('organization_id', $organization->id)->orderBy('name')->get()->map->view()->values()];
+        return ['data' => AdapterConnection::where('organization_id', $organization->id)->orderBy('name')->orderBy('id')->get()->map->view()->values()];
     }
 
     public function store(Request $r, Organization $organization)

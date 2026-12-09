@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -17,8 +18,11 @@ import (
 	"app/domain/billing"
 	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/domain/entities"
 	"app/domain/geospatial"
+	"app/domain/help"
 	"app/domain/integrations"
+	"app/domain/tickets"
 	"app/support/api"
 )
 
@@ -60,6 +64,8 @@ type Operation struct {
 	// Agents: only while the deployment offers agents or partner applications
 	// (RequireAgentAccess:any).
 	Agents bool
+	// Uploads: the handler reads a form with files itself, as PHP does (support tickets).
+	Uploads bool
 }
 
 // integrationLimit is the integration API's limit for each address (`throttle:240,1`).
@@ -71,13 +77,19 @@ var partnerLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(240, "ip", integ
 
 // personLimit is `throttle:30,1` on a signed-in route: thirty a minute for each person,
 // counted across every route that has it.
-var personLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string {
+var personLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", personKey)}}
+
+// searchLimit is `throttle:120,1`: Laravel keys a plain throttle by the person alone,
+// whatever its limit, so it counts the same requests as personLimit.
+var searchLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(120, "user", personKey)}}
+
+func personKey(r *web.Request) string {
 	if user := authentication.Current(r); user != nil {
 		return "person:" + strconv.FormatInt(user.ID, 10)
 	}
 
 	return "person:" + r.IP()
-})}}
+}
 
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
@@ -106,6 +118,10 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/auth/confirm-passkey/options", Handler: authentication.ConfirmPasskeyOptions, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/confirm-passkey", Handler: authentication.ConfirmWithPasskey, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/two-step/reset", Handler: authentication.ResetTwoStep, SignedIn: true},
+	// The Help library (spec 007, spec 041 T057).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/page", Handler: help.Page, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles", Handler: help.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles/{slug}", Handler: help.Show, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/context", Handler: administration.Context, SignedIn: true, Organization: true},
 	// The administration routes bind the organization and authorize in the handler, as
 	// the PHP controllers do: platform staff who manage organizations reach any of them.
@@ -172,6 +188,18 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/adapters/events", Handler: adapters.ReceiveEvent, Reporter: true},
 	// The webhook receiver signs with its own token.
 	{Method: http.MethodPost, Path: "/internal/adapters/receiver-reports", Handler: adapters.ReceiveReports, Reporter: true},
+	// Spec 041, T065: what a person reads of an organization's data sources.
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters", Handler: adapters.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapter-profiles", Handler: adapters.Profiles, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}", Handler: adapters.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials", Handler: adapters.Credentials, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/proposals", Handler: adapters.Proposals, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/poll-runs", Handler: adapters.PollRuns, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook", Handler: adapters.Webhook, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/deliveries", Handler: adapters.Deliveries, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.Connections, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.Connection, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/client-certificate", Handler: adapters.ClientCertificate, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
@@ -197,6 +225,12 @@ var Operations = []Operation{
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/devices/{device}", Handler: devices.UpdateDevice, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/archive", Handler: devices.ArchiveDevice, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/operations/{operation}", Handler: devices.DeviceOperation, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/devices/{device}/configuration", Handler: devices.SaveDeviceConfiguration, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/mapping-suggestions", Handler: devices.DeviceMappingSuggestions, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/validate", Handler: devices.ValidateDeviceConfiguration, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/lifecycle", Handler: devices.DeviceLifecycle, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/activate", Handler: devices.ActivateDevice, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/deactivate", Handler: devices.DeactivateDevice, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/commands", Handler: devices.Commands, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/commands", Handler: devices.PrepareCommand, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/commands/send", Handler: devices.SendCommand, SignedIn: true, Organization: true},
@@ -208,6 +242,30 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
 	// An organization's automations (spec 041, Part 10a).
 	// The portal's geofences, location bindings and map (spec 041, T056).
+	// The hierarchy's entities (spec 041, T055): search and the suggestion before {entity}.
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities", Handler: entities.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/search", Handler: entities.Search, SignedIn: true, Organization: true, Throttle: &searchLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/path-name-suggestion", Handler: entities.PathNameSuggestion, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}", Handler: entities.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities", Handler: entities.Store, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/entities/{entity}", Handler: entities.Update, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/archive", Handler: entities.Archive, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/restore", Handler: entities.Restore, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}", Handler: entities.Destroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/move-impact", Handler: entities.MoveImpact, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/move", Handler: entities.Move, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteStore, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/sites/{site}", Handler: entities.SiteUpdate, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/sites/{site}", Handler: entities.SiteDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/timezone", Handler: entities.OrganizationTimezone, SignedIn: true, Organization: true},
+	// The hierarchy's types and presets (spec 041, T055).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeStore, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/entity-types/{type}", Handler: entities.TypeUpdate, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entity-types/{type}", Handler: entities.TypeDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-presets", Handler: entities.PresetIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-presets/{preset}/apply", Handler: entities.PresetApply, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalStore, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences/{geofence}", Handler: geospatial.GeofencePortalShow, SignedIn: true, Organization: true},
@@ -312,6 +370,18 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/agent-authorizations/current", Handler: agents.ConsentCurrent, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve", Handler: agents.ConsentApprove, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/deny", Handler: agents.ConsentDeny, SignedIn: true, Agents: true},
+	// Support tickets for the people on them (spec 015, spec 041 T081).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets", Handler: tickets.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets", Handler: tickets.Store, SignedIn: true, Organization: true, Throttle: &tickets.SupportTickets, Uploads: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/summary", Handler: tickets.Summary, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}", Handler: tickets.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/tickets/{ticket}", Handler: tickets.Update, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets/{ticket}/messages", Handler: tickets.Reply, SignedIn: true, Organization: true, Throttle: &tickets.SupportMessages, Uploads: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/tickets/{ticket}/read", Handler: tickets.Read, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}/attachments/{attachment}", Handler: tickets.Attachment, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/tickets/{ticket}/people", Handler: tickets.People, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/tickets/{ticket}/participants/{user}", Handler: tickets.Tag, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/tickets/{ticket}/participants/{user}", Handler: tickets.Untag, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-access", Handler: agents.AccessShow, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/agent-access", Handler: agents.AccessUpdate, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-connections", Handler: agents.ConnectionIndex, SignedIn: true, Organization: true, Agents: true},
@@ -325,6 +395,9 @@ var Operations = []Operation{
 func API(route *routing.Router, cfg *config.Config) {
 	for _, operation := range Operations {
 		var guards []web.Middleware
+		if operation.Uploads {
+			guards = append(guards, web.MiddlewareFunc(tickets.Uploads))
+		}
 		// A guest is turned away before anything is counted, as `auth:sanctum` comes
 		// before a route's own limit in PHP.
 		if operation.SignedIn {
@@ -448,18 +521,28 @@ type WellFormed struct{}
 
 // uuids are the path parameters the PHP routes constrain to UUIDs
 // (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php,
-// apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php).
+// apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php,
+// apps/api/app/Domain/DeviceAdapters/routes.php).
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{geofence}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
+	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
+	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
 // each with the most digits it may have, or 0 for any number of them (a dashboard's
 // version is `[0-9]{1,9}`).
 var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0}
+
+// shapes are the path parameters the PHP routes constrain with a pattern of their own
+// (`->where('preset', '[a-z_]+')`).
+var shapes = map[string]*regexp.Regexp{
+	"{preset}": regexp.MustCompile(`^[a-z_]+$`),
+	// A Help article's slug.
+	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
+}
 
 func number(segment string) bool {
 	_, constrained := numbers[segment]
@@ -479,6 +562,9 @@ func digits(value string, most int) bool {
 
 func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 	asked := strings.Split(r.URL.Path, "/")
+	// A path that one route takes is that route's, though another's constraint refuses
+	// it (`tickets/summary` beside `tickets/{ticket}`).
+	refused := false
 	for _, operation := range Operations {
 		if operation.Method != r.Method {
 			continue
@@ -494,14 +580,22 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):
 				wellFormed = wellFormed && digits(asked[i], numbers[segment])
+			case shapes[segment] != nil:
+				wellFormed = wellFormed && shapes[segment].MatchString(asked[i])
 			case strings.HasPrefix(segment, "{"):
 			default:
 				matches = matches && segment == asked[i]
 			}
 		}
-		if matches && !wellFormed {
-			return api.RouteNotFound(r)
+		switch {
+		case matches && wellFormed:
+			return next(r)
+		case matches:
+			refused = true
 		}
+	}
+	if refused {
+		return api.RouteNotFound(r)
 	}
 
 	return next(r)

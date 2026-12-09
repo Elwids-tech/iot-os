@@ -1,0 +1,14 @@
+# Help library operations (spec 041, T057).
+#
+# A section's page, and a search within one, refuse a context the library does not
+# know with a 422 that carries a message and no field errors (HelpCatalog::context).
+# Format: ../meta/supplement.schema.json.
+operations:
+  GET /v1/organizations/{organization}/help/page:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  GET /v1/organizations/{organization}/help/articles:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'

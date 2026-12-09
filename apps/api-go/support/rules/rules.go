@@ -368,12 +368,20 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	name := "The " + f.display() + " field "
 	text, isText := value.(string)
 	switch rule.name {
+	case "file":
+		if _, isFile := value.(*Upload); !isFile {
+			return name + "must be a file."
+		}
+	case "starts_with":
+		if _, isFile := value.(*Upload); isFile || IsArray(value) || !startsWithAny(String(value), rule.args) {
+			return name + "must start with one of the following: " + strings.Join(rule.args, ", ") + "."
+		}
 	case "uuid":
 		if !isText || !api.IsUUID(text) {
 			return name + "must be a valid UUID."
 		}
 	case "timezone":
-		// Laravel checks the value is a string in PHP's list for the group named.
+		// `timezone:all`: one of PHP's identifiers, exactly; a number is never one.
 		if !isText || !timezones[text] {
 			return name + "must be a valid timezone."
 		}
@@ -485,11 +493,14 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	case "min":
 		least, _ := strconv.ParseFloat(rule.args[0], 64)
 		if f.size(value) < least {
+			_, isFile := value.(*Upload)
 			switch {
 			case f.numeric():
 				return name + "must be at least " + rule.args[0] + "."
 			case f.has("array"):
 				return name + "must have at least " + rule.args[0] + " items."
+			case isFile:
+				return name + "must be at least " + rule.args[0] + " kilobytes."
 			}
 
 			return name + "must be at least " + rule.args[0] + " characters."
@@ -509,11 +520,14 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	case "max":
 		most, _ := strconv.ParseFloat(rule.args[0], 64)
 		if f.size(value) > most {
+			_, isFile := value.(*Upload)
 			switch {
 			case f.has("array"):
 				return name + "must not have more than " + rule.args[0] + " items."
 			case f.numeric():
 				return name + "must not be greater than " + rule.args[0] + "."
+			case isFile:
+				return name + "must not be greater than " + rule.args[0] + " kilobytes."
 			}
 
 			return name + "must not be greater than " + rule.args[0] + " characters."
@@ -603,6 +617,8 @@ func (f field) size(value php.Value) float64 {
 		return float64(len(value))
 	case *php.Object:
 		return float64(len(value.Keys))
+	case *Upload:
+		return float64(value.Size()) / 1024
 	}
 
 	return float64(utf8.RuneCountInString(String(value)))
@@ -951,4 +967,15 @@ func ReturnAddress(text string) bool {
 	local := host == "localhost" || host == "127.0.0.1" || host == "[::1]"
 
 	return scheme == "https" || (scheme == "http" && local)
+}
+
+// startsWithAny is Str::startsWith with several prefixes; an empty one never matches.
+func startsWithAny(text string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if prefix != "" && strings.HasPrefix(text, prefix) {
+			return true
+		}
+	}
+
+	return false
 }

@@ -43,6 +43,7 @@ use App\Domain\Integrations\Services\WebhookDispatch;
 use App\Domain\Integrations\Services\WebhookTransport;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
+use App\Domain\Support\Models\Ticket;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Application;
@@ -437,11 +438,45 @@ $browser = static function () use ($boot, &$examples): object {
 
         private ?string $form = null;
 
+        /**
+         * A multipart form for the next request, as a browser's FormData sends one: text
+         * fields `[name, value]` in order, then files `[field, name, bytes]`. It is kept
+         * with the example with each file's bytes in base64.
+         *
+         * @var array{fields: list<array{0: string, 1: string}>, files: list<array{0: string, 1: string, 2: string}>}|null
+         */
+        public ?array $multipart = null;
+
+        /**
+         * Sends a multipart form, as the portal sends a ticket with its files.
+         *
+         * @param  list<array{0: string, 1: string}>  $fields
+         * @param  list<array{0: string, 1: string, 2: string}>  $files
+         */
+        public function sendMultipart(string $name, string $method, string $path, array $fields, array $files = []): int
+        {
+            $this->multipart = ['fields' => $fields, 'files' => $files];
+            try {
+                return $this->send($name, $method, $path);
+            } finally {
+                $this->multipart = null;
+            }
+        }
+
+        /** Headers kept besides the usual ones, such as a download's. */
+        public array $keep = [];
+
+        /** Whether each example says when it was asked, for an answer that shows the time. */
+        public bool $stamp = false;
+
         public function send(string $name, string $method, string $path, ?array $body = null, array $headers = ['Origin' => ORIGIN]): int
         {
             $headers = ['Accept' => 'application/json', ...$headers];
             if ($body !== null) {
                 $headers['Content-Type'] = 'application/json';
+            }
+            if ($this->multipart !== null) {
+                $headers['Content-Type'] = 'multipart/form-data';
             }
             $server = ['REMOTE_ADDR' => $this->address];
             foreach ($headers as $header => $value) {
@@ -499,7 +534,28 @@ $browser = static function () use ($boot, &$examples): object {
             if ($this->form !== null) {
                 parse_str($this->form, $posted);
             }
-            $request = Request::create($path, $method, $posted, $this->cookies, [], $server, $this->form ?? ($body === null ? null : (string) json_encode($body)));
+            // A multipart form: its fields as PHP parses them, and its files as uploads.
+            $uploads = [];
+            $recordedForm = null;
+            if ($this->multipart !== null) {
+                $pairs = array_map(static fn (array $field): string => urlencode($field[0]).'='.urlencode($field[1]), $this->multipart['fields']);
+                parse_str(implode('&', $pairs), $posted);
+                $recordedForm = ['fields' => $this->multipart['fields'], 'files' => []];
+                foreach ($this->multipart['files'] as [$field, $fileName, $bytes]) {
+                    $temporary = tempnam(sys_get_temp_dir(), 'recorded-upload-');
+                    file_put_contents($temporary, $bytes);
+                    $upload = new \Illuminate\Http\UploadedFile($temporary, $fileName, null, null, true);
+                    $key = substr($field, -2) === '[]' ? substr($field, 0, -2) : $field;
+                    if (substr($field, -2) === '[]') {
+                        $uploads[$key][] = $upload;
+                    } else {
+                        $uploads[$key] = $upload;
+                    }
+                    $recordedForm['files'][] = ['field' => $field, 'name' => $fileName, 'content' => base64_encode($bytes)];
+                }
+                $server['CONTENT_TYPE'] = 'multipart/form-data; boundary=recorded';
+            }
+            $request = Request::create($path, $method, $posted, $this->cookies, $uploads, $server, $this->form ?? ($body === null ? null : (string) json_encode($body)));
             $response = $kernel->handle($request);
             // A streamed answer is written as it is made: what it wrote is its body.
             $streamed = null;
@@ -520,11 +576,14 @@ $browser = static function () use ($boot, &$examples): object {
             $keptSignIn = null;
             foreach ($response->headers->getCookies() as $cookie) {
                 $cookies[] = $cookie->getName();
+                // Symfony's isCleared() asks the real clock; a request answered at a set time
+                // (support tickets) would see its own fresh cookies as already gone.
+                $cleared = $cookie->getExpiresTime() !== 0 && $cookie->getExpiresTime() < now()->getTimestamp();
                 // What the browser now holds to stay signed in, as the server encrypted it.
-                if ($cookie->getName() === 'iot_kept' && ! $cookie->isCleared()) {
+                if ($cookie->getName() === 'iot_kept' && ! $cleared) {
                     $keptSignIn = (string) $cookie->getValue();
                 }
-                if ($cookie->isCleared()) {
+                if ($cleared) {
                     unset($this->cookies[$cookie->getName()]);
                 } else {
                     $this->cookies[$cookie->getName()] = (string) $cookie->getValue();
@@ -533,21 +592,25 @@ $browser = static function () use ($boot, &$examples): object {
             sort($cookies);
 
             $kept = [];
-            foreach (['Content-Type', 'Cache-Control', 'Pragma', 'WWW-Authenticate', 'Location', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After', 'Allow', 'Vary', ...CROSS_ORIGIN] as $header) {
+            foreach (['Content-Type', 'Cache-Control', 'Pragma', 'WWW-Authenticate', 'Location', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After', 'Allow', 'Vary', ...CROSS_ORIGIN, ...$this->keep] as $header) {
                 if ($response->headers->has($header)) {
                     $kept[$header] = (string) $response->headers->get($header);
                 }
             }
             $content = $streamed ?? (string) $response->getContent();
+            // Bytes that are not text, such as a downloaded image, are kept in base64.
+            $binary = $content !== '' && ! json_validate($content) && ! mb_check_encoding($content, 'UTF-8');
             $this->examples[$name] = [
-                'request' => ['method' => $method, 'path' => $path, 'body' => $this->form ?? $body, 'headers' => $headers],
+                'request' => ['method' => $method, 'path' => $path, 'body' => $this->form ?? $recordedForm ?? $body, 'headers' => $headers],
                 'response' => [
                     'status' => $response->getStatusCode(),
                     'headers' => $kept,
                     'cookies' => $cookies,
                     ...($keptSignIn === null ? [] : ['kept_sign_in' => $keptSignIn]),
-                    'body' => $content === '' ? null : (json_validate($content) ? json_decode($content, false, 512, JSON_THROW_ON_ERROR) : $content),
+                    'body' => $content === '' || $binary ? null : (json_validate($content) ? json_decode($content, false, 512, JSON_THROW_ON_ERROR) : $content),
+                    ...($binary ? ['body_base64' => base64_encode($content)] : []),
                 ],
+                ...($this->stamp ? ['at' => now()->toIso8601String()] : []),
                 // One request to the runtime, or every one of several in the order they were sent.
                 ...(match (count($asked)) {
                     0 => [],
@@ -10298,9 +10361,315 @@ foreach (['IOT_AGENTS_ENABLED' => 'false', 'IOT_PARTNER_CONNECTIONS_ENABLED' => 
     }
 }
 
+/* ------------------------------------------------------------- support tickets */
+
+// Spec 015: members file tickets in their organization, tag colleagues, reply with
+// screenshots and PDFs, and are emailed about what happens; the team is emailed about
+// every new ticket and reply. Each request is answered at a time of its own (`at`), so a
+// ticket's times and the order of its timeline are the same in both builds, and the
+// numbers come from sequences set here, so they are the same too.
+$app = $boot();
+$ticketStart = Carbon\Carbon::parse('2026-03-02 09:00:00', 'UTC');
+$ticketClock = 0;
+$ticketTick = static function () use ($ticketStart, &$ticketClock): void {
+    $ticketClock += 7;
+    Carbon\Carbon::setTestNow($ticketStart->copy()->addSeconds($ticketClock));
+};
+$ticketSequences = implode(";\n", [
+    "select setval('public.support_tickets_id_seq', 4100)",
+    "select setval('public.support_ticket_messages_id_seq', 8200)",
+    "select setval('public.support_ticket_attachments_id_seq', 8300)",
+    "select setval('public.support_ticket_events_id_seq', 8400)",
+    "select setval('public.support_ticket_participants_id_seq', 8500)",
+    "select setval('public.support_ticket_email_deliveries_id_seq', 8600)",
+]);
+DB::unprepared($ticketSequences);
+$examples['tickets.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $ticketSequences, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+DB::table('jobs')->delete();
+
+// Screenshots and PDFs as a browser sends them, and an SVG named like a PNG.
+$png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+$pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+$svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+$tickets = '/api/v1/organizations/'.$acme->uuid.'/tickets';
+$ticketPath = static fn (int $number, string $rest = ''): string => $tickets.'/'.Ticket::query()->whereKey($number)->value('uuid').$rest;
+$clientId = static fn (int $n): string => sprintf('00000000-0000-4000-8000-0000000c%04d', $n);
+
+// A colleague checks what a ticket must be: ten tries in the hour, and the eleventh waits.
+$vik = $browser();
+$vik->stamp = true;
+$ticketTick();
+$expect($vik->signIn('tickets.login.viewer', 'viewer@example.test'), 200, 'tickets.login.viewer');
+$ticketTick();
+$expect($vik->send('tickets.index.empty', 'GET', $tickets), 200, 'tickets.index.empty');
+$checks = [
+    'empty' => [],
+    'invalid' => ['client_id' => 'not-a-uuid', 'type' => 'question', 'title' => 'ab', 'body' => ['x'], 'context' => ['path' => 'devices', 'browser' => 'x'], 'files' => 'none'],
+    'context' => ['client_id' => $clientId(1), 'type' => 'bug', 'title' => 'Context checks',
+        'context' => ['path' => 'devices', 'user_agent' => str_repeat('u', 501), 'screen' => str_repeat('9', 21), 'time_zone' => ['UTC']]],
+    // Text only past ASCII spaces: whether the title's own spaces count is the application's.
+    'title' => ['client_id' => $clientId(2), 'type' => 'bug', 'title' => "\u{2003}ab", 'body' => 'Wide space'],
+    'title-long' => ['client_id' => $clientId(3), 'type' => 'improvement', 'title' => str_repeat('t', 151), 'body' => str_repeat('b', 10001)],
+    'blank' => ['client_id' => $clientId(4), 'type' => 'bug', 'title' => 'Nothing to say', 'body' => '   '],
+    'context-list' => ['client_id' => $clientId(5), 'type' => 'bug', 'title' => 'A list', 'context' => ['/devices'], 'body' => 'x'],
+];
+foreach ($checks as $case => $fields) {
+    $ticketTick();
+    $expect($vik->send('tickets.store.'.$case, 'POST', $tickets, $fields), 422, 'tickets.store.'.$case);
+}
+$ticketTick();
+$expect($vik->sendMultipart('tickets.store.svg', 'POST', $tickets, [['client_id', $clientId(6)], ['type', 'bug'], ['title', 'A picture']],
+    [['files[]', 'shot.png', $png], ['files[]', 'evil.png', $svg]]), 422, 'tickets.store.svg');
+$ticketTick();
+$expect($vik->sendMultipart('tickets.store.many', 'POST', $tickets, [['client_id', $clientId(7)], ['type', 'bug'], ['title', 'Many pictures']],
+    array_map(static fn (int $n): array => ['files[]', "shot-{$n}.png", $png], range(1, 6))), 422, 'tickets.store.many');
+$ticketTick();
+$expect($vik->sendMultipart('tickets.store.nameless', 'POST', $tickets, [['client_id', $clientId(8)], ['type', 'bug'], ['title', 'A file field of text'], ['files[]', 'not a file']]), 422, 'tickets.store.nameless');
+$ticketTick();
+$expect($vik->send('tickets.store.throttled', 'POST', $tickets, ['client_id' => $clientId(9), 'type' => 'bug', 'title' => 'One too many', 'body' => 'x']), 429, 'tickets.store.throttled');
+
+$asha = $browser();
+$asha->stamp = true;
+$asha->keep = ['Content-Disposition', 'Content-Length', 'X-Content-Type-Options', 'Content-Security-Policy'];
+$ticketTick();
+$expect($asha->signIn('tickets.login.admin', 'admin@example.test'), 200, 'tickets.login.admin');
+// Filed with its browser's context, a screenshot and a PDF: the team is told.
+$filing = [['client_id', $clientId(10)], ['type', 'bug'], ['title', "  Chart   stops\tupdating  "], ['body', "The pump chart froze at 09:00.\nIt came back after a reload.  "],
+    ['context[path]', '/organizations/acme/devices'], ['context[user_agent]', 'Mozilla/5.0 (Macintosh)'], ['context[screen]', '1440x900'], ['context[time_zone]', 'America/Toronto']];
+$filed = [['files[]', 'chart.png', $png], ['files[]', 'Pump report – March.pdf', $pdf]];
+$expect($asha->sendMultipart('tickets.store', 'POST', $tickets, $filing, $filed), 201, 'tickets.store');
+$ticketTick();
+// The same submission again is the same ticket; the same id for something else is refused.
+$expect($asha->sendMultipart('tickets.store.again', 'POST', $tickets, $filing, $filed), 201, 'tickets.store.again');
+$ticketTick();
+$expect($asha->send('tickets.store.reused', 'POST', $tickets, ['client_id' => $clientId(10), 'type' => 'bug', 'title' => 'Something else', 'body' => 'Another thing.']), 409, 'tickets.store.reused');
+$ticketTick();
+$expect($asha->send('tickets.store.feature', 'POST', $tickets, ['client_id' => $clientId(11), 'type' => 'feature_request', 'title' => 'Export alerts to CSV',
+    'body' => 'For the monthly audit.']), 201, 'tickets.store.feature');
+$ticketTick();
+$expect($asha->send('tickets.store.improvement', 'POST', $tickets, ['client_id' => $clientId(12), 'type' => 'improvement', 'title' => 'Darker map tiles', 'body' => 'At night.']), 201, 'tickets.store.improvement');
+$ticketTick();
+$expect($asha->send('tickets.store.declined', 'POST', $tickets, ['client_id' => $clientId(13), 'type' => 'feature_request', 'title' => 'Blink every light', 'body' => 'All of them.']), 201, 'tickets.store.declined');
+$ticketTick();
+$expect($asha->send('tickets.store.waiting', 'POST', $tickets, ['client_id' => $clientId(14), 'type' => 'bug', 'title' => 'Asked for more', 'body' => 'Which pump?']), 201, 'tickets.store.waiting');
+
+// The team declines one and asks for more on another.
+$ticketStatuses = "update public.support_tickets set status = 'declined', closed_at = '2026-03-02 09:05:00+00' where id = 4104;\n"
+    ."update public.support_tickets set status = 'needs_info' where id = 4105";
+DB::unprepared($ticketStatuses);
+$examples['tickets.statuses'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $ticketStatuses, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$ticketTick();
+$expect($asha->send('tickets.people', 'GET', $ticketPath(4102, '/people')), 200, 'tickets.people');
+$ticketTick();
+$expect($asha->send('tickets.people.search', 'GET', $ticketPath(4102, '/people?search=VIK')), 200, 'tickets.people.search');
+$ticketTick();
+$expect($asha->send('tickets.people.invalid', 'GET', $ticketPath(4102, '/people?search[]=x')), 422, 'tickets.people.invalid');
+$participant = static fn (int $number, User $user): string => $ticketPath($number, '/participants/'.$user->getKey());
+$ticketTick();
+$expect($asha->send('tickets.tag.viewer', 'PUT', $participant(4102, $viewer), []), 200, 'tickets.tag.viewer');
+$ticketTick();
+$expect($asha->send('tickets.tag.again', 'PUT', $participant(4102, $viewer), []), 200, 'tickets.tag.again');
+$ticketTick();
+$expect($asha->send('tickets.tag.reporter', 'PUT', $participant(4102, $admin), []), 200, 'tickets.tag.reporter');
+$ticketTick();
+$expect($asha->send('tickets.tag.stranger', 'PUT', $participant(4102, $nobody), []), 422, 'tickets.tag.stranger');
+$ticketTick();
+$expect($asha->send('tickets.tag.missing', 'PUT', $ticketPath(4102, '/participants/999999'), []), 404, 'tickets.tag.missing');
+$ticketTick();
+$expect($asha->send('tickets.tag.twostep', 'PUT', $participant(4102, $twoStep), []), 200, 'tickets.tag.twostep');
+$ticketTick();
+$expect($asha->send('tickets.tag.declined', 'PUT', $participant(4104, $viewer), []), 200, 'tickets.tag.declined');
+$ticketTick();
+$expect($asha->send('tickets.update.title', 'PATCH', $ticketPath(4102), ['title' => "Export   alerts\tas CSV"]), 200, 'tickets.update.title');
+$ticketTick();
+$expect($asha->send('tickets.update.same', 'PATCH', $ticketPath(4102), ['title' => 'Export alerts as CSV']), 200, 'tickets.update.same');
+$ticketTick();
+$expect($asha->send('tickets.update.invalid', 'PATCH', $ticketPath(4102), ['title' => 'ab', 'status' => 'new']), 422, 'tickets.update.invalid');
+$ticketTick();
+$expect($asha->send('tickets.update.resolve', 'PATCH', $ticketPath(4102), ['status' => 'resolved']), 200, 'tickets.update.resolve');
+$ticketTick();
+$expect($asha->send('tickets.update.closed', 'PATCH', $ticketPath(4102), ['status' => 'resolved']), 422, 'tickets.update.closed');
+$ticketTick();
+$expect($asha->send('tickets.reply.declined', 'POST', $ticketPath(4104, '/messages'), ['client_id' => $clientId(20), 'body' => 'Please reconsider.']), 422, 'tickets.reply.declined');
+$ticketTick();
+$expect($asha->send('tickets.reply.invalid', 'POST', $ticketPath(4105, '/messages'), ['client_id' => 'x', 'body' => str_repeat('b', 10001)]), 422, 'tickets.reply.invalid');
+$ticketTick();
+// Answering a request for information puts the ticket back in review.
+$expect($asha->sendMultipart('tickets.reply.needs-info', 'POST', $ticketPath(4105, '/messages'), [['client_id', $clientId(21)], ['body', 'Pump 02, see the screenshot.']],
+    [['files[]', 'pump.png', $png]]), 201, 'tickets.reply.needs-info');
+$ticketTick();
+$expect($asha->sendMultipart('tickets.reply.again', 'POST', $ticketPath(4105, '/messages'), [['client_id', $clientId(21)], ['body', 'Pump 02, see the screenshot.']]), 201, 'tickets.reply.again');
+$ticketTick();
+$expect($asha->send('tickets.reply.reused', 'POST', $ticketPath(4105, '/messages'), ['client_id' => $clientId(21), 'body' => 'Something else']), 409, 'tickets.reply.reused');
+$ticketTick();
+$expect($asha->send('tickets.reply.missing', 'POST', $tickets.'/00000000-0000-4000-8000-0000000c9999/messages', ['client_id' => $clientId(22), 'body' => 'x']), 404, 'tickets.reply.missing');
+$attachments = Ticket::query()->whereKey(4101)->firstOrFail()->attachments()->orderBy('id')->get();
+$ticketTick();
+$expect($asha->send('tickets.attachment.image', 'GET', $ticketPath(4101, '/attachments/'.$attachments[0]->uuid)), 200, 'tickets.attachment.image');
+$ticketTick();
+$expect($asha->send('tickets.attachment.pdf', 'GET', $ticketPath(4101, '/attachments/'.$attachments[1]->uuid)), 200, 'tickets.attachment.pdf');
+$ticketTick();
+$expect($asha->send('tickets.attachment.elsewhere', 'GET', $ticketPath(4102, '/attachments/'.$attachments[0]->uuid)), 404, 'tickets.attachment.elsewhere');
+$ticketTick();
+$expect($asha->send('tickets.attachment.missing', 'GET', $ticketPath(4101, '/attachments/00000000-0000-4000-8000-0000000c9998')), 404, 'tickets.attachment.missing');
+foreach (['' => 'all', '?status=open' => 'open', '?status=closed' => 'closed', '?type=bug' => 'bug', '?search=%23'.'4103' => 'number', '?search=CSV' => 'search',
+    '?search=4102' => 'number-bare', '?status=bogus&type=question&page=0' => 'invalid', '?page=2' => 'page'] as $query => $case) {
+    $ticketTick();
+    $expect($asha->send('tickets.index.'.$case, 'GET', $tickets.$query), $case === 'invalid' ? 422 : 200, 'tickets.index.'.$case);
+}
+$ticketTick();
+$expect($asha->send('tickets.show', 'GET', $ticketPath(4101)), 200, 'tickets.show');
+$ticketTick();
+$expect($asha->send('tickets.summary', 'GET', $tickets.'/summary'), 200, 'tickets.summary');
+
+// A colleague tagged on a ticket: reads, replies, cannot manage it, and leaves.
+$ticketTick();
+$expect($vik->send('tickets.viewer.summary', 'GET', $tickets.'/summary'), 200, 'tickets.viewer.summary');
+$ticketTick();
+$expect($vik->send('tickets.viewer.index', 'GET', $tickets), 200, 'tickets.viewer.index');
+$ticketTick();
+$expect($vik->send('tickets.viewer.show', 'GET', $ticketPath(4102)), 200, 'tickets.viewer.show');
+$ticketTick();
+$expect($vik->send('tickets.viewer.read.invalid', 'POST', $ticketPath(4102, '/read'), ['sequence' => -1]), 422, 'tickets.viewer.read.invalid');
+$ticketTick();
+$expect($vik->send('tickets.viewer.read.part', 'POST', $ticketPath(4102, '/read'), ['sequence' => 2]), 204, 'tickets.viewer.read.part');
+$ticketTick();
+$expect($vik->send('tickets.viewer.summary.part', 'GET', $tickets.'/summary'), 200, 'tickets.viewer.summary.part');
+$ticketTick();
+$expect($vik->send('tickets.viewer.read', 'POST', $ticketPath(4102, '/read'), []), 204, 'tickets.viewer.read');
+$ticketTick();
+$expect($vik->send('tickets.viewer.read.behind', 'POST', $ticketPath(4102, '/read'), ['sequence' => 1]), 204, 'tickets.viewer.read.behind');
+$ticketTick();
+// A reply to a resolved ticket reopens it.
+$expect($vik->sendMultipart('tickets.viewer.reply', 'POST', $ticketPath(4102, '/messages'), [['client_id', $clientId(30)], ['body', 'Still needed for April.']]), 201, 'tickets.viewer.reply');
+$ticketTick();
+$expect($vik->send('tickets.viewer.update', 'PATCH', $ticketPath(4102), ['title' => 'Mine now']), 403, 'tickets.viewer.update');
+$ticketTick();
+$expect($vik->send('tickets.viewer.people', 'GET', $ticketPath(4102, '/people')), 403, 'tickets.viewer.people');
+$ticketTick();
+$expect($vik->send('tickets.viewer.tag', 'PUT', $participant(4102, $twoStep), []), 403, 'tickets.viewer.tag');
+$ticketTick();
+$expect($vik->send('tickets.viewer.untag', 'DELETE', $participant(4102, $twoStep)), 403, 'tickets.viewer.untag');
+$ticketTick();
+$expect($vik->send('tickets.viewer.declined', 'GET', $ticketPath(4104)), 200, 'tickets.viewer.declined');
+$ticketTick();
+$expect($vik->send('tickets.viewer.leave', 'DELETE', $participant(4102, $viewer)), 204, 'tickets.viewer.leave');
+$ticketTick();
+$expect($vik->send('tickets.viewer.gone', 'GET', $ticketPath(4102)), 404, 'tickets.viewer.gone');
+$ticketTick();
+$expect($vik->send('tickets.viewer.unfiled', 'GET', $ticketPath(4101)), 404, 'tickets.viewer.unfiled');
+$ticketTick();
+$expect($vik->send('tickets.viewer.leave.again', 'DELETE', $participant(4102, $viewer)), 404, 'tickets.viewer.leave.again');
+
+// The reporter removes a colleague; a ticket named under another organization is not found.
+$ticketTick();
+$expect($asha->send('tickets.untag', 'DELETE', $participant(4102, $twoStep)), 204, 'tickets.untag');
+$ticketTick();
+$expect($asha->send('tickets.untag.absent', 'DELETE', $participant(4102, $twoStep)), 404, 'tickets.untag.absent');
+$ticketTick();
+$expect($asha->send('tickets.elsewhere', 'GET', '/api/v1/organizations/'.$harbour->uuid.'/tickets/'.Ticket::query()->whereKey(4101)->value('uuid')), 404, 'tickets.elsewhere');
+$ticketTick();
+$expect($asha->send('tickets.show.after', 'GET', $ticketPath(4102)), 200, 'tickets.show.after');
+
+// Someone outside the organization, and the team, who files nothing here as a member does.
+$nora = $browser();
+$ticketTick();
+$expect($nora->signIn('tickets.login.nobody', 'nobody@example.test'), 200, 'tickets.login.nobody');
+$ticketTick();
+$expect($nora->send('tickets.outsider', 'GET', $tickets), 403, 'tickets.outsider');
+$ticketTick();
+$expect($nora->send('tickets.outsider.missing', 'GET', $tickets.'/00000000-0000-4000-8000-0000000c9999'), 404, 'tickets.outsider.missing');
+// Cara, on the team with her second step, files nothing in an organization she is not
+// in, sees none of its tickets in the people's list and opens none by its path.
+$cara = $browser();
+$cara->stamp = true;
+$ticketTick();
+$expect($cara->signIn('tickets.login.chief', $chief->email), 202, 'tickets.login.chief');
+$ticketTick();
+$expect($cara->send('tickets.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'tickets.login.chief.two-step');
+$ticketTick();
+$expect($cara->send('tickets.super.store', 'POST', $tickets, ['client_id' => $clientId(40), 'type' => 'bug', 'title' => 'From the team', 'body' => 'Hello.']), 403, 'tickets.super.store');
+$ticketTick();
+$expect($cara->send('tickets.super.index', 'GET', $tickets), 200, 'tickets.super.index');
+$ticketTick();
+$expect($cara->send('tickets.super.show', 'GET', $ticketPath(4101)), 404, 'tickets.super.show');
+$guestTickets = $browser();
+$guestTickets->send('tickets.guest.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+$expect($guestTickets->send('tickets.guest', 'GET', $tickets), 401, 'tickets.guest');
+
+// The emails: each queued delivery, in order, as the alerts worker sends it. Vik's address
+// was never confirmed, so Vik's emails are cancelled.
+config(['mail.default' => 'array']);
+app('mail.manager')->forgetMailers();
+$ticketTick();
+foreach (DB::table('jobs')->where('queue', 'alerts')->orderBy('id')->get() as $row) {
+    DB::table('jobs')->where('id', $row->id)->delete();
+    app()->call([unserialize(json_decode($row->payload, false, 512, JSON_THROW_ON_ERROR)->data->command), 'handle']);
+}
+$examples['tickets.mails'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()
+        ->map(function ($sent): array {
+            $email = $sent->getOriginalMessage();
+
+            return [
+                'from' => array_map(fn ($a) => ['email' => $a->getAddress(), 'name' => $a->getName()], $email->getFrom()),
+                'to' => array_map(fn ($a) => ['email' => $a->getAddress(), 'name' => $a->getName()], $email->getTo()),
+                'subject' => $email->getSubject(),
+                'text' => $email->getTextBody(),
+                'html' => $email->getHtmlBody(),
+                'message_id' => $email->getHeaders()->get('Message-ID')?->getBodyAsString(),
+                'references' => $email->getHeaders()->get('References')?->getBodyAsString(),
+                'in_reply_to' => $email->getHeaders()->get('In-Reply-To')?->getBodyAsString(),
+            ];
+        })->values()->all()]];
+config(['mail.default' => 'log']);
+app('mail.manager')->forgetMailers();
+Carbon\Carbon::setTestNow();
+
+$ticketEffects = <<<'SQL'
+    select json_build_object(
+        'tickets', (select json_agg(json_build_object('number', t.id, 'organization', o.slug, 'reporter', r.email, 'client_id', t.client_id, 'type', t.type, 'title', t.title,
+            'status', t.status, 'priority', t.priority, 'assignee', t.assignee_id, 'context', t.context::text, 'revision', t.revision, 'awaiting_team', t.awaiting_team,
+            'last_activity_at', t.last_activity_at, 'last_public_activity_at', t.last_public_activity_at, 'last_public_actor', (select email from public.users where id = t.last_public_actor_id),
+            'sequence', t.sequence, 'public_sequence', t.public_sequence, 'closed_at', t.closed_at, 'created_at', t.created_at, 'updated_at', t.updated_at) order by t.id)
+            from public.support_tickets t left join public.organizations o on o.id = t.organization_id join public.users r on r.id = t.reporter_id),
+        'messages', (select json_agg(json_build_object('id', m.id, 'ticket', m.ticket_id, 'author', u.email, 'body', m.body, 'internal', m.internal, 'from_team', m.from_team,
+            'client_id', m.client_id, 'created_at', m.created_at) order by m.id) from public.support_ticket_messages m join public.users u on u.id = m.author_id),
+        'attachments', (select json_agg(json_build_object('id', a.id, 'ticket', a.ticket_id, 'message', a.message_id, 'name', a.name, 'mime', a.mime, 'size', a.size,
+            'path', regexp_replace(a.path, '[0-9a-f-]{36}', 'uuid', 'g'), 'uuid_in_path', a.path like 'support/' || t.uuid || '/' || a.uuid || '.%', 'created_at', a.created_at) order by a.id)
+            from public.support_ticket_attachments a join public.support_tickets t on t.id = a.ticket_id),
+        'events', (select json_agg(json_build_object('id', e.id, 'ticket', e.ticket_id, 'actor', u.email, 'kind', e.kind, 'from', e.from::text, 'to', e.to::text, 'internal', e.internal,
+            'cause', e.cause, 'message', e.message_id, 'created_at', e.created_at) order by e.id) from public.support_ticket_events e left join public.users u on u.id = e.actor_id),
+        'participants', (select json_agg(json_build_object('id', p.id, 'ticket', p.ticket_id, 'user', u.email, 'added_by', (select email from public.users where id = p.added_by),
+            'created_at', p.created_at) order by p.id) from public.support_ticket_participants p join public.users u on u.id = p.user_id),
+        'reads', (select json_agg(json_build_object('ticket', x.ticket_id, 'user', u.email, 'sequence', x.sequence, 'public_sequence', x.public_sequence, 'read_at', x.read_at)
+            order by x.ticket_id, u.email) from public.support_ticket_reads x join public.users u on u.id = x.user_id),
+        'deliveries', (select json_agg(json_build_object('id', d.id, 'ticket', d.ticket_id, 'user', u.email, 'action_key', d.action_key, 'audience', d.audience, 'kind', d.kind,
+            'message', d.message_id, 'event', d.event_id, 'status', d.status, 'sent_at', d.sent_at, 'created_at', d.created_at, 'updated_at', d.updated_at) order by d.id)
+            from public.support_ticket_email_deliveries d join public.users u on u.id = d.user_id)
+    )::text as effects
+    SQL;
+$examples['tickets.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $ticketEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($ticketEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
+// Put back what was there: the tickets go with their messages, files and deliveries.
+$app = $boot();
+foreach (Ticket::query()->pluck('uuid') as $uuid) {
+    Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory('support/'.$uuid);
+}
+DB::table('support_tickets')->delete();
+DB::table('jobs')->delete();
+
 /* ------------------------------------------- the portal's geofences and maps */
 
 require __DIR__.'/record-examples-geospatial.php';
+
+/* ------------------------------------------- the hierarchy's types and presets */
+
+require __DIR__.'/record-examples-entities.php';
 
 /* ------------------------------------------- sections kept in files of their own */
 

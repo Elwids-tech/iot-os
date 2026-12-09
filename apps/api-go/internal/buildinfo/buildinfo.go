@@ -45,6 +45,21 @@ type Info struct {
 	Contract   string      `json:"contract"`
 	Operations []Operation `json:"operations"`
 	Unlisted   []Route     `json:"unlisted"`
+	Help       Help        `json:"help"`
+}
+
+// Help is the Help library as apps/api/resources/help holds it.
+type Help struct {
+	// Contexts is contexts.json as written.
+	Contexts string `json:"contexts"`
+	// Articles are the Markdown files in the order PHP's glob lists them.
+	Articles []Article `json:"articles"`
+}
+
+// Article is one Markdown file of the Help library.
+type Article struct {
+	File   string `json:"file"`
+	Source string `json:"source"`
 }
 
 // Load returns the embedded build information.

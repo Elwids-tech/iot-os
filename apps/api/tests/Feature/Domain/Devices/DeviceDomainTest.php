@@ -855,4 +855,17 @@ final class DeviceDomainTest extends TestCase
             $this->assertSame(['mappings.0' => [$label.' is mapped to Not reported, which this source has not reported.']], $e->errors());
         }
     }
+
+    public function test_a_command_metric_the_source_never_reported_is_refused_not_a_server_error(): void
+    {
+        $device = $this->configured('rgb-light');
+        $draft = $device->draft;
+        $index = collect($draft['mappings'])->search(fn (array $mapping): bool => $mapping['command_metric'] !== null);
+        $draft['mappings'][$index]['command_metric'] = 'Not reported';
+        $this->putJson($this->prefix.'/devices/'.$device->uuid.'/configuration', [...$draft, 'draft_revision' => $device->draft_revision])->assertOk();
+
+        $this->postJson($this->prefix.'/devices/'.$device->uuid.'/validate', ['draft_revision' => $device->draft_revision + 1])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(["mappings.{$index}.command_metric" => 'Commands require a writable profile parameter and a compatible discovered target metric.']);
+    }
 }

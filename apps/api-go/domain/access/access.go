@@ -7,6 +7,7 @@ package access
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -36,9 +37,27 @@ type Context struct {
 	Workflow *Workflow
 	// Application is the path's integration application, of whichever organization.
 	Application *IntegrationApplication
+	// Ticket is the path's support ticket, of whichever organization, if it names one;
+	// Attachment is its attachment, of whichever ticket.
+	Ticket     *Ticket
+	Attachment *Attachment
+	// Person is the person the path names (`{user}`), wherever they belong.
+	Person *int64
 	// bound are the other rows the path names, by parameter (pathModels).
 	bound map[string]*Bound
 	held  map[string]bool
+}
+
+// Ticket is a support ticket a path names.
+type Ticket struct {
+	ID             int64
+	OrganizationID *int64
+}
+
+// Attachment is a ticket's attachment a path names.
+type Attachment struct {
+	ID       int64
+	TicketID int64
 }
 
 // Bound is a row a path names by its UUID, of whichever organization.
@@ -51,15 +70,45 @@ type Bound struct {
 // a 404 naming the model, before anyone's membership is looked at.
 type pathModel struct {
 	param, table, class string
+	// after is the path's segment just before the parameter, or "" for any: routes of
+	// other domains may give the same parameter to another model
+	// (`agent-connections/{connection}`, `adapter-connections/{connection}`).
+	after string
+	// organization is the row's organization column, or "" when it has none.
+	organization string
+	// scope narrows the rows, as a model's global scope does.
+	scope string
 }
 
 // pathModels are bound in this order, which is each route's parameter order.
 var pathModels = []pathModel{
-	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`},
-	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`},
+	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, "", "organization_id", ""},
+	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, "", "organization_id", ""},
+	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`, "", "organization_id", ""},
+	{"entity", "entities", `App\Domain\Entities\Models\Entity`, "", "organization_id", ""},
+	{"site", "entities", `App\Domain\Devices\Models\Site`, "", "organization_id", `archived_at is null and entity_type_id in (select id from public.entity_types where key = 'site')`},
 }
 
-// BoundAt is the row the path parameter names, or nil when the path names none.
+// Binding is a path model another domain binds: a domain registers its own from an init
+// function, the outer record of a path first (`adapter` before `candidate`).
+type Binding struct {
+	// Parameter is the path's parameter, without braces.
+	Parameter string
+	// After is the path's segment just before the parameter.
+	After string
+	// Table is the record's table, in schema public; it has `id` and `uuid`.
+	Table string
+	// Class is the PHP model's class, as the 404 names it.
+	Class string
+	// Organization is the record's organization column, or "" when it has none.
+	Organization string
+}
+
+// Bind registers a binding. It is meant for init functions.
+func Bind(binding Binding) {
+	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization, ""})
+}
+
 func (c *Context) BoundAt(param string) *Bound { return c.bound[param] }
 
 // IntegrationApplication is an integration application a path names.
@@ -266,10 +315,14 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 	bound := map[string]*Bound{}
 	for _, model := range pathModels {
 		named := r.PathValue(model.param)
-		if named == "" {
+		if named == "" || (model.after != "" && !strings.Contains(r.URL.Path+"/", "/"+model.after+"/"+named+"/")) {
 			continue
 		}
-		rows, err := db.Select[Bound](r.Context(), `select id, organization_id from public.`+model.table+` where uuid = ? limit 1`, named)
+		organizationColumn := "0"
+		if model.organization != "" {
+			organizationColumn = "coalesce(" + model.organization + ", 0)"
+		}
+		rows, err := db.Select[Bound](r.Context(), `select id, `+organizationColumn+` as organization_id from public.`+model.table+` where uuid = ?`+scoped(model.scope)+` limit 1`, named)
 		if err != nil {
 			r.Report(err)
 
@@ -279,6 +332,48 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+model.class+"] "+named))
 		}
 		bound[model.param] = &rows[0]
+	}
+
+	// A ticket, its attachment and the person a ticket's path names are bound in the
+	// order the PHP route lists them.
+	var ticket *Ticket
+	if named := r.PathValue("ticket"); named != "" {
+		tickets, err := db.Select[Ticket](r.Context(), `select id, organization_id from public.support_tickets where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(tickets) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.Ticket+"] "+named))
+		}
+		ticket = &tickets[0]
+	}
+	var attachment *Attachment
+	if named := r.PathValue("attachment"); named != "" {
+		attachments, err := db.Select[Attachment](r.Context(), `select id, ticket_id from public.support_ticket_attachments where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(attachments) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.TicketAttachment+"] "+named))
+		}
+		attachment = &attachments[0]
+	}
+	var person *int64
+	if named := r.PathValue("user"); named != "" && ticket != nil {
+		people, err := db.Select[int64](r.Context(), `select id from public.users where id = ?::bigint limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(people) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.User+"] "+named))
+		}
+		person = &people[0]
 	}
 
 	if !user.IsSuperAdmin {
@@ -312,7 +407,18 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Alert:            alert,
 		Workflow:         workflow,
 		Application:      application,
+		Ticket:           ticket,
+		Attachment:       attachment,
+		Person:           person,
 		bound:            bound,
 		held:             held[organization.ID],
 	})))
+}
+
+func scoped(scope string) string {
+	if scope == "" {
+		return ""
+	}
+
+	return ` and ` + scope
 }
