@@ -8610,6 +8610,8 @@ $token = static function (string $name, array|string $body, int $status, array $
     // A token is made while answering: the Go tests open and check each one.
     if ($status === 200) {
         $examples['oauth.token.'.$name]['patterned'] = ['access_token' => '^eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$', 'refresh_token' => '^def50200[0-9a-f]+$'];
+        // PHP counts the seconds left when it answers, 3600 or 3599 across a second.
+        $examples['oauth.token.'.$name]['numbered'] = ['expires_in'];
         if (! isset(json_decode(json_encode($examples['oauth.token.'.$name]['response']['body']), true)['refresh_token'])) {
             unset($examples['oauth.token.'.$name]['patterned']['refresh_token']);
         }
@@ -8983,6 +8985,169 @@ DB::statement("delete from public.oauth_auth_codes where client_id::text like '0
 DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ac2e%'");
 DB::statement("delete from public.oauth_clients where id::text like '00000000-0000-4000-8000-00000000ac2%'");
 DB::table('organizations')->where('id', $acme->getKey())->update(['partner_connections_enabled' => $acmeConsent]);
+
+/* ------------------------------------------------------ agent access and connections */
+
+// An organization's agent access settings and its connections, and a person's own
+// (spec 041, Part 12c). Every connection state is set up: active, revoked, expired,
+// and unavailable because the organization switched agents off or the partner
+// application was revoked.
+$app = $boot();
+$oauthEnv('true', 'true');
+$accessWas = DB::table('organizations')->whereIn('id', [$acme->getKey(), $harbour->getKey()])
+    ->get(['id', 'agent_access_enabled', 'agent_access_changed_at', 'partner_connections_enabled', 'partner_connections_changed_at', 'updated_at']);
+$accessSetup = sprintf(<<<'SQL'
+    update public.organizations set partner_connections_enabled = true where slug = 'acme-manufacturing';
+    insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at) values
+        ('00000000-0000-4000-8000-00000000ac31', 'Claude', null, null, '["https:\/\/agent.example.test\/callback"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac32', 'Plant partner', '%s', null, '["https:\/\/partner.example.test\/callback"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac33', 'Retired partner', '%s', null, '["https:\/\/retired.example.test\/callback"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac34', 'Nowhere', null, null, '[]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00');
+    insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, revoked_at, oauth_client_id, created_at, updated_at) values
+        ('00000000-0000-4000-8000-0000000ac3e1', (select id from public.organizations where slug = 'acme-manufacturing'), 'Plant partner', '["devices:read"]', '[]', null, null,
+            '00000000-0000-4000-8000-00000000ac32', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+        ('00000000-0000-4000-8000-0000000ac3e2', (select id from public.organizations where slug = 'acme-manufacturing'), 'Retired partner', '["devices:read"]', '[]', null, '2026-01-09 09:00:00+00',
+            '00000000-0000-4000-8000-00000000ac33', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+    insert into public.agent_connections (uuid, user_id, organization_id, oauth_client_id, access_level, integration_application_id, last_used_at, expires_at, revoked_at, revoked_reason, created_at, updated_at) values
+        ('00000000-0000-4000-8000-0000000ac3a1', (select id from public.users where email = 'admin@example.test'), (select id from public.organizations where slug = 'acme-manufacturing'),
+            '00000000-0000-4000-8000-00000000ac31', 'read', null, '2026-01-10 10:30:00', '2099-01-01 00:00:00', null, null, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-0000000ac3a2', (select id from public.users where email = 'admin@example.test'), (select id from public.organizations where slug = 'acme-manufacturing'),
+            '00000000-0000-4000-8000-00000000ac32', 'operate', (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ac3e1'), null, '2099-01-01 00:00:00', null, null, '2026-01-09 08:01:00', '2026-01-09 08:01:00'),
+        ('00000000-0000-4000-8000-0000000ac3a3', (select id from public.users where email = 'admin@example.test'), (select id from public.organizations where slug = 'acme-manufacturing'),
+            '00000000-0000-4000-8000-00000000ac33', 'operate', (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ac3e2'), null, '2099-01-01 00:00:00', null, null, '2026-01-09 08:02:00', '2026-01-09 08:02:00'),
+        ('00000000-0000-4000-8000-0000000ac3a4', (select id from public.users where email = 'viewer@example.test'), (select id from public.organizations where slug = 'acme-manufacturing'),
+            '00000000-0000-4000-8000-00000000ac31', 'draft', null, null, '2099-01-01 00:00:00', null, null, '2026-01-09 08:03:00', '2026-01-09 08:03:00'),
+        ('00000000-0000-4000-8000-0000000ac3a5', (select id from public.users where email = 'admin@example.test'), (select id from public.organizations where slug = 'harbour-shop'),
+            '00000000-0000-4000-8000-00000000ac34', 'read', null, null, '2099-01-01 00:00:00', null, null, '2026-01-09 08:04:00', '2026-01-09 08:04:00'),
+        ('00000000-0000-4000-8000-0000000ac3a6', (select id from public.users where email = 'admin@example.test'), (select id from public.organizations where slug = 'acme-manufacturing'),
+            '00000000-0000-4000-8000-00000000ac31', 'read', null, null, '2099-01-01 00:00:00', '2026-01-09 09:00:00', 'replaced', '2026-01-09 08:05:00', '2026-01-09 09:00:00'),
+        ('00000000-0000-4000-8000-0000000ac3a7', (select id from public.users where email = 'viewer@example.test'), (select id from public.organizations where slug = 'acme-manufacturing'),
+            '00000000-0000-4000-8000-00000000ac34', 'read', null, null, '2026-01-10 00:00:00', null, null, '2026-01-09 08:06:00', '2026-01-09 08:06:00');
+    insert into public.agent_activity (agent_connection_id, organization_id, user_id, tool, targets, outcome, reason, duration_ms, created_at)
+        select c.id, c.organization_id, c.user_id, 'list_devices', '["00000000-0000-4000-8000-0000000ac3d1"]', 'answered', null, 40 + n, timestamp '2026-01-10 09:00:00' + n * interval '1 minute'
+          from public.agent_connections c, generate_series(1, 52) n where c.uuid = '00000000-0000-4000-8000-0000000ac3a1';
+    insert into public.agent_activity (agent_connection_id, organization_id, user_id, tool, targets, outcome, reason, duration_ms, created_at)
+        select c.id, c.organization_id, c.user_id, 'send_command', '[]', 'refused', 'Draft access cannot send commands.', 12, '2026-01-10 11:00:00'
+          from public.agent_connections c where c.uuid = '00000000-0000-4000-8000-0000000ac3a4';
+    insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at) values
+        ('access-before-000000000000000000000000000000000000000000000000000000000000000000', (select id from public.users where email = 'admin@example.test'),
+            '00000000-0000-4000-8000-00000000ac31', null, '["mcp:use"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00', '2099-01-01 00:00:00'),
+        ('access-vik-000000000000000000000000000000000000000000000000000000000000000000000', (select id from public.users where email = 'viewer@example.test'),
+            '00000000-0000-4000-8000-00000000ac31', null, '["mcp:use"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00', '2099-01-01 00:00:00');
+    insert into public.oauth_refresh_tokens (id, access_token_id, revoked, expires_at) values
+        ('access-before-refresh-0000000000000000000000000000000000000000000000000000000000', 'access-before-000000000000000000000000000000000000000000000000000000000000000000', false, '2099-01-01 00:00:00');
+    SQL, $hashedSecret, $hashedSecret);
+DB::unprepared($accessSetup);
+$examples['access.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $accessSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$accessOrder = [];
+$accessStep = static function (string $name, object $session, string $method, string $path, ?array $body, int $status) use (&$accessOrder, $expect): void {
+    $expect($session->send('access.'.$name, $method, $path, $body), $status, 'access.'.$name);
+    $accessOrder[] = 'access.'.$name;
+};
+$in = static fn (Organization $organization, string $rest): string => '/api/v1/organizations/'.$organization->uuid.'/'.$rest;
+$connection = static fn (int $n): string => sprintf('00000000-0000-4000-8000-0000000ac3a%d', $n);
+
+$asha = $browser();
+$asha->signIn('access.signin', 'admin@example.test');
+$vik = $browser();
+$vik->signIn('access.vik.signin', 'viewer@example.test');
+$accessGuest = $browser();
+
+$accessStep('guest.show', $accessGuest, 'GET', $in($acme, 'agent-access'), null, 401);
+$accessStep('show', $asha, 'GET', $in($acme, 'agent-access'), null, 200);
+$accessStep('show.harbour', $asha, 'GET', $in($harbour, 'agent-access'), null, 200);
+$accessStep('vik.show', $vik, 'GET', $in($acme, 'agent-access'), null, 200);
+$accessStep('show.outside', $asha, 'GET', $in($vault, 'agent-access'), null, 403);
+$accessStep('show.unknown', $asha, 'GET', '/api/v1/organizations/'.NO_SUCH.'/agent-access', null, 404);
+$accessStep('vik.update', $vik, 'PUT', $in($acme, 'agent-access'), ['enabled' => false], 403);
+$accessStep('update.empty', $asha, 'PUT', $in($acme, 'agent-access'), [], 422);
+$accessStep('update.types', $asha, 'PUT', $in($acme, 'agent-access'), ['enabled' => 'yes', 'partner_connections_enabled' => 'no'], 422);
+$accessStep('update.only-partners-wrong', $asha, 'PUT', $in($acme, 'agent-access'), ['partner_connections_enabled' => 2], 422);
+$accessStep('index', $asha, 'GET', $in($acme, 'agent-connections'), null, 200);
+$accessStep('index.harbour', $asha, 'GET', $in($harbour, 'agent-connections'), null, 403);
+$accessStep('vik.index', $vik, 'GET', $in($acme, 'agent-connections'), null, 403);
+$accessStep('mine', $asha, 'GET', '/api/v1/me/agent-connections', null, 200);
+$accessStep('vik.mine', $vik, 'GET', '/api/v1/me/agent-connections', null, 200);
+$accessStep('activity', $asha, 'GET', $in($acme, 'agent-connections/'.$connection(1).'/activity'), null, 200);
+$accessStep('activity.page-2', $asha, 'GET', $in($acme, 'agent-connections/'.$connection(1).'/activity?page=2'), null, 200);
+$accessStep('activity.page-9', $asha, 'GET', $in($acme, 'agent-connections/'.$connection(1).'/activity?page=9'), null, 200);
+$accessStep('activity.page-word', $asha, 'GET', $in($acme, 'agent-connections/'.$connection(1).'/activity?page=two'), null, 200);
+$accessStep('activity.of-vik', $asha, 'GET', $in($acme, 'agent-connections/'.$connection(4).'/activity'), null, 200);
+$accessStep('vik.activity.own', $vik, 'GET', $in($acme, 'agent-connections/'.$connection(4).'/activity'), null, 200);
+$accessStep('vik.activity.asha', $vik, 'GET', $in($acme, 'agent-connections/'.$connection(1).'/activity'), null, 404);
+$accessStep('activity.elsewhere', $asha, 'GET', $in($acme, 'agent-connections/'.$connection(5).'/activity'), null, 404);
+$accessStep('activity.unknown', $asha, 'GET', $in($acme, 'agent-connections/'.NO_SUCH.'/activity'), null, 404);
+$accessStep('vik.disconnect', $vik, 'DELETE', $in($acme, 'agent-connections/'.$connection(1)), null, 403);
+$accessStep('disconnect.unknown', $asha, 'DELETE', $in($acme, 'agent-connections/'.NO_SUCH), null, 404);
+$accessStep('disconnect.elsewhere', $asha, 'DELETE', $in($acme, 'agent-connections/'.$connection(5)), null, 404);
+$accessStep('disconnect', $asha, 'DELETE', $in($acme, 'agent-connections/'.$connection(1)), null, 204);
+$accessStep('disconnect.again', $asha, 'DELETE', $in($acme, 'agent-connections/'.$connection(1)), null, 204);
+$accessStep('vik.disconnect-mine.asha', $vik, 'DELETE', '/api/v1/me/agent-connections/'.$connection(2), null, 404);
+$accessStep('vik.disconnect-mine', $vik, 'DELETE', '/api/v1/me/agent-connections/'.$connection(4), null, 204);
+$accessStep('vik.disconnect-mine.again', $vik, 'DELETE', '/api/v1/me/agent-connections/'.$connection(4), null, 204);
+$accessStep('vik.mine.after', $vik, 'GET', '/api/v1/me/agent-connections', null, 200);
+$accessStep('update.off', $asha, 'PUT', $in($acme, 'agent-access'), ['enabled' => false], 200);
+$accessStep('update.off.again', $asha, 'PUT', $in($acme, 'agent-access'), ['enabled' => '0'], 200);
+$accessStep('index.off', $asha, 'GET', $in($acme, 'agent-connections'), null, 200);
+$accessStep('update.partners-off', $asha, 'PUT', $in($acme, 'agent-access'), ['partner_connections_enabled' => false], 200);
+$accessStep('mine.partners-off', $asha, 'GET', '/api/v1/me/agent-connections', null, 200);
+$accessStep('update.both', $asha, 'PUT', $in($acme, 'agent-access'), ['enabled' => 1, 'partner_connections_enabled' => true], 200);
+$accessStep('update.harbour', $asha, 'PUT', $in($harbour, 'agent-access'), ['enabled' => true], 403);
+
+$accessEffects = <<<'SQL'
+    select json_build_object(
+        'connections', (select json_agg(json_build_object('uuid', c.uuid, 'revoked', c.revoked_at is not null, 'reason', c.revoked_reason,
+                'by', (select email from public.users b where b.id = c.revoked_by_user_id), 'stamped', c.updated_at > c.created_at + interval '1 day') order by c.uuid)
+            from public.agent_connections c where c.uuid::text like '00000000-0000-4000-8000-0000000ac3a%'),
+        'tokens', (select json_agg(json_build_object('id', t.id, 'revoked', t.revoked, 'refresh', (select json_agg(r.revoked) from public.oauth_refresh_tokens r where r.access_token_id = t.id)) order by t.id)
+            from public.oauth_access_tokens t where t.client_id::text like '00000000-0000-4000-8000-00000000ac3%'),
+        'organizations', (select json_agg(json_build_object('slug', o.slug, 'agents', o.agent_access_enabled, 'agents_changed', o.agent_access_changed_at > now() - interval '1 hour',
+                'partners', o.partner_connections_enabled, 'partners_changed', o.partner_connections_changed_at > now() - interval '1 hour', 'touched', o.updated_at > now() - interval '1 hour') order by o.slug)
+            from public.organizations o where o.slug = 'acme-manufacturing'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'description', l.description, 'log', l.log_name, 'organization', l.organization_id, 'causer', l.causer_id,
+                'subject', l.subject_uuid, 'subject_name', l.subject_name, 'properties', l.properties) order by l.id)
+            from public.activity_log l where l.event in ('agents.access_enabled', 'agents.access_disabled', 'partners.access_enabled', 'partners.access_disabled', 'agents.connection_revoked')
+             and l.created_at > now() - interval '1 hour')
+    ) as effects
+    SQL;
+$examples['access.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $accessEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($accessEffects)->effects)]];
+$examples['access.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $accessOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Partner applications only, agents only, and neither.
+$oauthEnv('false', 'true');
+$partnersOnly = $browser();
+$partnersOnly->signIn('access.partners-only.signin', 'admin@example.test');
+$expect($partnersOnly->send('access.partners-only.show', 'GET', $in($acme, 'agent-access'), null), 200, 'access.partners-only.show');
+$expect($partnersOnly->send('access.partners-only.update', 'PUT', $in($acme, 'agent-access'), ['enabled' => true]), 422, 'access.partners-only.update');
+$expect($partnersOnly->send('access.partners-only.update.partners', 'PUT', $in($acme, 'agent-access'), ['partner_connections_enabled' => true]), 200, 'access.partners-only.update.partners');
+$expect($partnersOnly->send('access.partners-only.mine', 'GET', '/api/v1/me/agent-connections', null), 200, 'access.partners-only.mine');
+$oauthEnv('true', 'false');
+$agentsOnly = $browser();
+$agentsOnly->signIn('access.agents-only.signin', 'admin@example.test');
+$expect($agentsOnly->send('access.agents-only.update', 'PUT', $in($acme, 'agent-access'), ['enabled' => true, 'partner_connections_enabled' => true]), 422, 'access.agents-only.update');
+$expect($agentsOnly->send('access.agents-only.index', 'GET', $in($acme, 'agent-connections'), null), 200, 'access.agents-only.index');
+$oauthEnv('false', 'false');
+$neither = $browser();
+$neither->signIn('access.off.signin', 'admin@example.test');
+$expect($neither->send('access.off.show', 'GET', $in($acme, 'agent-access'), null), 404, 'access.off.show');
+$expect($neither->send('access.off.mine', 'GET', '/api/v1/me/agent-connections', null), 404, 'access.off.mine');
+
+// Put back what was there.
+$app = $boot();
+DB::statement("delete from public.activity_log where event in ('agents.access_enabled', 'agents.access_disabled', 'partners.access_enabled', 'partners.access_disabled', 'agents.connection_revoked') and created_at > now() - interval '1 hour'");
+DB::statement("delete from public.agent_activity where agent_connection_id in (select id from public.agent_connections where uuid::text like '00000000-0000-4000-8000-0000000ac3a%')");
+DB::statement("delete from public.agent_connections where uuid::text like '00000000-0000-4000-8000-0000000ac3a%'");
+DB::statement("delete from public.oauth_refresh_tokens where access_token_id in (select id from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac3%')");
+DB::statement("delete from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac3%'");
+DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ac3e%'");
+DB::statement("delete from public.oauth_clients where id::text like '00000000-0000-4000-8000-00000000ac3%'");
+foreach ($accessWas as $was) {
+    DB::table('organizations')->where('id', $was->id)->update((array) $was);
+}
 
 // Put back what was there.
 $app = $boot();
