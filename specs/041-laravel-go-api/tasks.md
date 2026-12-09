@@ -677,8 +677,15 @@ Notes from building Phase 4:
   configurations), registering a device with its site or place, updating and archiving
   it (placements, onboardings, the device limit, the activity log), and reading one of
   its operations. Recording it found a 500 in PHP: a site or entity that is not a UUID
-  was looked up anyway; now refused by the uuid rule alone. Next: lifecycle,
-  activation and configuration (D2), then discovery and onboarding (D3).
+  was looked up anyway; now refused by the uuid rule alone.
+
+  Part D2 ports a device's configuration and lifecycle: saving its draft, the mappings
+  its profile suggests, checking it with the runtime, activating it or rolling it
+  back, deactivating it, and stopping or resuming it under an operation UUID the
+  person chose (the device limit and its warnings, the outbox, the canonical
+  configuration hash). Recording it found a 500 in PHP: a command metric the source
+  never reported was read for its datatype; now the validation error it already
+  earned. Next: discovery and onboarding (D3).
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
@@ -1104,6 +1111,13 @@ Notes from building Phase 4:
   `agent_activity` and refusals as tool errors (`invalid_input` with Laravel's messages,
   `permission`, `too_large`). The device list gains the tools' `presence` filter and the
   alert list their `site` filter.
+  Part 12f ports the portal's home (`overview.overview`) and `get_overview` over one
+  summary, a device's offline-alert settings and tracker state
+  (`deviceConnectivity.show`), and `get_device_health`, which asks the runtime for the
+  readings and then the tracker's state, as the PHP application does. It also fixes a PHP
+  ordering bug: alerts activated in the same instant, and automation states, now come in
+  a stable order. `get_measurements` and `get_ingestion_diagnostics` still answer
+  that they are not available.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 

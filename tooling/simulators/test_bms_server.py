@@ -171,9 +171,16 @@ class WritingTest(ServerTest):
         idx = await client.get_namespace_index(NAMESPACE)
         node = client.get_node(ua.NodeId('RF-WX-1.outdoor_temperature', idx))
         before = await node.read_data_value()
-        self.bms.physics.step(1800)
-        await self.bms.publish()
-        self.assertGreater((await node.read_data_value()).SourceTimestamp, before.SourceTimestamp)
+        # Only a value that changed is published; the weather can read the same after
+        # one step, so step until it moves (a day at most).
+        for _ in range(48):
+            self.bms.physics.step(1800)
+            await self.bms.publish()
+            after = await node.read_data_value()
+            if after.Value != before.Value:
+                break
+        self.assertNotEqual(after.Value, before.Value)
+        self.assertGreater(after.SourceTimestamp, before.SourceTimestamp)
 
 
 class SignInTest(ServerTest):

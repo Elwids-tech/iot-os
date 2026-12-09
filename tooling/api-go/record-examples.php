@@ -2512,6 +2512,67 @@ $session = $browser();
 $session->signIn('latest.login.super', $super->email);
 $expect($session->send('latest.super', 'GET', $latest($beacon, $elsewhere->uuid)), 403, 'the latest readings for a super administrator without two-step');
 
+/* ------------------------------------- a device's offline-alert settings and state */
+
+// What the runtime's connectivity tracker says of a device (spec 018), with the
+// settings in effect: the platform defaults, and an adapter's poll interval for a
+// device an adapter feeds (Part 12f). Only active, configured devices are asked about.
+$connectivity = static fn (Organization $organization, string $device): string => "/api/v1/organizations/{$organization->uuid}/devices/{$device}/connectivity";
+$tracked = static fn (array $entries): array => $answer(['devices' => $entries]);
+$entry = static fn (string $device, array $more = []): array => ['device_uuid' => $device, 'state' => 'monitored', 'monitoring_since' => '2026-01-10T08:00:00Z',
+    'last_heard_at' => '2026-01-10T09:00:00.5Z', 'last_observed_at' => '2026-01-10T08:59:59Z', 'anchor_at' => null, 'reporting_interval_seconds' => 60,
+    'readings_counted' => 12, 'poll_interval_seconds' => null, 'offline_after_seconds' => 180, 'offline_after_automatic' => true, 'suppressed_by_gateway' => false,
+    'interruption' => null, 'not_a_field' => 'left out', ...$more];
+$vav = Device::where('organization_id', $acme->getKey())->where('code', 'vav-11')->firstOrFail();
+$connectivityOrder = [];
+$connectivityStep = static function (string $name, object $session, string $path, int $status) use (&$connectivityOrder, $expect): void {
+    $expect($session->send('connectivity.'.$name, 'GET', $path), $status, 'connectivity.'.$name);
+    $connectivityOrder[] = 'connectivity.'.$name;
+};
+$session = $browser();
+$session->signIn('connectivity.login.admin', $admin->email);
+foreach ([
+    'monitored' => [$tracked([$entry($pump->uuid)]), $pump],
+    'waiting' => [$tracked([$entry($pump->uuid, ['state' => 'waiting', 'monitoring_since' => '2099-01-01T00:00:00Z', 'offline_after_seconds' => null])]), $pump],
+    'waiting.heard-since' => [$tracked([$entry($pump->uuid, ['state' => 'waiting', 'monitoring_since' => '2000-01-01T00:00:00+00:00'])]), $pump],
+    'waiting.no-since' => [$tracked([$entry($pump->uuid, ['state' => 'waiting', 'monitoring_since' => ''])]), $pump],
+    'offline' => [$tracked([$entry('00000000-0000-4000-8000-0000000ae0ff'), $entry($pump->uuid, ['state' => 'offline', 'interruption' => 'connection', 'suppressed_by_gateway' => true])]), $pump],
+    'twice' => [$tracked([$entry($pump->uuid, ['state' => 'learning']), $entry($pump->uuid, ['state' => 'recovering'])]), $pump],
+    'sparse' => [$tracked([['device_uuid' => $pump->uuid, 'state' => 'disabled']]), $pump],
+    'unknown-state' => [$tracked([$entry($pump->uuid, ['state' => 'sleeping'])]), $pump],
+    'not-tracked' => [$tracked([$entry('00000000-0000-4000-8000-0000000ae0ff')]), $pump],
+    'no-devices' => [$answer(['other' => true]), $pump],
+    'list-entry' => [$tracked([[$pump->uuid, 'monitored']]), $pump],
+    'runtime-500' => [$answer(['message' => 'down'], 500), $pump],
+    'runtime-422' => [$answer(['message' => 'no'], 422), $pump],
+    'runtime-refused' => [['refuse' => true], $pump],
+    'runtime-text' => [$answer('not json'), $pump],
+    'adapter' => [$tracked([$entry($vav->uuid, ['poll_interval_seconds' => 300])]), $vav],
+    'inactive' => [$tracked([$entry($resting->uuid)]), $resting],
+    'unconfigured' => [$tracked([$entry($valve->uuid)]), $valve],
+] as $name => [$given, $which]) {
+    $session->runtime = $given;
+    $connectivityStep($name, $session, $connectivity($acme, $which->uuid), 200);
+}
+$session->runtime = null;
+$expect($session->send('connectivity.not-configured', 'GET', $connectivity($acme, $pump->uuid)), 200, 'connectivity.not-configured');
+$session->runtime = $tracked([]);
+$connectivityStep('device-elsewhere', $session, $connectivity($acme, $elsewhere->uuid), 404);
+$connectivityStep('unknown-device', $session, $connectivity($acme, (string) Str::uuid()), 404);
+$connectivityStep('not-a-uuid', $session, $connectivity($acme, 'pump-01'), 404);
+$connectivityStep('other-organization', $session, $connectivity($beacon, $elsewhere->uuid), 403);
+$guest = $browser();
+$expect($guest->send('connectivity.guest', 'GET', $connectivity($acme, $pump->uuid)), 401, 'connectivity.guest');
+$session = $browser();
+$session->signIn('connectivity.login.viewer', $viewer->email);
+$session->runtime = $tracked([$entry($pump->uuid)]);
+$expect($session->send('connectivity.viewer', 'GET', $connectivity($acme, $pump->uuid)), 200, 'connectivity.viewer');
+$session = $browser();
+$session->signIn('connectivity.login.nobody', $nobody->email);
+$expect($session->send('connectivity.nobody', 'GET', $connectivity($harbour, $till->uuid)), 403, 'connectivity.nobody');
+$examples['connectivity.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $connectivityOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
 /* -------------------------------------------------------------- a dashboard */
 
 // Stored as the database holds it: the JSON text goes in as written, so the cast
@@ -9972,6 +10033,179 @@ $examples['mcp.tool.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($toolEffects)->effects)]];
 $examples['mcp.tool.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $toolOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// The overview (Part 12f): the portal's home and the agent tool get_overview read the
+// same summary. Every device state, two alerts activated in the same instant, alerts
+// on a device, a workflow and a device of nowhere, automation states, sources waiting
+// to be onboarded and commands. Times are far from now so the answers stay put.
+$overviewSetup = <<<'SQL'
+    -- What earlier requests stamped with the time they ran at is moved to a fixed instant,
+    -- so the counts read the same whenever they are replayed.
+    update public.devices set runtime_seen_at = '2026-01-10 09:00:00+00' where runtime_seen_at >= '2026-06-01' and runtime_seen_at < '2098-01-01';
+    update public.devices set last_seen_at = '2026-01-10 09:00:00+00' where last_seen_at >= '2026-06-01' and last_seen_at < '2098-01-01';
+    update public.automation_alerts set activated_at = '2026-01-10 09:00:00+00' where activated_at >= '2026-06-01' and activated_at < '2098-01-01';
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        pump public.devices := (select d from public.devices d where d.code = 'pump-01' and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing'));
+        workflow bigint;
+        deployment bigint;
+        stray bigint;
+    begin
+        insert into public.devices select made.* from (values
+                ('ov-online', 'Overview online', 'active', 'online', '2099-01-01 00:00:00+00', '2099-01-01 00:00:00+00', 1),
+                ('ov-stale', 'Overview stale', 'active', 'online', '2000-01-01 00:00:00+00', '2000-01-01 00:00:00+00', 2),
+                ('ov-quiet', 'Overview quiet', 'active', 'unknown', null, null, 3),
+                ('ov-offline', 'Overview offline', 'active', 'offline', null, '2099-01-01 00:00:00+00', 4),
+                ('ov-registered', 'Overview registered', 'registered', 'unseen', null, null, 5),
+                ('ov-deactivated', 'Overview deactivated', 'deactivated', 'offline', null, null, 6),
+                ('ov-archived', 'Overview archived', 'archived', 'offline', null, null, 7)) as fixture(code, name, lifecycle, presence, runtime_seen_at, last_seen_at, n),
+            lateral jsonb_populate_record(pump, jsonb_build_object('id', nextval('public.devices_id_seq'), 'uuid', '00000000-0000-4000-8000-0000000ae0d' || fixture.n,
+                'code', fixture.code, 'name', fixture.name, 'lifecycle', fixture.lifecycle, 'presence', fixture.presence, 'runtime_seen_at', fixture.runtime_seen_at,
+                'last_seen_at', fixture.last_seen_at, 'device_discovery_candidate_id', null, 'reserved_source_uuid', null, 'limit_place_at', null)) made;
+
+        insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash, created_at, updated_at, deployment_generation, deployment_status, archived_at)
+            select ('00000000-0000-4000-8000-0000000ae0f' || n)::uuid, acme, 'Overview ' || n,
+                case when n = 5 then '{"schema_version":"automation-workflow.v1"}' else '{"schema_version":"automation-workflow.v2"}' end::json, '{}', repeat('c', 64),
+                '2026-01-10 09:00:00', '2026-01-10 09:00:00', 1, (array['suspended', 'applied', 'failed', 'applied', 'applied'])[n],
+                case when n = 4 then '2026-01-10 10:00:00'::timestamp end
+              from generate_series(1, 5) as n;
+        workflow := (select id from public.automation_workflows where uuid = '00000000-0000-4000-8000-0000000ae0f2');
+        insert into public.automation_deployments (uuid, automation_workflow_id, generation, draft_revision, target, definition, definition_hash, status, created_at)
+            values ('00000000-0000-4000-8000-0000000ae0e1', workflow, 1, 1, 'active', '{"binding":{"device_uuid":"00000000-0000-4000-8000-0000000ae0d1"}}', repeat('c', 64), 'succeeded', '2026-01-10 09:00:00'),
+                   ('00000000-0000-4000-8000-0000000ae0e2', workflow, 2, 2, 'active', '{"bindings":[{"device_uuid":"00000000-0000-4000-8000-0000000ae0dd"}]}', repeat('c', 64), 'succeeded', '2026-01-10 09:00:00');
+        deployment := (select id from public.automation_deployments where uuid = '00000000-0000-4000-8000-0000000ae0e1');
+        stray := (select id from public.automation_deployments where uuid = '00000000-0000-4000-8000-0000000ae0e2');
+        insert into public.automation_alerts (uuid, organization_id, automation_workflow_id, automation_deployment_id, episode, kind, severity, activated_at, cleared_at, acknowledged_at,
+                subject_device_id, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ae0a1', acme, workflow, deployment, 1, 'workflow', 'warning', '2099-01-01 00:00:00+00', null, null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            ('00000000-0000-4000-8000-0000000ae0a2', acme, workflow, deployment, 2, 'workflow', 'critical', '2099-01-01 00:00:00+00', null, '2099-01-01 00:01:00+00', null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            ('00000000-0000-4000-8000-0000000ae0a3', acme, null, null, 1, 'device_offline', 'warning', '2098-12-31 00:00:00+00', null, null,
+                (select id from public.devices where uuid = '00000000-0000-4000-8000-0000000ae0d4'), '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            ('00000000-0000-4000-8000-0000000ae0a4', acme, workflow, stray, 1, 'workflow', 'warning', '2098-12-30 00:00:00+00', null, null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            ('00000000-0000-4000-8000-0000000ae0a5', acme, workflow, deployment, 3, 'workflow', 'warning', '2000-01-01 00:00:00+00', '2000-01-02 00:00:00+00', null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+
+        insert into public.device_discovery_candidates select made.* from (select s from public.device_discovery_candidates s order by s.id limit 1) first,
+            generate_series(1, 3) as n,
+            lateral jsonb_populate_record(first.s, jsonb_build_object('id', nextval('public.device_discovery_candidates_id_seq'), 'uuid', '00000000-0000-4000-8000-0000000ae0b' || n,
+                'organization_id', acme, 'source_device_id', 'ov-source-' || n, 'status', case when n = 3 then 'assigned' else 'pending' end)) made;
+        update public.devices set reserved_source_uuid = '00000000-0000-4000-8000-0000000ae0b2' where uuid = '00000000-0000-4000-8000-0000000ae0d5';
+
+        insert into public.device_commands (uuid, device_id, device_configuration_id, parameter_uuid, idempotency_key, value, status, outstanding_key, created_by, confirmed_at, expires_at, created_at, updated_at)
+            select ('00000000-0000-4000-8000-0000000ae0c' || n)::uuid, (select id from public.devices where uuid = '00000000-0000-4000-8000-0000000ae0d1'),
+                (select id from public.device_configurations where uuid = pump.applied_configuration_uuid), '00000000-0000-4000-8000-0000000ae091',
+                ('00000000-0000-4000-8000-0000000ae07' || n)::uuid, '1', case when n = 1 then 'uncertain' else 'confirmed' end, null, pump.created_by, null,
+                '2099-01-01 00:00:00+00', '2026-01-10 09:00:00+00'::timestamptz + n * interval '1 minute', '2026-01-10 09:00:00+00'
+              from generate_series(1, 2) as n;
+    end $$;
+    SQL;
+DB::unprepared(<<<'SQL'
+    create table public.recorded_overview_devices as select id, runtime_seen_at, last_seen_at from public.devices
+        where (runtime_seen_at >= '2026-06-01' and runtime_seen_at < '2098-01-01') or (last_seen_at >= '2026-06-01' and last_seen_at < '2098-01-01');
+    create table public.recorded_overview_alerts as select id, activated_at from public.automation_alerts where activated_at >= '2026-06-01' and activated_at < '2098-01-01';
+    SQL);
+DB::unprepared($overviewSetup);
+$examples['overview.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $overviewSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$overviewOrder = [];
+$overviewAdmin = $browser();
+$overviewAdmin->signIn('overview.signin', 'admin@example.test');
+$overviewViewer = $browser();
+$overviewViewer->signIn('overview.viewer.signin', 'viewer@example.test');
+$overviewNobody = $browser();
+$overviewNobody->signIn('overview.nobody.signin', 'nobody@example.test');
+$overviewGuest = $browser();
+foreach ([['overview', $overviewAdmin, $acme, 200], ['overview.harbour', $overviewAdmin, $harbour, 200], ['overview.viewer', $overviewViewer, $acme, 200],
+    ['overview.nobody', $overviewNobody, $acme, 403], ['overview.guest', $overviewGuest, $acme, 401]] as [$name, $who, $organization, $status]) {
+    $expect($who->send($name, 'GET', '/api/v1/organizations/'.$organization->uuid.'/overview'), $status, $name);
+    $overviewOrder[] = $name;
+}
+$expect($overviewAdmin->send('overview.unknown', 'GET', '/api/v1/organizations/00000000-0000-4000-8000-0000000ae0ff/overview'), 404, 'overview.unknown');
+$overviewOrder[] = 'overview.unknown';
+$tool('overview.tool', 'get_overview', null);
+$tool('overview.tool.drafts', 'get_overview', '{"ignored":1}', 2);
+$overviewOrder[] = 'mcp.tool.overview.tool';
+$overviewOrder[] = 'mcp.tool.overview.tool.drafts';
+$examples['overview.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $overviewOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$overviewEffects = str_replace("like '00000000-0000-4000-8000-0000000ac4a%'", "like '00000000-0000-4000-8000-0000000ac4a%' and a.tool = 'get_overview'", $toolEffects);
+$examples['overview.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $overviewEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($overviewEffects)->effects)]];
+
+// One device's health (Part 12f, get_device_health): the offline fixture with its open
+// alert listed on it, an adapter-fed device, one that is not active, and what the
+// runtime may answer. The runtime is asked for the readings, then the tracker's state.
+$healthSetup = <<<'SQL'
+    insert into public.automation_alert_devices (automation_alert_id, device_id)
+        select a.id, d.id from public.automation_alerts a, public.devices d
+         where a.uuid = '00000000-0000-4000-8000-0000000ae0a3' and d.uuid = '00000000-0000-4000-8000-0000000ae0d4';
+    update public.automation_alerts set cause = 'missed_check_in', offline_since = '2098-12-31 00:00:00+00', last_seen_at = '2098-12-30 23:57:00+00',
+            threshold_seconds = 180, threshold_automatic = true,
+            subject_gateway_id = (select id from public.sparkplug_gateways order by id limit 1)
+        where uuid = '00000000-0000-4000-8000-0000000ae0a3';
+    SQL;
+DB::unprepared($healthSetup);
+$examples['health.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $healthSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$healthAnswer = static fn (mixed $body, int $status = 200): array => ['status' => $status, 'body' => is_string($body) ? $body : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
+$healthTracked = static fn (string $device, array $more = []): array => $healthAnswer(['devices' => [['device_uuid' => $device, 'state' => 'monitored',
+    'monitoring_since' => '2026-01-10T08:00:00Z', 'last_heard_at' => '2098-12-30T23:57:00Z', 'last_observed_at' => null, 'anchor_at' => null,
+    'reporting_interval_seconds' => 60, 'readings_counted' => 12, 'poll_interval_seconds' => null, 'offline_after_seconds' => 180,
+    'offline_after_automatic' => true, 'suppressed_by_gateway' => false, 'interruption' => null, ...$more]]]);
+// Times ahead of now, so every age is 0 whenever it is replayed; one with no time at all.
+$healthReadings = $healthAnswer(['data' => [
+    ['parameter_uuid' => '7f0f1a52-0000-4000-8000-000000000003', 'key' => 'temperature', 'label' => 'Temperature', 'unit' => '°C', 'value' => 21.5,
+        'quality' => 'good', 'observed_at' => '2099-01-01T00:00:00.123456Z', 'received_at' => '2099-01-01T00:00:01Z', 'adapter_revision_uuid' => 'kept', 'extra' => 'left out'],
+    ['key' => 'state', 'label' => 'State', 'value' => 'running', 'quality' => 'stale', 'observed_at' => null, 'received_at' => '2099-01-01T00:00:00+00:00', 'diagnostic' => 'Not heard lately.'],
+    ['key' => 'flow', 'value' => 2.0, 'quality' => 'inactive'],
+    [1, 2],
+], 'presence' => 'offline']);
+$healthOrder = [];
+$health = static function (string $name, ?string $arguments, array $runtime, int $token = 1) use (&$healthOrder, $tool, $mcpAgent): void {
+    $mcpAgent->runtimeAnswers = $runtime;
+    $tool($name, 'get_device_health', $arguments, $token);
+    $mcpAgent->runtimeAnswers = [];
+    $healthOrder[] = 'mcp.tool.'.$name;
+};
+$offlineFixture = '00000000-0000-4000-8000-0000000ae0d4';
+$health('health', '{"device_uuid":"'.$offlineFixture.'"}', [$healthReadings, $healthTracked($offlineFixture, ['state' => 'offline'])]);
+$health('health.upper-case', '{"device_uuid":"'.strtoupper($offlineFixture).'"}', [$healthReadings, $healthTracked($offlineFixture)]);
+$health('health.drafts', '{"device_uuid":"'.$pump->uuid.'"}', [$healthAnswer(['data' => []]), $healthTracked($pump->uuid, ['state' => 'waiting', 'monitoring_since' => '2000-01-01T00:00:00Z'])], 2);
+$health('health.runtime-down', '{"device_uuid":"'.$pump->uuid.'"}', [['refuse' => true]]);
+$health('health.runtime-504', '{"device_uuid":"'.$pump->uuid.'"}', [$healthAnswer(['message' => 'The range took too long.'], 504), $healthAnswer(['message' => 'down'], 500)]);
+$health('health.runtime-500', '{"device_uuid":"'.$pump->uuid.'"}', [$healthAnswer(['message' => 'storage down'], 500), $healthAnswer('not json')]);
+$health('health.runtime-422', '{"device_uuid":"'.$pump->uuid.'"}', [$healthAnswer(['message' => 'The configuration does not compile.'], 422)]);
+$health('health.runtime-number', '{"device_uuid":"'.$pump->uuid.'"}', [$healthAnswer('42')]);
+$health('health.runtime-null', '{"device_uuid":"'.$pump->uuid.'"}', [$healthAnswer('null'), $healthAnswer(['devices' => []])]);
+$health('health.data-object', '{"device_uuid":"'.$pump->uuid.'"}', [$healthAnswer(['data' => ['a' => ['key' => 'k', 'observed_at' => '2099-01-01T00:00:00Z']]]), $healthAnswer(['devices' => []])]);
+$health('health.adapter', '{"device_uuid":"'.$vav->uuid.'"}', [$healthReadings, $healthTracked($vav->uuid, ['poll_interval_seconds' => 300])]);
+$health('health.inactive', '{"device_uuid":"'.$resting->uuid.'"}', [$healthAnswer(['data' => []])]);
+$health('health.unknown', '{"device_uuid":"00000000-0000-4000-8000-0000000ae0ff"}', []);
+$health('health.elsewhere', '{"device_uuid":"'.$elsewhere->uuid.'"}', []);
+$health('health.invalid', '{"device_uuid":"pump-01"}', []);
+$health('health.number', '{"device_uuid":5}', []);
+$health('health.no-arguments', null, []);
+$examples['health.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $healthOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$healthEffects = str_replace("like '00000000-0000-4000-8000-0000000ac4a%'", "like '00000000-0000-4000-8000-0000000ac4a%' and a.tool = 'get_device_health'", $toolEffects);
+$examples['health.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $healthEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($healthEffects)->effects)]];
+
+DB::unprepared(<<<'SQL'
+    delete from public.agent_activity where tool in ('get_overview', 'get_device_health');
+    delete from public.automation_alert_devices where automation_alert_id in (select id from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000ae0a%');
+    delete from public.device_commands where uuid::text like '00000000-0000-4000-8000-0000000ae0c%';
+    update public.devices set reserved_source_uuid = null where uuid::text like '00000000-0000-4000-8000-0000000ae0d%';
+    delete from public.device_discovery_candidates where uuid::text like '00000000-0000-4000-8000-0000000ae0b%';
+    delete from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000ae0a%';
+    delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ae0e%';
+    delete from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000ae0f%';
+    delete from public.devices where uuid::text like '00000000-0000-4000-8000-0000000ae0d%';
+    update public.devices d set runtime_seen_at = kept.runtime_seen_at, last_seen_at = kept.last_seen_at from public.recorded_overview_devices kept where kept.id = d.id;
+    update public.automation_alerts a set activated_at = kept.activated_at from public.recorded_overview_alerts kept where kept.id = a.id;
+    drop table public.recorded_overview_devices;
+    drop table public.recorded_overview_alerts;
+    SQL);
 
 // With agents switched off the endpoint is not there.
 $oauthEnv('false', 'true');
