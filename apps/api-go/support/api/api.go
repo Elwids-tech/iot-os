@@ -88,6 +88,9 @@ func (v *Invalid) Add(field, message string) {
 // Any reports whether anything was recorded.
 func (v *Invalid) Any() bool { return len(v.fields) > 0 }
 
+// Messages are the messages recorded for one field, in order.
+func (v *Invalid) Messages(field string) []string { return v.messages[field] }
+
 // First is the first message recorded.
 func (v *Invalid) First() string { return v.messages[v.fields[0]][0] }
 

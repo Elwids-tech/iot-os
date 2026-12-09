@@ -1065,7 +1065,16 @@ Notes from building Phase 4:
   provider and its webhooks, in test mode
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
-- [ ] T080 [P] [US4] Port SignUp by the recipe
+- [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
+  form and its checks (a hidden field, a token sealed when the form was shown, three
+  seconds to two hours), the limits per address, per email and per browser, the daily
+  ceiling, the link mails, confirming a link (the person, a billing account they own,
+  the organization with its default roles, and its audit events, as
+  OwnerOrganizations writes them), the waiting page that signs its browser in once,
+  sign-in with a waiting sign-up's password, and the platform's settings and list.
+  Mails are queued on `alerts`, as PHP queues them, and tests render each against
+  PHP's. The recording replays 79 requests from fourteen browsers, the forms with
+  tokens made at the time of the test, and compares what they left.
 - [ ] T081 [P] [US4] Port Support by the recipe
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP

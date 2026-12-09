@@ -11,7 +11,6 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
-	"app/domain/authentication"
 	"app/domain/branding"
 	"app/support/conformance"
 	"app/tests"
@@ -143,45 +142,22 @@ func Test_v1_auth_login_SignsInThoseWhoMustSetTwoStepUp(t *testing.T) {
 	}
 }
 
-// What the PHP application answers with more than a password can give, this build
-// refuses by name, and signs nobody in (contract api.not-available.v1).
-func Test_v1_auth_login_RefusesThePartsNotPorted(t *testing.T) {
-	schema := tests.InternalSchema(t, notAvailable)
-	cases := []struct {
-		name, email string
-		more        map[string]any
-		part        string
-		php         int
-	}{
-		{"login.pending", "pending@example.test", nil, authentication.SignUpConfirmation, http.StatusForbidden},
+// The password of a sign-up nobody confirmed yet signs nobody in: it hands the sign-up
+// to this browser, which can then send its link again (spec 035).
+func Test_v1_auth_login_HandsAnUnconfirmedSignUpToTheBrowser(t *testing.T) {
+	client := tests.New(t)
+	browser := tests.NewBrowser(t, client.Client)
+	browser.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, nil)
+	browser.Replay("login.pending")
+	if me := browser.Send(http.MethodGet, "/api/v1/me", nil, nil); me.Status != http.StatusUnauthorized {
+		t.Fatalf("after the refusal the browser is signed in: %d %s", me.Status, me.Body)
 	}
-	for _, c := range cases {
-		t.Run(c.part, func(t *testing.T) {
-			if recorded := tests.Recorded(t, c.name); recorded.Response.Status != c.php {
-				t.Fatalf("the PHP application answers %s with %d, not %d: this test is out of date", c.name, recorded.Response.Status, c.php)
-			}
-			client := tests.New(t)
-			browser := tests.NewBrowser(t, client.Client)
-			browser.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, nil)
 
-			body := map[string]any{"email": c.email, "password": tests.CastPassword}
-			for name, value := range c.more {
-				body[name] = value
-			}
-			res := browser.Send(http.MethodPost, login, body, nil)
-
-			refusedAs(t, schema, res, c.part)
-			if me := browser.Send(http.MethodGet, "/api/v1/me", nil, nil); me.Status != http.StatusUnauthorized {
-				t.Fatalf("after the refusal the browser is signed in: %d %s", me.Status, me.Body)
-			}
-
-			// A wrong password is told nothing more than anyone else.
-			stranger := tests.NewBrowser(t, client.Client)
-			stranger.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, nil)
-			wrong := stranger.Send(http.MethodPost, login, map[string]any{"email": c.email, "password": "not-the-password"}, nil)
-			tests.Matches(t, "login.wrong-password", wrong)
-		})
-	}
+	// A wrong password is told nothing more than anyone else.
+	stranger := tests.NewBrowser(t, client.Client)
+	stranger.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, nil)
+	wrong := stranger.Send(http.MethodPost, login, map[string]any{"email": "pending@example.test", "password": "not-the-password"}, nil)
+	tests.Matches(t, "login.wrong-password", wrong)
 }
 
 func refusedAs(t *testing.T, schema *jsonschema.Schema, res *webtest.Response, part string) {
