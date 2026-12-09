@@ -795,11 +795,11 @@
     },
     "overview.overview": {
       "contract": "sha256:5caa36514f5632a736f4ceb5e02bb2135788149d6887e8ecc0ad87acbc6227c3",
-      "ported_in": "PR"
+      "ported_in": "431"
     },
     "deviceConnectivity.show": {
       "contract": "sha256:a388fb87e2e5327b9cf15afc88e7410d865935e0f8d8503875ad78611aec232f",
-      "ported_in": "PR"
+      "ported_in": "431"
     }
   }
 }
