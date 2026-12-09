@@ -57,6 +57,7 @@ type pathModel struct {
 var pathModels = []pathModel{
 	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`},
 	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`},
+	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`},
 }
 
 // BoundAt is the row the path parameter names, or nil when the path names none.

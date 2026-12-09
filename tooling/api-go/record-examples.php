@@ -9378,6 +9378,10 @@ foreach (['IOT_AGENTS_ENABLED' => 'false', 'IOT_PARTNER_CONNECTIONS_ENABLED' => 
 
 require __DIR__.'/record-examples-geospatial.php';
 
+/* ------------------------------------------- the hierarchy's types and presets */
+
+require __DIR__.'/record-examples-entities.php';
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();
