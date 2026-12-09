@@ -999,6 +999,16 @@ Notes from building Phase 4:
   for in a transaction of its own, a refused one failing only that device until it
   is retried; read back, with only the grant's devices. The Go deployment request
   takes an actor that may be nobody, as an application saves without a person.
+  Part 11m ports the location map: each requested device's binding, the geofence
+  assignment watching it (of the geofence named, if one is) and the workflow's applied
+  deployment, sent to the runtime for the latest fix and trail, each entry told
+  whether its geofence workflow has an alert open.
+  Part 11n ports the live telemetry stream: the runtime's server-sent events relayed
+  as they come (one `open`, a resumed position from `Last-Event-ID` or `after`), a
+  `closed` frame naming why it ended, the grant, the credentials and a scope's device
+  set checked again every 30 seconds, and the open streams counted per application,
+  per organization and per platform. The recorder now keeps what a streamed answer
+  wrote.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25

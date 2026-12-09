@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -146,3 +147,54 @@ func messageIn(body []byte, otherwise string) string {
 func JSON(value php.Value) *web.Response {
 	return &web.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: php.Encode(value)}
 }
+
+// OpenStream opens a server-sent event stream of the runtime's, as
+// RuntimeClient::openStream does: the body is the caller's to read and close. A
+// refusal comes back as the answer PHP gives before the client has a byte.
+func OpenStream(ctx context.Context, path string, query []Param) (io.ReadCloser, *web.Response, error) {
+	config := settings.From(ctx)
+	if config.RuntimeToken == "" {
+		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime is not configured."), nil
+	}
+	values := make([]string, 0, len(query))
+	for _, param := range query {
+		if param.Value != nil {
+			values = append(values, url.QueryEscape(param.Name)+"="+url.QueryEscape(*param.Value))
+		}
+	}
+	if len(values) > 0 {
+		path += "?" + strings.Join(values, "&")
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, config.RuntimeURL+path, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	request.Header.Set("Authorization", "Bearer "+config.RuntimeToken)
+	request.Header.Set("Accept", "text/event-stream")
+
+	response, err := streams.Do(request)
+	if err != nil {
+		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime is unavailable."), nil
+	}
+	if status := response.StatusCode; status < 200 || status >= 300 {
+		answer, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if status == http.StatusUnprocessableEntity {
+			invalid := &api.Invalid{}
+			invalid.Add("runtime", messageIn(answer, "The runtime rejected this request."))
+
+			return nil, invalid.Response(), nil
+		}
+
+		return nil, api.Message(http.StatusServiceUnavailable, "The device runtime could not complete this request."), nil
+	}
+
+	return response.Body, nil, nil
+}
+
+// streams opens streams: no time limit on the body, five seconds to connect.
+var streams = &http.Client{Transport: &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+	ResponseHeaderTimeout: 0,
+}}

@@ -13,6 +13,7 @@ import (
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
+	"app/support/rules"
 	"app/support/runtime"
 )
 
@@ -102,8 +103,8 @@ func GeofenceShow(r *web.Request) *web.Response {
 	return runtime.JSON(out)
 }
 
-// authorizeGeofenceDevices refuses a request naming a device outside the grant.
-func authorizeGeofenceDevices(ctx context.Context, application *Application, requested []string) *web.Response {
+// grantCovers is whether every device named is in the grant.
+func grantCovers(ctx context.Context, application *Application, requested []string) (bool, error) {
 	unique := []string{}
 	for _, uuid := range requested {
 		if !slices.Contains(unique, uuid) {
@@ -113,10 +114,17 @@ func authorizeGeofenceDevices(ctx context.Context, application *Application, req
 	granted, args := grant(application)
 	counted, err := db.SelectOne[int64](ctx, `select count(*) from public.devices d where `+granted+` and d.uuid::text = any(?::text[])`,
 		append(args, uuidArray(unique))...)
+
+	return counted == int64(len(unique)), err
+}
+
+// authorizeGeofenceDevices refuses a request naming a device outside the grant.
+func authorizeGeofenceDevices(ctx context.Context, application *Application, requested []string) *web.Response {
+	covered, err := grantCovers(ctx, application, requested)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if counted != int64(len(unique)) {
+	if !covered {
 		return api.Message(http.StatusForbidden, "A requested device is outside the application grant.")
 	}
 
@@ -270,6 +278,44 @@ func GeofenceRetry(r *web.Request) *web.Response {
 	}
 	out := php.NewObject()
 	out.Set("data", view)
+
+	return runtime.JSON(out)
+}
+
+// LocationMap answers `POST .../location-map/query`: where the granted devices are,
+// their trails, and whether each has wandered out of its geofence.
+func LocationMap(r *web.Request) *web.Response {
+	ctx := r.Context()
+	application, _ := Asking(ctx)
+	fields := input.JSON(r)
+	if invalid := rules.Validate(fields, geospatial.MapRules); invalid.Any() {
+		return invalid.Response()
+	}
+	listed, _ := fields.Get("device_uuids")
+	uuids, _ := php.ObjectOf(listed)
+	requested := []string{}
+	for _, key := range uuids.Keys {
+		requested = append(requested, rules.String(uuids.Values[key]))
+	}
+	if refused := authorizeGeofenceDevices(ctx, application, requested); refused != nil {
+		return refused
+	}
+	window, _ := fields.Get("trail_window")
+	trails, _ := fields.Get("include_trails")
+	var geofence *string
+	if named, sent := fields.Get("geofence_uuid"); sent && named != nil {
+		uuid := rules.String(named)
+		geofence = &uuid
+	}
+	data, refused, err := geospatial.Map(ctx, geofenceOrganization(r, application), requested, rules.String(window), trails, geofence)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if refused != nil {
+		return refused
+	}
+	out := php.NewObject()
+	out.Set("data", data)
 
 	return runtime.JSON(out)
 }

@@ -53,6 +53,7 @@ use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 $api = dirname(__DIR__, 2).'/apps/api';
 require $api.'/vendor/autoload.php';
@@ -468,6 +469,18 @@ $browser = static function () use ($boot, &$examples): object {
             $kernel = $app->make(HttpKernel::class);
             $request = Request::create($path, $method, [], $this->cookies, [], $server, $body === null ? null : (string) json_encode($body));
             $response = $kernel->handle($request);
+            // A streamed answer is written as it is made: what it wrote is its body.
+            $streamed = null;
+            if ($response instanceof StreamedResponse) {
+                $streamed = '';
+                ob_start(static function (string $chunk) use (&$streamed): string {
+                    $streamed .= $chunk;
+
+                    return '';
+                });
+                $response->sendContent();
+                ob_end_flush();
+            }
             $kernel->terminate($request, $response);
             $app->make('db')->disconnect();
 
@@ -493,7 +506,7 @@ $browser = static function () use ($boot, &$examples): object {
                     $kept[$header] = (string) $response->headers->get($header);
                 }
             }
-            $content = (string) $response->getContent();
+            $content = $streamed ?? (string) $response->getContent();
             $this->examples[$name] = [
                 'request' => ['method' => $method, 'path' => $path, 'body' => $body, 'headers' => $headers],
                 'response' => [
@@ -7588,6 +7601,67 @@ $fenceSend('show.dock.narrow', 'GET', 'geofences/00000000-0000-4000-8000-0000000
 $fenceSend('show.unknown', 'GET', 'geofences/00000000-0000-4000-8000-0000000abacf', null, 404, 'a geofence that is not there');
 $fenceSend('show.not-a-uuid', 'GET', 'geofences/yard', null, 404, 'a name where the UUID goes');
 $fenceSend('show.no-token', 'GET', 'geofences/'.$yard, null, 401, 'no token', 0);
+// The map of where devices are (Part 11m): each requested device's location binding,
+// its geofence assignment (of the geofence named, if one is) and the workflow's applied
+// deployment sent to the runtime, which answers each device's latest fix and trail;
+// the control plane adds whether the device's geofence workflow has an alert open.
+// Each request names devices with one assignment at most, as PHP takes the first
+// assignment the table holds.
+$fenceAlert = <<<'SQL'
+    insert into public.automation_alerts (uuid, organization_id, automation_workflow_id, automation_deployment_id, episode, kind, severity, activated_at, cleared_at,
+        created_at, updated_at)
+      select '00000000-0000-4000-8000-0000000abaa9', a.organization_id, a.automation_workflow_id, p.id, 1, 'workflow', 'warning', '2026-01-10 08:30:00+00', null,
+          '2026-01-10 08:30:00+00', '2026-01-10 08:30:00+00'
+        from public.geofence_assignments a join public.device_location_bindings b on b.id = a.device_location_binding_id
+        join public.automation_workflows w on w.id = a.automation_workflow_id join public.automation_deployments p on p.uuid = w.applied_deployment_uuid
+        where b.uuid = '00000000-0000-4000-8000-0000000abab1';
+    SQL;
+DB::unprepared($fenceAlert);
+$examples['apps.geofences-alert'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $fenceAlert, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$fix = json_decode((string) file_get_contents(base_path('../../contracts/location/v1/fix.fixture.json')), true, 512, JSON_THROW_ON_ERROR);
+$mapped = static function (string $binding, string $code, array $more = []) use ($fix, $fenceDevice, $acme): array {
+    $device = $fenceDevice($code);
+
+    return ['device_uuid' => $device->uuid, 'device_name' => $device->name, 'binding_uuid' => $binding,
+        'latest' => [...$fix, 'binding_uuid' => $binding, 'organization_uuid' => $acme->uuid, 'device_uuid' => $device->uuid],
+        'condition' => 'outside', 'active' => true, 'geometry' => ['type' => 'Polygon', 'coordinates' => [[[79.85, 6.92], [79.86, 6.92], [79.86, 6.93], [79.85, 6.92]]]],
+        'trail' => ['segments' => [[['event_id' => $fix['event_id'], 'observed_at' => $fix['observed_at'], 'received_at' => $fix['received_at'], 'historical' => false,
+            'point' => $fix['point']]]], 'sampled' => false], ...$more];
+};
+$mapAnswer = static fn (array $devices): array => ['status' => 200, 'body' => json_encode(['devices' => $devices], JSON_UNESCAPED_SLASHES)];
+$mapTimes = static function (string $name) use (&$examples): void {
+    $examples[$name]['runtime']['request']['moments'] = ['from', 'to'];
+};
+$fenceSend('map.invalid', 'POST', 'location-map/query', [], 422, 'a map without anything');
+$fenceSend('map.invalid.shape', 'POST', 'location-map/query', ['device_uuids' => ['pump-01', 'pump-01'], 'trail_window' => '2h', 'include_trails' => 'maybe',
+    'geofence_uuid' => 'yard'], 422, 'a map of the wrong shape');
+$fenceSend('map.outside', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('valve-05')->uuid], 'trail_window' => '1h', 'include_trails' => false],
+    403, 'a device outside the grant');
+$fenceSend('map.narrow', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-02')->uuid], 'trail_window' => '1h', 'include_trails' => false],
+    403, 'a device outside a narrower grant', 21);
+$fenceSend('map.lacks', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-01')->uuid], 'trail_window' => '1h', 'include_trails' => false],
+    403, 'an application that reads no locations', 22);
+$fenceSend('map', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-01')->uuid, $fenceDevice('fan-06')->uuid], 'trail_window' => '24h', 'include_trails' => true],
+    200, "Pump 01 wandering out of the yard, and a device the runtime knows nothing more of", 20,
+    [$mapAnswer([$mapped('00000000-0000-4000-8000-0000000abab1', 'pump-01'), $mapped('00000000-0000-4000-8000-0000000ababf', 'fan-06', ['latest' => null, 'condition' => 'unknown',
+        'active' => false, 'geometry' => null, 'trail' => ['segments' => [], 'sampled' => false]])])]);
+$mapTimes('apps.geofences.map');
+$examples['apps.geofences.map']['runtime']['request']['generated'] = ['items.0.operation_uuid'];
+$fenceSend('map.fence', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('meter-03')->uuid], 'trail_window' => '1h', 'include_trails' => '0',
+    'geofence_uuid' => '00000000-0000-4000-8000-0000000abac1'], 200, "Meter 03 under the Dock geofence, its workflow never deployed", 20,
+    [$mapAnswer([$mapped('00000000-0000-4000-8000-0000000abab3', 'meter-03', ['condition' => 'inside', 'active' => false])])]);
+$mapTimes('apps.geofences.map.fence');
+$fenceSend('map.removing', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-02')->uuid], 'trail_window' => '7d', 'include_trails' => 1], 200,
+    'Pump 02 being taken out of the yard, and a runtime that lists no devices', 20, [['status' => 200, 'body' => '{"devices":null}']]);
+$mapTimes('apps.geofences.map.removing');
+$fenceSend('map.unknown-fence', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-01')->uuid], 'trail_window' => '6h', 'include_trails' => false,
+    'geofence_uuid' => '00000000-0000-4000-8000-0000000abacf'], 200, 'a geofence that is not there', 20, [['status' => 200, 'body' => '{}']]);
+$mapTimes('apps.geofences.map.unknown-fence');
+$fenceSend('map.runtime-500', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('fan-06')->uuid], 'trail_window' => '6h', 'include_trails' => false], 503,
+    'a runtime that fails', 20, [['status' => 500, 'body' => '{"message":"boom"}']]);
+$mapTimes('apps.geofences.map.runtime-500');
+DB::table('automation_alerts')->where('uuid', '00000000-0000-4000-8000-0000000abaa9')->delete();
 $fenceEffects = <<<'SQL'
     with made as (
         select uuid::text as uuid from public.geofences where uuid::text not like '00000000-0000-4000-8000-0000000aba%'
@@ -7650,6 +7724,88 @@ DB::table('automation_workflow_revisions')->whereIn('automation_workflow_id', $y
 DB::table('automation_deployments')->whereIn('automation_workflow_id', $yardWorkflows)->delete();
 DB::table('automation_workflows')->whereIn('id', $yardWorkflows)->delete();
 DB::table('personal_access_tokens')->whereBetween('id', [990020, 990022])->delete();
+// The live telemetry stream an application reads (spec 030; spec 041 Part 11n): the
+// runtime's frames relayed as they come, the first `open` only, and a `closed` frame
+// with the reason and the last position when the stream ends; here the runtime's
+// answer ends, so every stream that opens closes as `runtime_unavailable`, or ends at a
+// `reset` with nothing after it. A session row is kept for each stream, open ones
+// counted against the limits. Three applications: one over Pump 01 and Pump 02, one
+// whose grant names no device, one that may stream but not read telemetry.
+$streamSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+    begin
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ab0c' || (array['7', '8', '9'])[n])::uuid, acme, (array['Live pumps', 'Live nothing', 'Live without reads'])[n],
+              case n when 3 then '["telemetry:stream"]'::json else '["telemetry:read","telemetry:stream"]'::json end,
+              case n when 1 then (select json_agg(uuid::text order by code) from public.devices where organization_id = acme and code in ('pump-01', 'pump-02')) else '[]'::json end,
+              case n when 2 then '[]'::json end, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
+            from generate_series(1, 3) as n;
+        insert into public.personal_access_tokens (id, tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at)
+          select 990000 + n, 'App\Domain\Integrations\Models\IntegrationApplication',
+              (select id from public.integration_applications where uuid = ('00000000-0000-4000-8000-0000000ab0c' || (array['7', '8', '9'])[n - 22])::uuid),
+              'application', encode(sha256(convert_to('recorded-token-' || n, 'UTF8')), 'hex'),
+              '["telemetry:read","telemetry:stream"]', timestamp '2099-01-01 00:00:00', '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from generate_series(23, 25) as n;
+    end $$;
+    SQL;
+DB::unprepared($streamSetup);
+$examples['apps.stream-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $streamSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$streamer = $browser();
+$streamOf = static function (string $name, string $query, int $status, string $what, array $answers = [], int $token = 23, array $headers = ['Accept' => 'text/event-stream'])
+    use ($streamer, $expect, $integration, $acme, $bearer): void {
+    $streamer->runtimeAnswers = $answers;
+    $expect($streamer->send('apps.stream.'.$name, 'GET', $integration($acme, 'telemetry/stream'.$query), null, [...$bearer($token), ...$headers]), $status, $what);
+    $streamer->runtimeAnswers = [];
+};
+$frame = static fn (string $event, array $data, ?string $id = null): string => "event: {$event}\n".($id === null ? '' : "id: {$id}\n").'data: '.json_encode($data, JSON_UNESCAPED_SLASHES)."\n\n";
+$pumps = [$fenceDevice('pump-01')->uuid, $fenceDevice('pump-02')->uuid];
+$opened = static fn (string $position, int $devices): string => $GLOBALS['streamFrame']('open', ['schema_version' => 'telemetry-stream-open.v1', 'position' => $position,
+    'devices' => $devices, 'opened_at' => '2026-11-07T09:41:58Z']);
+$GLOBALS['streamFrame'] = $frame;
+$reading = static fn (string $position, string $device): string => $GLOBALS['streamFrame']('reading', ['schema_version' => 'telemetry-stream.v1', 'position' => $position,
+    'event_id' => '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e'.str_pad($position, 2, '0', STR_PAD_LEFT), 'device_uuid' => $device,
+    'configuration_uuid' => '8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968', 'generation' => 3, 'readings' => [['parameter_uuid' => '6d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a',
+        'key' => 'vibration', 'data_type' => 'number', 'unit' => 'mm/s', 'value' => 1.8, 'quality' => 'good', 'observed_at' => '2026-11-07T09:41:57Z',
+        'received_at' => '2026-11-07T09:41:58Z', 'historical' => false]]], $position);
+$sse = static fn (string $body): array => ['status' => 200, 'body' => $body];
+$streamOf('invalid', '?devices[]=pump-01&after=01', 422, 'devices that are no UUIDs, and a position this platform never issued');
+$streamOf('invalid.comma', '?devices='.$pumps[0].',pump-02,'.$pumps[0], 422, 'devices named in one variable, one twice and one no UUID');
+$streamOf('invalid.last-event-id', '', 422, 'a Last-Event-ID this platform never issued', [], 23, ['Accept' => 'text/event-stream', 'Last-Event-ID' => 'abc']);
+$streamOf('not-acceptable', '', 406, 'a client that does not accept an event stream', [], 23, ['Accept' => 'application/json']);
+$streamOf('outside', '?devices[]='.$fenceDevice('valve-05')->uuid, 404, 'a device outside the grant');
+$streamOf('nothing', '', 404, 'a grant that names no device', [], 24);
+$streamOf('lacks', '', 403, 'an application that may stream but not read telemetry', [], 25);
+$streamOf('whole', '', 200, 'the whole grant: open, two readings, then the runtime goes', [$sse($opened('9031', 2).$reading('9032', $pumps[0]).": keepalive\n\n".$reading('9033', $pumps[1]))]);
+$streamOf('resumed', '?devices='.$pumps[1], 200, 'one device resumed after a position, a second open dropped and a partial frame left out', [$sse($opened('9033', 1)
+    .$reading('9034', $pumps[1]).$opened('9034', 1)."event: reading\nid: 9035\ndata: {")], 23, ['Accept' => 'text/event-stream', 'Last-Event-ID' => '9033']);
+$streamOf('after', '?devices[]='.$pumps[0].'&after=9031', 200, 'resumed by the query, the runtime answering nothing', [$sse('')]);
+$streamOf('reset', '?devices[]='.$pumps[0], 200, 'a position the runtime no longer keeps', [$sse($opened('9040', 1).$frame('reset', ['schema_version' => 'telemetry-stream-reset.v1', 'position' => '9040']))]);
+$streamOf('fresh-empty', '?devices[]='.$pumps[0], 200, 'a fresh stream whose runtime answers nothing', [$sse('')]);
+$streamOf('runtime-422', '', 422, 'a runtime that refuses the request', [['status' => 422, 'body' => '{"message":"too many devices"}']]);
+$streamOf('runtime-down', '', 503, 'a runtime out of reach', [['refuse' => true]]);
+// Two streams of the application still open: a third is refused.
+$streamBusy = <<<'SQL'
+    insert into public.integration_stream_sessions (integration_application_id, organization_id, opened_at, last_seen_at, device_count)
+      select a.id, a.organization_id, clock_timestamp(), clock_timestamp(), 2 from public.integration_applications a, generate_series(1, 2)
+      where a.uuid = '00000000-0000-4000-8000-0000000ab0c7';
+    SQL;
+DB::unprepared($streamBusy);
+$examples['apps.stream-busy'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $streamBusy, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$streamOf('busy', '', 429, 'a third open stream of one application');
+$streamEffects = <<<'SQL'
+    select json_agg(json_build_object('application', a.name, 'devices', s.device_count, 'position', s.last_position, 'reason', s.close_reason,
+        'closed', s.closed_at is not null, 'seen', s.last_seen_at >= s.opened_at) order by s.id)::text as effects
+      from public.integration_stream_sessions s join public.integration_applications a on a.id = s.integration_application_id
+      where a.uuid::text like '00000000-0000-4000-8000-0000000ab0c%'
+    SQL;
+$examples['apps.stream-effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $streamEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($streamEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+DB::statement("delete from public.integration_stream_sessions where integration_application_id in (select id from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0c%')");
+DB::table('personal_access_tokens')->whereBetween('id', [990023, 990025])->delete();
 DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0c%'");
 // Sixty a minute for each application: the sixty-first is refused, whoever's address.
 $busy = $browser();

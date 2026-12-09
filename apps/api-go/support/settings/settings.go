@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -60,6 +61,12 @@ type Settings struct {
 	// WebhookLocalSink lets a webhook name the local verification sink, in a local or
 	// testing environment only (IOT_WEBHOOK_LOCAL_SINK_ENABLED).
 	WebhookLocalSink bool
+	// StreamLifetime is how long an application's telemetry stream stays open
+	// (IOT_STREAM_LIFETIME_SECONDS); StreamsMaxOpen, StreamsPerApplication and
+	// StreamsPerOrganization are the open streams allowed (IOT_STREAMS_MAX_OPEN,
+	// IOT_STREAMS_PER_APPLICATION, IOT_STREAMS_PER_ORGANIZATION).
+	StreamLifetime                                                time.Duration
+	StreamsMaxOpen, StreamsPerApplication, StreamsPerOrganization int
 	// BrokerURL is where the runtime reaches the MQTT broker (`devices.broker_url`).
 	BrokerURL string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
@@ -162,9 +169,13 @@ func Read(env *config.Env) Settings {
 		WebhookHosts:     nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
 		WebhookLocalSink: truthy(env.String("IOT_WEBHOOK_LOCAL_SINK_ENABLED", "")) &&
 			slices.Contains([]string{"local", "testing"}, env.String("APP_ENV", "production")),
-		BrokerURL:  env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
-		OpsEnabled: truthy(env.String("IOT_OPS_ENABLED", "")),
-		WorkerName: env.String("IOT_WORKER_NAME", ""),
+		StreamLifetime:         time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
+		StreamsMaxOpen:         phpInt(env.String("IOT_STREAMS_MAX_OPEN", "10")),
+		StreamsPerApplication:  phpInt(env.String("IOT_STREAMS_PER_APPLICATION", "2")),
+		StreamsPerOrganization: phpInt(env.String("IOT_STREAMS_PER_ORGANIZATION", "10")),
+		BrokerURL:              env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
+		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
+		WorkerName:             env.String("IOT_WORKER_NAME", ""),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
 		PassportPublicKey: strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
 	}
