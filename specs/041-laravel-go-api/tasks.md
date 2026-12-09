@@ -1073,6 +1073,11 @@ Notes from building Phase 4:
   hour; use extends it by 90 days. The tools are listed from a copy of
   contracts/agents/tools.json that a test keeps equal to it; calling one answers that it
   is not available in this build until Part 12e ports them with their activity log.
+  Part 12e ports `list_sites`, `find_devices` and `list_alerts` in AgentTool's envelope
+  (the text JSON-encoded as laravel/mcp does, byte for byte), with every call recorded in
+  `agent_activity` and refusals as tool errors (`invalid_input` with Laravel's messages,
+  `permission`, `too_large`). The device list gains the tools' `presence` filter and the
+  alert list their `site` filter.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 

@@ -338,6 +338,15 @@ func EncodeUnicode(value Value) string {
 	return out.String()
 }
 
+// EncodeFlags writes a value as `json_encode` does with JSON_UNESCAPED_SLASHES and
+// JSON_UNESCAPED_UNICODE as asked.
+func EncodeFlags(value Value, keepSlashes, keepUnicode bool) string {
+	var out bytes.Buffer
+	encodeStored(&out, value, flags{slashes: keepSlashes, unicode: keepUnicode})
+
+	return out.String()
+}
+
 // flags are the `json_encode` flags a stored encoding honours.
 type flags struct {
 	slashes, unicode bool

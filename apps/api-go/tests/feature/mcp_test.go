@@ -40,6 +40,16 @@ func Test_mcp(t *testing.T) {
 	agent.Replay("mcp.busy")
 	t.Logf("%d recorded requests replayed", len(order)+1)
 	organizationEffects(t, client, "mcp.effects")
+
+	// The tools, each recorded in the connection's activity.
+	tools := recordedOrder(t, "mcp.tool.order")
+	if len(tools) == 0 {
+		t.Fatal("no recorded tool call to replay")
+	}
+	for _, name := range tools {
+		agent.Replay(name)
+	}
+	organizationEffects(t, client, "mcp.tool.effects")
 }
 
 // With agents switched off the endpoint is not there, whatever the token.

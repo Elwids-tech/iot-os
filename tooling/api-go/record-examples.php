@@ -9327,6 +9327,53 @@ $examples['mcp.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body
 $examples['mcp.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $mcpOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
+// The tools an agent calls (Part 12e): list_sites, find_devices and list_alerts, each
+// answered in the envelope AgentTool writes and recorded in agent_activity.
+$toolOrder = [];
+$tool = static function (string $name, string $tool, ?string $arguments, int $token = 1) use (&$toolOrder, $mcpAgent, $mcpTokens, $expect): void {
+    $params = '"name":"'.$tool.'"'.($arguments === null ? '' : ',"arguments":'.$arguments);
+    $expect($mcpAgent->sendForm('mcp.tool.'.$name, 'POST', '/mcp', '{"jsonrpc":"2.0","id":"'.$name.'","method":"tools/call","params":{'.$params.'}}',
+        ['Accept' => 'application/json, text/event-stream', 'Content-Type' => 'application/json; charset=utf-8', 'Authorization' => 'Bearer '.$mcpTokens[$token]]), 200, 'mcp.tool.'.$name);
+    $toolOrder[] = 'mcp.tool.'.$name;
+};
+$acmeId = (int) DB::table('organizations')->where('slug', 'acme-manufacturing')->value('id');
+$acmeSite = (string) DB::table('entities')->where('organization_id', $acmeId)->whereNull('parent_id')->whereNull('archived_at')->orderBy('name')->value('uuid');
+$acmeDevice = (string) DB::table('devices')->where('organization_id', $acmeId)->orderBy('name')->value('uuid');
+$tool('sites', 'list_sites', null);
+$tool('sites.arguments', 'list_sites', '{"ignored":true}');
+$tool('devices', 'find_devices', '{}');
+$tool('devices.drafts', 'find_devices', '{"limit":3}', 2);
+$tool('devices.page', 'find_devices', '{"limit":5}');
+$tool('devices.next', 'find_devices', '{"limit":5,"cursor":"2"}');
+$tool('devices.past', 'find_devices', '{"limit":5,"cursor":"9"}');
+$tool('devices.search', 'find_devices', '{"search":"'.substr((string) DB::table('devices')->where('uuid', $acmeDevice)->value('name'), 0, 4).'"}');
+$tool('devices.site', 'find_devices', '{"site_uuid":"'.$acmeSite.'"}');
+$tool('devices.active', 'find_devices', '{"lifecycle":"active","limit":3}');
+$tool('devices.offline', 'find_devices', '{"presence":"offline"}');
+$tool('devices.tag', 'find_devices', '{"tag":"nothing-tagged"}');
+$tool('devices.invalid', 'find_devices', '{"limit":0,"cursor":"x","lifecycle":"gone","site_uuid":"nope","presence":5}');
+$tool('devices.limit-text', 'find_devices', '{"limit":"3"}');
+$tool('devices.no-arguments', 'find_devices', null);
+$tool('alerts', 'list_alerts', '{}');
+$tool('alerts.cleared', 'list_alerts', '{"condition":"cleared"}');
+$tool('alerts.page', 'list_alerts', '{"limit":2}');
+$tool('alerts.next', 'list_alerts', '{"limit":2,"cursor":"3"}');
+$tool('alerts.kind', 'list_alerts', '{"kind":"device_offline"}');
+$tool('alerts.device', 'list_alerts', '{"device_uuid":"'.$acmeDevice.'"}');
+$tool('alerts.site', 'list_alerts', '{"site_uuid":"'.$acmeSite.'"}');
+$tool('alerts.invalid', 'list_alerts', '{"condition":"open","kind":"fire","limit":51,"cursor":"0"}');
+$toolEffects = <<<'SQL'
+    select json_agg(json_build_object('tool', a.tool, 'outcome', a.outcome, 'reason', a.reason, 'targets', a.targets, 'person', u.email,
+            'organization', o.slug, 'connection', c.uuid) order by a.id) as effects
+        from public.agent_activity a join public.agent_connections c on c.id = a.agent_connection_id
+        join public.users u on u.id = a.user_id join public.organizations o on o.id = a.organization_id
+        where c.uuid::text like '00000000-0000-4000-8000-0000000ac4a%'
+    SQL;
+$examples['mcp.tool.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $toolEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($toolEffects)->effects)]];
+$examples['mcp.tool.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $toolOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
 // With agents switched off the endpoint is not there.
 $oauthEnv('false', 'true');
 $mcp('off', 1, '{"jsonrpc":"2.0","id":1,"method":"ping"}', 404);

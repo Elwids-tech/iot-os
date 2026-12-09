@@ -3,6 +3,7 @@
 package devices
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -35,8 +36,10 @@ const fresh = 20 * time.Second
 // filters is the validated query of a list request.
 type filters struct {
 	search, lifecycle, profile, site, entity, gateway, tag, sort string
-	statuses                                                     []string
-	page, perPage                                                int
+	// presence is the agent tools' filter (DeviceDirectory::PRESENCE); lists use status.
+	presence      string
+	statuses      []string
+	page, perPage int
 }
 
 // Index answers GET /v1/organizations/{organization}/devices.
@@ -51,7 +54,7 @@ func Index(r *web.Request) *web.Response {
 		return invalid.Response()
 	}
 
-	where, args, err := conditions(r, in.OrganizationID, asked)
+	where, args, err := conditions(r.Context(), in.OrganizationID, asked)
 	if err != nil {
 		r.Report(err)
 
@@ -215,7 +218,7 @@ func openAlert(extra string) string {
 }
 
 // conditions is DeviceDirectory::query: the WHERE of the list and its arguments.
-func conditions(r *web.Request, organization int64, asked filters) (string, []any, error) {
+func conditions(ctx context.Context, organization int64, asked filters) (string, []any, error) {
 	where, args := []string{`d.organization_id = ?`}, []any{organization}
 	and := func(condition string, more ...any) {
 		where = append(where, condition)
@@ -228,7 +231,7 @@ func conditions(r *web.Request, organization int64, asked filters) (string, []an
 	}
 	if asked.entity != "" {
 		// Devices in an entity's coverage: its branch and its current members' (spec 009, FR-016).
-		entity, err := db.Select[int64](r.Context(),
+		entity, err := db.Select[int64](ctx,
 			`select id from public.entities where organization_id = ? and uuid = ? order by id limit 1`, organization, asked.entity)
 		switch {
 		case err != nil:
@@ -275,10 +278,14 @@ func conditions(r *web.Request, organization int64, asked filters) (string, []an
 		and(`(`+fmt.Sprintf(of, "applied_configuration_uuid")+` or (d.applied_configuration_uuid is null and `+
 			fmt.Sprintf(of, "last_applied_configuration_uuid")+`))`, asked.profile, asked.profile)
 	}
+	if asked.presence != "" {
+		condition, more := presence(asked.presence, date.Now(ctx))
+		and(condition, more...)
+	}
 	if len(asked.statuses) > 0 {
 		any := make([]string, len(asked.statuses))
 		for i, name := range asked.statuses {
-			condition, more := status(name, date.Now(r.Context()).Add(-fresh))
+			condition, more := status(name, date.Now(ctx).Add(-fresh))
 			any[i] = "(" + condition + ")"
 			args = append(args, more...)
 		}
@@ -286,6 +293,28 @@ func conditions(r *web.Request, organization int64, asked filters) (string, []an
 	}
 
 	return strings.Join(where, " and "), args, nil
+}
+
+// presence is DeviceDirectory::presence, the presence DeviceView reports: "online"
+// older than 20 seconds of runtime silence is unknown, an open offline alert overrides
+// it, and "quiet" is online with nothing seen for an hour.
+func presence(name string, now time.Time) (string, []any) {
+	offline := openAlert(` and alert.kind in ('device_offline', 'gateway_offline')`)
+	lost := openAlert(` and alert.kind = 'connection_lost'`)
+	online := `d.presence = 'online' and d.runtime_seen_at >= ? and not ` + openAlert("")
+	switch name {
+	case "online":
+		return online, []any{now.Add(-fresh)}
+	case "quiet":
+		return online + ` and (d.last_seen_at is null or d.last_seen_at < ?)`, []any{now.Add(-fresh), now.Add(-time.Hour)}
+	case "unknown":
+		return `not (` + offline + `) and (d.presence = 'unknown' or ` + lost +
+			` or (d.presence = 'online' and (d.runtime_seen_at is null or d.runtime_seen_at < ?)))`, []any{now.Add(-fresh)}
+	case "offline":
+		return `(d.presence = 'offline' or ` + offline + `)`, nil
+	default:
+		return `d.presence = ?`, []any{name}
+	}
 }
 
 // status is the list's one status, with the portal's precedence: archived, a failed
