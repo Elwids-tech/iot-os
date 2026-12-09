@@ -1013,10 +1013,19 @@ Notes from building Phase 4:
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25
   operations that take a token are all here)
-- [ ] T073 [US4] Port Integrations by the recipe: applications, the integration API,
+- [x] T073 [US4] Port Integrations by the recipe: applications, the integration API,
   the event stream and the `integrations:webhooks-work` command
-- [ ] T074 [US4] On a Go build: the integration and SDK verification scripts pass
+- [x] T074 [US4] On a Go build: the integration and SDK verification scripts pass
   unedited, with a token issued by PHP
+  (2026-12-09 on the local stack: `verify-integration-sdk.mjs` and
+  `verify-telemetry-sdk.mjs` pass unedited on both builds. On the Go build the PHP
+  fixture script runs in a one-off container of the PHP migration image, which stays
+  on the machine. `verify-webhooks.mjs` still sent a bearer token the fixture stopped
+  writing when people moved to session sign-in, so it failed on PHP too; it now signs
+  in like the other two and passes on both builds. A token minted by PHP's own code
+  read devices and latest telemetry from the Go build and streamed live telemetry
+  from it: one `open`, then readings, resumed from `Last-Event-ID`, a device filter,
+  404 for a device outside the grant, and the session closed as `client`.)
 
 ## Phase 12: Agents and assistant — User Story 4 (P2)
 
