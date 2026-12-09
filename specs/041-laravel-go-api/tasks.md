@@ -1063,6 +1063,15 @@ Notes from building Phase 4:
 
 - [ ] T078 [US4] Port Billing by the recipe: accounts, plans, allowances, the payment
   provider and its webhooks, in test mode
+  Part 13a ports the platform's billing catalog: tax rates, the operator's billing
+  settings and plans (14 operations, `domain/billing`). A plan's allowances are
+  checked with PHP's attribute names for each kind (`rules.ValidateLabelled`); its
+  history reads the activity log as PHP's `PlanHistory` does, price and allowance
+  changes in the same words. A plan change that shortens an organization's retention
+  still answers 409 until confirmed, and once confirmed keeps the old period for the
+  grace days. Billing emails are not ported yet: a change that would owe one (a
+  shortened retention on an account with owners, a device-limit threshold reached) is
+  refused as not ported, whole, until the part that ports the emails.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe

@@ -752,6 +752,62 @@
     "consent.deny": {
       "contract": "sha256:21e6001416ff10dcb4cefd2e2c86a60325177663d0178b61dfad23b3b97d8249",
       "ported_in": "423"
+    },
+    "v1.admin.billing.tax-rates.index": {
+      "contract": "sha256:7f074a9282602c7cfc01f181fc6e1cc22ded729593a759eaa0ae2add9adb7a43",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.tax-rates.store": {
+      "contract": "sha256:d4726f48cf9f107d7a966fc728de018462c4c37a88dff6c31c5979d8476d5c15",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.tax-rates.update": {
+      "contract": "sha256:f634cefebacf6f0eda9995618842bd98b49df6fa8b40496b32407b3ab81ae4ba",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.tax-rates.archive": {
+      "contract": "sha256:4d7e796499a8a5b27610554e22819221a3602883494e7295247ee6163e61daf2",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.settings.show": {
+      "contract": "sha256:a726b51565259e6886912ff1418d3cd1c72820149e465a2de878e0a9c0ea2f7d",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.settings.update": {
+      "contract": "sha256:8094a4eeee6b22216df57e621053a4d033a714ad29ee5a3495d7eaea7217cd1d",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing-plans.index": {
+      "contract": "sha256:055077c8a13beff739735a1ab88c4745a8b02f87851bf7bb51ee71a155820b7a",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing-plans.show": {
+      "contract": "sha256:35a771fcdd363a37e8eb4ddd6a503b498042fe3cdb4fe251204d619949d00847",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing-plans.store": {
+      "contract": "sha256:9d2be5e325071b76fdfc6f4977a0b9ea0cfeeec937e043b8dc9fd3a2a91c19ac",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing-plans.update": {
+      "contract": "sha256:9b87883602c4bce62da4b136f906c3b951d22be647baecd0312c40fdea844c25",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing-plans.prices.update": {
+      "contract": "sha256:ab42a88d6ee72ccb18c97abf485a0adfc2fe6d4e5b0026dd0544576452b42fa2",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing-plans.archive": {
+      "contract": "sha256:d15360095576b89989a1a273b35b50b65048995d8e2ffda8402e46d1afd935ee",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing-plans.restore": {
+      "contract": "sha256:5e389d617d3acb9ba58bb6678de0d3ee37198eb6d63d765446ed0277a9ac1807",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing-plans.destroy": {
+      "contract": "sha256:6d382e99c577a0b577b322a175dc4b05ed9bdd52bf93bbbf9204f6ac2ee96e4d",
+      "ported_in": "PENDING"
     }
   }
 }
