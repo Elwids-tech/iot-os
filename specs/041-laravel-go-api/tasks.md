@@ -633,7 +633,7 @@ Notes from building Phase 4:
 
 - [ ] T055 [US4] Port Entities by the recipe
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
-  Part 13a ported the portal's geofences, location bindings and map: geofences
+  Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read
   and a failed device retried; a device's location binding listed and saved; the map
   of chosen devices. A geofence or activation of another organization is not found

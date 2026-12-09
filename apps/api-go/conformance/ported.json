@@ -767,43 +767,43 @@
     },
     "geofence.index": {
       "contract": "sha256:9d55d994019b9b7937d5be2682c29e084a47f38a9916e4da4849dda1d2066738",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "geofence.show": {
       "contract": "sha256:621dc8710905a300f92bc64ce7d053c7f4287412313a24d785c70945c8eb9b8e",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "geofence.store": {
       "contract": "sha256:1359a980b06eafe5ac89c92f5aa4dff1337cbfae9fc945505f3b5507df6c0c0e",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "geofence.update": {
       "contract": "sha256:cd476ce252262c7cacaeaf4a8f4d2783732dfa79fdc944c8514050e5168343c7",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "geofence.activation": {
       "contract": "sha256:43df8a57b5c173454e7a29836ca628d54e9fc2260f8969bf4caccff0413a59a9",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "geofence.events": {
       "contract": "sha256:6714316d251e1ff46ac615671f070c528caec3bf4fa4e253ae0860f9b1882431",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "geofence.retry": {
       "contract": "sha256:18c6d6aa87f7596fe88c6b200508280846f788ebe371eb00c823b3a3d24814c4",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "locationBinding.index": {
       "contract": "sha256:af8b971ffa75a56d288d228995370047d27744aad9b3676e665fe7751e6358fa",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "locationBinding.update": {
       "contract": "sha256:dcf45f2f3aac94ad1cc8be0a0c760611c575192e2ca052c1f5b61676bc99e732",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "locationMap.query": {
       "contract": "sha256:1900f6152d777d16e7532361c7372722df1ebddf65be8a7e236d54c277de815a",
-      "ported_in": "PENDING"
+      "ported_in": "430"
     },
     "agentAccess.show": {
       "contract": "sha256:d8a98d85a5d08a6c7887f311289b0bc7c23c30a1c3ca9eb398c7d322d6896755",
