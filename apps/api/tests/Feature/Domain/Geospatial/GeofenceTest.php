@@ -106,6 +106,23 @@ final class GeofenceTest extends TestCase
         $this->getJson('/api/v1/organizations/'.$other->uuid.'/geofences/'.$this->fence->uuid.'/events')->assertNotFound();
     }
 
+    public function test_events_at_the_same_moment_list_the_later_recorded_first(): void
+    {
+        $assignment = GeofenceAssignment::where('geofence_id', $this->fence->id)->firstOrFail();
+        $at = now()->toIso8601String();
+        $uuids = [];
+        foreach (['entered', 'exited'] as $i => $type) {
+            $uuids[] = $uuid = (string) Str::uuid();
+            $event = ['uuid' => $uuid, 'geofence_uuid' => $this->fence->uuid, 'type' => $type, 'occurred_at' => $at];
+            DB::table('geofence_events')->insert(['uuid' => $uuid, 'organization_id' => $this->organization->id,
+                'geofence_id' => $this->fence->id, 'geofence_assignment_id' => $assignment->id, 'transition_id' => str_repeat((string) $i, 64),
+                'type' => $type, 'source_event_uuid' => (string) Str::uuid(), 'snapshot' => json_encode($event, JSON_THROW_ON_ERROR),
+                'occurred_at' => $at, 'recorded_at' => now()]);
+        }
+
+        $this->getJson($this->url.'/events')->assertOk()->assertJsonPath('data.0.uuid', $uuids[1])->assertJsonPath('data.1.uuid', $uuids[0]);
+    }
+
     public function test_directory_accepts_an_empty_search_query(): void
     {
         $this->getJson('/api/v1/organizations/'.$this->organization->uuid.'/geofences?search=&page=1')

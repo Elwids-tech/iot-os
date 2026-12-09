@@ -15,6 +15,10 @@ declare(strict_types=1);
  *   DB_URL=postgres://... php tooling/api-go/record-examples.php
  */
 
+// Every request boots the application again in this one process, and every answer is
+// kept until the end: past a few thousand examples PHP's default 128 MB is not enough.
+ini_set('memory_limit', '-1');
+
 use App\Domain\Automation\Services\DagActions;
 use App\Domain\Administration\Services\OrganizationDefaultRoles;
 use App\Domain\Administration\Services\OrganizationRoleManager;
@@ -9001,6 +9005,10 @@ foreach (['IOT_AGENTS_ENABLED' => 'false', 'IOT_PARTNER_CONNECTIONS_ENABLED' => 
         $_ENV[$variable] = $_SERVER[$variable] = $value;
     }
 }
+
+/* ------------------------------------------- the portal's geofences and maps */
+
+require __DIR__.'/record-examples-geospatial.php';
 
 /* ------------------------------------------------------------- keeping them */
 
