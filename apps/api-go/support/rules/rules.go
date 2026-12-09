@@ -372,6 +372,11 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 		if !isText || !api.IsUUID(text) {
 			return name + "must be a valid UUID."
 		}
+	case "timezone":
+		// Laravel checks the value is a string in PHP's list for the group named.
+		if !isText || !timezones[text] {
+			return name + "must be a valid timezone."
+		}
 	case "in":
 		if IsArray(value) || !contains(rule.args, String(value)) {
 			return "The selected " + f.display() + " is invalid."
