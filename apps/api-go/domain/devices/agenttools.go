@@ -26,12 +26,14 @@ type AgentResult struct {
 	Targets []string
 }
 
-// AgentRefusal is why a tool's run stopped: invalid input, or something the person may
-// not see.
+// AgentRefusal is why a tool's run stopped: invalid input, something the person may
+// not see, or an HTTP refusal (Status, with its Message) from what the tool asked.
 type AgentRefusal struct {
 	Invalid  *api.Invalid
 	NotFound bool
 	Denied   bool
+	Status   int
+	Message  string
 }
 
 func pairs(values ...php.Value) *php.Object {

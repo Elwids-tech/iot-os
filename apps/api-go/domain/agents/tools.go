@@ -43,6 +43,9 @@ var toolRuns = map[string]toolRun{
 	"get_device_health": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentDeviceHealth(ctx, in, settings.From(ctx).Portal, arguments)
 	},
+	"get_measurements": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		return devices.AgentMeasurements(ctx, in, arguments)
+	},
 	"get_overview": func(ctx context.Context, call *agentCall, in *access.Context, _ *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentOverview(ctx, in, settings.From(ctx).Portal, call.timezone)
 	},
@@ -97,6 +100,34 @@ func runTool(r *web.Request, call *agentCall, tool agentTool, arguments *php.Obj
 		}
 
 		return fail(nil, "refused", "invalid_input", "The input is invalid.", details)
+	case refusal != nil && refusal.Status != 0:
+		// An HTTP refusal from what the tool asked, as AgentTool::handle maps it.
+		code, outcome := "failed", "failed"
+		switch refusal.Status {
+		case 401, 403:
+			code, outcome = "permission", "refused"
+		case 404:
+			code, outcome = "not_found", "refused"
+		case 409:
+			code, outcome = "conflict", "refused"
+		case 422:
+			code, outcome = "invalid_input", "refused"
+		case 429:
+			code, outcome = "rate_limited", "refused"
+		case 503, 504:
+			code = "unavailable"
+		}
+		message := refusal.Message
+		switch {
+		case code == "not_found":
+			message = "Not found, or you may not see it."
+		case code == "permission":
+			message = "You do not have permission for this in " + call.organizationName + "."
+		case message == "":
+			message = "The request could not be completed."
+		}
+
+		return fail(nil, outcome, code, message, nil)
 	case refusal != nil && refusal.NotFound:
 		return fail(nil, "refused", "not_found", "Not found, or you may not see it.", nil)
 	case refusal != nil:

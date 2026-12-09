@@ -156,13 +156,20 @@ foreach (['max-points-high' => ['max_points' => 501], 'backwards' => ['to' => '2
 $bucket = static fn (string $time, float $increase, array $more = []): array => ['at' => $time, 'increase' => $increase, 'samples' => 3, 'resets' => 0, 'partial' => false, ...$more];
 $increaseOf = static fn (string $from, array $points, array $more = []): array => $runtimeSays(['data' => ['from' => $from, 'to' => '2026-01-20T00:00:00.000000Z', 'bucket' => '1d',
     'timezone' => 'UTC', 'unit' => 'kWh', 'points' => $points, ...$more]]);
+// The device's own answer first, then the earlier parts' oldest first, as PHP asks them.
 $measure($measured, 'increase.moved', $relay30, 'increase', $span($counter, ['bucket' => '1d']), [
     $increaseOf('2026-01-08T00:00:00.000000Z', [$bucket('2026-01-08T00:00:00Z', 4.5), $bucket('2026-01-19T00:00:00Z', 1, ['resets' => 1])]),
+    $increaseOf('2025-12-31T00:00:00.000000Z', [], ['unit' => null]),
     $increaseOf('2026-01-05T00:00:00.000000Z', [$bucket('2026-01-05T00:00:00Z', 2), $bucket('2026-01-08T00:00:00Z', 0.5)]),
-    $increaseOf('2026-01-01T00:00:00.000000Z', [$bucket('2026-01-01T00:00:00Z', 1.25)], ['unit' => null]),
-], 200, "a moved device's increase over its moves, the buckets that meet summed");
+], 200, "a moved device's increase over its moves, the buckets that meet summed; a part without readings has no unit");
+$measure($measured, 'increase.moved.unit-from-earlier', $relay30, 'increase', $span($counter, ['bucket' => '1w']), [
+    $increaseOf('2026-01-08T00:00:00.000000Z', [], ['unit' => null, 'bucket' => '1w']),
+    $increaseOf('2026-01-01T00:00:00.000000Z', [$bucket('2025-12-29T00:00:00Z', 1.25)], ['bucket' => '1w']),
+    $increaseOf('2026-01-05T00:00:00.000000Z', [$bucket('2026-01-05T00:00:00Z', 2)], ['bucket' => '1w', 'unit' => 'kWh']),
+], 200, "the newest earlier part's unit when the device's own answer has none");
 $measure($measured, 'increase.moved.unit-changed', $relay30, 'increase', $span($counter, ['bucket' => '1mo']), [
     $increaseOf('2026-01-08T00:00:00.000000Z', [$bucket('2026-01-01T00:00:00Z', 4.5)]),
+    $increaseOf('2026-01-01T00:00:00.000000Z', []),
     $increaseOf('2026-01-05T00:00:00.000000Z', [$bucket('2026-01-01T00:00:00Z', 2)], ['unit' => 'Wh']),
 ], 422, "the counter's unit changed in the range");
 $measure($measured, 'increase.timezone', $till02, 'increase', $span('00000000-0000-4000-8000-0000000ab6fb', ['bucket' => '1w', 'timezone' => 'Asia/Colombo']), [
