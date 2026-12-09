@@ -552,14 +552,30 @@ func numberedAt(body any, keys []string) bool {
 	return true
 }
 
-// unordered sorts the list under a key of the body, so two answers that list the same
-// things in another order compare equal.
+// unordered sorts the list under a key of the body, or under a dotted path to one
+// (`data.1.assignments`), so two answers that list the same things in another order
+// compare equal.
 func unordered(body any, key string) {
+	path := strings.Split(key, ".")
+	for _, step := range path[:len(path)-1] {
+		switch parent := body.(type) {
+		case map[string]any:
+			body = parent[step]
+		case []any:
+			index, err := strconv.Atoi(step)
+			if err != nil || index < 0 || index >= len(parent) {
+				return
+			}
+			body = parent[index]
+		default:
+			return
+		}
+	}
 	object, ok := body.(map[string]any)
 	if !ok {
 		return
 	}
-	items, ok := object[key].([]any)
+	items, ok := object[path[len(path)-1]].([]any)
 	if !ok {
 		return
 	}

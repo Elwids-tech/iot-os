@@ -85,7 +85,7 @@ func DeployWorkflow(r *web.Request) *web.Response {
 		if automation {
 			deployment, err = deployAutomation(ctx, in, locked, request)
 		} else {
-			deployment, err = deployGeofence(ctx, in, locked, request)
+			deployment, err = deployGeofence(ctx, deployerOf(in), locked, request)
 		}
 
 		return err
@@ -323,12 +323,23 @@ func deployAutomation(ctx context.Context, in *access.Context, w workflowRow, re
 		return nil, refuse(api.Message(http.StatusUnprocessableEntity, "Disable does not accept command grants."))
 	}
 
-	return requestDeployment(ctx, in, w, request, definition, hash, true)
+	return requestDeployment(ctx, deployerOf(in), w, request, definition, hash, true)
+}
+
+// deployer is who asks for a deployment, if anybody (a geofence an application saved
+// names nobody), and the organization of the automation.
+type deployer struct {
+	actor        *int64
+	organization string
+}
+
+func deployerOf(in *access.Context) deployer {
+	return deployer{actor: &in.User.ID, organization: in.OrganizationUUID}
 }
 
 // requestDeployment writes the deployment, points the automation at it, cancels what
 // its deployments were still to do and hands it to the runtime.
-func requestDeployment(ctx context.Context, in *access.Context, w workflowRow, request deployRequest, definition, hash php.Value, automation bool) (php.Value, error) {
+func requestDeployment(ctx context.Context, by deployer, w workflowRow, request deployRequest, definition, hash php.Value, automation bool) (php.Value, error) {
 	at := date.Now(ctx)
 	now := at.UTC().Truncate(time.Second).Format(time.DateTime)
 	var stored *string
@@ -345,7 +356,7 @@ func requestDeployment(ctx context.Context, in *access.Context, w workflowRow, r
 	id, err := db.SelectOne[int64](ctx, `insert into public.automation_deployments
 		(uuid, automation_workflow_id, generation, draft_revision, target, definition, definition_hash, command_grants, status, stopped_reason, created_by, created_at)
 		values (?, ?, ?, ?, ?, ?::json, ?, ?::json, 'pending', null, ?, ?) returning id`,
-		request.operation, w.ID, generation, w.DraftRevision, request.target, stored, hash, grantsText, in.User.ID, now)
+		request.operation, w.ID, generation, w.DraftRevision, request.target, stored, hash, grantsText, by.actor, now)
 	if err != nil {
 		return nil, err
 	}
@@ -370,7 +381,7 @@ func requestDeployment(ctx context.Context, in *access.Context, w workflowRow, r
 	payload := php.NewObject()
 	payload.Set("operation_uuid", request.operation)
 	payload.Set("rule_uuid", w.UUID)
-	payload.Set("organization_uuid", in.OrganizationUUID)
+	payload.Set("organization_uuid", by.organization)
 	payload.Set("generation", php.Int(generation))
 	payload.Set("target", request.target)
 	payload.Set("definition", definition)
@@ -379,7 +390,7 @@ func requestDeployment(ctx context.Context, in *access.Context, w workflowRow, r
 		return nil, err
 	}
 	organization := w.OrganizationID
-	if err := audit.Record(ctx, audit.Entry{Action: "workflow.deployment_requested", Organization: &organization, Actor: &in.User.ID, SubjectUUID: w.UUID,
+	if err := audit.Record(ctx, audit.Entry{Action: "workflow.deployment_requested", Organization: &organization, Actor: by.actor, SubjectUUID: w.UUID,
 		Details: details}); err != nil {
 		return nil, err
 	}
@@ -413,7 +424,7 @@ func requestDeployment(ctx context.Context, in *access.Context, w workflowRow, r
 	}
 	created.Set("status", "pending")
 	created.Set("stopped_reason", nil)
-	created.Set("created_by", php.Int(in.User.ID))
+	created.Set("created_by", php.Int(*by.actor))
 	created.Set("created_at", *carbonJSON(&at))
 	created.Set("id", php.Int(id))
 
@@ -678,7 +689,7 @@ func movedMessage(moved *php.Object) string {
 
 // deployGeofence is WorkflowDeploymentService::request, inside the transaction that
 // locked the workflow.
-func deployGeofence(ctx context.Context, in *access.Context, w workflowRow, request deployRequest) (php.Value, error) {
+func deployGeofence(ctx context.Context, by deployer, w workflowRow, request deployRequest) (php.Value, error) {
 	existing, err := existingDeployment(ctx, request.operation)
 	if err != nil {
 		return nil, err
@@ -745,5 +756,36 @@ func deployGeofence(ctx context.Context, in *access.Context, w workflowRow, requ
 		}
 	}
 
-	return requestDeployment(ctx, in, w, request, definition, hash, false)
+	return requestDeployment(ctx, by, w, request, definition, hash, false)
+}
+
+// RequestGeofenceDeployment is WorkflowDeploymentService::request for a geofence's
+// workflow, as a geofence activation asks for it: in a transaction of its own, the
+// workflow locked, on behalf of actor (nil for an application). A refusal comes back
+// as an error input.AnswerOf reads.
+func RequestGeofenceDeployment(ctx context.Context, workflow int64, actor *int64, operation, target string, revision, generation int64) (php.Value, error) {
+	var deployment php.Value
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		locked, err := db.Select[int64](ctx, `select id from public.automation_workflows where id = ? for update`, workflow)
+		if err != nil {
+			return err
+		}
+		if len(locked) == 0 {
+			return refuse(api.Message(http.StatusNotFound, "No query results for model ["+php.Workflow+"] "+strconv.FormatInt(workflow, 10)))
+		}
+		w, err := loadWorkflow(ctx, workflow)
+		if err != nil {
+			return err
+		}
+		organization, err := db.SelectOne[string](ctx, `select uuid::text from public.organizations where id = ?`, w.OrganizationID)
+		if err != nil {
+			return err
+		}
+		deployment, err = deployGeofence(ctx, deployer{actor: actor, organization: organization}, w,
+			deployRequest{operation: operation, target: target, revision: php.Int(revision), expected: php.Int(generation)})
+
+		return err
+	})
+
+	return deployment, err
 }

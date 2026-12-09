@@ -992,6 +992,13 @@ Notes from building Phase 4:
   under a version, read from the runtime with the whole binding and the retention in
   effect. The recorded webhook effects now compare a delivery's due time with the
   wall clock, which a slow CI run had shown the Go test's transaction time hid.
+  Part 11l ports the geofences an application keeps: saved and turned on in one
+  request under the caller's operation UUID (the same request again answers what it
+  made; another request under it is refused), a workflow per device compiled by the
+  runtime and written with a revision snapshot, then each device's deployment asked
+  for in a transaction of its own, a refused one failing only that device until it
+  is retried; read back, with only the grant's devices. The Go deployment request
+  takes an actor that may be nobody, as an application saves without a person.
 - [x] T032 [US4] API token guard over `personal_access_tokens`: abilities, expiry,
   last-used time; tests; a token issued by PHP is accepted; teach the progress check
   how the Go application spells a token and its abilities (moved from Phase 2: the 25

@@ -680,6 +680,30 @@
     "location.show": {
       "contract": "sha256:735b2a688958e67b44433dc5bdbd938e263d8aa48a172ed95e3185d2aaef1f11",
       "ported_in": "417"
+    },
+    "geospatial.index": {
+      "contract": "sha256:e6be2ec0ca6cf89e734ced93ddaf0978ecf87a430cb8fdba113f60d4f3b8c000",
+      "ported_in": "418"
+    },
+    "geospatial.store": {
+      "contract": "sha256:83abbe0ecf60377e84140121ad551e66b311721a0b41e8505cc45de24d59f02b",
+      "ported_in": "418"
+    },
+    "geospatial.show": {
+      "contract": "sha256:5dcf74422f77b2e574a44c4e7f46d43a8a113fb155447a96dddeb00683437643",
+      "ported_in": "418"
+    },
+    "geospatial.update": {
+      "contract": "sha256:4ff9df5397570ff4209c5ec3194615a2a1d35f7fc49ee44cf18b4d8509de9fd8",
+      "ported_in": "418"
+    },
+    "geospatial.activation": {
+      "contract": "sha256:1b40fb23b06b2cf5836f61f5f7a5a82ca1c00b1635443f90604ed762581b091d",
+      "ported_in": "418"
+    },
+    "geospatial.retry": {
+      "contract": "sha256:845eaec13f50a933bf31e8e74c7b1798ccf8a759977cdc48c3a8de794d5bd241",
+      "ported_in": "418"
     }
   }
 }

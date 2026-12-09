@@ -395,6 +395,14 @@ $browser = static function () use ($boot, &$examples): object {
          */
         public ?array $runtime = ['status' => 500, 'body' => '{"message":"no answer was set for this request"}'];
 
+        /**
+         * Answers the runtime gives the next request's calls one after the other, the
+         * last given again to any more; `runtime` answers them all when this is empty.
+         *
+         * @var list<array{status?: int, body?: string, refuse?: bool}>
+         */
+        public array $runtimeAnswers = [];
+
         public function __construct(private readonly Closure $boot, private array &$examples) {}
 
         /**
@@ -420,12 +428,14 @@ $browser = static function () use ($boot, &$examples): object {
             $app = ($this->boot)();
             // The runtime is faked, and what the application asked it is kept with the example.
             $asked = [];
+            $given = [];
             $answer = $this->runtime;
+            $queue = $this->runtimeAnswers;
             if ($answer === null) {
                 $app['config']->set('devices.runtime_token', null);
             }
             Http::preventStrayRequests();
-            Http::fake(static function (RuntimeRequest $runtime) use (&$asked, $answer) {
+            Http::fake(static function (RuntimeRequest $runtime) use (&$asked, &$given, &$queue, $answer) {
                 // A push service a test push reaches answers by its address; what it was sent is kept.
                 if (str_starts_with($runtime->url(), 'https://push.example.test/')) {
                     $GLOBALS['pushesSent'][] = ['url' => $runtime->url(),
@@ -445,6 +455,10 @@ $browser = static function () use ($boot, &$examples): object {
                     'headers' => ['Authorization' => $runtime->header('Authorization')[0] ?? null, 'Accept' => $runtime->header('Accept')[0] ?? null],
                     // What a request that is not a read sends, as JSON.
                     ...($runtime->method() === 'GET' ? [] : ['body' => json_decode($runtime->body(), false, 512, JSON_THROW_ON_ERROR)])];
+                if ($queue !== []) {
+                    $answer = count($queue) > 1 ? array_shift($queue) : $queue[0];
+                }
+                $given[] = $answer;
                 if ($answer['refuse'] ?? false) {
                     return Http::failedConnection();
                 }
@@ -492,8 +506,8 @@ $browser = static function () use ($boot, &$examples): object {
                 // One request to the runtime, or every one of several in the order they were sent.
                 ...(match (count($asked)) {
                     0 => [],
-                    1 => ['runtime' => ['request' => $asked[0], 'response' => $answer]],
-                    default => ['runtimes' => array_map(static fn (array $one) => ['request' => $one, 'response' => $answer], $asked)],
+                    1 => ['runtime' => ['request' => $asked[0], 'response' => $given[0]]],
+                    default => ['runtimes' => array_map(static fn (array $one, array $answered) => ['request' => $one, 'response' => $answered], $asked, $given)],
                 }),
             ];
 
@@ -7379,6 +7393,264 @@ $bareLocate->runtime = null;
 $expect($bareLocate->send('apps.locations.show.not-configured', 'GET', $integration($acme, $locationOf($pump1, '00000000-0000-4000-8000-0000000ab8d1')), null, $bearer(16)), 503, 'no runtime configured');
 DB::statement("delete from public.automation_deployments where uuid::text like '00000000-0000-4000-8000-0000000ab8d%'");
 DB::statement("delete from public.automation_workflows where uuid::text like '00000000-0000-4000-8000-0000000ab8f%'");
+// Geofences an application keeps (spec 039; spec 041 Part 11l): a fence over the
+// devices of its grant, each device's location bound, saved and turned on in one
+// request under the caller's operation UUID; a workflow per device, compiled by the
+// runtime, then deployed. Pump 01 and Meter 03 run the configuration their bindings
+// name; Pump 02 does not, so its activation fails until retried. Dock is a fence of
+// Meter 03's from before. Three applications: one over the fleet, one over Pump 01
+// only, one that only reads. The activation items' ids start at a known number, as
+// their path names them (set by the database's owner). All of it is undone afterwards.
+$geofenceSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        admin bigint := (select id from public.users where email = 'admin@example.test');
+        meter3 bigint := (select id from public.devices where code = 'meter-03' and organization_id = acme);
+        dock_workflow bigint;
+        dock bigint;
+    begin
+        insert into public.device_location_bindings (uuid, organization_id, device_id, configuration_uuid, generation, latitude_parameter_uuid, longitude_parameter_uuid,
+            accuracy_parameter_uuid, max_age_seconds, max_future_skew_seconds, allow_unknown_accuracy, revision, updated_by, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000abab' || v.n)::uuid, acme, d.id, coalesce(d.applied_configuration_uuid, '00000000-0000-4000-8000-0000000ab6c1'), 1,
+              '00000000-0000-4000-8000-0000000abaa1', '00000000-0000-4000-8000-0000000abaa2', case when v.n = 1 then '00000000-0000-4000-8000-0000000abaa3'::uuid end,
+              600, 30, v.n <> 1, v.n, admin, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
+            from (values (1, 'pump-01'), (2, 'pump-02'), (3, 'meter-03')) as v(n, code)
+            join public.devices d on d.code = v.code and d.organization_id = acme;
+        insert into public.automation_workflows (uuid, organization_id, name, draft_revision, workflow, definition, definition_hash, updated_by, created_at, updated_at,
+            deployment_generation, deployment_status)
+          values ('00000000-0000-4000-8000-0000000abaf1', acme, 'Dock — Meter 03', 1, '{"schema_version":"automation-workflow.v1","nodes":[],"edges":[]}', '{}', 'dock-hash',
+              admin, '2026-01-09 08:00:00', '2026-01-09 08:00:00', 1, 'applied')
+          returning id into dock_workflow;
+        insert into public.geofences (uuid, organization_id, name, geometry, revision, created_by, updated_by, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000abac1', acme, 'Dock', '{"type":"Polygon","coordinates":[[[79.8,6.9],[79.9,6.9],[79.9,7],[79.8,6.9]]]}', 2, admin, admin,
+              '2026-01-09 08:00:00+00', '2026-01-09 09:00:00+00')
+          returning id into dock;
+        insert into public.geofence_assignments (uuid, organization_id, geofence_id, device_location_binding_id, automation_workflow_id, policy, desired_geofence_revision,
+            applied_geofence_revision, status, created_at, updated_at)
+          values ('00000000-0000-4000-8000-0000000abad1', acme, dock, (select id from public.device_location_bindings where device_id = meter3), dock_workflow,
+              '{"outside_for_seconds":60,"max_gap_seconds":300,"minimum_samples":2,"uncertainty_metres":25.5}', 2, 2, 'active', '2026-01-09 08:00:00+00', '2026-01-09 09:00:00+00');
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ab0c' || (array['4', '5', '6'])[n])::uuid, acme, (array['Fleet fences', 'Pump fences', 'Fence viewer'])[n],
+              case n when 3 then '["geofences:read"]'::json else '["devices:read","geofences:read","geofences:manage","geofences:activate","locations:read"]'::json end,
+              (select json_agg(uuid::text order by code) from public.devices where organization_id = acme
+                and code in (select unnest(case n when 2 then array['pump-01'] else array['pump-01', 'pump-02', 'meter-03', 'fan-06'] end))),
+              null, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
+            from generate_series(1, 3) as n;
+        insert into public.personal_access_tokens (id, tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at)
+          select 990000 + n, 'App\Domain\Integrations\Models\IntegrationApplication',
+              (select id from public.integration_applications where uuid = ('00000000-0000-4000-8000-0000000ab0c' || (array['4', '5', '6'])[n - 19])::uuid),
+              'application', encode(sha256(convert_to('recorded-token-' || n, 'UTF8')), 'hex'),
+              '["devices:read","geofences:read","geofences:manage","geofences:activate","locations:read"]', timestamp '2099-01-01 00:00:00', '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from generate_series(20, 22) as n;
+    end $$;
+    SQL;
+// The application's role may not move a sequence, so the test does this as the owner.
+$geofenceSequence = "select setval('public.geofence_activation_items_id_seq', 990000)";
+DB::statement($geofenceSequence);
+$examples['apps.geofences-sequence'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $geofenceSequence, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+DB::unprepared($geofenceSetup);
+$examples['apps.geofences-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $geofenceSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$fencer = $browser();
+$fenceSend = static function (string $name, string $method, string $path, ?array $body, int $status, string $what, int $token = 20, array $answers = []) use ($fencer, $expect, $integration, $acme, $bearer): void {
+    $asking = $fencer;
+    $asking->runtimeAnswers = $answers;
+    $expect($asking->send('apps.geofences.'.$name, $method, $integration($acme, $path), $body, $token === 0 ? [] : $bearer($token)), $status, $what);
+    $asking->runtimeAnswers = [];
+};
+// Each workflow the runtime compiled, under the UUIDs this request made.
+$compiledFor = static function (string $name) use (&$examples): void {
+    foreach (isset($examples[$name]['runtime']) ? ['runtime'] : array_keys($examples[$name]['runtimes'] ?? []) as $one) {
+        $exchange = $one === 'runtime' ? $examples[$name]['runtime'] : $examples[$name]['runtimes'][$one];
+        if ($exchange['request']['path'] === '/internal/workflows/compile') {
+            if ($one === 'runtime') {
+                $examples[$name]['runtime']['request']['generated'] = ['workflow.uuid', 'workflow.version_uuid'];
+            } else {
+                $examples[$name]['runtimes'][$one]['request']['generated'] = ['workflow.uuid', 'workflow.version_uuid'];
+            }
+        }
+    }
+};
+$fenceDevice = static fn (string $code): Device => Device::where('organization_id', $acme->getKey())->where('code', $code)->firstOrFail();
+$compiled = static function (string $code, string $hash) use ($fenceDevice): array {
+    $device = $fenceDevice($code);
+
+    return ['status' => 200, 'body' => json_encode(['valid' => true, 'definition' => ['binding' => ['device_uuid' => $device->uuid,
+        'configuration_uuid' => $device->applied_configuration_uuid ?? '00000000-0000-4000-8000-0000000ab6c1', 'generation' => 1], 'zone' => 'yard/é'],
+        'definition_hash' => $hash], JSON_UNESCAPED_SLASHES)];
+};
+$snapshot = static fn (string $hash): array => ['status' => 200, 'body' => '{"valid":true,"definition":{"snapshot":"'.$hash.'"},"definition_hash":"'.$hash.'"}'];
+$policy = ['outside_for_seconds' => 120, 'max_gap_seconds' => 600, 'minimum_samples' => 3, 'uncertainty_metres' => 2.5];
+$ring = [[79.85, 6.92], [79.86, 6.92], [79.86, 6.93], [79.85, 6.92]];
+$fenceBody = static fn (array $more = []): array => ['operation_uuid' => '00000000-0000-4000-8000-0000000abae1', 'name' => 'Yard / é',
+    'geometry' => ['coordinates' => [[['79.85', '6.92'], [79.86, 6.92], [79.86, 6.93], ['79.85', 6.92]]], 'type' => 'Polygon'],
+    'assignments' => [['note' => 'left out', 'policy' => ['uncertainty_metres' => '2.50', 'minimum_samples' => '3', 'max_gap_seconds' => 600, 'outside_for_seconds' => '120', 'extra' => 1],
+        'device_uuid' => $fenceDevice('pump-01')->uuid], ['device_uuid' => $fenceDevice('pump-02')->uuid, 'policy' => $policy]], ...$more];
+$fenceSend('store.invalid', 'POST', 'geofences', [], 422, 'a geofence without anything');
+$fenceSend('store.invalid.shape', 'POST', 'geofences', ['operation_uuid' => 'op', 'expected_revision' => -1, 'name' => str_repeat('n', 256),
+    'geometry' => ['type' => 'Point', 'coordinates' => [[[200, 80], [1]], []], 'crs' => 'x'],
+    'assignments' => [['device_uuid' => 'pump-01', 'policy' => ['outside_for_seconds' => 90000, 'max_gap_seconds' => 0, 'minimum_samples' => 'many', 'uncertainty_metres' => -1]],
+        ['device_uuid' => 'pump-01']]], 422, 'a geofence of the wrong shape');
+$fenceSend('store.outside', 'POST', 'geofences', $fenceBody(['assignments' => [['device_uuid' => $fenceDevice('valve-05')->uuid, 'policy' => $policy]]]), 403, 'a device outside the grant');
+$fenceSend('store.no-binding', 'POST', 'geofences', $fenceBody(['assignments' => [['device_uuid' => $fenceDevice('fan-06')->uuid, 'policy' => $policy]]]), 404, 'a device whose location is not bound');
+$fenceSend('store.rejected', 'POST', 'geofences', $fenceBody(), 422, 'a geofence the runtime rejects', 20, [['status' => 200, 'body' => '{"valid":false,"diagnostics":[]}']]);
+$compiledFor('apps.geofences.store.rejected');
+$fenceSend('store.revision', 'POST', 'geofences', $fenceBody(['expected_revision' => 3]), 409, 'a new geofence that does not start at revision zero', 20,
+    [$compiled('pump-01', 'yard-pump-1'), $compiled('pump-02', 'yard-pump-2')]);
+$compiledFor('apps.geofences.store.revision');
+$fenceSend('store.lacks', 'POST', 'geofences', $fenceBody(), 403, 'an application that only reads geofences', 22);
+$fenceSend('store', 'POST', 'geofences', $fenceBody(), 202, 'a geofence saved and turned on: Pump 01 asked of the runtime, Pump 02 refused', 20,
+    [$compiled('pump-01', 'yard-pump-1'), $compiled('pump-02', 'yard-pump-2'), $snapshot('yard-snapshot-1')]);
+$compiledFor('apps.geofences.store');
+$madeInStore = ['data.uuid', 'data.assignments.0.uuid', 'data.assignments.0.workflow_uuid', 'data.assignments.1.uuid', 'data.assignments.1.workflow_uuid',
+    'activation.items.0.assignment_uuid', 'activation.items.0.operation_uuid', 'activation.items.1.assignment_uuid', 'activation.items.1.operation_uuid'];
+$examples['apps.geofences.store']['generated'] = $madeInStore;
+$examples['apps.geofences.store']['moments'] = ['data.created_at', 'data.updated_at', 'activation.created_at', 'activation.updated_at'];
+// PHP lists a geofence's assignments as the table holds them, in no order it names.
+$examples['apps.geofences.store']['unordered'] = ['data.assignments'];
+$yard = (string) DB::table('geofences')->where('name', 'Yard / é')->value('uuid');
+$yardBatch = '00000000-0000-4000-8000-0000000abae1';
+$fenceSend('store.again', 'POST', 'geofences', $fenceBody(), 202, 'the same request again answers what it made');
+$examples['apps.geofences.store.again']['moments'] = ['data.created_at', 'data.updated_at', 'activation.created_at', 'activation.updated_at'];
+$examples['apps.geofences.store.again']['unordered'] = ['data.assignments'];
+$fenceSend('store.reused', 'POST', 'geofences', $fenceBody(['name' => 'Another yard']), 409, 'the operation UUID again for another geofence', 20,
+    [$compiled('pump-01', 'yard-pump-1'), $compiled('pump-02', 'yard-pump-2')]);
+$compiledFor('apps.geofences.store.reused');
+$fenceSend('store.reused.other-application', 'POST', 'geofences', $fenceBody(['assignments' => [['device_uuid' => $fenceDevice('pump-01')->uuid, 'policy' => $policy]]]),
+    409, "the operation UUID of another application's activation", 21);
+$activation = static fn (string $fence, string $batch, string $more = ''): string => 'geofences/'.$fence.'/activations/'.$batch.$more;
+$fenceSend('activation.pending', 'GET', $activation($yard, $yardBatch), null, 200, "an activation the runtime has not answered, Pump 02's failed");
+$examples['apps.geofences.activation.pending']['moments'] = ['data.created_at', 'data.updated_at'];
+// The runtime confirms Pump 01's workflow.
+$fenceApplied = <<<'SQL'
+    update public.automation_deployments set status = 'succeeded', completed_at = '2026-01-10 08:00:00+00'
+     where uuid in (select operation_uuid from public.geofence_activation_items where status = 'pending' and target = 'active');
+    update public.automation_workflows set pending_operation_uuid = null, applied_deployment_uuid = desired_deployment_uuid, deployment_status = 'applied'
+     where pending_operation_uuid in (select uuid from public.automation_deployments where status = 'succeeded');
+    SQL;
+DB::unprepared($fenceApplied);
+$examples['apps.geofences-applied'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $fenceApplied, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$fenceSend('activation', 'GET', $activation($yard, $yardBatch), null, 200, 'the activation once the runtime applied Pump 01');
+$examples['apps.geofences.activation']['moments'] = ['data.created_at', 'data.updated_at'];
+$fenceSend('activation.narrow', 'GET', $activation($yard, $yardBatch), null, 403, 'an activation over a device outside the grant', 21);
+$fenceSend('activation.unknown', 'GET', $activation($yard, '00000000-0000-4000-8000-0000000abaef'), null, 404, 'an activation that is not there');
+$fenceSend('activation.unknown-fence', 'GET', $activation('00000000-0000-4000-8000-0000000abacf', $yardBatch), null, 404, 'a geofence that is not there');
+$fenceSend('retry.succeeded', 'POST', $activation($yard, $yardBatch, '/items/990001/retry'), null, 409, 'retrying an activation that succeeded');
+$fenceSend('retry', 'POST', $activation($yard, $yardBatch, '/items/990002/retry'), null, 200, 'retrying the failed one, which fails again');
+$examples['apps.geofences.retry']['moments'] = ['data.created_at', 'data.updated_at'];
+$examples['apps.geofences.retry']['generated'] = ['data.items.1.operation_uuid'];
+$fenceSend('retry.unknown', 'POST', $activation($yard, $yardBatch, '/items/990999/retry'), null, 404, 'an item that is not there');
+$fenceSend('retry.not-a-number', 'POST', $activation($yard, $yardBatch, '/items/two/retry'), null, 404, 'an item that is no number');
+$fenceSend('retry.narrow', 'POST', $activation($yard, $yardBatch, '/items/990002/retry'), null, 403, 'retrying over a device outside the grant', 21);
+$fenceSend('retry.lacks', 'POST', $activation($yard, $yardBatch, '/items/990002/retry'), null, 403, 'an application that only reads geofences', 22);
+// Saving it again: Pump 02 dropped, Meter 03 added, Pump 01 kept.
+$update = static fn (array $more = []): array => ['operation_uuid' => '00000000-0000-4000-8000-0000000abae2', 'expected_revision' => 1, 'name' => 'Yard 2',
+    'geometry' => ['type' => 'Polygon', 'coordinates' => [$ring]],
+    'assignments' => [['device_uuid' => $fenceDevice('pump-01')->uuid, 'policy' => $policy], ['device_uuid' => $fenceDevice('meter-03')->uuid, 'policy' => [...$policy, 'uncertainty_metres' => 10]]], ...$more];
+$fenceSend('update.narrow', 'PUT', 'geofences/'.$yard, $update(), 403, 'a geofence with a device outside the grant', 21);
+$fenceSend('update.outside', 'PUT', 'geofences/'.$yard, $update(['assignments' => [['device_uuid' => $fenceDevice('valve-05')->uuid, 'policy' => $policy]]]), 403, 'adding a device outside the grant');
+$fenceSend('update.unknown', 'PUT', 'geofences/00000000-0000-4000-8000-0000000abacf', $update(), 404, 'a geofence that is not there');
+$fenceSend('update.invalid', 'PUT', 'geofences/'.$yard, ['expected_revision' => 'one'], 422, 'a geofence saved without anything');
+$fenceSend('update.stale', 'PUT', 'geofences/'.$yard, $update(['operation_uuid' => '00000000-0000-4000-8000-0000000abae3', 'expected_revision' => 0,
+    'assignments' => [['device_uuid' => $fenceDevice('pump-01')->uuid, 'policy' => $policy]]]), 409, 'saving over an old revision', 20, [$compiled('pump-01', 'yard-pump-1b')]);
+$compiledFor('apps.geofences.update.stale');
+$fenceSend('update', 'PUT', 'geofences/'.$yard, $update(), 202, 'saved again: Pump 01 and Meter 03 turned on, Pump 02 turned off', 20,
+    [$compiled('pump-01', 'yard-pump-1c'), $compiled('meter-03', 'yard-meter-3'), $snapshot('yard-snapshot-2'), $snapshot('yard-snapshot-3')]);
+$compiledFor('apps.geofences.update');
+$examples['apps.geofences.update']['generated'] = ['data.assignments.0.uuid', 'data.assignments.0.workflow_uuid', 'data.assignments.1.uuid', 'data.assignments.1.workflow_uuid',
+    'data.assignments.2.uuid', 'data.assignments.2.workflow_uuid', 'activation.items.0.assignment_uuid', 'activation.items.0.operation_uuid', 'activation.items.1.assignment_uuid',
+    'activation.items.1.operation_uuid', 'activation.items.2.assignment_uuid', 'activation.items.2.operation_uuid'];
+$examples['apps.geofences.update']['moments'] = ['data.created_at', 'data.updated_at', 'activation.created_at', 'activation.updated_at'];
+$examples['apps.geofences.update']['unordered'] = ['data.assignments'];
+// Reading them.
+$fenceSend('index', 'GET', 'geofences', null, 200, 'the geofences over the devices of the grant, by name');
+$examples['apps.geofences.index']['moments'] = ['data.1.created_at', 'data.1.updated_at'];
+$examples['apps.geofences.index']['unordered'] = ['data.1.assignments'];
+$examples['apps.geofences.index']['generated'] = ['data.1.assignments.0.uuid', 'data.1.assignments.0.workflow_uuid', 'data.1.assignments.1.uuid', 'data.1.assignments.1.workflow_uuid',
+    'data.1.assignments.2.uuid', 'data.1.assignments.2.workflow_uuid'];
+$fenceSend('index.narrow', 'GET', 'geofences', null, 200, "only Pump 01's assignment", 21);
+$examples['apps.geofences.index.narrow']['moments'] = ['data.0.created_at', 'data.0.updated_at'];
+$examples['apps.geofences.index.narrow']['generated'] = ['data.0.assignments.0.uuid', 'data.0.assignments.0.workflow_uuid'];
+$fenceSend('index.reader', 'GET', 'geofences', null, 200, 'an application that only reads geofences', 22);
+$examples['apps.geofences.index.reader']['moments'] = ['data.1.created_at', 'data.1.updated_at'];
+$examples['apps.geofences.index.reader']['unordered'] = ['data.1.assignments'];
+$examples['apps.geofences.index.reader']['generated'] = $examples['apps.geofences.index']['generated'];
+$fenceSend('show', 'GET', 'geofences/'.$yard, null, 200, 'one geofence');
+$examples['apps.geofences.show']['moments'] = ['data.created_at', 'data.updated_at'];
+$examples['apps.geofences.show']['unordered'] = ['data.assignments'];
+$examples['apps.geofences.show']['generated'] = ['data.assignments.0.uuid', 'data.assignments.0.workflow_uuid', 'data.assignments.1.uuid', 'data.assignments.1.workflow_uuid',
+    'data.assignments.2.uuid', 'data.assignments.2.workflow_uuid'];
+$fenceSend('show.dock', 'GET', 'geofences/00000000-0000-4000-8000-0000000abac1', null, 200, 'a geofence from before');
+$fenceSend('show.dock.narrow', 'GET', 'geofences/00000000-0000-4000-8000-0000000abac1', null, 404, 'a geofence over no device of the grant', 21);
+$fenceSend('show.unknown', 'GET', 'geofences/00000000-0000-4000-8000-0000000abacf', null, 404, 'a geofence that is not there');
+$fenceSend('show.not-a-uuid', 'GET', 'geofences/yard', null, 404, 'a name where the UUID goes');
+$fenceSend('show.no-token', 'GET', 'geofences/'.$yard, null, 401, 'no token', 0);
+$fenceEffects = <<<'SQL'
+    with made as (
+        select uuid::text as uuid from public.geofences where uuid::text not like '00000000-0000-4000-8000-0000000aba%'
+        union all select uuid::text from public.geofence_assignments where uuid::text not like '00000000-0000-4000-8000-0000000aba%'
+        union all select uuid::text from public.automation_workflows where name like 'Yard%'
+        union all select operation_uuid::text from public.geofence_activation_items)
+    -- PHP asks for an activation's items in the order the table holds them, so the
+    -- requests they make are listed by what they are.
+    select json_build_object(
+        'fences', (select json_agg(json_build_object('uuid', case when f.uuid::text like '00000000-0000-4000-8000-0000000aba%' then f.uuid::text else 'made' end,
+            'name', f.name, 'geometry', f.geometry::text, 'revision', f.revision, 'created_by', f.created_by, 'updated_by', f.updated_by) order by f.name)
+            from public.geofences f),
+        'assignments', (select json_agg(json_build_object('fence', f.name, 'device', d.code, 'workflow', w.name, 'policy', a.policy::text,
+            'desired', a.desired_geofence_revision, 'applied', a.applied_geofence_revision, 'status', a.status, 'diagnostic', a.diagnostic) order by f.name, d.code)
+            from public.geofence_assignments a join public.geofences f on f.id = a.geofence_id join public.device_location_bindings b on b.id = a.device_location_binding_id
+            join public.devices d on d.id = b.device_id join public.automation_workflows w on w.id = a.automation_workflow_id),
+        'batches', (select json_agg(json_build_object('uuid', b.uuid, 'fence', f.name, 'revision', b.geofence_revision, 'request_hash', b.request_hash, 'status', b.status,
+            'created_by', b.created_by, 'application', b.application_uuid) order by b.uuid)
+            from public.geofence_activation_batches b join public.geofences f on f.id = b.geofence_id),
+        'items', (select json_agg(json_build_object('id', i.id, 'batch', b.uuid, 'device', (select code from public.devices d where d.uuid = i.device_uuid),
+            'assignment', i.geofence_assignment_id is not null, 'target', i.target, 'status', i.status, 'diagnostic', i.diagnostic) order by i.id)
+            from public.geofence_activation_items i join public.geofence_activation_batches b on b.id = i.geofence_activation_batch_id),
+        'workflows', (select json_agg(json_build_object('name', w.name, 'draft_revision', w.draft_revision,
+            'workflow', regexp_replace(replace(w.workflow::text, w.uuid::text, 'self'), '"version_uuid":"[0-9a-f-]{36}"', '"version_uuid":"made"', 'g'),
+            'definition', w.definition::text, 'definition_hash', w.definition_hash, 'updated_by', w.updated_by, 'generation', w.deployment_generation,
+            'status', w.deployment_status, 'pending', w.pending_operation_uuid is not null, 'desired', w.desired_deployment_uuid is not null,
+            'applied', w.applied_deployment_uuid is not null, 'touched', w.updated_at > '2026-01-10') order by w.name)
+            from public.automation_workflows w where w.name like 'Yard%' or w.name like 'Dock%'),
+        'revisions', (select json_agg(json_build_object('workflow', w.name, 'revision', r.revision, 'by', r.created_by,
+            'snapshot', regexp_replace(replace(r.snapshot::text, w.uuid::text, 'self'), '"version_uuid":"[0-9a-f-]{36}"', '"version_uuid":"made"', 'g')) order by w.name, r.revision)
+            from public.automation_workflow_revisions r join public.automation_workflows w on w.id = r.automation_workflow_id where w.name like 'Yard%'),
+        'deployments', (select json_agg(json_build_object('workflow', w.name, 'generation', p.generation, 'draft_revision', p.draft_revision, 'target', p.target,
+            'definition', p.definition::text, 'definition_hash', p.definition_hash, 'status', p.status, 'created_by', p.created_by,
+            'item', exists (select 1 from public.geofence_activation_items i where i.operation_uuid = p.uuid)) order by w.name, p.generation)
+            from public.automation_deployments p join public.automation_workflows w on w.id = p.automation_workflow_id where w.name like 'Yard%'),
+        'outbox', (select json_agg(json_build_object('type', o.type, 'payload', (o.payload - 'operation_uuid' - 'rule_uuid'),
+            'ours', o.payload->>'rule_uuid' in (select uuid from made), 'operation', o.payload->>'operation_uuid' in (select uuid from made))
+            order by (o.payload - 'operation_uuid' - 'rule_uuid')::text)
+            from public.device_outbox o where o.type = 'workflow.deploy.v1' and o.payload->>'rule_uuid' in (select uuid::text from public.automation_workflows where name like 'Yard%')),
+        'activity', (select json_agg(json_build_object('event', l.event, 'subject', case when l.subject_uuid::text like '00000000-0000-4000-8000-0000000ab%' then l.subject_uuid::text
+                when l.subject_uuid::text in (select uuid from made) then 'made' else 'other' end, 'causer', l.causer_id,
+            'properties', (l.properties::jsonb - 'operation_uuid'), 'operation', coalesce(l.properties->>'operation_uuid' in (select uuid from made), l.properties->>'operation_uuid' like '00000000%'))
+            order by l.event, (l.properties::jsonb - 'operation_uuid')::text)
+            from public.activity_log l where l.event = 'geofence.saved_and_activated'
+               or (l.event = 'workflow.deployment_requested' and l.subject_uuid::text in (select uuid::text from public.automation_workflows where name like 'Yard%')))
+    )::text as effects
+    SQL;
+$examples['apps.geofences-effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $fenceEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($fenceEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$yardWorkflows = DB::table('automation_workflows')->where('name', 'like', 'Yard%')->orWhere('name', 'like', 'Dock%')->pluck('id');
+DB::table('geofence_activation_items')->delete();
+DB::table('geofence_activation_batches')->delete();
+DB::table('geofence_assignments')->delete();
+DB::table('geofences')->delete();
+DB::table('device_location_bindings')->delete();
+DB::table('activity_log')->whereIn('event', ['geofence.saved_and_activated'])->delete();
+DB::table('activity_log')->where('event', 'workflow.deployment_requested')->whereIn('subject_uuid', DB::table('automation_workflows')->whereIn('id', $yardWorkflows)->select('uuid'))->delete();
+DB::table('device_outbox')->where('type', 'workflow.deploy.v1')->whereIn(DB::raw("payload->>'rule_uuid'"), DB::table('automation_workflows')->whereIn('id', $yardWorkflows)->selectRaw('uuid::text'))->delete();
+DB::table('automation_workflow_revisions')->whereIn('automation_workflow_id', $yardWorkflows)->delete();
+DB::table('automation_deployments')->whereIn('automation_workflow_id', $yardWorkflows)->delete();
+DB::table('automation_workflows')->whereIn('id', $yardWorkflows)->delete();
+DB::table('personal_access_tokens')->whereBetween('id', [990020, 990022])->delete();
+DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ab0c%'");
 // Sixty a minute for each application: the sixty-first is refused, whoever's address.
 $busy = $browser();
 for ($i = 1; $i <= 60; $i++) {
