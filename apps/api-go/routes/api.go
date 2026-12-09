@@ -148,6 +148,18 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/adapters/events", Handler: adapters.ReceiveEvent, Reporter: true},
 	// The webhook receiver signs with its own token.
 	{Method: http.MethodPost, Path: "/internal/adapters/receiver-reports", Handler: adapters.ReceiveReports, Reporter: true},
+	// Spec 041, T065: what a person reads of an organization's data sources.
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters", Handler: adapters.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapter-profiles", Handler: adapters.Profiles, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}", Handler: adapters.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials", Handler: adapters.Credentials, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/proposals", Handler: adapters.Proposals, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/poll-runs", Handler: adapters.PollRuns, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook", Handler: adapters.Webhook, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/deliveries", Handler: adapters.Deliveries, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.Connections, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.Connection, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/client-certificate", Handler: adapters.ClientCertificate, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
@@ -399,11 +411,13 @@ type WellFormed struct{}
 
 // uuids are the path parameters the PHP routes constrain to UUIDs
 // (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php,
-// apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php).
+// apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php,
+// apps/api/app/Domain/DeviceAdapters/routes.php).
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
+	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),

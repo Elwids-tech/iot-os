@@ -36,8 +36,38 @@ type Context struct {
 	Workflow *Workflow
 	// Application is the path's integration application, of whichever organization.
 	Application *IntegrationApplication
-	held        map[string]bool
+	// Bound are the records the path names through a Binding, by parameter, of
+	// whichever organization.
+	Bound map[string]Bound
+	held  map[string]bool
 }
+
+// Binding is a record a path names by UUID, bound as Laravel binds a route's model:
+// one nobody has is a 404 naming the model, before anyone's membership is looked at.
+// A domain registers its own from an init function, the outer record of a path first
+// (`adapter` before `candidate`), which is the order they are bound in.
+type Binding struct {
+	// Parameter is the path's parameter, without braces.
+	Parameter string
+	// Table is the record's table, in schema public; it has `id` and `uuid`.
+	Table string
+	// Class is the PHP model's class, as the 404 names it.
+	Class string
+	// Organization is the record's organization column, or "" when it has none.
+	Organization string
+}
+
+// Bound is a record a Binding found.
+type Bound struct {
+	ID int64
+	// OrganizationID is the record's organization; 0 when it has none.
+	OrganizationID int64
+}
+
+var bindings []Binding
+
+// Bind registers a binding. It is meant for init functions.
+func Bind(binding Binding) { bindings = append(bindings, binding) }
 
 // IntegrationApplication is an integration application a path names.
 type IntegrationApplication struct {
@@ -240,6 +270,29 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		application = &applications[0]
 	}
 
+	bound := map[string]Bound{}
+	for _, binding := range bindings {
+		named := r.PathValue(binding.Parameter)
+		if named == "" {
+			continue
+		}
+		organizationColumn := "0"
+		if binding.Organization != "" {
+			organizationColumn = "coalesce(" + binding.Organization + ", 0)"
+		}
+		found, err := db.Select[Bound](r.Context(),
+			`select id, `+organizationColumn+` as organization_id from public.`+binding.Table+` where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(found) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+binding.Class+"] "+named))
+		}
+		bound[binding.Parameter] = found[0]
+	}
+
 	if !user.IsSuperAdmin {
 		member, err := db.Select[int](r.Context(),
 			`select 1 from public.organization_user where user_id = ? and organization_id = ? limit 1`, user.ID, organization.ID)
@@ -271,6 +324,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Alert:            alert,
 		Workflow:         workflow,
 		Application:      application,
+		Bound:            bound,
 		held:             held[organization.ID],
 	})))
 }

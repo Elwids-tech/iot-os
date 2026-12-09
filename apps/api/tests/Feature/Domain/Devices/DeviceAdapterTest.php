@@ -88,6 +88,17 @@ final class DeviceAdapterTest extends TestCase
         return $this->getJson($this->prefix.'/device-adapters/'.$a['uuid'])->assertOk()->json('data');
     }
 
+    public function test_lists_made_in_the_same_second_put_the_newest_first(): void
+    {
+        $first = $this->create(['request_uuid' => (string) Str::uuid(), 'name' => 'First'] + $this->input());
+        $second = $this->create(['request_uuid' => (string) Str::uuid(), 'name' => 'Second'] + $this->input());
+        DeviceAdapter::whereIn('uuid', [$first['uuid'], $second['uuid']])->update(['created_at' => '2026-02-01 10:00:00']);
+
+        // Both builds of the API answer the same order (spec 041).
+        $this->getJson($this->prefix.'/device-adapters')->assertOk()
+            ->assertJsonPath('data.0.uuid', $second['uuid'])->assertJsonPath('data.1.uuid', $first['uuid']);
+    }
+
     public function test_create_is_idempotent_and_changed_requests_are_rejected(): void
     {
         $input = $this->input();

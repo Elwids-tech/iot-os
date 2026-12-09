@@ -53,6 +53,12 @@ type Settings struct {
 	// (DEVICE_RUNTIME_URL, DEVICE_RUNTIME_TOKEN). With no token it is not configured.
 	RuntimeURL   string
 	RuntimeToken string
+	// WritesPerSecond and WriteBurst are how fast one OPC UA connection writes to its
+	// server (IOT_OPCUA_WRITES_PER_SECOND, IOT_OPCUA_WRITE_BURST, spec 040), as written.
+	WritesPerSecond, WriteBurst int
+	// WebhookPublicURL is the public address of the webhook receiver
+	// (IOT_WEBHOOK_PUBLIC_URL, ADR-022); with none, adapters take no webhooks.
+	WebhookPublicURL string
 	// ReceiverToken is what the webhook receiver signs its reports with
 	// (IOT_WEBHOOK_RECEIVER_TOKEN). With none it reports to nobody.
 	ReceiverToken string
@@ -156,6 +162,9 @@ func Read(env *config.Env) Settings {
 		AllowedOriginPatterns: allowedPatterns,
 		Stateful:              stateful(env),
 		Adapters:              truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
+		WebhookPublicURL:      env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
+		WritesPerSecond:       phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),
+		WriteBurst:            phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
 		Agents:                truthy(env.String("IOT_AGENTS_ENABLED", "")),
 		Partners:              truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
 		BuildingWrites:        truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
