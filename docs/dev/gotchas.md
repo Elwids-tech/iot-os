@@ -544,13 +544,20 @@ Things that have cost time before. Add to this list when something surprises you
   `env $vars` does not split a string). The template keeps what the recorder left:
   the Go tests start from the state after the last example, so a section that changes
   a person (a password reset) puts them back before the next.
+- **A recorder section in its own file needs its own place in the template's
+  fingerprint.** `prepare-test-db` rebuilds the template only when a file listed in
+  `apps/api-go/tests/template/template.go` (`sources`) changed. A section `require`d
+  from `record-examples.php` (`record-examples-geospatial.php`) was edited, the
+  template said it was up to date and the Go test kept replaying the old answers
+  (12-09). List the file there, or rebuild with `--force`.
 - **Every application the recorder boots stays in memory.** Booting Laravel again in
   one PHP process keeps about 2 MB of the application before, even after
   `gc_collect_cycles()` and clearing Eloquent's and the facades' statics; thousands of
   requests then run out of PHP's default 128 MB (12-09). CI never saw it, because
   setup-php sets no memory limit. The recorder now flushes the application a request
-  booted before it boots the next (about 0.4 MB is still kept per request) and raises
-  its own limit to 4 GB. Never keep a request's application for later: it is empty
+  booted before it boots the next (about 0.4 MB is still kept per request) and sets no
+  memory limit of its own: a fixed one lowers a machine whose limit is higher (Herd
+  sets 8 GB). Never keep a request's application for later: it is empty
   once the next request boots.
 - **A recorder example name is global, and a later one replaces it silently.**
   `alerts.setup`, `alerts.effects` and `workflows.effects` each belonged to an earlier
