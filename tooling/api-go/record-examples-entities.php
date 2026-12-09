@@ -313,7 +313,9 @@ $writesSetup = <<<'SQL'
             (acme, a3, a1, area, '2026-01-09 08:00:00', admin);
         insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, revision, grant_revision, created_at, updated_at) values
             ('00000000-0000-4000-8000-0000000e7c40', acme, 'Area reader', '["devices:read"]', '[]',
-                '["00000000-0000-4000-8000-0000000e7c05","00000000-0000-4000-8000-0000000e7c01"]', 2, 2, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+                '["00000000-0000-4000-8000-0000000e7c05","00000000-0000-4000-8000-0000000e7c01"]', 2, 2, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+            ('00000000-0000-4000-8000-0000000e7c41', acme, 'Hall reader', '["devices:read"]', '[]',
+                json_build_array((select uuid::text from public.entities where id = hall)), 1, 1, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
     end $$;
     SQL;
 DB::unprepared($writesSetup);
@@ -391,6 +393,25 @@ $write('restore.naming', 'POST', $e('04').'/restore', ['path_name' => 'Old'], 42
 $write('restore', 'POST', $e('04').'/restore', ['path_name' => 'A10'], 200, 'an entity back under a new path name');
 $write('restore.same', 'POST', $e('05').'/restore', [], 200, 'an entity back under its own path name');
 
+$write('move-impact.harbour', 'GET', '/'.$harbourEntity.'/move-impact', null, 404, "Harbour's entity");
+$write('move-impact.invalid', 'GET', $e('01').'/move-impact?parent=hall', null, 422, 'a parent that is no UUID');
+$write('move-impact.unknown', 'GET', $e('01').'/move-impact?parent=00000000-0000-4000-8000-0000000e7cff', null, 422, 'a parent that is not there');
+$write('move-impact.top', 'GET', $e('01').'/move-impact', null, 200, 'Area 1 to the top level: its device changes site and time zone, an application loses it');
+$write('move-impact.bay', 'GET', $e('01').'/move-impact?parent=00000000-0000-4000-8000-0000000e7c07', null, 200, 'Area 1 under Bay A5, inside the hall still');
+$write('move-impact.empty', 'GET', $e('07').'/move-impact?parent='.$hallUuid, null, 200, 'an entity with no devices, to where it is');
+$expect($vik->send('entities.move-impact.viewer', 'GET', $entitiesPath($e('01').'/move-impact')), 200, 'what a move would change, for a viewer');
+$expect($vik->send('entities.move.viewer', 'POST', $entitiesPath($e('01').'/move'), ['parent_uuid' => null]), 403, 'a move without the permission');
+$write('move.harbour', 'POST', '/'.$harbourEntity.'/move', ['parent_uuid' => null], 404, "Harbour's entity");
+$write('move.invalid', 'POST', $e('01').'/move', [], 422, 'a move without a parent');
+$write('move.unknown', 'POST', $e('01').'/move', ['parent_uuid' => '00000000-0000-4000-8000-0000000e7cff'], 422, 'a parent that is not there');
+$write('move.archived', 'POST', $e('06').'/move', ['parent_uuid' => $hallUuid], 422, 'an archived entity');
+$write('move.archived-parent', 'POST', $e('07').'/move', ['parent_uuid' => '00000000-0000-4000-8000-0000000e7c06'], 422, 'under an archived parent');
+$write('move.same', 'POST', $e('07').'/move', ['parent_uuid' => $hallUuid], 200, 'where it is, which changes nothing');
+$write('move.cycle', 'POST', $e('01').'/move', ['parent_uuid' => '00000000-0000-4000-8000-0000000e7c02'], 422, 'under its own branch');
+$write('move.placement', 'POST', $e('02').'/move', ['parent_uuid' => null], 422, 'an Area to the top level');
+$write('move.sibling', 'POST', $e('05').'/move', ['parent_uuid' => '00000000-0000-4000-8000-0000000e7c01'], 422, 'an Area under an Area');
+$write('move', 'POST', $e('02').'/move', ['parent_uuid' => $hallUuid], 200, 'a branch under the hall, its paths and depths rewritten');
+$write('show.moved', 'GET', $e('03'), null, 200, 'an entity of the moved branch');
 $write('destroy.harbour', 'DELETE', '/'.$harbourEntity, null, 404, "Harbour's entity");
 $write('destroy.held', 'DELETE', $e('01'), null, 422, 'an entity that held others');
 $write('destroy.placed', 'DELETE', $e('07'), null, 422, 'an entity that held a point');
@@ -428,7 +449,7 @@ foreach (['store', 'store.site', 'store.bin', 'store.reused'] as $made) {
     $examples['entities.'.$made]['generated'] = ['data.uuid'];
     $examples['entities.'.$made]['moments'] = ['data.created_at', 'data.updated_at'];
 }
-foreach (['update', 'update.rename', 'update.retype', 'show.renamed', 'restore.active', 'restore', 'restore.same'] as $touched) {
+foreach (['update', 'update.rename', 'update.retype', 'show.renamed', 'restore.active', 'restore', 'restore.same', 'move.same', 'move', 'show.moved'] as $touched) {
     $examples['entities.'.$touched]['moments'] = ['data.updated_at'];
 }
 foreach (['archive', 'archive.again'] as $archived) {
@@ -443,7 +464,7 @@ $examples['entities.order'] = ['request' => ['method' => 'LIST', 'path' => '', '
 
 // Put back what was there.
 $app = $boot();
-DB::table('integration_applications')->where('uuid', '00000000-0000-4000-8000-0000000e7c40')->delete();
+DB::table('integration_applications')->whereIn('uuid', ['00000000-0000-4000-8000-0000000e7c40', '00000000-0000-4000-8000-0000000e7c41'])->delete();
 DB::table('entity_memberships')->whereIn('member_id', DB::table('entities')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000e7c%'")->select('id'))->delete();
 DB::table('parameter_placements')->where('uuid', '00000000-0000-4000-8000-0000000e7c35')->delete();
 DB::table('entity_placements')->where('uuid', '00000000-0000-4000-8000-0000000e7c34')->delete();

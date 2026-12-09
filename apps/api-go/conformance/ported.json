@@ -892,6 +892,14 @@
     "entity.destroy": {
       "contract": "sha256:cf768db57d5a8c64dac585e62d9cb7ae8bef0e2500f6c2401490fc4a4e7b84a5",
       "ported_in": "PENDING"
+    },
+    "entity.moveImpact": {
+      "contract": "sha256:7f1ddc343effa8dfa26f59b52e14d20e92aa31d6cf05da25357993178f88985e",
+      "ported_in": "PENDING"
+    },
+    "entity.move": {
+      "contract": "sha256:378965ef43dec6ee360f5be23d1f0d77397925cfca3898a473c735dd016103f5",
+      "ported_in": "PENDING"
     }
   }
 }

@@ -87,3 +87,119 @@ func EntityArchived(ctx context.Context, organization int64, uuid, name string, 
 
 	return nil
 }
+
+// MoveChanges is ApplicationGrants::moveChanges: the applications that gain or lose
+// devices when an entity's branch moves from one parent to another. devices are the
+// anchors of the branch's active devices, one for each device.
+func MoveChanges(ctx context.Context, organization, entity int64, oldParent, newParent *int64, devices []int64) (php.List, error) {
+	result := php.List{}
+	if len(devices) == 0 || sameParent(oldParent, newParent) {
+		return result, nil
+	}
+	ids := func(query string, args ...any) (map[int64]bool, error) {
+		found, err := db.Select[int64](ctx, query, args...)
+		set := map[int64]bool{}
+		for _, id := range found {
+			set[id] = true
+		}
+
+		return set, err
+	}
+	branch, err := ids(`select descendant_id from public.entity_closure where ancestor_id = ?`, entity)
+	if err != nil {
+		return nil, err
+	}
+	above := func(id *int64) (map[int64]bool, error) {
+		if id == nil {
+			return map[int64]bool{}, nil
+		}
+
+		return ids(`select ancestor_id from public.entity_closure where descendant_id = ?`, *id)
+	}
+	oldAbove, err := above(oldParent)
+	if err != nil {
+		return nil, err
+	}
+	newAbove, err := above(newParent)
+	if err != nil {
+		return nil, err
+	}
+	// Each device's ancestors inside the branch.
+	inBranch := map[int64]map[int64]bool{}
+	for _, anchor := range devices {
+		if _, done := inBranch[anchor]; done {
+			continue
+		}
+		set, err := ids(`select ancestor_id from public.entity_closure where descendant_id = ?`, anchor)
+		if err != nil {
+			return nil, err
+		}
+		inBranch[anchor] = map[int64]bool{}
+		for id := range set {
+			if branch[id] {
+				inBranch[anchor][id] = true
+			}
+		}
+	}
+	type row struct {
+		UUID    string
+		Name    string
+		Devices string `db:"device_uuids"`
+		Scope   string `db:"entity_uuids"`
+	}
+	applications, err := db.Select[row](ctx, `select uuid::text as uuid, name, device_uuids::text as device_uuids, entity_uuids::text as entity_uuids
+		from public.integration_applications where organization_id = ? and revoked_at is null and entity_uuids is not null order by name`, organization)
+	if err != nil {
+		return nil, err
+	}
+	meets := func(a, b map[int64]bool) bool {
+		for id := range a {
+			if b[id] {
+				return true
+			}
+		}
+
+		return false
+	}
+	for _, application := range applications {
+		scope, _ := php.Decode([]byte(application.Scope))
+		listed, _ := php.Decode([]byte(application.Devices))
+		if len(itemsOf(scope)) == 0 || len(itemsOf(listed)) > 0 {
+			continue
+		}
+		query, args := scopedQuery(&Application{OrganizationID: organization, EntityUUIDs: textsOf(scope)})
+		scoped, err := ids(query, args...)
+		if err != nil {
+			return nil, err
+		}
+		before, after := meets(scoped, oldAbove), meets(scoped, newAbove)
+		if before == after {
+			continue
+		}
+		moving := int64(0)
+		for _, anchor := range devices {
+			if !meets(scoped, inBranch[anchor]) {
+				moving++
+			}
+		}
+		if moving == 0 {
+			continue
+		}
+		change := php.NewObject()
+		change.Set("uuid", application.UUID)
+		change.Set("name", application.Name)
+		change.Set("gains", php.Int(map[bool]int64{true: moving}[after]))
+		change.Set("loses", php.Int(map[bool]int64{true: moving}[before]))
+		result = append(result, change)
+	}
+
+	return result, nil
+}
+
+func sameParent(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+
+	return *a == *b
+}
