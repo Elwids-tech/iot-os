@@ -633,6 +633,15 @@ Notes from building Phase 4:
 
 - [ ] T055 [US4] Port Entities by the recipe
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
+  Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
+  listed, read, saved and turned on in one request, their activation and events read
+  and a failed device retried; a device's location binding listed and saved; the map
+  of chosen devices. A geofence or activation of another organization is not found
+  before membership is checked, as route binding does in PHP. A saved geofence keeps
+  its assignments' and policies' keys in the order they were sent, as `validated()`
+  does for `array:` rules with keys. The contract lists store's 409 and 422, update's
+  422, retry's 409 and a location binding's message-only 422. Events at the same
+  moment list the later recorded first, in PHP too (it had no tie-break).
 - [ ] T057 [P] [US4] Port Overview, Help and Connectivity by the recipe
 
 ## Phase 7: Devices — User Story 4 (P2)
