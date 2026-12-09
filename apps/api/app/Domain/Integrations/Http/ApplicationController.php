@@ -218,8 +218,9 @@ final class ApplicationController
             'entities' => $entities->map(fn (Entity $entity) => $entity->only(['uuid', 'name', 'path', 'type_key']))->values(),
             'site_uuids' => $sites ? ($app->entity_uuids ?? []) : null,
             'sites' => $sites ? $entities->sortBy('name')->map(fn (Entity $entity) => $entity->only(['uuid', 'name']))->values() : null,
-            // The named devices of a list; a scope names entities and its devices are read live.
-            'devices' => $grant->kind() === ApplicationGrant::DEVICES ? $grant->deviceQuery()->get(['uuid', 'name', 'code']) : [],
+            // The named devices of a list, in the order they were made; a scope names entities
+            // and its devices are read live.
+            'devices' => $grant->kind() === ApplicationGrant::DEVICES ? $grant->deviceQuery()->orderBy('id')->get(['uuid', 'name', 'code']) : [],
             'credential' => $app->tokens()->latest('id')->first()?->only(['abilities', 'expires_at']),
             // The client people connect to let it act for them (ADR-033), or null.
             'partner' => PartnerClients::view($app)];

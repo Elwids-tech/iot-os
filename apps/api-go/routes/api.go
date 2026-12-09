@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 	"app/domain/billing"
 	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/domain/entities"
 	"app/domain/geospatial"
 	"app/domain/integrations"
 	"app/domain/tickets"
@@ -156,6 +158,13 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/admin/billing-plans/{billingPlan}/prices", Handler: billing.SetPlanPrices, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing-plans/{billingPlan}/archive", Handler: billing.ArchivePlan, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing-plans/{billingPlan}/restore", Handler: billing.RestorePlan, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts", Handler: billing.Accounts, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts", Handler: billing.StoreAccount, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts/{billingAccount}", Handler: billing.Account, SignedIn: true},
+	{Method: http.MethodPatch, Path: "/v1/admin/billing-accounts/{billingAccount}", Handler: billing.UpdateAccount, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}", Handler: billing.DestroyAccount, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/owners/{user}", Handler: billing.AddAccountOwner, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/owners/{user}", Handler: billing.RemoveAccountOwner, SignedIn: true},
 	// The device runtime's own routes, outside the public contract.
 	{Method: http.MethodGet, Path: "/internal/devices/state", Handler: devices.RuntimeState, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/outbox/claim", Handler: devices.ClaimOutbox, Runtime: true},
@@ -168,6 +177,18 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/adapters/events", Handler: adapters.ReceiveEvent, Reporter: true},
 	// The webhook receiver signs with its own token.
 	{Method: http.MethodPost, Path: "/internal/adapters/receiver-reports", Handler: adapters.ReceiveReports, Reporter: true},
+	// Spec 041, T065: what a person reads of an organization's data sources.
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters", Handler: adapters.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapter-profiles", Handler: adapters.Profiles, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}", Handler: adapters.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials", Handler: adapters.Credentials, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/proposals", Handler: adapters.Proposals, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/poll-runs", Handler: adapters.PollRuns, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook", Handler: adapters.Webhook, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/deliveries", Handler: adapters.Deliveries, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.Connections, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.Connection, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/client-certificate", Handler: adapters.ClientCertificate, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
@@ -186,6 +207,19 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/role-permissions", Handler: administration.RolePermissions, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices", Handler: devices.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/latest", Handler: devices.Latest, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/overview", Handler: devices.Overview, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/connectivity", Handler: devices.DeviceConnectivity, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices", Handler: devices.StoreDevice, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}", Handler: devices.ShowDevice, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/devices/{device}", Handler: devices.UpdateDevice, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/archive", Handler: devices.ArchiveDevice, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/operations/{operation}", Handler: devices.DeviceOperation, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/devices/{device}/configuration", Handler: devices.SaveDeviceConfiguration, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/mapping-suggestions", Handler: devices.DeviceMappingSuggestions, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/validate", Handler: devices.ValidateDeviceConfiguration, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/lifecycle", Handler: devices.DeviceLifecycle, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/activate", Handler: devices.ActivateDevice, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/deactivate", Handler: devices.DeactivateDevice, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/commands", Handler: devices.Commands, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/commands", Handler: devices.PrepareCommand, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/commands/send", Handler: devices.SendCommand, SignedIn: true, Organization: true},
@@ -197,6 +231,13 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
 	// An organization's automations (spec 041, Part 10a).
 	// The portal's geofences, location bindings and map (spec 041, T056).
+	// The hierarchy's types and presets (spec 041, T055).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-types", Handler: entities.TypeStore, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/entity-types/{type}", Handler: entities.TypeUpdate, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entity-types/{type}", Handler: entities.TypeDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entity-presets", Handler: entities.PresetIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entity-presets/{preset}/apply", Handler: entities.PresetApply, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/geofences", Handler: geospatial.GeofencePortalStore, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/geofences/{geofence}", Handler: geospatial.GeofencePortalShow, SignedIn: true, Organization: true},
@@ -465,18 +506,24 @@ type WellFormed struct{}
 
 // uuids are the path parameters the PHP routes constrain to UUIDs
 // (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php,
-// apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php).
+// apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php,
+// apps/api/app/Domain/DeviceAdapters/routes.php).
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{taxRate}": true, "{billingPlan}": true,
+	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
+	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
 // each with the most digits it may have, or 0 for any number of them (a dashboard's
 // version is `[0-9]{1,9}`).
 var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0}
+
+// shapes are the path parameters the PHP routes constrain with a pattern of their own
+// (`->where('preset', '[a-z_]+')`).
+var shapes = map[string]*regexp.Regexp{"{preset}": regexp.MustCompile(`^[a-z_]+$`)}
 
 func number(segment string) bool {
 	_, constrained := numbers[segment]
@@ -514,6 +561,8 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):
 				wellFormed = wellFormed && digits(asked[i], numbers[segment])
+			case shapes[segment] != nil:
+				wellFormed = wellFormed && shapes[segment].MatchString(asked[i])
 			case strings.HasPrefix(segment, "{"):
 			default:
 				matches = matches && segment == asked[i]

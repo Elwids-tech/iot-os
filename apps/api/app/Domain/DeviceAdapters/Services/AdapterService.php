@@ -557,7 +557,7 @@ final class AdapterService
             ...app(AdapterDiagnostics::class)->summary($adapter),
             'revision' => $current->only(['uuid', 'revision', 'content_hash', 'tested_at', 'test_result']),
             'revisions' => $adapter->revisions()->latest('revision')->limit(30)->get()->map(fn ($r) => $r->only(['uuid', 'revision', 'content_hash', 'tested_at', 'test_result'])),
-            'operations' => AdapterOperation::where('device_adapter_id', $adapter->id)->latest()->limit(10)->get()->map(fn ($o) => $o->only(['uuid', 'action', 'status', 'diagnostic', 'revision_uuid', 'created_at'])),
+            'operations' => AdapterOperation::where('device_adapter_id', $adapter->id)->latest()->latest('id')->limit(10)->get()->map(fn ($o) => $o->only(['uuid', 'action', 'status', 'diagnostic', 'revision_uuid', 'created_at'])),
             'deletion' => ['allowed' => $inUse === null, 'reason' => $inUse],
             'opcua' => $this->opcuaView($adapter)];
     }

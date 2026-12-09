@@ -63,3 +63,13 @@ const (
 	Ticket           = `App\Domain\Support\Models\Ticket`
 	TicketAttachment = `App\Domain\Support\Models\TicketAttachment`
 )
+
+// The data source records a path names (spec 041, T065).
+const (
+	AdapterConnection = `App\Domain\DeviceAdapters\Models\AdapterConnection`
+	AdapterCandidate  = `App\Domain\DeviceAdapters\Models\AdapterCandidate`
+	AdapterCredential = `App\Domain\DeviceAdapters\Models\AdapterCredential`
+	AdapterProposal   = `App\Domain\DeviceAdapters\Models\AdapterProposal`
+	AdapterRevision   = `App\Domain\DeviceAdapters\Models\AdapterRevision`
+	WebhookSecret     = `App\Domain\DeviceAdapters\Models\WebhookSecret`
+)

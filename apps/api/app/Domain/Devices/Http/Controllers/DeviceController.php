@@ -28,6 +28,7 @@ use App\Domain\Entities\Services\Placements;
 use App\Domain\Shared\Models\Organization;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -58,11 +59,17 @@ final class DeviceController
         return ['name' => ['required', 'string', 'max:255'], 'code' => ['required', 'string', 'max:128', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/', Rule::unique('devices')->where('organization_id', $organization->id)->ignore($device?->id)], 'serial_number' => ['nullable', 'string', 'max:255'], 'description' => ['nullable', 'string', 'max:5000'],
             // Deprecated: places the device at a site (spec 009). `entity_uuid` places it anywhere that accepts devices.
             'site_uuid' => ['sometimes', 'nullable', 'uuid', 'prohibits:entity_uuid', function (string $attribute, mixed $value, \Closure $fail) use ($organization): void {
-                if ($value !== null && ! Site::query()->where('organization_id', $organization->id)->where('uuid', $value)->exists()) {
+                // Looked up only when well formed: PostgreSQL refuses to compare anything
+                // else with a uuid column, and the `uuid` rule has already said so.
+                if (is_string($value) && Str::isUuid($value) && ! Site::query()->where('organization_id', $organization->id)->where('uuid', $value)->exists()) {
                     $fail('The selected site uuid is invalid.');
                 }
             }],
-            'entity_uuid' => ['sometimes', 'nullable', 'uuid', Rule::exists('entities', 'uuid')->where('organization_id', $organization->id)->whereNull('archived_at')],
+            'entity_uuid' => ['sometimes', 'nullable', 'uuid', function (string $attribute, mixed $value, \Closure $fail) use ($organization): void {
+                if (is_string($value) && Str::isUuid($value) && ! Entity::query()->where('organization_id', $organization->id)->where('uuid', $value)->whereNull('archived_at')->exists()) {
+                    $fail('The selected entity uuid is invalid.');
+                }
+            }],
             'tags' => ['sometimes', 'nullable', 'array', 'max:20'], 'tags.*' => ['string', 'min:1', 'max:32'],
             'attributes' => ['sometimes', 'nullable', 'array:'.self::attributeKeys(), 'max:30'],
             'attributes.*' => ['nullable', function (string $attribute, mixed $value, \Closure $fail): void {

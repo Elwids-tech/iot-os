@@ -134,7 +134,8 @@ final class DeviceConfigurationService
                 $errors["mappings.$i.command_metric"] = 'Commands require a writable profile parameter and a compatible discovered target metric.';
             }
             $mappings[] = $conversion + ['parameter_uuid' => $parameter['uuid'], 'metric' => $metric['name'], 'datatype' => $metric['datatype'],
-                'command_metric' => $commandMetric, 'command_datatype' => $commandMetric ? $metrics[$commandMetric]['datatype'] : null];
+                // A command metric the source never reported is refused above, not read.
+                'command_metric' => $commandMetric, 'command_datatype' => $commandMetric && isset($metrics[$commandMetric]) ? $metrics[$commandMetric]['datatype'] : null];
         }
         foreach ($parameters as $parameter) {
             if (! $parameter['reports_state'] || $parameter['kind'] === 'derived' || isset($used[$parameter['uuid']])) {

@@ -366,6 +366,19 @@ final class DeviceDomainTest extends TestCase
         $this->assertGreaterThanOrEqual(5, $this->getJson($this->prefix.'/devices')->json('meta.total'));
     }
 
+    public function test_a_place_that_is_not_a_uuid_is_refused_without_looking_it_up(): void
+    {
+        // PostgreSQL refuses to compare anything but a UUID with a uuid column: the
+        // look-up used to run after the `uuid` rule failed and answer 500.
+        foreach ([['site_uuid' => 9], ['site_uuid' => 'abc'], ['entity_uuid' => 'abc'], ['entity_uuid' => 7]] as $place) {
+            $field = array_key_first($place);
+            $this->postJson($this->prefix.'/devices', ['name' => 'Nowhere', 'code' => 'nowhere', ...$place])
+                ->assertUnprocessable()->assertJsonPath('errors.'.$field, ['The '.str_replace('_', ' ', $field).' field must be a valid UUID.']);
+        }
+        $this->postJson($this->prefix.'/devices', ['name' => 'Nowhere', 'code' => 'nowhere', 'entity_uuid' => (string) Str::uuid()])
+            ->assertUnprocessable()->assertJsonPath('errors.entity_uuid', ['The selected entity uuid is invalid.']);
+    }
+
     public function test_sites_give_devices_a_reporting_time_zone_with_tags_and_attributes(): void
     {
         $vancouver = $this->postJson($this->prefix.'/sites', ['name' => 'Vancouver plant', 'timezone' => 'America/Vancouver', 'latitude' => 49.28, 'longitude' => -123.12])
@@ -841,5 +854,18 @@ final class DeviceDomainTest extends TestCase
         } catch (ValidationException $e) {
             $this->assertSame(['mappings.0' => [$label.' is mapped to Not reported, which this source has not reported.']], $e->errors());
         }
+    }
+
+    public function test_a_command_metric_the_source_never_reported_is_refused_not_a_server_error(): void
+    {
+        $device = $this->configured('rgb-light');
+        $draft = $device->draft;
+        $index = collect($draft['mappings'])->search(fn (array $mapping): bool => $mapping['command_metric'] !== null);
+        $draft['mappings'][$index]['command_metric'] = 'Not reported';
+        $this->putJson($this->prefix.'/devices/'.$device->uuid.'/configuration', [...$draft, 'draft_revision' => $device->draft_revision])->assertOk();
+
+        $this->postJson($this->prefix.'/devices/'.$device->uuid.'/validate', ['draft_revision' => $device->draft_revision + 1])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(["mappings.{$index}.command_metric" => 'Commands require a writable profile parameter and a compatible discovered target metric.']);
     }
 }
