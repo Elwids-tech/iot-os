@@ -868,6 +868,12 @@ Notes from building Phase 4:
   (`encrypted` and `encrypted:array`); nothing is sealed yet. PHP's lists that ordered
   by `latest()` alone now break ties by id, so two rows made in the same second come in
   one order on both builds. Adapters are stored as before.
+  Part 13b adds what an adapter discovered: its candidate sources, newest first, each
+  with the device it is active on (or only the organization that uses it, spec 031) and
+  its name from the point map, and the last report a source's activation would keep.
+  The devices domain lends its list view (`devices.Shown`) and the last report
+  (`devices.LastReport`, which the runtime's first-activation readings use too).
+  Candidates seen in the same second come newest id first on both builds.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification

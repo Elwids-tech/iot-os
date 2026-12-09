@@ -139,46 +139,47 @@ func Candidates(r *web.Request) *web.Response {
 		return failed(err)
 	}
 	names := sourceNames(adapter)
-	out := php.List{}
+	out := make([]candidateView, 0, len(rows))
 	for _, row := range rows {
-		view := php.NewObject()
-		view.Set("uuid", row.UUID)
-		view.Set("source_device_id", row.SourceDeviceID)
-		view.Set("preview", decoded(row.Preview))
-		view.Set("status", row.Status)
-		view.Set("last_seen_at", stampOrNull(row.LastSeenAt))
 		name, named := names[row.SourceDeviceID]
 		if !named {
 			name = row.SourceDeviceID
 		}
-		view.Set("name", name)
-		organization, isElsewhere := "", false
+		view := candidateView{UUID: row.UUID, SourceDeviceID: row.SourceDeviceID, Preview: raw(decoded(row.Preview)), Status: row.Status, Name: name}
+		if stamp := stampOrNull(row.LastSeenAt); stamp != nil {
+			text := stamp.(string)
+			view.LastSeenAt = &text
+		}
 		if row.DeviceID != nil {
-			organization, isElsewhere = elsewhere[*row.DeviceID]
-		}
-		var installation, device, inUseIn php.Value
-		if !isElsewhere && row.InstallationUUID != nil {
-			installation = *row.InstallationUUID
-		}
-		if row.DeviceID != nil && !isElsewhere {
-			encoded, err := json.Marshal(shown[*row.DeviceID])
-			if err != nil {
-				return failed(err)
+			if organization, isElsewhere := elsewhere[*row.DeviceID]; isElsewhere {
+				view.InUseIn = &devices.InUseIn{OrganizationName: organization}
+				out = append(out, view)
+
+				continue
 			}
-			device, _ = php.Decode(encoded)
+			device := shown[*row.DeviceID]
+			view.Device = &device
 		}
-		if isElsewhere {
-			used := php.NewObject()
-			used.Set("organization_name", organization)
-			inUseIn = used
-		}
-		view.Set("installation_uuid", installation)
-		view.Set("device", device)
-		view.Set("in_use_in", inUseIn)
+		view.InstallationUUID = row.InstallationUUID
 		out = append(out, view)
 	}
 
-	return data(out)
+	return web.JSON(struct {
+		Data []candidateView `json:"data"`
+	}{out})
+}
+
+// candidateView is a source as the candidate list shows it.
+type candidateView struct {
+	UUID             string           `json:"uuid"`
+	SourceDeviceID   string           `json:"source_device_id"`
+	Preview          json.RawMessage  `json:"preview"`
+	Status           string           `json:"status"`
+	LastSeenAt       *string          `json:"last_seen_at"`
+	Name             string           `json:"name"`
+	InstallationUUID *string          `json:"installation_uuid"`
+	Device           *devices.Device  `json:"device"`
+	InUseIn          *devices.InUseIn `json:"in_use_in"`
 }
 
 // LastReport answers GET .../device-adapters/{adapter}/candidates/{candidate}/last-report:
@@ -193,7 +194,7 @@ func LastReport(r *web.Request) *web.Response {
 	if err != nil {
 		return failed(err)
 	}
-	candidate := access.In(r.Context()).Bound["candidate"]
+	candidate := access.In(r.Context()).BoundAt("candidate")
 	found, err := db.Select[struct {
 		AdapterID         int64
 		SparkplugDeviceID string
