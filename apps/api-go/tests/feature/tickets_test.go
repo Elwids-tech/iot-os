@@ -98,12 +98,34 @@ func Test_v1_organizations_tickets(t *testing.T) {
 	for _, name := range []string{"store", "index", "show"} {
 		cara.Replay("tickets.super." + name)
 	}
+
+	// The team's queue.
+	for _, name := range []string{"index", "summary", "assignees", "show", "missing", "update", "destroy"} {
+		asha.Replay("adminTickets.forbidden." + name)
+	}
+	for _, name := range []string{"summary", "assignees", "index.open", "index.closed", "index.all", "index.statuses", "index.bug", "index.priority",
+		"index.organization", "index.unassigned", "index.awaiting", "index.search", "index.number", "index.page", "index.invalid", "show", "show.missing",
+		"people", "people.search", "read.invalid", "read.part", "read", "read.behind", "index.read",
+		"update.invalid", "update.stale", "update", "update.internal", "update.title", "update.same", "update.closed",
+		"message.invalid", "message.revisionless", "message.note", "message.note.again", "message.note.status", "message.stale", "message",
+		"message.same-status", "message.declined", "message.reused", "attachment.note", "attachment.image", "attachment.elsewhere", "attachment.missing"} {
+		cara.Replay("adminTickets." + name)
+	}
+	asha.Replay("tickets.attachment.internal")
+	asha.Replay("tickets.show.team")
+	cara.Replay("adminTickets.tag")
+	cara.Replay("adminTickets.tag.stranger")
+	cara.Replay("adminTickets.tag.missing")
+	asha.Replay("adminTickets.forbidden.tag")
+	for _, name := range []string{"untag", "untag.absent", "destroy", "destroy.files", "destroy.again", "index.after", "summary.after"} {
+		cara.Replay("adminTickets." + name)
+	}
 	guest := browser()
 	guest.Replay("tickets.guest.csrf-cookie")
 	guest.Replay("tickets.guest")
 
 	// The alerts worker sends each delivery in turn, a tick after the last request.
-	last, err := time.Parse(time.RFC3339, tests.Recorded(t, "tickets.super.show").At)
+	last, err := time.Parse(time.RFC3339, tests.Recorded(t, "adminTickets.summary.after").At)
 	if err != nil {
 		t.Fatal(err)
 	}

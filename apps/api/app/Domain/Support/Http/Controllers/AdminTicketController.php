@@ -187,7 +187,7 @@ final class AdminTicketController
     public function assignees(Request $request): JsonResponse
     {
         $this->team($request);
-        $team = User::query()->where('is_super_admin', true)->orderBy('name')->get(['id', 'name', 'email'])
+        $team = User::query()->where('is_super_admin', true)->orderBy('name')->orderBy('id')->get(['id', 'name', 'email'])
             ->map(static fn (User $user): array => ['id' => (int) $user->id, 'name' => (string) $user->name, 'email' => (string) $user->email])
             ->all();
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Domain\Support;
 
+use App\Domain\Shared\Models\User;
 use App\Domain\Support\Models\Ticket;
 use Illuminate\Support\Str;
 
@@ -129,5 +130,20 @@ final class TeamTest extends SupportTestCase
         $this->getJson($this->admin().'?awaiting=1')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson($this->admin().'?search=waiting')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson($this->admin().'/assignees')->assertOk()->assertJsonPath('data.0.email', 'super-admin@example.test');
+    }
+
+    public function test_team_members_of_one_name_are_listed_in_the_order_they_joined(): void
+    {
+        $twins = collect(['twin.b@example.test', 'twin.a@example.test'])
+            ->map(static fn (string $email): int => (int) User::factory()->create(['name' => 'Pat Twin', 'email' => $email, 'is_super_admin' => true])->id)
+            ->all();
+        // The first twin's row is written again, after the second's: without a tie-break
+        // the second would come first.
+        User::query()->whereKey($twins[0])->update(['name' => 'Pat Twin']);
+
+        $this->actAs('super-admin@example.test');
+        $listed = array_column($this->getJson($this->admin().'/assignees')->assertOk()->json('data'), 'id');
+
+        $this->assertSame($twins, array_values(array_intersect($listed, $twins)));
     }
 }

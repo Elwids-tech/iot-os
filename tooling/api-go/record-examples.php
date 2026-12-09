@@ -10541,6 +10541,135 @@ $ticketTick();
 $expect($cara->send('tickets.super.index', 'GET', $tickets), 200, 'tickets.super.index');
 $ticketTick();
 $expect($cara->send('tickets.super.show', 'GET', $ticketPath(4101)), 404, 'tickets.super.show');
+// The team's queue in the admin app: super administrators only, and a ticket that is not
+// there is not found for anyone.
+$adminTickets = '/api/v1/admin/tickets';
+$adminTicket = static fn (int $number, string $rest = ''): string => $adminTickets.'/'.Ticket::query()->whereKey($number)->value('uuid').$rest;
+$revisionOf = static fn (int $number): int => (int) Ticket::query()->whereKey($number)->value('revision');
+foreach (['index' => $adminTickets, 'summary' => $adminTickets.'/summary', 'assignees' => $adminTickets.'/assignees', 'show' => $adminTicket(4101)] as $case => $path) {
+    $ticketTick();
+    $expect($asha->send('adminTickets.forbidden.'.$case, 'GET', $path), 403, 'adminTickets.forbidden.'.$case);
+}
+$ticketTick();
+$expect($asha->send('adminTickets.forbidden.missing', 'GET', $adminTickets.'/00000000-0000-4000-8000-0000000c9999'), 404, 'adminTickets.forbidden.missing');
+$ticketTick();
+$expect($asha->send('adminTickets.forbidden.update', 'PATCH', $adminTicket(4101), ['revision' => 1, 'priority' => 'urgent']), 403, 'adminTickets.forbidden.update');
+$ticketTick();
+$expect($asha->send('adminTickets.forbidden.destroy', 'DELETE', $adminTicket(4101)), 403, 'adminTickets.forbidden.destroy');
+$cara->keep = ['Content-Disposition', 'Content-Length', 'X-Content-Type-Options', 'Content-Security-Policy'];
+$ticketTick();
+$expect($cara->send('adminTickets.summary', 'GET', $adminTickets.'/summary'), 200, 'adminTickets.summary');
+$ticketTick();
+$expect($cara->send('adminTickets.assignees', 'GET', $adminTickets.'/assignees'), 200, 'adminTickets.assignees');
+foreach (['' => 'open', '?state=closed' => 'closed', '?state=all' => 'all', '?status[]=declined&status[]=new' => 'statuses', '?type=bug' => 'bug',
+    '?priority=normal' => 'priority', '?organization='.$acme->uuid => 'organization', '?assignee=none' => 'unassigned', '?awaiting=1' => 'awaiting',
+    '?search=CSV' => 'search', '?search=%23'.'4101&state=all' => 'number', '?page=2' => 'page',
+    '?state=later&status=new&type=question&priority=soon&organization=acme&assignee=you&awaiting=maybe&page=0' => 'invalid'] as $query => $case) {
+    $ticketTick();
+    $expect($cara->send('adminTickets.index.'.$case, 'GET', $adminTickets.$query), $case === 'invalid' ? 422 : 200, 'adminTickets.index.'.$case);
+}
+$ticketTick();
+$expect($cara->send('adminTickets.show', 'GET', $adminTicket(4101)), 200, 'adminTickets.show');
+$ticketTick();
+$expect($cara->send('adminTickets.show.missing', 'GET', $adminTickets.'/00000000-0000-4000-8000-0000000c9999'), 404, 'adminTickets.show.missing');
+$ticketTick();
+$expect($cara->send('adminTickets.people', 'GET', $adminTicket(4101, '/people')), 200, 'adminTickets.people');
+$ticketTick();
+$expect($cara->send('adminTickets.people.search', 'GET', $adminTicket(4101, '/people?search=VIK')), 200, 'adminTickets.people.search');
+$ticketTick();
+$expect($cara->send('adminTickets.read.invalid', 'POST', $adminTicket(4101, '/read'), ['sequence' => -1]), 422, 'adminTickets.read.invalid');
+$ticketTick();
+$expect($cara->send('adminTickets.read.part', 'POST', $adminTicket(4101, '/read'), ['sequence' => 1]), 204, 'adminTickets.read.part');
+$ticketTick();
+$expect($cara->send('adminTickets.read', 'POST', $adminTicket(4101, '/read'), []), 204, 'adminTickets.read');
+$ticketTick();
+$expect($cara->send('adminTickets.read.behind', 'POST', $adminTicket(4105, '/read'), ['sequence' => 0]), 204, 'adminTickets.read.behind');
+$ticketTick();
+$expect($cara->send('adminTickets.index.read', 'GET', $adminTickets), 200, 'adminTickets.index.read');
+
+// Changes go under the revision the page showed.
+$ticketTick();
+$expect($cara->send('adminTickets.update.invalid', 'PATCH', $adminTicket(4101), ['status' => 'done', 'priority' => 'soon', 'type' => 'question', 'title' => 'ab', 'assignee_id' => $admin->getKey()]), 422, 'adminTickets.update.invalid');
+$ticketTick();
+$expect($cara->send('adminTickets.update.stale', 'PATCH', $adminTicket(4101), ['revision' => $revisionOf(4101) + 5, 'priority' => 'high']), 409, 'adminTickets.update.stale');
+$ticketTick();
+$expect($cara->send('adminTickets.update', 'PATCH', $adminTicket(4101), ['revision' => $revisionOf(4101), 'status' => 'in_progress', 'priority' => 'high',
+    'assignee_id' => $chief->getKey()]), 200, 'adminTickets.update');
+$ticketTick();
+$expect($cara->send('adminTickets.update.internal', 'PATCH', $adminTicket(4103), ['revision' => $revisionOf(4103), 'priority' => 'low', 'assignee_id' => $chief->getKey()]), 200, 'adminTickets.update.internal');
+$ticketTick();
+$expect($cara->send('adminTickets.update.title', 'PATCH', $adminTicket(4103), ['revision' => $revisionOf(4103), 'title' => "Darker   map\ttiles at night", 'type' => 'feature_request',
+    'assignee_id' => null]), 200, 'adminTickets.update.title');
+$ticketTick();
+$expect($cara->send('adminTickets.update.same', 'PATCH', $adminTicket(4103), ['revision' => $revisionOf(4103), 'type' => 'feature_request', 'priority' => 'low']), 200, 'adminTickets.update.same');
+$ticketTick();
+$expect($cara->send('adminTickets.update.closed', 'PATCH', $adminTicket(4105), ['revision' => $revisionOf(4105), 'status' => 'resolved']), 200, 'adminTickets.update.closed');
+
+// Replies and internal notes, one with a status change in the same action.
+$ticketTick();
+$expect($cara->send('adminTickets.message.invalid', 'POST', $adminTicket(4101, '/messages'), ['client_id' => 'x', 'internal' => 'maybe', 'status' => 'done']), 422, 'adminTickets.message.invalid');
+$ticketTick();
+$expect($cara->send('adminTickets.message.revisionless', 'POST', $adminTicket(4101, '/messages'), ['client_id' => $clientId(50), 'body' => 'x', 'status' => 'planned']), 422, 'adminTickets.message.revisionless');
+$ticketTick();
+$expect($cara->sendMultipart('adminTickets.message.note', 'POST', $adminTicket(4101, '/messages'), [['client_id', $clientId(51)], ['body', 'Reproduced on staging.'], ['internal', '1']],
+    [['files[]', 'trace.pdf', $pdf]]), 201, 'adminTickets.message.note');
+$ticketTick();
+$expect($cara->sendMultipart('adminTickets.message.note.again', 'POST', $adminTicket(4101, '/messages'), [['client_id', $clientId(51)], ['body', 'Reproduced on staging.'], ['internal', '1']]), 201, 'adminTickets.message.note.again');
+$ticketTick();
+$expect($cara->send('adminTickets.message.note.status', 'POST', $adminTicket(4101, '/messages'), ['client_id' => $clientId(52), 'body' => 'Fix scheduled.', 'internal' => true,
+    'status' => 'planned', 'revision' => $revisionOf(4101)]), 201, 'adminTickets.message.note.status');
+$ticketTick();
+$expect($cara->send('adminTickets.message.stale', 'POST', $adminTicket(4101, '/messages'), ['client_id' => $clientId(53), 'body' => 'x', 'status' => 'resolved', 'revision' => 1]), 409, 'adminTickets.message.stale');
+$ticketTick();
+$expect($cara->send('adminTickets.message', 'POST', $adminTicket(4101, '/messages'), ['client_id' => $clientId(54), 'body' => 'Which browser were you using?', 'status' => 'needs_info',
+    'revision' => $revisionOf(4101)]), 201, 'adminTickets.message');
+$ticketTick();
+$expect($cara->send('adminTickets.message.same-status', 'POST', $adminTicket(4101, '/messages'), ['client_id' => $clientId(55), 'body' => 'Any news?', 'status' => 'needs_info',
+    'revision' => 1]), 201, 'adminTickets.message.same-status');
+$ticketTick();
+$expect($cara->send('adminTickets.message.declined', 'POST', $adminTicket(4104, '/messages'), ['client_id' => $clientId(56), 'body' => 'Thanks for the idea.']), 201, 'adminTickets.message.declined');
+$ticketTick();
+$expect($cara->send('adminTickets.message.reused', 'POST', $adminTicket(4104, '/messages'), ['client_id' => $clientId(56), 'body' => 'Something else.']), 409, 'adminTickets.message.reused');
+
+// Files, internal notes' included, and only of this ticket.
+$note = Ticket::query()->whereKey(4101)->firstOrFail()->attachments()->orderByDesc('id')->firstOrFail();
+$ticketTick();
+$expect($cara->send('adminTickets.attachment.note', 'GET', $adminTicket(4101, '/attachments/'.$note->uuid)), 200, 'adminTickets.attachment.note');
+$ticketTick();
+$expect($cara->send('adminTickets.attachment.image', 'GET', $adminTicket(4101, '/attachments/'.$attachments[0]->uuid)), 200, 'adminTickets.attachment.image');
+$ticketTick();
+$expect($cara->send('adminTickets.attachment.elsewhere', 'GET', $adminTicket(4102, '/attachments/'.$note->uuid)), 404, 'adminTickets.attachment.elsewhere');
+$ticketTick();
+$expect($cara->send('adminTickets.attachment.missing', 'GET', $adminTicket(4101, '/attachments/00000000-0000-4000-8000-0000000c9998')), 404, 'adminTickets.attachment.missing');
+$ticketTick();
+$expect($asha->send('tickets.attachment.internal', 'GET', $ticketPath(4101, '/attachments/'.$note->uuid)), 404, 'tickets.attachment.internal');
+$ticketTick();
+$expect($asha->send('tickets.show.team', 'GET', $ticketPath(4101)), 200, 'tickets.show.team');
+
+// The team tags and removes people, and deletes a ticket for good.
+$adminParticipant = static fn (int $number, string $user): string => $adminTicket($number, '/participants/'.$user);
+$ticketTick();
+$expect($cara->send('adminTickets.tag', 'PUT', $adminParticipant(4101, (string) $viewer->getKey()), []), 200, 'adminTickets.tag');
+$ticketTick();
+$expect($cara->send('adminTickets.tag.stranger', 'PUT', $adminParticipant(4101, (string) $nobody->getKey()), []), 422, 'adminTickets.tag.stranger');
+$ticketTick();
+$expect($cara->send('adminTickets.tag.missing', 'PUT', $adminParticipant(4101, '999999'), []), 404, 'adminTickets.tag.missing');
+$ticketTick();
+$expect($asha->send('adminTickets.forbidden.tag', 'PUT', $adminParticipant(4101, (string) $viewer->getKey()), []), 403, 'adminTickets.forbidden.tag');
+$ticketTick();
+$expect($cara->send('adminTickets.untag', 'DELETE', $adminParticipant(4101, (string) $viewer->getKey())), 200, 'adminTickets.untag');
+$ticketTick();
+$expect($cara->send('adminTickets.untag.absent', 'DELETE', $adminParticipant(4101, (string) $viewer->getKey())), 404, 'adminTickets.untag.absent');
+$ticketTick();
+$expect($cara->send('adminTickets.destroy', 'DELETE', $adminTicket(4103)), 204, 'adminTickets.destroy');
+$ticketTick();
+$expect($cara->send('adminTickets.destroy.files', 'DELETE', $adminTicket(4105)), 204, 'adminTickets.destroy.files');
+$ticketTick();
+$expect($cara->send('adminTickets.destroy.again', 'DELETE', $adminTickets.'/00000000-0000-4000-8000-0000000c9999'), 404, 'adminTickets.destroy.again');
+$ticketTick();
+$expect($cara->send('adminTickets.index.after', 'GET', $adminTickets.'?state=all'), 200, 'adminTickets.index.after');
+$ticketTick();
+$expect($cara->send('adminTickets.summary.after', 'GET', $adminTickets.'/summary'), 200, 'adminTickets.summary.after');
 $guestTickets = $browser();
 $guestTickets->send('tickets.guest.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
 $expect($guestTickets->send('tickets.guest', 'GET', $tickets), 401, 'tickets.guest');
@@ -10594,7 +10723,11 @@ $ticketEffects = <<<'SQL'
             order by x.ticket_id, u.email) from public.support_ticket_reads x join public.users u on u.id = x.user_id),
         'deliveries', (select json_agg(json_build_object('id', d.id, 'ticket', d.ticket_id, 'user', u.email, 'action_key', d.action_key, 'audience', d.audience, 'kind', d.kind,
             'message', d.message_id, 'event', d.event_id, 'status', d.status, 'sent_at', d.sent_at, 'created_at', d.created_at, 'updated_at', d.updated_at) order by d.id)
-            from public.support_ticket_email_deliveries d join public.users u on u.id = d.user_id)
+            from public.support_ticket_email_deliveries d join public.users u on u.id = d.user_id),
+        'activity', (select json_agg(json_build_object('event', a.event, 'log', a.log_name, 'description', a.description, 'subject_type', a.subject_type, 'subject_id', a.subject_id,
+            'subject_uuid', a.subject_uuid::text ~ '^[0-9a-f-]{36}$', 'subject_name', a.subject_name, 'causer_type', a.causer_type, 'causer', (select email from public.users where id = a.causer_id),
+            'organization', (select slug from public.organizations where id = a.organization_id), 'changes', a.attribute_changes, 'properties', a.properties,
+            'created_at', a.created_at, 'updated_at', a.updated_at) order by a.id) from public.activity_log a where a.event like 'support.%')
     )::text as effects
     SQL;
 $examples['tickets.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $ticketEffects, 'headers' => new stdClass],
@@ -10606,6 +10739,7 @@ foreach (Ticket::query()->pluck('uuid') as $uuid) {
     Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory('support/'.$uuid);
 }
 DB::table('support_tickets')->delete();
+DB::table('activity_log')->where('event', 'like', 'support.%')->delete();
 DB::table('jobs')->delete();
 
 /* ------------------------------------------- the portal's geofences and maps */
