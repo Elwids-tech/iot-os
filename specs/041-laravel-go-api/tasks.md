@@ -1080,7 +1080,7 @@ Notes from building Phase 4:
   OwnerOrganizations writes them), the waiting page that signs its browser in once,
   sign-in with a waiting sign-up's password, and the platform's settings and list.
   Mails are queued on `alerts`, as PHP queues them, and tests render each against
-  PHP's. The recording replays 79 requests from fourteen browsers, the forms with
+  PHP's. The test replays the recorded requests browser by browser, the forms with
   tokens made at the time of the test, and compares what they left.
 - [ ] T081 [P] [US4] Port Support by the recipe
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks

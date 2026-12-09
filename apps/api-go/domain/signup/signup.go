@@ -419,7 +419,11 @@ func Status(r *web.Request) *web.Response {
 		reason = *signUp.RefusalReason
 	}
 
-	return web.JSON(map[string]string{"state": Refused, "reason": reason, "email": signUp.Email})
+	return web.JSON(struct {
+		State  string `json:"state"`
+		Reason string `json:"reason"`
+		Email  string `json:"email"`
+	}{Refused, reason, signUp.Email})
 }
 
 // Completion is what a completed sign-up answers.
@@ -590,10 +594,19 @@ func Confirm(r *web.Request) *web.Response {
 }
 
 func accountExists(email string) *web.Response {
-	return web.JSON(map[string]string{"code": "account_exists", "message": "An account with this email already exists. Sign in instead.", "email": email}).
+	return web.JSON(struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		Email   string `json:"email"`
+	}{"account_exists", "An account with this email already exists. Sign in instead.", email}).
 		WithStatus(http.StatusConflict)
 }
 
 func gone(code, message, email string) *web.Response {
-	return web.JSON(map[string]string{"code": code, "message": message, "email": email}).WithStatus(http.StatusGone)
+	// A struct, so the keys keep the PHP application's order.
+	return web.JSON(struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		Email   string `json:"email"`
+	}{code, message, email}).WithStatus(http.StatusGone)
 }

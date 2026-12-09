@@ -9344,7 +9344,13 @@ foreach ([
 // first the page says how long to wait, then the limit does.
 $wren = $signUpBrowser('203.0.113.23');
 $sent($wren, 'sign-up.store', 'POST', $signUpPath, $form('  Wren West ', ' Wren@Example.TEST ', ' West Works '), 202, $agent);
+// Sent just now, however long the requests before took.
+$sentNow = static function (string $email): void {
+    DB::table('sign_ups')->where('email', $email)->where('state', 'waiting')->update(['last_sent_at' => now()]);
+};
+$sentNow('wren@example.test');
 $sent($wren, 'sign-up.resend.too-soon', 'POST', $signUpPath.'/resend', null, 429);
+$sentNow('wren@example.test');
 $sent($wren, 'sign-up.resend.limited', 'POST', $signUpPath.'/resend', null, 429);
 $sentLongAgo('wren@example.test');
 $sent($wren, 'sign-up.status.waiting', 'GET', $signUpPath.'/status', null, 200);

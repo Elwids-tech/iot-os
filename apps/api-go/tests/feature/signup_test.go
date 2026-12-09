@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
@@ -107,7 +108,12 @@ func Test_v1_sign_up_store_TakesSignUpsAndTheirLinksAsThePHPApplicationDoes(t *t
 	sentLongAgo := func(email string) {
 		exec(t, client, `update public.sign_ups set last_sent_at = ? where email = ? and state = 'waiting'`, longAgo, email)
 	}
+	sentNow := func(email string) {
+		exec(t, client, `update public.sign_ups set last_sent_at = ? where email = ? and state = 'waiting'`, client.Now().UTC().Format(time.DateTime), email)
+	}
 	before := map[string]func(){
+		"sign-up.resend.too-soon":      func() { sentNow("wren@example.test") },
+		"sign-up.resend.limited":       func() { sentNow("wren@example.test") },
 		"sign-up.show.closed":          func() { exec(t, client, `update public.sign_up_settings set open = false where id = 1`) },
 		"sign-up.show":                 func() { exec(t, client, `update public.sign_up_settings set open = true where id = 1`) },
 		"sign-up.status.waiting":       func() { sentLongAgo("wren@example.test") },
