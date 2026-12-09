@@ -1012,6 +1012,18 @@
     "domain.deviceAdapters.webhook.deliveries": {
       "contract": "sha256:c3e568557854f226c14d04c0cf48ed1521e86b597a6c7e1a2cda74933130d8a6",
       "ported_in": "432"
+    },
+    "help.page": {
+      "contract": "sha256:1aaeeba1cccc2e430ec5c74f951414ca46b0d9bffd607e16f1aa030c768f9840",
+      "ported_in": "PENDING"
+    },
+    "help.index": {
+      "contract": "sha256:0a4d18210aeef9fbf7ef57fceb914b063ad553a38511e87a06866744fdc88169",
+      "ported_in": "PENDING"
+    },
+    "help.show": {
+      "contract": "sha256:3b402b8a9c868377799e6fa7eae07c1e43af94ab795a82ece2d9e4a659ab08b7",
+      "ported_in": "PENDING"
     }
   }
 }

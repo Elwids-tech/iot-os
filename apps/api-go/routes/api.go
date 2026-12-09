@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,7 @@ import (
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/geospatial"
+	"app/domain/help"
 	"app/domain/integrations"
 	"app/support/api"
 )
@@ -106,6 +108,10 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/auth/confirm-passkey/options", Handler: authentication.ConfirmPasskeyOptions, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/confirm-passkey", Handler: authentication.ConfirmWithPasskey, SignedIn: true, Passkeys: true, Throttle: &authentication.PasskeysLimiter},
 	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/two-step/reset", Handler: authentication.ResetTwoStep, SignedIn: true},
+	// The Help library (spec 007, spec 041 T057).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/page", Handler: help.Page, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles", Handler: help.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles/{slug}", Handler: help.Show, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/context", Handler: administration.Context, SignedIn: true, Organization: true},
 	// The administration routes bind the organization and authorize in the handler, as
 	// the PHP controllers do: platform staff who manage organizations reach any of them.
@@ -481,6 +487,9 @@ var uuids = map[string]bool{
 // version is `[0-9]{1,9}`).
 var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0}
 
+// helpSlug is the pattern of a Help article's `{slug}`.
+var helpSlug = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
 func number(segment string) bool {
 	_, constrained := numbers[segment]
 
@@ -514,6 +523,9 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):
 				wellFormed = wellFormed && digits(asked[i], numbers[segment])
+			case segment == "{slug}":
+				// A Help article's slug (`[a-z][a-z0-9-]*`).
+				wellFormed = wellFormed && helpSlug.MatchString(asked[i])
 			case strings.HasPrefix(segment, "{"):
 			default:
 				matches = matches && segment == asked[i]

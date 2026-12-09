@@ -7,7 +7,9 @@
 //
 //   - the newest PHP migration's name, compared with the database at boot (FR-016);
 //   - the hash of the public contract, and each operation and each route outside the
-//     contract with its own hash, which the gate answers for.
+//     contract with its own hash, which the gate answers for;
+//   - the Help library (apps/api/resources/help): its contexts and each article's
+//     source, which the build checks and renders as HelpCatalog does.
 //
 // ./taskw, the image and CI run it before `go build`; a build without it does not compile.
 //
@@ -37,6 +39,7 @@ export function buildInformation(repository = root) {
   const prefix = (document.servers?.[0]?.url ?? '').replace(/\/$/, '')
 
   const unlisted = JSON.parse(readFileSync(join(repository, 'contracts/openapi/unlisted-routes.json'), 'utf8'))
+  const help = join(repository, 'apps/api/resources/help')
 
   return {
     schema: migrations.at(-1),
@@ -56,6 +59,14 @@ export function buildInformation(repository = root) {
         .map(([name]) => name),
       hash: routeHash(route),
     })),
+    // As written: the build reads the contexts' keys in their order, as PHP does.
+    help: {
+      contexts: readFileSync(join(help, 'contexts.json'), 'utf8'),
+      articles: readdirSync(help)
+        .filter((name) => name.endsWith('.md'))
+        .sort()
+        .map((name) => ({ file: name, source: readFileSync(join(help, name), 'utf8') })),
+    },
   }
 }
 
