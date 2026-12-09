@@ -2,11 +2,15 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {execFileSync} from 'node:child_process'
+import {portalSession} from './lib/portal-session.mjs'
 const {verifyWebhook}=await import(process.env.IOT_SDK_MODULE ?? '../packages/integration-sdk/dist/index.js')
 const fixture=JSON.parse(await readFile('/tmp/iot-sdk-fixture.json','utf8'))
-const base='http://127.0.0.1:8001/api/v1/organizations/'+fixture.organization
+const origin='http://127.0.0.1:8001'
+const base=origin+'/api/v1/organizations/'+fixture.organization
+// People reach the portal API by session, so the fixture's administrator signs in.
+const session=await portalSession(origin,fixture.admin)
 async function call(path,method='GET',body,expected=200){
- const response=await fetch(base+path,{method,headers:{Accept:'application/json','Content-Type':'application/json',Authorization:'Bearer '+fixture.adminToken},body:body===undefined?undefined:JSON.stringify(body)})
+ const response=await session(method,base+path,body)
  assert.equal(response.status,expected,'Local webhook verification HTTP status')
  return (await response.json()).data
 }
