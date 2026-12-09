@@ -1056,6 +1056,13 @@ Notes from building Phase 4:
   to this build's; the codes this build seals hold what PHP's hold, and are redeemed.
   The organization's agent access settings and its connection lists come with T076.
 - [ ] T076 [US4] The MCP endpoint and contracts/agents/tools.json
+  Part 12c ports the pages around it: an organization's agent access settings and its
+  switches (`agentAccess.show`, `agentAccess.update`), its connections and what each did
+  (`connection.index`, `connection.disconnect`, `connection.activity`), and a person's
+  own (`connection.mine`, `connection.disconnectMine`). Disconnecting revokes the
+  person's tokens for that client, as PHP does, even when the connection had already
+  ended. The contract now lists the 422 a switch the platform does not offer answers
+  and the 404 a person's list answers when both switches are off.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 

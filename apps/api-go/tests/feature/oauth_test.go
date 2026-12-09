@@ -64,8 +64,9 @@ func recordedOrder(t *testing.T, name string) []string {
 
 // issuedTokens is a token endpoint's answer that gave tokens.
 type issuedTokens struct {
-	Access  string `json:"access_token"`
-	Refresh string `json:"refresh_token"`
+	Access    string  `json:"access_token"`
+	Refresh   string  `json:"refresh_token"`
+	ExpiresIn float64 `json:"expires_in"`
 }
 
 func issuedIn(t *testing.T, body []byte) issuedTokens {
@@ -138,6 +139,9 @@ func sameTokens(t *testing.T, name string, got, want issuedTokens, key *rsa.Publ
 	}
 	if id, _ := gotClaims["jti"].(string); len(id) != 80 {
 		t.Errorf("%s: the token's id is %q", name, id)
+	}
+	if got.ExpiresIn < 3599 || got.ExpiresIn > 3600 {
+		t.Errorf("%s: the answer says the token lasts %v seconds", name, got.ExpiresIn)
 	}
 	if lasts := number(gotClaims["exp"]) - number(gotClaims["iat"]); math.Abs(lasts-3600) > 1 {
 		t.Errorf("%s: the token lasts %v seconds", name, lasts)
