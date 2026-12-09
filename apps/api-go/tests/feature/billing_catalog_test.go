@@ -7,7 +7,10 @@ import (
 	"testing"
 
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mailtest"
+	"go.laravel.com/queuetest"
 
+	"app/domain/billing"
 	"app/tests"
 )
 
@@ -37,9 +40,12 @@ func (b billingBrowsers) of(name string) *tests.Browser {
 }
 
 // billingGroup replays a recorded group and compares its effects.
-func billingGroup(t *testing.T, group string, setup bool) (*laraveltest.Client, billingBrowsers) {
+func billingGroup(t *testing.T, group string, setup bool, before ...func(*laraveltest.Client)) (*laraveltest.Client, billingBrowsers) {
 	t.Helper()
 	client := tests.New(t)
+	for _, prepare := range before {
+		prepare(client)
+	}
 	if setup {
 		exec(t, client, recordedSQL(t, group+".setup"))
 	}
@@ -100,36 +106,49 @@ func Test_v1_admin_billing_plans(t *testing.T) {
 	billingGroup(t, "billing-plans", true)
 }
 
-// A change to a plan that would email an owner waits for the billing emails: the
-// whole request is refused and nothing changes.
-func Test_v1_admin_billing_plans_update_held(t *testing.T) {
-	client := tests.New(t)
-	exec(t, client, recordedSQL(t, "billing-plans.setup"))
-	mona := tests.NewBrowser(t, client.Client)
-	mona.Replay("billing-plans.login.manager.csrf-cookie")
-	mona.Replay("billing-plans.login.manager")
-	mona.Send(http.MethodPost, twoStepPath, map[string]any{"code": codeFor(t, client, billingManagerSecret, 0)}, nil).AssertStatus(http.StatusOK)
-
-	growth := "/api/v1/admin/billing-plans/0b1a0000-0000-4000-8000-000000009301"
-	// Acme Group, on Growth, has an owner: a shorter retention would email her.
-	shorter := map[string]any{"devices": 10, "alerts": 500, "retention_days": 100, "branding": 1, "data_points": nil}
-	res := mona.Send(http.MethodPatch, growth, map[string]any{"allowances": shorter, "confirm_affected": 1, "confirm_retention": true}, nil)
-	res.AssertStatus(http.StatusNotImplemented)
-	if !strings.Contains(string(res.Body), `"operation":"v1.admin.billing-plans.update"`) {
-		t.Errorf("the refusal names another operation: %s", res.Body)
+// A plan edit that owes Acme Group's owner emails: a confirmed shorter retention, one
+// email per shortened organization, and a device limit at what is placed, warned at 80%
+// and 100% once this month. They are queued once the edit commits; the worker sends
+// them as PHP's did.
+func Test_v1_admin_billing_plans_emails(t *testing.T) {
+	var mails *mailtest.Fake
+	var jobs *queuetest.Fake
+	client, _ := billingGroup(t, "billing-emails", true, func(client *laraveltest.Client) {
+		mails = mailtest.New(client)
+		jobs = queuetest.New(client)
+	})
+	for _, queued := range jobs.Pushed[billing.DeliverBillingEmail]() {
+		if queued.Queue != "alerts" {
+			t.Errorf("queued on %q", queued.Queue)
+		}
+		if err := queued.Job.Handle(client.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// A device limit at what Acme Group already holds would warn its owner too.
-	exec(t, client, `update public.devices set limit_place_at = now() where id in (select device.id from public.devices device
-		join public.organizations organization on organization.id = device.organization_id
-		where organization.billing_account_id = (select billing_account_id from public.billing_plan_assignments where billing_plan_id = 9301 and ended_at is null)
-		order by device.id limit 2)`)
-	lower := map[string]any{"devices": 2, "alerts": 500, "retention_days": 400, "branding": 1, "data_points": nil}
-	mona.Send(http.MethodPatch, growth, map[string]any{"allowances": lower, "confirm_affected": 1}, nil).AssertStatus(http.StatusNotImplemented)
 
-	if floors := value[int](t, client, `select count(*) from public.telemetry_retention_floors`); floors != 0 {
-		t.Errorf("%d retention floors were written", floors)
+	var want []struct {
+		From    []struct{ Email, Name string }
+		To      []struct{ Email, Name string }
+		Subject string
+		Text    string
 	}
-	if allowance := value[int](t, client, `select value from public.billing_plan_allowances where billing_plan_id = 9301 and kind = 'devices'`); allowance != 10 {
-		t.Errorf("the device limit is %d", allowance)
+	if err := json.Unmarshal([]byte(tests.Recorded(t, "billing-emails.mails").Response.Body), &want); err != nil {
+		t.Fatal(err)
+	}
+	got := mails.Emails()
+	if len(got) != len(want) {
+		t.Fatalf("sent %d emails, PHP sent %d", len(got), len(want))
+	}
+	for i, w := range want {
+		email := got[i]
+		if email.Subject != w.Subject || email.Text != w.Text {
+			t.Errorf("email %d: %q\n%s\nPHP: %q\n%s", i, email.Subject, email.Text, w.Subject, w.Text)
+		}
+		if len(email.To) != 1 || email.To[0].Email != w.To[0].Email {
+			t.Errorf("email %d to %+v, PHP %+v", i, email.To, w.To)
+		}
+		if email.From.Email != w.From[0].Email || email.From.Name != w.From[0].Name {
+			t.Errorf("email %d from %+v, PHP %+v", i, email.From, w.From[0])
+		}
 	}
 }

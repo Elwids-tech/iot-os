@@ -16,7 +16,6 @@ import (
 	"app/domain/audit"
 	"app/domain/organizations"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
@@ -406,11 +405,6 @@ func StorePlan(r *web.Request) *web.Response {
 	return planAnswer(r, uuid, http.StatusCreated, nil)
 }
 
-// heldPart refuses a request whose answer needs a part a later phase ports.
-type heldPart struct{ part string }
-
-func (h *heldPart) Error() string { return h.part + " is not ported to this build" }
-
 // UpdatePlan changes a plan (`v1.admin.billing-plans.update`); `allowances`, when sent,
 // is the plan's complete set.
 func UpdatePlan(r *web.Request) *web.Response {
@@ -434,7 +428,9 @@ func UpdatePlan(r *web.Request) *web.Response {
 	}
 	confirmRetention := input.Bool(fields.Values["confirm_retention"])
 
+	committed := &afterCommit{}
 	err := db.Transaction(r, func(ctx context.Context) error {
+		ctx = committed.collect(ctx)
 		change := func() error { return applyPlanUpdate(ctx, plan, values, user.ID, confirm) }
 		if !values.allowancesGiven {
 			return change()
@@ -449,13 +445,13 @@ func UpdatePlan(r *web.Request) *web.Response {
 
 		return guardRetention(ctx, organizationIDs, change, "plan_edited", confirmRetention)
 	})
-	var held *heldPart
 	switch {
-	case errors.As(err, &held):
-		return conformance.Refuse("v1.admin.billing-plans.update", conformance.NotPorted)
 	case input.AnswerOf(err) != nil:
 		return input.AnswerOf(err)
 	case err != nil:
+		return web.Fail(err)
+	}
+	if err := committed.run(r); err != nil {
 		return web.Fail(err)
 	}
 
@@ -568,8 +564,7 @@ func samePointer[T comparable](a, b *T) bool {
 }
 
 // recheckDeviceLimit is DeviceLimit::recheck: the month's peak raised to the devices
-// holding a place now, and the 80% and 100% warnings checked. The warnings' emails are
-// not ported, so a recheck that owes one is held.
+// holding a place now, and the 80% and 100% warnings checked once the change commits.
 func recheckDeviceLimit(ctx context.Context, account int64) error {
 	count, err := db.SelectOne[int64](ctx, `select count(*) from public.devices where limit_place_at is not null
 		and organization_id in (select id from public.organizations where billing_account_id = ? and deleted_at is null)`, account)
@@ -583,31 +578,19 @@ func recheckDeviceLimit(ctx context.Context, account int64) error {
 		return err
 	}
 	limit, err := accountAllowance(ctx, account, "devices")
-	if err != nil || limit == nil || count == 0 {
+	if err != nil {
 		return err
 	}
-	for _, percent := range []int64{80, 100} {
-		if count*100 < percent**limit {
-			continue
-		}
-		owed, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.billing_account_owners where billing_account_id = ?)
-			and not exists (select 1 from public.billing_notices where billing_account_id = ? and kind = 'usage_threshold' and key = ?)`,
-			account, account, fmt.Sprintf("devices:%s:%d", month[:7], percent))
-		if err != nil {
-			return err
-		}
-		if owed {
-			return &heldPart{"a usage threshold email"}
-		}
-	}
 
-	return nil
+	return later(ctx, func(ctx context.Context) error {
+		return CheckThresholds(ctx, account, "devices", month, count, limit)
+	})
 }
 
 // guardRetention is RetentionGuard::around: a change that shortens organizations'
 // telemetry retention needs confirming (409 otherwise); once confirmed, each shortened
-// organization keeps its previous period for the grace days. The owners' emails are
-// not ported, so a shortening that owes one is held.
+// organization keeps its previous period for the grace days, and its account's owners
+// hear of it once the change commits.
 func guardRetention(ctx context.Context, organizationIDs []int64, change func() error, reason string, confirmed bool) error {
 	type retained struct {
 		organization *organizations.Organization
@@ -674,26 +657,46 @@ func guardRetention(ctx context.Context, organizationIDs []int64, change func() 
 			"retention": map[string]any{"deletion_from": until.Format("2006-01-02T15:04:05Z"), "organizations": listed},
 		}).WithStatus(http.StatusConflict))
 	}
+	floors := map[int64]int64{}
 	for _, id := range shortened {
-		if _, err := db.Exec(ctx, `insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at) values (?, ?, ?, ?, ?)`,
-			id, before[id].days, until, reason, stampNow(ctx)); err != nil {
-			return err
-		}
-		account := after[id].organization.BillingAccountID
-		if account == nil {
-			continue
-		}
-		owners, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.billing_account_owners owner join public.billing_accounts account on account.id = owner.billing_account_id
-			where owner.billing_account_id = ? and account.deleted_at is null)`, *account)
+		floor, err := db.SelectOne[int64](ctx, `insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at) values (?, ?, ?, ?, ?) returning id`,
+			id, before[id].days, until, reason, stampNow(ctx))
 		if err != nil {
 			return err
 		}
-		if owners {
-			return &heldPart{"a retention reduction email"}
-		}
+		floors[id] = floor
 	}
 
-	return nil
+	return later(ctx, func(ctx context.Context) error {
+		for _, id := range shortened {
+			if err := warnRetention(ctx, after[id].organization, floors[id], before[id].days, after[id].days, until); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+// warnRetention is RetentionGuard::warn: one email per reduction, keyed by its floor, so
+// a second change the same day is emailed too.
+func warnRetention(ctx context.Context, organization *organizations.Organization, floor int64, fromDays, toDays int, until time.Time) error {
+	if organization.BillingAccountID == nil {
+		return nil
+	}
+	accounts, err := db.Select[struct {
+		UUID string
+		Name string
+	}](ctx, `select uuid::text as uuid, name from public.billing_accounts where id = ? and deleted_at is null`, *organization.BillingAccountID)
+	if err != nil || len(accounts) == 0 {
+		return err
+	}
+	_, err = sendNotice(ctx, *organization.BillingAccountID, "retention_reduction", fmt.Sprintf("%s:floor:%d", organization.UUID, floor), BillingMail{
+		Kind: "retention_reduced", AccountUUID: accounts[0].UUID, AccountName: accounts[0].Name, Organization: organization.Name,
+		FromDays: fromDays, ToDays: toDays, DeletionFrom: until.Format("2006-01-02T15:04:05Z"),
+	})
+
+	return err
 }
 
 // SetPlanPrices sets a plan's prices from next month (`v1.admin.billing-plans.prices.update`);

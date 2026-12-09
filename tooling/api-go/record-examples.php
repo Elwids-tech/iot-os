@@ -3112,6 +3112,82 @@ DB::table('billing_device_peaks')->delete();
 DB::table('activity_log')->where('event', 'like', 'billing_plan.%')->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
 
+/* emails */
+
+// A plan edit that owes the owners an email (spec 029 FR-020, FR-025): Fleet, on Acme
+// Group's account, whose owner is Asha. Confirming a shorter retention emails her once per
+// shortened organization. Four of its devices hold a place: a limit of 5 warns at 80%, a
+// limit of 4 at 100%, once each this month, so lowering it to 3 sends nothing new. The emails go out
+// once the change commits, on the alerts queue, and the worker's turn sends them.
+$billingSQL('billing-emails.setup', <<<'SQL'
+    do $$
+    declare
+        acme_group bigint := (select billing_account_id from public.organizations where slug = 'acme-manufacturing');
+    begin
+        insert into public.billing_plans (id, uuid, name, description, archived_at, created_at, updated_at) values
+            (9401, '0b1a0000-0000-4000-8000-000000009401', 'Fleet', null, null, '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00');
+        insert into public.billing_plan_allowances (billing_plan_id, kind, value) values (9401, 'devices', 1000), (9401, 'retention_days', 400);
+        insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at, ended_at, end_reason) values
+            ('0b1a0000-0000-4000-8000-000000009411', acme_group, 9401, 'paid', '2026-01-05 08:00:00+00', null, null);
+        update public.devices set limit_place_at = '2026-01-05 08:00:00+00' where id in (select device.id from public.devices device
+            join public.organizations organization on organization.id = device.organization_id
+            where organization.billing_account_id = acme_group order by device.id limit 4);
+    end
+    $$
+    SQL);
+$fleet = $billingPlan('0b1a0000-0000-4000-8000-000000009401');
+[, , $mona] = $billingPeople('billing-emails');
+$billingStep('billing-emails', 'billing-emails.retention', $mona, 'PATCH', $fleet,
+    ['allowances' => ['devices' => 1000, 'retention_days' => 100], 'confirm_affected' => 1, 'confirm_retention' => true], 200);
+foreach (['near' => 5, 'reached' => 4, 'lower' => 3] as $case => $devices) {
+    $billingStep('billing-emails', "billing-emails.devices.{$case}", $mona, 'PATCH', $fleet,
+        ['allowances' => ['devices' => $devices, 'retention_days' => 100], 'confirm_affected' => 1], 200);
+}
+$billingEffects('billing-emails.effects', <<<'SQL'
+    select json_build_object(
+        'notices', (select coalesce(json_agg(json_build_object('account', (select name from public.billing_accounts where id = billing_account_id), 'kind', kind,
+            'key', regexp_replace(regexp_replace(key, ':floor:[0-9]+$', ':floor:'), ':[0-9]{4}-[0-9]{2}:', ':month:'),
+            'organization', (select slug from public.organizations where uuid::text = split_part(key, ':', 1)),
+            'floor', (select json_build_object('organization', (select slug from public.organizations where id = floor.organization_id), 'days', floor.days)
+                from public.telemetry_retention_floors floor where key like '%:floor:' || floor.id),
+            'sent', sent_at is not null) order by kind, key), '[]') from public.billing_notices),
+        'floors', (select coalesce(json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id), 'days', days,
+            'reason', reason, 'until', until::date - current_date) order by organization_id), '[]') from public.telemetry_retention_floors),
+        'peaks', (select coalesce(json_agg(json_build_object('account', (select name from public.billing_accounts where id = billing_account_id),
+            'this_month', month = date_trunc('month', now() at time zone 'UTC')::date, 'peak', peak) order by billing_account_id), '[]') from public.billing_device_peaks)
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-emails');
+// The worker's turn: each billing email queued, in order.
+config(['mail.default' => 'array']);
+app('mail.manager')->forgetMailers();
+foreach (DB::table('jobs')->where('queue', 'alerts')->orderBy('id')->get() as $row) {
+    DB::table('jobs')->where('id', $row->id)->delete();
+    app()->call([unserialize(json_decode($row->payload, false, 512, JSON_THROW_ON_ERROR)->data->command), 'handle']);
+}
+$examples['billing-emails.mails'] = ['request' => ['method' => 'LIST', 'path' => '', 'body' => null, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()
+        ->map(function ($sent): array {
+            $email = $sent->getOriginalMessage();
+
+            return [
+                'from' => array_map(fn ($a) => ['email' => $a->getAddress(), 'name' => $a->getName()], $email->getFrom()),
+                'to' => array_map(fn ($a) => ['email' => $a->getAddress(), 'name' => $a->getName()], $email->getTo()),
+                'subject' => $email->getSubject(),
+                'text' => $email->getTextBody(),
+            ];
+        })->values()->all()]];
+config(['mail.default' => 'log']);
+app('mail.manager')->forgetMailers();
+DB::table('billing_plan_assignments')->where('billing_plan_id', 9401)->delete();
+DB::table('billing_plans')->where('id', 9401)->delete();
+DB::table('devices')->where('limit_place_at', '2026-01-05 08:00:00+00')->update(['limit_place_at' => null]);
+DB::table('telemetry_retention_floors')->delete();
+DB::table('billing_device_peaks')->delete();
+DB::table('billing_notices')->delete();
+DB::table('activity_log')->where('event', 'like', 'billing_plan.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
+
 /* ------------------------------------------- what the device runtime asks and collects */
 
 // The runtime's own routes (spec 041, T062, T063): the snapshot it reconciles against and
