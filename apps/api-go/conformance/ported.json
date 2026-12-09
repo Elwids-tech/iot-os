@@ -704,6 +704,10 @@
     "geospatial.retry": {
       "contract": "sha256:845eaec13f50a933bf31e8e74c7b1798ccf8a759977cdc48c3a8de794d5bd241",
       "ported_in": "418"
+    },
+    "geospatial.map": {
+      "contract": "sha256:eb3ece054c169d20eaaaa67d5b68321984efdd8927f4ad779b19b46971d9d912",
+      "ported_in": "419"
     }
   }
 }

@@ -82,6 +82,10 @@ func Test_integration_geofences(t *testing.T) {
 		"retry.succeeded", "retry", "retry.unknown", "retry.not-a-number", "retry.narrow", "retry.lacks",
 		"update.narrow", "update.outside", "update.unknown", "update.invalid", "update.stale", "update",
 		"index", "index.narrow", "index.reader", "show", "show.dock", "show.dock.narrow", "show.unknown", "show.not-a-uuid", "show.no-token")
+	// The map (Part 11m), Pump 01's geofence workflow with an alert open.
+	exec(t, client, recordedSQL(t, "apps.geofences-alert"))
+	replay("map.invalid", "map.invalid.shape", "map.outside", "map.narrow", "map.lacks", "map", "map.fence", "map.removing", "map.unknown-fence", "map.runtime-500")
+	exec(t, client, `delete from public.automation_alerts where uuid = '00000000-0000-4000-8000-0000000abaa9'`)
 	// An operation UUID is held to a hash of the request that names the geofence's UUID,
 	// which each build made its own: each build's hash is the same request's, and then
 	// this build's is put down as PHP's for the rest of what it left to compare.

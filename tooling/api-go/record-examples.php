@@ -7588,6 +7588,67 @@ $fenceSend('show.dock.narrow', 'GET', 'geofences/00000000-0000-4000-8000-0000000
 $fenceSend('show.unknown', 'GET', 'geofences/00000000-0000-4000-8000-0000000abacf', null, 404, 'a geofence that is not there');
 $fenceSend('show.not-a-uuid', 'GET', 'geofences/yard', null, 404, 'a name where the UUID goes');
 $fenceSend('show.no-token', 'GET', 'geofences/'.$yard, null, 401, 'no token', 0);
+// The map of where devices are (Part 11m): each requested device's location binding,
+// its geofence assignment (of the geofence named, if one is) and the workflow's applied
+// deployment sent to the runtime, which answers each device's latest fix and trail;
+// the control plane adds whether the device's geofence workflow has an alert open.
+// Each request names devices with one assignment at most, as PHP takes the first
+// assignment the table holds.
+$fenceAlert = <<<'SQL'
+    insert into public.automation_alerts (uuid, organization_id, automation_workflow_id, automation_deployment_id, episode, kind, severity, activated_at, cleared_at,
+        created_at, updated_at)
+      select '00000000-0000-4000-8000-0000000abaa9', a.organization_id, a.automation_workflow_id, p.id, 1, 'workflow', 'warning', '2026-01-10 08:30:00+00', null,
+          '2026-01-10 08:30:00+00', '2026-01-10 08:30:00+00'
+        from public.geofence_assignments a join public.device_location_bindings b on b.id = a.device_location_binding_id
+        join public.automation_workflows w on w.id = a.automation_workflow_id join public.automation_deployments p on p.uuid = w.applied_deployment_uuid
+        where b.uuid = '00000000-0000-4000-8000-0000000abab1';
+    SQL;
+DB::unprepared($fenceAlert);
+$examples['apps.geofences-alert'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $fenceAlert, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$fix = json_decode((string) file_get_contents(base_path('../../contracts/location/v1/fix.fixture.json')), true, 512, JSON_THROW_ON_ERROR);
+$mapped = static function (string $binding, string $code, array $more = []) use ($fix, $fenceDevice, $acme): array {
+    $device = $fenceDevice($code);
+
+    return ['device_uuid' => $device->uuid, 'device_name' => $device->name, 'binding_uuid' => $binding,
+        'latest' => [...$fix, 'binding_uuid' => $binding, 'organization_uuid' => $acme->uuid, 'device_uuid' => $device->uuid],
+        'condition' => 'outside', 'active' => true, 'geometry' => ['type' => 'Polygon', 'coordinates' => [[[79.85, 6.92], [79.86, 6.92], [79.86, 6.93], [79.85, 6.92]]]],
+        'trail' => ['segments' => [[['event_id' => $fix['event_id'], 'observed_at' => $fix['observed_at'], 'received_at' => $fix['received_at'], 'historical' => false,
+            'point' => $fix['point']]]], 'sampled' => false], ...$more];
+};
+$mapAnswer = static fn (array $devices): array => ['status' => 200, 'body' => json_encode(['devices' => $devices], JSON_UNESCAPED_SLASHES)];
+$mapTimes = static function (string $name) use (&$examples): void {
+    $examples[$name]['runtime']['request']['moments'] = ['from', 'to'];
+};
+$fenceSend('map.invalid', 'POST', 'location-map/query', [], 422, 'a map without anything');
+$fenceSend('map.invalid.shape', 'POST', 'location-map/query', ['device_uuids' => ['pump-01', 'pump-01'], 'trail_window' => '2h', 'include_trails' => 'maybe',
+    'geofence_uuid' => 'yard'], 422, 'a map of the wrong shape');
+$fenceSend('map.outside', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('valve-05')->uuid], 'trail_window' => '1h', 'include_trails' => false],
+    403, 'a device outside the grant');
+$fenceSend('map.narrow', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-02')->uuid], 'trail_window' => '1h', 'include_trails' => false],
+    403, 'a device outside a narrower grant', 21);
+$fenceSend('map.lacks', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-01')->uuid], 'trail_window' => '1h', 'include_trails' => false],
+    403, 'an application that reads no locations', 22);
+$fenceSend('map', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-01')->uuid, $fenceDevice('fan-06')->uuid], 'trail_window' => '24h', 'include_trails' => true],
+    200, "Pump 01 wandering out of the yard, and a device the runtime knows nothing more of", 20,
+    [$mapAnswer([$mapped('00000000-0000-4000-8000-0000000abab1', 'pump-01'), $mapped('00000000-0000-4000-8000-0000000ababf', 'fan-06', ['latest' => null, 'condition' => 'unknown',
+        'active' => false, 'geometry' => null, 'trail' => ['segments' => [], 'sampled' => false]])])]);
+$mapTimes('apps.geofences.map');
+$examples['apps.geofences.map']['runtime']['request']['generated'] = ['items.0.operation_uuid'];
+$fenceSend('map.fence', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('meter-03')->uuid], 'trail_window' => '1h', 'include_trails' => '0',
+    'geofence_uuid' => '00000000-0000-4000-8000-0000000abac1'], 200, "Meter 03 under the Dock geofence, its workflow never deployed", 20,
+    [$mapAnswer([$mapped('00000000-0000-4000-8000-0000000abab3', 'meter-03', ['condition' => 'inside', 'active' => false])])]);
+$mapTimes('apps.geofences.map.fence');
+$fenceSend('map.removing', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-02')->uuid], 'trail_window' => '7d', 'include_trails' => 1], 200,
+    'Pump 02 being taken out of the yard, and a runtime that lists no devices', 20, [['status' => 200, 'body' => '{"devices":null}']]);
+$mapTimes('apps.geofences.map.removing');
+$fenceSend('map.unknown-fence', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('pump-01')->uuid], 'trail_window' => '6h', 'include_trails' => false,
+    'geofence_uuid' => '00000000-0000-4000-8000-0000000abacf'], 200, 'a geofence that is not there', 20, [['status' => 200, 'body' => '{}']]);
+$mapTimes('apps.geofences.map.unknown-fence');
+$fenceSend('map.runtime-500', 'POST', 'location-map/query', ['device_uuids' => [$fenceDevice('fan-06')->uuid], 'trail_window' => '6h', 'include_trails' => false], 503,
+    'a runtime that fails', 20, [['status' => 500, 'body' => '{"message":"boom"}']]);
+$mapTimes('apps.geofences.map.runtime-500');
+DB::table('automation_alerts')->where('uuid', '00000000-0000-4000-8000-0000000abaa9')->delete();
 $fenceEffects = <<<'SQL'
     with made as (
         select uuid::text as uuid from public.geofences where uuid::text not like '00000000-0000-4000-8000-0000000aba%'

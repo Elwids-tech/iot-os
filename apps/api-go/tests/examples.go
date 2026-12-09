@@ -62,7 +62,7 @@ type Example struct {
 	// Numbered are the places in the body (dotted paths) that hold an id a sequence
 	// made while answering: they must hold a whole number in either answer.
 	Numbered []string `json:"numbered"`
-	// Unordered are the lists of the body (top-level keys) that come in no order.
+	// Unordered are the lists of the body (keys, or dotted paths) that come in no order.
 	Unordered []string `json:"unordered"`
 	// Sealed are the places in the body (dotted paths) that hold text encrypted with the
 	// application key: they must hold the same text once opened.
@@ -84,6 +84,10 @@ type RuntimeExchange struct {
 		// Generated are the places in the body (dotted paths) that hold a UUID made while
 		// answering, so two bodies made at different times compare equal.
 		Generated []string `json:"generated"`
+		// Moments are the places in the body that hold the time the request was made.
+		Moments []string `json:"moments"`
+		// Unordered are the lists of the body (dotted paths) that come in no order.
+		Unordered []string `json:"unordered"`
 	} `json:"request"`
 	Response struct {
 		Status int    `json:"status"`

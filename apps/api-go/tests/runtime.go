@@ -108,6 +108,16 @@ func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			generatedAt(sent, place)
 		}
+		for _, place := range want.Moments {
+			if !atMoment(got, place) {
+				rt.t.Errorf("example %s: %s in what was sent the runtime is not a time: %s", name, place, body)
+			}
+			atMoment(sent, place)
+		}
+		for _, list := range want.Unordered {
+			unordered(got, list)
+			unordered(sent, list)
+		}
 		if !reflect.DeepEqual(got, sent) {
 			rt.t.Errorf("example %s: sent the runtime %s, the PHP application sent %s", name, body, want.Body)
 		}
