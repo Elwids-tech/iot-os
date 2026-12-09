@@ -244,6 +244,12 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/telemetry/history", Handler: integrations.TelemetryHistory, Throttle: &integrationLimit, Application: "telemetry:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/location-bindings", Handler: integrations.LocationBindings, Throttle: &integrationLimit, Application: "telemetry:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/locations/{event}", Handler: integrations.LocationShow, Throttle: &integrationLimit, Application: "telemetry:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/geofences", Handler: integrations.GeofenceIndex, Throttle: &integrationLimit, Application: "geofences:read"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/geofences/{uuid}", Handler: integrations.GeofenceShow, Throttle: &integrationLimit, Application: "geofences:read"},
+	{Method: http.MethodPost, Path: "/integration/v1/organizations/{organization}/geofences", Handler: integrations.GeofenceStore, Throttle: &integrationLimit, Application: "geofences:activate"},
+	{Method: http.MethodPut, Path: "/integration/v1/organizations/{organization}/geofences/{uuid}", Handler: integrations.GeofenceUpdate, Throttle: &integrationLimit, Application: "geofences:activate"},
+	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/geofences/{uuid}/activations/{batch}", Handler: integrations.GeofenceActivation, Throttle: &integrationLimit, Application: "geofences:read"},
+	{Method: http.MethodPost, Path: "/integration/v1/organizations/{organization}/geofences/{uuid}/activations/{batch}/items/{item}/retry", Handler: integrations.GeofenceRetry, Throttle: &integrationLimit, Application: "geofences:activate"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices", Handler: integrations.Devices, Throttle: &integrationLimit, Application: "devices:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}", Handler: integrations.Device, Throttle: &integrationLimit, Application: "devices:read", Partner: true},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/alerts", Handler: integrations.Alerts, Throttle: &integrationLimit, Application: "alerts:read"},
@@ -383,13 +389,13 @@ type WellFormed struct{}
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
-	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true,
+	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
 // each with the most digits it may have, or 0 for any number of them (a dashboard's
 // version is `[0-9]{1,9}`).
-var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9}
+var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0}
 
 func number(segment string) bool {
 	_, constrained := numbers[segment]
