@@ -15,6 +15,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"app/support/passport"
 	"app/support/webpush"
 )
 
@@ -89,6 +90,15 @@ type Settings struct {
 	// PassportPublicKey checks the signature of a person's token that a partner
 	// application sends (PASSPORT_PUBLIC_KEY, ADR-033). Empty: no such token is valid.
 	PassportPublicKey string
+	// PassportPrivateKey signs the access tokens this build issues (PASSPORT_PRIVATE_KEY).
+	// Empty: no token can be issued.
+	PassportPrivateKey string
+	// AppKey is the application's key as its encrypter holds it, which seals OAuth
+	// codes and refresh tokens (APP_KEY).
+	AppKey []byte
+	// AgentRedirectDomains are the return addresses an agent may register, as URL
+	// prefixes, or `*` for any (IOT_AGENTS_REDIRECT_DOMAINS, `mcp.redirect_domains`).
+	AgentRedirectDomains []string
 }
 
 // Source is how the settings reach a request: the application's services embed it.
@@ -177,7 +187,10 @@ func Read(env *config.Env) Settings {
 		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:             env.String("IOT_WORKER_NAME", ""),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
-		PassportPublicKey: strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
+		PassportPublicKey:    strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
+		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
+		AppKey:               passport.Key(env.String("APP_KEY", "")),
+		AgentRedirectDomains: compact(strings.Split(env.String("IOT_AGENTS_REDIRECT_DOMAINS", "*"), ",")),
 	}
 }
 

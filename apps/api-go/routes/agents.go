@@ -1,0 +1,29 @@
+package routes
+
+import (
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+
+	"app/domain/agents"
+)
+
+// Agents registers the OAuth server's routes outside /api (routes/ai.php in the PHP
+// application): discovery and registration for agents, the token endpoint for agents
+// and partner applications. None has a session.
+func Agents(route *routing.Router, cfg *config.Config) {
+	agentsOnly := route.Middleware(agents.Deployment{})
+	agentsOnly.Get("/.well-known/oauth-protected-resource", agents.ProtectedResource)
+	agentsOnly.Get("/.well-known/oauth-authorization-server", agents.AuthorizationServer)
+	agentsOnly.Get("/.well-known/oauth-protected-resource/{path...}", agents.NestedProtectedResource)
+	agentsOnly.Get("/.well-known/oauth-authorization-server/{path...}", agents.AuthorizationServer)
+	route.Middleware(agents.Deployment{}, agents.RegisterLimit).Post("/oauth/register", agents.Register)
+
+	// Shared with partner applications while either switch is on.
+	route.Middleware(agents.Deployment{Any: true}, agents.TokenLimit, agents.Resource{}).Post("/oauth/token", agents.Token)
+}
+
+// Bare registers the routes with no session and no API middleware.
+func Bare(route *routing.Router, cfg *config.Config) {
+	Health(route, cfg)
+	Agents(route, cfg)
+}

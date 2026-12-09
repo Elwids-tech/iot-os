@@ -410,6 +410,23 @@ $browser = static function () use ($boot, &$examples): object {
          * @param  array<string, mixed>|null  $body
          * @param  array<string, string>  $headers
          */
+        /**
+         * A form, sent as an OAuth client sends one: urlencoded, kept as the text sent.
+         *
+         * @param  array<string, string>  $headers
+         */
+        public function sendForm(string $name, string $method, string $path, string $form, array $headers = []): int
+        {
+            $this->form = $form;
+            try {
+                return $this->send($name, $method, $path, null, ['Content-Type' => 'application/x-www-form-urlencoded', ...$headers]);
+            } finally {
+                $this->form = null;
+            }
+        }
+
+        private ?string $form = null;
+
         public function send(string $name, string $method, string $path, ?array $body = null, array $headers = ['Origin' => ORIGIN]): int
         {
             $headers = ['Accept' => 'application/json', ...$headers];
@@ -467,7 +484,11 @@ $browser = static function () use ($boot, &$examples): object {
                 return Http::response($answer['body'] ?? '', $answer['status'] ?? 200, ['Content-Type' => 'application/json']);
             });
             $kernel = $app->make(HttpKernel::class);
-            $request = Request::create($path, $method, [], $this->cookies, [], $server, $body === null ? null : (string) json_encode($body));
+            $posted = [];
+            if ($this->form !== null) {
+                parse_str($this->form, $posted);
+            }
+            $request = Request::create($path, $method, $posted, $this->cookies, [], $server, $this->form ?? ($body === null ? null : (string) json_encode($body)));
             $response = $kernel->handle($request);
             // A streamed answer is written as it is made: what it wrote is its body.
             $streamed = null;
@@ -501,14 +522,14 @@ $browser = static function () use ($boot, &$examples): object {
             sort($cookies);
 
             $kept = [];
-            foreach (['Content-Type', 'Cache-Control', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After', 'Allow', 'Vary', ...CROSS_ORIGIN] as $header) {
+            foreach (['Content-Type', 'Cache-Control', 'Pragma', 'WWW-Authenticate', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After', 'Allow', 'Vary', ...CROSS_ORIGIN] as $header) {
                 if ($response->headers->has($header)) {
                     $kept[$header] = (string) $response->headers->get($header);
                 }
             }
             $content = $streamed ?? (string) $response->getContent();
             $this->examples[$name] = [
-                'request' => ['method' => $method, 'path' => $path, 'body' => $body, 'headers' => $headers],
+                'request' => ['method' => $method, 'path' => $path, 'body' => $this->form ?? $body, 'headers' => $headers],
                 'response' => [
                     'status' => $response->getStatusCode(),
                     'headers' => $kept,
@@ -8461,6 +8482,307 @@ DB::table('organizations')->where('id', $acme->getKey())->update(['partner_conne
 putenv('IOT_BUILDING_WRITES_ENABLED');
 unset($_ENV['IOT_BUILDING_WRITES_ENABLED'], $_SERVER['IOT_BUILDING_WRITES_ENABLED']);
 foreach (['IOT_PARTNER_CONNECTIONS_ENABLED' => 'false', 'PASSPORT_PRIVATE_KEY' => null, 'PASSPORT_PUBLIC_KEY' => null] as $variable => $value) {
+    if ($value === null) {
+        putenv($variable);
+        unset($_ENV[$variable], $_SERVER[$variable]);
+    } else {
+        putenv("{$variable}={$value}");
+        $_ENV[$variable] = $_SERVER[$variable] = $value;
+    }
+}
+
+/* ------------------------------------------------------------- the OAuth server */
+
+// Agents and partner applications get their tokens from Passport (spec 041, Part 12a):
+// discovery, dynamic registration and the token endpoint. Codes and refresh tokens are
+// sealed as league seals them, with the application's key; access tokens are signed
+// with a key pair of the recording's own, whose halves the Go build is given too.
+// Every table touched is put back afterwards.
+$oauthTables = ['oauth_clients', 'oauth_auth_codes', 'oauth_access_tokens', 'oauth_refresh_tokens'];
+$app = $boot();
+DB::statement('create schema if not exists recorded_oauth');
+foreach ($oauthTables as $table) {
+    DB::statement("drop table if exists recorded_oauth.{$table}");
+    DB::statement("create table recorded_oauth.{$table} as table public.{$table}");
+}
+$oauthKey = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+openssl_pkey_export($oauthKey, $oauthPrivate);
+$oauthPublic = openssl_pkey_get_details($oauthKey)['key'];
+$oauthEnv = static function (string $agents, string $partners, string $domains = '*') use ($oauthPrivate, $oauthPublic): void {
+    foreach (['IOT_AGENTS_ENABLED' => $agents, 'IOT_PARTNER_CONNECTIONS_ENABLED' => $partners, 'IOT_AGENTS_REDIRECT_DOMAINS' => $domains,
+        'PASSPORT_PRIVATE_KEY' => $oauthPrivate, 'PASSPORT_PUBLIC_KEY' => $oauthPublic] as $variable => $value) {
+        putenv("{$variable}={$value}");
+        $_ENV[$variable] = $_SERVER[$variable] = $value;
+    }
+};
+$oauthEnv('true', 'false');
+$examples['oauth.key'] = ['request' => ['method' => 'KEY', 'path' => '', 'body' => ['private' => $oauthPrivate, 'public' => $oauthPublic], 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// What league seals with: the application's key, as Passport hands it over.
+$oauthSeal = static fn (array $payload): string => \Defuse\Crypto\Crypto::encryptWithPassword(
+    (string) json_encode($payload), base64_decode('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='));
+$oauthClient = static fn (int $n): string => sprintf('00000000-0000-4000-8000-00000000ac%02d', $n);
+$verifier = str_repeat('verifier-', 5).'0';
+$challenge = strtr(rtrim(base64_encode(hash('sha256', $verifier, true)), '='), '+/', '-_');
+$agentReturn = 'https://agent.example.test/callback';
+$asha = (string) User::query()->where('email', 'admin@example.test')->value('id');
+$partnerSecret = 'partner-secret-0123456789';
+$hashedSecret = Hash::make($partnerSecret);
+
+// Clients: 1 an agent's, 2 revoked, 3 a partner's (with a secret), 4 that may not
+// refresh, 5 a service with a secret, 6 a service without one, 7 that may only refresh.
+$oauthSetup = sprintf(<<<'SQL'
+    insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at) values
+        ('00000000-0000-4000-8000-00000000ac01', 'Agent', null, null, '["https:\/\/agent.example.test\/callback"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac02', 'Revoked agent', null, null, '["https:\/\/agent.example.test\/callback"]', '["authorization_code","refresh_token"]', true, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac03', 'Partner', '%s', null, '["https:\/\/partner.example.test\/callback"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac04', 'No refresh', null, null, '["https:\/\/agent.example.test\/callback","https:\/\/agent.example.test\/other"]', '["authorization_code"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac05', 'Service', '%s', null, '[]', '["client_credentials"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac06', 'Public service', null, null, '[]', '["client_credentials"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac07', 'Refresh only', null, null, '["https:\/\/agent.example.test\/callback"]', '["refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00');
+    SQL, $hashedSecret, $hashedSecret);
+
+// Codes, each with a row unless noted: what it is for, its client, return address,
+// scopes, challenge and method, and when it expires.
+$codes = [
+    'code' => [1, $agentReturn, ['mcp:use'], $challenge, 'S256', 4102444800],
+    'plain' => [1, $agentReturn, [], $verifier, 'plain', 4102444800],
+    'form' => [1, $agentReturn, ['mcp:use'], $challenge, 'S256', 4102444800],
+    'partner' => [3, null, ['*', 'mcp:use'], null, null, 4102444800],
+    'partner-body' => [3, null, [], null, null, 4102444800],
+    'no-refresh' => [4, null, ['mcp:use'], $challenge, 'S256', 4102444800],
+    'expired' => [1, $agentReturn, [], $challenge, 'S256', 1577836800],
+    'revoked' => [1, $agentReturn, [], $challenge, 'S256', 4102444800],
+    'no-row' => [1, $agentReturn, [], $challenge, 'S256', 4102444800],
+    'unknown-scope' => [1, $agentReturn, ['admin'], $challenge, 'S256', 4102444800],
+    'unknown-method' => [1, $agentReturn, [], $challenge, 'S512', 4102444800],
+    'checks' => [1, $agentReturn, [], $challenge, 'S256', 4102444800],
+];
+$sealedCodes = [];
+$codeRows = [];
+foreach ($codes as $what => [$client, $return, $scopes, $codeChallenge, $method, $expires]) {
+    $id = str_pad('code'.$what, 80, '0', STR_PAD_LEFT);
+    $sealedCodes[$what] = $oauthSeal(['client_id' => $oauthClient($client), 'redirect_uri' => $return, 'auth_code_id' => $id, 'scopes' => $scopes,
+        'user_id' => $asha, 'expire_time' => $expires, 'code_challenge' => $codeChallenge, 'code_challenge_method' => $method]);
+    if ($what !== 'no-row') {
+        $codeRows[] = sprintf("('%s', (select id from public.users where email = 'admin@example.test'), '%s', '%s', %s, '%s')",
+            $id, $oauthClient($client), json_encode($scopes), $what === 'revoked' ? 'true' : 'false', date('Y-m-d H:i:s', $expires));
+    }
+}
+$sealedCodes['malformed'] = $oauthSeal(['client_id' => $oauthClient(1), 'redirect_uri' => $agentReturn, 'scopes' => [], 'user_id' => $asha, 'expire_time' => 4102444800]);
+$oauthSetup .= "\ninsert into public.oauth_auth_codes (id, user_id, client_id, scopes, revoked, expires_at) values ".implode(', ', $codeRows).';';
+
+// Refresh tokens and the access tokens they were given with.
+$refreshes = [
+    'refresh' => [1, ['mcp:use'], 4102444800, false, $asha],
+    'int-user' => [1, [], 4102444800, false, (int) $asha],
+    'expired' => [1, [], 1577836800, false, $asha],
+    'revoked' => [1, [], 4102444800, true, $asha],
+    'partner' => [3, ['mcp:use'], 4102444800, false, $asha],
+];
+$sealedRefreshes = [];
+$tokenRows = [];
+$refreshRows = [];
+foreach ($refreshes as $what => [$client, $scopes, $expires, $revoked, $user]) {
+    $access = str_pad('access'.$what, 80, '0', STR_PAD_LEFT);
+    $id = str_pad('refresh'.$what, 80, '0', STR_PAD_LEFT);
+    $sealedRefreshes[$what] = $oauthSeal(['client_id' => $oauthClient($client), 'refresh_token_id' => $id, 'access_token_id' => $access, 'scopes' => $scopes,
+        'user_id' => $user, 'expire_time' => $expires]);
+    $tokenRows[] = sprintf("('%s', (select id from public.users where email = 'admin@example.test'), '%s', null, '%s', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00', '2026-01-09 09:00:00')",
+        $access, $oauthClient($client), json_encode($scopes));
+    $refreshRows[] = sprintf("('%s', '%s', %s, '%s')", $id, $access, $revoked ? 'true' : 'false', date('Y-m-d H:i:s', $expires));
+}
+$oauthSetup .= "\ninsert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at) values ".implode(', ', $tokenRows).';';
+$oauthSetup .= "\ninsert into public.oauth_refresh_tokens (id, access_token_id, revoked, expires_at) values ".implode(', ', $refreshRows).';';
+DB::unprepared($oauthSetup);
+$examples['oauth.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $oauthSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$oauthOrder = [];
+$agent = $browser();
+$agent->address = '198.51.100.151';
+$token = static function (string $name, array|string $body, int $status, array $headers = [], ?object $session = null) use (&$oauthOrder, &$examples, $agent, $expect): void {
+    $session ??= $agent;
+    $got = is_string($body) ? $session->sendForm('oauth.token.'.$name, 'POST', '/oauth/token', $body, $headers) : $session->send('oauth.token.'.$name, 'POST', '/oauth/token', $body, $headers);
+    $expect($got, $status, 'oauth.token.'.$name);
+    $oauthOrder[] = 'oauth.token.'.$name;
+    // A token is made while answering: the Go tests open and check each one.
+    if ($status === 200) {
+        $examples['oauth.token.'.$name]['patterned'] = ['access_token' => '^eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$', 'refresh_token' => '^def50200[0-9a-f]+$'];
+        if (! isset(json_decode(json_encode($examples['oauth.token.'.$name]['response']['body']), true)['refresh_token'])) {
+            unset($examples['oauth.token.'.$name]['patterned']['refresh_token']);
+        }
+    }
+};
+$code = static fn (string $what, array $more = []): array => ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(1), 'redirect_uri' => $agentReturn,
+    'code' => $sealedCodes[$what], 'code_verifier' => $verifier, ...$more];
+$basic = static fn (string $id, string $secret): array => ['Authorization' => 'Basic '.base64_encode($id.':'.$secret)];
+
+// The grant and the client.
+$token('unsupported', ['grant_type' => 'password', 'client_id' => $oauthClient(1)], 400);
+$token('no-grant', [], 400);
+$token('no-client', ['grant_type' => 'authorization_code'], 400);
+$token('client-list', ['grant_type' => 'authorization_code', 'client_id' => [$oauthClient(1)]], 400);
+$token('not-a-uuid', ['grant_type' => 'authorization_code', 'client_id' => 'agent'], 401);
+$token('unknown-client', ['grant_type' => 'authorization_code', 'client_id' => NO_SUCH], 401);
+$token('revoked-client', ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(2)], 401);
+$token('basic-wrong', ['grant_type' => 'authorization_code'], 401, $basic($oauthClient(3), 'wrong'));
+$token('bearer-header', ['grant_type' => 'authorization_code', 'client_id' => NO_SUCH], 401, ['Authorization' => 'Bearer something']);
+$token('no-secret', ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(3)], 400);
+$token('wrong-secret', ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(3), 'client_secret' => 'wrong'], 401);
+$token('wrong-grant', ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(7)], 400);
+
+// The code.
+$token('no-code', ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(1)], 400);
+$token('bad-code', $code('code', ['code' => 'nonsense']), 400);
+$token('malformed', $code('code', ['code' => $sealedCodes['malformed']]), 400);
+$token('expired', $code('expired'), 400);
+$token('revoked', $code('revoked'), 400);
+$token('no-row', $code('no-row'), 400);
+$token('other-client', $code('partner'), 400);
+$token('no-redirect', $code('checks', ['redirect_uri' => null]), 400);
+$token('wrong-redirect', $code('checks', ['redirect_uri' => 'https://agent.example.test/other']), 400);
+$token('unknown-scope', $code('unknown-scope'), 400);
+$token('no-verifier', $code('checks', ['code_verifier' => null]), 400);
+$token('short-verifier', $code('checks', ['code_verifier' => 'short']), 400);
+$token('wrong-verifier', $code('checks', ['code_verifier' => str_repeat('x', 43)]), 400);
+$token('unknown-method', $code('unknown-method'), 500);
+$token('verifier-without-challenge', ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(3), 'client_secret' => $partnerSecret,
+    'code' => $sealedCodes['partner-body'], 'code_verifier' => $verifier], 400);
+
+// Codes that give tokens.
+$token('code', $code('code'), 200);
+$token('code.again', $code('code'), 400);
+$token('code.plain', $code('plain'), 200);
+$token('code.form', http_build_query($code('form')), 200);
+$token('code.partner', ['grant_type' => 'authorization_code', 'code' => $sealedCodes['partner']], 200, $basic($oauthClient(3), $partnerSecret));
+$token('code.partner-body', ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(3), 'client_secret' => $partnerSecret, 'code' => $sealedCodes['partner-body']], 200);
+$token('code.no-refresh', ['grant_type' => 'authorization_code', 'client_id' => $oauthClient(4), 'code' => $sealedCodes['no-refresh'], 'code_verifier' => $verifier], 200);
+// What PHP stored for the first code's tokens, for the Go build to refresh with.
+$issued = json_decode(json_encode($examples['oauth.token.code']['response']['body']), true);
+$issuedRefresh = json_decode(\Defuse\Crypto\Crypto::decryptWithPassword($issued['refresh_token'], base64_decode('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')), true);
+$quote = static fn (mixed $value): string => $value === null ? 'null' : DB::getPdo()->quote((string) $value);
+$issuedAccess = DB::table('oauth_access_tokens')->where('id', $issuedRefresh['access_token_id'])->first();
+$issuedRow = DB::table('oauth_refresh_tokens')->where('id', $issuedRefresh['refresh_token_id'])->first();
+$issuedSQL = sprintf('insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at) values (%s, %s, %s, null, %s, false, %s, %s, %s);'
+    .' insert into public.oauth_refresh_tokens (id, access_token_id, revoked, expires_at) values (%s, %s, false, %s);',
+    $quote($issuedAccess->id), $quote($issuedAccess->user_id), $quote($issuedAccess->client_id), $quote($issuedAccess->scopes), $quote($issuedAccess->created_at),
+    $quote($issuedAccess->updated_at), $quote($issuedAccess->expires_at), $quote($issuedRow->id), $quote($issuedRow->access_token_id), $quote($issuedRow->expires_at));
+$examples['oauth.issued'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $issuedSQL, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Refreshing.
+$refresh = static fn (string $what, array $more = []): array => ['grant_type' => 'refresh_token', 'client_id' => $oauthClient(1), 'refresh_token' => $sealedRefreshes[$what], ...$more];
+$token('refresh.missing', ['grant_type' => 'refresh_token', 'client_id' => $oauthClient(1)], 400);
+$token('refresh.garbage', $refresh('refresh', ['refresh_token' => 'nonsense']), 400);
+$token('refresh.other-client', $refresh('partner'), 400);
+$token('refresh.expired', $refresh('expired'), 400);
+$token('refresh.revoked', $refresh('revoked'), 400);
+$token('refresh.wider', $refresh('refresh', ['scope' => '*']), 400);
+$token('refresh.unknown-scope', $refresh('refresh', ['scope' => 'mcp:use admin']), 400);
+$token('refresh', $refresh('refresh'), 200);
+$token('refresh.again', $refresh('refresh'), 400);
+$token('refresh.int-user', $refresh('int-user'), 200);
+$token('refresh.partner', ['grant_type' => 'refresh_token', 'refresh_token' => $sealedRefreshes['partner'], 'scope' => 'mcp:use'], 200, $basic($oauthClient(3), $partnerSecret));
+
+// A client's own token.
+$token('service', ['grant_type' => 'client_credentials', 'client_id' => $oauthClient(5), 'client_secret' => $partnerSecret, 'scope' => '*'], 200);
+$token('service.public', ['grant_type' => 'client_credentials', 'client_id' => $oauthClient(6)], 401);
+$token('service.agent', ['grant_type' => 'client_credentials', 'client_id' => $oauthClient(1)], 400);
+$token('service.unknown-scope', ['grant_type' => 'client_credentials', 'client_id' => $oauthClient(5), 'client_secret' => $partnerSecret, 'scope' => 'admin'], 400);
+
+// The resource a token is for (RFC 8707).
+$token('resource.elsewhere', ['grant_type' => 'password', 'resource' => 'https://elsewhere.example.test/mcp'], 400);
+$token('resource.list', ['grant_type' => 'password', 'resource' => ['http://localhost/mcp']], 400);
+$token('resource.mcp', ['grant_type' => 'password', 'resource' => 'http://localhost/mcp/'], 400);
+$token('resource.partner', ['grant_type' => 'password', 'resource' => 'http://localhost/api/integration/v1'], 400);
+$token('resource.form', 'grant_type=password&resource=https%3A%2F%2Felsewhere.example.test%2Fmcp', 400);
+
+$oauthEffects = <<<'SQL'
+    select json_build_object(
+        'codes', (select json_agg(json_build_object('id', trim(id), 'revoked', revoked) order by id) from public.oauth_auth_codes where client_id::text like '00000000-0000-4000-8000-00000000ac%'),
+        'tokens', (select json_agg(json_build_object('client', client_id, 'user', user_id, 'name', name, 'scopes', scopes, 'revoked', revoked,
+                'minutes', round(extract(epoch from expires_at - created_at) / 60), 'kept', id like '%access%')
+            order by client_id, revoked, scopes, user_id, id like '%access%', case when id like '%access%' then id end) from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac%'),
+        'refreshes', (select json_agg(json_build_object('client', a.client_id, 'revoked', r.revoked, 'days', round(extract(epoch from r.expires_at - a.created_at) / 86400), 'kept', r.id like '%refresh%')
+            order by a.client_id, r.revoked, r.id like '%refresh%', a.scopes, case when r.id like '%refresh%' then r.id end) from public.oauth_refresh_tokens r join public.oauth_access_tokens a on a.id = r.access_token_id where a.client_id::text like '00000000-0000-4000-8000-00000000ac%')
+    )
+    SQL;
+$examples['oauth.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $oauthEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::scalar($oauthEffects))]];
+$examples['oauth.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $oauthOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Registration, each from an address of its own, and discovery.
+$registered = static function (string $name, ?array $body, int $status, string $method = 'POST', string $path = '/oauth/register') use ($browser, $expect): void {
+    static $n = 0;
+    $session = $browser();
+    $session->address = '198.51.100.'.(160 + $n++);
+    $expect($session->send($name, $method, $path, $body, []), $status, $name);
+};
+$registered('oauth.register', ['client_name' => 'Claude', 'redirect_uris' => ['https://claude.example.test/api/mcp/auth_callback']], 201);
+$examples['oauth.register']['generated'] = ['client_id'];
+$registered('oauth.register.no-name', ['redirect_uris' => ['http://localhost:33418/callback', 'http://[::1]:33418/callback']], 201);
+$examples['oauth.register.no-name']['generated'] = ['client_id'];
+$registered('oauth.register.named', ['name' => 'Cursor', 'redirect_uris' => ['https://cursor.example.test/callback']], 201);
+$examples['oauth.register.named']['generated'] = ['client_id'];
+$registered('oauth.register.empty', [], 400);
+$registered('oauth.register.not-a-list', ['redirect_uris' => 'https://agent.example.test/callback'], 400);
+$registered('oauth.register.none', ['redirect_uris' => []], 400);
+$registered('oauth.register.too-many', ['redirect_uris' => array_map(static fn (int $i): string => "https://agent.example.test/{$i}", range(1, 11))], 400);
+$registered('oauth.register.not-a-url', ['redirect_uris' => ['not a url']], 400);
+$registered('oauth.register.custom-scheme', ['redirect_uris' => ['cursor://callback']], 400);
+$registered('oauth.register.user-info', ['redirect_uris' => ['https://user:secret@agent.example.test/callback']], 400);
+$registered('oauth.register.row-type', ['redirect_uris' => [5]], 400);
+$registered('oauth.register.second-row', ['redirect_uris' => ['https://agent.example.test/callback', 'bad']], 400);
+$registered('oauth.register.long-name', ['client_name' => str_repeat('n', 256), 'redirect_uris' => ['https://agent.example.test/callback']], 400);
+$registered('oauth.register.name-type', ['client_name' => ['Claude'], 'redirect_uris' => ['https://agent.example.test/callback']], 400);
+$registered('oauth.register.bad-logo', ['logo_uri' => 'ftp://agent.example.test/logo.png', 'redirect_uris' => ['https://agent.example.test/callback']], 400);
+$registered('oauth.register.bad-logo-and-row', ['logo_uri' => 'nope', 'redirect_uris' => ['bad']], 400);
+$registered('oauth.register.logo', ['client_name' => 'Logo', 'logo_uri' => 'https://agent.example.test/logo.png', 'client_uri' => 'https://agent.example.test', 'redirect_uris' => ['https://agent.example.test/callback']], 201);
+$examples['oauth.register.logo']['generated'] = ['client_id'];
+$registered('oauth.discovery.resource', null, 200, 'GET', '/.well-known/oauth-protected-resource');
+$registered('oauth.discovery.resource.nested', null, 200, 'GET', '/.well-known/oauth-protected-resource/mcp');
+$registered('oauth.discovery.server', null, 200, 'GET', '/.well-known/oauth-authorization-server');
+$registered('oauth.discovery.server.nested', null, 200, 'GET', '/.well-known/oauth-authorization-server/mcp');
+$examples['oauth.registered'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $oauthRegistered = <<<'SQL'
+        select json_agg(json_build_object('name', name, 'secret', secret, 'provider', provider, 'redirect_uris', redirect_uris, 'grant_types', grant_types, 'revoked', revoked,
+            'stamped', created_at = updated_at, 'v7', substr(id::text, 15, 1) = '7') order by name)
+          from public.oauth_clients where id::text not like '00000000-0000-4000-8000-%'
+        SQL, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::scalar($oauthRegistered))]];
+
+// Return addresses limited to some domains.
+$oauthEnv('true', 'false', 'https://claude.example.test,http://localhost');
+$registered('oauth.register.domains.claude', ['redirect_uris' => ['https://claude.example.test/api/mcp/auth_callback']], 201);
+$examples['oauth.register.domains.claude']['generated'] = ['client_id'];
+$registered('oauth.register.domains.local', ['redirect_uris' => ['http://localhost:4000/callback']], 201);
+$examples['oauth.register.domains.local']['generated'] = ['client_id'];
+$registered('oauth.register.domains.elsewhere', ['redirect_uris' => ['https://agent.example.test/callback']], 400);
+$registered('oauth.register.domains.prefix', ['redirect_uris' => ['https://claude.example.test.example.test/callback']], 400);
+
+// Partner applications only: the token endpoint stays, the agents' routes go.
+$oauthEnv('false', 'true');
+$token('partners-only', ['grant_type' => 'password'], 400, [], $partnersOnly = $browser());
+$registered('oauth.register.partners-only', ['redirect_uris' => ['https://agent.example.test/callback']], 404);
+$registered('oauth.discovery.partners-only', null, 404, 'GET', '/.well-known/oauth-authorization-server');
+array_pop($oauthOrder);
+// Neither.
+$oauthEnv('false', 'false');
+$token('off', ['grant_type' => 'password'], 404, [], $browser());
+array_pop($oauthOrder);
+$registered('oauth.discovery.off', null, 404, 'GET', '/.well-known/oauth-protected-resource');
+
+// Put back what was there.
+$app = $boot();
+// Agent connections recorded before refer to clients there were: only what this part
+// made goes.
+foreach (array_reverse($oauthTables) as $table) {
+    DB::statement("delete from public.{$table} where id not in (select id from recorded_oauth.{$table})");
+}
+DB::statement('drop schema recorded_oauth cascade');
+foreach (['IOT_AGENTS_ENABLED' => 'false', 'IOT_PARTNER_CONNECTIONS_ENABLED' => 'false', 'IOT_AGENTS_REDIRECT_DOMAINS' => null, 'PASSPORT_PRIVATE_KEY' => null, 'PASSPORT_PUBLIC_KEY' => null] as $variable => $value) {
     if ($value === null) {
         putenv($variable);
         unset($_ENV[$variable], $_SERVER[$variable]);

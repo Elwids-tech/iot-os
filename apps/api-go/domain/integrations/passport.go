@@ -5,10 +5,8 @@ import (
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"math"
 	"net/http"
 	"regexp"
@@ -23,6 +21,7 @@ import (
 
 	"app/domain/authentication"
 	"app/support/api"
+	"app/support/passport"
 	"app/support/settings"
 )
 
@@ -81,7 +80,7 @@ var bearer = regexp.MustCompile(`(?i)^\s*Bearer\s`)
 
 // personFor is the person a token is for, or nil when the token is no good.
 func personFor(ctx context.Context, header string) (*person, error) {
-	key := publicKey(settings.From(ctx).PassportPublicKey)
+	key := passport.PublicKey(settings.From(ctx).PassportPublicKey)
 	if key == nil {
 		return nil, nil
 	}
@@ -208,22 +207,3 @@ func audience(value any) string {
 var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func wellFormedUUID(text string) bool { return uuidShape.MatchString(text) }
-
-// publicKey reads the platform's public key, PEM, as PKIX or PKCS #1.
-func publicKey(text string) *rsa.PublicKey {
-	block, _ := pem.Decode([]byte(text))
-	if block == nil {
-		return nil
-	}
-	if parsed, err := x509.ParsePKIXPublicKey(block.Bytes); err == nil {
-		key, _ := parsed.(*rsa.PublicKey)
-
-		return key
-	}
-	key, err := x509.ParsePKCS1PublicKey(block.Bytes)
-	if err != nil {
-		return nil
-	}
-
-	return key
-}

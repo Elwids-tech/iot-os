@@ -1031,6 +1031,18 @@ Notes from building Phase 4:
 
 - [ ] T075 [US4] The OAuth server by the recipe, with a module chosen under the review
   rule: clients, grants, access and refresh tokens issued by PHP keep working
+  Part 12a ports the token endpoint, dynamic client registration and discovery, with
+  no new module: the two formats a token is kept in are written with the standard
+  library (`support/passport`). An access token is a JWT signed RS256 with Passport's
+  private key, its claims in lcobucci's order and spelling; a code or refresh token is
+  sealed as league seals it, Defuse's password format keyed by the application key.
+  The grants Passport turns on (authorization code with PKCE, refresh token, client
+  credentials) check what league checks, in league's order, with league's errors and
+  hints; a used code and a refreshed token are revoked, as league revokes them. The
+  recorder sends forms now, as an OAuth client does. Tests hold each token this build
+  issues against PHP's for the same request (claims, payload, lifetimes), have PHP's
+  own libraries open this build's, and redeem a refresh token PHP issued. Part 12b,
+  the consent pages, is next.
 - [ ] T076 [US4] The MCP endpoint and contracts/agents/tools.json
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval

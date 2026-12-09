@@ -266,6 +266,14 @@ func (b *Browser) Replay(name string) *webtest.Response {
 		b.Runtime.Expect(name, exchanges)
 	}
 	path, body := example.Request.Path, example.Request.Body
+	// A form is kept as the text sent, and sent again as it was.
+	if kind := example.Request.Headers["Content-Type"]; kind != "" && kind != "application/json" {
+		var form string
+		if err := json.Unmarshal(body, &form); err != nil {
+			b.t.Fatal(err)
+		}
+		body, headers["Content-Type"] = json.RawMessage(form), kind
+	}
 	for recorded, made := range b.Rewrite {
 		path = strings.ReplaceAll(path, recorded, made)
 		body = bytes.ReplaceAll(body, []byte(recorded), []byte(made))

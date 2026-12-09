@@ -712,6 +712,30 @@
     "telemetryStream.stream": {
       "contract": "sha256:107706ea1befc27d1989a847472ae3d23a013849752f3dfc43f686a9b816e640",
       "ported_in": "419"
+    },
+    "passport.token": {
+      "contract": "sha256:23d864939ca311ce1dae7c1cea046b5ed404456983f14af8b6b8820da6eaefe3",
+      "ported_in": "421"
+    },
+    "mcp.oauth.register": {
+      "contract": "sha256:beba92e1d6ec289a897f1e11cd2e0c1fd4b53b7b8c48222b7661178ff3ede4df",
+      "ported_in": "421"
+    },
+    "mcp.oauth.authorization-server": {
+      "contract": "sha256:d253da4148b15af7f48fb57e0c86716df50986cf76d61f7fc555eb40ac87711b",
+      "ported_in": "421"
+    },
+    "mcp.oauth.authorization-server.nested": {
+      "contract": "sha256:9131cc5533f27b616fd0e5fa853834297aa4b842973b17d4b66319d2d7412449",
+      "ported_in": "421"
+    },
+    "mcp.oauth.protected-resource": {
+      "contract": "sha256:0aa028a7a51f608c97cf66d30da617b2634e7b8e79fa036914635615a7fb41c8",
+      "ported_in": "421"
+    },
+    "mcp.oauth.protected-resource.nested": {
+      "contract": "sha256:43155b0df2a294b92310df73de5622a3f21317f3550c2987b81548f3ff063fa2",
+      "ported_in": "421"
     }
   }
 }

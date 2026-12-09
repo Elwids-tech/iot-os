@@ -35,7 +35,7 @@ func Options() laravel.Options {
 		Routes: laravel.Routes{
 			Web:  routes.Web,
 			API:  routes.API,
-			Bare: routes.Health,
+			Bare: routes.Bare,
 		},
 		Middleware: middleware,
 		Users:      []laravel.UserProvider{laravel.Users[authentication.User](authentication.Users{})},
