@@ -791,7 +791,8 @@
     },
     "connection.disconnectMine": {
       "contract": "sha256:d12d6d3baf01ddbe9689c8fe6826e2f0d2d73fd6254fea977d7badb5ed376876",
-      "ported_in": "424",
+      "ported_in": "424"
+    },
     "adapter.index": {
       "contract": "sha256:8e1cb0cc293c64fb8037727bede5e421da312e3245d1f97ac132969f1a14334f",
       "ported_in": "PENDING"
