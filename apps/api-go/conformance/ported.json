@@ -765,6 +765,94 @@
       "contract": "sha256:21e6001416ff10dcb4cefd2e2c86a60325177663d0178b61dfad23b3b97d8249",
       "ported_in": "423"
     },
+    "ticket.index": {
+      "contract": "sha256:b832ab81d9099a671d42cbe1b5db48c5c04bd4c58a8e76affb2c822862ababc5",
+      "ported_in": "434"
+    },
+    "ticket.store": {
+      "contract": "sha256:dfbc98a03511310c4b0af6ae3d133b5c13f99947fc342faad0997c8f00fceb9a",
+      "ported_in": "434"
+    },
+    "ticket.summary": {
+      "contract": "sha256:95c9f4d0ce89ef3908aaed515245467fd404b6390ad60d4878a6ec88ddcac76f",
+      "ported_in": "434"
+    },
+    "ticket.show": {
+      "contract": "sha256:4904b2bfe238a8f7aa82566c1ef187dec5ebf8be44c77dd915efa0df7d2c03b6",
+      "ported_in": "434"
+    },
+    "ticket.update": {
+      "contract": "sha256:acba26a7a353d6ea357174c8f8ad4f2c80246c5f2f21b767286ba208e1585c98",
+      "ported_in": "434"
+    },
+    "ticket.attachment": {
+      "contract": "sha256:763edd7f656a3d18862f045690ff62e2b4baa3c0699b2d62e7b0cfc271fd9a4e",
+      "ported_in": "434"
+    },
+    "ticketMessage.store": {
+      "contract": "sha256:d0cbae241e39bbb4251f91d064bcd14a8b7c20a468680b140897d27eb0291281",
+      "ported_in": "434"
+    },
+    "ticketParticipant.update": {
+      "contract": "sha256:3f96570bb68871fe6661a86c255aa492db52371af85dec92f4fe9f886c0f1284",
+      "ported_in": "434"
+    },
+    "ticketParticipant.destroy": {
+      "contract": "sha256:db59ac7e270008cf433e74602f2eb7f07c4e8edd444d7326b54519e6a2162dd8",
+      "ported_in": "434"
+    },
+    "ticket.people": {
+      "contract": "sha256:a837e52de020e484491ffacb589742e080be5210cdbffe88043c2ee2fbc0c882",
+      "ported_in": "434"
+    },
+    "ticket.read": {
+      "contract": "sha256:ec3cbc7441cdc6bb2ec6875f60e7ae4f752d8a49f46c467789240501924e3054",
+      "ported_in": "434"
+    },
+    "device.show": {
+      "contract": "sha256:c4e5c60c08d7b74ce327780e0007710ad6a1110241c26b8a2aa61edf4665f15a",
+      "ported_in": "436"
+    },
+    "device.store": {
+      "contract": "sha256:953e16417e25f49f2a150a2e7bc8f9b48a32f74d9085528b3de3009005cb0f70",
+      "ported_in": "436"
+    },
+    "device.update": {
+      "contract": "sha256:bec88739ebb277c11dd8a0180b642d3731bab3bced4d2c7aa36e9f8e96e37633",
+      "ported_in": "436"
+    },
+    "device.archive": {
+      "contract": "sha256:9dc34d1f7c7e8986b35ebd1892d183526716baca1bdf32c4187f6034410422f8",
+      "ported_in": "436"
+    },
+    "device.operation": {
+      "contract": "sha256:331c5464e7763a14786adbf65903cb5ca1488a07759f0049a55ccb0db823a290",
+      "ported_in": "436"
+    },
+    "device.saveConfiguration": {
+      "contract": "sha256:137e9aa916655c6cca5b435c4f722351b26669da48983215eac107926a7555dc",
+      "ported_in": "438"
+    },
+    "device.mappingSuggestions": {
+      "contract": "sha256:55befcf2027d77c314c7f05bf81286d1c318ed0f3e28c28c1b5e0b17ed95d564",
+      "ported_in": "438"
+    },
+    "device.validateConfiguration": {
+      "contract": "sha256:11f17de4c339b821116af73b08627a18da5483e957f920a1b2bdf46e9a468da0",
+      "ported_in": "438"
+    },
+    "device.lifecycle": {
+      "contract": "sha256:972a761c32d33c9e636fc89ba8480ff240b8dba1823c34a5c5e71a23410c21c5",
+      "ported_in": "438"
+    },
+    "device.activate": {
+      "contract": "sha256:120308a0bb9ee40f7150500d9a078d835a1b3cdaa0296392ac08d85be9dbe32b",
+      "ported_in": "438"
+    },
+    "device.deactivate": {
+      "contract": "sha256:c9b4d5fc887d76e600f908bd44c092c2c2877004f5d5cbcfadfc527e0422acef",
+      "ported_in": "438"
+    },
     "geofence.index": {
       "contract": "sha256:9d55d994019b9b7937d5be2682c29e084a47f38a9916e4da4849dda1d2066738",
       "ported_in": "430"
@@ -832,6 +920,98 @@
     "connection.disconnectMine": {
       "contract": "sha256:d12d6d3baf01ddbe9689c8fe6826e2f0d2d73fd6254fea977d7badb5ed376876",
       "ported_in": "424"
+    },
+    "overview.overview": {
+      "contract": "sha256:5caa36514f5632a736f4ceb5e02bb2135788149d6887e8ecc0ad87acbc6227c3",
+      "ported_in": "431"
+    },
+    "deviceConnectivity.show": {
+      "contract": "sha256:a388fb87e2e5327b9cf15afc88e7410d865935e0f8d8503875ad78611aec232f",
+      "ported_in": "431"
+    },
+    "v1.admin.billing.tax-rates.index": {
+      "contract": "sha256:7f074a9282602c7cfc01f181fc6e1cc22ded729593a759eaa0ae2add9adb7a43",
+      "ported_in": "429"
+    },
+    "v1.admin.billing.tax-rates.store": {
+      "contract": "sha256:d4726f48cf9f107d7a966fc728de018462c4c37a88dff6c31c5979d8476d5c15",
+      "ported_in": "429"
+    },
+    "v1.admin.billing.tax-rates.update": {
+      "contract": "sha256:f634cefebacf6f0eda9995618842bd98b49df6fa8b40496b32407b3ab81ae4ba",
+      "ported_in": "429"
+    },
+    "v1.admin.billing.tax-rates.archive": {
+      "contract": "sha256:4d7e796499a8a5b27610554e22819221a3602883494e7295247ee6163e61daf2",
+      "ported_in": "429"
+    },
+    "v1.admin.billing.settings.show": {
+      "contract": "sha256:a726b51565259e6886912ff1418d3cd1c72820149e465a2de878e0a9c0ea2f7d",
+      "ported_in": "429"
+    },
+    "v1.admin.billing.settings.update": {
+      "contract": "sha256:8094a4eeee6b22216df57e621053a4d033a714ad29ee5a3495d7eaea7217cd1d",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-plans.index": {
+      "contract": "sha256:055077c8a13beff739735a1ab88c4745a8b02f87851bf7bb51ee71a155820b7a",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-plans.show": {
+      "contract": "sha256:35a771fcdd363a37e8eb4ddd6a503b498042fe3cdb4fe251204d619949d00847",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-plans.store": {
+      "contract": "sha256:9d2be5e325071b76fdfc6f4977a0b9ea0cfeeec937e043b8dc9fd3a2a91c19ac",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-plans.update": {
+      "contract": "sha256:9b87883602c4bce62da4b136f906c3b951d22be647baecd0312c40fdea844c25",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-plans.prices.update": {
+      "contract": "sha256:ab42a88d6ee72ccb18c97abf485a0adfc2fe6d4e5b0026dd0544576452b42fa2",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-plans.archive": {
+      "contract": "sha256:d15360095576b89989a1a273b35b50b65048995d8e2ffda8402e46d1afd935ee",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-plans.restore": {
+      "contract": "sha256:5e389d617d3acb9ba58bb6678de0d3ee37198eb6d63d765446ed0277a9ac1807",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-plans.destroy": {
+      "contract": "sha256:6d382e99c577a0b577b322a175dc4b05ed9bdd52bf93bbbf9204f6ac2ee96e4d",
+      "ported_in": "429"
+    },
+    "v1.admin.billing-accounts.index": {
+      "contract": "sha256:314487b3af10a1b3d16454b401b9a86cb22877a23c2bcecf1f4e1779e00d13a5",
+      "ported_in": "435"
+    },
+    "v1.admin.billing-accounts.store": {
+      "contract": "sha256:4b47202916ec5b4430063e363fb89ac375b64b76fd46d294c9be05f0fb9aeb40",
+      "ported_in": "435"
+    },
+    "v1.admin.billing-accounts.show": {
+      "contract": "sha256:e1e8e773636239279808f9d954388bd0cac50c19b98dd8f0c95af2e2efae8c41",
+      "ported_in": "435"
+    },
+    "v1.admin.billing-accounts.update": {
+      "contract": "sha256:01808b117736a637ca16e5d17934d7c35b0c81b3aa39e15d10b6e961160fb0b9",
+      "ported_in": "435"
+    },
+    "v1.admin.billing-accounts.destroy": {
+      "contract": "sha256:8b60150628bea4e0196bf4e6cdb72f1458d406528ebcdfec5946171e66ea5ce5",
+      "ported_in": "435"
+    },
+    "v1.admin.billing-accounts.owners.update": {
+      "contract": "sha256:d9c84123dd6926a9dddb17241a8722296c605bc2c73bd3828112a5c314f5374b",
+      "ported_in": "435"
+    },
+    "v1.admin.billing-accounts.owners.destroy": {
+      "contract": "sha256:ffd62d1f763b6e13b8dc42dee3314f4d87b556e4f5781980d1e2df8493cdd424",
+      "ported_in": "435"
     },
     "entityType.index": {
       "contract": "sha256:3cd4542e2907d6c682dc1d81feb814abcec5808dd518e3fa24908697ecc0a77c",
@@ -920,6 +1100,62 @@
     "site.updateOrganizationTimezone": {
       "contract": "sha256:333f63fa9825b3c4e7e7ae3ecb3cb04c7ef5991a5f2fa61b67bad75151179ba4",
       "ported_in": "PENDING"
+    },
+    "adapter.index": {
+      "contract": "sha256:8e1cb0cc293c64fb8037727bede5e421da312e3245d1f97ac132969f1a14334f",
+      "ported_in": "432"
+    },
+    "adapter.profiles": {
+      "contract": "sha256:9b915fd746d6930f9f0e9543d665025a1810af40acc253558a923bbb2e1dbf15",
+      "ported_in": "432"
+    },
+    "adapter.show": {
+      "contract": "sha256:65f182660cb930e4e7c236455d1b7229ae17ce233ba3d6201dba8ce3e12842f0",
+      "ported_in": "432"
+    },
+    "adapter.credentials": {
+      "contract": "sha256:4d2f162b91ce40fe7a2127302c167c2ec335d0ca47735ae43a094c2b044886bb",
+      "ported_in": "432"
+    },
+    "adapter.proposals": {
+      "contract": "sha256:2445f69e5406965270c86d356b358a7db3c67613d4b5ff64f2b1efa3ca50cbc0",
+      "ported_in": "432"
+    },
+    "polling.runs": {
+      "contract": "sha256:0ae506f66895586411bf1597dcb0e68a9a14f598089dbc64b07813823c8e80d5",
+      "ported_in": "432"
+    },
+    "adapterConnection.index": {
+      "contract": "sha256:126508597f4147211d0e19f3c600ceead11909af0c1a03328c2fc793a85591f0",
+      "ported_in": "432"
+    },
+    "adapterConnection.show": {
+      "contract": "sha256:53bddf5461ddd8b3ee0236d60ba9b2045c20f6bb726d4691e48490211ce4495d",
+      "ported_in": "432"
+    },
+    "adapterConnection.clientCertificate": {
+      "contract": "sha256:535b70e099a8769c31bb9a8384879a4b2c64f919d4ab0518e9aaf0c9cae225f1",
+      "ported_in": "432"
+    },
+    "domain.deviceAdapters.webhook.show": {
+      "contract": "sha256:6be77df201c8f882a5ab72b4d61641870678203c24dbf6cf21a2099959b1293f",
+      "ported_in": "432"
+    },
+    "domain.deviceAdapters.webhook.deliveries": {
+      "contract": "sha256:c3e568557854f226c14d04c0cf48ed1521e86b597a6c7e1a2cda74933130d8a6",
+      "ported_in": "432"
+    },
+    "help.page": {
+      "contract": "sha256:1aaeeba1cccc2e430ec5c74f951414ca46b0d9bffd607e16f1aa030c768f9840",
+      "ported_in": "443"
+    },
+    "help.index": {
+      "contract": "sha256:0a4d18210aeef9fbf7ef57fceb914b063ad553a38511e87a06866744fdc88169",
+      "ported_in": "443"
+    },
+    "help.show": {
+      "contract": "sha256:3b402b8a9c868377799e6fa7eae07c1e43af94ab795a82ece2d9e4a659ab08b7",
+      "ported_in": "443"
     }
   }
 }

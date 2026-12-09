@@ -39,7 +39,7 @@ final class PollingController
     {
         $this->authorize($r, $organization, $adapter, DevicePermission::VIEW);
 
-        return ['data' => PollRun::where('device_adapter_id', $adapter->id)->latest('started_at')->limit(20)->get()->map(fn (PollRun $run) => $run->view()), 'polling' => app(AdapterDiagnostics::class)->polling($adapter)];
+        return ['data' => PollRun::where('device_adapter_id', $adapter->id)->latest('started_at')->latest('id')->limit(20)->get()->map(fn (PollRun $run) => $run->view()), 'polling' => app(AdapterDiagnostics::class)->polling($adapter)];
     }
 
     public function cursor(Request $r, Organization $organization, DeviceAdapter $adapter)

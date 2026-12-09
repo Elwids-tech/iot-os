@@ -37,6 +37,11 @@ disagrees with it, fix the doc. New features follow Spec Kit
   running application before reporting completion. Follow
   [.agents/skills/local-container-verification/SKILL.md](.agents/skills/local-container-verification/SKILL.md).
   Rebuild again after any subsequent implementation fix.
+- Every pull request goes through the gate in
+  [.agents/skills/pr-gate/SKILL.md](.agents/skills/pr-gate/SKILL.md) before each
+  push and before it is merged. The gate sorts the change by the CI jobs it runs (a
+  Go-only change skips the PHP suite), runs those suites locally first, and merges
+  only when every required check has passed.
 - Preserve the user's unsaved browser edits when verifying rebuilt pages.
 - Use suitable shared shadcn components for each interaction. Search within a
   selector belongs in a searchable selector, not a separate search field paired

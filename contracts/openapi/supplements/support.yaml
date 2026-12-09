@@ -74,6 +74,8 @@ operations:
     responses:
       '403':
         $ref: '#/components/responses/Forbidden'
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
   PUT /v1/admin/tickets/{ticket}/participants/{user}:
     responses:
       '403':
@@ -104,6 +106,10 @@ operations:
     responses:
       '200':
         $ref: '#/components/responses/TicketAttachment'
+  GET /v1/organizations/{organization}/tickets/{ticket}/people:
+    responses:
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
   PUT /v1/organizations/{organization}/tickets/{ticket}/participants/{user}:
     responses:
       '422':

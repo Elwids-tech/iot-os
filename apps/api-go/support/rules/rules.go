@@ -35,6 +35,8 @@ type field struct {
 	written string
 	// now is the time `after` and `before` count from.
 	now time.Time
+	// label is how messages name the field when the request names it (`attributes()`).
+	label string
 }
 
 func (f field) has(name string) bool {
@@ -51,6 +53,9 @@ func (f field) has(name string) bool {
 func (f field) numeric() bool { return f.has("integer") || f.has("numeric") }
 
 func (f field) display() string {
+	if f.label != "" {
+		return f.label
+	}
 	if f.row {
 		return f.path
 	}
@@ -96,11 +101,21 @@ func Validate(fields *php.Object, written [][2]string) *api.Invalid {
 // ValidateAt is Validate with `now` for the rules that compare with it (`after:now`,
 // `before:+31 days`).
 func ValidateAt(now time.Time, fields *php.Object, written [][2]string) *api.Invalid {
+	return validate(now, fields, written, nil)
+}
+
+// ValidateLabelled is Validate for a request that names some of its fields itself
+// (a form request's `attributes()`): labels by field path.
+func ValidateLabelled(fields *php.Object, written [][2]string, labels map[string]string) *api.Invalid {
+	return validate(time.Now(), fields, written, labels)
+}
+
+func validate(now time.Time, fields *php.Object, written [][2]string, labels map[string]string) *api.Invalid {
 	var plain, rows []field
 	for _, one := range written {
 		rules := rulesOf(one[1])
 		if !strings.Contains(one[0], "*") {
-			plain = append(plain, field{path: one[0], rules: rules, now: now})
+			plain = append(plain, field{path: one[0], rules: rules, now: now, label: labels[one[0]]})
 
 			continue
 		}
@@ -353,6 +368,14 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	name := "The " + f.display() + " field "
 	text, isText := value.(string)
 	switch rule.name {
+	case "file":
+		if _, isFile := value.(*Upload); !isFile {
+			return name + "must be a file."
+		}
+	case "starts_with":
+		if _, isFile := value.(*Upload); isFile || IsArray(value) || !startsWithAny(String(value), rule.args) {
+			return name + "must start with one of the following: " + strings.Join(rule.args, ", ") + "."
+		}
 	case "uuid":
 		if !isText || !api.IsUUID(text) {
 			return name + "must be a valid UUID."
@@ -470,11 +493,14 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	case "min":
 		least, _ := strconv.ParseFloat(rule.args[0], 64)
 		if f.size(value) < least {
+			_, isFile := value.(*Upload)
 			switch {
 			case f.numeric():
 				return name + "must be at least " + rule.args[0] + "."
 			case f.has("array"):
 				return name + "must have at least " + rule.args[0] + " items."
+			case isFile:
+				return name + "must be at least " + rule.args[0] + " kilobytes."
 			}
 
 			return name + "must be at least " + rule.args[0] + " characters."
@@ -494,11 +520,14 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	case "max":
 		most, _ := strconv.ParseFloat(rule.args[0], 64)
 		if f.size(value) > most {
+			_, isFile := value.(*Upload)
 			switch {
 			case f.has("array"):
 				return name + "must not have more than " + rule.args[0] + " items."
 			case f.numeric():
 				return name + "must not be greater than " + rule.args[0] + "."
+			case isFile:
+				return name + "must not be greater than " + rule.args[0] + " kilobytes."
 			}
 
 			return name + "must not be greater than " + rule.args[0] + " characters."
@@ -588,6 +617,8 @@ func (f field) size(value php.Value) float64 {
 		return float64(len(value))
 	case *php.Object:
 		return float64(len(value.Keys))
+	case *Upload:
+		return float64(value.Size()) / 1024
 	}
 
 	return float64(utf8.RuneCountInString(String(value)))
@@ -608,7 +639,9 @@ func keysAmong(value php.Value, keys []string) bool {
 		}
 	case *php.Object:
 		for _, key := range value.Keys {
-			if !contains(keys, key) {
+			// Laravel hides a dot in a data key behind a placeholder before it checks,
+			// so a dotted key never matches the list, even one that names it.
+			if strings.Contains(key, ".") || !contains(keys, key) {
 				return false
 			}
 		}
@@ -934,4 +967,15 @@ func ReturnAddress(text string) bool {
 	local := host == "localhost" || host == "127.0.0.1" || host == "[::1]"
 
 	return scheme == "https" || (scheme == "http" && local)
+}
+
+// startsWithAny is Str::startsWith with several prefixes; an empty one never matches.
+func startsWithAny(text string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if prefix != "" && strings.HasPrefix(text, prefix) {
+			return true
+		}
+	}
+
+	return false
 }

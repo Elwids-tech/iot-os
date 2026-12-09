@@ -666,6 +666,10 @@ Notes from building Phase 4:
   422, retry's 409 and a location binding's message-only 422. Events at the same
   moment list the later recorded first, in PHP too (it had no tie-break).
 - [ ] T057 [P] [US4] Port Overview, Help and Connectivity by the recipe
+  Part 13h ports Help (3 operations: a section's page, the article list and search,
+  an article). The pre-build step embeds `apps/api/resources/help`; the build checks
+  the library as HelpCatalog does and renders it with goldmark, whose HTML matched
+  League CommonMark's on every section. Left: Overview and Connectivity's own parts.
 
 ## Phase 7: Devices — User Story 4 (P2)
 
@@ -694,6 +698,21 @@ Notes from building Phase 4:
   that the map commands, and the same device type revision); only a birth that would
   reconfigure the device is still refused. Before, every birth from the simulated
   tower stopped the runtime's queue on this build.
+
+  Part D1 ports a device's page and its writes: the detail view (installations,
+  building writes, override points, retention, reporting time zone, draft and
+  configurations), registering a device with its site or place, updating and archiving
+  it (placements, onboardings, the device limit, the activity log), and reading one of
+  its operations. Recording it found a 500 in PHP: a site or entity that is not a UUID
+  was looked up anyway; now refused by the uuid rule alone.
+
+  Part D2 ports a device's configuration and lifecycle: saving its draft, the mappings
+  its profile suggests, checking it with the runtime, activating it or rolling it
+  back, deactivating it, and stopping or resuming it under an operation UUID the
+  person chose (the device limit and its warnings, the outbox, the canonical
+  configuration hash). Recording it found a 500 in PHP: a command metric the source
+  never reported was read for its datatype; now the validation error it already
+  earned. Next: discovery and onboarding (D3).
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
@@ -813,6 +832,15 @@ Notes from building Phase 4:
 
 - [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked
   in both directions
+  Part 13a ports what a person reads of an organization's data sources: the adapter
+  list, profiles, one adapter with its revision and checklist, credentials, proposals,
+  poll runs, a webhook with its secrets and deliveries, and the connections with their
+  client certificates as PEM or DER. Adapter and connection paths bind in the
+  organization middleware (`access.Bind`) before the membership check, as PHP's route
+  model binding does. Secrets PHP sealed open with the same application key
+  (`encrypted` and `encrypted:array`); nothing is sealed yet. PHP's lists that ordered
+  by `latest()` alone now break ties by id, so two rows made in the same second come in
+  one order on both builds. Adapters are stored as before.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -1105,6 +1133,18 @@ Notes from building Phase 4:
   hour; use extends it by 90 days. The tools are listed from a copy of
   contracts/agents/tools.json that a test keeps equal to it; calling one answers that it
   is not available in this build until Part 12e ports them with their activity log.
+  Part 12e ports `list_sites`, `find_devices` and `list_alerts` in AgentTool's envelope
+  (the text JSON-encoded as laravel/mcp does, byte for byte), with every call recorded in
+  `agent_activity` and refusals as tool errors (`invalid_input` with Laravel's messages,
+  `permission`, `too_large`). The device list gains the tools' `presence` filter and the
+  alert list their `site` filter.
+  Part 12f ports the portal's home (`overview.overview`) and `get_overview` over one
+  summary, a device's offline-alert settings and tracker state
+  (`deviceConnectivity.show`), and `get_device_health`, which asks the runtime for the
+  readings and then the tracker's state, as the PHP application does. It also fixes a PHP
+  ordering bug: alerts activated in the same instant, and automation states, now come in
+  a stable order. `get_measurements` and `get_ingestion_diagnostics` still answer
+  that they are not available.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 
@@ -1112,10 +1152,36 @@ Notes from building Phase 4:
 
 - [ ] T078 [US4] Port Billing by the recipe: accounts, plans, allowances, the payment
   provider and its webhooks, in test mode
+  Part 13a ports the platform's billing catalog: tax rates, the operator's billing
+  settings and plans (14 operations, `domain/billing`). A plan's allowances are
+  checked with PHP's attribute names for each kind (`rules.ValidateLabelled`); its
+  history reads the activity log as PHP's `PlanHistory` does, price and allowance
+  changes in the same words. A plan change that shortens an organization's retention
+  still answers 409 until confirmed, and once confirmed keeps the old period for the
+  grace days. Billing emails are not ported yet: a change that would owe one (a
+  shortened retention on an account with owners, a device-limit threshold reached) is
+  refused as not ported, whole, until the part that ports the emails. Part 13b ports
+  them and lifts the holds: the notices ledger (`billing_notices`, once per account,
+  kind and key) and `DeliverBillingEmail` on the alerts queue, which checks ownership
+  and a verified address again before it sends. The retention reduction and usage
+  threshold emails are written as PHP's plain-text views write them, and go out once
+  the change commits, as `DB::afterCommit` sends them. Part 13c ports the platform's
+  billing accounts (7 operations): the list and its filters, an account's page (its
+  allowances by source, this month's usage with shares, prices with overrides and its
+  history in PHP's words, ties ordered by rank), creating, editing, deleting and owners.
+  Deleting ends the plan, records an ended trial and releases the portal addresses.
+  `?plan=` with a value that is not a UUID answers 500 in PHP (PostgreSQL refuses the
+  cast), so the recording asks with an unknown UUID instead.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe
 - [ ] T081 [P] [US4] Port Support by the recipe
+  Part 13s-1 ports a person's tickets (11 operations: list, file, summary, read, edit,
+  attachments, replies, people, tag and untag, mark read). Attachments go to the
+  `local` disk at `support/<ticket>/<uuid>.<ext>` and are served with PHP's headers;
+  the build parses multipart itself (`Operation.Uploads`). Team emails are queued on
+  `alerts` as `DeliverTicketEmail` and compared with PHP's mails in the replay test.
+  Left: the team's side (`adminTicket.*`).
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time

@@ -59,12 +59,21 @@ func (rt *Runtime) Done() {
 func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 	rt.mu.Lock()
 	exchanges, name := rt.expected, rt.name
-	rt.asked++
+	// A client may try a dropped connection again: a request that repeats the refused
+	// one before it is that request again, not the next one the PHP application asked.
+	retry := false
+	if previous := rt.asked - 1; previous >= 0 && previous < len(exchanges) && exchanges[previous].Response.Refuse &&
+		r.Method == exchanges[previous].Request.Method && r.URL.Path == exchanges[previous].Request.Path &&
+		(rt.asked >= len(exchanges) || r.URL.Path != exchanges[rt.asked].Request.Path) {
+		retry = true
+	}
+	if !retry {
+		rt.asked++
+	}
 	asked := rt.asked
 	rt.mu.Unlock()
 
-	// A client may try a dropped connection again; a runtime that cannot be reached
-	// refuses every try.
+	// A runtime that cannot be reached refuses every try.
 	var expected *RuntimeExchange
 	switch {
 	case asked <= len(exchanges):

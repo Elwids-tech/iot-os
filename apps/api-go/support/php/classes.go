@@ -56,3 +56,20 @@ const DashboardRevision = `App\Domain\Dashboards\Models\DashboardRevision`
 // IntegrationApplication is named in the answer to a path that names no application.
 // The database stores it as a token's owner, which the integrations package names.
 const IntegrationApplication = `App\Domain\Integrations\Models\IntegrationApplication`
+
+// Ticket and TicketAttachment are named in the answer to a path that names no support
+// ticket, or no attachment of one (spec 015).
+const (
+	Ticket           = `App\Domain\Support\Models\Ticket`
+	TicketAttachment = `App\Domain\Support\Models\TicketAttachment`
+)
+
+// The data source records a path names (spec 041, T065).
+const (
+	AdapterConnection = `App\Domain\DeviceAdapters\Models\AdapterConnection`
+	AdapterCandidate  = `App\Domain\DeviceAdapters\Models\AdapterCandidate`
+	AdapterCredential = `App\Domain\DeviceAdapters\Models\AdapterCredential`
+	AdapterProposal   = `App\Domain\DeviceAdapters\Models\AdapterProposal`
+	AdapterRevision   = `App\Domain\DeviceAdapters\Models\AdapterRevision`
+	WebhookSecret     = `App\Domain\DeviceAdapters\Models\WebhookSecret`
+)

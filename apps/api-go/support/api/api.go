@@ -85,17 +85,14 @@ func (v *Invalid) Add(field, message string) {
 	v.messages[field] = append(v.messages[field], message)
 }
 
-// Merge adds another set's messages after this one's, field by field in its order.
-func (v *Invalid) Merge(other *Invalid) {
-	for _, field := range other.fields {
-		for _, message := range other.messages[field] {
-			v.Add(field, message)
-		}
-	}
-}
-
 // Any reports whether anything was recorded.
 func (v *Invalid) Any() bool { return len(v.fields) > 0 }
+
+// Fields are the fields with messages, in the order the rules ran.
+func (v *Invalid) Fields() []string { return v.fields }
+
+// Messages are one field's messages.
+func (v *Invalid) Messages(field string) []string { return v.messages[field] }
 
 // First is the first message recorded.
 func (v *Invalid) First() string { return v.messages[v.fields[0]][0] }

@@ -53,6 +53,12 @@ type Settings struct {
 	// (DEVICE_RUNTIME_URL, DEVICE_RUNTIME_TOKEN). With no token it is not configured.
 	RuntimeURL   string
 	RuntimeToken string
+	// WritesPerSecond and WriteBurst are how fast one OPC UA connection writes to its
+	// server (IOT_OPCUA_WRITES_PER_SECOND, IOT_OPCUA_WRITE_BURST, spec 040), as written.
+	WritesPerSecond, WriteBurst int
+	// WebhookPublicURL is the public address of the webhook receiver
+	// (IOT_WEBHOOK_PUBLIC_URL, ADR-022); with none, adapters take no webhooks.
+	WebhookPublicURL string
 	// ReceiverToken is what the webhook receiver signs its reports with
 	// (IOT_WEBHOOK_RECEIVER_TOKEN). With none it reports to nobody.
 	ReceiverToken string
@@ -72,6 +78,9 @@ type Settings struct {
 	BrokerURL string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
 	Portal string
+	// Admin is the platform team's admin app, as written (ADMIN_FRONTEND_URL,
+	// `app.admin_url`): the support team's ticket links start with it.
+	Admin string
 	// AppName and AppURL are what mail shows of the application (APP_NAME, APP_URL).
 	AppName, AppURL string
 	// MailFrom is the address every mail is sent from (MAIL_FROM_ADDRESS); a brand
@@ -99,6 +108,32 @@ type Settings struct {
 	// AgentRedirectDomains are the return addresses an agent may register, as URL
 	// prefixes, or `*` for any (IOT_AGENTS_REDIRECT_DOMAINS, `mcp.redirect_domains`).
 	AgentRedirectDomains []string
+	// Billing is config/billing.php and Stripe's keys (config/cashier.php).
+	Billing Billing
+}
+
+// Billing is what billing reads from the environment (specs 028 and 029).
+type Billing struct {
+	// Currency is the deployment's one currency, upper case (BILLING_CURRENCY).
+	Currency string
+	// StripeSecret and StripeWebhookSecret: card payments are on when both are set.
+	StripeSecret, StripeWebhookSecret string
+	// RetentionGraceDays is how long cleanup keeps the previous period after a billing
+	// change shortens an organization's retention (BILLING_RETENTION_GRACE_DAYS).
+	RetentionGraceDays int
+	// DefaultSMS is the SMS allowance of an account no plan or override sets
+	// (BILLING_DEFAULT_SMS_ALLOWANCE).
+	DefaultSMS int
+	// UsageStaleSeconds: an open month not reported for longer shows as stale.
+	UsageStaleSeconds int
+	// InvoiceDueDays after issue, InvoiceWaitDays after a month ends before an account
+	// whose usage is not final is listed anyway, and CardMinimum, the least Stripe charges.
+	InvoiceDueDays, InvoiceWaitDays, CardMinimum int
+}
+
+// PaymentsEnabled is Payments::enabled.
+func (b Billing) PaymentsEnabled() bool {
+	return strings.TrimSpace(b.StripeSecret) != "" && strings.TrimSpace(b.StripeWebhookSecret) != ""
 }
 
 // Source is how the settings reach a request: the application's services embed it.
@@ -143,6 +178,7 @@ func Read(env *config.Env) Settings {
 
 	return Settings{
 		Portal:   strings.TrimRight(frontend, "/"),
+		Admin:    env.String("ADMIN_FRONTEND_URL", "http://localhost:5174"),
 		AppName:  env.String("APP_NAME", "Laravel"),
 		AppURL:   env.String("APP_URL", "http://localhost"),
 		MailFrom: env.String("MAIL_FROM_ADDRESS", "hello@example.com"),
@@ -156,6 +192,9 @@ func Read(env *config.Env) Settings {
 		AllowedOriginPatterns: allowedPatterns,
 		Stateful:              stateful(env),
 		Adapters:              truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
+		WebhookPublicURL:      env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
+		WritesPerSecond:       phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),
+		WriteBurst:            phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
 		Agents:                truthy(env.String("IOT_AGENTS_ENABLED", "")),
 		Partners:              truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
 		BuildingWrites:        truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
@@ -191,6 +230,17 @@ func Read(env *config.Env) Settings {
 		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
 		AppKey:               passport.Key(env.String("APP_KEY", "")),
 		AgentRedirectDomains: compact(strings.Split(env.String("IOT_AGENTS_REDIRECT_DOMAINS", "*"), ",")),
+		Billing: Billing{
+			Currency:            strings.ToUpper(env.String("BILLING_CURRENCY", "USD")),
+			StripeSecret:        env.String("STRIPE_SECRET", ""),
+			StripeWebhookSecret: env.String("STRIPE_WEBHOOK_SECRET", ""),
+			RetentionGraceDays:  phpInt(env.String("BILLING_RETENTION_GRACE_DAYS", "30")),
+			DefaultSMS:          phpInt(env.String("BILLING_DEFAULT_SMS_ALLOWANCE", "0")),
+			UsageStaleSeconds:   phpInt(env.String("BILLING_USAGE_REPORT_STALE_SECONDS", "300")),
+			InvoiceDueDays:      phpInt(env.String("BILLING_INVOICE_DUE_DAYS", "14")),
+			InvoiceWaitDays:     phpInt(env.String("BILLING_INVOICE_WAIT_DAYS", "3")),
+			CardMinimum:         phpInt(env.String("BILLING_CARD_MINIMUM", "50")),
+		},
 	}
 }
 
