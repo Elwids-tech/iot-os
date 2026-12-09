@@ -91,9 +91,11 @@ $pageSetup = <<<'SQL'
         insert into public.device_move_devices (device_move_id, predecessor_device_id, name, code, was_active, arrives_active, state, outstanding_key, created_at, updated_at)
             values (move, moving, 'Moving 41', 'moving-41', false, false, 'stopping', moving, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
 
-        -- The pump's draft names the meter's revision; a parameter of it is placed at the annex; an operation to read.
+        -- The clashing device's draft names the meter's revision (no row from before is changed:
+        -- putting one back moves it, and later reads without an order see another order).
+        -- A parameter of the pump is placed at the annex; an operation to read.
         update public.devices set draft = jsonb_build_object('artifact_uuid', (select uuid::text from public.device_profile_artifacts where id = meter_artifact),
-            'candidate_uuid', null, 'birth_revision', 4, 'mappings', '[]'::jsonb) where id = pump.id;
+            'candidate_uuid', null, 'birth_revision', 4, 'mappings', '[]'::jsonb) where id = clash;
         insert into public.parameter_placements (uuid, organization_id, device_id, parameter_uuid, parameter_key, entity_id, leaf_name, started_at, started_by) values
             ('00000000-0000-4000-8000-0000000d1401', acme, pump.id, '00000000-0000-4000-8000-0000000d0a09', 'flow', annex, 'pump-flow', '2026-01-10 09:00:00', asha);
         insert into public.device_operations (uuid, device_id, actor_id, target_state, kind, expected_generation, generation, configuration_uuid, status, diagnostic, created_at, completed_at) values
@@ -327,7 +329,11 @@ foreach (['devices', 'device_configurations', 'device_operations', 'device_insta
         "select column_name from information_schema.columns where table_schema = 'public' and table_name = ? and column_name <> 'id' order by ordinal_position", [$table]));
     $set = implode(', ', $columns);
     $from = implode(', ', array_map(static fn (string $c): string => 'r.'.$c, $columns));
-    DB::statement("update public.{$table} p set ({$set}) = ({$from}) from recorded_pages.{$table} r where r.id = p.id and row(r.*)::text is distinct from row(p.*)::text");
+    $changed = DB::update("update public.{$table} p set ({$set}) = ({$from}) from recorded_pages.{$table} r where r.id = p.id and row(r.*)::text is distinct from row(p.*)::text");
+    if ($changed > 0) {
+        // A row put back moves in its table, and later reads without an order see it elsewhere.
+        fwrite(STDERR, "record-examples: the device pages changed {$changed} row(s) of {$table} from before\n");
+    }
 }
 DB::statement('delete from public.billing_device_peaks');
 DB::statement('insert into public.billing_device_peaks select * from recorded_pages.billing_device_peaks');
