@@ -795,47 +795,47 @@
     },
     "adapter.index": {
       "contract": "sha256:8e1cb0cc293c64fb8037727bede5e421da312e3245d1f97ac132969f1a14334f",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "adapter.profiles": {
       "contract": "sha256:9b915fd746d6930f9f0e9543d665025a1810af40acc253558a923bbb2e1dbf15",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "adapter.show": {
       "contract": "sha256:65f182660cb930e4e7c236455d1b7229ae17ce233ba3d6201dba8ce3e12842f0",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "adapter.credentials": {
       "contract": "sha256:4d2f162b91ce40fe7a2127302c167c2ec335d0ca47735ae43a094c2b044886bb",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "adapter.proposals": {
       "contract": "sha256:2445f69e5406965270c86d356b358a7db3c67613d4b5ff64f2b1efa3ca50cbc0",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "polling.runs": {
       "contract": "sha256:0ae506f66895586411bf1597dcb0e68a9a14f598089dbc64b07813823c8e80d5",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "adapterConnection.index": {
       "contract": "sha256:126508597f4147211d0e19f3c600ceead11909af0c1a03328c2fc793a85591f0",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "adapterConnection.show": {
       "contract": "sha256:53bddf5461ddd8b3ee0236d60ba9b2045c20f6bb726d4691e48490211ce4495d",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "adapterConnection.clientCertificate": {
       "contract": "sha256:535b70e099a8769c31bb9a8384879a4b2c64f919d4ab0518e9aaf0c9cae225f1",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "domain.deviceAdapters.webhook.show": {
       "contract": "sha256:6be77df201c8f882a5ab72b4d61641870678203c24dbf6cf21a2099959b1293f",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     },
     "domain.deviceAdapters.webhook.deliveries": {
       "contract": "sha256:c3e568557854f226c14d04c0cf48ed1521e86b597a6c7e1a2cda74933130d8a6",
-      "ported_in": "PENDING"
+      "ported_in": "432"
     }
   }
 }
