@@ -314,7 +314,10 @@ type agentCall struct {
 	level            string
 	user             *authentication.User
 	organizationID   int64
+	organizationUUID string
 	organizationName string
+	// timezone is the organization's, when it has one.
+	timezone *string
 }
 
 type agentCallKey struct{}
@@ -356,9 +359,12 @@ func (McpAgent) Handle(r *web.Request, next web.Next) *web.Response {
 		ExpiresAt          time.Time
 		LastUsedAt         *time.Time
 		OrganizationID     int64
+		OrganizationUUID   string
 		OrganizationName   string
+		Timezone           *string
 		AgentAccessEnabled bool
-	}](ctx, `select c.id, c.access_level, c.expires_at, c.last_used_at, o.id as organization_id, o.name as organization_name, o.agent_access_enabled
+	}](ctx, `select c.id, c.access_level, c.expires_at, c.last_used_at, o.id as organization_id, o.uuid::text as organization_uuid,
+			o.name as organization_name, o.timezone, o.agent_access_enabled
 		from public.agent_connections c join public.organizations o on o.id = c.organization_id
 		where c.revoked_at is null and c.user_id = ? and c.oauth_client_id::text = ? limit 1`, user.ID, client)
 	if err != nil {
@@ -412,7 +418,8 @@ func (McpAgent) Handle(r *web.Request, next web.Next) *web.Response {
 			return web.Fail(err)
 		}
 	}
-	call := &agentCall{connection: connection.ID, level: connection.AccessLevel, user: user, organizationID: connection.OrganizationID, organizationName: connection.OrganizationName}
+	call := &agentCall{connection: connection.ID, level: connection.AccessLevel, user: user, organizationID: connection.OrganizationID,
+		organizationUUID: connection.OrganizationUUID, organizationName: connection.OrganizationName, timezone: connection.Timezone}
 
 	return next(r.WithContext(context.WithValue(ctx, agentCallKey{}, call)))
 }
@@ -833,24 +840,25 @@ func listen(_ *web.Request, _ *agentCall, request rpcRequest) (*php.Object, []*p
 	return nil, []*php.Object{acknowledged, done}, nil
 }
 
-// callTool is CallTool. The tools themselves are not ported yet: a known tool answers
-// a tool error saying so, as a tool's own failure would.
-func callTool(_ *web.Request, call *agentCall, request rpcRequest) (*php.Object, []*php.Object, *rpcFailure) {
+// callTool is CallTool: the tool the call names, among those the connection sees.
+func callTool(r *web.Request, call *agentCall, request rpcRequest) (*php.Object, []*php.Object, *rpcFailure) {
 	name, given := request.lookup("name")
 	if !given || name == nil {
 		return nil, nil, failure(rpcInvalidParams, "Missing [name] parameter.")
 	}
 	text, isText := name.(string)
-	known := false
 	for _, tool := range agentTools {
-		known = known || (isText && tool.name == text && call.allows(tool.level))
-	}
-	if !known {
-		return nil, nil, failure(rpcInvalidParams, "Tool ["+phpString(name)+"] not found.")
-	}
-	refusal := `{"error":{"code":"unavailable","message":"This tool is not available in this build of the API yet."}}`
+		if isText && tool.name == text && call.allows(tool.level) {
+			arguments, _ := request.get("arguments").(*php.Object)
+			if arguments == nil {
+				arguments = php.NewObject()
+			}
 
-	return ordered("content", php.List{ordered("type", "text", "text", refusal)}, "isError", true), nil, nil
+			return runTool(r, call, tool, arguments), nil, nil
+		}
+	}
+
+	return nil, nil, failure(rpcInvalidParams, "Tool ["+phpString(name)+"] not found.")
 }
 
 // phpString is PHP's string interpolation of a scalar.
