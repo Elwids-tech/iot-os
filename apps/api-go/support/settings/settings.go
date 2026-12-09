@@ -72,6 +72,9 @@ type Settings struct {
 	BrokerURL string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
 	Portal string
+	// Admin is the platform team's admin app, as written (ADMIN_FRONTEND_URL,
+	// `app.admin_url`): the support team's ticket links start with it.
+	Admin string
 	// AppName and AppURL are what mail shows of the application (APP_NAME, APP_URL).
 	AppName, AppURL string
 	// MailFrom is the address every mail is sent from (MAIL_FROM_ADDRESS); a brand
@@ -143,6 +146,7 @@ func Read(env *config.Env) Settings {
 
 	return Settings{
 		Portal:   strings.TrimRight(frontend, "/"),
+		Admin:    env.String("ADMIN_FRONTEND_URL", "http://localhost:5174"),
 		AppName:  env.String("APP_NAME", "Laravel"),
 		AppURL:   env.String("APP_URL", "http://localhost"),
 		MailFrom: env.String("MAIL_FROM_ADDRESS", "hello@example.com"),

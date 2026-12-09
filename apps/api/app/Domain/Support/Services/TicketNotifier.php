@@ -73,7 +73,7 @@ final class TicketNotifier
         ]));
     }
 
-    /** @return list<int> */
+    /** The assignee while they are on the team, else every super administrator, by id. @return list<int> */
     private function team(?int $assigneeId): array
     {
         $query = User::query()->where('is_super_admin', true);
@@ -81,7 +81,7 @@ final class TicketNotifier
             $query->whereKey($assigneeId);
         }
 
-        return $query->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+        return $query->orderBy('id')->pluck('id')->map(static fn ($id): int => (int) $id)->all();
     }
 
     /**

@@ -176,7 +176,7 @@ final class TicketController
             ->whereNotIn('users.id', fn ($query) => $query->select('user_id')->from('support_ticket_participants')->where('ticket_id', $ticket->id))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereRaw('LOWER(users.name) LIKE ?', [$like])->orWhereRaw('LOWER(users.email) LIKE ?', [$like])))
-            ->orderBy('users.name')->limit(20)
+            ->orderBy('users.name')->orderBy('users.id')->limit(20)
             ->get(['users.id', 'users.name', 'users.email'])
             ->map(static fn (User $user): array => ['id' => (int) $user->id, 'name' => (string) $user->name, 'email' => (string) $user->email])
             ->all();

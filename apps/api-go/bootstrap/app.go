@@ -19,6 +19,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/branding"
 	"app/domain/devices"
+	"app/domain/tickets"
 	"app/routes"
 	"app/services"
 	"app/support/api"
@@ -45,7 +46,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
-		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}},
+		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, tickets.DeliverTicketEmail{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 
@@ -72,7 +73,7 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 	// pages; then it runs the session stack too, and a signed-in person's answers are
 	// kept out of the browser's cache. A browser kept signed in is signed back in first.
 	session := append(slices.Clone(m.Web), authentication.ResumeKept{}, api.NoStore{SignedIn: authentication.SignedIn})
-	m.API.Append(api.BrokenJSON{}, stateful.Frontend{Stack: session})
+	m.API.Append(tickets.UnreadUploads{}, api.BrokenJSON{}, stateful.Frontend{Stack: session})
 }
 
 // The PHP migrations own the schema `public`. This application's own tables (its
