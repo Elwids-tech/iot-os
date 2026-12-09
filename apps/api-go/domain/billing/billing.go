@@ -157,3 +157,36 @@ func phpInt(text string) int {
 
 	return number
 }
+
+// afterCommit is DB::afterCommit for a billing change: what it registers runs, in order,
+// once the change's transaction has committed.
+type afterCommit struct{ calls []func(context.Context) error }
+
+type afterCommitKey struct{}
+
+// collect gives a context whose `later` calls wait for this commit.
+func (a *afterCommit) collect(ctx context.Context) context.Context {
+	return context.WithValue(ctx, afterCommitKey{}, a)
+}
+
+// run calls what was registered, after the commit.
+func (a *afterCommit) run(ctx context.Context) error {
+	for _, call := range a.calls {
+		if err := call(ctx); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// later runs call once the change in ctx commits, or now outside one.
+func later(ctx context.Context, call func(context.Context) error) error {
+	if waiting, ok := ctx.Value(afterCommitKey{}).(*afterCommit); ok {
+		waiting.calls = append(waiting.calls, call)
+
+		return nil
+	}
+
+	return call(ctx)
+}
