@@ -34,7 +34,7 @@ final class WebhookController
         $webhook = app(AdapterDiagnostics::class)->webhook($adapter);
 
         return ['data' => ['ingest_url' => $webhook['ingest_url'], 'auth' => $adapter->source['auth'], 'state' => $webhook['state'],
-            'secrets' => WebhookSecret::with('creator')->where('device_adapter_id', $adapter->id)->latest()->limit(20)->get()->map(fn (WebhookSecret $s) => $s->view()), 'counts' => array_map(fn ($c) => (object) $c, app(AdapterDiagnostics::class)->counts($adapter))]];
+            'secrets' => WebhookSecret::with('creator')->where('device_adapter_id', $adapter->id)->latest()->latest('id')->limit(20)->get()->map(fn (WebhookSecret $s) => $s->view()), 'counts' => array_map(fn ($c) => (object) $c, app(AdapterDiagnostics::class)->counts($adapter))]];
     }
 
     public function create(Request $r, Organization $organization, DeviceAdapter $adapter)
@@ -68,8 +68,8 @@ final class WebhookController
         $this->authorize($r, $organization, $adapter, DevicePermission::VIEW);
         $kind = $r->validate(['kind' => 'nullable|in:sample,rejected,failed'])['kind'] ?? null;
         $kinds = $kind ? [$kind] : ['sample', 'rejected', 'failed'];
-        $rows = collect($kinds)->flatMap(fn ($k) => AdapterDelivery::where('device_adapter_id', $adapter->id)->where('kind', $k)->where('received_at', '>=', now()->subDays(7))->latest('received_at')->limit(20)->get())
-            ->sortByDesc('received_at')->values();
+        $rows = collect($kinds)->flatMap(fn ($k) => AdapterDelivery::where('device_adapter_id', $adapter->id)->where('kind', $k)->where('received_at', '>=', now()->subDays(7))->latest('received_at')->latest('id')->limit(20)->get())
+            ->sortBy([['received_at', 'desc'], ['id', 'desc']])->values();
 
         return ['data' => $rows->map(fn (AdapterDelivery $d) => $d->view())];
     }
