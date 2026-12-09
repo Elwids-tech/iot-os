@@ -765,6 +765,26 @@
       "contract": "sha256:21e6001416ff10dcb4cefd2e2c86a60325177663d0178b61dfad23b3b97d8249",
       "ported_in": "423"
     },
+    "device.show": {
+      "contract": "sha256:c4e5c60c08d7b74ce327780e0007710ad6a1110241c26b8a2aa61edf4665f15a",
+      "ported_in": "436"
+    },
+    "device.store": {
+      "contract": "sha256:953e16417e25f49f2a150a2e7bc8f9b48a32f74d9085528b3de3009005cb0f70",
+      "ported_in": "436"
+    },
+    "device.update": {
+      "contract": "sha256:bec88739ebb277c11dd8a0180b642d3731bab3bced4d2c7aa36e9f8e96e37633",
+      "ported_in": "436"
+    },
+    "device.archive": {
+      "contract": "sha256:9dc34d1f7c7e8986b35ebd1892d183526716baca1bdf32c4187f6034410422f8",
+      "ported_in": "436"
+    },
+    "device.operation": {
+      "contract": "sha256:331c5464e7763a14786adbf65903cb5ca1488a07759f0049a55ccb0db823a290",
+      "ported_in": "436"
+    },
     "geofence.index": {
       "contract": "sha256:9d55d994019b9b7937d5be2682c29e084a47f38a9916e4da4849dda1d2066738",
       "ported_in": "430"

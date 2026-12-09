@@ -49,6 +49,7 @@ var sources = []string{
 	"apps/api/routes",
 	"tooling/api-go/record-examples.php",
 	"tooling/api-go/record-examples-geospatial.php",
+	"tooling/api-go/record",
 	"services/runtime/internal/storage/schema.sql",
 	"tooling/api-go/role.sql",
 }

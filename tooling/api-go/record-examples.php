@@ -10013,6 +10013,14 @@ foreach (['IOT_AGENTS_ENABLED' => 'false', 'IOT_PARTNER_CONNECTIONS_ENABLED' => 
 
 require __DIR__.'/record-examples-geospatial.php';
 
+/* ------------------------------------------- sections kept in files of their own */
+
+// Larger sections live in tooling/api-go/record, one file each, run in name order with
+// everything above in scope. Each puts back what it changed.
+foreach (glob(__DIR__.'/record/*.php') ?: [] as $section) {
+    require $section;
+}
+
 /* ------------------------------------------------------------- keeping them */
 
 $app = $boot();
