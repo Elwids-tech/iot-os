@@ -207,3 +207,18 @@ func audience(value any) string {
 var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func wellFormedUUID(text string) bool { return uuidShape.MatchString(text) }
+
+// PersonFor is who a request's Authorization header holds a person's token for, and
+// the client it was issued to, as Passport's TokenGuard finds them; nil when there is
+// no such token. The MCP endpoint's `auth:mcp` guard is the same guard.
+func PersonFor(ctx context.Context, header string) (*authentication.User, string, error) {
+	if api.Bearer(header) == "" {
+		return nil, "", nil
+	}
+	found, err := personFor(ctx, header)
+	if err != nil || found == nil {
+		return nil, "", err
+	}
+
+	return found.user, found.client, nil
+}

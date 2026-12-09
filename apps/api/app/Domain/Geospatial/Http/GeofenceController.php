@@ -63,7 +63,7 @@ final class GeofenceController
         $this->authorization->authorize($request->user(), DevicePermission::VIEW, $organization, $geofence);
         $input = $request->validate(['page' => ['sometimes', 'integer', 'min:1'], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:100']]);
         $page = DB::table('geofence_events')->where('organization_id', $organization->id)->where('geofence_id', $geofence->id)
-            ->orderByDesc('occurred_at')->paginate((int) ($input['per_page'] ?? 25));
+            ->orderByDesc('occurred_at')->orderByDesc('id')->paginate((int) ($input['per_page'] ?? 25));
 
         return ['data' => collect($page->items())->map(fn ($event) => json_decode($event->snapshot, true, 512, JSON_THROW_ON_ERROR)),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()]];

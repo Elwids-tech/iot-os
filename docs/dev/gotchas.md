@@ -544,6 +544,14 @@ Things that have cost time before. Add to this list when something surprises you
   `env $vars` does not split a string). The template keeps what the recorder left:
   the Go tests start from the state after the last example, so a section that changes
   a person (a password reset) puts them back before the next.
+- **A recorder section in its own file needs its own place in the template's
+  fingerprint.** `prepare-test-db` rebuilds the template only when a file listed in
+  `apps/api-go/tests/template/template.go` (`sources`) changed. A section `require`d
+  from `record-examples.php` (`record-examples-geospatial.php`) was edited, the
+  template said it was up to date and the Go test kept replaying the old answers
+  (12-09). List the file there, or rebuild with `--force`. The recorder also needs
+  more memory than PHP's default 128 MB: every request boots the application again
+  and every answer is kept, about 3 MB a request.
 - **A recorder example name is global, and a later one replaces it silently.**
   `alerts.setup`, `alerts.effects` and `workflows.effects` each belonged to an earlier
   section when a new section recorded the same name; the earlier tests then failed

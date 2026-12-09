@@ -17,7 +17,8 @@ declare(strict_types=1);
 
 // Every request boots the application again in this one process, and every answer is
 // kept until the end: past a few thousand examples PHP's default 128 MB is not enough.
-ini_set('memory_limit', '1G');
+// No cap: a fixed one lowers a machine whose own limit is higher (Herd sets 8 GB).
+ini_set('memory_limit', '-1');
 
 use App\Domain\Automation\Services\DagActions;
 use App\Domain\Administration\Services\OrganizationDefaultRoles;
@@ -91,6 +92,11 @@ $boot = static function () use ($api): Application {
         foreach (array_keys($before->make('db')->getConnections()) as $connection) {
             $before->make('db')->disconnect($connection);
         }
+    }
+    // An application one request booted is let go of whole: otherwise each keeps about
+    // 2 MB to the end, and thousands of requests run out of memory.
+    if ($before->bound('recorder.request')) {
+        $before->flush();
     }
     $app = require $api.'/bootstrap/app.php';
     $app->make(ConsoleKernel::class)->bootstrap();
@@ -448,6 +454,7 @@ $browser = static function () use ($boot, &$examples): object {
 
             // An application of its own, so nothing of the request before carries over.
             $app = ($this->boot)();
+            $app->instance('recorder.request', true);
             // The runtime is faked, and what the application asked it is kept with the example.
             $asked = [];
             $given = [];
@@ -2792,6 +2799,329 @@ DB::table('device_outbox')->where('type', 'settings.retention.changed.v1')->dele
 DB::table('activity_log')->whereIn('event', ['retention.cleanup', 'telemetry.retention.updated'])->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+/* ---------------------------------------- the billing catalog, for the platform */
+
+// Tax rates, the operator's billing settings and plans (spec 041, T078, Part 13a):
+// Mona manages organizations, so she runs billing. Three groups, each replayed in
+// order from the template on its own: what one group changes is undone before the
+// next. Growth is Acme Group's plan, Basic is Beacon Holdings' (an account nobody
+// owns), Legacy was Beacon's once and is archived, Spare was never assigned.
+$billingOrders = [];
+$billingSince = \Carbon\CarbonImmutable::now()->subSecond();
+// The places in a body that hold a time made while recording: Laravel's dates, a
+// resource's ISO 8601 text, or PostgreSQL's own text.
+$billingMoments = static function (mixed $body, string $at = '') use (&$billingMoments, $billingSince): array {
+    $found = [];
+    if (is_object($body) || is_array($body)) {
+        foreach ((array) $body as $key => $value) {
+            $found = [...$found, ...$billingMoments($value, $at === '' ? (string) $key : $at.'.'.$key)];
+        }
+
+        return $found;
+    }
+    if (is_string($body) && preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/', $body) === 1) {
+        try {
+            if (\Carbon\CarbonImmutable::parse($body)->greaterThanOrEqualTo($billingSince)) {
+                $found[] = $at;
+            }
+        } catch (Throwable) {
+        }
+    }
+
+    return $found;
+};
+$billingStep = static function (string $group, string $name, object $session, string $method, string $path, ?array $body, int $status) use (&$billingOrders, &$examples, $expect, $billingMoments): void {
+    $expect($session->send($name, $method, $path, $body), $status, $name);
+    $billingOrders[$group][] = $name;
+    $moments = $billingMoments($examples[$name]['response']['body']);
+    if ($moments !== []) {
+        $examples[$name]['moments'] = $moments;
+    }
+    // A new row's UUID is made while answering; PHP lists a shortening's organizations
+    // in no order (RetentionGuard reads them without one).
+    $answer = $examples[$name]['response']['body'];
+    if ($status === 201 && is_object($answer) && isset($answer->data->uuid)) {
+        $examples[$name]['generated'] = ['data.uuid'];
+    }
+    if ($status === 409 && is_object($answer) && isset($answer->retention->organizations)) {
+        $examples[$name]['unordered'] = ['retention.organizations'];
+    }
+};
+$billingSQL = static function (string $name, string $sql) use (&$examples): void {
+    DB::unprepared($sql);
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sql, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+};
+$billingEffects = static function (string $name, string $sql) use (&$examples): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sql, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($sql)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$billingKeepOrder = static function (string $group) use (&$examples, &$billingOrders): void {
+    $examples[$group.'.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $billingOrders[$group], 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+};
+$billingPeople = static function (string $group) use ($browser, $admin, $manager, $managerSecret, $authenticator, $codesUsed, $billingStep, $twoStepPath): array {
+    $guest = $browser();
+    $asha = $browser();
+    $asha->signIn($group.'.login.admin', $admin->email);
+    $codesUsed();
+    $mona = $browser();
+    $mona->signIn($group.'.login.manager', $manager->email);
+    $billingStep($group, $group.'.login.manager.two-step', $mona, 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)], 200);
+
+    return [$guest, $asha, $mona];
+};
+const BILLING_NOBODY = '0b1a0000-0000-4000-8000-00000000dead';
+
+/* tax rates */
+
+$billingSQL('billing-tax.setup', <<<'SQL'
+    insert into public.billing_tax_rates (id, uuid, name, basis_points, archived_at, created_at, updated_at) values
+        (9201, '0b1a0000-0000-4000-8000-000000009201', 'GST', 500, null, '2026-01-02 09:00:00+00', '2026-01-02 09:00:00+00'),
+        (9202, '0b1a0000-0000-4000-8000-000000009202', 'Old VAT', 2000, '2026-02-01 09:00:00+00', '2026-01-02 09:00:00+00', '2026-02-01 09:00:00+00'),
+        (9203, '0b1a0000-0000-4000-8000-000000009203', 'Exempt', 0, null, '2026-01-02 09:00:00+00', '2026-01-02 09:00:00+00');
+    SQL);
+$taxRates = '/api/v1/admin/billing/tax-rates';
+$taxRate = static fn (string $uuid, string $more = ''): string => '/api/v1/admin/billing/tax-rates/'.$uuid.$more;
+[$guest, $asha, $mona] = $billingPeople('billing-tax');
+$billingStep('billing-tax', 'billing-tax.index.guest', $guest, 'GET', $taxRates, null, 401);
+$billingStep('billing-tax', 'billing-tax.store.guest', $guest, 'POST', $taxRates, ['name' => 'VAT', 'basis_points' => 2000], 401);
+$billingStep('billing-tax', 'billing-tax.index.admin', $asha, 'GET', $taxRates, null, 403);
+$billingStep('billing-tax', 'billing-tax.store.admin', $asha, 'POST', $taxRates, ['name' => 'VAT', 'basis_points' => 2000], 403);
+$billingStep('billing-tax', 'billing-tax.update.admin', $asha, 'PATCH', $taxRate('0b1a0000-0000-4000-8000-000000009201'), ['basis_points' => 1], 403);
+$billingStep('billing-tax', 'billing-tax.update.admin.unknown', $asha, 'PATCH', $taxRate(BILLING_NOBODY), ['basis_points' => 1], 404);
+$billingStep('billing-tax', 'billing-tax.archive.admin', $asha, 'POST', $taxRate('0b1a0000-0000-4000-8000-000000009201', '/archive'), null, 403);
+$billingStep('billing-tax', 'billing-tax.index', $mona, 'GET', $taxRates, null, 200);
+foreach (['empty' => [], 'blank' => ['name' => '  ', 'basis_points' => ''], 'long' => ['name' => str_repeat('n', 101), 'basis_points' => 10001],
+    'negative' => ['name' => 'Negative', 'basis_points' => -1], 'text' => ['name' => 'Text', 'basis_points' => 'many'], 'fraction' => ['name' => 'Fraction', 'basis_points' => 12.5],
+    'list' => ['name' => ['VAT'], 'basis_points' => [1]], 'taken' => ['name' => 'GST', 'basis_points' => 700], 'taken-archived' => ['name' => 'Old VAT', 'basis_points' => 700]] as $case => $body) {
+    $billingStep('billing-tax', "billing-tax.store.check.{$case}", $mona, 'POST', $taxRates, $body, 422);
+}
+$billingStep('billing-tax', 'billing-tax.store', $mona, 'POST', $taxRates, ['name' => 'Reduced rate', 'basis_points' => 1250], 201);
+$billingStep('billing-tax', 'billing-tax.store.text-number', $mona, 'POST', $taxRates, ['name' => 'Text number', 'basis_points' => '300'], 201);
+$reduced = (string) DB::table('billing_tax_rates')->where('name', 'Reduced rate')->value('uuid');
+$billingStep('billing-tax', 'billing-tax.update.unknown', $mona, 'PATCH', $taxRate(BILLING_NOBODY), ['basis_points' => 1], 404);
+$billingStep('billing-tax', 'billing-tax.update.not-a-uuid', $mona, 'PATCH', $taxRate('gst'), ['basis_points' => 1], 404);
+foreach (['blank' => ['name' => ''], 'text' => ['basis_points' => 'x'], 'large' => ['name' => str_repeat('n', 101), 'basis_points' => 10001], 'taken' => ['name' => 'GST']] as $case => $body) {
+    $billingStep('billing-tax', "billing-tax.update.check.{$case}", $mona, 'PATCH', $taxRate($reduced), $body, 422);
+}
+$billingStep('billing-tax', 'billing-tax.update.own-name', $mona, 'PATCH', $taxRate($reduced), ['name' => 'Reduced rate', 'basis_points' => 1300], 200);
+$billingStep('billing-tax', 'billing-tax.update.rename', $mona, 'PATCH', $taxRate($reduced), ['name' => 'Lower rate'], 200);
+$billingStep('billing-tax', 'billing-tax.update.nothing', $mona, 'PATCH', $taxRate($reduced), [], 200);
+$billingStep('billing-tax', 'billing-tax.update.archived', $mona, 'PATCH', $taxRate('0b1a0000-0000-4000-8000-000000009202'), ['basis_points' => 1900], 200);
+$billingStep('billing-tax', 'billing-tax.archive', $mona, 'POST', $taxRate($reduced, '/archive'), null, 200);
+$billingStep('billing-tax', 'billing-tax.archive.again', $mona, 'POST', $taxRate($reduced, '/archive'), null, 200);
+$billingStep('billing-tax', 'billing-tax.archive.unknown', $mona, 'POST', $taxRate(BILLING_NOBODY, '/archive'), null, 404);
+$billingStep('billing-tax', 'billing-tax.index.after', $mona, 'GET', $taxRates, null, 200);
+$billingEffects('billing-tax.effects', <<<'SQL'
+    select json_build_object(
+        'rates', (select json_agg(json_build_object('name', name, 'basis_points', basis_points, 'archived', archived_at is not null,
+            'stamped', created_at is not null and updated_at is not null) order by name) from public.billing_tax_rates),
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'organization', organization_id, 'subject_type', subject_type,
+            'subject_name', subject_name, 'subject', (select name from public.billing_tax_rates where uuid = subject_uuid),
+            'causer', (select email from public.users where id = causer_id), 'properties', properties, 'changes', attribute_changes) order by id), '[]')
+            from public.activity_log where event like 'billing_tax_rate.%')
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-tax');
+DB::table('billing_tax_rates')->delete();
+DB::table('activity_log')->where('event', 'like', 'billing_tax_rate.%')->delete();
+
+/* billing settings */
+
+$billingSettings = '/api/v1/admin/billing/settings';
+$billingFilled = ['revision' => 0, 'legal_name' => 'Example Operator Ltd', 'address' => "1 Example Street\nExample City", 'tax_registration_number' => 'TAX-123',
+    'invoice_footer' => 'Thank you.', 'invoice_prefix' => 'EX-', 'credit_note_prefix' => 'EXC-'];
+[$guest, $asha, $mona] = $billingPeople('billing-settings');
+$billingStep('billing-settings', 'billing-settings.show.guest', $guest, 'GET', $billingSettings, null, 401);
+$billingStep('billing-settings', 'billing-settings.update.guest', $guest, 'PUT', $billingSettings, $billingFilled, 401);
+$billingStep('billing-settings', 'billing-settings.show.admin', $asha, 'GET', $billingSettings, null, 403);
+$billingStep('billing-settings', 'billing-settings.update.admin', $asha, 'PUT', $billingSettings, $billingFilled, 403);
+$billingStep('billing-settings', 'billing-settings.show', $mona, 'GET', $billingSettings, null, 200);
+foreach (['empty' => [], 'text' => ['revision' => 'first', 'legal_name' => null, 'address' => null, 'tax_registration_number' => null, 'invoice_footer' => null,
+    'invoice_prefix' => 'INV 1', 'credit_note_prefix' => 'CN#'], 'long' => ['revision' => -1, 'legal_name' => str_repeat('l', 256), 'address' => str_repeat('a', 2001),
+    'tax_registration_number' => str_repeat('t', 65), 'invoice_footer' => str_repeat('f', 2001), 'invoice_prefix' => str_repeat('I', 17), 'credit_note_prefix' => ''],
+    'lists' => ['revision' => [0], 'legal_name' => ['x'], 'address' => 5, 'tax_registration_number' => true, 'invoice_footer' => null, 'invoice_prefix' => ['INV-'], 'credit_note_prefix' => 7]] as $case => $body) {
+    $billingStep('billing-settings', "billing-settings.update.check.{$case}", $mona, 'PUT', $billingSettings, $body, 422);
+}
+$billingStep('billing-settings', 'billing-settings.update.stale', $mona, 'PUT', $billingSettings, [...$billingFilled, 'revision' => 4], 409);
+$billingStep('billing-settings', 'billing-settings.update', $mona, 'PUT', $billingSettings, [...$billingFilled, 'currency' => 'EUR'], 200);
+$billingStep('billing-settings', 'billing-settings.update.same', $mona, 'PUT', $billingSettings, [...$billingFilled, 'revision' => '1'], 200);
+$billingStep('billing-settings', 'billing-settings.update.cleared', $mona, 'PUT', $billingSettings, ['revision' => 2, 'legal_name' => null, 'address' => '', 'tax_registration_number' => ' TAX-9 ',
+    'invoice_footer' => null, 'invoice_prefix' => 'A/B_c-1', 'credit_note_prefix' => 'CN-'], 200);
+$billingStep('billing-settings', 'billing-settings.show.after', $mona, 'GET', $billingSettings, null, 200);
+$billingEffects('billing-settings.effects', <<<'SQL'
+    select json_build_object(
+        'settings', (select json_build_object('legal_name', legal_name, 'address', address, 'tax_registration_number', tax_registration_number,
+            'invoice_footer', invoice_footer, 'invoice_prefix', invoice_prefix, 'credit_note_prefix', credit_note_prefix, 'revision', revision,
+            'by', (select email from public.users where id = updated_by), 'stamped', updated_at is not null) from public.billing_settings where id = 1),
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'organization', organization_id, 'subject_type', subject_type,
+            'subject_uuid', subject_uuid, 'causer', (select email from public.users where id = causer_id), 'properties', properties) order by id), '[]')
+            from public.activity_log where event = 'billing_settings.updated')
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-settings');
+DB::table('billing_settings')->where('id', 1)->update(['legal_name' => null, 'address' => null, 'tax_registration_number' => null, 'invoice_footer' => null,
+    'invoice_prefix' => 'INV-', 'credit_note_prefix' => 'CN-', 'revision' => 0, 'updated_by' => null, 'updated_at' => null]);
+DB::table('activity_log')->where('event', 'billing_settings.updated')->delete();
+
+/* plans */
+
+$billingSQL('billing-plans.setup', <<<'SQL'
+    do $$
+    declare
+        acme_group bigint := (select billing_account_id from public.organizations where slug = 'acme-manufacturing');
+        beacon_holdings bigint := (select billing_account_id from public.organizations where slug = 'beacon-labs');
+        this_month date := date_trunc('month', now() at time zone 'UTC')::date;
+    begin
+        insert into public.billing_plans (id, uuid, name, description, archived_at, created_at, updated_at) values
+            (9301, '0b1a0000-0000-4000-8000-000000009301', 'Growth', 'For growing fleets', null, '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00'),
+            (9302, '0b1a0000-0000-4000-8000-000000009302', 'Basic', null, null, '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00'),
+            (9303, '0b1a0000-0000-4000-8000-000000009303', 'Legacy', 'Before 2026', '2026-02-01 00:00:00+00', '2025-06-01 10:00:00+00', '2026-02-01 00:00:00+00'),
+            (9304, '0b1a0000-0000-4000-8000-000000009304', 'Spare', null, null, '2026-01-04 10:00:00+00', '2026-01-04 10:00:00+00');
+        insert into public.billing_plan_allowances (billing_plan_id, kind, value) values
+            (9301, 'devices', 10), (9301, 'alerts', 500), (9301, 'retention_days', 400), (9301, 'branding', 1), (9301, 'data_points', null),
+            (9302, 'devices', 3), (9302, 'retention_days', 400), (9302, 'sms', 0),
+            (9303, 'organizations', 2);
+        insert into public.billing_plan_prices (billing_plan_id, effective_from, base_price, alert_overage_price, data_point_overage_price, data_point_block_size, created_at) values
+            (9301, '2026-01-01', 3900, 5, 150, 1000000, '2026-01-03 10:00:00+00'),
+            (9301, this_month, 4900, 5, 200, 1000000, '2026-01-03 10:00:00+00'),
+            (9301, (this_month + interval '1 month')::date, 5900, 7, 200, 500000, '2026-01-03 10:00:00+00'),
+            (9303, '2025-06-01', 1000, 0, 0, 1000000, '2025-06-01 10:00:00+00');
+        insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at, ended_at, end_reason) values
+            ('0b1a0000-0000-4000-8000-000000009311', acme_group, 9301, 'paid', '2026-01-05 08:00:00+00', null, null),
+            ('0b1a0000-0000-4000-8000-000000009312', beacon_holdings, 9303, 'paid', '2025-07-01 08:00:00+00', '2026-01-06 08:00:00+00', 'plan_changed'),
+            ('0b1a0000-0000-4000-8000-000000009313', beacon_holdings, 9302, 'paid', '2026-01-06 08:00:00+00', null, null);
+        insert into public.activity_log (log_name, description, event, subject_type, subject_id, subject_uuid, subject_name, causer_type, causer_id, properties, created_at, updated_at)
+            select 'default', 'billing_plan.created', 'billing_plan.created', 'App\Domain\Billing\Models\BillingPlan', 9301, '0b1a0000-0000-4000-8000-000000009301', 'Growth',
+                'App\Domain\Shared\Models\User', id, '{"name": "Growth", "allowances": {"alerts": 500, "devices": 10, "branding": 1, "data_points": null, "retention_days": 400}}',
+                '2026-01-03 10:00:00+00', '2026-01-03 10:00:00+00' from public.users where email = 'super@example.test';
+        insert into public.activity_log (log_name, description, event, subject_type, subject_id, subject_uuid, subject_name, properties, created_at, updated_at) values
+            ('default', 'billing_plan.prices_set', 'billing_plan.prices_set', 'App\Domain\Billing\Models\BillingPlan', 9301, '0b1a0000-0000-4000-8000-000000009301', 'Growth',
+                '{"effective_from": "2026-02-01", "from": {"base_price": 3900, "alert_overage_price": 5, "data_point_overage_price": 150, "data_point_block_size": 1000000},
+                  "to": {"base_price": 490050, "alert_overage_price": 5, "data_point_overage_price": 200, "data_point_block_size": 2500000}}',
+                '2026-01-04 10:00:00+00', '2026-01-04 10:00:00+00'),
+            ('default', 'billing_plan.updated', 'billing_plan.updated', 'App\Domain\Billing\Models\BillingPlan', 9301, '0b1a0000-0000-4000-8000-000000009301', 'Growth',
+                '{"changes": {"description": {"from": null, "to": "For growing fleets"}}, "allowances": {"sms": {"from": 5}, "branding": {"from": 0, "to": 1}, "devices": {"from": null, "to": 10}}}',
+                '2026-01-04 10:00:00+00', '2026-01-04 10:00:00+00');
+    end
+    $$
+    SQL);
+$billingPlans = '/api/v1/admin/billing-plans';
+$billingPlan = static fn (string $uuid, string $more = ''): string => '/api/v1/admin/billing-plans/'.$uuid.$more;
+$growth = '0b1a0000-0000-4000-8000-000000009301';
+$basic = '0b1a0000-0000-4000-8000-000000009302';
+$legacy = '0b1a0000-0000-4000-8000-000000009303';
+$spare = '0b1a0000-0000-4000-8000-000000009304';
+[$guest, $asha, $mona] = $billingPeople('billing-plans');
+$billingStep('billing-plans', 'billing-plans.index.guest', $guest, 'GET', $billingPlans, null, 401);
+$billingStep('billing-plans', 'billing-plans.store.guest', $guest, 'POST', $billingPlans, ['name' => 'Guest plan'], 401);
+$billingStep('billing-plans', 'billing-plans.index.admin', $asha, 'GET', $billingPlans, null, 403);
+$billingStep('billing-plans', 'billing-plans.show.admin', $asha, 'GET', $billingPlan($growth), null, 403);
+$billingStep('billing-plans', 'billing-plans.show.admin.unknown', $asha, 'GET', $billingPlan(BILLING_NOBODY), null, 404);
+$billingStep('billing-plans', 'billing-plans.update.admin', $asha, 'PATCH', $billingPlan($growth), ['name' => 'Mine'], 403);
+$billingStep('billing-plans', 'billing-plans.destroy.admin', $asha, 'DELETE', $billingPlan($spare), null, 403);
+$billingStep('billing-plans', 'billing-plans.prices.admin', $asha, 'PUT', $billingPlan($growth, '/prices'), ['base_price' => 1, 'alert_overage_price' => 1, 'data_point_overage_price' => 1, 'data_point_block_size' => 1], 403);
+$billingStep('billing-plans', 'billing-plans.archive.admin', $asha, 'POST', $billingPlan($growth, '/archive'), null, 403);
+$billingStep('billing-plans', 'billing-plans.restore.admin', $asha, 'POST', $billingPlan($legacy, '/restore'), null, 403);
+foreach (['all' => '', 'search' => '?search=%20GRO%20', 'current' => '?archived=0', 'archived' => '?archived=1', 'page' => '?per_page=1&page=2', 'large' => '?per_page=500',
+    'small' => '?per_page=0&search=', 'nothing' => '?search=nobody'] as $case => $query) {
+    $billingStep('billing-plans', "billing-plans.index.{$case}", $mona, 'GET', $billingPlans.$query, null, 200);
+}
+foreach (['archived' => '?archived=2', 'per-page' => '?per_page=many', 'search' => '?search[]=a', 'long' => '?search='.str_repeat('s', 256)] as $case => $query) {
+    $billingStep('billing-plans', "billing-plans.index.check.{$case}", $mona, 'GET', $billingPlans.$query, null, 422);
+}
+foreach (['growth' => $growth, 'basic' => $basic, 'legacy' => $legacy, 'spare' => $spare] as $case => $uuid) {
+    $billingStep('billing-plans', "billing-plans.show.{$case}", $mona, 'GET', $billingPlan($uuid), null, 200);
+}
+$billingStep('billing-plans', 'billing-plans.show.unknown', $mona, 'GET', $billingPlan(BILLING_NOBODY), null, 404);
+$billingStep('billing-plans', 'billing-plans.show.not-a-uuid', $mona, 'GET', $billingPlan('growth'), null, 404);
+foreach (['empty' => [], 'long' => ['name' => str_repeat('p', 121), 'description' => str_repeat('d', 2001)], 'blank' => ['name' => '   ', 'description' => 5],
+    'allowances-text' => ['name' => 'Text', 'allowances' => 'many'], 'allowances-unknown' => ['name' => 'Unknown', 'allowances' => ['alerts' => 1, 'seats' => 4]],
+    'allowances-list' => ['name' => 'List', 'allowances' => [1, 2]],
+    'allowances-values' => ['name' => 'Values', 'allowances' => ['alerts' => 'x', 'sms' => -1, 'devices' => 1.5, 'data_points' => 1000000000001, 'retention_days' => null,
+        'organizations' => 100001, 'branding' => 2, 'custom_domain' => null, 'hide_powered_by' => '1']],
+    'retention-zero' => ['name' => 'Zero', 'allowances' => ['retention_days' => 0, 'organizations' => '0']],
+    'taken' => ['name' => ' growth ', 'allowances' => ['alerts' => 'x']], 'taken-archived' => ['name' => 'LEGACY']] as $case => $body) {
+    $billingStep('billing-plans', "billing-plans.store.check.{$case}", $mona, 'POST', $billingPlans, $body, 422);
+}
+$billingStep('billing-plans', 'billing-plans.store', $mona, 'POST', $billingPlans, ['name' => 'Pilot', 'description' => 'Trial customers',
+    'allowances' => ['retention_days' => 30, 'devices' => '5', 'alerts' => null, 'custom_domain' => 1, 'hide_powered_by' => 0]], 201);
+$pilot = (string) DB::table('billing_plans')->where('name', 'Pilot')->value('uuid');
+$billingStep('billing-plans', 'billing-plans.store.bare', $mona, 'POST', $billingPlans, ['name' => 'Bare', 'description' => null], 201);
+$bare = (string) DB::table('billing_plans')->where('name', 'Bare')->value('uuid');
+$billingStep('billing-plans', 'billing-plans.store.empty-allowances', $mona, 'POST', $billingPlans, ['name' => 'Empty', 'allowances' => []], 201);
+$billingStep('billing-plans', 'billing-plans.show.pilot', $mona, 'GET', $billingPlan($pilot), null, 200);
+$billingStep('billing-plans', 'billing-plans.update.unknown', $mona, 'PATCH', $billingPlan(BILLING_NOBODY), ['name' => 'Nobody'], 404);
+foreach (['blank' => ['name' => ''], 'confirm' => ['confirm_affected' => -1, 'confirm_retention' => 'maybe'], 'confirm-text' => ['confirm_affected' => 'one'],
+    'allowances' => ['allowances' => ['devices' => 'x', 'retention_days' => null]], 'taken' => ['name' => 'GROWTH'], 'null-name' => ['name' => null]] as $case => $body) {
+    $billingStep('billing-plans', "billing-plans.update.check.{$case}", $mona, 'PATCH', $billingPlan($pilot), $body, 422);
+}
+$billingStep('billing-plans', 'billing-plans.update.rename', $mona, 'PATCH', $billingPlan($pilot), ['name' => 'Pilot plus', 'description' => null], 200);
+$billingStep('billing-plans', 'billing-plans.update.own-name', $mona, 'PATCH', $billingPlan($pilot), ['name' => 'pilot PLUS'], 200);
+$billingStep('billing-plans', 'billing-plans.update.same', $mona, 'PATCH', $billingPlan($pilot), ['name' => 'pilot PLUS', 'description' => null,
+    'allowances' => ['retention_days' => 30, 'devices' => 5, 'alerts' => null, 'custom_domain' => 1, 'hide_powered_by' => 0]], 200);
+$billingStep('billing-plans', 'billing-plans.update.defaults', $mona, 'PATCH', $billingPlan($pilot), ['allowances' => []], 200);
+$growthAllowances = ['devices' => 20, 'alerts' => 500, 'retention_days' => 400, 'branding' => 1, 'data_points' => null];
+$billingStep('billing-plans', 'billing-plans.update.affected', $mona, 'PATCH', $billingPlan($growth), ['allowances' => $growthAllowances], 409);
+$billingStep('billing-plans', 'billing-plans.update.affected.wrong', $mona, 'PATCH', $billingPlan($growth), ['name' => 'Growth 2', 'allowances' => $growthAllowances, 'confirm_affected' => 2], 409);
+$billingStep('billing-plans', 'billing-plans.update.affected.unchanged', $mona, 'PATCH', $billingPlan($growth), ['allowances' => [...$growthAllowances, 'devices' => 10]], 200);
+$billingStep('billing-plans', 'billing-plans.update.affected.confirmed', $mona, 'PATCH', $billingPlan($growth), ['allowances' => $growthAllowances, 'confirm_affected' => '1'], 200);
+$billingStep('billing-plans', 'billing-plans.update.retention', $mona, 'PATCH', $billingPlan($basic), ['allowances' => ['devices' => 3, 'retention_days' => 100, 'sms' => 0], 'confirm_affected' => 1], 409);
+$examples['billing-plans.update.retention']['moments'] = ['retention.deletion_from'];
+$billingStep('billing-plans', 'billing-plans.update.retention.longer', $mona, 'PATCH', $billingPlan($basic), ['allowances' => ['devices' => 3, 'retention_days' => 500, 'sms' => 0], 'confirm_affected' => 1], 200);
+$billingStep('billing-plans', 'billing-plans.update.retention.confirmed', $mona, 'PATCH', $billingPlan($basic),
+    ['allowances' => ['devices' => 3, 'retention_days' => 100, 'sms' => 0], 'confirm_affected' => 1, 'confirm_retention' => true], 200);
+foreach (['empty' => [], 'text' => ['base_price' => 'x', 'alert_overage_price' => 1.5, 'data_point_overage_price' => [1], 'data_point_block_size' => 'many'],
+    'range' => ['base_price' => -1, 'alert_overage_price' => 1000000000001, 'data_point_overage_price' => 0, 'data_point_block_size' => 0],
+    'block' => ['base_price' => 0, 'alert_overage_price' => 0, 'data_point_overage_price' => 0, 'data_point_block_size' => 1000000001]] as $case => $body) {
+    $billingStep('billing-plans', "billing-plans.prices.check.{$case}", $mona, 'PUT', $billingPlan($growth, '/prices'), $body, 422);
+}
+$billingStep('billing-plans', 'billing-plans.prices.unknown', $mona, 'PUT', $billingPlan(BILLING_NOBODY, '/prices'), ['base_price' => 1, 'alert_overage_price' => 1, 'data_point_overage_price' => 1, 'data_point_block_size' => 1], 404);
+$billingStep('billing-plans', 'billing-plans.prices.growth', $mona, 'PUT', $billingPlan($growth, '/prices'), ['base_price' => 6900, 'alert_overage_price' => '7', 'data_point_overage_price' => 250, 'data_point_block_size' => 500000], 200);
+$billingStep('billing-plans', 'billing-plans.prices.pilot', $mona, 'PUT', $billingPlan($pilot, '/prices'), ['base_price' => 123456789, 'alert_overage_price' => 0, 'data_point_overage_price' => 1, 'data_point_block_size' => 1234567], 200);
+$billingStep('billing-plans', 'billing-plans.prices.back', $mona, 'PUT', $billingPlan($pilot, '/prices'), ['base_price' => 0, 'alert_overage_price' => 0, 'data_point_overage_price' => 0, 'data_point_block_size' => 1000000], 200);
+$billingStep('billing-plans', 'billing-plans.show.growth.after', $mona, 'GET', $billingPlan($growth), null, 200);
+$billingStep('billing-plans', 'billing-plans.show.basic.after', $mona, 'GET', $billingPlan($basic), null, 200);
+$billingStep('billing-plans', 'billing-plans.archive', $mona, 'POST', $billingPlan($pilot, '/archive'), null, 200);
+$billingStep('billing-plans', 'billing-plans.archive.again', $mona, 'POST', $billingPlan($pilot, '/archive'), null, 200);
+$billingStep('billing-plans', 'billing-plans.restore', $mona, 'POST', $billingPlan($pilot, '/restore'), null, 200);
+$billingStep('billing-plans', 'billing-plans.restore.again', $mona, 'POST', $billingPlan($pilot, '/restore'), null, 200);
+$billingStep('billing-plans', 'billing-plans.archive.unknown', $mona, 'POST', $billingPlan(BILLING_NOBODY, '/archive'), null, 404);
+$billingStep('billing-plans', 'billing-plans.restore.unknown', $mona, 'POST', $billingPlan(BILLING_NOBODY, '/restore'), null, 404);
+$billingStep('billing-plans', 'billing-plans.destroy.assigned', $mona, 'DELETE', $billingPlan($legacy), null, 409);
+$billingStep('billing-plans', 'billing-plans.destroy', $mona, 'DELETE', $billingPlan($bare), null, 204);
+$billingStep('billing-plans', 'billing-plans.destroy.again', $mona, 'DELETE', $billingPlan($bare), null, 404);
+$billingStep('billing-plans', 'billing-plans.show.pilot.after', $mona, 'GET', $billingPlan($pilot), null, 200);
+$billingStep('billing-plans', 'billing-plans.index.after', $mona, 'GET', $billingPlans, null, 200);
+$billingEffects('billing-plans.effects', <<<'SQL'
+    select json_build_object(
+        'plans', (select json_agg(json_build_object('name', name, 'description', description, 'archived', archived_at is not null,
+            'stamped', created_at is not null and updated_at is not null,
+            'allowances', (select coalesce(json_object_agg(kind, value order by kind), '{}') from public.billing_plan_allowances where billing_plan_id = plan.id),
+            'prices', (select coalesce(json_agg(json_build_object('from', effective_from - date_trunc('month', now() at time zone 'UTC')::date, 'base', base_price,
+                'alert', alert_overage_price, 'data_points', data_point_overage_price, 'block', data_point_block_size,
+                'by', (select email from public.users where id = set_by)) order by effective_from), '[]') from public.billing_plan_prices where billing_plan_id = plan.id),
+            'accounts', (select count(*) from public.billing_plan_assignments where billing_plan_id = plan.id)) order by name) from public.billing_plans plan),
+        'floors', (select coalesce(json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id), 'days', days,
+            'reason', reason, 'until', until::date - current_date) order by organization_id), '[]') from public.telemetry_retention_floors),
+        'peaks', (select coalesce(json_agg(json_build_object('account', (select name from public.billing_accounts where id = billing_account_id),
+            'this_month', month = date_trunc('month', now() at time zone 'UTC')::date, 'peak', peak) order by billing_account_id), '[]') from public.billing_device_peaks),
+        'notices', (select count(*) from public.billing_notices),
+        'activity', (select coalesce(json_agg(json_build_object('event', event, 'organization', organization_id, 'subject_type', subject_type,
+            'subject_name', subject_name, 'subject', (select name from public.billing_plans where uuid = subject_uuid), 'kept_uuid', subject_uuid is not null,
+            'causer', (select email from public.users where id = causer_id), 'properties', properties, 'changes', attribute_changes) order by id), '[]')
+            from public.activity_log where event like 'billing_plan.%' and created_at > '2026-06-01')
+    )::text as effects
+    SQL);
+$billingKeepOrder('billing-plans');
+DB::table('billing_plan_assignments')->whereIn('billing_plan_id', [9301, 9302, 9303])->delete();
+DB::table('billing_plans')->delete();
+DB::table('telemetry_retention_floors')->delete();
+DB::table('billing_device_peaks')->delete();
+DB::table('activity_log')->where('event', 'like', 'billing_plan.%')->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $manager->getKey()])->delete();
 
 /* ------------------------------------------- what the device runtime asks and collects */
 
@@ -9153,6 +9483,202 @@ foreach ($accessWas as $was) {
     DB::table('organizations')->where('id', $was->id)->update((array) $was);
 }
 
+/* ------------------------------------------------------------------ the MCP endpoint */
+
+// The endpoint agents call (spec 041, Part 12d, T076): laravel/mcp's JSON-RPC over HTTP
+// behind Passport's token and the connection the token belongs to. Each agent's token
+// is signed as Passport signs one, for a connection in each state AuthenticateAgent
+// weighs; the tools' own answers are recorded with their port.
+$app = $boot();
+$oauthEnv('true', 'true');
+$mcpSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        vault bigint := (select id from public.organizations where slug = 'vault-works');
+        admin bigint := (select id from public.users where email = 'admin@example.test');
+        viewer bigint := (select id from public.users where email = 'viewer@example.test');
+    begin
+        update public.organizations set partner_connections_enabled = true where id = acme;
+        update public.organizations set agent_access_enabled = true where id = vault;
+        insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at)
+          select ('00000000-0000-4000-8000-00000000ac4' || n)::uuid, name, null, null, '["https:\/\/agent.example.test\/callback"]', '["authorization_code","refresh_token"]', false,
+              '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from (values (1, 'Claude'), (2, 'Drafting agent'), (3, 'Plant partner'), (4, 'Harbour agent'), (5, 'Vault agent'), (6, 'Expired agent'), (7, 'Lost agent'), (8, 'Busy agent')) as v(n, name);
+        insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, revoked_at, oauth_client_id, created_at, updated_at) values
+            ('00000000-0000-4000-8000-0000000ac4e3', acme, 'Plant partner', '["devices:read"]', '[]', null, null, '00000000-0000-4000-8000-00000000ac43', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+        insert into public.agent_connections (uuid, user_id, organization_id, oauth_client_id, access_level, integration_application_id, last_used_at, expires_at, created_at, updated_at)
+          select ('00000000-0000-4000-8000-0000000ac4a' || n)::uuid, person, organization, ('00000000-0000-4000-8000-00000000ac4' || n)::uuid, level,
+              case when n = 3 then (select id from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ac4e3') end,
+              used, expires, '2026-01-09 08:00:00', '2026-01-09 08:00:00'
+            from (values (1, admin, acme, 'read', null::timestamp, '2099-01-01 00:00:00'::timestamp), (2, viewer, acme, 'draft', null, '2099-01-01 00:00:00'),
+                (3, admin, acme, 'operate', null, '2099-01-01 00:00:00'), (4, admin, harbour, 'read', null, '2099-01-01 00:00:00'),
+                (5, admin, vault, 'read', null, '2099-01-01 00:00:00'), (6, admin, acme, 'read', null, '2026-01-01 00:00:00'),
+                (8, admin, acme, 'read', '2099-01-01 00:00:00', '2099-01-01 00:00:00')) as v(n, person, organization, level, used, expires);
+        insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at)
+          select lpad('mcp' || n, 80, '0'), case when n = 2 then viewer else admin end, ('00000000-0000-4000-8000-00000000ac4' || least(n, 8))::uuid,
+              null, '["mcp:use"]', n = 9, '2026-01-09 08:00:00', '2026-01-09 08:00:00', '2099-01-01 00:00:00'
+            from generate_series(1, 9) as n;
+        update public.oauth_access_tokens set client_id = '00000000-0000-4000-8000-00000000ac41' where id = lpad('mcp9', 80, '0');
+        insert into public.oauth_refresh_tokens (id, access_token_id, revoked, expires_at)
+          select lpad('mcp-refresh' || n, 80, '0'), lpad('mcp' || n, 80, '0'), false, '2099-01-01 00:00:00' from generate_series(6, 7) as n;
+    end $$;
+    SQL;
+DB::unprepared($mcpSetup);
+$examples['mcp.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $mcpSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// The agents' tokens, as Passport signs them: 1–8 for the client of the same number
+// (2 is Vik's), 9 is revoked, 10 has no row.
+$mcpTokens = [];
+foreach (range(1, 10) as $n) {
+    $person = (string) User::query()->where('email', $n === 2 ? 'viewer@example.test' : 'admin@example.test')->value('id');
+    $token = new \Laravel\Passport\Bridge\AccessToken($person, [], new \Laravel\Passport\Bridge\Client('00000000-0000-4000-8000-00000000ac4'.min($n === 9 ? 1 : $n, 8)));
+    $token->setIdentifier(str_pad('mcp'.$n, 80, '0', STR_PAD_LEFT));
+    $token->setExpiryDateTime(new DateTimeImmutable('2099-01-01 00:00:00'));
+    $token->setPrivateKey(new \League\OAuth2\Server\CryptKey($oauthPrivate, null, false));
+    $mcpTokens[$n] = $token->toString();
+}
+
+$mcpOrder = [];
+$mcpAgent = $browser();
+$mcpAgent->address = '198.51.100.142';
+$mcp = static function (string $name, ?int $token, string $raw, int $status, array $headers = [], string $method = 'POST') use (&$mcpOrder, $mcpAgent, $mcpTokens, $expect): void {
+    // The text is sent as it is: Laravel still reads `application/json; charset=utf-8` as JSON.
+    $headers = ['Accept' => 'application/json, text/event-stream', 'Content-Type' => 'application/json; charset=utf-8',
+        ...($token === null ? [] : ['Authorization' => 'Bearer '.$mcpTokens[$token]]), ...$headers];
+    $expect($mcpAgent->sendForm('mcp.'.$name, $method, '/mcp', $raw, $headers), $status, 'mcp.'.$name);
+    $mcpOrder[] = 'mcp.'.$name;
+};
+$latest = '{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}';
+$now = static fn (string $method, ?string $name = null): array => ['MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => $method, ...($name === null ? [] : ['Mcp-Name' => $name])];
+
+// Who may call, and who is turned away.
+$mcp('guest', null, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('garbage', null, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401, ['Authorization' => 'Bearer nonsense']);
+$mcp('revoked', 9, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('no-row', 10, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('no-connection', 7, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('expired', 6, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('expired.again', 6, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', 401);
+$mcp('partner', 3, '{"jsonrpc":"2.0","id":"p-1","method":"tools/list"}', 200);
+$mcp('switched-off', 4, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}', 200);
+$mcp('not-member', 5, '{"jsonrpc":"2.0","id":2.5,"method":"tools/list"}', 200);
+$mcp('not-member.garbage', 5, '{not json', 200);
+$mcp('get', 1, '', 405, [], 'GET');
+$mcp('delete', 1, '', 405, [], 'DELETE');
+$mcp('get.guest', null, '', 405, [], 'GET');
+
+// The session an agent opens today (the 2025 protocol, no _meta).
+$mcp('initialize', 1, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-ai","version":"0.1.0"}}}', 200);
+$mcp('initialize.old', 1, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}', 200);
+$mcp('initialize.header', 1, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}', 200, ['MCP-Protocol-Version' => '2025-11-25']);
+$mcp('initialize.header-old', 1, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}', 400, ['MCP-Protocol-Version' => '2024-11-05']);
+$mcp('initialize.drafts', 2, '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}', 200);
+$mcp('initialized', 1, '{"jsonrpc":"2.0","method":"notifications/initialized"}', 202);
+$mcp('ping', 1, '{"jsonrpc":"2.0","id":"ping-1","method":"ping"}', 200);
+$mcp('tools', 1, '{"jsonrpc":"2.0","id":2,"method":"tools/list"}', 200);
+$mcp('tools.drafts', 2, '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}', 200);
+$mcp('tools.page', 1, '{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"per_page":3}}', 200);
+$mcp('tools.next', 1, '{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"per_page":3,"cursor":"'.base64_encode('{"offset":3}').'"}}', 200);
+$mcp('tools.last', 1, '{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{"per_page":3,"cursor":"'.base64_encode('{"offset":6}').'"}}', 200);
+$mcp('tools.past', 1, '{"jsonrpc":"2.0","id":5,"method":"tools/list","params":{"cursor":"'.base64_encode('{"offset":40}').'"}}', 200);
+$mcp('tools.bad-cursor', 1, '{"jsonrpc":"2.0","id":6,"method":"tools/list","params":{"cursor":"nonsense"}}', 200);
+$mcp('tools.negative', 1, '{"jsonrpc":"2.0","id":6,"method":"tools/list","params":{"per_page":2,"cursor":"'.base64_encode('{"offset":-4}').'"}}', 200);
+$mcp('tools.many', 1, '{"jsonrpc":"2.0","id":7,"method":"tools/list","params":{"per_page":500}}', 200);
+$mcp('tools.per-page-text', 1, '{"jsonrpc":"2.0","id":8,"method":"tools/list","params":{"per_page":"2"}}', 500);
+$mcp('resources', 1, '{"jsonrpc":"2.0","id":9,"method":"resources/list"}', 200);
+$mcp('templates', 1, '{"jsonrpc":"2.0","id":10,"method":"resources/templates/list"}', 200);
+$mcp('prompts', 1, '{"jsonrpc":"2.0","id":11,"method":"prompts/list"}', 200);
+$mcp('prompts.get', 1, '{"jsonrpc":"2.0","id":12,"method":"prompts/get","params":{"name":"summary"}}', 400);
+$mcp('resources.read', 1, '{"jsonrpc":"2.0","id":13,"method":"resources/read","params":{"uri":"file:///devices"}}', 400);
+$mcp('completion', 1, '{"jsonrpc":"2.0","id":14,"method":"completion/complete","params":{}}', 404);
+$mcp('discover', 1, '{"jsonrpc":"2.0","id":15,"method":"server/discover"}', 200);
+$mcp('listen', 1, '{"jsonrpc":"2.0","id":16,"method":"subscriptions/listen"}', 200);
+$mcp('unknown', 1, '{"jsonrpc":"2.0","id":17,"method":"tools/destroy"}', 404);
+$mcp('notification.unknown', 1, '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}', 202);
+$mcp('call.no-name', 1, '{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"arguments":{}}}', 400);
+$mcp('call.unknown', 1, '{"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"delete_device","arguments":{}}}', 400);
+$mcp('call.arguments-list', 1, '{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"list_sites","arguments":[1]}}', 400);
+
+// What is not a JSON-RPC request.
+$mcp('parse', 1, '{"jsonrpc":', 400);
+$mcp('empty', 1, '', 400);
+$mcp('version', 1, '{"jsonrpc":"1.0","id":21,"method":"ping"}', 400);
+$mcp('no-version', 1, '{"id":21,"method":"ping"}', 400);
+$mcp('id-null', 1, '{"jsonrpc":"2.0","id":null,"method":"ping"}', 400);
+$mcp('id-list', 1, '{"jsonrpc":"2.0","id":[1],"method":"ping"}', 400);
+$mcp('method-number', 1, '{"jsonrpc":"2.0","id":22,"method":5}', 400);
+$mcp('params-list', 1, '{"jsonrpc":"2.0","id":23,"method":"ping","params":[1,2]}', 400);
+$mcp('batch', 1, '[{"jsonrpc":"2.0","id":24,"method":"ping"}]', 400);
+$mcp('scalar', 1, '"ping"', 500);
+$mcp('notification.no-method', 1, '{"jsonrpc":"2.0"}', 400);
+$mcp('notification.params-list', 1, '{"jsonrpc":"2.0","method":"notifications/initialized","params":[1]}', 400);
+$mcp('notification.version', 1, '{"method":"notifications/initialized"}', 400);
+
+// The 2026 protocol: each request names its version and the headers mirror the body.
+$mcp('latest.tools', 1, '{"jsonrpc":"2.0","id":30,"method":"tools/list","params":{"_meta":'.$latest.'}}', 200, $now('tools/list'));
+$mcp('latest.ping', 1, '{"jsonrpc":"2.0","id":31,"method":"ping","params":{"_meta":'.$latest.'}}', 200, $now('ping'));
+$mcp('latest.discover', 1, '{"jsonrpc":"2.0","id":32,"method":"server/discover","params":{"_meta":'.$latest.'}}', 200, $now('server/discover'));
+$mcp('latest.no-headers', 1, '{"jsonrpc":"2.0","id":33,"method":"tools/list","params":{"_meta":'.$latest.'}}', 400);
+$mcp('latest.method-differs', 1, '{"jsonrpc":"2.0","id":34,"method":"tools/list","params":{"_meta":'.$latest.'}}', 400, $now('ping'));
+$mcp('latest.version-differs', 1, '{"jsonrpc":"2.0","id":35,"method":"tools/list","params":{"_meta":'.$latest.'}}', 400, ['MCP-Protocol-Version' => '2025-06-18', 'Mcp-Method' => 'tools/list']);
+$mcp('latest.no-name', 1, '{"jsonrpc":"2.0","id":36,"method":"tools/call","params":{"name":"list_sites","_meta":'.$latest.'}}', 400, $now('tools/call'));
+$mcp('latest.name-differs', 1, '{"jsonrpc":"2.0","id":37,"method":"tools/call","params":{"name":"list_sites","_meta":'.$latest.'}}', 400, $now('tools/call', 'get_overview'));
+$mcp('latest.name-encoded', 1, '{"jsonrpc":"2.0","id":38,"method":"tools/call","params":{"name":"delete_device","_meta":'.$latest.'}}', 400, $now('tools/call', '=?base64?'.base64_encode('delete_device').'?='));
+$mcp('latest.unsupported', 1, '{"jsonrpc":"2.0","id":39,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-06-18","io.modelcontextprotocol/clientCapabilities":{}}}}', 400,
+    ['MCP-Protocol-Version' => '2025-06-18', 'Mcp-Method' => 'tools/list']);
+$mcp('latest.no-capabilities', 1, '{"jsonrpc":"2.0","id":40,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}', 400, $now('tools/list'));
+$mcp('latest.capabilities-list', 1, '{"jsonrpc":"2.0","id":41,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":[1]}}}', 400, $now('tools/list'));
+$mcp('latest.initialize', 1, '{"jsonrpc":"2.0","id":42,"method":"initialize","params":{"protocolVersion":"2025-06-18","_meta":'.$latest.'}}', 200, $now('initialize'));
+$mcp('latest.notification', 1, '{"jsonrpc":"2.0","method":"notifications/initialized","params":{"_meta":'.$latest.'}}', 202);
+
+// A connection that calls too often: the 121st request in a minute is turned away.
+foreach (range(1, 120) as $n) {
+    $mcpAgent->sendForm('mcp.busy.warm', 'POST', '/mcp', '{"jsonrpc":"2.0","id":'.$n.',"method":"ping"}',
+        ['Accept' => 'application/json, text/event-stream', 'Content-Type' => 'application/json', 'Authorization' => 'Bearer '.$mcpTokens[8]]);
+}
+unset($examples['mcp.busy.warm']);
+$mcp('busy', 8, '{"jsonrpc":"2.0","id":121,"method":"ping"}', 200);
+$examples['mcp.busy']['patterned'] = ['error.message' => '^Too many requests from this connection\\. Retry in [0-9]+ seconds\\.$'];
+$mcpOrder = array_values(array_diff($mcpOrder, ['mcp.busy']));
+
+$mcpEffects = <<<'SQL'
+    select json_build_object(
+        'connections', (select json_agg(json_build_object('uuid', c.uuid, 'used', c.last_used_at > now() - interval '1 hour',
+                'extended', c.expires_at > now() + interval '89 days' and c.expires_at < now() + interval '91 days', 'revoked', c.revoked_at is not null) order by c.uuid)
+            from public.agent_connections c where c.uuid::text like '00000000-0000-4000-8000-0000000ac4a%'),
+        'tokens', (select json_agg(json_build_object('id', ltrim(t.id, '0'), 'revoked', t.revoked,
+                'refresh', (select json_agg(r.revoked) from public.oauth_refresh_tokens r where r.access_token_id = t.id)) order by t.id)
+            from public.oauth_access_tokens t where t.client_id::text like '00000000-0000-4000-8000-00000000ac4%'),
+        'activity', (select count(*) from public.agent_activity a join public.agent_connections c on c.id = a.agent_connection_id
+            where c.uuid::text like '00000000-0000-4000-8000-0000000ac4a%')
+    ) as effects
+    SQL;
+$examples['mcp.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $mcpEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($mcpEffects)->effects)]];
+$examples['mcp.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $mcpOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// With agents switched off the endpoint is not there.
+$oauthEnv('false', 'true');
+$mcp('off', 1, '{"jsonrpc":"2.0","id":1,"method":"ping"}', 404);
+$mcp('off.get', 1, '', 404, [], 'GET');
+$oauthEnv('true', 'false');
+
+// Put back what was there.
+$app = $boot();
+DB::statement("delete from public.oauth_refresh_tokens where access_token_id in (select id from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac4%')");
+DB::statement("delete from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac4%'");
+DB::statement("delete from public.agent_activity where agent_connection_id in (select id from public.agent_connections where uuid::text like '00000000-0000-4000-8000-0000000ac4a%')");
+DB::statement("delete from public.agent_connections where uuid::text like '00000000-0000-4000-8000-0000000ac4a%'");
+DB::statement("delete from public.integration_applications where uuid = '00000000-0000-4000-8000-0000000ac4e3'");
+DB::statement("delete from public.oauth_clients where id::text like '00000000-0000-4000-8000-00000000ac4%'");
+DB::statement("update public.organizations set partner_connections_enabled = false where slug = 'acme-manufacturing'");
+DB::statement("update public.organizations set agent_access_enabled = false where slug = 'vault-works'");
+DB::statement('delete from public.cache where key like ?', ['%agent-connection:%']);
+
 // Put back what was there.
 $app = $boot();
 // Agent connections recorded before refer to clients there were: only what this part
@@ -9478,6 +10004,10 @@ DB::table('sign_up_settings')->where('id', 1)->update(['open' => false, 'free_be
     'revision' => 1, 'updated_by' => null, 'updated_at' => null]);
 DB::table('sessions')->whereIn('user_id', User::query()->whereIn('email', ['admin@example.test', 'manager@example.test', 'chief@example.test'])->pluck('id'))->delete();
 app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+/* ------------------------------------------- the portal's geofences and maps */
+
+require __DIR__.'/record-examples-geospatial.php';
 
 /* ------------------------------------------------------------- keeping them */
 
