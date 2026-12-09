@@ -1029,7 +1029,7 @@ Notes from building Phase 4:
 
 ## Phase 12: Agents and assistant — User Story 4 (P2)
 
-- [ ] T075 [US4] The OAuth server by the recipe, with a module chosen under the review
+- [x] T075 [US4] The OAuth server by the recipe, with a module chosen under the review
   rule: clients, grants, access and refresh tokens issued by PHP keep working
   Part 12a ports the token endpoint, dynamic client registration and discovery, with
   no new module: the two formats a token is kept in are written with the standard
@@ -1041,8 +1041,20 @@ Notes from building Phase 4:
   hints; a used code and a refreshed token are revoked, as league revokes them. The
   recorder sends forms now, as an OAuth client does. Tests hold each token this build
   issues against PHP's for the same request (claims, payload, lifetimes), have PHP's
-  own libraries open this build's, and redeem a refresh token PHP issued. Part 12b,
-  the consent pages, is next.
+  own libraries open this build's, and redeem a refresh token PHP issued. Part 12b
+  ports the authorize page and the portal's consent endpoints: the request is checked
+  in league's order (a loopback return address matches on any port), a person who is
+  not signed in is sent to the portal's /connect page with the address to come back
+  to, as Laravel writes it (`fullUrl`), and one who owes a second step is sent to set
+  it up first. The waiting request is kept in this build's own session, which the
+  authorize route starts only once the deployment offers agents, as the PHP route's
+  middleware order does. Approving replaces the person's connection with the client
+  and revokes its tokens, records `partners.connected` for a partner application, and
+  sends the browser back with a code sealed as league seals it; denying sends it back
+  with access_denied. Redirects carry Symfony's page, and tests compare it as text.
+  The recording replays 61 requests from four browsers, with the page's token rewritten
+  to this build's; the codes this build seals hold what PHP's hold, and are redeemed.
+  The organization's agent access settings and its connection lists come with T076.
 - [ ] T076 [US4] The MCP endpoint and contracts/agents/tools.json
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval

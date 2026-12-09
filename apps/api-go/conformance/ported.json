@@ -736,6 +736,22 @@
     "mcp.oauth.protected-resource.nested": {
       "contract": "sha256:43155b0df2a294b92310df73de5622a3f21317f3550c2987b81548f3ff063fa2",
       "ported_in": "421"
+    },
+    "passport.authorizations.authorize": {
+      "contract": "sha256:31c0e148b8fc8769d3c8c7c49a6fe69f484b075bb2460f965faa9ce04e082513",
+      "ported_in": "423"
+    },
+    "consent.current": {
+      "contract": "sha256:86c5c39abe27b1d06d954ed1425b91eaf62e463eda67ab3c1609f6f59cff32a7",
+      "ported_in": "423"
+    },
+    "consent.approve": {
+      "contract": "sha256:941886ee63f990afa4c6ed95f0e0cd661e982c5bb86b5de7b42e10968f428cf7",
+      "ported_in": "423"
+    },
+    "consent.deny": {
+      "contract": "sha256:21e6001416ff10dcb4cefd2e2c86a60325177663d0178b61dfad23b3b97d8249",
+      "ported_in": "423"
     }
   }
 }

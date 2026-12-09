@@ -85,6 +85,9 @@ type oauthError struct {
 	message      string
 	hint         *string
 	authenticate string
+	// redirect is where an authorization request's error goes back to the client, as
+	// a 302 with the error in the query; empty answers it as JSON.
+	redirect string
 }
 
 func (e *oauthError) Error() string { return e.kind }
@@ -93,6 +96,16 @@ func (e *oauthError) response() *web.Response {
 	payload := ordered("error", e.kind, "error_description", e.message)
 	if e.hint != nil {
 		payload.Set("hint", *e.hint)
+	}
+	if e.redirect != "" {
+		// OAuthServerException::generateHttpResponse, which Passport answers with an empty
+		// page.
+		separator := "?"
+		if strings.Contains(e.redirect, "?") {
+			separator = "&"
+		}
+
+		return redirectPage(e.redirect+separator+buildQuery(payload, false), false)
 	}
 	res := phpJSON(e.status, payload)
 	if e.authenticate != "" {
@@ -106,7 +119,7 @@ func hint(text string) *string { return &text }
 
 func unsupportedGrantType() *oauthError {
 	return &oauthError{http.StatusBadRequest, "unsupported_grant_type", "The authorization grant type is not supported by the authorization server.",
-		hint("Check that all required parameters have been provided"), ""}
+		hint("Check that all required parameters have been provided"), "", ""}
 }
 
 func invalidRequest(parameter string, why ...string) *oauthError {
@@ -116,12 +129,12 @@ func invalidRequest(parameter string, why ...string) *oauthError {
 	}
 
 	return &oauthError{http.StatusBadRequest, "invalid_request", "The request is missing a required parameter, includes an invalid parameter value, " +
-		"includes a parameter more than once, or is otherwise malformed.", hint(text), ""}
+		"includes a parameter more than once, or is otherwise malformed.", hint(text), "", ""}
 }
 
 // invalidClient says how the client may authenticate when the request tried to.
 func invalidClient(header []string) *oauthError {
-	failure := &oauthError{http.StatusUnauthorized, "invalid_client", "Client authentication failed", nil, ""}
+	failure := &oauthError{http.StatusUnauthorized, "invalid_client", "Client authentication failed", nil, "", ""}
 	if len(header) > 0 && header[0] != "" {
 		failure.authenticate = `Basic realm="OAuth"`
 		if strings.HasPrefix(header[0], "Bearer") {
@@ -138,25 +151,25 @@ func invalidScope(scope string) *oauthError {
 		text = "Specify a scope in the request or set a default scope"
 	}
 
-	return &oauthError{http.StatusBadRequest, "invalid_scope", "The requested scope is invalid, unknown, or malformed", hint(text), ""}
+	return &oauthError{http.StatusBadRequest, "invalid_scope", "The requested scope is invalid, unknown, or malformed", hint(text), "", ""}
 }
 
 func serverError(why string) *oauthError {
 	return &oauthError{http.StatusInternalServerError, "server_error",
-		"The authorization server encountered an unexpected condition which prevented it from fulfilling the request: " + why, nil, ""}
+		"The authorization server encountered an unexpected condition which prevented it from fulfilling the request: " + why, nil, "", ""}
 }
 
 func invalidRefreshToken(why string) *oauthError {
-	return &oauthError{http.StatusBadRequest, "invalid_grant", "The refresh token is invalid.", hint(why), ""}
+	return &oauthError{http.StatusBadRequest, "invalid_grant", "The refresh token is invalid.", hint(why), "", ""}
 }
 
 func invalidGrant(why string) *oauthError {
 	return &oauthError{http.StatusBadRequest, "invalid_grant", "The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token " +
-		"is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.", hint(why), ""}
+		"is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.", hint(why), "", ""}
 }
 
 func unauthorizedClient() *oauthError {
-	return &oauthError{http.StatusBadRequest, "unauthorized_client", "The authenticated client is not authorized to use this authorization grant type.", nil, ""}
+	return &oauthError{http.StatusBadRequest, "unauthorized_client", "The authenticated client is not authorized to use this authorization grant type.", nil, "", ""}
 }
 
 // specialChars is htmlspecialchars with ENT_QUOTES that leaves entities alone.
@@ -191,7 +204,12 @@ func specialChars(text string) string {
 // param is AbstractGrant::parseParam over the body: a scalar as text, trimmed, and the
 // fallback when that leaves nothing. An array is an invalid request.
 func (g *grantRequest) param(name string, fallback *string) (*string, *oauthError) {
-	value, _ := g.fields.body.Get(name)
+	return parseParam(g.fields.body, name, fallback)
+}
+
+// parseParam is AbstractGrant::parseParam over one source of parameters.
+func parseParam(source *php.Object, name string, fallback *string) (*string, *oauthError) {
+	value, _ := source.Get(name)
 	var text string
 	switch value := value.(type) {
 	case nil:
@@ -263,7 +281,7 @@ type client struct {
 	ID           string
 	Name         string
 	Secret       *string
-	RedirectURIs string
+	RedirectURIs string `db:"redirect_uris"`
 	GrantTypes   string
 }
 

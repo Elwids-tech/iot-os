@@ -197,8 +197,8 @@ func TestARouteOutsideTheContractIsRefusedByItsName(t *testing.T) {
 	client := tests.New(t)
 
 	for path, id := range map[string]string{
-		"/oauth/authorize": "passport.authorizations.authorize",
-		"/health/ready":    "GET /health/ready",
+		"/internal/ops/metrics": "GET /internal/ops/metrics",
+		"/health/ready":         "GET /health/ready",
 	} {
 		res := client.GetJSON(path)
 

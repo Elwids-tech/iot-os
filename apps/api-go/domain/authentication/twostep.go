@@ -114,3 +114,15 @@ func (SetUp) Handle(r *web.Request, next web.Next) *web.Response {
 
 	return next(r)
 }
+
+// SetUpRequired reports whether a signed-in person owes a second step and has none, for
+// routes outside the API that send them to set one up instead of refusing them.
+func SetUpRequired(ctx context.Context, user *User) (bool, error) {
+	platform, err := authorization.Platform(ctx, user.ID)
+	if err != nil {
+		return false, err
+	}
+	step, err := secondStepOf(ctx, user, platform)
+
+	return step.setupRequired(), err
+}

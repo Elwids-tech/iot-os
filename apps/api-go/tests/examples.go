@@ -388,8 +388,9 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 	// A role's key is random where the role was made: the same shape is enough.
 	body, recorded = randomKey.ReplaceAllString(body, `"key":"custom-*"`), randomKey.ReplaceAllString(recorded, `"key":"custom-*"`)
 
-	// An event stream is text, frame by frame as PHP wrote it.
-	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
+	// An event stream is text, frame by frame as PHP wrote it, and so is the page a
+	// redirect carries.
+	if kind := res.Header.Get("Content-Type"); strings.HasPrefix(kind, "text/event-stream") || strings.HasPrefix(kind, "text/html") {
 		var text string
 		if len(want.Body) > 0 && string(want.Body) != "null" {
 			if err := json.Unmarshal([]byte(recorded), &text); err != nil {
@@ -397,7 +398,7 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 			}
 		}
 		if body != text {
-			differs("the stream differs.\nthis application:     %q\nthe PHP application:  %q", body, text)
+			differs("the text differs.\nthis application:     %q\nthe PHP application:  %q", body, text)
 		}
 		body, recorded = "", ""
 		want.Body = nil

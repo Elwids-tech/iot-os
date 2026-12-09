@@ -118,6 +118,9 @@ const PARTNER = 'app/domain/integrations.Partner'
 // An operation that takes either token: an application's, or a person's (ADR-033).
 const EITHER = 'app/domain/integrations.Either'
 const SESSION = 'go.laravel.com/middleware.StartSession'
+// A route that checks something before its session starts runs the session stack
+// itself (apps/api-go/support/stateful).
+const OWN_SESSION = 'app/support/stateful.Session'
 
 /** What the contract says guards an operation, in the words of the Go application's table. */
 function guardsOf(described) {
@@ -206,7 +209,8 @@ function judge(entry, { ported, records, routes, guards }) {
     // its middleware that a client can tell: whether it has a session (`web`).
     const wanted = (entry.middleware ?? []).includes('web')
     for (const method of entry.methods) {
-      const has = (routesFor(method)[0]?.middleware ?? []).includes(SESSION)
+      const middleware = routesFor(method)[0]?.middleware ?? []
+      const has = middleware.includes(SESSION) || middleware.includes(OWN_SESSION)
       if (has !== wanted) mismatch(`${method} ${entry.path} ${wanted ? 'has no session in the Go application and has one' : 'has a session in the Go application and none'} in the PHP application`)
     }
   }

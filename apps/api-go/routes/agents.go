@@ -5,6 +5,7 @@ import (
 	"go.laravel.com/routing"
 
 	"app/domain/agents"
+	"app/support/stateful"
 )
 
 // Agents registers the OAuth server's routes outside /api (routes/ai.php in the PHP
@@ -20,6 +21,10 @@ func Agents(route *routing.Router, cfg *config.Config) {
 
 	// Shared with partner applications while either switch is on.
 	route.Middleware(agents.Deployment{Any: true}, agents.TokenLimit, agents.Resource{}).Post("/oauth/token", agents.Token)
+	// A person approves a client in their browser: the session starts once the
+	// deployment is known to offer it (RequireAgentAccess:any, then `web`).
+	route.Middleware(agents.Deployment{Any: true}, stateful.Session{}, agents.Resource{}, agents.SetUpFirst{}).
+		Get("/oauth/authorize", agents.Authorize).Name("passport.authorizations.authorize")
 }
 
 // Bare registers the routes with no session and no API middleware.
