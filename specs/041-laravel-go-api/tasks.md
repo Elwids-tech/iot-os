@@ -1056,6 +1056,23 @@ Notes from building Phase 4:
   to this build's; the codes this build seals hold what PHP's hold, and are redeemed.
   The organization's agent access settings and its connection lists come with T076.
 - [ ] T076 [US4] The MCP endpoint and contracts/agents/tools.json
+  Part 12c ports the pages around it: an organization's agent access settings and its
+  switches (`agentAccess.show`, `agentAccess.update`), its connections and what each did
+  (`connection.index`, `connection.disconnect`, `connection.activity`), and a person's
+  own (`connection.mine`, `connection.disconnectMine`). Disconnecting revokes the
+  person's tokens for that client, as PHP does, even when the connection had already
+  ended. The contract now lists the 422 a switch the platform does not offer answers
+  and the 404 a person's list answers when both switches are off.
+  Part 12d ports the endpoint itself (`POST /mcp`, and the 405 of `GET` and `DELETE`):
+  laravel/mcp's JSON-RPC with both protocols (the 2025 `initialize` session and the 2026
+  `_meta` requests whose headers mirror the body), the parse and request errors and
+  their statuses, the paged lists, `server/discover` and the `subscriptions/listen`
+  stream. Passport's token comes first, then the connection: an expired or missing one
+  revokes the client's tokens; a partner's, a switched-off organization's or a former
+  member's call is refused; each connection may call 120 times a minute and 2000 an
+  hour; use extends it by 90 days. The tools are listed from a copy of
+  contracts/agents/tools.json that a test keeps equal to it; calling one answers that it
+  is not available in this build until Part 12e ports them with their activity log.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 
