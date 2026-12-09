@@ -737,6 +737,18 @@
       "contract": "sha256:43155b0df2a294b92310df73de5622a3f21317f3550c2987b81548f3ff063fa2",
       "ported_in": "421"
     },
+    "POST /mcp": {
+      "contract": "sha256:dea3fa52cf5a52cf066b3f7fcdf9e47b87c35cbdd9a87ef604b22a7089c15c8c",
+      "ported_in": "425"
+    },
+    "GET /mcp": {
+      "contract": "sha256:74406e6d2a4014deed7815b36c8ec22529caa63a4ec4d2cdfa700bd1aadee1bd",
+      "ported_in": "425"
+    },
+    "DELETE /mcp": {
+      "contract": "sha256:46d9ff9155e7633bf80d9290f06a165358741b56682f5b8386089092e3677cc5",
+      "ported_in": "425"
+    },
     "passport.authorizations.authorize": {
       "contract": "sha256:31c0e148b8fc8769d3c8c7c49a6fe69f484b075bb2460f965faa9ce04e082513",
       "ported_in": "423"
