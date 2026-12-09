@@ -632,7 +632,7 @@ Notes from building Phase 4:
 ## Phase 6: Places and reference — User Story 4 (P2)
 
 - [ ] T055 [US4] Port Entities by the recipe
-  Part 13b ported the hierarchy's types and presets: types listed (the Site type made
+  Part 13b (#433) ported the hierarchy's types and presets: types listed (the Site type made
   on first use), made, changed and deleted with their rules and messages, and the
   built-in presets previewed and applied (a type name taken gets the preset's name in
   brackets). A type of another organization is not found before membership is
