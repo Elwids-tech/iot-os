@@ -25,6 +25,12 @@ func Agents(route *routing.Router, cfg *config.Config) {
 	// deployment is known to offer it (RequireAgentAccess:any, then `web`).
 	route.Middleware(agents.Deployment{Any: true}, stateful.Session{}, agents.Resource{}, agents.SetUpFirst{}).
 		Get("/oauth/authorize", agents.Authorize).Name("passport.authorizations.authorize")
+
+	// The MCP endpoint (Mcp::oauthRoutes + Mcp::web): JSON-RPC over POST, behind the
+	// agent's token and its connection; nothing is sent unasked.
+	route.Middleware(agents.Deployment{}, agents.McpHeaders{}, agents.McpChallenge{}, agents.McpAgent{}, agents.McpServer{}).Post("/mcp", agents.McpServed)
+	route.Middleware(agents.Deployment{}).Get("/mcp", agents.McpNotAllowed)
+	route.Middleware(agents.Deployment{}).Delete("/mcp", agents.McpNotAllowed)
 }
 
 // Bare registers the routes with no session and no API middleware.
