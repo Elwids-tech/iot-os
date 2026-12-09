@@ -409,6 +409,8 @@ type alertFilter struct {
 	kinds                                         []string
 	muted, acknowledged                           *bool
 	condition, device, entity, workflow, assignee string
+	// site is the agent tools' filter: alerts of the devices at one site.
+	site string
 }
 
 // alertConditions is AlertQuery::filtered as SQL over `automation_alerts a`.
@@ -448,6 +450,16 @@ func alertConditions(ctx context.Context, organization int64, f alertFilter) (st
 		and(`((`+listsNone+` and exists (select 1 from public.automation_deployments dep where dep.id = a.automation_deployment_id and `+alertBoundDevice+` = ?))
 			or exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id
 				where l.automation_alert_id = a.id and ld.uuid = ? and ld.organization_id = a.organization_id))`, f.device, f.device)
+	}
+	if f.site != "" {
+		// Agent tools only: alerts of the devices at one site.
+		const atSite = `(select d.id from public.devices d where d.organization_id = ? and exists (select 1 from public.entities site
+			where site.id = d.site_id and site.uuid = ? and site.archived_at is null
+			  and site.entity_type_id in (select id from public.entity_types where key = 'site')))`
+		and(`((`+listsNone+` and exists (select 1 from public.automation_deployments dep where dep.id = a.automation_deployment_id
+				and `+alertBoundDevice+` in (select cast(uuid as varchar) from public.devices where id in `+atSite+`)))
+			or exists (select 1 from public.automation_alert_devices l join public.devices ld on ld.id = l.device_id
+				where l.automation_alert_id = a.id and ld.id in `+atSite+`))`, organization, f.site, organization, f.site)
 	}
 	if f.entity != "" {
 		// Alerts of the devices in an entity's coverage (spec 009, FR-016).

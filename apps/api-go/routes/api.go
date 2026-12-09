@@ -153,6 +153,13 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/admin/billing-plans/{billingPlan}/prices", Handler: billing.SetPlanPrices, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing-plans/{billingPlan}/archive", Handler: billing.ArchivePlan, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing-plans/{billingPlan}/restore", Handler: billing.RestorePlan, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts", Handler: billing.Accounts, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts", Handler: billing.StoreAccount, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts/{billingAccount}", Handler: billing.Account, SignedIn: true},
+	{Method: http.MethodPatch, Path: "/v1/admin/billing-accounts/{billingAccount}", Handler: billing.UpdateAccount, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}", Handler: billing.DestroyAccount, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/owners/{user}", Handler: billing.AddAccountOwner, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/owners/{user}", Handler: billing.RemoveAccountOwner, SignedIn: true},
 	// The device runtime's own routes, outside the public contract.
 	{Method: http.MethodGet, Path: "/internal/devices/state", Handler: devices.RuntimeState, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/outbox/claim", Handler: devices.ClaimOutbox, Runtime: true},
@@ -450,7 +457,7 @@ var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
-	"{geofence}": true, "{taxRate}": true, "{billingPlan}": true,
+	"{geofence}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
