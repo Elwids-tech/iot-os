@@ -323,22 +323,37 @@ func FormatFloat(f float64) string {
 // document. With slashes kept it is JSON_UNESCAPED_SLASHES.
 func EncodeStored(value Value, keepSlashes bool) string {
 	var out bytes.Buffer
-	encodeStored(&out, value, keepSlashes)
+	encodeStored(&out, value, flags{slashes: keepSlashes})
 
 	return out.String()
 }
 
-func encodeStored(out *bytes.Buffer, value Value, keepSlashes bool) {
+// EncodeUnicode writes a value as `json_encode` does with JSON_UNESCAPED_UNICODE: `/`
+// escaped, characters outside ASCII as they are, but for U+2028 and U+2029, which PHP
+// still escapes. laravel/mcp writes its answers so.
+func EncodeUnicode(value Value) string {
+	var out bytes.Buffer
+	encodeStored(&out, value, flags{unicode: true})
+
+	return out.String()
+}
+
+// flags are the `json_encode` flags a stored encoding honours.
+type flags struct {
+	slashes, unicode bool
+}
+
+func encodeStored(out *bytes.Buffer, value Value, with flags) {
 	switch value := value.(type) {
 	case string:
-		storedString(out, value, keepSlashes)
+		storedString(out, value, with)
 	case List:
 		out.WriteByte('[')
 		for i, item := range value {
 			if i > 0 {
 				out.WriteByte(',')
 			}
-			encodeStored(out, item, keepSlashes)
+			encodeStored(out, item, with)
 		}
 		out.WriteByte(']')
 	case *Object:
@@ -347,9 +362,9 @@ func encodeStored(out *bytes.Buffer, value Value, keepSlashes bool) {
 			if i > 0 {
 				out.WriteByte(',')
 			}
-			storedString(out, key, keepSlashes)
+			storedString(out, key, with)
 			out.WriteByte(':')
-			encodeStored(out, value.Values[key], keepSlashes)
+			encodeStored(out, value.Values[key], with)
 		}
 		out.WriteByte('}')
 	default:
@@ -357,7 +372,7 @@ func encodeStored(out *bytes.Buffer, value Value, keepSlashes bool) {
 	}
 }
 
-func storedString(out *bytes.Buffer, text string, keepSlashes bool) {
+func storedString(out *bytes.Buffer, text string, with flags) {
 	const hex = "0123456789abcdef"
 	escape := func(unit rune) {
 		out.WriteString(`\u`)
@@ -372,7 +387,7 @@ func storedString(out *bytes.Buffer, text string, keepSlashes bool) {
 			out.WriteString(`\"`)
 		case c == '\\':
 			out.WriteString(`\\`)
-		case c == '/' && !keepSlashes:
+		case c == '/' && !with.slashes:
 			out.WriteString(`\/`)
 		case c == '\b':
 			out.WriteString(`\b`)
@@ -388,6 +403,8 @@ func storedString(out *bytes.Buffer, text string, keepSlashes bool) {
 			escape(c)
 		case c < 0x80:
 			out.WriteByte(byte(c))
+		case with.unicode && c != 0x2028 && c != 0x2029:
+			out.WriteRune(c)
 		case c >= 0x10000:
 			c -= 0x10000
 			escape(0xd800 + (c >> 10))
