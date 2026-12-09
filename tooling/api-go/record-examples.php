@@ -17,7 +17,8 @@ declare(strict_types=1);
 
 // Every request boots the application again in this one process, and every answer is
 // kept until the end: past a few thousand examples PHP's default 128 MB is not enough.
-ini_set('memory_limit', '4G');
+// No cap: a fixed one lowers a machine whose own limit is higher (Herd sets 8 GB).
+ini_set('memory_limit', '-1');
 
 use App\Domain\Automation\Services\DagActions;
 use App\Domain\Administration\Services\OrganizationDefaultRoles;
