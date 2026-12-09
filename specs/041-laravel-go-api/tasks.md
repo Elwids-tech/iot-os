@@ -638,6 +638,23 @@ Notes from building Phase 4:
   brackets). A type of another organization is not found before membership is
   checked; a preset key outside `[a-z_]+` is no route at all. Naming templates match
   as PCRE does, a final line break included.
+  Part 13c (#444) reads the tree: a level (active, archived or both), a search by name or
+  path (wildcards taken literally, `throttle:120,1` counted with the person's other
+  limits), one entity with its breadcrumb, effective time zone and the rules it
+  breaks, and a path name suggested from a display name. Another organization's
+  entity is not found; `entities/search` beside `entities/{entity}` is refused as no
+  route only when no route takes the path. It also changes the tree: entities made,
+  changed (a new path name renames the branch's paths; a new type is checked against
+  the parent, the children, the time zone and the location), archived (leaving
+  applications' scopes and their groups), restored (under a new path name when the
+  old one is taken), moved with their branch (closure, paths and depths rewritten,
+  devices' sites re-derived; a move's impact on devices, time zones and applications'
+  scopes told first) and deleted when they never held anything, each refused as
+  EntityTree refuses it and logged as PHP logs it. `timezone:all` takes PHP's own
+  list of identifiers, generated into the rules package.
+  The sites API (the compatibility view of the active Site entities: list, make,
+  change, delete, and the organization's own time zone) runs on the same tree code;
+  the contract now lists the 422 a site change answers.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read

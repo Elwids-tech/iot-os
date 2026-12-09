@@ -41146,6 +41146,9 @@
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "security": [
@@ -41155,6 +41158,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Deprecated (spec 009). Changes the site entity; use `PATCH entities/{entity}`.",
         "x-schema-status": "pending"
       }
     },
