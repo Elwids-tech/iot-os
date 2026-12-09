@@ -239,7 +239,7 @@ func Test_internal_devices_events_count_this_month(t *testing.T) {
 		t.Fatalf("this month's usage answers %d %s", res.Status, res.Body)
 	}
 	if left := value[string](t, client, `select (select count || '/' || overage from public.billing_usage where month = date_trunc('month', now() at time zone 'UTC')::date) || ' ' ||
-		(select quantity from public.billing_overage) || ' ' || (select reported_at <= now() from public.billing_usage_watermarks)`); left != "25/15 15 true" {
+		(select quantity from public.billing_overage) || ' ' || (select reported_at <= clock_timestamp() from public.billing_usage_watermarks)`); left != "25/15 15 true" {
 		t.Errorf("this month's usage left %s", left)
 	}
 }
