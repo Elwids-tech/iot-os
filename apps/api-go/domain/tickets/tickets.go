@@ -329,7 +329,7 @@ func organizationOf(ctx context.Context, id *int64) (*organizationSummary, error
 	if id == nil {
 		return nil, nil
 	}
-	found, err := db.Select[organizationSummary](ctx, `select uuid::text as uuid, name from public.organizations where id = ?`, *id)
+	found, err := db.Select[organizationSummary](ctx, `select uuid::text as uuid, name from public.organizations where id = ? and deleted_at is null`, *id)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}

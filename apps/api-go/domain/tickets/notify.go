@@ -87,6 +87,28 @@ func notifyPersonReplied(ctx context.Context, t *ticket, m *message, status *eve
 	return queueEach(ctx, t, "reply", kept, &m.ID, statusID)
 }
 
+// notifyTeamActed is TicketNotifier::teamActed: a team reply, a status change or both
+// in one action, to the people on the ticket.
+func notifyTeamActed(ctx context.Context, t *ticket, actor int64, m *message, status *event) error {
+	if m == nil && status == nil {
+		return nil
+	}
+	on, err := peopleOf(ctx, t)
+	if err != nil {
+		return err
+	}
+	kind := "status"
+	var messageID, statusID *int64
+	if m != nil {
+		kind, messageID = "reply", &m.ID
+	}
+	if status != nil {
+		statusID = &status.ID
+	}
+
+	return queueEach(ctx, t, kind, recipientsOf(except(on, actor), audiencePeople), messageID, statusID)
+}
+
 // notifyParticipantAdded is TicketNotifier::participantAdded: the person tagged.
 func notifyParticipantAdded(ctx context.Context, t *ticket, e *event, user, actor int64) error {
 	if user == actor {
@@ -324,7 +346,7 @@ func activityMail(ctx context.Context, t *ticket, d delivery, team bool, m *mail
 		UUID             string
 		Name             string
 		BillingAccountID *int64
-	}](ctx, `select uuid::text as uuid, name, billing_account_id from public.organizations where id = ?`, t.OrganizationID)
+	}](ctx, `select uuid::text as uuid, name, billing_account_id from public.organizations where id = ? and deleted_at is null`, t.OrganizationID)
 	if err != nil {
 		return mail.Message{}, err
 	}
