@@ -36,8 +36,31 @@ type Context struct {
 	Workflow *Workflow
 	// Application is the path's integration application, of whichever organization.
 	Application *IntegrationApplication
-	held        map[string]bool
+	// bound are the other rows the path names, by parameter (pathModels).
+	bound map[string]*Bound
+	held  map[string]bool
 }
+
+// Bound is a row a path names by its UUID, of whichever organization.
+type Bound struct {
+	ID             int64
+	OrganizationID int64
+}
+
+// pathModel is a path parameter Laravel binds to a model by its UUID: a missing row is
+// a 404 naming the model, before anyone's membership is looked at.
+type pathModel struct {
+	param, table, class string
+}
+
+// pathModels are bound in this order, which is each route's parameter order.
+var pathModels = []pathModel{
+	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`},
+	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`},
+}
+
+// BoundAt is the row the path parameter names, or nil when the path names none.
+func (c *Context) BoundAt(param string) *Bound { return c.bound[param] }
 
 // IntegrationApplication is an integration application a path names.
 type IntegrationApplication struct {
@@ -240,6 +263,24 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		application = &applications[0]
 	}
 
+	bound := map[string]*Bound{}
+	for _, model := range pathModels {
+		named := r.PathValue(model.param)
+		if named == "" {
+			continue
+		}
+		rows, err := db.Select[Bound](r.Context(), `select id, organization_id from public.`+model.table+` where uuid = ? limit 1`, named)
+		if err != nil {
+			r.Report(err)
+
+			return api.ServerError()
+		}
+		if len(rows) == 0 {
+			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+model.class+"] "+named))
+		}
+		bound[model.param] = &rows[0]
+	}
+
 	if !user.IsSuperAdmin {
 		member, err := db.Select[int](r.Context(),
 			`select 1 from public.organization_user where user_id = ? and organization_id = ? limit 1`, user.ID, organization.ID)
@@ -271,6 +312,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		Alert:            alert,
 		Workflow:         workflow,
 		Application:      application,
+		bound:            bound,
 		held:             held[organization.ID],
 	})))
 }

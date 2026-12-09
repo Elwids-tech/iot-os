@@ -35,6 +35,8 @@ type field struct {
 	written string
 	// now is the time `after` and `before` count from.
 	now time.Time
+	// label is how messages name the field when the request names it (`attributes()`).
+	label string
 }
 
 func (f field) has(name string) bool {
@@ -51,6 +53,9 @@ func (f field) has(name string) bool {
 func (f field) numeric() bool { return f.has("integer") || f.has("numeric") }
 
 func (f field) display() string {
+	if f.label != "" {
+		return f.label
+	}
 	if f.row {
 		return f.path
 	}
@@ -96,11 +101,21 @@ func Validate(fields *php.Object, written [][2]string) *api.Invalid {
 // ValidateAt is Validate with `now` for the rules that compare with it (`after:now`,
 // `before:+31 days`).
 func ValidateAt(now time.Time, fields *php.Object, written [][2]string) *api.Invalid {
+	return validate(now, fields, written, nil)
+}
+
+// ValidateLabelled is Validate for a request that names some of its fields itself
+// (a form request's `attributes()`): labels by field path.
+func ValidateLabelled(fields *php.Object, written [][2]string, labels map[string]string) *api.Invalid {
+	return validate(time.Now(), fields, written, labels)
+}
+
+func validate(now time.Time, fields *php.Object, written [][2]string, labels map[string]string) *api.Invalid {
 	var plain, rows []field
 	for _, one := range written {
 		rules := rulesOf(one[1])
 		if !strings.Contains(one[0], "*") {
-			plain = append(plain, field{path: one[0], rules: rules, now: now})
+			plain = append(plain, field{path: one[0], rules: rules, now: now, label: labels[one[0]]})
 
 			continue
 		}
@@ -381,6 +396,14 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 
 					return name + "prohibits " + strings.Join(names, " / ") + " from being present."
 				}
+			}
+		}
+	case "different":
+		// Each other field the request sends must not hold the very same value (`!==`).
+		for _, other := range rule.args {
+			path, row := f.resolve(other)
+			if there, sent := lookup(fields, path); sent && string(php.Encode(there)) == string(php.Encode(value)) {
+				return name + "and " + named(path, row) + " must be different."
 			}
 		}
 	case "distinct":
