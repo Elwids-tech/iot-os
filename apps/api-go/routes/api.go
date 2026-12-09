@@ -12,6 +12,7 @@ import (
 	"app/domain/access"
 	"app/domain/adapters"
 	"app/domain/administration"
+	"app/domain/agents"
 	"app/domain/authentication"
 	"app/domain/dashboards"
 	"app/domain/devices"
@@ -54,6 +55,9 @@ type Operation struct {
 	// read that a partner application may also make for the person (`partner` on
 	// AuthenticateApplication), counted for each address.
 	Partner bool
+	// Agents: only while the deployment offers agents or partner applications
+	// (RequireAgentAccess:any).
+	Agents bool
 }
 
 // integrationLimit is the integration API's limit for each address (`throttle:240,1`).
@@ -261,6 +265,11 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/commands/send", Handler: integrations.Send, Throttle: &partnerLimit, Partner: true},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/commands/{uuid}", Handler: integrations.Command, Throttle: &partnerLimit, Partner: true},
 	{Method: http.MethodPost, Path: "/integration/v1/organizations/{organization}/alerts/{uuid}/acknowledge", Handler: integrations.Acknowledge, Throttle: &partnerLimit, Partner: true},
+
+	// The portal's /connect page, for a request waiting in this browser (spec 041, Part 12b).
+	{Method: http.MethodGet, Path: "/v1/agent-authorizations/current", Handler: agents.ConsentCurrent, SignedIn: true, Agents: true},
+	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve", Handler: agents.ConsentApprove, SignedIn: true, Agents: true},
+	{Method: http.MethodPost, Path: "/v1/agent-authorizations/deny", Handler: agents.ConsentDeny, SignedIn: true, Agents: true},
 }
 
 // API registers the operations, under /api.
@@ -292,6 +301,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		// After `password.confirm`, in the PHP routes' order.
 		if operation.Passkeys {
 			guards = append(guards, authentication.PasskeysAvailable{})
+		}
+		if operation.Agents {
+			guards = append(guards, agents.Deployment{Any: true})
 		}
 		if operation.Organization {
 			guards = append(guards, access.Organization{})

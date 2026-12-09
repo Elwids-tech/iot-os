@@ -522,7 +522,7 @@ $browser = static function () use ($boot, &$examples): object {
             sort($cookies);
 
             $kept = [];
-            foreach (['Content-Type', 'Cache-Control', 'Pragma', 'WWW-Authenticate', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After', 'Allow', 'Vary', ...CROSS_ORIGIN] as $header) {
+            foreach (['Content-Type', 'Cache-Control', 'Pragma', 'WWW-Authenticate', 'Location', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After', 'Allow', 'Vary', ...CROSS_ORIGIN] as $header) {
                 if ($response->headers->has($header)) {
                     $kept[$header] = (string) $response->headers->get($header);
                 }
@@ -8773,6 +8773,216 @@ $oauthEnv('false', 'false');
 $token('off', ['grant_type' => 'password'], 404, [], $browser());
 array_pop($oauthOrder);
 $registered('oauth.discovery.off', null, 404, 'GET', '/.well-known/oauth-protected-resource');
+
+/* ------------------------------------------------------------- connecting an agent */
+
+// A person connects an agent or a partner application (spec 041, Part 12b): the
+// authorize endpoint keeps the request in the session and sends the browser to the
+// portal's /connect page, which reads it and approves or denies it. Everything this
+// part makes is removed afterwards.
+$app = $boot();
+$oauthEnv('true', 'true');
+$acmeConsent = (bool) DB::table('organizations')->where('id', $acme->getKey())->value('partner_connections_enabled');
+$consentClient = static fn (int $n): string => sprintf('00000000-0000-4000-8000-00000000ac%02d', 20 + $n);
+// Clients: 1 an agent's with two return addresses, 2 an agent's with one, 3 a partner
+// application's, 4 a revoked application's, 5 a service, 6 revoked. Asha was connected
+// with 1 before, reading Acme, and holds a token from then.
+$consentSetup = sprintf(<<<'SQL'
+    update public.organizations set partner_connections_enabled = true where slug = 'acme-manufacturing';
+    insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at) values
+        ('00000000-0000-4000-8000-00000000ac21', 'Claude', null, null, '["https:\/\/agent.example.test\/callback","http:\/\/127.0.0.1\/callback"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac22', 'Solo', null, null, '["https:\/\/solo.example.test\/back"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac23', 'Plant partner', '%s', null, '["https:\/\/partner.example.test\/callback"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac24', 'Retired partner', '%s', null, '["https:\/\/partner.example.test\/callback"]', '["authorization_code","refresh_token"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac25', 'Service', '%s', null, '[]', '["client_credentials"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00'),
+        ('00000000-0000-4000-8000-00000000ac26', 'Revoked', null, null, '["https:\/\/agent.example.test\/callback"]', '["authorization_code","refresh_token"]', true, '2026-01-09 08:00:00', '2026-01-09 08:00:00');
+    insert into public.integration_applications (uuid, organization_id, name, abilities, device_uuids, entity_uuids, revoked_at, oauth_client_id, created_at, updated_at) values
+        ('00000000-0000-4000-8000-0000000ac2e1', (select id from public.organizations where slug = 'acme-manufacturing'), 'Plant partner', '["devices:read"]', '[]', null, null,
+            '00000000-0000-4000-8000-00000000ac23', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'),
+        ('00000000-0000-4000-8000-0000000ac2e2', (select id from public.organizations where slug = 'acme-manufacturing'), 'Retired partner', '["devices:read"]', '[]', null, '2026-01-09 09:00:00+00',
+            '00000000-0000-4000-8000-00000000ac24', '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00');
+    insert into public.agent_connections (uuid, user_id, organization_id, oauth_client_id, access_level, expires_at, created_at, updated_at) values
+        ('00000000-0000-4000-8000-0000000ac2a1', (select id from public.users where email = 'admin@example.test'), (select id from public.organizations where slug = 'acme-manufacturing'),
+            '00000000-0000-4000-8000-00000000ac21', 'read', '2099-01-01 00:00:00', '2026-01-09 08:00:00', '2026-01-09 08:00:00');
+    insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at) values
+        ('consent-before-0000000000000000000000000000000000000000000000000000000000000000', (select id from public.users where email = 'admin@example.test'),
+            '00000000-0000-4000-8000-00000000ac21', null, '["mcp:use"]', false, '2026-01-09 08:00:00', '2026-01-09 08:00:00', '2099-01-01 00:00:00');
+    insert into public.oauth_refresh_tokens (id, access_token_id, revoked, expires_at) values
+        ('consent-before-refresh-000000000000000000000000000000000000000000000000000000000', 'consent-before-0000000000000000000000000000000000000000000000000000000000000000', false, '2099-01-01 00:00:00');
+    SQL, $hashedSecret, $hashedSecret, $hashedSecret);
+DB::unprepared($consentSetup);
+$examples['consent.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $consentSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$authorize = static fn (array $query): string => '/oauth/authorize?'.http_build_query($query);
+$asking = static fn (int $client = 1, array $more = []): array => ['response_type' => 'code', 'client_id' => $consentClient($client),
+    'redirect_uri' => $client === 3 || $client === 4 ? 'https://partner.example.test/callback' : 'https://agent.example.test/callback',
+    'code_challenge' => $challenge, 'code_challenge_method' => 'S256', 'state' => 'st-'.$client, 'scope' => 'mcp:use', ...$more];
+$page = ['Accept' => 'text/html'];
+$consentOrder = [];
+// Each step: a name, the browser it is sent from, and what is asked.
+$consentStep = static function (string $name, object $session, string $method, string $path, ?array $body, int $status, array $headers = ['Origin' => ORIGIN]) use (&$consentOrder, $expect): void {
+    $expect($session->send('consent.'.$name, $method, $path, $body, $headers), $status, 'consent.'.$name);
+    $consentOrder[] = 'consent.'.$name;
+};
+
+// Asking as nobody: the request is checked first, then the person is sent to sign in.
+$guest = $browser();
+$consentStep('guest.no-response-type', $guest, 'GET', $authorize(['client_id' => $consentClient(1)]), null, 400, $page);
+$consentStep('guest.token-response', $guest, 'GET', $authorize($asking(1, ['response_type' => 'token'])), null, 400, $page);
+$consentStep('guest.no-client', $guest, 'GET', $authorize(['response_type' => 'code']), null, 400, $page);
+$consentStep('guest.unknown-client', $guest, 'GET', $authorize($asking(1, ['client_id' => NO_SUCH])), null, 401, $page);
+$consentStep('guest.not-a-uuid', $guest, 'GET', $authorize($asking(1, ['client_id' => 'claude'])), null, 401, $page);
+$consentStep('guest.revoked-client', $guest, 'GET', $authorize($asking(6)), null, 401, $page);
+$consentStep('guest.service', $guest, 'GET', $authorize($asking(5)), null, 400, $page);
+$consentStep('guest.wrong-return', $guest, 'GET', $authorize($asking(1, ['redirect_uri' => 'https://agent.example.test/elsewhere'])), null, 401, $page);
+$consentStep('guest.which-return', $guest, 'GET', $authorize(array_diff_key($asking(1), ['redirect_uri' => 0])), null, 401, $page);
+$consentStep('guest.unknown-scope', $guest, 'GET', $authorize($asking(1, ['scope' => 'mcp:use admin'])), null, 302, $page);
+$consentStep('guest.no-challenge', $guest, 'GET', $authorize(array_diff_key($asking(1), ['code_challenge' => 0, 'code_challenge_method' => 0])), null, 400, $page);
+$consentStep('guest.short-challenge', $guest, 'GET', $authorize($asking(1, ['code_challenge' => 'short'])), null, 400, $page);
+$consentStep('guest.unknown-method', $guest, 'GET', $authorize($asking(1, ['code_challenge_method' => 'S512'])), null, 400, $page);
+$consentStep('guest.elsewhere', $guest, 'GET', $authorize($asking(1, ['resource' => 'https://elsewhere.example.test/mcp'])), null, 400, $page);
+$consentStep('guest.prompt-none', $guest, 'GET', $authorize($asking(1, ['prompt' => 'none'])), null, 302, $page);
+$consentStep('guest', $guest, 'GET', $authorize($asking(1, ['resource' => 'http://localhost/mcp'])), null, 302, $page);
+$consentStep('guest.loopback', $guest, 'GET', $authorize($asking(1, ['redirect_uri' => 'http://127.0.0.1:43123/callback'])), null, 302, $page);
+$consentStep('guest.json', $guest, 'GET', $authorize($asking(2, ['redirect_uri' => null])), null, 401, ['Accept' => 'application/json']);
+$consentStep('guest.current', $guest, 'GET', '/api/v1/agent-authorizations/current', null, 401);
+
+// Asha, signed in on the portal.
+$asha = $browser();
+$asha->signIn('consent.signin', 'admin@example.test');
+$consentStep('nothing-waiting', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 404);
+$consentStep('approve.nothing-waiting', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => 'abcdefghijklmnop', 'organization_uuid' => $acme->uuid, 'access_level' => 'read'], 409);
+$consentStep('authorize', $asha, 'GET', $authorize($asking(1)), null, 302, $page);
+$consentStep('current', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$token = json_decode(json_encode($examples['consent.current']['response']['body']), true)['data']['auth_token'];
+$examples['consent.current']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$consentStep('approve.empty', $asha, 'POST', '/api/v1/agent-authorizations/approve', [], 422);
+$consentStep('approve.types', $asha, 'POST', '/api/v1/agent-authorizations/approve', ['auth_token' => 5, 'organization_uuid' => 'acme', 'access_level' => 'admin'], 422);
+$consentStep('approve.outside', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $beacon->uuid, 'access_level' => 'read'], 403);
+$consentStep('approve.operate', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $acme->uuid, 'access_level' => 'operate'], 422);
+// That used the request up.
+$consentStep('approve.used', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $acme->uuid, 'access_level' => 'read'], 409);
+$consentStep('authorize.again', $asha, 'GET', $authorize($asking(1)), null, 302, $page);
+$consentStep('current.again', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$token = json_decode(json_encode($examples['consent.current.again']['response']['body']), true)['data']['auth_token'];
+$examples['consent.current.again']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$consentStep('approve.wrong-token', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => 'not-the-token', 'organization_uuid' => $acme->uuid, 'access_level' => 'read'], 409);
+$consentStep('current.after-wrong-token', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 404);
+$consentStep('authorize.switched-off', $asha, 'GET', $authorize($asking(1)), null, 302, $page);
+$token = null;
+$consentStep('current.switched-off', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$examples['consent.current.switched-off']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$token = json_decode(json_encode($examples['consent.current.switched-off']['response']['body']), true)['data']['auth_token'];
+$consentStep('approve.switched-off', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $harbour->uuid, 'access_level' => 'read'], 403);
+$consentStep('authorize.approve', $asha, 'GET', $authorize($asking(1, ['redirect_uri' => 'http://127.0.0.1:43123/callback'])), null, 302, $page);
+$consentStep('current.approve', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$examples['consent.current.approve']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$token = json_decode(json_encode($examples['consent.current.approve']['response']['body']), true)['data']['auth_token'];
+$consentStep('approve', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $acme->uuid, 'access_level' => 'draft'], 200);
+$examples['consent.approve']['patterned'] = ['data.redirect_to' => '^http://127\\.0\\.0\\.1:43123/callback\\?code=def50200[0-9a-f]+&state=st-1$'];
+$consentStep('authorize.deny', $asha, 'GET', $authorize(array_diff_key($asking(2), ['redirect_uri' => 0, 'state' => 0])), null, 302, $page);
+$consentStep('current.deny', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$examples['consent.current.deny']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$token = json_decode(json_encode($examples['consent.current.deny']['response']['body']), true)['data']['auth_token'];
+$consentStep('deny.empty', $asha, 'POST', '/api/v1/agent-authorizations/deny', [], 422);
+$consentStep('deny', $asha, 'POST', '/api/v1/agent-authorizations/deny', ['auth_token' => $token], 200);
+$consentStep('deny.again', $asha, 'POST', '/api/v1/agent-authorizations/deny', ['auth_token' => $token], 409);
+$consentStep('authorize.prompt-none', $asha, 'GET', $authorize($asking(1, ['prompt' => 'none'])), null, 302, $page);
+
+// A partner application acting for her.
+$consentStep('partner.authorize', $asha, 'GET', $authorize(array_diff_key($asking(3), ['code_challenge' => 0, 'code_challenge_method' => 0])), null, 302, $page);
+$consentStep('partner.current', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$examples['consent.partner.current']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$token = json_decode(json_encode($examples['consent.partner.current']['response']['body']), true)['data']['auth_token'];
+$consentStep('partner.approve.read', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $acme->uuid, 'access_level' => 'read'], 422);
+$consentStep('partner.authorize.other', $asha, 'GET', $authorize(array_diff_key($asking(3), ['code_challenge' => 0, 'code_challenge_method' => 0])), null, 302, $page);
+$consentStep('partner.current.other', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$examples['consent.partner.current.other']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$token = json_decode(json_encode($examples['consent.partner.current.other']['response']['body']), true)['data']['auth_token'];
+$consentStep('partner.approve.other-organization', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $harbour->uuid, 'access_level' => 'operate'], 403);
+$consentStep('partner.authorize.approve', $asha, 'GET', $authorize(array_diff_key($asking(3), ['code_challenge' => 0, 'code_challenge_method' => 0])), null, 302, $page);
+$consentStep('partner.current.approve', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$examples['consent.partner.current.approve']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$token = json_decode(json_encode($examples['consent.partner.current.approve']['response']['body']), true)['data']['auth_token'];
+$consentStep('partner.approve', $asha, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $acme->uuid, 'access_level' => 'operate'], 200);
+$examples['consent.partner.approve']['patterned'] = ['data.redirect_to' => '^https://partner\\.example\\.test/callback\\?code=def50200[0-9a-f]+&state=st-3$'];
+$consentStep('partner.retired', $asha, 'GET', $authorize(array_diff_key($asking(4), ['code_challenge' => 0, 'code_challenge_method' => 0])), null, 302, $page);
+$consentStep('partner.retired.current', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 409);
+// Asking to sign in again signs her out.
+$consentStep('authorize.prompt-login', $asha, 'GET', $authorize($asking(1, ['prompt' => 'login'])), null, 302, $page);
+$consentStep('signed-out', $asha, 'GET', '/api/v1/agent-authorizations/current', null, 401);
+
+// Vik, a member who may not command devices.
+$vik = $browser();
+$vik->signIn('consent.vik.signin', 'viewer@example.test');
+$consentStep('vik.partner.authorize', $vik, 'GET', $authorize(array_diff_key($asking(3), ['code_challenge' => 0, 'code_challenge_method' => 0])), null, 302, $page);
+$consentStep('vik.partner.current', $vik, 'GET', '/api/v1/agent-authorizations/current', null, 200);
+$examples['consent.vik.partner.current']['patterned'] = ['data.auth_token' => '^[A-Za-z0-9]{16}$'];
+$token = json_decode(json_encode($examples['consent.vik.partner.current']['response']['body']), true)['data']['auth_token'];
+$consentStep('vik.partner.approve', $vik, 'POST', '/api/v1/agent-authorizations/approve',
+    ['auth_token' => $token, 'organization_uuid' => $acme->uuid, 'access_level' => 'operate'], 403);
+
+// Rae, who must set up two-step first.
+$rae = $browser();
+$rae->signIn('consent.rae.signin', 'required@example.test');
+$consentStep('rae.authorize', $rae, 'GET', $authorize($asking(1)), null, 302, $page);
+
+$consentEffects = <<<'SQL'
+    select json_build_object(
+        'connections', (select json_agg(json_build_object('person', u.email, 'organization', o.slug, 'client', c.oauth_client_id, 'level', c.access_level,
+                'revoked', c.revoked_at is not null, 'reason', c.revoked_reason, 'by', (select email from public.users b where b.id = c.revoked_by_user_id),
+                'days', round(extract(epoch from c.expires_at - c.created_at) / 86400), 'used', c.last_used_at, 'application', (select a.uuid from public.integration_applications a where a.id = c.integration_application_id),
+                'uuid', c.uuid::text like '00000000-%', 'stamped', c.created_at = c.updated_at)
+            order by c.oauth_client_id, c.revoked_at is null, c.access_level)
+            from public.agent_connections c join public.users u on u.id = c.user_id join public.organizations o on o.id = c.organization_id
+           where c.oauth_client_id::text like '00000000-0000-4000-8000-00000000ac2%'),
+        'codes', (select json_agg(json_build_object('person', u.email, 'client', a.client_id, 'scopes', a.scopes, 'revoked', a.revoked,
+                'minutes', round(extract(epoch from a.expires_at - now()) / 60), 'id', length(a.id))
+            order by a.client_id) from public.oauth_auth_codes a join public.users u on u.id = a.user_id where a.client_id::text like '00000000-0000-4000-8000-00000000ac2%'),
+        'tokens', (select json_agg(json_build_object('id', t.id, 'revoked', t.revoked, 'refresh', (select json_agg(r.revoked) from public.oauth_refresh_tokens r where r.access_token_id = t.id)))
+            from public.oauth_access_tokens t where t.client_id::text like '00000000-0000-4000-8000-00000000ac2%'),
+        'activity', (select json_agg(json_build_object('event', l.event, 'description', l.description, 'log', l.log_name, 'organization', l.organization_id, 'causer', l.causer_id,
+                'subject', l.subject_uuid, 'subject_name', l.subject_name, 'properties', l.properties) order by l.id)
+            from public.activity_log l where l.subject_uuid::text like '00000000-0000-4000-8000-0000000ac2e%')
+    ) as effects
+    SQL;
+$examples['consent.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $consentEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($consentEffects)->effects)]];
+$examples['consent.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $consentOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Partner applications only: an agent's request is refused once it is read.
+$oauthEnv('false', 'true');
+$partnersOnly = $browser();
+$partnersOnly->signIn('consent.partners-only.signin', 'admin@example.test');
+$expect($partnersOnly->send('consent.partners-only.authorize', 'GET', $authorize($asking(1)), null, $page), 302, 'consent.partners-only.authorize');
+$expect($partnersOnly->send('consent.partners-only.current', 'GET', '/api/v1/agent-authorizations/current', null), 404, 'consent.partners-only.current');
+// Neither.
+$oauthEnv('false', 'false');
+$expect($partnersOnly->send('consent.off.authorize', 'GET', $authorize($asking(1)), null, $page), 404, 'consent.off.authorize');
+$expect($partnersOnly->send('consent.off.current', 'GET', '/api/v1/agent-authorizations/current', null), 404, 'consent.off.current');
+
+// Put back what was there.
+$app = $boot();
+DB::statement("delete from public.activity_log where subject_uuid::text like '00000000-0000-4000-8000-0000000ac2e%'");
+DB::statement("delete from public.agent_connections where oauth_client_id::text like '00000000-0000-4000-8000-00000000ac2%'");
+DB::statement("delete from public.oauth_refresh_tokens where access_token_id in (select id from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac2%')");
+DB::statement("delete from public.oauth_access_tokens where client_id::text like '00000000-0000-4000-8000-00000000ac2%'");
+DB::statement("delete from public.oauth_auth_codes where client_id::text like '00000000-0000-4000-8000-00000000ac2%'");
+DB::statement("delete from public.integration_applications where uuid::text like '00000000-0000-4000-8000-0000000ac2e%'");
+DB::statement("delete from public.oauth_clients where id::text like '00000000-0000-4000-8000-00000000ac2%'");
+DB::table('organizations')->where('id', $acme->getKey())->update(['partner_connections_enabled' => $acmeConsent]);
 
 // Put back what was there.
 $app = $boot();

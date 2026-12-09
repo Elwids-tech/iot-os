@@ -66,6 +66,7 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 
 	// Routes that always have a session sign the person in from it.
 	m.Web.Append(auth.Session[authentication.User]{})
+	stateful.Web = slices.Clone(m.Web)
 
 	// An API request has a session only when it comes from one of the application's own
 	// pages; then it runs the session stack too, and a signed-in person's answers are

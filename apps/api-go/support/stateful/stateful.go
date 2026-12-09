@@ -36,11 +36,27 @@ func (m Frontend) Handle(r *web.Request, next web.Next) *web.Response {
 		return next(r)
 	}
 
+	return run(r, m.Stack, next)
+}
+
+// Web is the application's `web` middleware stack as the bootstrap builds it, for a
+// route that runs middleware of its own before the session starts.
+var Web web.Stack
+
+// Session runs the `web` stack on every request: a route of the PHP application's
+// `web` group that checks something first, with no session, and then has one.
+type Session struct{}
+
+func (Session) Handle(r *web.Request, next web.Next) *web.Response {
+	return run(r, Web, next)
+}
+
+func run(r *web.Request, stack web.Stack, next web.Next) *web.Response {
 	// Marked before the stack runs, so its own middleware can tell too.
 	r = r.WithContext(context.WithValue(r.Context(), marked{}, true))
 	handler := web.Next(next)
-	for i := len(m.Stack) - 1; i >= 0; i-- {
-		middleware, inner := m.Stack[i], handler
+	for i := len(stack) - 1; i >= 0; i-- {
+		middleware, inner := stack[i], handler
 		handler = func(r *web.Request) *web.Response { return middleware.Handle(r, inner) }
 	}
 
