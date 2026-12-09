@@ -7,6 +7,7 @@ package access
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -49,6 +50,9 @@ type Context struct {
 type Binding struct {
 	// Parameter is the path's parameter, without braces.
 	Parameter string
+	// After is the path's segment just before the parameter: routes of other domains
+	// may give the same parameter to another model (`agent-connections/{connection}`).
+	After string
 	// Table is the record's table, in schema public; it has `id` and `uuid`.
 	Table string
 	// Class is the PHP model's class, as the 404 names it.
@@ -273,7 +277,7 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 	bound := map[string]Bound{}
 	for _, binding := range bindings {
 		named := r.PathValue(binding.Parameter)
-		if named == "" {
+		if named == "" || !strings.Contains(r.URL.Path+"/", "/"+binding.After+"/"+named+"/") {
 			continue
 		}
 		organizationColumn := "0"

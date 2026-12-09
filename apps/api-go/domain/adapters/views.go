@@ -26,8 +26,8 @@ import (
 // AdapterService::view, AdapterDiagnostics and AdapterConnection::view.
 
 func init() {
-	access.Bind(access.Binding{Parameter: "adapter", Table: "device_adapters", Class: php.DeviceAdapter, Organization: "organization_id"})
-	access.Bind(access.Binding{Parameter: "connection", Table: "adapter_connections", Class: php.AdapterConnection, Organization: "organization_id"})
+	access.Bind(access.Binding{Parameter: "adapter", After: "device-adapters", Table: "device_adapters", Class: php.DeviceAdapter, Organization: "organization_id"})
+	access.Bind(access.Binding{Parameter: "connection", After: "adapter-connections", Table: "adapter_connections", Class: php.AdapterConnection, Organization: "organization_id"})
 }
 
 // adapterRow is a data source with its json columns as stored.
