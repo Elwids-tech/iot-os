@@ -1039,67 +1039,67 @@
     },
     "entity.index": {
       "contract": "sha256:7bc095e0744ee539b062513ff231eb2237aa738003b7f6600666cf54da1c0f8f",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.search": {
       "contract": "sha256:531de53f3c0cdf803060a27b6dc14f3c72409e4dcf1b797e1614b7a40b7cd193",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.show": {
       "contract": "sha256:a5b10db1ccc8d8ab6589673412370679eb6c0f6acf15638e78bf8cd5e4fcd4de",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.pathNameSuggestion": {
       "contract": "sha256:4b32893bfe70e4bc0b7fdb52645ed233d8ae30019dde14e3f46166f9f803e89e",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.store": {
       "contract": "sha256:b210466b2265cac7ed0b05651b8e95447f4c298d9e66300fb2faf21b5315e9e6",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.update": {
       "contract": "sha256:883a3ce158843a549071016a60d3fa982c5637aa83393fe5dd9a2c387d15415b",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.archive": {
       "contract": "sha256:dd26b5e7fb002850fbf0ed5a7663f69cdb2a3c24464b9a1f708f2b3970dd29b5",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.restore": {
       "contract": "sha256:7fdc50da37c99a5c5816167a4a4e5dce86f29d6a433326748980b3c0cf1e6878",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.destroy": {
       "contract": "sha256:cf768db57d5a8c64dac585e62d9cb7ae8bef0e2500f6c2401490fc4a4e7b84a5",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.moveImpact": {
       "contract": "sha256:7f1ddc343effa8dfa26f59b52e14d20e92aa31d6cf05da25357993178f88985e",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "entity.move": {
       "contract": "sha256:378965ef43dec6ee360f5be23d1f0d77397925cfca3898a473c735dd016103f5",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "site.index": {
       "contract": "sha256:bca4f6cd086608677312cba7c78d64d2a0a689d8ebe701c05bec87081c38ab6e",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "site.store": {
       "contract": "sha256:a48b9487348482dadf1191406ff7ab17a8af6b60d7472d4c64651a6856748028",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "site.update": {
       "contract": "sha256:4da3009bc09ddc449dc95abd95affa46183c151d831a9de625fc0b52b2ef1e9f",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "site.destroy": {
       "contract": "sha256:814efbf488b0996053b97b43ffe806bc33bb86e98a4a106d6105a7feb03dff94",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "site.updateOrganizationTimezone": {
       "contract": "sha256:333f63fa9825b3c4e7e7ae3ecb3cb04c7ef5991a5f2fa61b67bad75151179ba4",
-      "ported_in": "PENDING"
+      "ported_in": "444"
     },
     "adapter.index": {
       "contract": "sha256:8e1cb0cc293c64fb8037727bede5e421da312e3245d1f97ac132969f1a14334f",
