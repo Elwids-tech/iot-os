@@ -8039,7 +8039,7 @@ $manageEffects = <<<'SQL'
             'days', round(extract(epoch from t.expires_at - t.created_at) / 86400)) order by a.name, t.id)
             from public.personal_access_tokens t join apps a on a.id = t.tokenable_id and t.tokenable_type = 'App\Domain\Integrations\Models\IntegrationApplication'),
         'clients', (select json_agg(json_build_object('name', c.name, 'revoked', c.revoked, 'redirect_uris', c.redirect_uris, 'grant_types', c.grant_types,
-            'provider', c.provider, 'secret', left(c.secret, 4), 'secret_length', length(c.secret), 'owner', c.owner_id) order by c.created_at, c.redirect_uris)
+            'provider', c.provider, 'secret', left(c.secret, 4), 'secret_length', length(c.secret), 'owner', c.owner_id) order by c.name, c.redirect_uris, c.revoked)
             from public.oauth_clients c where c.name in (select name from apps)),
         'connections', (select json_agg(json_build_object('uuid', c.uuid, 'revoked', c.revoked_at is not null, 'reason', c.revoked_reason,
             'by', (select email from public.users u where u.id = c.revoked_by_user_id)) order by c.uuid) from public.agent_connections c where c.uuid::text like '00000000-0000-4000-8000-0000000ab8d%'),
