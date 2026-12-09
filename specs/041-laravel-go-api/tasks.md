@@ -677,8 +677,15 @@ Notes from building Phase 4:
   configurations), registering a device with its site or place, updating and archiving
   it (placements, onboardings, the device limit, the activity log), and reading one of
   its operations. Recording it found a 500 in PHP: a site or entity that is not a UUID
-  was looked up anyway; now refused by the uuid rule alone. Next: lifecycle,
-  activation and configuration (D2), then discovery and onboarding (D3).
+  was looked up anyway; now refused by the uuid rule alone.
+
+  Part D2 ports a device's configuration and lifecycle: saving its draft, the mappings
+  its profile suggests, checking it with the runtime, activating it or rolling it
+  back, deactivating it, and stopping or resuming it under an operation UUID the
+  person chose (the device limit and its warnings, the outbox, the canonical
+  configuration hash). Recording it found a 500 in PHP: a command metric the source
+  never reported was read for its datatype; now the validation error it already
+  earned. Next: discovery and onboarding (D3).
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the

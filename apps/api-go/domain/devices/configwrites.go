@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -344,6 +343,7 @@ func ActivateDevice(r *web.Request) *web.Response {
 	revisionValue, _ := fields.Get("draft_revision")
 	revision := rules.Whole(revisionValue)
 
+	var warned *deviceLimitCheck
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
 		now := date.Now(ctx).UTC()
 		locked, err := lockConfiguredDevice(ctx, in.Device.ID, revision)
@@ -362,8 +362,7 @@ func ActivateDevice(r *web.Request) *web.Response {
 		}
 		// A first activation or a reactivation needs a place in the billing account's
 		// device limit; an active device keeps its own (spec 029 US2).
-		warned, err := takeDevicePlace(ctx, locked, locked.Lifecycle != "active", now)
-		if err != nil {
+		if warned, err = takeDevicePlace(ctx, locked, locked.Lifecycle != "active", now); err != nil {
 			return err
 		}
 		var candidate *discoveredSource
@@ -437,13 +436,12 @@ func ActivateDevice(r *web.Request) *web.Response {
 			action = "device.rollback.requested"
 		}
 		organization := locked.OrganizationID
-		if err := audit.Record(ctx, audit.Entry{Action: action, Organization: &organization, Actor: &in.User.ID, SubjectUUID: locked.UUID,
-			Details: map[string]any{"configuration_uuid": configuration}}); err != nil {
-			return err
-		}
-
-		return warned.hold(ctx)
+		return audit.Record(ctx, audit.Entry{Action: action, Organization: &organization, Actor: &in.User.ID, SubjectUUID: locked.UUID,
+			Details: map[string]any{"configuration_uuid": configuration}})
 	})
+	if err == nil {
+		err = warned.afterCommit(r.Context())
+	}
 
 	return configurationAnswer(r, "device.activate", in, err, http.StatusAccepted)
 }
@@ -544,8 +542,7 @@ func enqueueDeviceMessage(ctx context.Context, kind string, payload php.Value, n
 	return err
 }
 
-// deviceLimitCheck is the 80% and 100% warnings a place taken owes, which PHP sends
-// once the transaction has committed (DB::afterCommit).
+// deviceLimitCheck is the 80% and 100% warnings a place taken may owe.
 type deviceLimitCheck struct {
 	account int64
 	month   string
@@ -553,28 +550,14 @@ type deviceLimitCheck struct {
 	limit   *int64
 }
 
-// hold refuses, before commit, a request whose place owes a warning email: those are
-// not ported to this build yet, so the whole request is held.
-func (c *deviceLimitCheck) hold(ctx context.Context) error {
-	if c == nil || c.limit == nil || c.count == 0 {
+// afterCommit is DeviceLimit::take's DB::afterCommit: the account's owners hear when the
+// device limit passes a threshold.
+func (c *deviceLimitCheck) afterCommit(ctx context.Context) error {
+	if c == nil {
 		return nil
 	}
-	for _, percent := range []int64{80, 100} {
-		if c.count*100 < percent**c.limit {
-			continue
-		}
-		owed, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.billing_account_owners where billing_account_id = ?)
-			and not exists (select 1 from public.billing_notices where billing_account_id = ? and kind = 'usage_threshold' and key = ?)`,
-			c.account, c.account, fmt.Sprintf("devices:%s:%d", c.month[:7], percent))
-		if err != nil {
-			return err
-		}
-		if owed {
-			return &laterPart{"a usage threshold email"}
-		}
-	}
 
-	return nil
+	return billing.CheckThresholds(ctx, c.account, "devices", c.month, c.count, c.limit)
 }
 
 // takeDevicePlace is DeviceLimit::claim (checked) or ::retake: the device takes a place

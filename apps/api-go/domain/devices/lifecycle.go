@@ -187,6 +187,7 @@ func DeviceLifecycle(r *web.Request) *web.Response {
 	expected := rules.Whole(expectedValue)
 	active := target == "active"
 
+	var warned *deviceLimitCheck
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
 		now := date.Now(ctx).UTC()
 		locked, err := readConfiguredDeviceForUpdate(ctx, in.Device.ID)
@@ -271,7 +272,6 @@ func DeviceLifecycle(r *web.Request) *web.Response {
 		}
 		// The device limit counts from acceptance (spec 029 US2): reactivation needs a
 		// place and is refused at the limit; deactivation gives the place back.
-		var warned *deviceLimitCheck
 		if active {
 			if warned, err = takeDevicePlace(ctx, locked, true, now); err != nil {
 				return err
@@ -300,13 +300,12 @@ func DeviceLifecycle(r *web.Request) *web.Response {
 		if configuration != nil {
 			details["configuration_uuid"] = *configuration
 		}
-		if err := audit.Record(ctx, audit.Entry{Action: "device." + kind + ".requested", Organization: &organization, Actor: &in.User.ID,
-			SubjectUUID: locked.UUID, Details: details}); err != nil {
-			return err
-		}
-
-		return warned.hold(ctx)
+		return audit.Record(ctx, audit.Entry{Action: "device." + kind + ".requested", Organization: &organization, Actor: &in.User.ID,
+			SubjectUUID: locked.UUID, Details: details})
 	})
+	if err == nil {
+		err = warned.afterCommit(r.Context())
+	}
 	if err != nil {
 		return configurationAnswer(r, "device.lifecycle", in, err, http.StatusAccepted)
 	}
