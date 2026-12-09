@@ -787,27 +787,27 @@
     },
     "device.saveConfiguration": {
       "contract": "sha256:137e9aa916655c6cca5b435c4f722351b26669da48983215eac107926a7555dc",
-      "ported_in": "pending-d2"
+      "ported_in": "438"
     },
     "device.mappingSuggestions": {
       "contract": "sha256:55befcf2027d77c314c7f05bf81286d1c318ed0f3e28c28c1b5e0b17ed95d564",
-      "ported_in": "pending-d2"
+      "ported_in": "438"
     },
     "device.validateConfiguration": {
       "contract": "sha256:11f17de4c339b821116af73b08627a18da5483e957f920a1b2bdf46e9a468da0",
-      "ported_in": "pending-d2"
+      "ported_in": "438"
     },
     "device.lifecycle": {
       "contract": "sha256:972a761c32d33c9e636fc89ba8480ff240b8dba1823c34a5c5e71a23410c21c5",
-      "ported_in": "pending-d2"
+      "ported_in": "438"
     },
     "device.activate": {
       "contract": "sha256:120308a0bb9ee40f7150500d9a078d835a1b3cdaa0296392ac08d85be9dbe32b",
-      "ported_in": "pending-d2"
+      "ported_in": "438"
     },
     "device.deactivate": {
       "contract": "sha256:c9b4d5fc887d76e600f908bd44c092c2c2877004f5d5cbcfadfc527e0422acef",
-      "ported_in": "pending-d2"
+      "ported_in": "438"
     },
     "geofence.index": {
       "contract": "sha256:9d55d994019b9b7937d5be2682c29e084a47f38a9916e4da4849dda1d2066738",
