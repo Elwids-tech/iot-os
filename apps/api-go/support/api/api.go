@@ -85,10 +85,6 @@ func (v *Invalid) Add(field, message string) {
 	v.messages[field] = append(v.messages[field], message)
 }
 
-// Has reports whether a field has a message already, as a rule Laravel stops at
-// (`bail`-like checks after the written rules) asks.
-func (v *Invalid) Has(field string) bool { _, has := v.messages[field]; return has }
-
 // Any reports whether anything was recorded.
 func (v *Invalid) Any() bool { return len(v.fields) > 0 }
 
