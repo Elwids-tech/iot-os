@@ -152,3 +152,10 @@ func Test_v1_admin_billing_plans_emails(t *testing.T) {
 		}
 	}
 }
+
+// Billing accounts for platform staff: the list and each filter, the pages of an account
+// with a plan and usage, one past due with a card and overrides, and two on trials; then
+// creating, editing, owning and deleting one, as PHP answered and stored them.
+func Test_v1_admin_billing_accounts(t *testing.T) {
+	billingGroup(t, "billing-accounts", true)
+}
