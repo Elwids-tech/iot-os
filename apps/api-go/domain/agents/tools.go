@@ -43,6 +43,9 @@ var toolRuns = map[string]toolRun{
 	"get_device_health": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentDeviceHealth(ctx, in, settings.From(ctx).Portal, arguments)
 	},
+	"get_ingestion_diagnostics": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		return devices.AgentIngestionDiagnostics(ctx, in, settings.From(ctx).Portal, arguments)
+	},
 	"get_measurements": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentMeasurements(ctx, in, arguments)
 	},
@@ -60,7 +63,8 @@ func runTool(r *web.Request, call *agentCall, tool agentTool, arguments *php.Obj
 	started := time.Now()
 	run, ported := toolRuns[tool.name]
 	if !ported {
-		// Part 12f ports the rest.
+		// A tool the catalogue lists that this build cannot run: none since Part 12h
+		// (tools_internal_test.go holds it there).
 		return toolError(ordered("error", ordered("code", "unavailable", "message", "This tool is not available in this build of the API yet.")))
 	}
 	fail := func(targets []string, outcome, code, message string, details *php.Object) *php.Object {

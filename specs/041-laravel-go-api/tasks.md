@@ -1115,7 +1115,7 @@ Notes from building Phase 4:
   The recording replays 61 requests from four browsers, with the page's token rewritten
   to this build's; the codes this build seals hold what PHP's hold, and are redeemed.
   The organization's agent access settings and its connection lists come with T076.
-- [ ] T076 [US4] The MCP endpoint and contracts/agents/tools.json
+- [x] T076 [US4] The MCP endpoint and contracts/agents/tools.json
   Part 12c ports the pages around it: an organization's agent access settings and its
   switches (`agentAccess.show`, `agentAccess.update`), its connections and what each did
   (`connection.index`, `connection.disconnect`, `connection.activity`), and a person's
@@ -1153,7 +1153,13 @@ Notes from building Phase 4:
   time each covers; a counter's buckets are summed where they meet, partial only at the
   joined range's ends, refused when its unit changed. A tool whose read the runtime
   refuses or cannot answer fails as AgentTool does (`unavailable` for 503 and 504).
-  `get_ingestion_diagnostics` still answers that it is not available.
+  Part 12h ports the last tool, `get_ingestion_diagnostics`: a device's lifecycle,
+  configuration state, source and what it is heard through, last reading, review and
+  unmapped metrics against its applied mapping, and current reading quality, then the
+  checks of the data source that feeds it; a data source's own status, connectivity
+  (broker, webhook or polling) and decoder tests where data sources are on. A runtime
+  that cannot answer leaves the reading quality unknown; one that finds the request
+  invalid refuses the call. Every tool in `contracts/agents/tools.json` now runs in Go.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 

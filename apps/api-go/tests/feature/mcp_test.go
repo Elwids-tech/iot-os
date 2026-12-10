@@ -112,6 +112,47 @@ func Test_mcp(t *testing.T) {
 		agent.Replay(name)
 	}
 	organizationEffects(t, client, "measurements.tool-effects")
+
+}
+
+// Why a device or a data source is or is not delivering data (get_ingestion_diagnostics,
+// Part 12h): every check ok, a problem and unknown, with the runtime answering each way
+// it may, and data sources switched on as the PHP application had them.
+func Test_mcp_ingestion_diagnostics(t *testing.T) {
+	keys := oauthKeys(t)
+	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_AGENTS_ENABLED": "true", "IOT_PARTNER_CONNECTIONS_ENABLED": "true",
+		"IOT_ADAPTERS_ENABLED": "true", "IOT_AGENTS_REDIRECT_DOMAINS": "*", "PASSPORT_PRIVATE_KEY": keys.Private, "PASSPORT_PUBLIC_KEY": keys.Public})
+	exec(t, client, recordedSQL(t, "mcp.setup"))
+	exec(t, client, recordedSQL(t, "ingestion.setup"))
+	agent := tests.NewBrowser(t, client.Client)
+	agent.Runtime = runtime
+	order := recordedOrder(t, "ingestion.order")
+	if len(order) == 0 {
+		t.Fatal("no recorded get_ingestion_diagnostics call to replay")
+	}
+	for _, name := range order {
+		agent.Replay(name)
+	}
+	organizationEffects(t, client, "ingestion.effects")
+}
+
+// Where data sources are off, get_ingestion_diagnostics finds no data source; a device
+// it still diagnoses.
+func Test_mcp_ingestion_diagnostics_without_adapters(t *testing.T) {
+	keys := oauthKeys(t)
+	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_AGENTS_ENABLED": "true", "IOT_PARTNER_CONNECTIONS_ENABLED": "true",
+		"IOT_AGENTS_REDIRECT_DOMAINS": "*", "PASSPORT_PRIVATE_KEY": keys.Private, "PASSPORT_PUBLIC_KEY": keys.Public})
+	exec(t, client, recordedSQL(t, "mcp.setup"))
+	exec(t, client, recordedSQL(t, "ingestion.setup"))
+	agent := tests.NewBrowser(t, client.Client)
+	agent.Runtime = runtime
+	order := recordedOrder(t, "ingestion.off-order")
+	if len(order) == 0 {
+		t.Fatal("no recorded call to replay")
+	}
+	for _, name := range order {
+		agent.Replay(name)
+	}
 }
 
 // With agents switched off the endpoint is not there, whatever the token.
