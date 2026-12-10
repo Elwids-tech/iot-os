@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Domain\SignUp\Http\Controllers\AccessRequestController;
 use App\Domain\SignUp\Http\Controllers\PlatformSignUpController;
 use App\Domain\SignUp\Http\Controllers\SignUpController;
 use App\Domain\SignUp\Http\Controllers\SignUpSettingsController;
@@ -22,3 +23,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('sign-ups', [PlatformSignUpController::class, 'index'])->name('sign-ups.index');
     });
 });
+
+// A request for access from the public site's form, emailed while sign-up stays closed.
+// Outside the public contract: the site posts a plain HTML form here.
+Route::post('site/access-requests', [AccessRequestController::class, 'store'])
+    ->middleware('throttle:access-request')
+    ->name('api.site.access-requests.store');

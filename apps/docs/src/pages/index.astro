@@ -21,7 +21,8 @@ const connect = published('docs/get-started/connect-a-device')
 const integrate = published('docs/get-started/build-an-integration')
 
 const actions = [
-  { label: 'Sign in', href: docsConfig.portalUrl, tone: 'primary' as const },
+  ...(docsConfig.requestAccess ? [{ label: 'Request access', href: '/request-access/', tone: 'primary' as const }] : []),
+  { label: 'Sign in', href: docsConfig.portalUrl, tone: docsConfig.requestAccess ? ('secondary' as const) : ('primary' as const) },
   ...(connect ? [{ label: 'Connect a device', href: '/docs/get-started/connect-a-device/', tone: 'secondary' as const }] : []),
   ...(integrate ? [{ label: 'Build an integration', href: '/docs/get-started/build-an-integration/', tone: 'secondary' as const }] : []),
   { label: 'Read the docs', href: '/docs/', tone: connect || integrate ? ('plain' as const) : ('secondary' as const) },
@@ -47,6 +48,7 @@ const footerColumns = [
   {
     title: 'Platform',
     links: [
+      ...(docsConfig.requestAccess ? [{ label: 'Request access', href: '/request-access/' }] : []),
       { label: 'Sign in', href: docsConfig.portalUrl },
       { label: 'Documentation', href: '/docs/' },
       ...(guide('getting-started') ? [{ label: 'User guides', href: '/docs/guides/getting-started/' }] : []),
