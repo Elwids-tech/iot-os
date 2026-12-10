@@ -45,8 +45,8 @@ IOT_AGENTS_REDIRECT_DOMAINS=*
 # keys and change the limits in admin (AI assistant); these apply until they do.
 IOT_ASSISTANT_PROVIDER=openai
 IOT_ASSISTANT_MODEL=
-IOT_ASSISTANT_DAILY_BUDGET_USD=2.00
-IOT_ASSISTANT_RUN_BUDGET_USD=0.04
+IOT_ASSISTANT_DAILY_BUDGET_USD=5.00
+IOT_ASSISTANT_RUN_BUDGET_USD=0.25
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 # Card payments through Stripe (spec 029 US7, docs/ops/billing-payments.md). Leave

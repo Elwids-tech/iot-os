@@ -50,12 +50,27 @@ describe("autoMatches", () => {
   })
 })
 
+describe("autoMatches with commands", () => {
+  it("sends a commandable parameter's command to its matched metric", () => {
+    expect(
+      autoMatches(
+        [{ ...parameter("power", "Power", "boolean"), accepts_command: true }, parameter("rssi", "RSSI", "integer")],
+        [metric("power", "Boolean"), metric("rssi", "Int32")],
+      ),
+    ).toEqual([
+      { parameter_uuid: "p-power", metric: "power", command_metric: "power" },
+      { parameter_uuid: "p-rssi", metric: "rssi", command_metric: null },
+    ])
+  })
+})
+
 describe("isAutoMatch", () => {
   const match = { parameter_uuid: "p", metric: "T", command_metric: null }
   it("stops counting once the row is customised", () => {
     expect(isAutoMatch({ ...match }, match)).toBe(true)
     expect(isAutoMatch({ ...match, metric: "U" }, match)).toBe(false)
     expect(isAutoMatch({ ...match, conversion_mode: "none" }, match)).toBe(false)
+    expect(isAutoMatch({ ...match, command_metric: "T" }, match)).toBe(false)
     expect(isAutoMatch(undefined, match)).toBe(false)
   })
 })
