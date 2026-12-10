@@ -134,6 +134,11 @@ Grouped by area. Links point at the decision or doc that explains the item.
   the simulated building's pipes, ducts and cables with meters on them, and scripted
   stories (a riser leak, a basement flood, a fire, a power outage) that say what the
   platform and a digital twin should detect and show. Builds on spec 038's simulator.
+- **Migrate devices to a new profile version**
+  ([spec 042](../specs/042-migrate-devices-to-profile-version/spec.md)): after
+  publishing, one confirmed action moves the devices on older versions to the new one,
+  carrying their automations along. Drafted; deferred until the Go build of the API is
+  the switch (spec 041).
 - **Move devices within a billing account** ([spec 031](../specs/031-move-devices-within-account/spec.md),
   [ADR-039](adr/ADR-039-hosted-devices-and-moves.md)): move devices to another
   organization of the same account as an archived predecessor and a linked successor,
