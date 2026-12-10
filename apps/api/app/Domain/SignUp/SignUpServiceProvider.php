@@ -25,6 +25,9 @@ final class SignUpServiceProvider extends ServiceProvider
             'retry_after' => (int) ($headers['Retry-After'] ?? 60),
         ], 429, $headers);
 
+        RateLimiter::for('access-request', static fn (Request $request) => Limit::perHour(5)->by('access-request-ip:'.$request->ip())
+            ->response($tooMany('Too many requests. Try again in %d seconds.')));
+
         RateLimiter::for('sign-up', static function (Request $request) use ($tooMany): array {
             $email = $request->input('email');
             $response = $tooMany('Too many sign-up attempts. Try again in %d seconds.');

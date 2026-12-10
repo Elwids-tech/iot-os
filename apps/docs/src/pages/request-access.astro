@@ -1,0 +1,121 @@
+---
+// Request access: a plain form posted to the API, which emails the platform's owner and
+// sends the browser back here with ?sent=1 or ?error=1. It works without JavaScript.
+// Without PUBLIC_DOCS_REQUEST_ACCESS=on the page points to the contact page instead.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import { docsConfig } from '../../docs.config'
+
+const action = `${docsConfig.apiBaseUrl}/api/site/access-requests`
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Request access',
+    description: `Ask for an account on ${docsConfig.productName}. We reply within one business day.`,
+    pagefind: false,
+    tableOfContents: false,
+  }}
+>
+  {
+    docsConfig.requestAccess ? (
+      <div class="request not-content">
+        <p class="intro">
+          Tell us who you are and what you want to connect. We set up your organization and reply within one
+          business day. A few lines is enough.
+        </p>
+        <p class="notice" data-notice="sent" role="status" hidden>
+          Thank you. Your request is on its way, and we will reply by email.
+        </p>
+        <p class="notice error" data-notice="error" role="alert" hidden>
+          The request did not go through. Check your name and email address and send it again.
+        </p>
+        <form method="post" action={action} class="form">
+          <label>
+            <span>Name</span>
+            <input name="name" required maxlength="120" autocomplete="name" />
+          </label>
+          <label>
+            <span>Work email</span>
+            <input name="email" type="email" required maxlength="190" autocomplete="email" />
+          </label>
+          <label>
+            <span>Company <small>optional</small></span>
+            <input name="company" maxlength="160" autocomplete="organization" />
+          </label>
+          <label>
+            <span>Phone <small>optional</small></span>
+            <input name="phone" type="tel" maxlength="40" autocomplete="tel" />
+          </label>
+          <label class="wide">
+            <span>What do you want to connect? <small>optional</small></span>
+            <textarea name="message" rows="5" maxlength="2000" />
+          </label>
+          <label class="trap" aria-hidden="true">
+            <span>Website</span>
+            <input name="website" tabindex="-1" autocomplete="off" />
+          </label>
+          <button type="submit">Send request</button>
+        </form>
+      </div>
+    ) : (
+      <p>
+        To ask for an account, <a href={docsConfig.contactUrl}>contact {docsConfig.companyName}</a>.
+      </p>
+    )
+  }
+</StarlightPage>
+
+<script>
+  const outcome = new URLSearchParams(location.search)
+  for (const key of ['sent', 'error']) {
+    if (outcome.has(key)) document.querySelector<HTMLElement>(`[data-notice="${key}"]`)?.removeAttribute('hidden')
+  }
+  if (outcome.has('sent')) document.querySelector('.form')?.setAttribute('hidden', '')
+</script>
+
+<style>
+  .request { max-width: 40rem; }
+  .intro { color: var(--muted-foreground); margin: 0 0 1.5rem; }
+  .notice {
+    margin: 0 0 1.5rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--brand-accent);
+    border-radius: 0.5rem;
+    color: var(--foreground);
+  }
+  .notice.error { border-color: var(--destructive, #e5484d); }
+  .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.25rem; }
+  .form[hidden] { display: none; }
+  .form label { display: grid; gap: 0.4rem; font-weight: 600; font-size: var(--sl-text-sm); }
+  .form label small { font-weight: 400; color: var(--muted-foreground); }
+  .form .wide { grid-column: 1 / -1; }
+  .form input,
+  .form textarea {
+    font: inherit;
+    font-weight: 400;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--input);
+    border-radius: 0.5rem;
+    background: var(--input-fill, transparent);
+    color: var(--foreground);
+  }
+  .form input:focus-visible,
+  .form textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+  .form .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+  .form button {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 0.7rem 1.4rem;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--brand-button-text);
+    background: linear-gradient(90deg, var(--brand-button-from), var(--brand-button-to));
+    cursor: pointer;
+  }
+  .form button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  @media (max-width: 40rem) {
+    .form { grid-template-columns: 1fr; }
+  }
+</style>
