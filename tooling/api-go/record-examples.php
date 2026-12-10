@@ -10254,8 +10254,63 @@ $healthEffects = str_replace("like '00000000-0000-4000-8000-0000000ac4a%'", "lik
 $examples['health.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $healthEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($healthEffects)->effects)]];
 
+// One parameter's readings (Part 12g, get_measurements): history, a counter's increase and
+// a state's durations over Pump 01, from a configuration whose profile names them.
+$measurementsToolSetup = <<<'SQL'
+    insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at)
+      select '00000000-0000-4000-8000-0000000ae0f9', d.id, (select c.device_profile_artifact_id from public.device_configurations c join public.devices p on p.id = c.device_id
+              where p.code = 'pump-01' order by c.id limit 1), 99, 'recorded', jsonb_build_object('profile_canonical_json', jsonb_build_object('parameters', jsonb_build_array(
+              jsonb_build_object('uuid', '00000000-0000-4000-8000-0000000ae0f0', 'key', 'energy', 'kind', 'counter', 'data_type', 'number'),
+              jsonb_build_object('uuid', '00000000-0000-4000-8000-0000000ae0f4', 'key', 'running', 'data_type', 'boolean'),
+              jsonb_build_object('uuid', '00000000-0000-4000-8000-0000000ae0f8', 'key', 'flow', 'data_type', 'number')))), '2026-01-09 00:00:00+00'
+        from public.devices d
+       where d.uuid = '00000000-0000-4000-8000-0000000ae0d1';
+    SQL;
+DB::unprepared($measurementsToolSetup);
+$examples['measurements.tool-setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $measurementsToolSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$measuredTool = [];
+$measureTool = static function (string $name, ?string $arguments, array $runtime, int $token = 1) use (&$measuredTool, $tool, $mcpAgent): void {
+    $mcpAgent->runtimeAnswers = $runtime;
+    $tool($name, 'get_measurements', $arguments, $token);
+    $mcpAgent->runtimeAnswers = [];
+    $measuredTool[] = 'mcp.tool.'.$name;
+};
+$measuredDevice = '00000000-0000-4000-8000-0000000ae0d1';
+$measuredArguments = static fn (array $more = []): string => json_encode(['device_uuid' => $measuredDevice, 'parameter_uuid' => '00000000-0000-4000-8000-0000000ae0f0',
+    'from' => '2026-01-01T00:00:00Z', 'to' => '2026-01-20T00:00:00Z', ...$more], JSON_UNESCAPED_SLASHES);
+$measuredHistory = $healthAnswer(['from' => '2026-01-01T00:00:00.000000Z', 'to' => '2026-01-20T00:00:00.000000Z', 'bucket_seconds' => 3600, 'data' => [
+    ['configuration_uuid' => null, 'unit' => 'kWh', 'data_type' => 'number', 'points' => [['at' => '2026-01-02T00:00:00Z', 'value' => 7, 'min' => 6, 'max' => 8, 'count' => 2]]]]]);
+$measureTool('measurements', $measuredArguments(), [$measuredHistory]);
+$measureTool('measurements.max-points', $measuredArguments(['kind' => 'history', 'max_points' => 10]), [$measuredHistory]);
+$measureTool('measurements.null-kind', $measuredArguments(['kind' => null, 'max_points' => null]), [$measuredHistory]);
+$measureTool('measurements.increase', $measuredArguments(['kind' => 'increase', 'bucket' => '1mo']), [$healthAnswer(['data' => ['from' => '2026-01-01T00:00:00.000000Z',
+    'to' => '2026-01-20T00:00:00.000000Z', 'bucket' => '1mo', 'timezone' => 'UTC', 'unit' => 'kWh', 'points' => [['at' => '2026-01-01T00:00:00Z', 'increase' => 2.5, 'samples' => 4, 'resets' => 0, 'partial' => true]]]])]);
+$measureTool('measurements.state', $measuredArguments(['kind' => 'state', 'parameter_uuid' => '00000000-0000-4000-8000-0000000ae0f4']), [$healthAnswer(['data' => [
+    'from' => '2026-01-01T00:00:00.000000Z', 'to' => '2026-01-20T00:00:00.000000Z', 'durations' => [['value' => true, 'known' => true, 'data_type' => 'boolean', 'duration_ms' => 1000, 'percentage' => 100.0]],
+    'timeline' => [['at' => '2026-01-02T00:00:00Z', 'value' => true, 'known' => true, 'data_type' => 'boolean']], 'sampled' => false]])]);
+$measureTool('measurements.state.number', $measuredArguments(['kind' => 'state', 'parameter_uuid' => '00000000-0000-4000-8000-0000000ae0f8']), []);
+$measureTool('measurements.increase.no-bucket', $measuredArguments(['kind' => 'increase']), []);
+$measureTool('measurements.increase.not-a-counter', $measuredArguments(['kind' => 'increase', 'bucket' => '1d', 'parameter_uuid' => '00000000-0000-4000-8000-0000000ae0f4']), []);
+$measureTool('measurements.runtime-504', $measuredArguments(), [$healthAnswer(['message' => 'The range took too long.'], 504)]);
+$measureTool('measurements.runtime-422', $measuredArguments(), [$healthAnswer(['message' => 'The configuration does not compile.'], 422)]);
+$measureTool('measurements.runtime-down', $measuredArguments(), [['refuse' => true]]);
+$measureTool('measurements.backwards', $measuredArguments(['to' => '2025-12-01T00:00:00Z']), []);
+$measureTool('measurements.bad-kind', $measuredArguments(['kind' => 'average']), []);
+$measureTool('measurements.max-points-low', $measuredArguments(['max_points' => 5]), []);
+$measureTool('measurements.unknown', $measuredArguments(['device_uuid' => '00000000-0000-4000-8000-0000000ae0ff']), []);
+$measureTool('measurements.elsewhere', $measuredArguments(['device_uuid' => $elsewhere->uuid]), []);
+$measureTool('measurements.viewer', $measuredArguments(), [$measuredHistory], 2);
+$measureTool('measurements.no-arguments', null, []);
+$examples['measurements.tool-order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $measuredTool, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$measurementsEffects = str_replace("like '00000000-0000-4000-8000-0000000ac4a%'", "like '00000000-0000-4000-8000-0000000ac4a%' and a.tool = 'get_measurements'", $toolEffects);
+$examples['measurements.tool-effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $measurementsEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($measurementsEffects)->effects)]];
+DB::statement("delete from public.device_configurations where uuid = '00000000-0000-4000-8000-0000000ae0f9'");
+
 DB::unprepared(<<<'SQL'
-    delete from public.agent_activity where tool in ('get_overview', 'get_device_health');
+    delete from public.agent_activity where tool in ('get_overview', 'get_device_health', 'get_measurements');
     delete from public.automation_alert_devices where automation_alert_id in (select id from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000ae0a%');
     delete from public.device_commands where uuid::text like '00000000-0000-4000-8000-0000000ae0c%';
     update public.devices set reserved_source_uuid = null where uuid::text like '00000000-0000-4000-8000-0000000ae0d%';

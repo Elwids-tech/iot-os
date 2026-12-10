@@ -100,6 +100,18 @@ func Test_mcp(t *testing.T) {
 		agent.Replay(name)
 	}
 	organizationEffects(t, client, "health.effects")
+
+	// One parameter's readings (get_measurements, Part 12g): history, increase and state,
+	// with the runtime answering each way it may.
+	exec(t, client, recordedSQL(t, "measurements.tool-setup"))
+	measured := recordedOrder(t, "measurements.tool-order")
+	if len(measured) == 0 {
+		t.Fatal("no recorded get_measurements call to replay")
+	}
+	for _, name := range measured {
+		agent.Replay(name)
+	}
+	organizationEffects(t, client, "measurements.tool-effects")
 }
 
 // With agents switched off the endpoint is not there, whatever the token.

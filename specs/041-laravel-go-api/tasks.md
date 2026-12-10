@@ -1145,6 +1145,15 @@ Notes from building Phase 4:
   ordering bug: alerts activated in the same instant, and automation states, now come in
   a stable order. `get_measurements` and `get_ingestion_diagnostics` still answer
   that they are not available.
+  Part 12g ports a device's measurements over a range (`device.history`,
+  `device.historyRecords`, `device.stateHistory`, `device.counterIncrease`) and
+  `get_measurements` over the same reads: history at observed time joins a moved
+  device's earlier parts by data type and unit, recombines buckets that meet and finds
+  pauses again across them; state durations are summed over ranges shared out by the
+  time each covers; a counter's buckets are summed where they meet, partial only at the
+  joined range's ends, refused when its unit changed. A tool whose read the runtime
+  refuses or cannot answer fails as AgentTool does (`unavailable` for 503 and 504).
+  `get_ingestion_diagnostics` still answers that it is not available.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
 

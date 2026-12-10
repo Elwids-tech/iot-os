@@ -65,6 +65,22 @@
       "contract": "sha256:20828b50e5efbc157f6afcc27aabd5e31d6b7350d5ab1340249367496cd7b80f",
       "ported_in": "367"
     },
+    "device.history": {
+      "contract": "sha256:65156ac77a93d9dac559a1cb5112e1784941c3cb7082d4b0e5fa877eb6385210",
+      "ported_in": "446"
+    },
+    "device.historyRecords": {
+      "contract": "sha256:e391d35d104f55c290e394a962fa9b92c1994fef6695375009393b9dcc05752e",
+      "ported_in": "446"
+    },
+    "device.stateHistory": {
+      "contract": "sha256:8c0e10ae106d58e5c17dcff8df72c9d4f40d2d362df70a8c852553c74cef2d9a",
+      "ported_in": "446"
+    },
+    "device.counterIncrease": {
+      "contract": "sha256:2ea3f84ce3ac16bfe63c2bc5bf28396387ed1ea6bd7a2711c0538aeb5785a15e",
+      "ported_in": "446"
+    },
     "device.index": {
       "contract": "sha256:b341d6251fc454565395eb8c37ce8d03a0d6b2e743c51586d73ad802a4fb5875",
       "ported_in": "366"
