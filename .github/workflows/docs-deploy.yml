@@ -38,6 +38,7 @@ jobs:
       PUBLIC_DOCS_PORTAL_URL: ${{ vars.PUBLIC_DOCS_PORTAL_URL }}
       PUBLIC_DOCS_API_BASE_URL: ${{ vars.PUBLIC_DOCS_API_BASE_URL }}
       PUBLIC_DOCS_BROKER_HOST: ${{ vars.PUBLIC_DOCS_BROKER_HOST }}
+      PUBLIC_DOCS_REQUEST_ACCESS: ${{ vars.PUBLIC_DOCS_REQUEST_ACCESS }}
       DOCS_HOSTED_REF: ${{ secrets.DOCS_HOSTED_REF }}
       DOCS_DENYLIST: ${{ secrets.DOCS_DENYLIST }}
       # A production build must check private names.
