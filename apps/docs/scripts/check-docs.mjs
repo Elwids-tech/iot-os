@@ -61,6 +61,8 @@ export async function literals({ root = appRoot, config = undefined } = {}) {
   const { docsConfig } = config ? { docsConfig: config } : await import(join(root, 'docs.config.ts'))
   const needles = []
   for (const [key, value] of Object.entries(docsConfig)) {
+    // Switches such as requestAccess are not text a page could write.
+    if (typeof value !== 'string') continue
     needles.push({ key, value })
     if (/^https:\/\//.test(value)) needles.push({ key: `${key} host`, value: new URL(value).host })
   }

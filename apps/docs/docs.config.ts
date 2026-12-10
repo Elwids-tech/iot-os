@@ -45,6 +45,9 @@ export const docsConfig = {
   portalUrl: httpsUrl('PUBLIC_DOCS_PORTAL_URL', 'https://app.example.com'),
   apiBaseUrl: httpsUrl('PUBLIC_DOCS_API_BASE_URL', 'https://api.example.com'),
   brokerHost: hostname('PUBLIC_DOCS_BROKER_HOST', 'mqtt.example.com'),
+  // The Request access form, posted to the API's access-requests route, which emails
+  // the platform's owner. Off unless set to `on`: the API must have an address to send to.
+  requestAccess: text('PUBLIC_DOCS_REQUEST_ACCESS', 'off') === 'on',
 } as const
 
 export type DocsConfig = typeof docsConfig

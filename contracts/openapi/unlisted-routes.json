@@ -231,6 +231,19 @@
       ]
     },
     {
+      "id": "api.site.access-requests.store",
+      "name": "api.site.access-requests.store",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/site/access-requests",
+      "where": {},
+      "middleware": [
+        "api",
+        "throttle:access-request"
+      ]
+    },
+    {
       "id": "stripe.webhook",
       "name": "stripe.webhook",
       "methods": [

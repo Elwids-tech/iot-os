@@ -18,6 +18,10 @@ MAIL_PASSWORD=
 MAIL_FROM_ADDRESS=no-reply@elwids.xyz
 ALERT_EMAIL=
 ALERT_FROM_ADDRESS=alerts@elwids.xyz
+# The public site's Request access form: requests are emailed here, and the browser
+# returns to the page given. The form is off while ACCESS_REQUEST_EMAIL is empty.
+ACCESS_REQUEST_EMAIL=
+ACCESS_REQUEST_RETURN_URL=
 # Leave credentials empty to share the application SMTP key.
 ALERT_SMTP_USERNAME=
 ALERT_SMTP_PASSWORD=
