@@ -82,7 +82,8 @@ final class MappingSuggestions
                     break;
                 }
             }
-            $found ??= ($metric = $byName->get(self::normalize($parameter['key'])) ?? $byName->get(self::normalize($parameter['label']))) ? ['metric' => $metric, 'command' => null] : null;
+            // A metric matched by name also takes the parameter's commands when the profile allows them.
+            $found ??= ($metric = $byName->get(self::normalize($parameter['key'])) ?? $byName->get(self::normalize($parameter['label']))) ? ['metric' => $metric, 'command' => ($parameter['accepts_command'] ?? false) ? $metric['name'] : null] : null;
             if (! $found) {
                 $problems[] = 'missing metric '.($suggested[$parameter['uuid']][0]['metric'] ?? $parameter['key']);
 

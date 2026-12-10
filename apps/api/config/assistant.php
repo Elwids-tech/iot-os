@@ -7,8 +7,8 @@ return [
     'provider' => env('IOT_ASSISTANT_PROVIDER', 'openai'),
     'model' => env('IOT_ASSISTANT_MODEL') ?: null,
     'queue_connection' => env('IOT_ASSISTANT_QUEUE_CONNECTION', 'assistant'),
-    'daily_budget_usd' => (float) env('IOT_ASSISTANT_DAILY_BUDGET_USD', 0.50),
-    'run_budget_usd' => (float) env('IOT_ASSISTANT_RUN_BUDGET_USD', 0.04),
+    'daily_budget_usd' => (float) env('IOT_ASSISTANT_DAILY_BUDGET_USD', 5.00),
+    'run_budget_usd' => (float) env('IOT_ASSISTANT_RUN_BUDGET_USD', 0.25),
     // Tool results and execution evidence. A draft is resent on every provider step, so it gets a smaller
     // share; its geofence geometry is sent by reference, so this bounds the graph rather than its boundaries.
     'max_context_characters' => 60000,

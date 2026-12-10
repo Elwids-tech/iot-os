@@ -474,7 +474,16 @@ export function AssistantPage() {
                       onChange={(event) => setForm({ ...form, run: event.target.value })}
                       className="max-w-40 tabular-nums"
                     />
-                    <FieldDescription>Held when a reply starts; a reply that costs more stops.</FieldDescription>
+                    <FieldDescription>
+                      Held when a reply starts; a reply that costs more stops.
+                      {Number(form.run) > 0 && Number(form.run) < 0.1 && (
+                        <>
+                          {" "}
+                          Below US$0.10, replies that check a draft or call several tools often
+                          stop part way: each step sends the conversation again.
+                        </>
+                      )}
+                    </FieldDescription>
                     <FieldError>{errors.run_budget_usd}</FieldError>
                   </Field>
                 </FieldGroup>

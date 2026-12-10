@@ -740,11 +740,16 @@ Things that have cost time before. Add to this list when something surprises you
   deployment. The runtime now skips adapter readings with no provenance instead of
   storing them as invalid. Deduplication keys are recorded only for stored (bound)
   readings, so a cursor reset after activation backfills previews.
+- **Models wrap one settings object in a list.** The profile assistant sent
+  `validation_logic: [{engine, rule, diagnostic_code, message}]`; the review form
+  showed every field, but the profile validator read the list as an object with none
+  of them and refused to save. `ProfileProposalService` now unwraps a one-item list
+  of a parameter's settings and refuses longer ones with a message the model can act on.
 - **Assistant tools get verbose search queries.** Models pass sentences such as "GPS
   asset tracker location stream profile with fields lat lon" to search actions;
   `OnboardingTools::find` matches any word and ranks by matches. Give each tool's
   description the exact argument shapes, and keep results small: the per-reply
-  budget (`IOT_ASSISTANT_RUN_BUDGET_USD`, 0.04 by default) is spent on context.
+  budget (`IOT_ASSISTANT_RUN_BUDGET_USD`, 0.25 by default) is spent on context.
 - **In a release, reach the API at `http://api-web`, never `api:8000`.** The dev
   stack's `api` serves HTTP on 8000; the release's `api` is php-fpm and `api-web`
   (nginx) serves it on port 80. The release adapter overlay had copied the dev URLs,

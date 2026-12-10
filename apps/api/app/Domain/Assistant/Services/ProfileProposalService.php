@@ -163,6 +163,9 @@ final class ProfileProposalService
                     : 'Use only editable fields from the schema tool.';
                 throw ValidationException::withMessages(['values' => 'Unsupported fields: '.implode(', ', $unsupported).'. '.$hint]);
             }
+            if ($section === 'parameters') {
+                $values = $this->unwrapSettings($values);
+            }
             $values = Validator::make($values, $rules)->validate();
             if ($section === 'parameters') {
                 $errors = app(ProfileConfigurationValidator::class)->errors($values);
@@ -180,6 +183,30 @@ final class ProfileProposalService
 
             return [...$envelope, 'values' => $values];
         }, $changes);
+    }
+
+    /**
+     * A parameter's settings are each one object. Models often wrap one in a list
+     * (`validation_logic: [{engine, rule, ...}]`), which the profile validator then reads as
+     * an object with none of its fields, so the review shows every field and still refuses.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function unwrapSettings(array $values): array
+    {
+        foreach (['validation_logic', 'display_config', 'reporting_config', 'counter_config', 'ingress_conversion'] as $field) {
+            $value = $values[$field] ?? null;
+            if (! is_array($value) || $value === [] || ! array_is_list($value)) {
+                continue;
+            }
+            if (count($value) !== 1 || ! is_array($value[0]) || array_is_list($value[0])) {
+                throw ValidationException::withMessages([$field => "Give {$field} as one object, not a list. Combine several validation conditions with \"and\" in one rule."]);
+            }
+            $values[$field] = $value[0];
+        }
+
+        return $values;
     }
 
     private function writeChanges(AssistantConversation $conversation, string $section, array $changes): DeviceProfile
