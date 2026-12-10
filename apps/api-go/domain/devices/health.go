@@ -2,10 +2,8 @@ package devices
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"math"
-	"net/http"
 	"strings"
 	"time"
 
@@ -17,7 +15,6 @@ import (
 	"app/support/api"
 	"app/support/php"
 	"app/support/rules"
-	"app/support/runtime"
 )
 
 // AgentDeviceHealth is the agent tool get_device_health (the PHP application's
@@ -204,44 +201,9 @@ func healthConnectivity(ctx context.Context, in *access.Context, portalURL strin
 // reads them, or why the runtime could not give them. A runtime that rejects the request
 // is invalid input, as the PHP application's ValidationException is.
 func healthReadings(ctx context.Context, in *access.Context, device row, view Device) (php.Value, *string, *api.Invalid, error) {
-	configuration := device.AppliedConfigurationUUID
-	if configuration == nil {
-		configuration = device.LastAppliedConfigurationUUID
-	}
-	answer, refused, err := runtime.Get(ctx, "/internal/measurements/latest", []runtime.Param{
-		{Name: "organization_uuid", Value: &in.OrganizationUUID},
-		{Name: "device_uuid", Value: &device.UUID},
-		{Name: "configuration_uuid", Value: configuration},
-	})
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	if refused != nil {
-		var body struct {
-			Message string              `json:"message"`
-			Errors  map[string][]string `json:"errors"`
-		}
-		_ = json.Unmarshal(refused.Body, &body)
-		if refused.Status == http.StatusUnprocessableEntity {
-			invalid := &api.Invalid{}
-			for _, message := range body.Errors["runtime"] {
-				invalid.Add("runtime", message)
-			}
-
-			return nil, nil, invalid, nil
-		}
-		message := body.Message
-		if message == "" {
-			message = "The device runtime is unavailable."
-		}
-
-		return nil, &message, nil, nil
-	}
-	switch answer.(type) {
-	case nil, *php.Object, php.List:
-	default:
-		// DeviceReadings::latest returns an array: anything else fails there.
-		return nil, nil, nil, errors.New("the runtime's latest readings are not a list")
+	answer, unavailable, invalid, err := latestReadings(ctx, in, device)
+	if err != nil || invalid != nil || unavailable != nil {
+		return nil, unavailable, invalid, err
 	}
 	if view.Pipe != nil && view.Pipe.Hosted {
 		answer = withoutAdapterRevision(answer)

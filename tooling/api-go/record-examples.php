@@ -10309,6 +10309,187 @@ $examples['measurements.tool-effects'] = ['request' => ['method' => 'SQL', 'path
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($measurementsEffects)->effects)]];
 DB::statement("delete from public.device_configurations where uuid = '00000000-0000-4000-8000-0000000ae0f9'");
 
+// Why a device or a data source is or is not delivering data (Part 12h,
+// get_ingestion_diagnostics), over fixtures of its own: devices whose every check is ok,
+// a problem or unknown, fed through gateways and data sources, and data sources of each
+// kind. Times that age are written from the clock when the setup runs, so a replay reads
+// the same ages. Data sources are switched on, as the adapter path needs them.
+$ingestionSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        harbour bigint := (select id from public.organizations where slug = 'harbour-shop');
+        admin bigint := (select id from public.users where email = 'admin@example.test');
+        artifact bigint := (select c.device_profile_artifact_id from public.device_configurations c join public.devices d on d.id = c.device_id
+            where d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing') and d.code = 'pump-01' order by c.id limit 1);
+        plant bigint := (select id from public.sparkplug_connections where group_id = 'plant');
+        feeds bigint;
+    begin
+        insert into public.sparkplug_connections (uuid, organization_id, name, group_id, host_id, username, password, status, created_at, updated_at)
+            values ('00000000-0000-4000-8000-0000000d1a80', acme, 'Diagnosed feeds', 'adapters-diagnosed', 'diagnosed-host', 'diagnosed-feeds', 'unused', 'active',
+                '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00')
+            returning id into feeds;
+        insert into public.sparkplug_gateways select made.* from (select g from public.sparkplug_gateways g order by g.id limit 1) first,
+            (values (1, 'Diagnosed line', plant, 'online', '2099-01-01 00:00:00+00'), (2, 'Diagnosed stale', plant, 'online', '2000-01-01 00:00:00+00'),
+                (3, 'Diagnosed publisher', feeds, 'offline', '2099-01-01 00:00:00+00')) as v(n, name, connection, presence, seen),
+            lateral jsonb_populate_record(first.g, jsonb_build_object('id', nextval('public.sparkplug_gateways_id_seq'), 'uuid', '00000000-0000-4000-8000-0000000d1a9' || v.n,
+                'organization_id', acme, 'sparkplug_connection_id', v.connection, 'edge_node_id', 'diagnosed-' || v.n, 'username', 'diagnosed-gateway-' || v.n,
+                'name', v.name, 'presence', v.presence, 'runtime_seen_at', v.seen)) made;
+
+        -- Data sources: a broker, a webhook, pollers and one of another organization.
+        insert into public.device_adapters select made.* from (select a from public.device_adapters a order by a.id limit 1) first,
+            (values (1, acme, 'Diagnosed broker', 'running', null, '{"type":"platform"}', '{"source_connected":true,"upstream_connected":true,"last_message_at":"2026-01-10T09:00:00Z"}', 3, '{}'),
+                (2, acme, 'Diagnosed webhook', 'failed', 'Decoder crashed.', '{"type":"webhook"}', '{"upstream_connected":false,"last_delivery_at":null}', null, '{}'),
+                (3, acme, 'Diagnosed poller', 'running', null, '{"type":"poll"}', '{"last_message_at":"2026-01-10T09:00:00Z"}', null, '{"state":"retrying","reason":"Vendor answered 503"}'),
+                (4, acme, 'Diagnosed idle', 'paused', null, '{"type":"poll"}', '{}', null, '{}'),
+                (5, acme, 'Diagnosed half', 'pending', '0', '{}', '{"source_connected":true,"upstream_connected":false}', null, '{}'),
+                (6, acme, 'Diagnosed polling', 'running', '', '{"type":"poll"}', '{"upstream_connected":false}', null, '{}'),
+                (7, acme, 'Diagnosed hook', 'running', null, '{"type":"webhook"}', '{}', null, '{}'),
+                (8, harbour, 'Diagnosed elsewhere', 'running', null, '{"type":"platform"}', '{}', null, '{}')) as v(n, organization, name, status, diagnostic, source, health, gateway, poll),
+            lateral jsonb_populate_record(first.a, jsonb_build_object('id', nextval('public.device_adapters_id_seq'), 'uuid', '00000000-0000-4000-8000-0000000d1aa' || v.n,
+                'organization_id', v.organization, 'name', v.name, 'status', v.status, 'diagnostic', v.diagnostic, 'source', v.source::jsonb, 'health', v.health::jsonb,
+                'sparkplug_gateway_id', case when v.gateway is null then null else (select id from public.sparkplug_gateways where uuid = ('00000000-0000-4000-8000-0000000d1a9' || v.gateway)::uuid) end,
+                'poll_state', v.poll::jsonb, 'ingest_id', null, 'applied_revision_uuid', null, 'desired_revision_uuid', null, 'adapter_connection_id', null, 'created_by', admin)) made;
+        -- Its last webhook delivery two hours ago, as the clock reads when this runs.
+        update public.device_adapters set health = jsonb_build_object('last_delivery_at', to_char(clock_timestamp() at time zone 'UTC' - interval '2 hours 5 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+            where uuid = '00000000-0000-4000-8000-0000000d1aa7';
+        insert into public.device_adapter_revisions (uuid, device_adapter_id, revision, content_hash, definition, secret_snapshot, test_result, created_by, created_at, updated_at)
+            select ('00000000-0000-4000-8000-0000000d1ab' || v.n)::uuid, (select id from public.device_adapters where uuid = ('00000000-0000-4000-8000-0000000d1aa' || v.n)::uuid),
+                v.revision, 'recorded', v.definition::json, '', v.test::json, admin, '2026-01-10 09:00:00', '2026-01-10 09:00:00'
+              from (values (1, 4, '{"source":{"type":"platform"}}', '{"valid":true,"results":[]}'), (2, 2, '{"source":{"type":"webhook"}}', '{"valid":false}'),
+                  (3, 7, '{"source":{"type":"poll"}}', null), (5, 1, '{}', '"not an array"'), (6, 3, '{"source":{"type":"poll"}}', '{"valid":1}'),
+                  (7, 1, '{"source":{"type":"webhook"}}', '[]')) as v(n, revision, definition, test);
+        update public.device_adapters a set applied_revision_uuid = r.uuid from public.device_adapter_revisions r
+            where r.device_adapter_id = a.id and a.uuid::text like '00000000-0000-4000-8000-0000000d1aa%';
+
+        -- Discovered sources: heard through a gateway, a stale one, and a data source's publisher.
+        insert into public.device_discovery_candidates select made.* from (select s from public.device_discovery_candidates s order by s.id limit 1) first,
+            (values (1, 1, 'diag-1', 'online', '2026-01-10 09:00:00+00', 3, '[{"name":"flow"},{"name":"flow"},{"name":""},{"name":"valve"},{"other":1},"loose"]'),
+                (2, 2, 'diag-2', 'offline', null, 1, (select jsonb_agg(jsonb_build_object('name', 'm' || n)) from generate_series(1, 25) as n)::text),
+                (4, 3, 'diag-4', 'unseen', null, 6, '[{"name":"supply"}]')) as v(n, gateway, source, presence, seen, birth, metrics),
+            lateral jsonb_populate_record(first.s, jsonb_build_object('id', nextval('public.device_discovery_candidates_id_seq'), 'uuid', '00000000-0000-4000-8000-0000000d1ac' || v.n,
+                'organization_id', acme, 'sparkplug_gateway_id', (select id from public.sparkplug_gateways where uuid = ('00000000-0000-4000-8000-0000000d1a9' || v.gateway)::uuid),
+                'source_device_id', v.source, 'status', 'assigned', 'presence', v.presence, 'last_seen_at', v.seen, 'birth_revision', v.birth, 'metrics', v.metrics::jsonb,
+                'session_id', null)) made;
+        insert into public.device_adapter_candidates (uuid, organization_id, device_adapter_id, source_device_id, sparkplug_device_id, preview, last_seen_at, status, created_at, updated_at)
+            select ('00000000-0000-4000-8000-0000000d1ad' || v.n)::uuid, acme, (select id from public.device_adapters where uuid = ('00000000-0000-4000-8000-0000000d1aa' || v.adapter)::uuid),
+                v.serial, v.sparkplug, '{}', '2026-01-10 09:00:00', 'activated', '2026-01-10 09:00:00', '2026-01-10 09:00:00'
+              from (values (4, 1, 'SN-DIAG-4', 'diag-4'), (5, 2, 'SN-DIAG-5', 'diag-5')) as v(n, adapter, serial, sparkplug);
+
+        -- Devices: all well, every problem, nothing configured, fed by a data source, and
+        -- fed with no source of its own.
+        insert into public.devices select made.* from (select d from public.devices d where d.organization_id = acme and d.code = 'pump-01') first,
+            (values (1, 'Diagnosed pump', 'active', 'applied', null, 1), (2, 'Diagnosed fan', 'registered', 'failed', 'Source changed: birth 4 differs.', 2),
+                (3, 'Diagnosed meter', 'deactivated', 'inactive', null, null), (4, 'Diagnosed vav', 'archived', 'pending', null, 4),
+                (5, 'Diagnosed tracker', 'active', 'inactive', 'A source birth changed approved metrics', null)) as v(n, name, lifecycle, deployment, diagnostic, source),
+            lateral jsonb_populate_record(first.d, jsonb_build_object('id', nextval('public.devices_id_seq'), 'uuid', '00000000-0000-4000-8000-0000000d1ae' || v.n,
+                'code', 'diagnosed-' || v.n, 'name', v.name, 'lifecycle', v.lifecycle, 'deployment_status', v.deployment, 'diagnostic', v.diagnostic, 'last_seen_at', null,
+                'device_discovery_candidate_id', (select id from public.device_discovery_candidates where uuid = ('00000000-0000-4000-8000-0000000d1ac' || v.source)::uuid),
+                'applied_configuration_uuid', null, 'last_applied_configuration_uuid', null, 'desired_configuration_uuid', null, 'reserved_source_uuid', null)) made;
+        -- Its last reading five and a half minutes ago, as the clock reads when this runs.
+        update public.devices set last_seen_at = clock_timestamp() - interval '5 minutes 30 seconds' where uuid = '00000000-0000-4000-8000-0000000d1ae1';
+        insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at)
+            select ('00000000-0000-4000-8000-0000000d1af' || v.n)::uuid, (select id from public.devices where uuid = ('00000000-0000-4000-8000-0000000d1ae' || v.n)::uuid),
+                artifact, 1, 'recorded', v.definition::jsonb, '2026-01-10 09:00:00+00'
+              from (values (1, '{"birth_revision":3,"mappings":[{"metric":"flow"},{"metric":"","command_metric":"valve"}]}'),
+                  (2, '{"mappings":[{"metric":"m1"}]}'), (4, '{"birth_revision":"5","mappings":[]}')) as v(n, definition);
+        update public.devices set applied_configuration_uuid = '00000000-0000-4000-8000-0000000d1af1' where uuid = '00000000-0000-4000-8000-0000000d1ae1';
+        update public.devices set last_applied_configuration_uuid = '00000000-0000-4000-8000-0000000d1af2' where uuid = '00000000-0000-4000-8000-0000000d1ae2';
+        update public.devices set applied_configuration_uuid = '00000000-0000-4000-8000-0000000d1aff', last_applied_configuration_uuid = '00000000-0000-4000-8000-0000000d1af4'
+            where uuid = '00000000-0000-4000-8000-0000000d1ae4';
+        insert into public.device_installations (uuid, organization_id, device_id, device_adapter_candidate_id, adapter_revision_uuid, manufacturer_serial, started_at, ended_at,
+                created_by, created_at, updated_at, keeps_last_readings)
+            select ('00000000-0000-4000-8000-0000000d1a7' || v.n)::uuid, acme, (select id from public.devices where uuid = ('00000000-0000-4000-8000-0000000d1ae' || v.device)::uuid),
+                (select id from public.device_adapter_candidates where uuid = ('00000000-0000-4000-8000-0000000d1ad' || v.candidate)::uuid),
+                ('00000000-0000-4000-8000-0000000d1ab' || v.revision)::uuid, 'SN', v.started, v.ended, admin, '2026-01-10 09:00:00', '2026-01-10 09:00:00', false
+              from (values (1, 4, 4, 1, '2026-01-10 09:00:00'::timestamp, null::timestamp), (2, 5, 5, 2, '2026-01-10 09:00:00', null),
+                  (3, 1, 5, 1, '2026-01-09 09:00:00', '2026-01-10 08:00:00')) as v(n, device, candidate, revision, started, ended);
+    end $$;
+    SQL;
+$adaptersOn('true');
+DB::unprepared($ingestionSetup);
+// The calls above spent the connections' minute: these start a fresh one, as the Go
+// replays of them do (tests/feature/mcp_test.go).
+foreach (DB::table('agent_connections')->whereRaw("uuid::text like '00000000-0000-4000-8000-0000000ac4a%'")->pluck('id') as $connection) {
+    foreach (['minute', 'hour'] as $window) {
+        \Illuminate\Support\Facades\RateLimiter::clear("agent-connection:{$connection}:{$window}");
+    }
+}
+$examples['ingestion.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $ingestionSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$diagnosedOrder = [];
+$diagnose = static function (string $name, ?string $arguments, array $runtime = [], int $token = 1) use (&$diagnosedOrder, $tool, $mcpAgent): void {
+    $mcpAgent->runtimeAnswers = $runtime;
+    $tool($name, 'get_ingestion_diagnostics', $arguments, $token);
+    $mcpAgent->runtimeAnswers = [];
+    $diagnosedOrder[] = 'mcp.tool.'.$name;
+};
+$diagnosed = static fn (string $n): string => '00000000-0000-4000-8000-0000000d1ae'.$n;
+$diagnosedSource = static fn (string $n): string => '00000000-0000-4000-8000-0000000d1aa'.$n;
+$onDevice = static fn (string $n): string => '{"device_uuid":"'.'00000000-0000-4000-8000-0000000d1ae'.$n.'"}';
+$onAdapter = static fn (string $n): string => '{"adapter_uuid":"'.'00000000-0000-4000-8000-0000000d1aa'.$n.'"}';
+$goodReadings = $healthAnswer(['data' => [['key' => 'flow', 'label' => 'Flow', 'value' => 2, 'quality' => 'good'], ['key' => 'valve', 'value' => true, 'quality' => 'good']]]);
+$diagnose('ingestion', $onDevice('1'), [$goodReadings]);
+$diagnose('ingestion.upper-case', '{"device_uuid":"'.strtoupper($diagnosed('1')).'"}', [$goodReadings]);
+$diagnose('ingestion.problems', $onDevice('2'), [$healthAnswer(['data' => [['label' => 'Temperature', 'quality' => 'good'], ['key' => 'level', 'quality' => 'stale', 'diagnostic' => 'Not heard lately.'],
+    ['value' => 1], ['label' => 'Flow', 'quality' => 'bad', 'diagnostic' => ''], ['label' => 7, 'quality' => 'uncertain', 'diagnostic' => 0]]])]);
+$diagnose('ingestion.unconfigured', $onDevice('3'), [['refuse' => true]]);
+$diagnose('ingestion.fed', $onDevice('4'), [$healthAnswer(['data' => []])]);
+$diagnose('ingestion.through-adapter', $onDevice('5'), [$healthAnswer(['data' => ['a' => ['label' => 'Supply', 'quality' => 'good']]])]);
+$diagnose('ingestion.many-bad', $onDevice('1'), [$healthAnswer(['data' => array_map(static fn (int $n): array => ['key' => 'p'.$n, 'quality' => 'stale'], range(1, 22))])]);
+$diagnose('ingestion.runtime-504', $onDevice('1'), [$healthAnswer(['message' => 'The range took too long.'], 504)]);
+$diagnose('ingestion.runtime-500', $onDevice('1'), [$healthAnswer('not json', 500)]);
+$diagnose('ingestion.runtime-422', $onDevice('1'), [$healthAnswer(['message' => 'The configuration does not compile.', 'errors' => ['runtime' => ['The configuration does not compile.']]], 422)]);
+$diagnose('ingestion.runtime-null', $onDevice('1'), [$healthAnswer('null')]);
+$diagnose('ingestion.runtime-number', $onDevice('1'), [$healthAnswer('42')]);
+$diagnose('ingestion.data-scalar', $onDevice('1'), [$healthAnswer(['data' => 'none'])]);
+$diagnose('ingestion.reading-scalar', $onDevice('1'), [$healthAnswer(['data' => [['quality' => 'good'], 5]])]);
+$diagnose('ingestion.both', '{"device_uuid":"'.$diagnosed('1').'","adapter_uuid":"'.$diagnosedSource('1').'"}', [$goodReadings]);
+foreach (['1', '2', '3', '4', '5', '6', '7'] as $n) {
+    $diagnose('ingestion.adapter.'.$n, $onAdapter($n));
+}
+$diagnose('ingestion.adapter.null-device', '{"device_uuid":null,"adapter_uuid":"'.strtoupper($diagnosedSource('1')).'"}');
+$diagnose('ingestion.adapter.elsewhere', $onAdapter('8'));
+$diagnose('ingestion.adapter.unknown', '{"adapter_uuid":"00000000-0000-4000-8000-0000000d1aff"}');
+$diagnose('ingestion.unknown', '{"device_uuid":"00000000-0000-4000-8000-0000000d1aff"}');
+$diagnose('ingestion.elsewhere', '{"device_uuid":"'.$elsewhere->uuid.'"}');
+$diagnose('ingestion.viewer', $onDevice('1'), [$goodReadings], 2);
+$diagnose('ingestion.invalid', '{"device_uuid":"pump-01"}');
+$diagnose('ingestion.number', '{"adapter_uuid":5}');
+$diagnose('ingestion.both-null', '{"device_uuid":null,"adapter_uuid":null}');
+$diagnose('ingestion.no-arguments', null);
+// Every call reached the tool: one the connection's limit turned away leaves no activity.
+if (($reached = DB::table('agent_activity')->where('tool', 'get_ingestion_diagnostics')->count()) !== count($diagnosedOrder)) {
+    fwrite(STDERR, "get_ingestion_diagnostics: {$reached} of ".count($diagnosedOrder)." calls reached the tool\n");
+    exit(1);
+}
+$examples['ingestion.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $diagnosedOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$ingestionEffects = str_replace("like '00000000-0000-4000-8000-0000000ac4a%'", "like '00000000-0000-4000-8000-0000000ac4a%' and a.tool = 'get_ingestion_diagnostics'", $toolEffects);
+$examples['ingestion.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $ingestionEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($ingestionEffects)->effects)]];
+// Where data sources are off, a data source is not found; a device still is.
+$adaptersOn('false');
+$diagnosedOrder = [];
+$diagnose('ingestion.off.adapter', $onAdapter('1'));
+$diagnose('ingestion.off.device', $onDevice('3'), [['refuse' => true]]);
+$examples['ingestion.off-order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $diagnosedOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+DB::unprepared(<<<'SQL'
+    delete from public.device_installations where uuid::text like '00000000-0000-4000-8000-0000000d1a7%';
+    update public.devices set applied_configuration_uuid = null, last_applied_configuration_uuid = null where uuid::text like '00000000-0000-4000-8000-0000000d1ae%';
+    delete from public.device_configurations where uuid::text like '00000000-0000-4000-8000-0000000d1af%';
+    delete from public.devices where uuid::text like '00000000-0000-4000-8000-0000000d1ae%';
+    delete from public.device_adapter_candidates where uuid::text like '00000000-0000-4000-8000-0000000d1ad%';
+    delete from public.device_discovery_candidates where uuid::text like '00000000-0000-4000-8000-0000000d1ac%';
+    update public.device_adapters set applied_revision_uuid = null where uuid::text like '00000000-0000-4000-8000-0000000d1aa%';
+    delete from public.device_adapter_revisions where uuid::text like '00000000-0000-4000-8000-0000000d1ab%';
+    delete from public.device_adapters where uuid::text like '00000000-0000-4000-8000-0000000d1aa%';
+    delete from public.sparkplug_gateways where uuid::text like '00000000-0000-4000-8000-0000000d1a9%';
+    delete from public.sparkplug_connections where uuid = '00000000-0000-4000-8000-0000000d1a80';
+    delete from public.agent_activity where tool = 'get_ingestion_diagnostics';
+    SQL);
+
 DB::unprepared(<<<'SQL'
     delete from public.agent_activity where tool in ('get_overview', 'get_device_health', 'get_measurements');
     delete from public.automation_alert_devices where automation_alert_id in (select id from public.automation_alerts where uuid::text like '00000000-0000-4000-8000-0000000ae0a%');
