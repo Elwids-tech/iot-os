@@ -4,8 +4,11 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft. Awaiting the owner's answers to the [open questions](#open-questions);
-no plan or tasks yet.
+**Status**: Draft, deferred (owner, 2026-12-09): to be planned and built after the
+Go build of the API becomes the switch ([spec 041](../041-laravel-go-api/spec.md),
+[ADR-057](../../docs/adr/ADR-057-laravel-go-api-build.md)), so it is built once, not
+in PHP and then ported. The [open questions](#open-questions) wait until then; no plan
+or tasks yet.
 
 **Input**: Owner request, after rehearsing a demo: "you should also have the option to
 update the existing device profile without always having to publish but should ask for
