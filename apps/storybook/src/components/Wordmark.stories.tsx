@@ -21,3 +21,17 @@ export const Sizes: StoryObj = {
     </dl>
   ),
 }
+
+/** A deployment named Elwids draws the company's logo image instead, at the same three heights. */
+export const CompanyLogo: StoryObj = {
+  render: () => (
+    <dl className="grid max-w-md grid-cols-[6rem_1fr] items-center gap-y-4 text-body">
+      <dt className="text-muted-foreground">Small</dt>
+      <dd><Wordmark name="Elwids" size="sm" /></dd>
+      <dt className="text-muted-foreground">Medium</dt>
+      <dd><Wordmark name="Elwids" /></dd>
+      <dt className="text-muted-foreground">Large</dt>
+      <dd><Wordmark name="Elwids" size="lg" /></dd>
+    </dl>
+  ),
+}

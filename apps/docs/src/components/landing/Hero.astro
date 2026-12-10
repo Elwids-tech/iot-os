@@ -4,6 +4,7 @@
 // allowed, a Three.js scene forms the name from data particles and pours each letter
 // into its word (src/scripts/hero).
 import { docsConfig } from '../../../docs.config'
+import logo from '../../assets/elwids-wordmark.png'
 
 interface Action { label: string; href: string; tone: 'primary' | 'secondary' | 'plain' }
 interface Fact { label: string; text: string; href: string }
@@ -18,6 +19,9 @@ const acronym =
   letters.length === words.length &&
   letters.every((letter, index) => letter.toLocaleUpperCase() === words[index][0]?.toLocaleUpperCase())
 let letterIndex = 0
+// Where the company is Elwids, its own logo stands over the letters, which stay for the
+// particles to form.
+const hasLogo = name.trim().toLowerCase() === 'elwids'
 ---
 
 <section class="hero not-content" data-hero data-acronym={String(acronym)}>
@@ -42,7 +46,8 @@ let letterIndex = 0
       <span class="eyebrow-dot" aria-hidden="true"></span>
       {docsConfig.productName} · Industrial IoT platform
     </p>
-    <h1 class="wordmark brand-wordmark" data-wordmark aria-label={name}>
+    <h1 class:list={['wordmark brand-wordmark', { 'has-logo': hasLogo }]} data-wordmark aria-label={name}>
+      {hasLogo && <img class="wordmark-logo" src={logo.src} alt="" aria-hidden="true" />}
       {
         [...name].map((character) =>
           character.trim() ? (
@@ -188,6 +193,23 @@ let letterIndex = 0
 
   .wordmark-letter {
     display: inline-block;
+  }
+
+  .wordmark.has-logo {
+    position: relative;
+    width: fit-content;
+    margin-inline: auto;
+  }
+  .wordmark.has-logo .wordmark-letter {
+    visibility: hidden;
+  }
+  .wordmark-logo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center;
   }
 
   .slogan {

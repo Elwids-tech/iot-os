@@ -2,12 +2,22 @@
 // The header's site title: the company wordmark, in the logo's font and gradient,
 // with the product name beside it. Both names come from docs.config.ts.
 import { docsConfig } from '../../../docs.config'
+import logo from '../../assets/elwids-wordmark.png'
+
+// Where the company is Elwids, its own logo, the one on its website.
+const hasLogo = docsConfig.companyName.trim().toLowerCase() === 'elwids'
 
 const { siteTitleHref } = Astro.locals.starlightRoute
 ---
 
 <a href={siteTitleHref} class="site-title brand-title sl-flex">
-  <span class="brand-wordmark" translate="no">{docsConfig.companyName}</span>
+  {
+    hasLogo ? (
+      <img class="brand-logo" src={logo.src} alt={docsConfig.companyName} width="116" height="20" />
+    ) : (
+      <span class="brand-wordmark" translate="no">{docsConfig.companyName}</span>
+    )
+  }
   <span class="product" translate="no">{docsConfig.productName}</span>
 </a>
 
@@ -22,6 +32,11 @@ const { siteTitleHref } = Astro.locals.starlightRoute
   .brand-wordmark {
     font-size: 1.2rem;
     line-height: 1;
+  }
+  .brand-logo {
+    display: block;
+    height: 1.25rem;
+    width: auto;
   }
   .product {
     padding: 0.15rem 0.55rem;
