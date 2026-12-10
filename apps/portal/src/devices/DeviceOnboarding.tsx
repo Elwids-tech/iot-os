@@ -413,14 +413,23 @@ function DeviceOnboardingForm() {
   async function review() {
     if (!setup || !candidate) return;
     await run(async () => {
-      const next: DeviceMapping[] = parameters.map((p) => ({
-        parameter_uuid: p.uuid,
-        metric: metricFor(p.uuid, p.key, p.label),
-        command_metric:
-          setup.device.draft?.mappings.find((m) => m.parameter_uuid === p.uuid)
-            ?.command_metric ?? null,
-        conversion_mode: "profile",
-      }));
+      const next: DeviceMapping[] = parameters.map((p) => {
+        const metric = metricFor(p.uuid, p.key, p.label);
+        const draft = setup.device.draft?.mappings.find(
+          (m) => m.parameter_uuid === p.uuid,
+        );
+        return {
+          parameter_uuid: p.uuid,
+          metric,
+          // A commandable parameter takes its command on the metric it reports, unless the draft chose otherwise.
+          command_metric: draft
+            ? (draft.command_metric ?? null)
+            : p.accepts_command && metric
+              ? metric
+              : null,
+          conversion_mode: "profile",
+        };
+      });
       const device = await api.saveDeviceConfiguration(org, setup.device.uuid, {
         draft_revision: setup.device.draft_revision,
         artifact_uuid: setup.artifact.uuid,

@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\Tools\Request;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -219,6 +220,27 @@ final class AssistantTest extends TestCase
             $this->assertSame(422, $exception->getStatusCode());
         }
         $this->assertSame($count, $profile->parameters()->count());
+    }
+
+    public function test_a_validation_rule_wrapped_in_a_list_is_saved_as_one_rule(): void
+    {
+        $chat = $this->conversation();
+        $service = app(ProfileProposalService::class);
+        $identity = $this->preview($chat);
+        $identity->update(['status' => 'approved']);
+        $service->apply($identity, $identity->content_hash);
+        $rule = ['engine' => 'json_logic', 'rule' => ['<=' => [['var' => 'value'], 100]], 'diagnostic_code' => 'out_of_range', 'message' => 'Use 0 to 100.'];
+        $values = ['key' => 'brightness', 'label' => 'Brightness', 'kind' => 'state', 'data_type' => 'integer'];
+
+        $proposal = $service->preview($chat->fresh(), ['section' => 'parameters', 'summary' => 'Brightness', 'changes' => [['operation' => 'upsert', 'values' => [...$values, 'validation_logic' => [$rule]]]]]);
+
+        $this->assertFalse(collect($proposal->diagnostics)->contains(fn ($item) => $item['blocking'] ?? false));
+        $proposal->update(['status' => 'approved']);
+        $service->apply($proposal, $proposal->content_hash);
+        $this->assertEquals($rule, $chat->fresh()->profile->parameters()->where('key', 'brightness')->firstOrFail()->validation_logic);
+
+        $this->expectException(ValidationException::class);
+        $service->preview($chat->fresh(), ['section' => 'parameters', 'summary' => 'Two rules', 'changes' => [['operation' => 'upsert', 'values' => [...$values, 'key' => 'volume', 'validation_logic' => [$rule, $rule]]]]]);
     }
 
     public function test_revoked_membership_stops_a_queued_run_before_ai_is_called(): void

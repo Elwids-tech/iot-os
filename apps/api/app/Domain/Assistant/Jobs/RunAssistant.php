@@ -171,7 +171,7 @@ final class RunAssistant implements ShouldQueue
             if ($run) {
                 $cancelled = $run->status === 'cancelled';
                 $code = $cancelled ? 'assistant.cancelled' : ($exception->getMessage() === 'assistant.run_budget' ? 'assistant.run_budget' : 'assistant.generation_failed');
-                $message = $cancelled ? 'Generation stopped. Your saved work is kept.' : ($code === 'assistant.run_budget' ? 'This response reached the configured run allowance. Continue with a smaller request.' : 'The assistant could not finish this response. Your saved work and review proposals are safe. Retry with a smaller request, or check the provider credit and server configuration.');
+                $message = $cancelled ? 'Generation stopped. Your saved work is kept.' : ($code === 'assistant.run_budget' ? sprintf('This reply stopped at the per-reply cost limit of US$%s. Your saved work and review proposals are safe. A platform administrator can raise the limit in Admin, Assistant.', rtrim(rtrim(number_format((float) $run->reserved_usd, 3, '.', ''), '0'), '.')) : 'The assistant could not finish this response. Your saved work and review proposals are safe. Retry with a smaller request, or check the provider credit and server configuration.');
                 if ($conversation->scope === 'help') {
                     $message = $cancelled ? 'Help response stopped.' : 'Ask Help could not finish. You can continue reading or searching the guides, then retry.';
                     $answer = '';

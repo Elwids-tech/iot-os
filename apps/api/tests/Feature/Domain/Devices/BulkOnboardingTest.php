@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Domain\Devices;
 
 use App\Domain\DeviceProfiles\Models\DeviceProfile;
+use App\Domain\DeviceProfiles\Models\DeviceProfileArtifact;
 use App\Domain\Devices\Enums\BulkOnboardingStatus;
 use App\Domain\Devices\Jobs\OnboardDiscoveredSources;
 use App\Domain\Devices\Models\Device;
@@ -14,6 +15,7 @@ use App\Domain\Devices\Models\DiscoveryCandidate;
 use App\Domain\Devices\Models\SparkplugConnection;
 use App\Domain\Devices\Models\SparkplugGateway;
 use App\Domain\Devices\Services\BulkOnboarding;
+use App\Domain\Devices\Services\MappingSuggestions;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -133,6 +135,21 @@ final class BulkOnboardingTest extends TestCase
         $this->assertSame(['flow_rate', 'total_volume'], array_column($device->configurations()->firstOrFail()->definition['mappings'], 'metric'));
         $this->assertSame(247, DeviceOnboarding::where('sparkplug_gateway_id', $this->gateway->id)->where('mode', 'gateway')->count());
         $this->assertSame(247, DB::table('device_outbox')->where('type', 'device.activate.v1')->count());
+    }
+
+    public function test_a_commandable_parameter_matched_by_name_takes_its_command_on_that_metric(): void
+    {
+        $artifact = DeviceProfileArtifact::where('uuid', $this->artifact)->firstOrFail();
+        $definition = $artifact->definition;
+        foreach ($definition['parameters'] as $index => $parameter) {
+            $definition['parameters'][$index]['accepts_command'] = $parameter['key'] === 'flow_rate';
+        }
+        $artifact->setAttribute('definition', $definition);
+
+        $result = app(MappingSuggestions::class)->forSource($artifact, [['name' => 'Flow Rate', 'datatype' => 'Double'], ['name' => 'Total Volume', 'datatype' => 'Double']]);
+
+        $this->assertSame([], $result['problems']);
+        $this->assertSame(['Flow Rate' => 'Flow Rate', 'Total Volume' => null], array_column($result['mappings'], 'command_metric', 'metric'));
     }
 
     public function test_patterns_use_the_gateway_and_position_and_clashing_codes_get_a_suffix(): void

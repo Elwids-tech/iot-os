@@ -11,7 +11,7 @@ import {
 type Parameter = Pick<
   DeviceProfileParameter,
   "uuid" | "key" | "label" | "data_type" | "ingress_conversion"
->
+> & { accepts_command?: boolean }
 
 const integers = ["Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64"]
 const strings = ["String", "Text", "UUID"]
@@ -47,7 +47,11 @@ function nativeType(datatype: string) {
 
 const normalize = (value: string) => value.toLowerCase().replace(/[\s._-]/g, "")
 
-/** Metrics whose name matches a parameter's label or key and whose type fits it. */
+/**
+ * Metrics whose name matches a parameter's label or key and whose type fits it. A parameter
+ * the profile marks as commandable also gets its command sent to that metric, as Sparkplug
+ * devices take a command on the metric they report.
+ */
 export function autoMatches(
   parameters: Parameter[],
   metrics: SparkplugMetric[],
@@ -58,7 +62,9 @@ export function autoMatches(
         (normalize(m.name) === normalize(p.label) || normalize(m.name) === normalize(p.key)) &&
         metricFits(p, m.datatype),
     )
-    return metric ? [{ parameter_uuid: p.uuid, metric: metric.name, command_metric: null }] : []
+    return metric
+      ? [{ parameter_uuid: p.uuid, metric: metric.name, command_metric: p.accepts_command ? metric.name : null }]
+      : []
   })
 }
 
@@ -83,13 +89,13 @@ export function sourceProblems(
     })
 }
 
-/** True when the mapping is exactly the automatic match, with no command or conversion added. */
+/** True when the mapping is exactly the automatic match, with no command or conversion changed. */
 export function isAutoMatch(mapping: DeviceMapping | undefined, match: DeviceMapping | undefined) {
   return Boolean(
     mapping &&
       match &&
       mapping.metric === match.metric &&
-      !mapping.command_metric &&
+      (mapping.command_metric ?? null) === (match.command_metric ?? null) &&
       (mapping.conversion_mode ?? "profile") === "profile",
   )
 }
