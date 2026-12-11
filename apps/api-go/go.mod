@@ -10,7 +10,7 @@ require (
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/yuin/goldmark v1.8.7
-	go.laravel.com v0.1.1
+	go.laravel.com v0.3.0
 	rsc.io/qr v0.2.0
 )
 
