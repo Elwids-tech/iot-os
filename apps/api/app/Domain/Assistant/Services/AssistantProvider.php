@@ -33,7 +33,11 @@ final class AssistantProvider
     {
         $setting = $this->setting();
         if ($setting?->provider !== null) {
-            return $setting->model ?? $this->defaultModel($setting->provider);
+            // A saved model the provider no longer lists (renamed or retired) cannot be chosen
+            // or priced on the admin page: the provider's default stands in until a new save.
+            $listed = array_key_exists((string) $setting->model, config("assistant.providers.{$setting->provider}.models", []));
+
+            return $listed ? $setting->model : $this->defaultModel($setting->provider);
         }
 
         return config('assistant.model') ?? $this->defaultModel($this->provider());
