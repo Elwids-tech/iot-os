@@ -36,6 +36,7 @@ what the PHP application answers the same people. The port is reviewed before
 anything here depends on it (spec 041, T034).
 
 The Go toolchain is pinned in `go.mod` too: `go 1.27.3` is the language version the
-runtime also uses, and `toolchain go1.27.4` is what builds this application, because
-`govulncheck` reports GO-2026-6859 in `net/http` of 1.27.3.
+runtime also uses, and `toolchain go1.27.5` is what builds this application, because
+`govulncheck` reports GO-2026-6859 in `net/http` of 1.27.3 and six more advisories in
+`encoding/json`, `net/http` and `mime/multipart` of 1.27.4 (GO-2026-7037 among them).
 | `github.com/yuin/goldmark` | v1.8.7 | Yusuke Inuzuka (MIT) | Renders the Help library's Markdown as HTML, as the PHP application does with League CommonMark (`html_input: strip`, no unsafe links). Stores and sends nothing | No | 2026-12-09, pull request 13h: the parser, the HTML renderer and its raw HTML and dangerous address handling read; pure Go, no cgo. Its output equalled League CommonMark 2.10's on all 213 sections of the library; raw HTML is left out by a renderer of our own, as `strip` does | Adopted |

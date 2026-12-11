@@ -14,7 +14,7 @@ COPY apps/api/database/migrations apps/api/database/migrations
 COPY apps/api/resources/help apps/api/resources/help
 RUN node tooling/api-go/prebuild.mjs
 
-FROM golang:1.27.4-bookworm AS build
+FROM golang:1.27.5-bookworm AS build
 # Its own module, outside the repository's go.work (research R2).
 ENV GOWORK=off CGO_ENABLED=0
 WORKDIR /src/apps/api-go
