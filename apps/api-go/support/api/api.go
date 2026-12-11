@@ -5,6 +5,8 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -113,9 +115,37 @@ func (v *Invalid) Response() *web.Response {
 	}
 
 	return web.JSON(struct {
-		Message string              `json:"message"`
-		Errors  map[string][]string `json:"errors"`
-	}{message, v.messages}).WithStatus(http.StatusUnprocessableEntity)
+		Message string        `json:"message"`
+		Errors  orderedErrors `json:"errors"`
+	}{message, orderedErrors{v}}).WithStatus(http.StatusUnprocessableEntity)
+}
+
+// orderedErrors writes the messages by field in the order the rules ran, as Laravel's
+// MessageBag keeps them: a map would come out in another order on each response.
+type orderedErrors struct{ invalid *Invalid }
+
+func (o orderedErrors) MarshalJSON() ([]byte, error) {
+	var out bytes.Buffer
+	out.WriteByte('{')
+	for i, field := range o.invalid.fields {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		key, err := json.Marshal(field)
+		if err != nil {
+			return nil, err
+		}
+		messages, err := json.Marshal(o.invalid.messages[field])
+		if err != nil {
+			return nil, err
+		}
+		out.Write(key)
+		out.WriteByte(':')
+		out.Write(messages)
+	}
+	out.WriteByte('}')
+
+	return out.Bytes(), nil
 }
 
 // Refused is a 422 with one message on one field.

@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/support/api"
 	"app/tests"
 )
 
@@ -110,5 +111,28 @@ func TestTheRecordIsWritten(t *testing.T) {
 
 	if err := tests.RecordError(); err != nil {
 		t.Fatalf("storage/conformance could not be written: %v", err)
+	}
+}
+
+// A refusal lists its fields in the order the rules ran, every time, as the PHP
+// application does: not in the order a map happens to give.
+func TestRefusalsKeepTheirFieldOrder(t *testing.T) {
+	client := tests.NewProbe(t, *answering(t, func(r *web.Request) *web.Response {
+		invalid := &api.Invalid{}
+		for _, field := range []string{"zeta", "alpha", "mid", "beta", "omega", "gamma"} {
+			invalid.Add(field, "The "+field+" field is required.")
+		}
+
+		return invalid.Response()
+	}))
+
+	want := `"errors":{"zeta":["The zeta field is required."],"alpha":["The alpha field is required."],` +
+		`"mid":["The mid field is required."],"beta":["The beta field is required."],` +
+		`"omega":["The omega field is required."],"gamma":["The gamma field is required."]}`
+	for range 20 {
+		body := string(client.PostBody(probedPath, "application/json", nil).AssertStatus(http.StatusUnprocessableEntity).Body)
+		if !strings.Contains(body, want) {
+			t.Fatalf("a refusal was written as %s", body)
+		}
 	}
 }
