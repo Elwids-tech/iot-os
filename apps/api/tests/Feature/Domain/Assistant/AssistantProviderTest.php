@@ -139,6 +139,27 @@ final class AssistantProviderTest extends TestCase
         $this->assertSame('bad key [redacted] and [redacted]', app(AssistantProvider::class)->redact('bad key '.self::ANTHROPIC_KEY.' and sk-environment-openai-key-5555'));
     }
 
+    public function test_a_saved_model_the_provider_no_longer_lists_falls_back_to_its_default(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        config(['assistant.enabled' => true, 'ai.providers.openai.key' => 'sk-environment-openai-key-6666']);
+        AssistantSetting::create(['scope_key' => AssistantSetting::PLATFORM, 'provider' => 'openai', 'model' => 'gpt-5.4-mini', 'revision' => 2]);
+        $assistant = app(AssistantProvider::class);
+
+        $this->assertSame('gpt-5.4-mini-2026-03-17', $assistant->model());
+        $this->actingAs(User::where('email', 'super-admin@example.test')->firstOrFail(), 'sanctum');
+        $this->getJson('/api/v1/admin/assistant-settings')->assertOk()
+            ->assertJsonPath('data.provider', 'openai')
+            ->assertJsonPath('data.model', 'gpt-5.4-mini-2026-03-17');
+        // Saving the page as it now shows it keeps the listed model.
+        $this->putJson('/api/v1/admin/assistant-settings', ['provider' => 'openai', 'model' => 'gpt-5.4-mini-2026-03-17',
+            'daily_budget_usd' => null, 'run_budget_usd' => null, 'revision' => 2])->assertOk()
+            ->assertJsonPath('data.model', 'gpt-5.4-mini-2026-03-17')->assertJsonPath('data.revision', 3);
+
+        AssistantSetting::query()->update(['provider' => 'anthropic', 'model' => null]);
+        $this->assertSame('claude-opus-5-5', $assistant->model());
+    }
+
     private function saveAnthropic(string $model): void
     {
         AssistantSetting::create(['scope_key' => AssistantSetting::PLATFORM, 'provider' => 'anthropic', 'model' => $model, 'revision' => 1]);

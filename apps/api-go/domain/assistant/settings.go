@@ -107,11 +107,13 @@ func (r *Resolved) Provider() string {
 	return r.env.Provider
 }
 
-// Model is the model in effect: the saved one (or its provider's default), else the
-// environment's (or the provider's default).
+// Model is the model in effect: the saved one, else the environment's (or the
+// provider's default). A saved model the provider no longer lists (renamed or retired)
+// cannot be chosen or priced on the admin page, so the provider's default stands in
+// until the next save, as AssistantProvider::model does.
 func (r *Resolved) Model() string {
 	if r.setting != nil && r.setting.Provider != nil {
-		if r.setting.Model != nil {
+		if r.setting.Model != nil && providerOf(*r.setting.Provider).lists(*r.setting.Model) {
 			return *r.setting.Model
 		}
 
