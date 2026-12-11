@@ -85,6 +85,21 @@ func NewWithRuntimeEnv(t testing.TB, env map[string]string, with ...laraveltest.
 	return build(t, nil, variables, with...), runtime
 }
 
+// NewWithProviders is NewWithRuntime whose fake also stands in for the AI providers:
+// OpenAI under /openai/v1 and Anthropic under /anthropic/v1, as
+// tooling/api-go/record/assistant-settings.php points the PHP application at them.
+func NewWithProviders(t testing.TB, env map[string]string, with ...laraveltest.Option) (*laraveltest.Client, *Runtime) {
+	t.Helper()
+	runtime := newRuntime(t)
+	variables := map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken,
+		"OPENAI_URL": runtime.URL + "/openai/v1", "ANTHROPIC_URL": runtime.URL + "/anthropic/v1"}
+	for name, value := range env {
+		variables[name] = value
+	}
+
+	return build(t, nil, variables, with...), runtime
+}
+
 // Probe is an application changed for one test of the test tooling itself: routes
 // that exist nowhere else, behind a gate list of the test's own.
 type Probe struct {

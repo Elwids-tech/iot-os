@@ -264,6 +264,14 @@ development database), and this repository.
   phases: the payment provider's own Go library for billing; the AI providers' own Go
   libraries for the assistant; the MCP project's Go library; and the widely used Go
   libraries for one-time codes, WebAuthn, signed tokens and web push.
+- **AI providers, reviewed in Part 12i**: the admin page's connection test sends its
+  one request with net/http, because it must send what Laravel AI sends, byte for
+  byte, for the recorded examples to check it. The assistant's streamed runs (tools,
+  approvals, attachments) are where the providers' own libraries could earn their
+  place; that is decided with them. Laravel Converse (a first-party package that puts
+  a Laravel AI agent in Slack, Teams, Telegram and a web chat) is PHP only and is not
+  adopted; a chat-platform bot for the Go build would start from the framework's Slack
+  package.
 
 ## R14. Mail
 

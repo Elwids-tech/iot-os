@@ -1220,6 +1220,22 @@
     "adminTicket.read": {
       "contract": "sha256:fadc04c1b93c425a37bf8bbbec24dda86707b7608b0465970aad0eabb231b2e7",
       "ported_in": "445"
+    },
+    "v1.admin.assistant-settings.show": {
+      "contract": "sha256:a15217467cc3fada93297efb14910dce8315e6fdcc5a19889a2d4353d59b3bdd",
+      "ported_in": "453"
+    },
+    "v1.admin.assistant-settings.update": {
+      "contract": "sha256:58a25a85b16a2069278da60e559d589f8473b812fcefda165ec73a20f2ae147e",
+      "ported_in": "453"
+    },
+    "v1.admin.assistant-settings.keys.destroy": {
+      "contract": "sha256:ba9f03285e797a88193f589ff39b59fe347e0fd9feb7db87575f07443db2fac5",
+      "ported_in": "453"
+    },
+    "v1.admin.assistant-settings.test": {
+      "contract": "sha256:5f7c9a32d8c8a18ace4789886c1be0f347e6c7fac5b39eef1a63110d4bc608b5",
+      "ported_in": "453"
     }
   }
 }

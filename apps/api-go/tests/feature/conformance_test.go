@@ -14,11 +14,12 @@ import (
 // The check every test response goes through (spec 041, FR-007): these tests prove it
 // bites, on an operation nothing has ported, answered by handlers that exist only here.
 
-// The probe's operation is one this build does not serve yet (the assistant's settings
-// check): when it is ported, pick another.
-const probed = "v1.admin.assistant-settings.test"
+// The probe's operation is one this build does not serve yet (a point map's similar
+// nodes): when it is ported, pick another.
+const probed = "pointMap.similar"
 
-const probedPath = "/api/v1/admin/assistant-settings/test"
+const probedPath = "/api/v1/organizations/00000000-0000-4000-8000-000000000001/adapter-connections/" +
+	"00000000-0000-4000-8000-000000000002/nodes/similar"
 
 func answering(t *testing.T, handler web.Handler) *tests.Probe {
 	t.Helper()
@@ -33,7 +34,7 @@ func answering(t *testing.T, handler web.Handler) *tests.Probe {
 
 func TestABodyTheContractDescribesIsValidated(t *testing.T) {
 	client := tests.NewProbe(t, *answering(t, func(r *web.Request) *web.Response {
-		return web.JSON(map[string]any{"data": map[string]any{"ok": true, "latency_ms": 12, "error": nil}})
+		return web.JSON(map[string]any{"data": map[string]any{"matches": []any{}, "truncated": false}})
 	}))
 
 	client.PostBody(probedPath, "application/json", nil).AssertStatus(http.StatusOK)
@@ -47,7 +48,7 @@ func TestABodyTheContractDescribesIsValidated(t *testing.T) {
 func TestABodyAgainstTheContractIsAViolation(t *testing.T) {
 	client := tests.NewProbe(t, *answering(t, func(r *web.Request) *web.Response {
 		// A word where the contract has a boolean, and a member missing.
-		return web.JSON(map[string]any{"data": map[string]any{"ok": "yes", "latency_ms": 12}})
+		return web.JSON(map[string]any{"data": map[string]any{"truncated": "yes"}})
 	}))
 	tests.ExpectViolations(t)
 
@@ -57,7 +58,7 @@ func TestABodyAgainstTheContractIsAViolation(t *testing.T) {
 	if len(found) != 1 || found[0].Operation != probed || found[0].Status != http.StatusOK || found[0].Result != "violation" {
 		t.Fatalf("the wrong body gave: %+v", found)
 	}
-	for _, want := range []string{"/data/ok", "error"} {
+	for _, want := range []string{"/data/truncated", "matches"} {
 		if !strings.Contains(found[0].Detail, want) {
 			t.Errorf("the violation does not name %s: %s", want, found[0].Detail)
 		}
