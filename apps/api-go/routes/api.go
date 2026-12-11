@@ -14,6 +14,7 @@ import (
 	"app/domain/adapters"
 	"app/domain/administration"
 	"app/domain/agents"
+	"app/domain/assistant"
 	"app/domain/authentication"
 	"app/domain/billing"
 	"app/domain/dashboards"
@@ -91,6 +92,10 @@ func personKey(r *web.Request) string {
 	return "person:" + r.IP()
 }
 
+// connectionTestLimit is the assistant's connection test, `throttle:6,1`: six a minute,
+// on the counter every plain throttle shares for the person.
+var connectionTestLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(6, "user", personKey)}}
+
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
 // in the contract is answered by the gate before a route is looked for.
@@ -149,6 +154,10 @@ var Operations = []Operation{
 	{Method: http.MethodPatch, Path: "/v1/admin/organizations/{organization}", Handler: administration.UpdatePlatformOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/deletion", Handler: administration.PlatformOrganizationDeletion, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/organizations/{organization}", Handler: administration.DeletePlatformOrganization, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/assistant-settings", Handler: assistant.Settings, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/assistant-settings", Handler: assistant.UpdateSettings, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/assistant-settings/keys/{provider}", Handler: assistant.DestroyKey, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/assistant-settings/test", Handler: assistant.TestConnection, SignedIn: true, Throttle: &connectionTestLimit},
 	{Method: http.MethodGet, Path: "/v1/admin/settings/telemetry-retention", Handler: administration.PlatformRetention, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/settings/telemetry-retention", Handler: administration.UpdatePlatformRetention, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/settings/telemetry-retention/organizations", Handler: administration.RetentionOrganizations, SignedIn: true},
@@ -560,6 +569,8 @@ var shapes = map[string]*regexp.Regexp{
 	"{preset}": regexp.MustCompile(`^[a-z_]+$`),
 	// A Help article's slug.
 	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
+	// An AI provider the assistant lists (`whereIn('provider', ...)`).
+	"{provider}": regexp.MustCompile(`^(openai|anthropic)$`),
 }
 
 func number(segment string) bool {

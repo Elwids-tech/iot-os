@@ -1162,6 +1162,13 @@ Notes from building Phase 4:
   invalid refuses the call. Every tool in `contracts/agents/tools.json` now runs in Go.
 - [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
+  Part 12i ports the admin AI assistant page: the provider, model, spend limits and
+  keys in effect (saved first, then the environment), saving them with the page's
+  revision, removing a key, and testing a connection. The test sends the request
+  Laravel AI sends (OpenAI's Responses API, Anthropic's Messages API) to a fake
+  provider and reports what its exceptions report, keys redacted. Laravel Converse is
+  not adopted: it is PHP only, and the assistant's own provider layer stays in Go
+  (research R13).
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 

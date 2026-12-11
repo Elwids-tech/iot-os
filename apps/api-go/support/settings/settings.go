@@ -110,6 +110,40 @@ type Settings struct {
 	AgentRedirectDomains []string
 	// Billing is config/billing.php and Stripe's keys (config/cashier.php).
 	Billing Billing
+	// Assistant is config/assistant.php and the providers of config/ai.php.
+	Assistant Assistant
+}
+
+// Assistant is what the AI assistant reads from the environment (spec 010): the
+// defaults the admin page's saved settings override.
+type Assistant struct {
+	// Enabled and HelpEnabled are IOT_ASSISTANT_ENABLED and IOT_HELP_AI_ENABLED.
+	Enabled, HelpEnabled bool
+	// Provider is IOT_ASSISTANT_PROVIDER; Model is IOT_ASSISTANT_MODEL, empty for the
+	// provider's default.
+	Provider, Model string
+	// DailyBudget and RunBudget are the spend limits in USD (IOT_ASSISTANT_DAILY_BUDGET_USD,
+	// IOT_ASSISTANT_RUN_BUDGET_USD).
+	DailyBudget, RunBudget float64
+	// Providers are config/ai.php's providers the assistant may use, by name.
+	Providers map[string]AIProvider
+}
+
+// AIProvider is one provider of config/ai.php.
+type AIProvider struct {
+	// Key is the environment's API key, empty for none (OPENAI_API_KEY, ANTHROPIC_API_KEY).
+	Key string
+	// URL is the API's address, without the slash at its end (OPENAI_URL, ANTHROPIC_URL).
+	URL string
+	// Config is the provider's configuration as PHP's json_encode writes it with the
+	// key in its place: Laravel AI names a provider it builds by its hash.
+	Config []ConfigEntry
+}
+
+// ConfigEntry is one entry of a provider's configuration, in order.
+type ConfigEntry struct {
+	Name  string
+	Value any
 }
 
 // Billing is what billing reads from the environment (specs 028 and 029).
@@ -241,8 +275,85 @@ func Read(env *config.Env) Settings {
 			InvoiceWaitDays:     phpInt(env.String("BILLING_INVOICE_WAIT_DAYS", "3")),
 			CardMinimum:         phpInt(env.String("BILLING_CARD_MINIMUM", "50")),
 		},
+		Assistant: Assistant{
+			Enabled:     truthy(env.String("IOT_ASSISTANT_ENABLED", "")),
+			HelpEnabled: truthy(env.String("IOT_HELP_AI_ENABLED", "")),
+			Provider:    env.String("IOT_ASSISTANT_PROVIDER", "openai"),
+			Model:       phpEnv(env.String("IOT_ASSISTANT_MODEL", "")),
+			DailyBudget: phpFloat(env.String("IOT_ASSISTANT_DAILY_BUDGET_USD", "5")),
+			RunBudget:   phpFloat(env.String("IOT_ASSISTANT_RUN_BUDGET_USD", "0.25")),
+			Providers: map[string]AIProvider{
+				"openai":    aiProvider(env, "openai", "OPENAI", "https://api.openai.com/v1", true),
+				"anthropic": aiProvider(env, "anthropic", "ANTHROPIC", "https://api.anthropic.com/v1", false),
+			},
+		},
 	}
 }
+
+// aiProvider is config/ai.php's entry for a provider: its driver, key and address,
+// and OpenAI's `store` (OPENAI_STORE, false when unset).
+func aiProvider(env *config.Env, driver, prefix, address string, store bool) AIProvider {
+	key, keySet := env.Lookup(prefix + "_API_KEY")
+	url := address
+	if value, set := env.Lookup(prefix + "_URL"); set {
+		url = value
+	}
+	entries := []ConfigEntry{{"driver", driver}, {"key", envValue(key, keySet)}, {"url", envValue(url, true)}}
+	if store {
+		value, set := env.Lookup("OPENAI_STORE")
+		stored := any(false)
+		if set {
+			stored = envValue(value, true)
+		}
+		entries = append(entries, ConfigEntry{"store", stored})
+	}
+
+	return AIProvider{Key: phpEnv(key), URL: strings.TrimRight(url, "/"), Config: entries}
+}
+
+// envValue is Laravel's env() of a variable: the words for true, false, empty and
+// null are those values, and an unset variable is null.
+func envValue(value string, set bool) any {
+	if !set {
+		return nil
+	}
+	switch strings.ToLower(value) {
+	case "true", "(true)":
+		return true
+	case "false", "(false)":
+		return false
+	case "empty", "(empty)":
+		return ""
+	case "null", "(null)":
+		return nil
+	}
+
+	return value
+}
+
+// phpEnv is a variable PHP reads as text: the words for null and empty are nothing.
+func phpEnv(value string) string {
+	switch strings.ToLower(value) {
+	case "null", "(null)", "empty", "(empty)", "false", "(false)":
+		return ""
+	}
+
+	return value
+}
+
+// phpFloat is PHP's (float) cast of text: its leading number, else 0.
+func phpFloat(text string) float64 {
+	text = strings.TrimLeft(text, " \t\n\r\v\f")
+	number := floatPrefix.FindString(text)
+	value, err := strconv.ParseFloat(number, 64)
+	if err != nil {
+		return 0
+	}
+
+	return value
+}
+
+var floatPrefix = regexp.MustCompile(`^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?`)
 
 // trimmed is each value without the spaces around it.
 func trimmed(values []string) []string {
