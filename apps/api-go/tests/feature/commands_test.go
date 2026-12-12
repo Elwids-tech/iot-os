@@ -48,6 +48,9 @@ func Test_device_commands_prepare_confirm_cancel_and_overrides(t *testing.T) {
 		case name == "commands.prepare.not-configured":
 			// Answered by a build with no runtime, below.
 			continue
+		case strings.HasPrefix(name, "dag."):
+			// The editor's node types and bindable devices: Test_dag_registry_and_dag_resources.
+			continue
 		case strings.HasSuffix(name, ".guest"):
 			browser = guest
 		case name == "commands.building.observed" || name == "overrides.release.observed":
@@ -78,6 +81,47 @@ func Test_device_commands_prepare_confirm_cancel_and_overrides(t *testing.T) {
 	releaseRun(t, client, runtime, "overrides.due.again")
 
 	organizationEffects(t, client, "commands.effects")
+}
+
+// The automation editor's node types and the devices it may bind (dag.registry,
+// dag.resources), read while the devices the commands are sent to stand: numbers,
+// switches and a collected unit whose mode has an automatic value. The runtime's
+// catalog is kept, and answers while the runtime is down.
+func Test_dag_registry_and_dag_resources(t *testing.T) {
+	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_BUILDING_WRITES_ENABLED": "true"})
+	exec(t, client, recordedSQL(t, "commands.setup"))
+	open := func() *tests.Browser {
+		browser := tests.NewBrowser(t, client.Client)
+		browser.Runtime = runtime
+
+		return browser
+	}
+	guest, asha, vik := open(), open(), open()
+	guest.Replay("commands.csrf-cookie")
+	asha.Replay("commands.login.admin.csrf-cookie")
+	asha.Replay("commands.login.admin")
+
+	var order []string
+	if err := json.Unmarshal(tests.Recorded(t, "commands.order").Request.Body, &order); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range order {
+		switch {
+		case !strings.HasPrefix(name, "dag."):
+		case name == "dag.setup" || name == "dag.teardown":
+			exec(t, client, recordedSQL(t, name))
+		case name == "dag.registry.viewer":
+			vik.Replay("dag.login.viewer.csrf-cookie")
+			vik.Replay("dag.login.viewer")
+			vik.Replay(name)
+		case strings.HasSuffix(name, ".guest"):
+			guest.Replay(name)
+		case strings.Contains(name, "viewer"):
+			vik.Replay(name)
+		default:
+			asha.Replay(name)
+		}
+	}
 }
 
 // releaseRun runs `overrides:release` as a recorded run did: what it asked the runtime

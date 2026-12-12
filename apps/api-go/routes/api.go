@@ -311,6 +311,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/settings", Handler: devices.AutomationSettings, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/workflows/dag/settings", Handler: devices.AutomationSettings, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/health", Handler: devices.AutomationHealth, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/node-types", Handler: devices.AutomationNodeTypes, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/resources", Handler: devices.AutomationResources, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/dag/validate", Handler: devices.ValidateWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows", Handler: devices.StoreWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}", Handler: devices.ShowWorkflow, SignedIn: true, Organization: true},
