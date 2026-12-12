@@ -116,6 +116,22 @@ func queryFields(r *web.Request, names ...string) *php.Object {
 	return fields
 }
 
+// PageTitle is HelpRetrieval::page for a question asked on a page: its title, or the
+// refusal of a page that is unknown or whose overview the person may not read.
+func PageTitle(r *web.Request, context string) (string, *web.Response, error) {
+	lib, err := catalog()
+	if err != nil {
+		return "", nil, err
+	}
+	found, refused := page(r, lib, context)
+	if refused != nil {
+		return "", refused, nil
+	}
+	title, _ := found.Values["title"].(string)
+
+	return title, nil, nil
+}
+
 // Page is the Help panel for one section of the app.
 func Page(r *web.Request) *web.Response {
 	fields := queryFields(r, "context")

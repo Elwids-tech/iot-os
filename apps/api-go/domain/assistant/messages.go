@@ -1,0 +1,567 @@
+package assistant
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"math"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"go.laravel.com/db"
+	"go.laravel.com/queue"
+	"go.laravel.com/web"
+
+	"app/domain/help"
+	"app/support/api"
+	"app/support/conformance"
+	"app/support/input"
+	"app/support/php"
+	"app/support/rules"
+	"app/support/settings"
+)
+
+// The limits of `config/assistant.php` and DagAuthoring a message is held to.
+const (
+	maxMessageBytes    = 26214400 // `assistant.max_message_bytes`
+	maxDraftCharacters = 30000    // `assistant.max_draft_characters`
+	maxWorkflowBytes   = 262144   // DagAuthoring::MAX_WORKFLOW_BYTES
+)
+
+// ExecutionEvidence is the part of a message that cites an automation's execution: the
+// evidence comes from the automation timeline, which a later part ports.
+const ExecutionEvidence = "assistant execution evidence"
+
+// workerUnported is what a reply queued by this build says until the Go worker answers
+// replies (Part 12l): RunAssistant::failed's words.
+const workerUnported = "The worker stopped before this response completed. Check the saved draft before retrying."
+
+// RunAssistant is the PHP job of that name on the assistant queue: it writes one reply.
+// Until the Go worker answers replies (Part 12l) it fails at once, as PHP's job does
+// when its worker stops, so a reply never waits for the recovery to find it.
+type RunAssistant struct {
+	Run string `json:"runId"`
+}
+
+func (RunAssistant) JobOptions() queue.Options {
+	return queue.Options{Queue: "assistant", Tries: 1, Timeout: 120 * time.Second}
+}
+
+func (j RunAssistant) Handle(context.Context) error {
+	return errors.New("the assistant's replies are not written by this build yet (spec 041, Part 12l)")
+}
+
+// Failed is RunAssistant::failed: a reply that still holds part of the allowance fails
+// and gives it back, as spent.
+func (j RunAssistant) Failed(ctx context.Context, _ error) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		found, err := db.Select[run](ctx, `select `+runColumns+` where id = ?::uuid for update`, j.Run)
+		if err != nil || len(found) == 0 || found[0].ReservedUSD <= 0 {
+			return err
+		}
+		now := time.Now().UTC().Truncate(time.Second)
+		if _, err := db.Exec(ctx, `update public.assistant_runs set status = 'failed', error_code = 'assistant.worker_stopped', error_message = ?,
+			finished_at = ?, updated_at = ? where id = ?::uuid`, workerUnported, now, now, j.Run); err != nil {
+			return err
+		}
+
+		return finish(ctx, j.Run, found[0].ReservedUSD)
+	})
+}
+
+// Message is `assistant.message`: a reply to the person's message is queued for the
+// worker.
+func Message(r *web.Request) *web.Response {
+	in, c, refused := pathConversation(r)
+	if refused != nil {
+		return refused
+	}
+	raw, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	fields := input.JSON(r)
+	for name, value := range api.Query(r) {
+		if _, sent := fields.Get(name); !sent {
+			fields.Set(name, rules.From(value))
+		}
+	}
+	if c.Scope == "help" {
+		if invalid := rules.Validate(fields, [][2]string{
+			{"request_id", "required|uuid"}, {"text", "required|string|max:8000"}, {"page_context", "required|string|max:80"},
+			{"source_ids", "prohibited"}, {"answers", "prohibited"}, {"target", "prohibited"}, {"execution_id", "prohibited"},
+		}); invalid.Any() {
+			return invalid.Response()
+		}
+		pageContext := fields.Values["page_context"].(string)
+		title, refused, err := help.PageTitle(r, pageContext)
+		if err != nil {
+			return failed(r, err)
+		}
+		if refused != nil {
+			return refused
+		}
+		return queued(r, c, queuing{
+			request: fields.Values["request_id"].(string), prompt: fields.Values["text"].(string),
+			helpContext: object("key", pageContext, "title", title),
+		})
+	}
+	if invalid := rules.Validate(fields, [][2]string{
+		{"request_id", "required|uuid"}, {"text", "required|string|max:8000"},
+		{"source_ids", "sometimes|array|max:5"}, {"source_ids.*", "uuid|distinct"},
+		{"execution_id", "sometimes|nullable|integer|min:1|max:9223372036854775807"},
+		{"answers", "sometimes|array|max:3"},
+		{"answers.*.id", "required|string|max:80"}, {"answers.*.answer", "required|string|max:1000"},
+	}); invalid.Any() {
+		return invalid.Response()
+	}
+	execution, cites := fields.Get("execution_id")
+	cites = cites && execution != nil
+	if cites && c.Scope != "automation" {
+		return api.Message(http.StatusUnprocessableEntity, "Execution evidence requires an automation conversation.")
+	}
+	sources := php.List{}
+	if listed, isArray := php.ObjectOf(fields.Values["source_ids"]); isArray {
+		for _, key := range listed.Keys {
+			sources = append(sources, listed.Values[key])
+		}
+	}
+	if len(sources) > 0 {
+		ids := make([]string, len(sources))
+		for i, id := range sources {
+			ids[i] = strings.ToLower(id.(string))
+		}
+		found, err := db.Select[struct {
+			Count int64
+			Size  int64
+		}](r, `select count(*) as count, coalesce(sum(size), 0)::bigint as size from public.assistant_sources where conversation_id = ?::uuid and id::text = any(?)`, c.ID, ids)
+		if err != nil {
+			return failed(r, err)
+		}
+		if found[0].Count != int64(len(sources)) {
+			return api.Message(http.StatusUnprocessableEntity, "A selected source is unavailable.")
+		}
+		if found[0].Size > maxMessageBytes {
+			return api.Message(http.StatusUnprocessableEntity, "Choose attachments totaling at most 25 MiB.")
+		}
+	}
+	approvals, err := pending(r, c)
+	if err != nil {
+		return failed(r, err)
+	}
+	decisions := php.NewObject()
+	for _, approval := range approvals {
+		decisions.Set(approval.Values["id"].(string), object("action", "reject", "reason", "The user requests changes instead of approving: "+fields.Values["text"].(string)))
+	}
+	var target *php.Object
+	if c.Scope == "automation" {
+		var refused *web.Response
+		target, refused, err = draftOf(r, in.OrganizationID, raw, fields)
+		if err != nil {
+			return failed(r, err)
+		}
+		if refused != nil {
+			return refused
+		}
+		if len(sources) > 0 {
+			return api.Message(http.StatusUnprocessableEntity, "Automation conversations use the current draft and authorized resources.")
+		}
+	}
+	if cites {
+		return conformance.Refuse(ExecutionEvidence, conformance.NotPorted)
+	}
+	var answers php.List
+	if given, isArray := php.ObjectOf(fields.Values["answers"]); isArray {
+		for _, key := range given.Keys {
+			answers = append(answers, given.Values[key])
+		}
+	}
+	plan := queuing{request: fields.Values["request_id"].(string), prompt: fields.Values["text"].(string), sources: sources, answers: answers, target: target}
+	if len(decisions.Keys) > 0 {
+		plan.decisions = decisions
+	}
+
+	return queued(r, c, plan)
+}
+
+// draftOf is the editor's draft sent with an automation message, kept as it was sent:
+// the editor compares a proposal's stored draft with its own byte for byte, so the body
+// is read without TrimStrings and ConvertEmptyStringsToNull.
+func draftOf(r *web.Request, organization int64, raw []byte, fields *php.Object) (*php.Object, *web.Response, error) {
+	sent := fields.Values["target"]
+	if r.IsJSON() {
+		sent = nil
+		if decoded, isJSON := php.Decode(raw); isJSON {
+			if body, isArray := php.ObjectOf(decoded); isArray {
+				sent = body.Values["target"]
+			}
+		}
+	}
+	wrapped := php.NewObject()
+	wrapped.Set("target", sent)
+	if invalid := rules.Validate(wrapped, [][2]string{
+		{"target", "required|array:name,workflow,draft_revision"}, {"target.name", "required|string|max:255"},
+		{"target.draft_revision", "nullable|integer|min:1"},
+		{"target.workflow", "required|array:schema_version,uuid,version_uuid,organization_uuid,bindings,nodes,edges"},
+		{"target.workflow.schema_version", "required|in:automation-workflow.v2"},
+		{"target.workflow.nodes", "present|array|max:100"}, {"target.workflow.edges", "present|array|max:200"},
+		{"target.workflow.bindings", "present|array|max:32"}, {"target.workflow.bindings.*.device_uuid", "required|uuid"},
+	}); invalid.Any() {
+		return nil, invalid.Response(), nil
+	}
+	target, _ := php.ObjectOf(sent)
+	workflow, _ := php.ObjectOf(target.Values["workflow"])
+	if len(php.EncodeStored(workflow, false)) > maxWorkflowBytes {
+		return nil, api.Message(http.StatusUnprocessableEntity, "This draft is too large to save as a workflow."), nil
+	}
+	if len(php.EncodeStored(draftPrompt(target), false)) > maxDraftCharacters {
+		return nil, api.Message(http.StatusUnprocessableEntity, "This draft is too large for the assistant. Edit it manually."), nil
+	}
+	bindings, _ := php.ObjectOf(workflow.Values["bindings"])
+	for _, key := range bindings.Keys {
+		binding, _ := php.ObjectOf(bindings.Values[key])
+		role, isText := binding.Values["role"].(string)
+		if !isText {
+			role = "a binding"
+		}
+		found, err := db.Select[int64](r, `select count(*) from public.devices where organization_id = ? and uuid::text = lower(?)`, organization, binding.Values["device_uuid"])
+		if err != nil {
+			return nil, nil, err
+		}
+		if found[0] == 0 {
+			return nil, api.Message(http.StatusUnprocessableEntity, "The device for "+role+" is no longer available. Rebind or remove it in the editor, then ask again."), nil
+		}
+	}
+
+	return target, nil, nil
+}
+
+// draftPrompt is WorkflowDraftContext::prompt: the draft as the model sees it, each
+// geofence's geometry a reference to its node with a short summary.
+func draftPrompt(target *php.Object) *php.Object {
+	copy, _ := php.Decode(php.Encode(target))
+	copied, _ := php.ObjectOf(copy)
+	workflow, isArray := php.ObjectOf(copied.Values["workflow"])
+	if !isArray {
+		return copied
+	}
+	nodes, isArray := php.ObjectOf(workflow.Values["nodes"])
+	if !isArray {
+		return copied
+	}
+	for _, index := range nodes.Keys {
+		node, isArray := php.ObjectOf(nodes.Values[index])
+		if !isArray {
+			continue
+		}
+		config, _ := php.ObjectOf(node.Values["config"])
+		geometry, hasGeometry := php.ObjectOf(config.Values["geometry"])
+		id, named := node.Values["id"].(string)
+		if !hasGeometry || !named {
+			continue
+		}
+		reference := object("draft_geometry", id)
+		summary := geometrySummary(geometry)
+		for _, key := range summary.Keys {
+			reference.Set(key, summary.Values[key])
+		}
+		config.Set("geometry", reference)
+	}
+
+	return copied
+}
+
+// geometrySummary is where a boundary is without its coordinates: how many points, and
+// [west, south, east, north] to six places.
+func geometrySummary(geometry *php.Object) *php.Object {
+	rings, _ := php.ObjectOf(geometry.Values["coordinates"])
+	var ring *php.Object
+	if rings != nil {
+		ring, _ = php.ObjectOf(rings.Values["0"])
+	}
+	var longitudes, latitudes []float64
+	if ring != nil {
+		for _, key := range ring.Keys {
+			point, isArray := php.ObjectOf(ring.Values[key])
+			if !isArray {
+				continue
+			}
+			longitude, isLongitude := rules.Numeric(point.Values["0"])
+			latitude, isLatitude := rules.Numeric(point.Values["1"])
+			if _, present := point.Get("0"); !present || !isLongitude || !isLatitude {
+				continue
+			}
+			longitudes = append(longitudes, longitude)
+			latitudes = append(latitudes, latitude)
+		}
+	}
+	if len(longitudes) == 0 {
+		return php.NewObject()
+	}
+	bounds := php.List{php.Float(round6(minOf(longitudes))), php.Float(round6(minOf(latitudes))),
+		php.Float(round6(maxOf(longitudes))), php.Float(round6(maxOf(latitudes)))}
+
+	return object("points", php.Int(int64(len(longitudes))), "bounds", bounds)
+}
+
+// round6 is PHP's round($value, 6).
+func round6(value float64) float64 { return math.Round(value*1e6) / 1e6 }
+
+func minOf(values []float64) float64 {
+	low := values[0]
+	for _, value := range values[1:] {
+		low = min(low, value)
+	}
+
+	return low
+}
+
+func maxOf(values []float64) float64 {
+	high := values[0]
+	for _, value := range values[1:] {
+		high = max(high, value)
+	}
+
+	return high
+}
+
+// pending is AssistantRecovery::pending: the tool calls the provider's conversation
+// waits for a person to approve, kept on the conversation.
+func pending(ctx context.Context, c *conversation) ([]*php.Object, error) {
+	if c.SDKConversationID == nil {
+		return nil, nil
+	}
+	steps, err := db.Select[string](ctx, `select steps::text from public.agent_conversation_messages where conversation_id = ? and status = 'paused' order by id`, *c.SDKConversationID)
+	if err != nil {
+		return nil, err
+	}
+	var found []*php.Object
+	for _, text := range steps {
+		decoded, _ := php.Decode([]byte(text))
+		list, _ := php.ObjectOf(decoded)
+		if list == nil {
+			continue
+		}
+		for _, key := range list.Keys {
+			step, _ := php.ObjectOf(list.Values[key])
+			if step == nil {
+				continue
+			}
+			calls, _ := php.ObjectOf(step.Values["tool_calls"])
+			if calls == nil {
+				continue
+			}
+			for _, callKey := range calls.Keys {
+				call, _ := php.ObjectOf(calls.Values[callKey])
+				if call == nil {
+					continue
+				}
+				_, asks := call.Get("approval_reason")
+				_, answered := call.Get("result")
+				if asks && !answered {
+					found = append(found, object("id", call.Values["id"], "tool", call.Values["name"], "arguments", call.Values["arguments"]))
+				}
+			}
+		}
+	}
+	list := php.List{}
+	for _, one := range found {
+		list = append(list, one)
+	}
+	stored := string(php.EncodeStored(list, false))
+	if _, err := db.Exec(ctx, `update public.assistant_conversations set sdk_pending_approvals = ?::json,
+		updated_at = case when sdk_pending_approvals::text is distinct from ? then ? else updated_at end where id = ?::uuid`,
+		stored, stored, time.Now().UTC().Truncate(time.Second), c.ID); err != nil {
+		return nil, err
+	}
+
+	return found, nil
+}
+
+// queuing is what queueRun is given.
+type queuing struct {
+	request, prompt string
+	sources         php.List
+	decisions       *php.Object
+	answers         php.List
+	target          *php.Object
+	helpContext     *php.Object
+}
+
+// queued is AssistantController::queueRun: under the conversation's lock, the reply for
+// the request if there is one, else a new one holding part of the day's allowance.
+func queued(r *web.Request, c *conversation, plan queuing) *web.Response {
+	var made *run
+	var fresh bool
+	var refused *web.Response
+	err := db.Transaction(r, func(ctx context.Context) error {
+		locked, err := db.Select[conversation](ctx, `select `+conversationColumns+` where c.id = ?::uuid for update of c`, c.ID)
+		if err != nil || len(locked) == 0 {
+			return cmpErr(err)
+		}
+		existing, err := db.Select[run](ctx, `select `+runColumns+` where conversation_id = ?::uuid and request_id = ?::uuid`, c.ID, plan.request)
+		if err != nil {
+			return err
+		}
+		if len(existing) > 0 {
+			made = &existing[0]
+			return nil
+		}
+		resolved, err := Resolve(ctx)
+		if err != nil {
+			return err
+		}
+		if !resolved.Configured() {
+			refused = api.Message(http.StatusServiceUnavailable, "The assistant is not configured on this server. You can continue editing manually.")
+			return errRolledBack
+		}
+		if locked[0].Scope == "help" && !settings.From(r).Assistant.HelpEnabled {
+			refused = api.Message(http.StatusServiceUnavailable, "Ask Help is unavailable. You can continue reading the guides.")
+			return errRolledBack
+		}
+		if err := recoverAll(ctx); err != nil {
+			return err
+		}
+		busy, err := db.Select[int64](ctx, `select count(*) from public.assistant_runs where conversation_id = ?::uuid and reserved_usd > 0`, c.ID)
+		if err != nil {
+			return err
+		}
+		if busy[0] > 0 {
+			refused = api.Message(http.StatusConflict, "This conversation already has an active response or is stopping.")
+			return errRolledBack
+		}
+		reserved, answer, err := reserve(ctx, resolved)
+		if err != nil {
+			return err
+		}
+		if answer != nil {
+			refused = answer
+			return errRolledBack
+		}
+		state, isArray := php.ObjectOf(decoded(locked[0].OnboardingState))
+		if !isArray {
+			state = php.NewObject()
+		}
+		workflowID := locked[0].AutomationWorkflowID
+		if plan.target != nil {
+			workflow, _ := php.ObjectOf(plan.target.Values["workflow"])
+			if uuid, named := workflow.Values["uuid"].(string); named && uuid != "" {
+				found, err := db.Select[int64](ctx, `select id from public.automation_workflows where organization_id = ? and uuid::text = lower(?) limit 1`, locked[0].OrganizationID, uuid)
+				if err != nil {
+					return err
+				}
+				if len(found) == 0 {
+					refused = api.Message(http.StatusNotFound, "No query results for model [App\\Domain\\Automation\\Models\\Workflow].")
+					return errRolledBack
+				}
+				if workflowID != nil && *workflowID != found[0] {
+					refused = api.Message(http.StatusConflict, "Start a new conversation for a different workflow.")
+					return errRolledBack
+				}
+				workflowID = &found[0]
+			}
+			state.Set("target", plan.target)
+			if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and status = 'pending'`,
+				time.Now().UTC().Truncate(time.Second), c.ID); err != nil {
+				return err
+			}
+		}
+		if len(plan.answers) > 0 {
+			merged := php.List{}
+			if before, isArray := php.ObjectOf(state.Values["answers"]); isArray {
+				for _, key := range before.Keys {
+					merged = append(merged, before.Values[key])
+				}
+			}
+			state.Set("answers", append(merged, plan.answers...))
+		}
+		state.Set("questions", php.List{})
+		now := time.Now().UTC().Truncate(time.Second)
+		// Eloquent saves, and touches, only what changed.
+		stored := php.EncodeStored(state, false)
+		if _, err := db.Exec(ctx, `update public.assistant_conversations set onboarding_state = ?::json, automation_workflow_id = ?,
+			updated_at = case when onboarding_state::jsonb is distinct from ?::jsonb or automation_workflow_id is distinct from ? then ? else updated_at end
+			where id = ?::uuid`, stored, workflowID, stored, workflowID, now, c.ID); err != nil {
+			return err
+		}
+		runID, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		sources := plan.sources
+		if sources == nil {
+			sources = php.List{}
+		}
+		var decisions, helpContext any
+		if plan.decisions != nil {
+			decisions = php.EncodeStored(plan.decisions, false)
+		}
+		if plan.helpContext != nil {
+			helpContext = php.EncodeStored(plan.helpContext, false)
+		}
+		created, err := db.Select[run](ctx, `insert into public.assistant_runs (id, conversation_id, request_id, prompt, source_ids, decisions, help_context,
+			reserved_usd, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?::json, ?::json, ?::json, ?, ?, ?)
+			returning `+strings.TrimSuffix(runColumns, ` from public.assistant_runs`),
+			runID.String(), c.ID, plan.request, plan.prompt, php.EncodeStored(sources, false), decisions, helpContext, reserved, now, now)
+		if err != nil {
+			return err
+		}
+		made, fresh = &created[0], true
+
+		return emit(ctx, c.ID, &made.ID, "status", object("status", "queued"))
+	})
+	if errors.Is(err, errRolledBack) {
+		return refused
+	}
+	if err != nil {
+		return failed(r, err)
+	}
+	if refused != nil {
+		return refused
+	}
+	if fresh {
+		if _, err := queue.Dispatch(r, RunAssistant{Run: made.ID}); err != nil {
+			return failed(r, err)
+		}
+	}
+	data, err := runData(r, c, made)
+	if err != nil {
+		return failed(r, err)
+	}
+	if fresh {
+		// The reply PHP just created holds only what it was given: the columns'
+		// defaults are not read back.
+		data.Set("status", nil)
+		data.Set("cost_usd", nil)
+	}
+
+	return respondData(data, http.StatusAccepted)
+}
+
+// errRolledBack undoes what a transaction did before it refused.
+var errRolledBack = errors.New("refused")
+
+// reserve is AssistantBudget::reserve: one reply's allowance is held against the day's.
+func reserve(ctx context.Context, resolved *Resolved) (float64, *web.Response, error) {
+	day := time.Now().UTC().Format(time.DateOnly)
+	if _, err := db.Exec(ctx, `insert into public.assistant_budgets (day) values (?::date) on conflict do nothing`, day); err != nil {
+		return 0, nil, err
+	}
+	budget, err := db.Select[struct {
+		Spent    float64
+		Reserved float64
+	}](ctx, `select spent_usd::float8 as spent, reserved_usd::float8 as reserved from public.assistant_budgets where day = ?::date for update`, day)
+	if err != nil {
+		return 0, nil, err
+	}
+	amount := resolved.RunBudget()
+	if amount <= 0 || budget[0].Spent+budget[0].Reserved+amount > resolved.DailyBudget() {
+		return 0, api.Message(http.StatusTooManyRequests, "The assistant has reached its configured daily testing allowance. Try again later or adjust the server allowance."), nil
+	}
+	if _, err := db.Exec(ctx, `update public.assistant_budgets set reserved_usd = reserved_usd + ? where day = ?::date`, amount, day); err != nil {
+		return 0, nil, err
+	}
+
+	return amount, nil, nil
+}
