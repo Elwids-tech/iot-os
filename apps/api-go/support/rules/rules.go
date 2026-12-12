@@ -496,6 +496,13 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 
 			return name + "must be between " + rule.args[0] + " and " + rule.args[1] + " characters."
 		}
+	case "gt":
+		// A number as the bound (`gt:0`), not another field: Laravel then refuses any
+		// value that is not a number above it.
+		bound, _ := strconv.ParseFloat(rule.args[0], 64)
+		if number, isNumber := Numeric(value); !isNumber || number <= bound {
+			return name + "must be greater than " + rule.args[0] + "."
+		}
 	case "min":
 		least, _ := strconv.ParseFloat(rule.args[0], 64)
 		if f.size(value) < least {

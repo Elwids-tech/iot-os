@@ -168,8 +168,13 @@ func mutate(ctx context.Context, expected *int64, change string, apply func(ctx 
 		return err
 	})
 	if err != nil && uniqueViolation(err) {
-		// Only a profile's or group's code is unique among what these changes write.
-		return nil, input.Refuse(api.Refused("code", "This code is already in use. Choose a unique value."))
+		// A parameter's key, or else a profile's or group's code.
+		field := "code"
+		if strings.Contains(err.Error(), "profile_parameters") {
+			field = "key"
+		}
+
+		return nil, input.Refuse(api.Refused(field, "This "+field+" is already in use. Choose a unique value."))
 	}
 
 	return fresh, err

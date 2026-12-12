@@ -330,6 +330,10 @@ var Operations = []Operation{
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameter-groups/{group}", Handler: profiles.GroupUpdate, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameter-groups/{group}", Handler: profiles.GroupDestroy, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/device-profiles/{profile}/group-order", Handler: profiles.GroupOrder, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameters", Handler: profiles.ParameterStore, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameters/{parameter}", Handler: profiles.ParameterUpdate, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameters/{parameter}", Handler: profiles.ParameterDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameter-order", Handler: profiles.ParameterOrder, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/dag/validate", Handler: devices.ValidateWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows", Handler: devices.StoreWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}", Handler: devices.ShowWorkflow, SignedIn: true, Organization: true},
@@ -593,7 +597,7 @@ var uuids = map[string]bool{
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
-	"{profile}": true, "{group}": true,
+	"{profile}": true, "{group}": true, "{parameter}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),

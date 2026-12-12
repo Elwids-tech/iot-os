@@ -1348,6 +1348,22 @@
     "profileParameterGroup.reorder": {
       "contract": "sha256:5c719412acc4b7017643b1ba9e2a44d24729fc5c8a3e228d53951422a0db0deb",
       "ported_in": "465"
+    },
+    "v1.organizations.device-profiles.parameters.store": {
+      "contract": "sha256:cd03960650dd2af2975c188add4ee844fcbd94341777f0e62aedf0ea90c65748",
+      "ported_in": "466"
+    },
+    "v1.organizations.device-profiles.parameters.update": {
+      "contract": "sha256:714d7ef43201c7f9a0ba5c433bec4d5ace6a24ca4737839ea3d1856e95ab2d8f",
+      "ported_in": "466"
+    },
+    "v1.organizations.device-profiles.parameters.destroy": {
+      "contract": "sha256:68819052eb187a5f6e81cf4cdc5cbc421806e8a338d4a9a8cd6c500d6dd68a31",
+      "ported_in": "466"
+    },
+    "v1.organizations.device-profiles.parameters.reorder": {
+      "contract": "sha256:d77b929735cb60f059415cd5342eb638a7a1a659fc08b17a2a8e16532a7a07ab",
+      "ported_in": "466"
     }
   }
 }
