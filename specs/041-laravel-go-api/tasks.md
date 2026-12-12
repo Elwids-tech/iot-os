@@ -1200,6 +1200,12 @@ Notes from building Phase 4:
   The recorder runs PHP's job against a fake provider and keeps what it was asked, so
   the test checks this build asks the same. Profile, automation and onboarding replies
   (their agents and tools) still fail at once until later parts port them.
+  Part 12l-2a ports the two automation editor reads the automation assistant's tools
+  call: the runtime's node types (`dag.registry`, kept so they still answer, marked
+  stale, while the runtime is unavailable) and the devices an automation may bind
+  (`dag.resources`, 25 a page; asked for devices to control, only those whose applied
+  mapping commands a point that reports its state, each with its override point's
+  automatic value).
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 

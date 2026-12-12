@@ -477,6 +477,14 @@
       "contract": "sha256:42e7a9c8153089ae96af915036dc30476dccc7421da51cd75df78782c86c88e2",
       "ported_in": "401"
     },
+    "dag.registry": {
+      "contract": "sha256:f55b2491d36a1dcf3c75b5b848c2804e7152d0e02adf1529755abd156f0c66e9",
+      "ported_in": "462"
+    },
+    "dag.resources": {
+      "contract": "sha256:9cfab0e5eaf304de21eadd4a6f3c481da0a5ac7d19d4823e9e638c16931078da",
+      "ported_in": "462"
+    },
     "v1.workflows.dag.settings.show": {
       "contract": "sha256:0d71d79fe79a434f91ebeeb640b8a0f867c28f0ac1bf13a2bf27e584f2415db2",
       "ported_in": "401"

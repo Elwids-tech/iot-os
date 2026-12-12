@@ -51,6 +51,7 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Client\Request as RuntimeRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -5219,6 +5220,53 @@ $commandSend($guest, 'commands.prepare.guest', 'POST', $commandsOf(COMMAND_PLAIN
 $asha = $browser();
 $asha->signIn('commands.login.admin', $admin->email);
 // The listing settles what ran out of time: an unconfirmed request is cancelled, a sent one uncertain.
+// The automation editor's node types and the devices it may bind (dag.registry, dag.resources),
+// read while these devices stand: numbers, switches, a collected unit with an automatic value.
+$workflowDag = static fn (string $more): string => "/api/v1/organizations/{$acme->uuid}/workflows/dag/{$more}";
+// The devices set up before this section were configured without a profile; activation always writes one.
+$dagSetup = <<<'SQL'
+    update public.device_configurations set definition = definition || jsonb_build_object('profile_canonical_json',
+        '{"parameters":[{"uuid":"00000000-0000-4000-8000-0000000c0f91","key":"temperature","label":"Temperature","data_type":"number","accepts_command":false,"reports_state":true}]}',
+        'mappings', '[{"parameter_uuid":"00000000-0000-4000-8000-0000000c0f91","metric":"temperature"}]'::jsonb)
+      where uuid in (select applied_configuration_uuid from public.devices where code in ('pump-01', 'meter-03'))
+    SQL;
+$dagTeardown = <<<'SQL'
+    update public.device_configurations set definition = definition - 'profile_canonical_json' - 'mappings'
+      where uuid in (select applied_configuration_uuid from public.devices where code in ('pump-01', 'meter-03'))
+    SQL;
+foreach (['dag.setup' => $dagSetup] as $name => $body) {
+    DB::unprepared($body);
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $body, 'headers' => new stdClass], 'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+    $commandOrder[] = $name;
+}
+$nodeTypes = $runtimeSays([['type' => 'source.parameter.v1', 'label' => 'Device reading', 'ports' => ['out' => ['value']]],
+    ['type' => 'condition.threshold.v1', 'label' => 'Threshold', 'config' => ['operator' => ['>', '<'], 'value' => 'number']]]);
+Cache::forget('automation.dag.node-types');
+$commandSend($asha, 'dag.registry.down-cold', 'GET', $workflowDag('node-types'), null, 503, $runtimeSays(['message' => 'The rules engine is starting.'], 503));
+$commandSend($asha, 'dag.registry.admin', 'GET', $workflowDag('node-types'), null, 200, $nodeTypes);
+$commandSend($asha, 'dag.registry.stale', 'GET', $workflowDag('node-types'), null, 200, $runtimeSays(['message' => 'The rules engine is starting.'], 503), ['meta.cached_at']);
+$commandSend($asha, 'dag.registry.broken', 'GET', $workflowDag('node-types'), null, 200, $runtimeSays(['message' => 'boom'], 500), ['meta.cached_at']);
+$commandSend($asha, 'dag.resources.all', 'GET', $workflowDag('resources'), null, 200);
+$commandSend($asha, 'dag.resources.search', 'GET', $workflowDag('resources?search=Command'), null, 200);
+$commandSend($asha, 'dag.resources.search-none', 'GET', $workflowDag('resources?search=nothing+like+it'), null, 200);
+$commandSend($asha, 'dag.resources.device', 'GET', $workflowDag('resources?device_uuid='.COMMAND_COLLECTED), null, 200);
+$commandSend($asha, 'dag.resources.controllable', 'GET', $workflowDag('resources?controllable=1'), null, 200);
+$commandSend($asha, 'dag.resources.not-controllable', 'GET', $workflowDag('resources?controllable=0&search=VAV'), null, 200);
+$commandSend($asha, 'dag.resources.page', 'GET', $workflowDag('resources?page=2'), null, 200);
+$commandSend($asha, 'dag.resources.check', 'GET', $workflowDag('resources?page=0&device_uuid=pump&controllable=maybe&search[]=a'), null, 422);
+$commandSend($asha, 'dag.resources.controllable-word', 'GET', $workflowDag('resources?controllable=true'), null, 422);
+$commandSend($asha, 'dag.resources.long-search', 'GET', $workflowDag('resources?search='.str_repeat('a', 256)), null, 422);
+$commandSend($guest, 'dag.resources.guest', 'GET', $workflowDag('resources'), null, 401);
+$commandSend($guest, 'dag.registry.guest', 'GET', $workflowDag('node-types'), null, 401);
+$dagVik = $browser();
+$dagVik->signIn('dag.login.viewer', $viewer->email);
+$commandSend($dagVik, 'dag.registry.viewer', 'GET', $workflowDag('node-types'), null, 200, $nodeTypes);
+$commandSend($dagVik, 'dag.resources.viewer', 'GET', $workflowDag('resources'), null, 200);
+$commandSend($dagVik, 'dag.resources.viewer-controllable', 'GET', $workflowDag('resources?controllable=1'), null, 403);
+DB::unprepared($dagTeardown);
+$examples['dag.teardown'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $dagTeardown, 'headers' => new stdClass], 'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+$commandOrder[] = 'dag.teardown';
+Cache::forget('automation.dag.node-types');
 $commandSend($asha, 'commands.index.expired', 'GET', $commandsOf(COMMAND_EXPIRING), null, 200, null, ['data.1.completed_at', 'data.2.completed_at']);
 $commandSend($asha, 'commands.index.again', 'GET', $commandsOf(COMMAND_EXPIRING), null, 200, null, ['data.1.completed_at', 'data.2.completed_at']);
 $commandSend($asha, 'commands.index.unknown-device', 'GET', $commandsOf(NO_SUCH), null, 404);
@@ -5439,6 +5487,7 @@ $examples['commands.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
 // Put back.
+Cache::forget('automation.dag.node-types');
 // Children first out, parents first in.
 foreach (array_reverse($commandTables) as $table) {
     DB::statement("delete from public.{$table}");
