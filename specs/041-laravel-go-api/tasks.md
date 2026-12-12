@@ -731,6 +731,16 @@ Notes from building Phase 4:
   only, and the group operations 409, as PHP does. PHP answers 500 to a delete whose
   draft revision is in the query string (its `snapshot(?int)` gets a string); the
   portal sends it in the body, so the recording does too.
+
+  Part 12l-3c ports a profile's parameters: add, edit, delete and reorder. The rules
+  include ProfileConfigurationValidator's settings (state labels by data type, enum
+  values, display range, consumption only for counters), a published parameter keeping
+  its key, kind, data type and unit (two spellings of one unit are the same unit), no
+  parameter taking a key a published one had, and the incoming conversion the model's
+  saving hook checks. A parameter that a calculation, alarm template or transport
+  binding refers to is not deleted (422 with the references). The Go validator gained
+  `gt` with a number as its bound. Calculations move to 12l-3d with validation, as
+  both need the calculation graph check.
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
