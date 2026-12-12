@@ -100,6 +100,9 @@ var connectionTestLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(6, "user"
 // counter.
 var conversationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", personKey)}}
 
+// messageLimit is sending the assistant a message, `throttle:20,1`, on the same counter.
+var messageLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", personKey)}}
+
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
 // in the contract is answered by the gate before a route is looked for.
@@ -164,6 +167,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Show, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/events", Handler: assistant.Events, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/messages", Handler: assistant.Message, SignedIn: true, Organization: true, Throttle: &messageLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/runs/{run}/cancel", Handler: assistant.Cancel, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/assistant-settings", Handler: assistant.Settings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/assistant-settings", Handler: assistant.UpdateSettings, SignedIn: true},

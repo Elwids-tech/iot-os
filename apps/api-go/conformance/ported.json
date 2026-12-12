@@ -1264,6 +1264,10 @@
     "assistant.cancel": {
       "contract": "sha256:5648f1a1965e0754ae2541cd0b21249172f0b0d9d3ecf3de40f12f4e28938adb",
       "ported_in": "458"
+    },
+    "assistant.message": {
+      "contract": "sha256:ee5e1f1f6c50a7129313e86d75b0a15f786696ee8e889dc838b0619beb281eba",
+      "ported_in": "459"
     }
   }
 }

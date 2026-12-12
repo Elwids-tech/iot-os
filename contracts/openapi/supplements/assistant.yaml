@@ -9,6 +9,10 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      # A source that is unavailable or too large, an unknown Help page, a draft bound to
+      # a device that is gone: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/ServiceUnavailable'
   POST /v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/decision:

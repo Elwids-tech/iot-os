@@ -794,8 +794,16 @@ func Events(r *web.Request) *web.Response {
 // holds part of the allowance five minutes after it was asked for was left by a worker
 // that stopped; it fails (or stays cancelled), and gives back what it did not spend.
 func recover_(ctx context.Context, conversation string) error {
-	stale, err := db.Select[string](ctx, `select id::text from public.assistant_runs where reserved_usd > 0 and conversation_id = ?::uuid
-		and created_at < ? order by id`, conversation, time.Now().UTC().Add(-5*time.Minute))
+	return recoverWhere(ctx, `and conversation_id = ?::uuid`, conversation)
+}
+
+// recoverAll is AssistantRecovery::recover with no conversation: every reply a stopped
+// worker left.
+func recoverAll(ctx context.Context) error { return recoverWhere(ctx, ``) }
+
+func recoverWhere(ctx context.Context, where string, args ...any) error {
+	stale, err := db.Select[string](ctx, `select id::text from public.assistant_runs where reserved_usd > 0 `+where+`
+		and created_at < ? order by id`, append(args, time.Now().UTC().Add(-5*time.Minute))...)
 	if err != nil {
 		return err
 	}

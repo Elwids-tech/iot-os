@@ -1175,6 +1175,13 @@ Notes from building Phase 4:
   device onboarding assistants. Opening or following a conversation first fails a run
   the worker stopped answering, as PHP's recovery does, and a conversation is not
   deleted while a run is in progress. Sending messages, sources and the worker follow.
+  Part 12k ports sending a message: the reply is queued for the worker with the day's
+  allowance held, the same request gets the same reply, a message instead of an
+  approval rejects the waiting tool call, Help checks its page, and an automation
+  message keeps the editor's draft as it was sent. Until the Go worker writes replies
+  (Part 12l), its `RunAssistant` fails a queued reply at once, as PHP's job does when
+  its worker stops. A message citing an execution answers not ported until the
+  automation timeline is.
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 
