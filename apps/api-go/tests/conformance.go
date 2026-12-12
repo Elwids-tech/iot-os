@@ -245,6 +245,9 @@ type described struct {
 	// responses maps a documented status to where its JSON schema is in the document
 	// ("" when the status is documented without a JSON body).
 	responses map[int]string
+	// others are the statuses documented with media types besides JSON, such as a
+	// download that is the file as it was given.
+	others map[int]bool
 
 	mu       sync.Mutex
 	compiled map[int]*jsonschema.Schema
@@ -280,7 +283,7 @@ var contract = sync.OnceValue(func() *document {
 			if json.Unmarshal(encoded, &operation) != nil || operation.ID == "" {
 				continue // `parameters` and the like
 			}
-			d := &described{hash: hashes[operation.ID], responses: map[int]string{}, compiled: map[int]*jsonschema.Schema{}}
+			d := &described{hash: hashes[operation.ID], responses: map[int]string{}, others: map[int]bool{}, compiled: map[int]*jsonschema.Schema{}}
 			for code, res := range operation.Responses {
 				status, err := strconv.Atoi(code)
 				if err != nil {
@@ -291,8 +294,12 @@ var contract = sync.OnceValue(func() *document {
 					res, at = parsed.Components.Responses[name], "/components/responses/"+escape(name)
 				}
 				d.responses[status] = ""
-				if _, ok := res.Content["application/json"]; ok {
-					d.responses[status] = at + "/content/application~1json/schema"
+				for mediaType := range res.Content {
+					if mediaType == "application/json" {
+						d.responses[status] = at + "/content/application~1json/schema"
+					} else {
+						d.others[status] = true
+					}
 				}
 			}
 			doc.operations[operation.ID] = d
@@ -326,6 +333,10 @@ func (d *described) check(status int, contentType string, body []byte) string {
 		return ""
 	}
 	if !strings.HasPrefix(contentType, "application/json") {
+		if d.others[status] {
+			return ""
+		}
+
 		return fmt.Sprintf("the contract describes a JSON body for status %d and the response is %q", status, contentType)
 	}
 

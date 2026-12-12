@@ -27,6 +27,7 @@ import (
 	"app/support/api"
 	"app/support/build"
 	"app/support/conformance"
+	"app/support/input"
 	"app/support/operations"
 	"app/support/smtp"
 	"app/support/stateful"
@@ -75,7 +76,7 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 	// pages; then it runs the session stack too, and a signed-in person's answers are
 	// kept out of the browser's cache. A browser kept signed in is signed back in first.
 	session := append(slices.Clone(m.Web), authentication.ResumeKept{}, api.NoStore{SignedIn: authentication.SignedIn})
-	m.API.Append(tickets.UnreadUploads{}, api.BrokenJSON{}, stateful.Frontend{Stack: session})
+	m.API.Append(input.UnreadUploads{}, api.BrokenJSON{}, stateful.Frontend{Stack: session})
 }
 
 // The PHP migrations own the schema `public`. This application's own tables (its

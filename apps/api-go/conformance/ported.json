@@ -1268,6 +1268,14 @@
     "assistant.message": {
       "contract": "sha256:ee5e1f1f6c50a7129313e86d75b0a15f786696ee8e889dc838b0619beb281eba",
       "ported_in": "459"
+    },
+    "assistant.upload": {
+      "contract": "sha256:2f79cf8b0729c78d8fbd39d4d7c6abc4cf271d6d07f32e059bcaab865563e64c",
+      "ported_in": "460"
+    },
+    "assistant.source": {
+      "contract": "sha256:ec8e5aa8834cc587583852fc10d665509fdfced93e1b26949f78d5f41e406a86",
+      "ported_in": "460"
     }
   }
 }

@@ -84,6 +84,10 @@ jobs:
       - name: The operation hash and the progress check's own tests
         working-directory: .
         run: node --test tooling/api-go/operation-hash.test.mjs tooling/api-conformance.test.mjs
+      # pdfinfo reads the assistant's PDF sources in both builds; the runner's file
+      # command names the rest.
+      - name: poppler-utils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends poppler-utils
       - name: Build the template test database
         working-directory: .
         run: tooling/api-go/prepare-test-db
