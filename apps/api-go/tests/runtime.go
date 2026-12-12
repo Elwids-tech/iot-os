@@ -150,6 +150,9 @@ func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 		rt.t.Fatal("the fake runtime could not drop the connection")
 	}
 	w.Header().Set("Content-Type", "application/json")
+	for name, value := range answer.Headers {
+		w.Header().Set(name, value)
+	}
 	status := answer.Status
 	if status == 0 {
 		status = http.StatusOK

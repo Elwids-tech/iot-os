@@ -279,6 +279,9 @@ Things that have cost time before. Add to this list when something surprises you
 - **`Http::fake()` keeps the first stub that matches.** Calling it again with another
   status for the same URL pattern changes nothing. Tests that vary a push service's
   answer register one stub that reads a property (`Tests\Support\PushFixtures::fakePushService`).
+  The recorder's Ask Help replies first recorded every job against the first job's
+  fake provider: a section that fakes again within one application swaps in a fresh
+  client first (`Http::swap(new HttpFactory(app('events')))`).
 - **JSON test requests send no cookies unless `withCredentials()`.** `postJson()` and
   friends drop `withCookie()` values otherwise, so a "stateful" test request starts a
   new session each time while an in-memory guard keeps the person signed in, and code

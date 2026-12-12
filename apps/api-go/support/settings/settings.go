@@ -86,6 +86,9 @@ type Settings struct {
 	// MailFrom is the address every mail is sent from (MAIL_FROM_ADDRESS); a brand
 	// changes only the name beside it.
 	MailFrom string
+	// PlatformName is what the product is called where no brand is in effect
+	// (PLATFORM_NAME, config/branding.php's platform_name).
+	PlatformName string
 	// Push is on while the deployment has its VAPID key pair (WEBPUSH_VAPID_PUBLIC_KEY
 	// and WEBPUSH_VAPID_PRIVATE_KEY, the PHP WebPush::enabled).
 	Push bool
@@ -216,7 +219,9 @@ func Read(env *config.Env) Settings {
 		AppName:  env.String("APP_NAME", "Laravel"),
 		AppURL:   env.String("APP_URL", "http://localhost"),
 		MailFrom: env.String("MAIL_FROM_ADDRESS", "hello@example.com"),
-		Push:     env.String("WEBPUSH_VAPID_PUBLIC_KEY", "") != "" && env.String("WEBPUSH_VAPID_PRIVATE_KEY", "") != "",
+		// `env('PLATFORM_NAME') ?: 'IoT OS'`: an empty or "0" name is no name.
+		PlatformName: orDefault(phpEnv(env.String("PLATFORM_NAME", "")), "IoT OS"),
+		Push:         env.String("WEBPUSH_VAPID_PUBLIC_KEY", "") != "" && env.String("WEBPUSH_VAPID_PRIVATE_KEY", "") != "",
 		VAPID: webpush.VAPID{
 			Public:  env.String("WEBPUSH_VAPID_PUBLIC_KEY", ""),
 			Private: env.String("WEBPUSH_VAPID_PRIVATE_KEY", ""),
@@ -451,6 +456,15 @@ func phpInt(text string) int {
 	value, err := strconv.Atoi(text[:end])
 	if err != nil {
 		return 0
+	}
+
+	return value
+}
+
+// orDefault is PHP's `?:`: text that is empty or "0" gives way to the fallback.
+func orDefault(value, fallback string) string {
+	if value == "" || value == "0" {
+		return fallback
 	}
 
 	return value
