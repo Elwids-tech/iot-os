@@ -99,6 +99,9 @@ type RuntimeExchange struct {
 		Status int    `json:"status"`
 		Body   string `json:"body"`
 		Refuse bool   `json:"refuse"`
+		// Headers are the answer's headers besides its JSON content type, such as a
+		// provider's Retry-After.
+		Headers map[string]string `json:"headers"`
 	} `json:"response"`
 }
 

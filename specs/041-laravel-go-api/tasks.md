@@ -1190,6 +1190,16 @@ Notes from building Phase 4:
   asks PHP's finfo about some 130 contents and the test checks this build gives each
   the same type. The Go API and worker mount the `assistant-private` volume PHP uses,
   given to the Go image's user first (`api-go-storage`).
+  Part 12l-1 starts the Go assistant worker with Ask Help: `RunAssistant` takes a
+  queued Help reply, gives the model the page's best guide excerpts (Help's retrieval,
+  now usable outside a request), the earlier answers the person may still read and
+  the organization's product name, and keeps a supported answer only with citations
+  it was given. The provider request is Laravel AI's structured prompt, sent to OpenAI
+  or Anthropic directly (`domain/assistant/generate.go`); failures, the per-reply
+  limit, a cancelled reply and what each costs are settled as PHP's job settles them.
+  The recorder runs PHP's job against a fake provider and keeps what it was asked, so
+  the test checks this build asks the same. Profile, automation and onboarding replies
+  (their agents and tools) still fail at once until later parts port them.
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 

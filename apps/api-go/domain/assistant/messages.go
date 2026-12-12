@@ -35,13 +35,13 @@ const (
 // evidence comes from the automation timeline, which a later part ports.
 const ExecutionEvidence = "assistant execution evidence"
 
-// workerUnported is what a reply queued by this build says until the Go worker answers
-// replies (Part 12l): RunAssistant::failed's words.
+// workerUnported is what a reply says when the worker stopped before it was written,
+// as a reply in a scope this build's worker does not write yet does: RunAssistant::failed's words.
 const workerUnported = "The worker stopped before this response completed. Check the saved draft before retrying."
 
 // RunAssistant is the PHP job of that name on the assistant queue: it writes one reply.
-// Until the Go worker answers replies (Part 12l) it fails at once, as PHP's job does
-// when its worker stops, so a reply never waits for the recovery to find it.
+// Ask Help replies are written (Part 12l); a reply in another scope fails at once, as
+// PHP's job does when its worker stops, so it never waits for the recovery to find it.
 type RunAssistant struct {
 	Run string `json:"runId"`
 }
@@ -50,8 +50,8 @@ func (RunAssistant) JobOptions() queue.Options {
 	return queue.Options{Queue: "assistant", Tries: 1, Timeout: 120 * time.Second}
 }
 
-func (j RunAssistant) Handle(context.Context) error {
-	return errors.New("the assistant's replies are not written by this build yet (spec 041, Part 12l)")
+func (j RunAssistant) Handle(ctx context.Context) error {
+	return j.write(ctx)
 }
 
 // Failed is RunAssistant::failed: a reply that still holds part of the allowance fails

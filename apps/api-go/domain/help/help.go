@@ -1,12 +1,11 @@
 package help
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"go.laravel.com/web"
 
@@ -20,22 +19,22 @@ import (
 // capabilities is HelpAccess::capabilities: what the person may do in the organization,
 // in the terms articles require. The Organization middleware has let in only members
 // and super administrators.
-func capabilities(r *web.Request) map[string]bool {
-	in := access.In(r.Context())
+func capabilities(ctx context.Context) map[string]bool {
+	in := access.In(ctx)
 
 	return map[string]bool{
 		"devices.view":    in.Can("Device.view"),
 		"devices.manage":  in.Can("Device.manage"),
 		"profiles.view":   in.Can("DeviceProfile.view"),
 		"workflows.view":  in.Can("Workflow.view"),
-		"adapters.manage": settings.From(r.Context()).Adapters && in.Can("Device.manage"),
+		"adapters.manage": settings.From(ctx).Adapters && in.Can("Device.manage"),
 	}
 }
 
 // permitted is HelpRetrieval::articles: the articles whose every required capability
 // the person holds, in the library's order.
-func permitted(r *web.Request, lib *library) []*article {
-	held := capabilities(r)
+func permitted(ctx context.Context, lib *library) []*article {
+	held := capabilities(ctx)
 	var found []*article
 	for _, a := range lib.Articles {
 		if !slices.ContainsFunc(a.Required, func(capability string) bool { return !held[capability] }) {
@@ -229,42 +228,13 @@ var stopWords = []string{"how", "do", "does", "i", "a", "an", "the", "to", "is",
 // scoreOf is HelpRetrieval::score for a whole article: six for a term in its title, five
 // in its keywords, three in a heading, one in its text.
 func scoreOf(a *article, query string) int {
-	var terms []string
-	for _, term := range strings.FieldsFunc(strings.ToLower(query), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }) {
-		if !slices.Contains(stopWords, term) && !slices.Contains(terms, term) {
-			terms = append(terms, term)
-		}
-	}
 	keywords, _ := strings_(a.Meta.Values["keywords"])
 	headings := make([]string, len(a.Chunks))
 	for i, c := range a.Chunks {
 		headings[i] = c.Title
 	}
-	// A PHP array keyed by the text: the same text twice keeps its first place and the
-	// later weight.
-	haystacks, weights := []string{}, map[string]int{}
-	for _, pair := range []struct {
-		text   string
-		weight int
-	}{{a.Meta.Values["title"].(string), 6}, {strings.Join(keywords, " "), 5}, {strings.Join(headings, " "), 3}, {a.Markdown, 1}} {
-		if _, seen := weights[pair.text]; !seen {
-			haystacks = append(haystacks, pair.text)
-		}
-		weights[pair.text] = pair.weight
-	}
-	score := 0
-	for _, term := range terms {
-		if utf8.RuneCountInString(term) < 2 {
-			continue
-		}
-		for _, haystack := range haystacks {
-			if strings.Contains(strings.ToLower(haystack), term) {
-				score += weights[haystack]
-			}
-		}
-	}
 
-	return score
+	return weigh(terms(query), []string{a.Meta.Values["title"].(string), strings.Join(keywords, " "), strings.Join(headings, " "), a.Markdown}, []int{6, 5, 3, 1})
 }
 
 // Citation is one guide an answer of Ask Help cites, at the revision it read.
@@ -276,7 +246,7 @@ type Citation struct {
 // Readable is HelpAnswers::visible's check: whether the person may still read the
 // overview of the answer's page and every guide it cites, at the revision it cited.
 // The Organization middleware has let in only members and super administrators.
-func Readable(r *web.Request, context string, citations []Citation) (bool, error) {
+func Readable(ctx context.Context, context string, citations []Citation) (bool, error) {
 	lib, err := catalog()
 	if err != nil {
 		return false, err
@@ -287,7 +257,7 @@ func Readable(r *web.Request, context string, citations []Citation) (bool, error
 		return false, nil
 	}
 	articles := map[string]*article{}
-	for _, a := range permitted(r, lib) {
+	for _, a := range permitted(ctx, lib) {
 		articles[a.Slug] = a
 	}
 	overview, _ := page.Values["overview"].(string)

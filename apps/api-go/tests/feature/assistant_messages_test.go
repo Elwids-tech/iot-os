@@ -94,9 +94,9 @@ func Test_assistant_message_execution_evidence_is_not_ported(t *testing.T) {
 	client.AssertDatabaseCount("public.assistant_runs", 0)
 }
 
-// Until the Go worker writes replies, a queued reply fails at once and gives back the
-// allowance it held, as PHP's job does when its worker stops.
-func Test_assistant_reply_fails_until_the_worker_is_ported(t *testing.T) {
+// Until the Go worker writes a profile's replies, such a reply fails at once and gives
+// back the allowance it held, as PHP's job does when its worker stops.
+func Test_assistant_profile_reply_fails_until_its_agent_is_ported(t *testing.T) {
 	client := tests.New(t)
 	exec(t, client, `insert into public.assistant_budgets (day, spent_usd, reserved_usd) values (current_date, 1, 0.25)`)
 	exec(t, client, `insert into public.assistant_conversations (id, organization_id, user_id, title, scope, created_at, updated_at)
