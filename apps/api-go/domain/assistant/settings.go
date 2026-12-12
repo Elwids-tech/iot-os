@@ -317,8 +317,20 @@ func object(pairs ...any) *php.Object {
 		switch v := value.(type) {
 		case int:
 			value = php.Int(v)
+		case int64:
+			value = php.Int(v)
 		case float64:
 			value = php.Float(v)
+		case *int64:
+			value = nil
+			if v != nil {
+				value = php.Int(*v)
+			}
+		case *string:
+			value = nil
+			if v != nil {
+				value = *v
+			}
 		}
 		out.Set(pairs[i].(string), value)
 	}

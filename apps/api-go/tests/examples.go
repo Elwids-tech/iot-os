@@ -609,6 +609,22 @@ func placed(body any, keys []string, replace func(text string) (string, bool)) b
 // numberedAt puts a placeholder where a body holds an id a sequence made. It is false
 // when a place holds no whole number.
 func numberedAt(body any, keys []string) bool {
+	if list, ok := body.([]any); ok {
+		index, err := strconv.Atoi(keys[0])
+		if err != nil || index < 0 || index >= len(list) {
+			return false
+		}
+		if len(keys) > 1 {
+			return numberedAt(list[index], keys[1:])
+		}
+		number, ok := list[index].(float64)
+		if !ok || number != float64(int64(number)) {
+			return false
+		}
+		list[index] = "an id"
+
+		return true
+	}
 	object, ok := body.(map[string]any)
 	if !ok {
 		return false

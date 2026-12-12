@@ -96,6 +96,10 @@ func personKey(r *web.Request) string {
 // on the counter every plain throttle shares for the person.
 var connectionTestLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(6, "user", personKey)}}
 
+// conversationLimit is starting an assistant conversation, `throttle:30,1`, on the same
+// counter.
+var conversationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", personKey)}}
+
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
 // in the contract is answered by the gate before a route is looked for.
@@ -154,6 +158,13 @@ var Operations = []Operation{
 	{Method: http.MethodPatch, Path: "/v1/admin/organizations/{organization}", Handler: administration.UpdatePlatformOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/deletion", Handler: administration.PlatformOrganizationDeletion, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/organizations/{organization}", Handler: administration.DeletePlatformOrganization, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/settings", Handler: assistant.Panel, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations", Handler: assistant.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations", Handler: assistant.Store, SignedIn: true, Organization: true, Throttle: &conversationLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Destroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/events", Handler: assistant.Events, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/runs/{run}/cancel", Handler: assistant.Cancel, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/assistant-settings", Handler: assistant.Settings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/assistant-settings", Handler: assistant.UpdateSettings, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/assistant-settings/keys/{provider}", Handler: assistant.DestroyKey, SignedIn: true},
@@ -555,7 +566,7 @@ var uuids = map[string]bool{
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
-	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true,
+	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),

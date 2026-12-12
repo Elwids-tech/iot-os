@@ -1169,6 +1169,12 @@ Notes from building Phase 4:
   provider and reports what its exceptions report, keys redacted. Laravel Converse is
   not adopted: it is PHP only, and the assistant's own provider layer stays in Go
   (research R13).
+  Part 12j ports the assistant's conversations: the panel's settings (the profile
+  assistant's capabilities and authoring schema), listing, starting, opening,
+  following, stopping a reply and deleting, for the profile, Help, automation and
+  device onboarding assistants. Opening or following a conversation first fails a run
+  the worker stopped answering, as PHP's recovery does, and a conversation is not
+  deleted while a run is in progress. Sending messages, sources and the worker follow.
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 
