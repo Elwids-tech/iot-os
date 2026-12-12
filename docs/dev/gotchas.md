@@ -1280,6 +1280,13 @@ Things that have cost time before. Add to this list when something surprises you
   rewrites the rest as `changes.N.values.<field>`. `evidenceTargets` also pairs old
   pointers with the one item nothing else names, which covers proposals saved before
   that change.
+- **libmagic versions disagree on CSV.** A source is taken when finfo's type matches its
+  extension, and the type is stored. PHP 8.4's bundled libmagic calls a two-line
+  `a,b\n1,2\n` CSV, but the `file` command of Debian bookworm (5.44) and trixie (5.46)
+  calls it plain text, and macOS's (5.41) also misreads JSON. The Go build ports
+  libmagic's JSON, CSV and text checks from PHP's copy (`support/finfo`) and asks
+  `file` only for the rest. The test compares it with what PHP's finfo said about
+  some 130 contents, recorded by `tooling/api-go/record/assistant-sources.php`.
 
 ## UI
 

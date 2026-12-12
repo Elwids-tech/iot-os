@@ -38,8 +38,13 @@ services:
     image: *api-go-image
     build: *api-go-build
     environment: *api-go-environment
+    # The assistant's sources, shared with the PHP build: what one kept, the other reads.
+    volumes:
+      - assistant-private:/app/storage/app/private/assistant
     depends_on:
       api-go-role:
+        condition: service_completed_successfully
+      api-go-storage:
         condition: service_completed_successfully
 
   # Creates the Go application's database role, or brings its rights up to date, after
@@ -61,6 +66,19 @@ services:
     restart: "no"
     networks:
       - internal
+
+  # Gives the Go application's user the files the PHP build kept: its development image
+  # runs as root, so they are root's, and the Go image runs as its user `app`. Root still
+  # writes them after a switch back. Runs once and exits.
+  api-go-storage:
+    image: *api-go-image
+    build: *api-go-build
+    user: "0"
+    volumes:
+      - assistant-private:/app/storage/app/private/assistant
+    entrypoint: ["chown", "-R", "app:app", "/app/storage/app/private/assistant"]
+    restart: "no"
+    network_mode: none
 
   # The automation worker takes alert and event actions; webhooks-worker delivers application webhooks.
   automation-worker:
@@ -92,6 +110,11 @@ services:
     build: *api-go-build
     environment: *api-go-environment
     command: ["/app/api", "queue:work", "--queue=assistant", "--sleep=1", "--max-time=3600"]
+    volumes:
+      - assistant-private:/app/storage/app/private/assistant
+    depends_on:
+      api-go-storage:
+        condition: service_completed_successfully
 
   scheduler:
     image: *api-go-image

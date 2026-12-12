@@ -25,6 +25,7 @@ import (
 	"app/domain/integrations"
 	"app/domain/tickets"
 	"app/support/api"
+	"app/support/input"
 )
 
 // Operation is one operation of the public contract as this build serves it: the
@@ -168,6 +169,8 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/events", Handler: assistant.Events, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/messages", Handler: assistant.Message, SignedIn: true, Organization: true, Throttle: &messageLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/sources", Handler: assistant.Upload, SignedIn: true, Organization: true, Throttle: &messageLimit, Uploads: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/sources/{source}", Handler: assistant.Source, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/runs/{run}/cancel", Handler: assistant.Cancel, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/assistant-settings", Handler: assistant.Settings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/assistant-settings", Handler: assistant.UpdateSettings, SignedIn: true},
@@ -438,7 +441,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	for _, operation := range Operations {
 		var guards []web.Middleware
 		if operation.Uploads {
-			guards = append(guards, web.MiddlewareFunc(tickets.Uploads))
+			guards = append(guards, web.MiddlewareFunc(input.Uploads))
 		}
 		// A guest is turned away before anything is counted, as `auth:sanctum` comes
 		// before a route's own limit in PHP.

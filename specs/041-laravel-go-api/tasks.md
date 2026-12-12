@@ -1182,6 +1182,14 @@ Notes from building Phase 4:
   (Part 12l), its `RunAssistant` fails a queued reply at once, as PHP's job does when
   its worker stops. A message citing an execution answers not ported until the
   automation timeline is.
+  Part 12k-2 ports a profile conversation's sources: uploading one and downloading it
+  again. A file's type is finfo's, as PHP 8.4's bundled libmagic reads it
+  (`support/finfo`): JSON, CSV and whether content is text are ported from that copy,
+  because other libmagic versions answer CSV differently; the rest comes from the
+  `file` command, which the Go image now carries with poppler's pdfinfo. The recorder
+  asks PHP's finfo about some 130 contents and the test checks this build gives each
+  the same type. The Go API and worker mount the `assistant-private` volume PHP uses,
+  given to the Go image's user first (`api-go-storage`).
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 

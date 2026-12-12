@@ -27,9 +27,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -trimpath -o /out/api .
 
 FROM debian:bookworm-slim
-# curl is for the stack's health check, which is the PHP image's, unchanged.
+# curl is for the stack's health check, which is the PHP image's, unchanged. file and
+# poppler-utils (pdfinfo) read the assistant's sources as the PHP image does.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl tzdata \
+    && apt-get install -y --no-install-recommends ca-certificates curl tzdata file poppler-utils \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 65532 --home-dir /app --shell /usr/sbin/nologin app
 

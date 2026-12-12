@@ -15,6 +15,54 @@ operations:
         $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/ServiceUnavailable'
+  # A source's content is read for the type its extension names (finfo, and pdfinfo for
+  # a PDF's pages). Help and automation conversations take none: a message only.
+  POST /v1/organizations/{organization}/assistant/conversations/{conversation}/sources:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  GET /v1/organizations/{organization}/assistant/conversations/{conversation}/sources/{source}:
+    responses:
+      '200':
+        description: The source as it was given, as a download, with the type read from its content when it was kept; always with nosniff.
+        headers:
+          Content-Disposition:
+            required: true
+            schema:
+              type: string
+          X-Content-Type-Options:
+            required: true
+            schema:
+              type: string
+              enum: [nosniff]
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+          text/plain:
+            schema:
+              type: string
+          text/markdown:
+            schema:
+              type: string
+          text/csv:
+            schema:
+              type: string
+          application/json:
+            schema: {}
   POST /v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/decision:
     responses:
       '200':
