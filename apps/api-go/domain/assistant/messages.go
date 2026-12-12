@@ -240,25 +240,11 @@ func draftOf(r *web.Request, organization int64, raw []byte, fields *php.Object)
 // draftPrompt is WorkflowDraftContext::prompt: the draft as the model sees it, each
 // geofence's geometry a reference to its node with a short summary.
 func draftPrompt(target *php.Object) *php.Object {
-	copy, _ := php.Decode(php.Encode(target))
-	copied, _ := php.ObjectOf(copy)
-	workflow, isArray := php.ObjectOf(copied.Values["workflow"])
-	if !isArray {
-		return copied
-	}
-	nodes, isArray := php.ObjectOf(workflow.Values["nodes"])
-	if !isArray {
-		return copied
-	}
-	for _, index := range nodes.Keys {
-		node, isArray := php.ObjectOf(nodes.Values[index])
-		if !isArray {
-			continue
-		}
-		config, _ := php.ObjectOf(node.Values["config"])
-		geometry, hasGeometry := php.ObjectOf(config.Values["geometry"])
-		id, named := node.Values["id"].(string)
-		if !hasGeometry || !named {
+	var copied php.Value = clonedArray(target)
+	for _, node := range arrayCast(lookup(copied, "workflow", "nodes")) {
+		geometry, hasGeometry := lookup(node.Value, "config", "geometry").(*php.Object)
+		id, named := lookup(node.Value, "id").(string)
+		if !isArray(node.Value) || !hasGeometry || !named {
 			continue
 		}
 		reference := object("draft_geometry", id)
@@ -266,10 +252,11 @@ func draftPrompt(target *php.Object) *php.Object {
 		for _, key := range summary.Keys {
 			reference.Set(key, summary.Values[key])
 		}
-		config.Set("geometry", reference)
+		copied = setIn(copied, reference, "workflow", "nodes", node.Key, "config", "geometry")
 	}
+	out, _ := copied.(*php.Object)
 
-	return copied
+	return out
 }
 
 // geometrySummary is where a boundary is without its coordinates: how many points, and
