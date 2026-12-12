@@ -54,7 +54,14 @@ func MimeType(ctx context.Context, content []byte) (string, error) {
 		return "text/csv", nil
 	}
 
-	return magic(ctx, content)
+	kind, err := magic(ctx, content)
+	// PHP's magic database names anything opening with `%!` PostScript; newer ones
+	// (file 5.46, and Ubuntu's 5.45) want more of the header and call a bare one text.
+	if err == nil && kind == "text/plain" && bytes.HasPrefix(content, []byte("%!")) {
+		kind = "application/postscript"
+	}
+
+	return kind, err
 }
 
 // magic is the `file` command's answer from its magic database alone.
