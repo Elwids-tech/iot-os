@@ -23,6 +23,7 @@ import (
 	"app/domain/geospatial"
 	"app/domain/help"
 	"app/domain/integrations"
+	"app/domain/profiles"
 	"app/domain/tickets"
 	"app/support/api"
 	"app/support/input"
@@ -313,6 +314,13 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/health", Handler: devices.AutomationHealth, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/node-types", Handler: devices.AutomationNodeTypes, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag/resources", Handler: devices.AutomationResources, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/units", Handler: profiles.Units, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles", Handler: profiles.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}", Handler: profiles.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/artifacts", Handler: profiles.Artifacts, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/artifacts/active", Handler: profiles.ActiveArtifact, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/artifacts/{revision}", Handler: profiles.Artifact, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/transport-bindings", Handler: profiles.TransportBindings, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/dag/validate", Handler: devices.ValidateWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows", Handler: devices.StoreWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}", Handler: devices.ShowWorkflow, SignedIn: true, Organization: true},
@@ -569,19 +577,20 @@ type WellFormed struct{}
 // uuids are the path parameters the PHP routes constrain to UUIDs
 // (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php,
 // apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php,
-// apps/api/app/Domain/DeviceAdapters/routes.php).
+// apps/api/app/Domain/DeviceAdapters/routes.php, apps/api/app/Domain/DeviceProfiles/routes/api.php).
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
+	"{profile}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
 // each with the most digits it may have, or 0 for any number of them (a dashboard's
 // version is `[0-9]{1,9}`).
-var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0}
+var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0, "{revision}": 0}
 
 // shapes are the path parameters the PHP routes constrain with a pattern of their own
 // (`->where('preset', '[a-z_]+')`).

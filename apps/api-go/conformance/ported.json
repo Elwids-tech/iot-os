@@ -1284,6 +1284,34 @@
     "assistant.source": {
       "contract": "sha256:ec8e5aa8834cc587583852fc10d665509fdfced93e1b26949f78d5f41e406a86",
       "ported_in": "460"
+    },
+    "v1.units": {
+      "contract": "sha256:9edcd31fd67b82484f904200cb82caeaf6d4dfc74cd601421bcf00ebc8922661",
+      "ported_in": "464"
+    },
+    "v1.organizations.device-profiles.index": {
+      "contract": "sha256:91b0f51c5e35dcfebf5f8bf54f532a35ce3980b7cddea09739d7a31775bcbeb3",
+      "ported_in": "464"
+    },
+    "v1.organizations.device-profiles.show": {
+      "contract": "sha256:3c6e13d2abe6cbf440a9bf861e3b6ae10297e275cb05439fe115329f827f3a05",
+      "ported_in": "464"
+    },
+    "deviceProfileArtifact.index": {
+      "contract": "sha256:5aeafbfd1dacefd7259ef1c23c59b3c6c0bcbb53d379edb6d941ebc58dee8bd1",
+      "ported_in": "464"
+    },
+    "v1.organizations.device-profiles.artifacts.active": {
+      "contract": "sha256:48b2d59e1003667f6c34b09babeebaac8e061064edc6c015c79574078f8a9966",
+      "ported_in": "464"
+    },
+    "v1.organizations.device-profiles.artifacts.show": {
+      "contract": "sha256:bf87ae6760961c26a8e71a62cd2ad3aef9c2f41a17328e52eb77990615df339a",
+      "ported_in": "464"
+    },
+    "v1.organizations.transport-bindings.index": {
+      "contract": "sha256:f9ee43d257b07992686d44a73094c44d00ca2ea1e8827f62bc8b9480d7b55de9",
+      "ported_in": "464"
     }
   }
 }

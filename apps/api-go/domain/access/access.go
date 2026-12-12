@@ -108,11 +108,14 @@ type Binding struct {
 	// Key is the column the path names it by: "" for `uuid`, or `id` for a record whose
 	// key is a UUID (`HasUuids`); such a record's Bound.ID is 0.
 	Key string
+	// Scope narrows the rows, as a model's global scope does (`deleted_at is null` for
+	// a soft-deleting model), or is "".
+	Scope string
 }
 
 // Bind registers a binding. It is meant for init functions.
 func Bind(binding Binding) {
-	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization, "", binding.Key})
+	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization, binding.Scope, binding.Key})
 }
 
 func (c *Context) BoundAt(param string) *Bound { return c.bound[param] }
