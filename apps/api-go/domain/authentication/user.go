@@ -82,3 +82,12 @@ func Current(r *web.Request) *User {
 // SignedIn reports whether someone is signed in, for the middleware that keeps their
 // responses out of the browser's cache.
 func SignedIn(r *web.Request) bool { return Current(r) != nil }
+
+// AuthIdentifier, AuthPassword and AuthRememberToken make User the framework's
+// auth.Authenticatable. The identifier is the text of the id the framework wrote
+// before, so sessions it signed keep matching their people.
+func (u User) AuthIdentifier() string { return strconv.FormatInt(u.ID, 10) }
+
+func (u User) AuthPassword() string { return u.Password }
+
+func (u User) AuthRememberToken() string { return u.RememberToken }
