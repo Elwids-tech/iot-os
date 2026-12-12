@@ -110,7 +110,7 @@ func TwoStep(r *web.Request) *web.Response {
 	// One check at a time per person, so a code or recovery code sent twice at once
 	// still signs in only once (SC-007).
 	remaining, accepted := -1, false
-	err = cache.Lock(r, "two_step.challenge."+strconv.FormatInt(user.ID, 10), 10*time.Second).BlockRun(r, 5*time.Second, func(ctx context.Context) error {
+	err = cache.Lock("two_step.challenge."+strconv.FormatInt(user.ID, 10), 10*time.Second).BlockRun(r, 5*time.Second, func(ctx context.Context) error {
 		if recoveryCode != nil {
 			left, err := useRecoveryCode(ctx, user, *recoveryCode)
 			if errors.Is(err, errNotARecoveryCode) {
