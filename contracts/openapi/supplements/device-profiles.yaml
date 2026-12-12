@@ -84,10 +84,16 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/DraftConflict'
+      # An archived profile, a profile that is not an unused draft: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   PATCH /v1/organizations/{organization}/device-profiles/{profile}:
     responses:
       '409':
         $ref: '#/components/responses/DraftConflict'
+      # An archived profile, a profile that is not an unused draft: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-profiles/{profile}/archive:
     description: >-
       Archives a profile nothing uses, so it leaves profile pickers and cannot be edited,
@@ -130,10 +136,34 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/DraftConflict'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/parameter-groups:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # An archived profile: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  PATCH /v1/organizations/{organization}/device-profiles/{profile}/parameter-groups/{group}:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # An archived profile: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  DELETE /v1/organizations/{organization}/device-profiles/{profile}/parameter-groups/{group}:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # An archived profile: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   PUT /v1/organizations/{organization}/device-profiles/{profile}/group-order:
     responses:
       '409':
         $ref: '#/components/responses/DraftConflict'
+      # An archived profile: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-profiles/{profile}/validate:
     responses:
       '409':

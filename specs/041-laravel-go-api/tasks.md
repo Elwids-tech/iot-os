@@ -722,6 +722,15 @@ Notes from building Phase 4:
   templates, the active artifact), the published artifacts, the transport bindings,
   and the unit catalogue, which the prebuild step now copies into the build. A deleted
   profile is not found (the path binding gained a scope).
+
+  Part 12l-3b ports the profile's own writes and its parameter groups: create, edit,
+  delete an unused draft, archive and restore, and a group's create, edit, delete and
+  reorder. Every edit runs under the profile's lock, refuses a stale draft revision
+  (409) and an archived profile, and turns a published profile back into a draft. The
+  contract now lets edit, delete and the group operations answer 422 with a message
+  only, and the group operations 409, as PHP does. PHP answers 500 to a delete whose
+  draft revision is in the query string (its `snapshot(?int)` gets a string); the
+  portal sends it in the body, so the recording does too.
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP

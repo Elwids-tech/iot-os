@@ -1312,6 +1312,42 @@
     "v1.organizations.transport-bindings.index": {
       "contract": "sha256:f9ee43d257b07992686d44a73094c44d00ca2ea1e8827f62bc8b9480d7b55de9",
       "ported_in": "464"
+    },
+    "v1.organizations.device-profiles.store": {
+      "contract": "sha256:29839f3edcfadef2315214bcf39607bc6a30b790a112f969dfea4c7fec65c77e",
+      "ported_in": "465"
+    },
+    "v1.organizations.device-profiles.update": {
+      "contract": "sha256:023316a16f805a3066f1fb6968829563efc8739354fbd788528fd6035fbf1f2d",
+      "ported_in": "465"
+    },
+    "v1.organizations.device-profiles.destroy": {
+      "contract": "sha256:b3d89d35ad371bca91ae65057448d05aaed16f3c3901ad59f620799a29e3d67e",
+      "ported_in": "465"
+    },
+    "v1.organizations.device-profiles.archive": {
+      "contract": "sha256:2d267066c9be045f081f1c895e1eb28c916f3e427c3c60836477ec44ccd46171",
+      "ported_in": "465"
+    },
+    "v1.organizations.device-profiles.restore": {
+      "contract": "sha256:98f70b31615aa9588ded484538b9d8e299bf475e3b0701d3d06f69dbdc222ba7",
+      "ported_in": "465"
+    },
+    "v1.organizations.device-profiles.parameter-groups.store": {
+      "contract": "sha256:ad6705d54caabbd85398616740772e138bb2396c7a1fd5618f98d541e4b281e6",
+      "ported_in": "465"
+    },
+    "profileParameterGroup.update": {
+      "contract": "sha256:2e8a82647432b08d7ed891ecc5dcbc61800528021f7c5f16d0cb602c1b23ea12",
+      "ported_in": "465"
+    },
+    "profileParameterGroup.destroy": {
+      "contract": "sha256:2f40b51e62ec225ed4db5cc8937193805d3ad9fb217e70e2fcaab322915c72a7",
+      "ported_in": "465"
+    },
+    "profileParameterGroup.reorder": {
+      "contract": "sha256:5c719412acc4b7017643b1ba9e2a44d24729fc5c8a3e228d53951422a0db0deb",
+      "ported_in": "465"
     }
   }
 }
