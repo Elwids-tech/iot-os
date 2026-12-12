@@ -267,6 +267,12 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if other, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); holds && !present {
 				message = "The " + f.display() + " field must be present when " + ifNamed(rule.args[0], path, row) + " is " + other + "."
 			}
+		case "prohibited":
+			// Implicit: a field that is sent and filled is refused; missing or blank
+			// passes.
+			if Required(value) {
+				message = "The " + f.display() + " field is prohibited."
+			}
 		case "accepted":
 			// Implicit, as `required` is: judged when the field is missing too.
 			if !accepted(value) {

@@ -250,3 +250,52 @@ func scoreOf(a *article, query string) int {
 
 	return score
 }
+
+// Citation is one guide an answer of Ask Help cites, at the revision it read.
+type Citation struct {
+	Slug     string
+	Revision php.Value
+}
+
+// Readable is HelpAnswers::visible's check: whether the person may still read the
+// overview of the answer's page and every guide it cites, at the revision it cited.
+// The Organization middleware has let in only members and super administrators.
+func Readable(r *web.Request, context string, citations []Citation) (bool, error) {
+	lib, err := catalog()
+	if err != nil {
+		return false, err
+	}
+	known, has := lib.Contexts.Get(context)
+	page, isArray := php.ObjectOf(known)
+	if !has || !isArray {
+		return false, nil
+	}
+	articles := map[string]*article{}
+	for _, a := range permitted(r, lib) {
+		articles[a.Slug] = a
+	}
+	overview, _ := page.Values["overview"].(string)
+	if articles[overview] == nil {
+		return false, nil
+	}
+	for _, citation := range citations {
+		cited := articles[citation.Slug]
+		if cited == nil || !identical(cited.Meta.Values["revision"], citation.Revision) {
+			return false, nil
+		}
+	}
+
+	return true, nil
+}
+
+// identical is PHP's `===` between two scalars: the same kind and the same value.
+func identical(a, b php.Value) bool {
+	switch a := a.(type) {
+	case nil:
+		return b == nil
+	case bool, string, php.Int, php.Float:
+		return a == b
+	}
+
+	return false
+}
