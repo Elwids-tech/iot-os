@@ -714,6 +714,14 @@ Notes from building Phase 4:
   never reported was read for its datatype; now the validation error it already
   earned. Next: discovery and onboarding (D3).
 - [ ] T059 [US4] Port DeviceProfiles by the recipe
+  Part 12l-3a ports the studio's reads (`domain/profiles`): the profile list (every
+  word of the search in the name, code, category or description; archived profiles
+  only when asked for; with Device.view, how many unarchived devices use any of its
+  revisions), one profile as the studio edits it (groups, parameters with their
+  calculation, unit quantity and whether a published artifact holds them, alarm
+  templates, the active artifact), the published artifacts, the transport bindings,
+  and the unit catalogue, which the prebuild step now copies into the build. A deleted
+  profile is not found (the path binding gained a scope).
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP

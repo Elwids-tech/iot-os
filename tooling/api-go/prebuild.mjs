@@ -9,7 +9,8 @@
 //   - the hash of the public contract, and each operation and each route outside the
 //     contract with its own hash, which the gate answers for;
 //   - the Help library (apps/api/resources/help): its contexts and each article's
-//     source, which the build checks and renders as HelpCatalog does.
+//     source, which the build checks and renders as HelpCatalog does;
+//   - the unit catalogue (contracts/units/v1/units.json), as UnitCatalogue reads it.
 //
 // ./taskw, the image and CI run it before `go build`; a build without it does not compile.
 //
@@ -67,6 +68,8 @@ export function buildInformation(repository = root) {
         .sort()
         .map((name) => ({ file: name, source: readFileSync(join(help, name), 'utf8') })),
     },
+    // As written: the build decodes it as UnitCatalogue does.
+    units: readFileSync(join(repository, 'contracts/units/v1/units.json'), 'utf8'),
   }
 }
 

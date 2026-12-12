@@ -46,6 +46,8 @@ type Info struct {
 	Operations []Operation `json:"operations"`
 	Unlisted   []Route     `json:"unlisted"`
 	Help       Help        `json:"help"`
+	// Units is contracts/units/v1/units.json as written.
+	Units string `json:"units"`
 }
 
 // Help is the Help library as apps/api/resources/help holds it.
