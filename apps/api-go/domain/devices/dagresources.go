@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -34,35 +33,53 @@ type cachedNodeTypes struct {
 // only with runtime releases, so while the runtime is starting the last copy answers,
 // marked stale.
 func AutomationNodeTypes(r *web.Request) *web.Response {
-	ctx := r.Context()
 	if _, refused := workflowAllowed(r, authorization.WorkflowView); refused != nil {
 		return refused
 	}
+
+	return respond(AutomationRegistry(r.Context()))
+}
+
+// respond is a request's answer from what a shared lookup returned.
+func respond(answer *php.Object, refused *web.Response, err error) *web.Response {
+	switch {
+	case err != nil:
+		return web.Fail(err)
+	case refused != nil:
+		return refused
+	}
+
+	return runtime.JSON(answer)
+}
+
+// AutomationRegistry is DagController::registry once the person may view automations:
+// the runtime's node types, or while it is starting the last copy, marked stale.
+func AutomationRegistry(ctx context.Context) (*php.Object, *web.Response, error) {
 	types, refusedByRuntime, err := runtime.Get(ctx, "/internal/dag/node-types", nil)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	if refusedByRuntime != nil {
 		kept, found, err := cache.Get[cachedNodeTypes](ctx, nodeTypesKey)
 		if err != nil {
-			return web.Fail(err)
+			return nil, nil, err
 		}
 		if refusedByRuntime.Status != http.StatusServiceUnavailable || !found {
-			return refusedByRuntime
+			return nil, refusedByRuntime, nil
 		}
 		catalog, _ := php.Decode([]byte(kept.Data))
 		answer := data(catalog)
 		answer.Set("meta", pairs("stale", true, "cached_at", kept.CachedAt))
 
-		return runtime.JSON(answer)
+		return answer, nil, nil
 	}
 	now := time.Now()
 	// Cache::forever: kept until a later catalog replaces it.
 	if err := cache.Put(ctx, nodeTypesKey, cachedNodeTypes{Data: string(php.Encode(types)), CachedAt: iso8601(&now).(string)}, 100*365*24*time.Hour); err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 
-	return runtime.JSON(data(types))
+	return data(types), nil, nil
 }
 
 // resourcesPerPage is DagController::resources' page size.
@@ -74,9 +91,7 @@ const resourcesPerPage = 25
 // to control, only active, applied devices with a command point that reports its
 // state, and only those points, each with the automatic value of an override point.
 func AutomationResources(r *web.Request) *web.Response {
-	ctx := r.Context()
-	in, refused := workflowAllowed(r, authorization.WorkflowView)
-	if refused != nil {
+	if _, refused := workflowAllowed(r, authorization.WorkflowView); refused != nil {
 		return refused
 	}
 	query := api.Query(r)
@@ -86,28 +101,38 @@ func AutomationResources(r *web.Request) *web.Response {
 			fields.Set(name, rules.From(value))
 		}
 	}
+
+	return respond(AutomationResourceList(r.Context(), fields))
+}
+
+// AutomationResourceList is DagController::resources once the person may view
+// automations, of the input as Laravel holds it: a query's text, or a tool's JSON.
+func AutomationResourceList(ctx context.Context, fields *php.Object) (*php.Object, *web.Response, error) {
+	in := access.In(ctx)
 	if invalid := rules.Validate(fields, [][2]string{
 		{"search", "sometimes|nullable|string|max:255"}, {"page", "sometimes|integer|min:1"},
 		{"controllable", "sometimes|boolean"}, {"device_uuid", "sometimes|uuid"},
 	}); invalid.Any() {
-		return invalid.Response()
+		return nil, invalid.Response(), nil
 	}
-	controllable := booleanQuery(query["controllable"])
+	controllable := booleanInput(fields.Values["controllable"])
 	if controllable {
 		if refused := access.Authorize(ctx, authorization.DeviceCommand); refused != nil {
-			return refused
+			return nil, refused, nil
 		}
 	}
+	// `$r->integer('page', 1)`.
 	page := int64(1)
-	if text, isText := query["page"].(string); isText {
-		page, _ = strconv.ParseInt(strings.TrimSpace(text), 10, 64)
+	if value, sent := fields.Get("page"); sent && value != nil {
+		page = rules.Whole(value)
 	}
 
 	where, args := []string{"d.organization_id = ?", "d.applied_configuration_uuid is not null"}, []any{in.OrganizationID}
-	if search, isText := query["search"].(string); isText && strings.TrimSpace(search) != "" {
+	// `$r->filled()`: text that is not blank.
+	if search, isText := fields.Values["search"].(string); isText && strings.TrimSpace(search) != "" {
 		where, args = append(where, "d.name like ?"), append(args, "%"+search+"%")
 	}
-	if device, isText := query["device_uuid"].(string); isText && strings.TrimSpace(device) != "" {
+	if device, isText := fields.Values["device_uuid"].(string); isText && strings.TrimSpace(device) != "" {
 		where, args = append(where, "d.uuid = cast(? as uuid)"), append(args, device)
 	}
 	if controllable {
@@ -121,7 +146,7 @@ func AutomationResources(r *web.Request) *web.Response {
 	condition := strings.Join(where, " and ")
 	total, err := db.SelectOne[int64](ctx, `select count(*) from public.devices d where `+condition, args...)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	devices, err := db.Select[struct {
 		ID                       int64
@@ -135,7 +160,7 @@ func AutomationResources(r *web.Request) *web.Response {
 		from public.devices d where `+condition+` order by d.id limit ? offset ?`,
 		append(args, resourcesPerPage, (page-1)*resourcesPerPage)...)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	ids := make([]int64, len(devices))
 	for i, d := range devices {
@@ -143,7 +168,7 @@ func AutomationResources(r *web.Request) *web.Response {
 	}
 	polled, err := pollsOf(ctx, ids)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 
 	items := php.List{}
@@ -155,14 +180,14 @@ func AutomationResources(r *web.Request) *web.Response {
 			// without its profile is a server error, as in PHP.
 			text, isText := at(definition, "profile_canonical_json").(string)
 			if !isText {
-				return web.Fail(fmt.Errorf("device %s: its applied configuration holds no profile", d.UUID))
+				return nil, nil, fmt.Errorf("device %s: its applied configuration holds no profile", d.UUID)
 			}
 			profile, _ := php.Decode([]byte(text))
 			mappings, _ := at(definition, "mappings").(php.List)
 			overrides := map[string]overridePoint{}
 			if controllable {
 				if overrides, err = overridePoints(ctx, d.ID); err != nil {
-					return web.Fail(err)
+					return nil, nil, err
 				}
 			}
 			listed, _ := at(profile, "parameters").(php.List)
@@ -199,7 +224,7 @@ func AutomationResources(r *web.Request) *web.Response {
 	}
 	duration, err := db.SelectOne[*string](ctx, `select override_default_duration from public.organizations where id = ?`, in.OrganizationID)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	var offered php.Value
 	if duration != nil {
@@ -209,18 +234,24 @@ func AutomationResources(r *web.Request) *web.Response {
 	answer.Set("meta", pairs("current_page", php.Int(page), "last_page", php.Int(max((total+resourcesPerPage-1)/resourcesPerPage, 1)),
 		"total", php.Int(total), "override_default_duration", offered))
 
-	return runtime.JSON(answer)
+	return answer, nil, nil
 }
 
-// booleanQuery is `$request->boolean()`: true for 1, "1", "true", "on" and "yes".
-func booleanQuery(value any) bool {
-	text, isText := value.(string)
-	if !isText {
-		return false
-	}
-	switch strings.ToLower(text) {
-	case "1", "true", "on", "yes":
-		return true
+// booleanInput is `$request->boolean()`: true for true, 1, and the texts "1", "true",
+// "on" and "yes".
+func booleanInput(value php.Value) bool {
+	switch v := value.(type) {
+	case bool:
+		return v
+	case php.Int:
+		return v == 1
+	case php.Float:
+		return v == 1
+	case string:
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "on", "yes":
+			return true
+		}
 	}
 
 	return false

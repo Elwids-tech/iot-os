@@ -176,7 +176,7 @@ func mayOnboard(in *access.Context, recordOrganization *int64) *web.Response {
 }
 
 // allowed is AssistantAccess::conversation.
-func allowed(r *web.Request, in *access.Context, c *conversation) (*web.Response, error) {
+func allowed(r context.Context, in *access.Context, c *conversation) (*web.Response, error) {
 	if c.UserID != in.User.ID || c.OrganizationID != in.OrganizationID {
 		return api.Message(http.StatusNotFound, ""), nil
 	}

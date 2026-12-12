@@ -31,8 +31,8 @@ var (
 const helpUnsupported = "The approved guides do not contain enough information to answer that question. You can read the related guides below or ask a more specific usage question."
 
 // write is RunAssistant::handle: the worker takes the queued reply, writes it and
-// settles what it cost. Ask Help replies are written here; the other scopes' are not
-// ported yet (Part 12l), and fail as a stopped worker's do.
+// settles what it cost. Ask Help and automation editor replies are written here; the
+// other scopes' are not ported yet (Part 12l), and fail as a stopped worker's do.
 func (j RunAssistant) write(ctx context.Context) error {
 	found, err := db.Select[run](ctx, `select `+runColumns+` where id = ?::uuid`, j.Run)
 	if err != nil || len(found) == 0 {
@@ -45,7 +45,7 @@ func (j RunAssistant) write(ctx context.Context) error {
 	if c == nil {
 		return nil
 	}
-	if c.Scope != "help" {
+	if c.Scope != "help" && c.Scope != "automation" {
 		return errors.New("the assistant's " + c.Scope + " replies are not written by this build yet (spec 041, Part 12l)")
 	}
 	now := time.Now().UTC().Truncate(time.Second)
@@ -61,6 +61,9 @@ func (j RunAssistant) write(ctx context.Context) error {
 		return err
 	}
 	x := &found[0]
+	if c.Scope == "automation" {
+		return (&automationReply{run: x, conversation: c}).write(ctx)
+	}
 
 	h := &helpReply{run: x, conversation: c}
 	failure := h.answer(ctx)

@@ -102,7 +102,7 @@ func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 	if !reflect.DeepEqual(query, want.Query) {
 		rt.t.Errorf("example %s: asked the runtime with %v, the PHP application with %v", name, query, want.Query)
 	}
-	if len(want.Body) > 0 {
+	if len(want.Body) > 0 && string(want.Body) != "null" {
 		var got, sent any
 		body, _ := io.ReadAll(r.Body)
 		if err := json.Unmarshal(body, &got); err != nil {
@@ -116,6 +116,12 @@ func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 				rt.t.Errorf("example %s: %s in what was sent the runtime is not a UUID: %s", name, place, body)
 			}
 			generatedAt(sent, place)
+		}
+		for _, place := range want.GeneratedWithin {
+			if !generatedWithin(got, place) {
+				rt.t.Errorf("example %s: %s in what was sent the runtime holds no UUID made while answering: %s", name, place, body)
+			}
+			generatedWithin(sent, place)
 		}
 		for _, place := range want.Moments {
 			if !atMoment(got, place) {

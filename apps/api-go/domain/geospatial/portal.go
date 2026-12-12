@@ -75,19 +75,31 @@ func pageMeta(page, perPage int, total int64) *php.Object {
 // GeofencePortalIndex answers `GET /v1/organizations/{organization}/geofences`: the
 // organization's geofences by name, those whose name holds `search`, 25 a page.
 func GeofencePortalIndex(r *web.Request) *web.Response {
-	ctx := r.Context()
-	if refused := portalAllowed(r, nil, authorization.DeviceView); refused != nil {
+	list, refused, err := GeofenceList(r.Context(), queryFields(r, "search", "page", "per_page"))
+	switch {
+	case err != nil:
+		return web.Fail(err)
+	case refused != nil:
 		return refused
 	}
-	fields := queryFields(r, "search", "page", "per_page")
+
+	return runtime.JSON(list)
+}
+
+// GeofenceList is GeofenceController::index of the input as Laravel holds it: a
+// query's text, or the automation assistant's JSON.
+func GeofenceList(ctx context.Context, fields *php.Object) (*php.Object, *web.Response, error) {
+	if refused := access.Authorize(ctx, authorization.DeviceView); refused != nil {
+		return nil, refused, nil
+	}
 	if invalid := rules.Validate(fields, [][2]string{{"search", "sometimes|nullable|string|max:255"}, {"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"}}); invalid.Any() {
-		return invalid.Response()
+		return nil, invalid.Response(), nil
 	}
 	page, perPage := 1, 25
-	if value, sent := fields.Get("page"); sent {
+	if value, sent := fields.Get("page"); sent && value != nil {
 		page = int(rules.Whole(value))
 	}
-	if value, sent := fields.Get("per_page"); sent {
+	if value, sent := fields.Get("per_page"); sent && value != nil {
 		perPage = int(rules.Whole(value))
 	}
 	in := access.In(ctx)
@@ -100,25 +112,25 @@ func GeofencePortalIndex(r *web.Request) *web.Response {
 	}
 	total, err := db.SelectOne[int64](ctx, `select count(*) from public.geofences where `+where, args...)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	fences, err := db.Select[Fence](ctx, `select `+fenceColumns+` from public.geofences where `+where+` order by name limit ? offset ?`,
 		append(args, perPage, (page-1)*perPage)...)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	list := php.List{}
 	for i := range fences {
 		view, err := View(ctx, &fences[i])
 		if err != nil {
-			return web.Fail(err)
+			return nil, nil, err
 		}
 		list = append(list, view)
 	}
 	out := dataOf(list)
 	out.Set("meta", pageMeta(page, perPage, total))
 
-	return runtime.JSON(out)
+	return out, nil, nil
 }
 
 // boundFence is the geofence the path names, of whichever organization.

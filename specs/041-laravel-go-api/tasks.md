@@ -1206,6 +1206,16 @@ Notes from building Phase 4:
   (`dag.resources`, 25 a page; asked for devices to control, only those whose applied
   mapping commands a point that reports its state, each with its override point's
   automatic value).
+  Part 12l-2b writes automation editor replies in the Go worker: Laravel AI's streamed
+  agent loop for OpenAI's Responses API and Anthropic's Messages API (eight steps, one
+  tool call a step, each step resending the provider's own output and the tools'
+  results), the reply's text written for the editor a quarter of a second at a time,
+  and the automation tool's five actions (`discover`, `schema`, `find_devices`,
+  `find_geofences`, `preview_workflow`). A preview restores the draft's boundaries,
+  completes bindings as the editor writes them, refuses outdated ones, compiles the
+  graph in the runtime and keeps it as the conversation's one pending proposal. The
+  recorder runs PHP's worker against a fake provider that streams; the test replays
+  each request in order, a proposal's new id in a tool's result included.
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 

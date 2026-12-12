@@ -90,6 +90,10 @@ type RuntimeExchange struct {
 		// Generated are the places in the body (dotted paths) that hold a UUID made while
 		// answering, so two bodies made at different times compare equal.
 		Generated []string `json:"generated"`
+		// GeneratedWithin are the places in the body (dotted paths) whose text holds a
+		// UUID made while answering, as the result of a tool shown to the provider holds
+		// the proposal the tool made.
+		GeneratedWithin []string `json:"generated_within"`
 		// Moments are the places in the body that hold the time the request was made.
 		Moments []string `json:"moments"`
 		// Unordered are the lists of the body (dotted paths) that come in no order.
@@ -515,6 +519,20 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 // is false when a place holds no UUID.
 func generatedAt(body any, path string) bool {
 	return placed(body, strings.Split(path, "."), func(text string) (string, bool) { return "a UUID", api.IsUUID(text) })
+}
+
+// orderedUUID is a version 7 UUID, as Laravel makes for a model's key; the fixtures'
+// own UUIDs are version 4.
+var orderedUUID = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}`)
+
+// generatedWithin puts a placeholder for each UUID made while answering in the text a
+// place holds. It is false when the text holds none.
+func generatedWithin(body any, path string) bool {
+	return placed(body, strings.Split(path, "."), func(text string) (string, bool) {
+		replaced := orderedUUID.ReplaceAllString(text, "<a UUID>")
+
+		return replaced, replaced != text
+	})
 }
 
 // sealedAt puts what a place holds, opened with the application key both applications

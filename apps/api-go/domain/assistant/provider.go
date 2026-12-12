@@ -161,6 +161,14 @@ func validate(provider string, decoded php.Value) *Failure {
 }
 
 func objectKey(value php.Value, key string) (php.Value, bool) {
+	if list, isList := value.(php.List); isList {
+		index, err := strconv.Atoi(key)
+		if err != nil || index < 0 || index >= len(list) || strconv.Itoa(index) != key {
+			return nil, false
+		}
+
+		return list[index], true
+	}
 	object, isObject := value.(*php.Object)
 	if !isObject {
 		return nil, false
@@ -169,7 +177,7 @@ func objectKey(value php.Value, key string) (php.Value, bool) {
 	return object.Get(key)
 }
 
-// lookup is data_get through objects.
+// lookup is data_get through arrays, lists or not.
 func lookup(value php.Value, path ...string) php.Value {
 	for _, key := range path {
 		found, has := objectKey(value, key)

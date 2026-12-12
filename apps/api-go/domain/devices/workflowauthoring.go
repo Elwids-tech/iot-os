@@ -848,3 +848,10 @@ func SimulateWorkflow(r *web.Request) *web.Response {
 
 	return runtime.JSON(php.Array(result))
 }
+
+// CompileAutomation is DagAuthoring::compile for the automation assistant's previews:
+// the graph checked against the devices it binds, then compiled by the runtime under
+// the automation's UUID and a new version.
+func CompileAutomation(ctx context.Context, graph php.Value, uuid string) (php.Value, *web.Response, error) {
+	return compileAutomation(ctx, access.In(ctx), graph, uuid, "")
+}
