@@ -308,6 +308,12 @@ type point struct {
 	parameter php.Value
 	name      string
 	state     string
+	// via is `placement` or `parameter_placement`; key, label and unit are the
+	// parameter's as DeviceParameters::of gives them (its placement's key when the
+	// configuration no longer has it).
+	via        string
+	key, label string
+	unit       php.Value
 }
 
 // pointsAt is EntityPoints::at: every point at the entities, through a device's
@@ -430,8 +436,9 @@ func pointsAt(ctx context.Context, entities []int64) ([]point, error) {
 					name = rules.String(named)
 				}
 			}
-			candidates = append(candidates, candidate{point: point{entity: row.EntityID, device: row.DeviceID, parameter: uuid, name: name},
-				order: [3]int64{since, row.ID, 0}})
+			key, label, unit := parameterDetail(parameter)
+			candidates = append(candidates, candidate{point: point{entity: row.EntityID, device: row.DeviceID, parameter: uuid, name: name,
+				via: "placement", key: key, label: label, unit: unit}, order: [3]int64{since, row.ID, 0}})
 		}
 	}
 	for _, row := range placements {
@@ -442,13 +449,19 @@ func pointsAt(ctx context.Context, entities []int64) ([]point, error) {
 		if row.ParamUUID != nil {
 			uuid = *row.ParamUUID
 		}
-		_, has := byDevice[row.DeviceID].parameters.Get(uuid)
+		known, has := byDevice[row.DeviceID].parameters.Get(uuid)
 		name := ""
 		if row.LeafName != nil {
 			name = *row.LeafName
 		}
-		candidates = append(candidates, candidate{point: point{entity: row.EntityID, device: row.DeviceID, parameter: uuid, name: name},
-			missing: !has, order: [3]int64{row.StartedAt, row.ID, 1}})
+		placed := point{entity: row.EntityID, device: row.DeviceID, parameter: uuid, name: name, via: "parameter_placement"}
+		if has {
+			parameter, _ := php.ObjectOf(known)
+			placed.key, placed.label, placed.unit = parameterDetail(parameter)
+		} else if row.ParamKey != nil {
+			placed.key, placed.label = *row.ParamKey, *row.ParamKey
+		}
+		candidates = append(candidates, candidate{point: placed, missing: !has, order: [3]int64{row.StartedAt, row.ID, 1}})
 	}
 	sort.SliceStable(candidates, func(i, j int) bool {
 		a, b := candidates[i].order, candidates[j].order
@@ -489,6 +502,18 @@ func pointsAt(ctx context.Context, entities []int64) ([]point, error) {
 	}
 
 	return points, nil
+}
+
+// parameterDetail is a profile parameter's key, label (its key when it has none) and
+// unit, as DeviceParameters::of reads them.
+func parameterDetail(parameter *php.Object) (string, string, php.Value) {
+	key := rules.String(lookup(parameter, "key"))
+	label := key
+	if named := lookup(parameter, "label"); named != nil {
+		label = rules.String(named)
+	}
+
+	return key, label, lookup(parameter, "unit")
 }
 
 // asciiLower is PHP's strtolower: ASCII letters only.
