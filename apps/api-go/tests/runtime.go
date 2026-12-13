@@ -19,6 +19,9 @@ const RuntimeToken = "recorded-runtime-token-0123456789"
 // ManagerToken is the token it gives the adapter manager, which the same fake answers.
 const ManagerToken = "recorded-manager-token-0123456789"
 
+// BrokerAdminToken is broker-admin's token in tooling/api-go/record/firmware-kits.php.
+const BrokerAdminToken = "recorded-broker-token-0123456789"
+
 // Runtime is a fake device runtime. Before a recorded request is replayed it is told
 // what the PHP application asked the runtime then, and what the runtime answered; it
 // fails the test when this application asks something else, asks when PHP did not,

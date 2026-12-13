@@ -453,10 +453,17 @@ Notes from building Phase 4:
   in `api_go.jobs`, failures in `api_go.failed_jobs`. Added: the heartbeat
   (`support/operations`), a tick in every worker and long-running command under
   IOT_WORKER_NAME and a once-a-minute `scheduler` task, at most every 15 seconds, while
-  IOT_OPS_ENABLED is on, in the row PHP writes. Not yet: the metrics endpoint is not
-  ported, and PHP's reads `public.jobs` and `public.failed_jobs`; on a Go build its
-  queue depth and failures are the `api_go` tables, so the port must read those.
-  Each default-queue job is ported with its domain.
+  IOT_OPS_ENABLED is on, in the row PHP writes. Part 15a ports the metrics endpoint
+  (`/internal/ops/metrics`), which on a Go build reads the queue depth and failures of
+  the `api_go` tables, and the readiness probe (`/health/ready`). It also ports the
+  request log that fills the metrics' HTTP window, counted once per request in one
+  upsert. The framework already sends an `X-Request-Id` on every response, which PHP
+  sends only while operations are on; with operations on, a caller's ID is replaced as
+  PHP replaces it. It ports the monitoring ingest as well: Alertmanager's alerts and the
+  host watchdog's go into the event log, the alerts are emailed to the operator when
+  their settings ask (`DeliverNotificationEmail` on the alerts queue), and the watchdog
+  reads the operator's watchdog settings. Each default-queue job is ported with its
+  domain.
 - T044 so far: the challenge. A right password for a person with two-step on leaves a
   pending sign-in in the session (`two_step.pending`, five minutes, five attempts) and
   answers 202 with the methods; `v1.auth.two-step` takes an authenticator code
@@ -1454,6 +1461,12 @@ Notes from building Phase 4:
   templates and the contracts as the PHP image does (IOT_FIRMWARE_PATH,
   IOT_CONTRACTS_PATH). The replay test compares each zip's files with PHP's; the zips'
   bytes differ.
+  Part 13f-2 (#487) ports firmware kits and connection settings (4 operations): a
+  direct device's settings with its connection kit, a gateway's after broker-admin gives
+  it its access (BrokerProvisioner), and either one inside a starter. A gateway kit
+  takes what the request leaves out from the gateway's saved selection, each profile at
+  its newest revision. The MQTT endpoint and CA are DEVICE_MQTT_PUBLIC_URL and
+  DEVICE_MQTT_CA_FILE; the replay test has broker-admin answered by the fake runtime.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

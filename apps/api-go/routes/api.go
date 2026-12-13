@@ -280,6 +280,10 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/devices/events", Handler: devices.ReceiveEvent, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/events/batch", Handler: devices.ReceiveEvents, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/automation-command-check", Handler: devices.AutomationCommandCheck, Runtime: true},
+	// The platform's own monitoring sends with the ingest token, which the handler checks.
+	{Method: http.MethodPost, Path: "/internal/notifications/alertmanager", Handler: devices.Alertmanager},
+	{Method: http.MethodPost, Path: "/internal/notifications/watchdog", Handler: devices.Watchdog},
+	{Method: http.MethodGet, Path: "/internal/notifications/watchdog-preferences", Handler: devices.WatchdogPreferences},
 	// An adapter runtime signs with its tenant's token, which the handler checks.
 	{Method: http.MethodPost, Path: "/internal/adapters/events", Handler: adapters.ReceiveEvent, Reporter: true},
 	// The webhook receiver signs with its own token.
@@ -378,6 +382,11 @@ var Operations = []Operation{
 	// profiles (spec 041, Part 13f).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/firmware/targets", Handler: firmware.Targets, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/firmware/starters", Handler: firmware.Starter, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	// A device's or gateway's settings, alone or in a firmware kit (Part 13f-2).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/connection-settings", Handler: firmware.DeviceSettings, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways/{gateway}/connection-settings", Handler: firmware.GatewaySettings, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/firmware-kit", Handler: firmware.DeviceKit, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways/{gateway}/firmware-kit", Handler: firmware.GatewayKit, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	// Discovery: Sparkplug connections, gateways and the sources they reported (spec 041, T065).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sparkplug-connections", Handler: devices.SparkplugConnections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/gateways", Handler: devices.SparkplugGateways, SignedIn: true, Organization: true},

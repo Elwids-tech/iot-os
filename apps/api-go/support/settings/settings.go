@@ -101,9 +101,6 @@ type Settings struct {
 	StreamsMaxOpen, StreamsPerApplication, StreamsPerOrganization int
 	// BrokerURL is where the runtime reaches the MQTT broker (`devices.broker_url`).
 	BrokerURL string
-	// BrokerAdminURL and BrokerAdminToken reach broker-admin, which alone changes the
-	// broker's clients (`devices.broker_admin_url`, `devices.broker_admin_token`, ADR-019).
-	BrokerAdminURL, BrokerAdminToken string
 	// AdapterPrivateEndpoints lets data sources reach private addresses
 	// (IOT_ADAPTER_ALLOW_PRIVATE_BROKERS, `adapters.allow_private_endpoints`).
 	AdapterPrivateEndpoints bool
@@ -112,6 +109,11 @@ type Settings struct {
 	// ContractsPath is the repository's contracts/ likewise (IOT_CONTRACTS_PATH,
 	// `devices.contracts_path`).
 	FirmwarePath, ContractsPath string
+	// BrokerAdminURL and BrokerAdminToken reach broker-admin, which gives a gateway its
+	// broker access (DEVICE_BROKER_ADMIN_URL, DEVICE_BROKER_ADMIN_TOKEN). BrokerPublicURL
+	// and CAFile are the MQTT TLS endpoint and CA devices connect with
+	// (DEVICE_MQTT_PUBLIC_URL, DEVICE_MQTT_CA_FILE).
+	BrokerAdminURL, BrokerAdminToken, BrokerPublicURL, CAFile string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
 	Portal string
 	// Admin is the platform team's admin app, as written (ADMIN_FRONTEND_URL,
@@ -135,6 +137,18 @@ type Settings struct {
 	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
 	OpsEnabled bool
 	WorkerName string
+	// MetricsToken is the bearer the operations metrics ask for, 32 characters or more
+	// (IOT_METRICS_TOKEN); ExpectedWorkers are the workers whose heartbeats they report
+	// (IOT_OPS_WORKERS, among the known ones) and ExpectedSimulators the simulated
+	// devices the deployment runs (IOT_OPS_EXPECTED_SIMULATORS).
+	MetricsToken       string
+	ExpectedWorkers    []string
+	ExpectedSimulators int
+	// IngestToken is the bearer Alertmanager and the host watchdog send with what they
+	// report (NOTIFICATION_INGEST_TOKEN), and OperatorEmail the super administrator
+	// their emails go to (NOTIFICATION_OPERATOR_EMAIL, else ALERT_EMAIL).
+	IngestToken   string
+	OperatorEmail string
 	// PassportPublicKey checks the signature of a person's token that a partner
 	// application sends (PASSPORT_PUBLIC_KEY, ADR-033). Empty: no such token is valid.
 	PassportPublicKey string
@@ -311,18 +325,35 @@ func Read(env *config.Env) Settings {
 		WebhookHosts:      nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
 		WebhookLocalSink: truthy(env.String("IOT_WEBHOOK_LOCAL_SINK_ENABLED", "")) &&
 			slices.Contains([]string{"local", "testing"}, env.String("APP_ENV", "production")),
-		StreamLifetime:          time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
-		StreamsMaxOpen:          phpInt(env.String("IOT_STREAMS_MAX_OPEN", "10")),
-		StreamsPerApplication:   phpInt(env.String("IOT_STREAMS_PER_APPLICATION", "2")),
-		StreamsPerOrganization:  phpInt(env.String("IOT_STREAMS_PER_ORGANIZATION", "10")),
-		BrokerURL:               env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
-		BrokerAdminURL:          env.String("DEVICE_BROKER_ADMIN_URL", "http://broker-admin:8082"),
-		BrokerAdminToken:        env.String("DEVICE_BROKER_ADMIN_TOKEN", ""),
+		StreamLifetime:         time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
+		StreamsMaxOpen:         phpInt(env.String("IOT_STREAMS_MAX_OPEN", "10")),
+		StreamsPerApplication:  phpInt(env.String("IOT_STREAMS_PER_APPLICATION", "2")),
+		StreamsPerOrganization: phpInt(env.String("IOT_STREAMS_PER_ORGANIZATION", "10")),
+		BrokerURL:              env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
+		FirmwarePath:           checkoutOr(env.String("IOT_FIRMWARE_PATH", ""), "firmware", "/var/firmware"),
+		ContractsPath:          checkoutOr(env.String("IOT_CONTRACTS_PATH", ""), "contracts", "/var/contracts"),
+		BrokerAdminURL:         env.String("DEVICE_BROKER_ADMIN_URL", "http://broker-admin:8082"),
+		BrokerAdminToken:       env.String("DEVICE_BROKER_ADMIN_TOKEN", ""),
+		BrokerPublicURL:        env.String("DEVICE_MQTT_PUBLIC_URL", "ssl://localhost:8883"),
+		CAFile:                 env.String("DEVICE_MQTT_CA_FILE", "/certs/ca.crt"),
+		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
+		WorkerName:             env.String("IOT_WORKER_NAME", ""),
+		MetricsToken:           env.String("IOT_METRICS_TOKEN", ""),
+		ExpectedWorkers: func() []string {
+			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,webhooks,scheduler,automation"), ",")
+			var workers []string
+			for _, worker := range []string{"default", "alerts", "assistant", "webhooks", "scheduler", "automation"} {
+				if slices.Contains(named, worker) {
+					workers = append(workers, worker)
+				}
+			}
+
+			return workers
+		}(),
+		ExpectedSimulators:      phpInt(env.String("IOT_OPS_EXPECTED_SIMULATORS", "0")),
 		AdapterPrivateEndpoints: truthy(env.String("IOT_ADAPTER_ALLOW_PRIVATE_BROKERS", "")),
-		FirmwarePath:            checkoutOr(env.String("IOT_FIRMWARE_PATH", ""), "firmware", "/var/firmware"),
-		ContractsPath:           checkoutOr(env.String("IOT_CONTRACTS_PATH", ""), "contracts", "/var/contracts"),
-		OpsEnabled:              truthy(env.String("IOT_OPS_ENABLED", "")),
-		WorkerName:              env.String("IOT_WORKER_NAME", ""),
+		IngestToken:             env.String("NOTIFICATION_INGEST_TOKEN", ""),
+		OperatorEmail:           env.String("NOTIFICATION_OPERATOR_EMAIL", env.String("ALERT_EMAIL", "")),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
 		PassportPublicKey:    strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
 		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
