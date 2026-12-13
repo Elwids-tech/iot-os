@@ -1399,39 +1399,39 @@
     },
     "workflow.index": {
       "contract": "sha256:ff686f1df2a519d3d0fc88e94487de231d77743ffd34aff523313fd5e8a4943f",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     },
     "workflow.nodeTypes": {
       "contract": "sha256:7f386e35bcd77a760674bd414933927f9c2816d58d78ff9e4f87a09a6209f233",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     },
     "workflow.transitions": {
       "contract": "sha256:09317dddc0ac4bf4b708949ce8f01728cbaa343e9d108c260046683cd17e15eb",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     },
     "workflow.execution": {
       "contract": "sha256:225916d6290754e7f46769c0604beef3eff3b90ec814f69cbc6cc3d67e0bd13e",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     },
     "workflow.locationOverview": {
       "contract": "sha256:462f37cb3d7e4f11b75d11614fcd47caf5c1b4d6edbcb852583f6592c1ac8e89",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     },
     "workflow.alertOverview": {
       "contract": "sha256:67d6ff5df82cc64120e382a72b8f029bbb4b467edfb329bb9b889d2c2b0a7ebd",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     },
     "devices.runtimeStatus": {
       "contract": "sha256:30da041ee006212b445139c19a9551e580650411cd2c1741603ad83f1d95ef31",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     },
     "dag.archive": {
       "contract": "sha256:254493f35b76adf61eabaef78bde991582f14ec66391186b9a8ac89466e05e4a",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     },
     "dag.unarchive": {
       "contract": "sha256:afd62a4216eb94843eb464c25ece67314abf3ee2e6748ab061578da0e7757be3",
-      "ported_in": "PENDING"
+      "ported_in": "472"
     }
   }
 }
