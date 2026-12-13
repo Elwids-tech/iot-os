@@ -1461,7 +1461,7 @@ Notes from building Phase 4:
   takes what the request leaves out from the gateway's saved selection, each profile at
   its newest revision. The MQTT endpoint and CA are DEVICE_MQTT_PUBLIC_URL and
   DEVICE_MQTT_CA_FILE; the replay test has broker-admin answered by the fake runtime.
-  Part 13g (#13g) ports device onboarding (5 operations): a setup for a direct device
+  Part 13g (#490) ports device onboarding (5 operations): a setup for a direct device
   (its own Edge Node on the organization's connection for direct devices) or a source
   behind a gateway, kept by its request UUID; a direct connection's broker access,
   which leaves a diagnostic and answers 202 when broker-admin refuses; and its kit, as
