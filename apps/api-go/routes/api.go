@@ -18,6 +18,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/billing"
 	"app/domain/branding"
+	"app/domain/brands"
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/entities"
@@ -154,6 +155,14 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.DestroyDarkLogo, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/brand-assets/{asset}/{variant}", Handler: branding.ServeImage},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/branding", Handler: brands.OwnedBranding, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/brand", Handler: brands.OwnedUpdate, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.OwnedStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.OwnedDestroyImage, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts/{billingAccount}/branding", Handler: brands.PlatformBranding, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/brand", Handler: brands.PlatformUpdate, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.PlatformStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.PlatformDestroyImage, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/members", Handler: administration.Members, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.UpdateMember, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.RemoveMember, SignedIn: true},
@@ -240,6 +249,13 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/adapters/receiver-reports", Handler: adapters.ReceiveReports, Reporter: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets", Handler: adapters.CreateWebhookSecret, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets/{secret}/revoke", Handler: adapters.RevokeWebhookSecret, SignedIn: true, Organization: true},
+	// A platform source's device credentials, Fetch now and the connection test (spec 041, Part 13e).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials", Handler: adapters.CreateCredential, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/kit", Handler: adapters.CredentialKit, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/rotate", Handler: adapters.RotateCredential, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/revoke", Handler: adapters.RevokeCredential, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/fetch-now", Handler: adapters.FetchNow, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/connection-test", Handler: adapters.ConnectionTest, SignedIn: true, Organization: true, Throttle: &connectionTestLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/runtime-status", Handler: devices.RuntimeStatus, SignedIn: true, Organization: true},
 	// Spec 041, T065: what a person reads of an organization's data sources.
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters", Handler: adapters.Index, SignedIn: true, Organization: true},
@@ -668,6 +684,9 @@ var shapes = map[string]*regexp.Regexp{
 	"{variant}": regexp.MustCompile(`^[a-z0-9]{1,16}$`),
 }
 
+// imageRoles are the roles a brand image plays.
+var imageRoles = regexp.MustCompile(`^(logo|logo_dark|icon)$`)
+
 func number(segment string) bool {
 	_, constrained := numbers[segment]
 
@@ -700,6 +719,9 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 		matches, wellFormed := true, true
 		for i, segment := range path {
 			switch {
+			case segment == "{role}" && i > 0 && path[i-1] == "images":
+				// A brand image's role (`whereIn('role', BrandAsset::ROLES)`).
+				wellFormed = wellFormed && imageRoles.MatchString(asked[i])
 			case uuids[segment]:
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):
