@@ -316,17 +316,31 @@ func ServeImage(r *web.Request) *web.Response {
 	if len(found) == 0 || found[0].UUID+found[0].ContentHash[:min(hashLength, len(found[0].ContentHash))] != asset {
 		return notFound
 	}
-	var variants map[string]variant
-	if err := json.Unmarshal([]byte(found[0].Variants), &variants); err != nil {
+	res, err := imageResponse(r, found[0].Variants, named)
+	if err != nil {
 		return web.Fail(err)
 	}
-	stored, known := variants[named]
-	if !known || stored.Path == "" {
+	if res == nil {
 		return notFound
 	}
-	content, err := storage.Use(imagesDisk).Get(r, stored.Path)
+
+	return res.WithHeader("Cache-Control", "immutable, max-age=31536000, public")
+}
+
+// imageResponse is BrandImages::response: one stored size of an image, or nil when the
+// size or its file is missing. The caller says how long it may be cached.
+func imageResponse(r *web.Request, stored, named string) (*web.Response, error) {
+	var variants map[string]variant
+	if err := json.Unmarshal([]byte(stored), &variants); err != nil {
+		return nil, err
+	}
+	size, known := variants[named]
+	if !known || size.Path == "" {
+		return nil, nil
+	}
+	content, err := storage.Use(imagesDisk).Get(r, size.Path)
 	if err != nil {
-		return notFound
+		return nil, nil
 	}
 
 	return web.Text(string(content)).
@@ -334,6 +348,5 @@ func ServeImage(r *web.Request) *web.Response {
 		WithHeader("Content-Length", strconv.Itoa(len(content))).
 		WithHeader("Content-Disposition", api.Disposition("inline", named+".png")).
 		WithHeader("X-Content-Type-Options", "nosniff").
-		WithHeader("Cache-Control", "immutable, max-age=31536000, public").
-		WithHeader("Content-Security-Policy", "default-src 'none'; sandbox")
+		WithHeader("Content-Security-Policy", "default-src 'none'; sandbox"), nil
 }

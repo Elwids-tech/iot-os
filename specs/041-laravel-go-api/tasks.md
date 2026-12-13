@@ -1383,6 +1383,12 @@ Notes from building Phase 4:
   system resolver and the certificate read from the deployment's proxy, as PHP does;
   owners hear of a lapsed or unreachable domain through the billing notices ledger. The
   replay test runs with addresses on and the DNS check off, as in development.
+  Part 13e (#478) finishes the area (5 operations): what a portal address is given before the
+  app starts (`runtime-config.js`, the manifest under the brand's name, and the icons,
+  else the platform's own file through the proxy's `X-Accel-Redirect`), and a super
+  administrator acting as someone else and leaving. While she acts as a person, what
+  they do is recorded with `impersonated_by`, `v1.me` shows it, and the person's
+  required second step is not asked of her.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
