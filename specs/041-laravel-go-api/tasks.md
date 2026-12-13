@@ -1280,7 +1280,16 @@ Notes from building Phase 4:
   cast), so the recording asks with an unknown UUID instead.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
-- [ ] T080 [P] [US4] Port SignUp by the recipe
+- [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
+  form and its checks (a hidden field, a token sealed when the form was shown, three
+  seconds to two hours), the limits per address, per email and per browser, the daily
+  ceiling, the link mails, confirming a link (the person, a billing account they own,
+  the organization with its default roles, and its audit events, as
+  OwnerOrganizations writes them), the waiting page that signs its browser in once,
+  sign-in with a waiting sign-up's password, and the platform's settings and list.
+  Mails are queued on `alerts`, as PHP queues them, and tests render each against
+  PHP's. The test replays the recorded requests browser by browser, the forms with
+  tokens made at the time of the test, and compares what they left.
 - [x] T081 [P] [US4] Port Support by the recipe
   Part 13s-1 ports a person's tickets (11 operations: list, file, summary, read, edit,
   attachments, replies, people, tag and untag, mark read). Attachments go to the
