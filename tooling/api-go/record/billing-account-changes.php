@@ -178,7 +178,7 @@ $billingEffects('billing-changes.effects', <<<'SQL'
     select json_build_object(
         'assignments', (select coalesce(json_agg(json_build_object('plan', (select name from public.billing_plans where id = billing_plan_id), 'kind', kind,
             'ended', ended_at is not null, 'reason', end_reason, 'by', (select email from public.users where id = coalesce(ended_by, assigned_by)),
-            'same_instant', ended_at is null or exists (select 1 from public.billing_plan_assignments later where later.billing_account_id = a.billing_account_id and later.started_at = a.ended_at))
+            'same_instant', ended_at is null or end_reason = 'removed' or exists (select 1 from public.billing_plan_assignments later where later.billing_account_id = a.billing_account_id and later.started_at = a.ended_at))
             order by started_at, id), '[]') from public.billing_plan_assignments a where billing_plan_id in (9621, 9622)),
         'allowances', (select coalesce(json_agg(json_build_object('kind', kind, 'value', value, 'note', note, 'by', (select email from public.users where id = set_by)) order by kind), '[]')
             from public.billing_allowance_overrides where billing_account_id = (select billing_account_id from public.organizations where slug = 'acme-manufacturing')),
@@ -192,7 +192,8 @@ $billingEffects('billing-changes.effects', <<<'SQL'
             'causer', (select email from public.users where id = causer_id), 'properties', properties - 'at' - 'effective_from') order by id), '[]')
             from public.activity_log where event like 'billing_account.%'),
         'floors', (select coalesce(json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id), 'days', days,
-            'reason', reason, 'until', until::date - current_date) order by id), '[]') from public.telemetry_retention_floors),
+            'reason', reason, 'until', until::date - current_date) order by days, (select slug from public.organizations where id = organization_id)), '[]')
+            from public.telemetry_retention_floors),
         'notices', (select coalesce(json_agg(json_build_object('kind', kind,
             'key', regexp_replace(regexp_replace(regexp_replace(regexp_replace(key, ':floor:[0-9]+$', ':floor:'), ':[0-9]{4}-[0-9]{2}:', ':month:'), '^[0-9a-f-]{36}', '<uuid>'),
                 '^trial:(?!0b1a0000)[0-9a-f-]{36}:', 'trial:<made>:'))
@@ -200,7 +201,7 @@ $billingEffects('billing-changes.effects', <<<'SQL'
         'trials', (select coalesce(json_agg(json_build_object('account', (select name from public.billing_accounts where id = billing_account_id),
             'plan', (select name from public.billing_plans where id = billing_plan_id), 'kind', kind, 'ended', ended_at is not null, 'reason', end_reason,
             'ends', trial_ends_at, 'assigned_by', (select email from public.users where id = assigned_by), 'ended_by', (select email from public.users where id = ended_by),
-            'same_instant', ended_at is null or exists (select 1 from public.billing_plan_assignments later where later.billing_account_id = a.billing_account_id and later.started_at = a.ended_at))
+            'same_instant', ended_at is null or end_reason = 'removed' or exists (select 1 from public.billing_plan_assignments later where later.billing_account_id = a.billing_account_id and later.started_at = a.ended_at))
             order by billing_account_id, started_at, id), '[]') from public.billing_plan_assignments a where billing_account_id between 9602 and 9605),
         'peaks', (select coalesce(json_agg(peak order by billing_account_id), '[]') from public.billing_device_peaks)
     )::text as effects

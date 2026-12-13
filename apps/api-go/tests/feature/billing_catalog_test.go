@@ -3,6 +3,7 @@ package feature_test
 import (
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strings"
 	"testing"
 
@@ -153,6 +154,20 @@ func sendBillingEmails(t *testing.T, client *laraveltest.Client, jobs *queuetest
 	if len(got) != len(want) {
 		t.Fatalf("sent %d emails, PHP sent %d", len(got), len(want))
 	}
+	// PHP mails an account's organizations in the order PostgreSQL returns them (no
+	// `order by`), so both sides are compared sorted.
+	sort.SliceStable(want, func(i, j int) bool {
+		return want[i].Subject+"\x00"+want[i].To[0].Email+"\x00"+want[i].Text < want[j].Subject+"\x00"+want[j].To[0].Email+"\x00"+want[j].Text
+	})
+	gotKey := func(i int) string {
+		to := ""
+		if len(got[i].To) > 0 {
+			to = got[i].To[0].Email
+		}
+
+		return got[i].Subject + "\x00" + to + "\x00" + got[i].Text
+	}
+	sort.SliceStable(got, func(i, j int) bool { return gotKey(i) < gotKey(j) })
 	for i, w := range want {
 		email := got[i]
 		if email.Subject != w.Subject || email.Text != w.Text {
