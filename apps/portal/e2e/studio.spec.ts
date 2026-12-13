@@ -160,7 +160,7 @@ test.afterEach(async ({ page }) => {
   ).toEqual([])
 })
 
-test("tenant authoring, calculation, alarm CRUD and immutable publication", async ({
+test("tenant authoring, calculation and immutable publication", async ({
   page,
 }, info) => {
   test.setTimeout(120000)
@@ -204,23 +204,9 @@ test("tenant authoring, calculation, alarm CRUD and immutable publication", asyn
   await screenshot(page, info, "calculation-builder")
   await page.getByRole("button", { name: "Save calculation" }).click()
   await saved(page)
-  await section(page, "Alarm templates")
-  await page.getByRole("button", { name: "Add alarm template" }).click()
-  await page.getByLabel("Template name").fill("Missing voltage")
-  await page.getByLabel("Template code").fill("missing-voltage")
-  await page.getByRole("button", { name: "Add parameter reference" }).click()
-  await choose(page, "Referenced parameter 1", "Voltage")
-  await page.getByRole("button", { name: "Save alarm template" }).click()
-  await saved(page)
-  await page.getByRole("button", { name: "Edit", exact: true }).click()
-  await page.getByLabel("Maximum age (seconds)").fill("600")
-  await page.getByRole("button", { name: "Save alarm template" }).click()
-  await saved(page)
   await page.reload()
-  await expect(page.getByText("Missing voltage", { exact: true })).toBeVisible()
   const path = resource(page)
   const draft = (await (await request(page, "GET", path)).json()).data
-  expect(draft.alarm_templates[0].condition_config.max_age_seconds).toBe(600)
   expect(
     draft.parameters.find(
       (item: { key: string }) => item.key === "voltage.double",
@@ -309,15 +295,6 @@ test("tenant authoring, calculation, alarm CRUD and immutable publication", asyn
     .getByRole("dialog")
     .getByRole("button", { name: "Close", exact: true })
     .click()
-  await section(page, "Alarm templates")
-  await page.getByRole("button", { name: "Delete Missing voltage" }).click()
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Delete", exact: true })
-    .click()
-  await expect(
-    page.getByText("No alarm templates yet.", { exact: false }),
-  ).toBeVisible()
   await section(page, "Calculations")
   await page
     .getByRole("button", { name: "Delete calculation for Double voltage" })
@@ -537,17 +514,16 @@ test("group CRUD, keyboard reorder and referenced deletion safety", async ({
   expect(temperature.parameter_group_uuid).toBeNull()
   expect(
     (
-      await request(page, "POST", path + "/alarm-templates", {
+      await request(page, "POST", path + "/calculations", {
         draft_revision: draft.draft_revision,
-        code: "stale",
-        name: "Temperature stale",
-        type: "staleness",
-        severity: "warning",
-        enabled_by_default: true,
-        condition_config: { max_age_seconds: 300 },
-        parameter_references: [
-          { parameter_uuid: temperature.uuid, role: "subject" },
-        ],
+        output: {
+          key: "temperature.double",
+          label: "Temperature doubled",
+          data_type: "number",
+        },
+        engine: "json_logic",
+        expression: { "*": [{ var: "t" }, 2] },
+        inputs: [{ parameter_uuid: temperature.uuid, alias: "t" }],
       })
     ).ok(),
   ).toBe(true)
@@ -559,7 +535,7 @@ test("group CRUD, keyboard reorder and referenced deletion safety", async ({
     .getByRole("alertdialog")
     .getByRole("button", { name: "Delete", exact: true })
     .click()
-  await expect(page.getByRole("alertdialog")).toContainText("Temperature stale")
+  await expect(page.getByRole("alertdialog")).toContainText("Temperature doubled")
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Cancel", exact: true })

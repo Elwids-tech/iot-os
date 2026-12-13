@@ -28,7 +28,7 @@ components:
           $ref: '#/components/schemas/GatewayHealthProfile'
     ProfileStatusChange:
       type: object
-      description: The profile after an archive or a restore, without its parameters, groups, alarm templates or live version. It also carries the profile's free-form extensions.
+      description: The profile after an archive or a restore, without its parameters, groups or live version. It also carries the profile's free-form extensions.
       required: [uuid, code, name, description, category, status, revision, draft_revision, definition_hash, published_at, updated_at]
       properties:
         uuid:
@@ -175,7 +175,7 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/DraftConflict'
-      # An archived profile, or a parameter a calculation, alarm template or transport binding still refers to (a message, code parameter.referenced and the references).
+      # An archived profile, or a parameter a calculation or transport binding still refers to (a message, code parameter.referenced and the references).
       '422':
         $ref: '#/components/responses/Unprocessable'
   PUT /v1/organizations/{organization}/device-profiles/{profile}/parameter-order:

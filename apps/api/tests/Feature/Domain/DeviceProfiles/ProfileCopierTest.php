@@ -113,25 +113,17 @@ final class ProfileCopierTest extends MoveTestCase
                 $created->inputs()->create(['profile_parameter_id' => $ids[$input['parameter_uuid']], 'alias' => $input['alias']]);
             }
         }
-        foreach ($definition['alarm_templates'] as $alarm) {
-            $template = $profile->alarmTemplates()->create(['code' => $alarm['code'], 'name' => $alarm['name'], 'type' => $alarm['type'], 'severity' => $alarm['severity'],
-                'condition_config' => $alarm['condition'], 'enabled_by_default' => $alarm['enabled_by_default']]);
-            foreach ($alarm['parameters'] as $reference) {
-                $template->parameterReferences()->create(['profile_parameter_id' => $ids[$reference['parameter_uuid']], 'role' => $reference['role']]);
-            }
-        }
 
         return app(PublishDeviceProfile::class)->handle($profile->fresh(), $this->mover, null);
     }
 
     /**
      * A definition in canonical form (PostgreSQL's jsonb reorders keys) without what each
-     * profile has of its own: its uuid and its alarm templates' uuids.
+     * profile has of its own: its uuid.
      */
     private function comparable(array $definition): string
     {
         unset($definition['profile']['uuid']);
-        $definition['alarm_templates'] = array_map(fn (array $alarm) => array_diff_key($alarm, ['uuid' => true]), $definition['alarm_templates']);
 
         return app(CanonicalJson::class)->encode($definition);
     }

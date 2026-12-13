@@ -68,17 +68,12 @@ $profileParametersSetup = <<<'SQL'
             (982044, '00000000-0000-4000-8000-0000000bd044', 982004, null, 'shelved', 'Shelved', 'measurement', 'number', null, null, null, 0,
                 '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
 
-        -- Total is calculated from the voltage; an alarm watches the pressure; a binding maps the flow.
+        -- Total is calculated from the voltage; a binding maps the flow.
         insert into public.profile_calculations (id, uuid, device_profile_id, target_profile_parameter_id, engine, expression, trigger, failure_policy, created_at, updated_at) values
             (982041, '00000000-0000-4000-8000-0000000bd041', 982001, 982033, 'json_logic', '{"*": [{"var": "v"}, 2]}', 'on_input_change', 'mark_invalid',
                 '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
         insert into public.profile_calculation_inputs (id, profile_calculation_id, profile_parameter_id, alias, created_at, updated_at) values
             (982042, 982041, 982032, 'v', '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
-        insert into public.profile_alarm_templates (id, uuid, device_profile_id, code, name, type, severity, condition_config, created_at, updated_at) values
-            (982051, '00000000-0000-4000-8000-0000000bd051', 982001, 'high-pressure', 'High pressure', 'threshold', 'warning', '{}',
-                '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
-        insert into public.profile_alarm_template_parameters (id, profile_alarm_template_id, profile_parameter_id, role, created_at, updated_at) values
-            (982052, 982051, 982037, 'input', '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
         insert into public.transport_bindings (id, uuid, device_profile_id, adapter_key, name, status, compile_status, created_at, updated_at) values
             (982061, '00000000-0000-4000-8000-0000000bd061', 982001, 'modbus', 'Meter bus', 'draft', 'pending', '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
         insert into public.binding_parameter_mappings (id, uuid, transport_binding_id, profile_parameter_id, direction, transport_locator, created_at, updated_at) values
@@ -189,7 +184,6 @@ $parameterWrite($parametersAsha, 'update.archived', 'PATCH', $parametersOf('004'
 // Deleting one.
 $parameterWrite($parametersAsha, 'destroy.no-revision', 'DELETE', $meterParameter('039'), null, 422);
 $parameterWrite($parametersAsha, 'destroy.calculation-input', 'DELETE', $meterParameter('032'), ['draft_revision' => $meterRevision()], 422);
-$parameterWrite($parametersAsha, 'destroy.alarm', 'DELETE', $meterParameter('037'), ['draft_revision' => $meterRevision()], 422);
 $parameterWrite($parametersAsha, 'destroy.binding', 'DELETE', $meterParameter('038'), ['draft_revision' => $meterRevision()], 422);
 $parameterWrite($parametersAsha, 'destroy.derived', 'DELETE', $meterParameter('033'), ['draft_revision' => $meterRevision()], 204);
 $parameterWrite($parametersAsha, 'destroy', 'DELETE', $meterParameter('039'), ['draft_revision' => $meterRevision()], 204);
@@ -244,8 +238,6 @@ DB::unprepared(<<<'SQL'
     delete from public.activity_log where event like 'device_profile.%';
     delete from public.binding_parameter_mappings where id between 982000 and 982999;
     delete from public.transport_bindings where id between 982000 and 982999;
-    delete from public.profile_alarm_template_parameters where id between 982000 and 982999;
-    delete from public.profile_alarm_templates where id between 982000 and 982999;
     delete from public.profile_calculation_inputs where id between 982000 and 982999;
     delete from public.profile_calculations where id between 982000 and 982999;
     delete from public.profile_parameters where device_profile_id between 982000 and 982999;

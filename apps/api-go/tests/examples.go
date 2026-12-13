@@ -434,6 +434,9 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 	if wait, told := want.Headers["Retry-After"]; told && res.Header.Get("Retry-After") != "" {
 		body = strings.ReplaceAll(body, " "+res.Header.Get("Retry-After")+" seconds", " N seconds")
 		recorded = strings.ReplaceAll(recorded, " "+wait+" seconds", " N seconds")
+		// And as a number beside it.
+		body = strings.ReplaceAll(body, `"retry_after":`+res.Header.Get("Retry-After"), `"retry_after":"N"`)
+		recorded = strings.ReplaceAll(recorded, `"retry_after":`+wait, `"retry_after":"N"`)
 	}
 
 	// A role's key is random where the role was made: the same shape is enough.
@@ -627,22 +630,31 @@ func placed(body any, keys []string, replace func(text string) (string, bool)) b
 	return fits
 }
 
-// numberedAt puts a placeholder where a body holds an id a sequence made. It is false
-// when a place holds no whole number.
+// numberedAt puts a placeholder where a body holds an id a sequence made, where `*` is
+// every item of a list. It is false when a place holds no whole number.
 func numberedAt(body any, keys []string) bool {
-	if list, ok := body.([]any); ok {
+	if items, ok := body.([]any); ok {
+		if keys[0] == "*" {
+			for _, item := range items {
+				if !numberedAt(item, keys[1:]) {
+					return false
+				}
+			}
+
+			return true
+		}
 		index, err := strconv.Atoi(keys[0])
-		if err != nil || index < 0 || index >= len(list) {
+		if err != nil || index < 0 || index >= len(items) {
 			return false
 		}
 		if len(keys) > 1 {
-			return numberedAt(list[index], keys[1:])
+			return numberedAt(items[index], keys[1:])
 		}
-		number, ok := list[index].(float64)
+		number, ok := items[index].(float64)
 		if !ok || number != float64(int64(number)) {
 			return false
 		}
-		list[index] = "an id"
+		items[index] = "an id"
 
 		return true
 	}

@@ -71,6 +71,7 @@ the code as evidence.
 | [ADR-055](ADR-055-one-adapter-draft-until-deployed.md) | An adapter has one draft, edited in place until a deployment uses it; deployed revisions are frozen; `draft_revision` stays the save counter; amends ADR-010 | Proposed |
 | [ADR-056](ADR-056-writing-to-a-buildings-server.md) | A collected device is commanded through the existing command path: point maps declare command points with limits and a state point, a connection writes with its own sign-in, writing is off per deployment, organization and connection, the adapter delivers and reports the server's answer, overrides are listed and released; amends ADR-052 | Accepted (spec 040) |
 | [ADR-057](ADR-057-laravel-go-api-build.md) | The API may be built from a Laravel Go application, chosen over Laravel Rust: a stack runs the PHP API or the Go API, never both; PHP stays the default and the only one released; one contract, one schema owner, one database and key, separate sessions and queues; pinned and reviewed dependencies; accepting the ADR is the switch | Proposed (spec 041) |
+| [ADR-058](ADR-058-retire-profile-alarm-templates.md) | Profile alarm templates are retired: nothing evaluated them; tables dropped, published versions keep their copy, new definitions carry an empty list; per-type alerts, if wanted, come from automations | Accepted |
 
 ## Template
 

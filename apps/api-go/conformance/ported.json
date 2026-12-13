@@ -953,6 +953,38 @@
       "contract": "sha256:a388fb87e2e5327b9cf15afc88e7410d865935e0f8d8503875ad78611aec232f",
       "ported_in": "431"
     },
+    "v1.admin.sign-up-settings.show": {
+      "contract": "sha256:223da8e4e9f363b9ee5b978bd490ccefdaef8f2e039fc9af71ff246960c345f6",
+      "ported_in": "469"
+    },
+    "v1.admin.sign-up-settings.update": {
+      "contract": "sha256:db7fda1be179f12924a262e12f6528ad7f515c6c058b46f9af5bebb8af5092db",
+      "ported_in": "469"
+    },
+    "v1.admin.sign-ups.index": {
+      "contract": "sha256:c2b77a0c1faecb4ff607204db4840704911e73bdd0a8cc3a72bba6261c0fb3c4",
+      "ported_in": "469"
+    },
+    "v1.sign-up.show": {
+      "contract": "sha256:288b21dd2ffc0d1c9528510f4ca308418a279f313357b1407fe993b24ff77e50",
+      "ported_in": "469"
+    },
+    "v1.sign-up.store": {
+      "contract": "sha256:8ffb6bcc20432640197399e5386faecdfc41c8fb9a4161255c62400f841658c6",
+      "ported_in": "469"
+    },
+    "v1.sign-up.confirm": {
+      "contract": "sha256:350f4d0e3aa9006fe4892fe27d55b9065f7db95ddb9167efabd89cce61430cfb",
+      "ported_in": "469"
+    },
+    "v1.sign-up.resend": {
+      "contract": "sha256:31806f5800b57ed0140261a38f3b1ce097d045187b6556509caec87a55269c1d",
+      "ported_in": "469"
+    },
+    "v1.sign-up.status": {
+      "contract": "sha256:d08bd70ca1ce4d0326878aa8446032aa0b02b07004c131adcea409bc34a3c03b",
+      "ported_in": "469"
+    },
     "v1.admin.billing.tax-rates.index": {
       "contract": "sha256:7f074a9282602c7cfc01f181fc6e1cc22ded729593a759eaa0ae2add9adb7a43",
       "ported_in": "429"
@@ -1326,11 +1358,11 @@
       "ported_in": "465"
     },
     "v1.organizations.device-profiles.archive": {
-      "contract": "sha256:2d267066c9be045f081f1c895e1eb28c916f3e427c3c60836477ec44ccd46171",
+      "contract": "sha256:3683c7a8dd59024c99b6411ed00d8a955a34450e8b26bdc05419aeb9ca560609",
       "ported_in": "465"
     },
     "v1.organizations.device-profiles.restore": {
-      "contract": "sha256:98f70b31615aa9588ded484538b9d8e299bf475e3b0701d3d06f69dbdc222ba7",
+      "contract": "sha256:f336b0c98a85baa604dc75983a9c9c8fb4116f8cca4d5a80d5c3dbef4a17e2be",
       "ported_in": "465"
     },
     "v1.organizations.device-profiles.parameter-groups.store": {

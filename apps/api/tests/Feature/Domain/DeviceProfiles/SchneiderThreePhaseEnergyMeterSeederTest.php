@@ -44,12 +44,11 @@ final class SchneiderThreePhaseEnergyMeterSeederTest extends TestCase
         $this->assertCount(6, $profile->parameterGroups);
         $this->assertCount(31, $profile->parameters);
         $this->assertCount(3, $profile->calculations);
-        $this->assertCount(1, $profile->alarmTemplates);
         $this->assertSame(31, $profile->parameters->pluck('key')->unique()->count());
         $this->assertSame(range(0, 30), $profile->parameters->pluck('sort_order')->sort()->values()->all());
 
         $uuids = collect([$profile])->concat($profile->parameters)->concat($profile->parameterGroups)
-            ->concat($profile->calculations)->concat($profile->alarmTemplates)->pluck('uuid');
+            ->concat($profile->calculations)->pluck('uuid');
         $this->assertSame($uuids->count(), $uuids->unique()->count());
         $this->assertTrue($uuids->every(fn (string $uuid): bool => Str::isUuid($uuid)));
 
@@ -58,10 +57,6 @@ final class SchneiderThreePhaseEnergyMeterSeederTest extends TestCase
             $this->assertFalse($parameter->accepts_command);
             $this->assertSame($parameter->kind !== ProfileParameterKind::DERIVED, $parameter->reports_state);
         }
-        $alarm = $profile->alarmTemplates->sole();
-        $this->assertFalse($alarm->enabled_by_default);
-        $this->assertSame(['max_age_seconds' => 300], $alarm->condition_config);
-        $this->assertSame('power.active.total', $alarm->parameterReferences->sole()->parameter->key);
         $this->assertSame([], app(ValidateDeviceProfile::class)->diagnostics($profile->fresh()));
         $compiled = app(CompileDeviceProfile::class)->handle($profile->fresh());
         $this->assertCount(31, $compiled->definition['parameters']);
@@ -219,7 +214,7 @@ final class SchneiderThreePhaseEnergyMeterSeederTest extends TestCase
     {
         return collect([
             'device_profiles', 'profile_parameter_groups', 'profile_parameters', 'profile_calculations',
-            'profile_calculation_inputs', 'profile_alarm_templates', 'profile_alarm_template_parameters',
+            'profile_calculation_inputs',
             'device_profile_artifacts', 'organizations', 'users',
         ])->mapWithKeys(fn (string $table): array => [$table => DB::table($table)->orderBy('id')->get()
             ->map(fn (object $row): array => (array) $row)->all()])->all();

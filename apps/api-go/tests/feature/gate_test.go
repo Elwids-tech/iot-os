@@ -64,6 +64,8 @@ func TestEveryOperationOfTheContractIsRefusedByName(t *testing.T) {
 
 func TestARefusalNeedsNoSignInAndComesBeforeValidation(t *testing.T) {
 	client := tests.New(t)
+	// Sign-up as it was before it was ported (spec 041, Part 13a).
+	listed(t, nil)
 
 	// No credentials and a body that validates nowhere: the answer is still the refusal,
 	// not 401, 419 or 422.

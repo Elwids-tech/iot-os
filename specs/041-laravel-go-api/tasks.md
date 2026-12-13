@@ -737,10 +737,11 @@ Notes from building Phase 4:
   values, display range, consumption only for counters), a published parameter keeping
   its key, kind, data type and unit (two spellings of one unit are the same unit), no
   parameter taking a key a published one had, and the incoming conversion the model's
-  saving hook checks. A parameter that a calculation, alarm template or transport
+  saving hook checks. A parameter that a calculation or transport
   binding refers to is not deleted (422 with the references). The Go validator gained
   `gt` with a number as its bound. Calculations move to 12l-3d with validation, as
-  both need the calculation graph check.
+  both need the calculation graph check. Alarm templates are not ported: ADR-058
+  retired them (the three operations, the tables and the studio section are gone).
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
@@ -1282,7 +1283,16 @@ Notes from building Phase 4:
   account (13c), now do the same. `date_format` is ported for `Y-m` only.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
-- [ ] T080 [P] [US4] Port SignUp by the recipe
+- [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
+  form and its checks (a hidden field, a token sealed when the form was shown, three
+  seconds to two hours), the limits per address, per email and per browser, the daily
+  ceiling, the link mails, confirming a link (the person, a billing account they own,
+  the organization with its default roles, and its audit events, as
+  OwnerOrganizations writes them), the waiting page that signs its browser in once,
+  sign-in with a waiting sign-up's password, and the platform's settings and list.
+  Mails are queued on `alerts`, as PHP queues them, and tests render each against
+  PHP's. The test replays the recorded requests browser by browser, the forms with
+  tokens made at the time of the test, and compares what they left.
 - [x] T081 [P] [US4] Port Support by the recipe
   Part 13s-1 ports a person's tickets (11 operations: list, file, summary, read, edit,
   attachments, replies, people, tag and untag, mark read). Attachments go to the
