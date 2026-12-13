@@ -175,10 +175,14 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   PUT /v1/organizations/{organization}/device-adapters/{adapter}:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   DELETE /v1/organizations/{organization}/device-adapters/{adapter}:
     responses:
       '409':

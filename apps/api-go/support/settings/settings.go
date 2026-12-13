@@ -101,6 +101,12 @@ type Settings struct {
 	StreamsMaxOpen, StreamsPerApplication, StreamsPerOrganization int
 	// BrokerURL is where the runtime reaches the MQTT broker (`devices.broker_url`).
 	BrokerURL string
+	// BrokerAdminURL and BrokerAdminToken reach broker-admin, which alone changes the
+	// broker's clients (`devices.broker_admin_url`, `devices.broker_admin_token`, ADR-019).
+	BrokerAdminURL, BrokerAdminToken string
+	// AdapterPrivateEndpoints lets data sources reach private addresses
+	// (IOT_ADAPTER_ALLOW_PRIVATE_BROKERS, `adapters.allow_private_endpoints`).
+	AdapterPrivateEndpoints bool
 	// FirmwarePath holds firmware/sdk and firmware/starters (IOT_FIRMWARE_PATH,
 	// `firmware.path`): the repository's checkout locally, /var/firmware in images.
 	// ContractsPath is the repository's contracts/ likewise (IOT_CONTRACTS_PATH,
@@ -305,15 +311,18 @@ func Read(env *config.Env) Settings {
 		WebhookHosts:      nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
 		WebhookLocalSink: truthy(env.String("IOT_WEBHOOK_LOCAL_SINK_ENABLED", "")) &&
 			slices.Contains([]string{"local", "testing"}, env.String("APP_ENV", "production")),
-		StreamLifetime:         time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
-		StreamsMaxOpen:         phpInt(env.String("IOT_STREAMS_MAX_OPEN", "10")),
-		StreamsPerApplication:  phpInt(env.String("IOT_STREAMS_PER_APPLICATION", "2")),
-		StreamsPerOrganization: phpInt(env.String("IOT_STREAMS_PER_ORGANIZATION", "10")),
-		BrokerURL:              env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
-		FirmwarePath:           checkoutOr(env.String("IOT_FIRMWARE_PATH", ""), "firmware", "/var/firmware"),
-		ContractsPath:          checkoutOr(env.String("IOT_CONTRACTS_PATH", ""), "contracts", "/var/contracts"),
-		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
-		WorkerName:             env.String("IOT_WORKER_NAME", ""),
+		StreamLifetime:          time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
+		StreamsMaxOpen:          phpInt(env.String("IOT_STREAMS_MAX_OPEN", "10")),
+		StreamsPerApplication:   phpInt(env.String("IOT_STREAMS_PER_APPLICATION", "2")),
+		StreamsPerOrganization:  phpInt(env.String("IOT_STREAMS_PER_ORGANIZATION", "10")),
+		BrokerURL:               env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
+		BrokerAdminURL:          env.String("DEVICE_BROKER_ADMIN_URL", "http://broker-admin:8082"),
+		BrokerAdminToken:        env.String("DEVICE_BROKER_ADMIN_TOKEN", ""),
+		AdapterPrivateEndpoints: truthy(env.String("IOT_ADAPTER_ALLOW_PRIVATE_BROKERS", "")),
+		FirmwarePath:            checkoutOr(env.String("IOT_FIRMWARE_PATH", ""), "firmware", "/var/firmware"),
+		ContractsPath:           checkoutOr(env.String("IOT_CONTRACTS_PATH", ""), "contracts", "/var/contracts"),
+		OpsEnabled:              truthy(env.String("IOT_OPS_ENABLED", "")),
+		WorkerName:              env.String("IOT_WORKER_NAME", ""),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
 		PassportPublicKey:    strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
 		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
