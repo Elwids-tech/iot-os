@@ -778,6 +778,12 @@ Notes from building Phase 4:
   preview shows them) and carries on in floats past the 64-bit range as PHP does. Part
   12l-3g ports the gateway health profile, made and published once from the SDK's
   health metrics; publishing is one function both use.
+  Part 12l-4 ports the profile assistant's proposals: one section of the draft
+  proposed, checked by a trial write in a savepoint that is then rolled back, and
+  superseding the section's earlier proposal; then a decision, either dismissed, or
+  approved and saved under the draft lock (or the profile made from an identity),
+  audited, and the assistant asked to continue. As on PHP, the assistant's write does
+  not record its identity change in the profile's activity.
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP

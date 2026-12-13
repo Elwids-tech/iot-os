@@ -128,10 +128,18 @@ func draftOf(p *profileRow) draft {
 // profile becomes a draft again, its draft revision counted), the change applied and
 // recorded. The change returns the code, key or name of what it changed, or "".
 func mutate(ctx context.Context, expected *int64, change string, apply func(ctx context.Context, locked *profileRow) (string, error)) (*profileRow, error) {
+	return mutateProfile(ctx, access.In(ctx).BoundAt("profile").ID, expected, change, false, apply)
+}
+
+// mutateProfile is mutate of the profile with this id. With unrecorded, an update's
+// record lists no changed fields: an assistant's identity change is written apart
+// from the locked model, which DeviceProfileAuthoring then records unchanged.
+func mutateProfile(ctx context.Context, id int64, expected *int64, change string, unrecorded bool,
+	apply func(ctx context.Context, locked *profileRow) (string, error)) (*profileRow, error) {
 	in := access.In(ctx)
 	var fresh *profileRow
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := boundProfile(ctx, true)
+		locked, err := profileByID(ctx, id, true)
 		if err != nil {
 			return err
 		}
@@ -160,10 +168,16 @@ func mutate(ctx context.Context, expected *int64, change string, apply func(ctx 
 			locked.Code, locked.Name, locked.Description, locked.Category, extensions, locked.Status, locked.DraftRevision, in.User.ID, at, locked.ID); err != nil {
 			return err
 		}
-		if err := record(ctx, locked, change, item, before); err != nil {
+		recorded := locked
+		if unrecorded {
+			unchanged := *locked
+			unchanged.Code, unchanged.Name, unchanged.Description, unchanged.Category = before.Code, before.Name, before.Description, before.Category
+			recorded = &unchanged
+		}
+		if err := record(ctx, recorded, change, item, before); err != nil {
 			return err
 		}
-		fresh, err = boundProfile(ctx, false)
+		fresh, err = profileByID(ctx, id, false)
 
 		return err
 	})
