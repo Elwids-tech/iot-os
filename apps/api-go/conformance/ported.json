@@ -2051,11 +2051,11 @@
     },
     "adapter.test": {
       "contract": "sha256:b380bb2ca3c0a122f0ce514ac7466ef6ce147bcb7b9c8072fe9f93f275bb823d",
-      "ported_in": "PRNUM"
+      "ported_in": "498"
     },
     "adapter.proposalDecision": {
       "contract": "sha256:8a6f5e2b11379ddf856f726104cb5d222de3629228cb67748a6a5cdcaff583cb",
-      "ported_in": "PRNUM"
+      "ported_in": "498"
     }
   }
 }

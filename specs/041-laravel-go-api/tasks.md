@@ -982,7 +982,7 @@ Notes from building Phase 4:
   outdated change made again against today's draft, keeping only the removals that draft
   still needs. A proposal for an OPC UA data source waits for the point map slice, as its
   save does.
-  Part 13i (#PRNUM) tests a draft's decoder: the adapter manager runs it against the
+  Part 13i (#498) tests a draft's decoder: the adapter manager runs it against the
   draft's samples and the result is kept on that revision, refused when the draft moved
   on, before or while the tests ran. A proposal is also decided from the data source's
   page, through the same decision as the assistant's, with no reply asked for. An OPC UA
