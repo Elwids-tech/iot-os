@@ -108,20 +108,6 @@ final class SchneiderThreePhaseEnergyMeterSeeder extends Seeder
                 'imported' => 'energy.imported', 'exported' => 'energy.exported',
             ]);
 
-            $alarm = $profile->alarmTemplates()->create([
-                'uuid' => (string) Str::uuid(),
-                'code' => 'meter-reading-stale',
-                'name' => 'Total active power reading stale (example: 5 minutes)',
-                'type' => 'staleness',
-                'severity' => 'warning',
-                'condition_config' => ['max_age_seconds' => 300],
-                'enabled_by_default' => false,
-            ]);
-            $alarm->parameterReferences()->create([
-                'profile_parameter_id' => $parameters['power.active.total']->getKey(),
-                'role' => 'subject',
-            ]);
-
             // Roll back the entire example if authoring rules change and it no longer validates.
             app(ValidateDeviceProfile::class)->handle($profile->fresh());
 

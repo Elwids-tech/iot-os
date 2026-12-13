@@ -167,7 +167,6 @@ final class DeviceProfileController
             'parameters' => fn ($query) => $query->orderBy('sort_order')->orderBy('key'),
             'parameters.group',
             'parameters.calculation.inputs.parameter',
-            'alarmTemplates.parameterReferences.parameter',
             'activeArtifact.profile',
         ]);
     }

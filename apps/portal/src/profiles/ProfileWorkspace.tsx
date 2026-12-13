@@ -39,7 +39,6 @@ import { DeviceSetupBanner, useReturnTo } from "./device-setup"
 import { withParam } from "./return-to"
 import { ParametersSection } from "./ParametersSection"
 import { CalculationsSection } from "./CalculationsSection"
-import { AlarmsSection } from "./AlarmsSection"
 import { ReviewSection } from "./ReviewSection"
 import { FirmwareSection } from "./FirmwareSection"
 import { ConflictReview } from "./ConflictReview"
@@ -66,7 +65,6 @@ const sections = [
   { key: "overview", label: "Overview" },
   { key: "parameters", label: "Parameters" },
   { key: "calculations", label: "Calculations" },
-  { key: "alarms", label: "Alarm templates" },
   { key: "firmware", label: "Firmware" },
   { key: "review", label: "Review" },
 ]
@@ -245,8 +243,6 @@ function Workspace() {
             <ParametersSection />
           ) : current === "calculations" ? (
             <CalculationsSection />
-          ) : current === "alarms" ? (
-            <AlarmsSection />
           ) : current === "firmware" ? (
             <FirmwareSection />
           ) : (
@@ -439,7 +435,6 @@ function Overview() {
                 "Calculations",
                 profile.parameters.filter((item) => item.calculation).length,
               ],
-              ["Alarm templates", profile.alarm_templates.length],
             ].map(([label, value]) => (
               <TableRow key={label}>
                 <TableCell className="text-muted-foreground">{label}</TableCell>

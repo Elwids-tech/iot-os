@@ -1358,11 +1358,11 @@
       "ported_in": "465"
     },
     "v1.organizations.device-profiles.archive": {
-      "contract": "sha256:2d267066c9be045f081f1c895e1eb28c916f3e427c3c60836477ec44ccd46171",
+      "contract": "sha256:3683c7a8dd59024c99b6411ed00d8a955a34450e8b26bdc05419aeb9ca560609",
       "ported_in": "465"
     },
     "v1.organizations.device-profiles.restore": {
-      "contract": "sha256:98f70b31615aa9588ded484538b9d8e299bf475e3b0701d3d06f69dbdc222ba7",
+      "contract": "sha256:f336b0c98a85baa604dc75983a9c9c8fb4116f8cca4d5a80d5c3dbef4a17e2be",
       "ported_in": "465"
     },
     "v1.organizations.device-profiles.parameter-groups.store": {

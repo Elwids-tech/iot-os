@@ -6,7 +6,6 @@ use App\Domain\Authorization\Http\Middleware\ResolveOrganizationContext;
 use App\Domain\DeviceProfiles\Http\Controllers\DeviceProfileArtifactController;
 use App\Domain\DeviceProfiles\Http\Controllers\DeviceProfileController;
 use App\Domain\DeviceProfiles\Http\Controllers\GatewayHealthProfileController;
-use App\Domain\DeviceProfiles\Http\Controllers\ProfileAlarmTemplateController;
 use App\Domain\DeviceProfiles\Http\Controllers\ProfileCalculationController;
 use App\Domain\DeviceProfiles\Http\Controllers\ProfileParameterController;
 use App\Domain\DeviceProfiles\Http\Controllers\ProfileParameterGroupController;
@@ -19,7 +18,7 @@ Route::get('v1/units', UnitCatalogueController::class)->middleware('auth:sanctum
 
 Route::prefix('v1/organizations/{organization}')
     ->name('api.v1.organizations.')
-    ->whereUuid(['organization', 'profile', 'group', 'parameter', 'alarm', 'binding'])
+    ->whereUuid(['organization', 'profile', 'group', 'parameter', 'binding'])
     ->middleware(['auth:sanctum', ResolveOrganizationContext::class])
     ->group(function (): void {
         Route::get('device-profiles', [DeviceProfileController::class, 'index'])->name('device-profiles.index');
@@ -44,9 +43,6 @@ Route::prefix('v1/organizations/{organization}')
         Route::post('device-profiles/{profile}/calculations', [ProfileCalculationController::class, 'store'])->name('device-profiles.calculations.store');
         Route::put('device-profiles/{profile}/parameters/{parameter}/calculation', [ProfileCalculationController::class, 'upsert'])->name('device-profiles.parameters.calculation.upsert');
         Route::delete('device-profiles/{profile}/parameters/{parameter}/calculation', [ProfileCalculationController::class, 'destroy'])->name('device-profiles.parameters.calculation.destroy');
-        Route::post('device-profiles/{profile}/alarm-templates', [ProfileAlarmTemplateController::class, 'store'])->name('device-profiles.alarm-templates.store');
-        Route::patch('device-profiles/{profile}/alarm-templates/{alarm}', [ProfileAlarmTemplateController::class, 'update'])->name('device-profiles.alarm-templates.update');
-        Route::delete('device-profiles/{profile}/alarm-templates/{alarm}', [ProfileAlarmTemplateController::class, 'destroy'])->name('device-profiles.alarm-templates.destroy');
 
         Route::post('device-profiles/{profile}/validate', [DeviceProfileArtifactController::class, 'validate'])->name('device-profiles.validate');
         Route::post('device-profiles/{profile}/compile', [DeviceProfileArtifactController::class, 'compile'])->name('device-profiles.compile');
