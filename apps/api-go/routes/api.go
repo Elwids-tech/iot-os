@@ -280,6 +280,10 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/devices/events", Handler: devices.ReceiveEvent, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/events/batch", Handler: devices.ReceiveEvents, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/automation-command-check", Handler: devices.AutomationCommandCheck, Runtime: true},
+	// The platform's own monitoring sends with the ingest token, which the handler checks.
+	{Method: http.MethodPost, Path: "/internal/notifications/alertmanager", Handler: devices.Alertmanager},
+	{Method: http.MethodPost, Path: "/internal/notifications/watchdog", Handler: devices.Watchdog},
+	{Method: http.MethodGet, Path: "/internal/notifications/watchdog-preferences", Handler: devices.WatchdogPreferences},
 	// An adapter runtime signs with its tenant's token, which the handler checks.
 	{Method: http.MethodPost, Path: "/internal/adapters/events", Handler: adapters.ReceiveEvent, Reporter: true},
 	// The webhook receiver signs with its own token.
