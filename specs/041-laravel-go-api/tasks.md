@@ -893,7 +893,7 @@ Notes from building Phase 4:
   discovered sources, each a page of a directory, one source, and a source's review.
   The devices view lends its gateway and source builders (`devices/sources.go`) to the
   directory. Laravel's `accepted_if` rule joins `support/rules`.
-  Part 13e (#PRNUM) reaches a data source through the adapter manager: a platform MQTT
+  Part 13e (#476) reaches a data source through the adapter manager: a platform MQTT
   source's device credentials made, downloaded again as a connection kit (the settings,
   the broker's CA and a quick start, zipped with `archive/zip`; the zip's bytes differ
   from PHP's, its files do not), rotated and revoked; Fetch now on a polling source, six
