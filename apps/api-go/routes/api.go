@@ -124,6 +124,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/auth/confirm-password", Handler: authentication.ConfirmPassword, SignedIn: true, Throttle: &authentication.ConfirmLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/impersonation", Handler: authentication.Impersonate, SignedIn: true, Throttle: &personLimit},
+	{Method: http.MethodDelete, Path: "/v1/auth/impersonation", Handler: authentication.LeaveImpersonation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me/security", Handler: authentication.Security, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/me/two-step", Handler: authentication.StartTwoStep, SignedIn: true, Confirmed: true},
 	{Method: http.MethodPost, Path: "/v1/me/two-step/confirm", Handler: authentication.ConfirmTwoStep, SignedIn: true, Throttle: &authentication.EnrolmentLimiter},
@@ -155,6 +157,9 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.DestroyDarkLogo, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/brand-assets/{asset}/{variant}", Handler: branding.ServeImage},
+	{Method: http.MethodGet, Path: "/v1/portal/runtime-config.js", Handler: branding.RuntimeConfig},
+	{Method: http.MethodGet, Path: "/v1/portal/manifest.webmanifest", Handler: branding.Manifest},
+	{Method: http.MethodGet, Path: "/v1/portal/icons/{name}", Handler: branding.Icon},
 	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/branding", Handler: brands.OwnedBranding, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/brand", Handler: brands.OwnedUpdate, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.OwnedStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},
@@ -163,6 +168,17 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/brand", Handler: brands.PlatformUpdate, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.PlatformStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.PlatformDestroyImage, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/addresses/name", Handler: brands.OwnedName, SignedIn: true, Throttle: &personLimit},
+	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/addresses/domain", Handler: brands.OwnedDomain, SignedIn: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/addresses/{address}/check", Handler: brands.OwnedCheck, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/billing-accounts/{billingAccount}/addresses/{address}", Handler: brands.OwnedRelease, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/portal-addresses", Handler: brands.PlatformAddresses, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/portal-addresses/{address}/suspend", Handler: brands.PlatformSuspend, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/portal-addresses/{address}/restore", Handler: brands.PlatformRestore, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/addresses/name", Handler: brands.PlatformName, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/addresses/domain", Handler: brands.PlatformDomain, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/addresses/{address}/check", Handler: brands.PlatformCheck, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/addresses/{address}", Handler: brands.PlatformRelease, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/members", Handler: administration.Members, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.UpdateMember, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.RemoveMember, SignedIn: true},
@@ -686,7 +702,7 @@ var uuids = map[string]bool{
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
-	"{profile}": true, "{group}": true, "{parameter}": true,
+	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
@@ -748,6 +764,10 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 			case segment == "{role}" && i > 0 && path[i-1] == "images":
 				// A brand image's role (`whereIn('role', BrandAsset::ROLES)`).
 				wellFormed = wellFormed && imageRoles.MatchString(asked[i])
+			case segment == "{name}" && i > 0 && path[i-1] == "icons":
+				// One of the portal's five icon paths (`whereIn('name', PortalBootstrap::ICONS)`).
+				_, icon := branding.Icons[asked[i]]
+				wellFormed = wellFormed && icon
 			case uuids[segment]:
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):

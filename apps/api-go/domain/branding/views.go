@@ -3,6 +3,8 @@ package branding
 import (
 	"context"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -37,16 +39,19 @@ type Address struct {
 	ReleasedAt           *time.Time `db:"released_at"`
 	AllowanceOffSince    *time.Time `db:"allowance_off_since"`
 	CertificateExpiresAt *time.Time `db:"certificate_expires_at"`
+	SuspendedBy          *int64     `db:"suspended_by"`
+	FailedChecks         int64      `db:"failed_checks"`
 }
 
-const addressColumns = `id, uuid::text as uuid, billing_account_id, kind, host, state, claim_token, claimed_at, activated_at,
-	last_checked_at, unreachable_since, suspended_at, released_at, allowance_off_since, certificate_expires_at`
+// AddressColumns are the columns an Address is read from.
+const AddressColumns = `id, uuid::text as uuid, billing_account_id, kind, host, state, claim_token, claimed_at, activated_at,
+	last_checked_at, unreachable_since, suspended_at, released_at, allowance_off_since, certificate_expires_at, suspended_by, failed_checks`
 
-// live: still held by its account (PortalAddressState::isLive).
-func (a *Address) live() bool { return a.State != "released" && a.State != "lapsed" }
+// Live: still held by its account (PortalAddressState::isLive).
+func (a *Address) Live() bool { return a.State != "released" && a.State != "lapsed" }
 
-// serving: the state lets the portal answer (PortalAddressState::serves).
-func (a *Address) serving() bool { return a.State == "active" || a.State == "unreachable" }
+// Serving: the state lets the portal answer (PortalAddressState::serves).
+func (a *Address) Serving() bool { return a.State == "active" || a.State == "unreachable" }
 
 // AddressView is PortalAddressResource: an address as its owners and staff see it.
 type AddressView struct {
@@ -79,7 +84,7 @@ type Record struct {
 // AccountAddresses are an account's live addresses, the name first
 // (PortalAddresses::for).
 func AccountAddresses(ctx context.Context, account int64) ([]Address, error) {
-	return db.Select[Address](ctx, `select `+addressColumns+` from public.portal_addresses
+	return db.Select[Address](ctx, `select `+AddressColumns+` from public.portal_addresses
 		where billing_account_id = ? and state not in ('released', 'lapsed')
 		order by case kind when 'name' then 0 else 1 end`, account)
 }
@@ -87,7 +92,7 @@ func AccountAddresses(ctx context.Context, account int64) ([]Address, error) {
 // LapsedAddress is the account's last domain request that lapsed, shown until it asks
 // again (PortalAddresses::lapsedFor).
 func LapsedAddress(ctx context.Context, account int64) (*Address, error) {
-	found, err := db.Select[Address](ctx, `select `+addressColumns+` from public.portal_addresses
+	found, err := db.Select[Address](ctx, `select `+AddressColumns+` from public.portal_addresses
 		where billing_account_id = ? and kind = 'domain' and state = 'lapsed' order by released_at desc limit 1`, account)
 	if err != nil || len(found) == 0 {
 		return nil, err
@@ -149,16 +154,16 @@ func AddressViews(ctx context.Context, account int64, list []Address) ([]Address
 			Record: recordOf(deployment, address), CertificateExpiresAt: iso(address.CertificateExpiresAt),
 		}
 		if address.State == "waiting_dns" && address.ClaimedAt != nil {
-			view.LapsesAt = iso(new(address.ClaimedAt.AddDate(0, 0, claimDays)))
+			view.LapsesAt = iso(new(address.ClaimedAt.UTC().AddDate(0, 0, claimDays)))
 		}
 		if address.State == "lapsed" {
 			view.LapsedAt = iso(address.ReleasedAt)
 		}
-		if address.live() && address.AllowanceOffSince != nil && !allowed.allowed(address) {
-			view.ReleasesAt = iso(new(address.AllowanceOffSince.AddDate(0, 0, holdDays)))
+		if address.Live() && address.AllowanceOffSince != nil && !allowed.allowed(address) {
+			view.ReleasesAt = iso(new(address.AllowanceOffSince.UTC().AddDate(0, 0, holdDays)))
 		}
 		view.CertificateExpiring = address.Kind == "domain" && (address.State == "active" || address.State == "unreachable") &&
-			address.CertificateExpiresAt != nil && !address.CertificateExpiresAt.After(now.AddDate(0, 0, certificateWarning))
+			address.CertificateExpiresAt != nil && !address.CertificateExpiresAt.After(now.UTC().AddDate(0, 0, certificateWarning))
 		views = append(views, view)
 	}
 
@@ -198,3 +203,32 @@ func iso(at *time.Time) *string {
 
 	return &text
 }
+
+// AllowsAddress is PortalAddress::allowed: the account's plan allows the address,
+// `branding`, and `custom_domain` as well for a domain. False without an account.
+func AllowsAddress(ctx context.Context, address *Address) (bool, error) {
+	if address.BillingAccountID == nil {
+		return false, nil
+	}
+	allowed, err := allowancesOf(ctx, *address.BillingAccountID)
+
+	return allowed.allowed(address), err
+}
+
+// RecordOf is PortalAddresses::record: the CNAME a custom domain must have, or nil.
+func RecordOf(ctx context.Context, address *Address) *Record {
+	return recordOf(settings.From(ctx), address)
+}
+
+// Reserved is a name nobody may claim: the platform's own, or one shaped like a
+// domain's claim (PortalAddresses::reserved).
+func Reserved(name string) bool {
+	return slices.Contains(reservedNames, name) || strings.HasPrefix(name, claimPrefix)
+}
+
+// The states the checks and the views tell apart (`branding.hold_days`,
+// `branding.claim_days`).
+const (
+	HoldDays  = holdDays
+	ClaimDays = claimDays
+)

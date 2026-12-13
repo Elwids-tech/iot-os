@@ -36,7 +36,8 @@ type RefuseAddresses struct{}
 
 func (RefuseAddresses) Handle(r *web.Request, next web.Next) *web.Response {
 	deployment := settings.From(r)
-	if !deployment.AddressesEnabled || r.Is("api/internal/*", "internal/*", "up", "health/*") {
+	// The bootstrap answers for a host that is not in use itself (ApplyPortalAddress).
+	if !deployment.AddressesEnabled || r.Is("api/internal/*", "internal/*", "up", "health/*", "api/v1/portal/*") {
 		return next(r)
 	}
 
