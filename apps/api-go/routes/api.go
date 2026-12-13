@@ -167,6 +167,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/portal/runtime-config.js", Handler: branding.RuntimeConfig},
 	{Method: http.MethodGet, Path: "/v1/portal/manifest.webmanifest", Handler: branding.Manifest},
 	{Method: http.MethodGet, Path: "/v1/portal/icons/{name}", Handler: branding.Icon},
+	// Whether a host is in use, asked by the proxy before it gets a certificate (Part 13g-3).
+	{Method: http.MethodGet, Path: "/internal/portal-addresses/ask", Handler: branding.Ask},
 	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/branding", Handler: brands.OwnedBranding, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/brand", Handler: brands.OwnedUpdate, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.OwnedStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},

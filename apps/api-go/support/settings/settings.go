@@ -57,6 +57,9 @@ type Settings struct {
 	// Portal addresses (spec 036): on only with a domain to claim names under.
 	AddressesEnabled bool
 	AddressesDomain  string
+	// AddressesAskToken is what the proxy asking whether a host is in use must send
+	// (`branding.ask_token`, PORTAL_ADDRESSES_TOKEN).
+	AddressesAskToken string
 	// AddressesDNSCheck looks a custom domain's CNAME record up; off only in
 	// development, where a made-up domain has no DNS (PORTAL_ADDRESSES_DNS_CHECK).
 	AddressesDNSCheck bool
@@ -317,6 +320,7 @@ func Read(env *config.Env) Settings {
 			return env.String("APP_KEY", "")
 		}(),
 		AddressesEnabled:  on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
+		AddressesAskToken: env.String("PORTAL_ADDRESSES_TOKEN", ""),
 		AddressesDomain:   domain,
 		AddressesDNSCheck: !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
 		CertificateProbe:  env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),
