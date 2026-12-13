@@ -1414,6 +1414,16 @@ Notes from building Phase 4:
   (a field with a space is quoted). A path such as `{invoice}.csv` shares the route of
   its bare wildcard (`routes.suffixed`), as http.ServeMux cannot match it. PDFs stay
   with T079.
+  Part 13g (#491) ports platform staff's invoice writes (5 operations): drafting a
+  month before its usage is final, with a note (a month not begun, one without a plan
+  and one already invoiced refused; a trial past its end ended first), recalculating a
+  draft from the records while keeping its adjustments, adding and removing
+  adjustments, and recording a payment made another way, which settles the invoice,
+  brings the account's past-due flag up to date and mails its owners a receipt. Lines
+  are computed as InvoiceDrafter computes them: each run of days charged to the
+  assignment in force at 00:00, alert and data point overage per assignment, tax at
+  the account's rate and the account's credit as a last line. The rules gained
+  `not_in`. Issuing and credit notes attach the PDF, so they wait for T079.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
