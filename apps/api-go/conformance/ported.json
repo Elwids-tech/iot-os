@@ -747,7 +747,7 @@
     },
     "api.site.access-requests.store": {
       "contract": "sha256:82b63c71bba5d0889e2b5732fab2b89a657f8a442d2f50b584ff27023c7f17df",
-      "ported_in": "494"
+      "ported_in": "495"
     },
     "mcp.oauth.register": {
       "contract": "sha256:beba92e1d6ec289a897f1e11cd2e0c1fd4b53b7b8c48222b7661178ff3ede4df",
