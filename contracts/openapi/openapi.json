@@ -26642,6 +26642,9 @@
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -26652,7 +26655,8 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true
+        "x-organization-scoped": true,
+        "description": "Revokes the secret and tells the webhook receiver. The revocation stays when the receiver cannot be told (503, told again later) or rejects the change (422, its answer passed on)."
       }
     },
     "/v1/organizations/{organization}/device-move-targets": {
@@ -27965,312 +27969,6 @@
           },
           "422": {
             "$ref": "#/components/responses/Unprocessable"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-schema-status": "pending"
-      }
-    },
-    "/v1/organizations/{organization}/device-profiles/{profile}/alarm-templates": {
-      "post": {
-        "operationId": "v1.organizations.device-profiles.alarm-templates.store",
-        "tags": [
-          "ProfileAlarmTemplate"
-        ],
-        "parameters": [
-          {
-            "name": "organization",
-            "in": "path",
-            "required": true,
-            "description": "The organization UUID. A value that does not match returns 404.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "profile",
-            "in": "path",
-            "required": true,
-            "description": "The profile UUID. A value that does not match returns 404.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpsertProfileAlarmTemplateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "`ProfileAlarmTemplateResource`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "419": {
-            "$ref": "#/components/responses/CsrfExpired"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationFailed"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-schema-status": "pending"
-      }
-    },
-    "/v1/organizations/{organization}/device-profiles/{profile}/alarm-templates/{alarm}": {
-      "delete": {
-        "operationId": "v1.organizations.device-profiles.alarm-templates.destroy",
-        "tags": [
-          "ProfileAlarmTemplate"
-        ],
-        "parameters": [
-          {
-            "name": "organization",
-            "in": "path",
-            "required": true,
-            "description": "The organization UUID. A value that does not match returns 404.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "profile",
-            "in": "path",
-            "required": true,
-            "description": "The profile UUID. A value that does not match returns 404.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "alarm",
-            "in": "path",
-            "required": true,
-            "description": "The alarm UUID. A value that does not match returns 404.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "code",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9.-]*$",
-              "maxLength": 255
-            }
-          },
-          {
-            "name": "name",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "maxLength": 255
-            }
-          },
-          {
-            "name": "type",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "maxLength": 255
-            }
-          },
-          {
-            "name": "severity",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "maxLength": 255
-            }
-          },
-          {
-            "name": "condition_config[]",
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "name": "enabled_by_default",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "draft_revision",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "minimum": 1
-            }
-          },
-          {
-            "name": "parameter_references",
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "parameter_uuid": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
-                  "role": {
-                    "type": "string",
-                    "maxLength": 255
-                  }
-                }
-              }
-            },
-            "x-deepObject-style": "qs"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No content"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "419": {
-            "$ref": "#/components/responses/CsrfExpired"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationFailed"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-schema-status": "pending"
-      },
-      "patch": {
-        "operationId": "v1.organizations.device-profiles.alarm-templates.update",
-        "tags": [
-          "ProfileAlarmTemplate"
-        ],
-        "parameters": [
-          {
-            "name": "organization",
-            "in": "path",
-            "required": true,
-            "description": "The organization UUID. A value that does not match returns 404.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "profile",
-            "in": "path",
-            "required": true,
-            "description": "The profile UUID. A value that does not match returns 404.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "alarm",
-            "in": "path",
-            "required": true,
-            "description": "The alarm UUID. A value that does not match returns 404.",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpsertProfileAlarmTemplateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "`ProfileAlarmTemplateResource`",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "419": {
-            "$ref": "#/components/responses/CsrfExpired"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "security": [
@@ -40675,6 +40373,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -40684,6 +40385,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The shared runtime's health for a portal to explain partial outages once. Any member may read it; it is kept for ten seconds. A runtime that cannot answer is `unavailable`; 422 when the runtime rejects the read.",
         "x-schema-status": "pending"
       }
     },
@@ -45186,7 +44888,7 @@
         "x-schema-status": "pending"
       },
       "post": {
-        "operationId": "domain.automation.scenario.save_222",
+        "operationId": "domain.automation.scenario.save_219",
         "tags": [
           "Scenario"
         ],
@@ -45302,7 +45004,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}": {
       "put": {
-        "operationId": "domain.automation.scenario.save_223",
+        "operationId": "domain.automation.scenario.save_220",
         "tags": [
           "Scenario"
         ],
@@ -46101,7 +45803,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/timeline": {
       "get": {
-        "operationId": "domain.automation.dag.timeline_213",
+        "operationId": "domain.automation.dag.timeline_210",
         "tags": [
           "Dag"
         ],
@@ -46172,7 +45874,7 @@
     },
     "/v1/organizations/{organization}/workflows/{workflow}/timeline/{evaluation}": {
       "get": {
-        "operationId": "domain.automation.dag.timeline_214",
+        "operationId": "domain.automation.dag.timeline_211",
         "tags": [
           "Dag"
         ],
@@ -57268,7 +56970,7 @@
       },
       "ProfileStatusChange": {
         "type": "object",
-        "description": "The profile after an archive or a restore, without its parameters, groups, alarm templates or live version. It also carries the profile's free-form extensions.",
+        "description": "The profile after an archive or a restore, without its parameters, groups or live version. It also carries the profile's free-form extensions.",
         "required": [
           "uuid",
           "code",
@@ -60581,71 +60283,6 @@
           "permission_names"
         ],
         "title": "UpsertOrganizationRoleRequest"
-      },
-      "UpsertProfileAlarmTemplateRequest": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9.-]*$",
-            "maxLength": 255
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 255
-          },
-          "type": {
-            "type": "string",
-            "maxLength": 255
-          },
-          "severity": {
-            "type": "string",
-            "maxLength": 255
-          },
-          "condition_config": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "minItems": 1
-          },
-          "enabled_by_default": {
-            "type": "boolean"
-          },
-          "parameter_references": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "object",
-              "properties": {
-                "parameter_uuid": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "role": {
-                  "type": "string",
-                  "maxLength": 255
-                }
-              }
-            },
-            "uniqueItems": true
-          },
-          "draft_revision": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "code",
-          "name",
-          "type",
-          "severity",
-          "condition_config",
-          "draft_revision"
-        ],
-        "title": "UpsertProfileAlarmTemplateRequest"
       },
       "UpsertProfileCalculationRequest": {
         "type": "object",

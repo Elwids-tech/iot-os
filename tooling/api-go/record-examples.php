@@ -82,6 +82,8 @@ foreach ([
     'IOT_OPS_ENABLED' => 'false', 'PORTAL_ADDRESSES' => 'off',
     // A runtime no request reaches: each request that asks it something is given an answer of its own below.
     'DEVICE_RUNTIME_URL' => 'http://runtime.test:8081', 'DEVICE_RUNTIME_TOKEN' => 'recorded-runtime-token-0123456789',
+    // The adapter manager is faked the same way, by the same answers.
+    'IOT_ADAPTER_MANAGER_URL' => 'http://adapter-manager.test:8090', 'IOT_ADAPTER_MANAGER_TOKEN' => 'recorded-manager-token-0123456789',
 ] as $variable => $value) {
     putenv("{$variable}={$value}");
     $_ENV[$variable] = $_SERVER[$variable] = $value;
@@ -9971,8 +9973,8 @@ $examples['mcp.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' 
 // (2 is Vik's), 9 is revoked, 10 has no row.
 $mcpTokens = [];
 foreach (range(1, 10) as $n) {
-    $person = (string) User::query()->where('email', $n === 2 ? 'viewer@example.test' : 'admin@example.test')->value('id');
-    $token = new \Laravel\Passport\Bridge\AccessToken($person, [], new \Laravel\Passport\Bridge\Client('00000000-0000-4000-8000-00000000ac4'.min($n === 9 ? 1 : $n, 8)));
+    $tokenOwner = (string) User::query()->where('email', $n === 2 ? 'viewer@example.test' : 'admin@example.test')->value('id');
+    $token = new \Laravel\Passport\Bridge\AccessToken($tokenOwner, [], new \Laravel\Passport\Bridge\Client('00000000-0000-4000-8000-00000000ac4'.min($n === 9 ? 1 : $n, 8)));
     $token->setIdentifier(str_pad('mcp'.$n, 80, '0', STR_PAD_LEFT));
     $token->setExpiryDateTime(new DateTimeImmutable('2099-01-01 00:00:00'));
     $token->setPrivateKey(new \League\OAuth2\Server\CryptKey($oauthPrivate, null, false));
@@ -11026,6 +11028,316 @@ foreach (Ticket::query()->pluck('uuid') as $uuid) {
 DB::table('support_tickets')->delete();
 DB::table('activity_log')->where('event', 'like', 'support.%')->delete();
 DB::table('jobs')->delete();
+
+/* ------------------------------------------------------------------ self sign-up */
+
+// Self sign-up (spec 035; spec 041 Part 13a, T080). Cara, a super administrator, opens
+// sign-up and sets a ceiling of five a day; Mona, who manages organizations, may read
+// the list of sign-ups and nothing more. Guests then submit the form: refused ones (the
+// checks, a bot's hidden field, a form sent too fast or too late), new ones whose links
+// are opened in another browser or in the same one, one for an address that has an
+// account, one that an account appears for before its link is opened, one whose link
+// ran out, and the one past the ceiling. A link's token is set here, as the mail would
+// carry it. Pat's sign-up from the cast was made long ago, with a link that works.
+// Every browser comes from an address of its own, named here, which the list shows.
+$app = $boot();
+$signUpsBefore = (int) DB::table('sign_ups')->max('id');
+$usersBeforeSignUp = (int) DB::table('users')->max('id');
+$accountsBeforeSignUp = (int) DB::table('billing_accounts')->max('id');
+$organizationsBeforeSignUp = (int) DB::table('organizations')->max('id');
+$activityBeforeSignUp = (int) DB::table('activity_log')->max('id');
+$jobsBeforeSignUp = (int) DB::table('jobs')->max('id');
+$patBefore = DB::table('sign_ups')->where('email', 'pending@example.test')->first();
+DB::table('sign_ups')->where('email', 'pending@example.test')
+    ->update(['created_at' => LONG_AGO, 'updated_at' => LONG_AGO, 'last_sent_at' => LONG_AGO, 'token_expires_at' => FAR_AHEAD]);
+$signUpPath = '/api/v1/sign-up';
+// What the form's hidden field carries: when the form was shown.
+$formToken = static fn (int $secondsAgo): string => Crypt::encryptString('sign-up|'.(time() - $secondsAgo));
+$agent = ['Origin' => ORIGIN, 'User-Agent' => 'Recorded browser/1.0'];
+$signUpBrowser = static function (string $address) use ($browser): object {
+    $made = $browser();
+    $made->address = $address;
+    $made->send('sign-up.'.$address.'.csrf-cookie', 'GET', '/sanctum/csrf-cookie');
+
+    return $made;
+};
+$form = static fn (string $name, string $email, string $organization, array $more = []): array => [
+    'name' => $name, 'email' => $email, 'password' => 'a-good-password', 'password_confirmation' => 'a-good-password',
+    'organization_name' => $organization, 'website' => '', 'form_token' => $formToken(60), ...$more,
+];
+$signUpLink = static function (string $email, string $token): void {
+    DB::table('sign_ups')->where('email', $email)->where('state', 'waiting')->update(['token_hash' => hash('sha256', $token)]);
+};
+$sentLongAgo = static function (string $email): void {
+    DB::table('sign_ups')->where('email', $email)->where('state', 'waiting')->update(['last_sent_at' => LONG_AGO]);
+};
+$signUpEffects = <<<'SQL'
+    select json_build_object(
+        'sign_ups', (select json_agg(json_build_object('email', s.email, 'name', s.name, 'organization_name', s.organization_name, 'state', s.state,
+            'reason', s.refusal_reason, 'password', s.password like '$2y$%', 'token', s.token_hash is not null,
+            'link_works', s.token_expires_at > now() + interval '23 hours', 'sends', s.sends, 'sent', s.last_sent_at > now() - interval '1 hour',
+            'address', host(s.ip_address), 'agent', s.user_agent, 'confirmed', s.confirmed_at is not null, 'completed', s.completed_at is not null,
+            'signed_in', s.signed_in_at is not null, 'user', (select email from public.users where id = s.user_id),
+            'organization', (select slug from public.organizations where id = s.organization_id),
+            'account', (select name from public.billing_accounts where id = s.billing_account_id)) order by s.email, s.state, s.id) from public.sign_ups s),
+        'people', (select coalesce(json_agg(json_build_object('email', email, 'name', name, 'verified', email_verified_at is not null, 'super', is_super_admin,
+            'password', password like '$2y$%') order by email), '[]')
+            from public.users where email in ('quinn@example.test', 'ida@example.test', 'jo@example.test')),
+        'accounts', (select coalesce(json_agg(json_build_object('name', a.name, 'contact_email', a.contact_email,
+            'owners', (select json_agg(json_build_object('email', u.email, 'added_by', (select email from public.users where id = o.added_by)) order by u.email)
+                from public.billing_account_owners o join public.users u on u.id = o.user_id where o.billing_account_id = a.id)) order by a.name), '[]')
+            from public.billing_accounts a where a.contact_email in ('quinn@example.test', 'ida@example.test', 'jo@example.test')),
+        'organizations', (select coalesce(json_agg(json_build_object('name', o.name, 'slug', o.slug, 'account', a.name,
+            'assignments', (select json_agg(json_build_object('name', h.organization_name, 'uuid', h.organization_uuid = o.uuid, 'account', h.billing_account_id = a.id,
+                'open', h.ended_at is null)) from public.billing_account_assignments h where h.organization_id = o.id),
+            'roles', (select json_agg(json_build_object('name', r.name, 'display_name', r.display_name, 'default', r.is_default, 'guard', r.guard_name,
+                'permissions', (select json_agg(p.name order by p.name) from public.role_has_permissions rp join public.permissions p on p.id = rp.permission_id where rp.role_id = r.id))
+                order by r.name) from public.roles r where r.organization_id = o.id),
+            'members', (select json_agg(json_build_object('email', u.email,
+                'roles', (select json_agg(r.name order by r.name) from public.model_has_roles held join public.roles r on r.id = held.role_id
+                    where held.model_id = u.id and held.model_type = 'App\Domain\Shared\Models\User' and held.organization_id = o.id)) order by u.email)
+                from public.organization_user m join public.users u on u.id = m.user_id where m.organization_id = o.id)) order by o.slug), '[]')
+            from public.organizations o join public.billing_accounts a on a.id = o.billing_account_id
+            where a.contact_email in ('quinn@example.test', 'ida@example.test', 'jo@example.test')),
+        'activity', (select coalesce(json_agg(json_build_object('event', l.event, 'subject_type', l.subject_type, 'subject_name', l.subject_name,
+            'subject', coalesce((select slug from public.organizations where uuid::text = l.subject_uuid::text), (select name from public.billing_accounts where uuid::text = l.subject_uuid::text),
+                (select email from public.sign_ups where uuid::text = l.subject_uuid::text)),
+            'causer', (select email from public.users where id = l.causer_id), 'organization', (select slug from public.organizations where id = l.organization_id),
+            'properties', (l.properties::jsonb #- '{billing_account,uuid}'::text[]) - 'billing_account_uuid'::text - 'sign_up_uuid'::text - 'user_id'::text,
+            'owner_is_causer', (l.properties->>'user_id')::bigint = l.causer_id,
+            'account_named', coalesce((select a.name from public.billing_accounts a where a.uuid::text in (l.properties->>'billing_account_uuid', l.properties#>>'{billing_account,uuid}')), 'none'),
+            'sign_up_named', coalesce((select s.email from public.sign_ups s where s.uuid::text = l.properties->>'sign_up_uuid'), 'none'),
+            'changes', l.attribute_changes) order by l.id), '[]') from public.activity_log l
+            where l.event in ('billing_account.created', 'billing_account.owner_added', 'organization.created', 'sign_up.completed', 'sign_up_settings.updated')),
+        'settings', (select json_build_object('open', open, 'free_beta', free_beta, 'notify_push', notify_push, 'notify_email', notify_email, 'daily_limit', daily_limit,
+            'revision', revision, 'by', (select email from public.users where id = updated_by), 'updated', updated_at is not null) from public.sign_up_settings where id = 1)
+    )::text as effects
+    SQL;
+$keepSignUpEffects = static function (string $name) use (&$examples, $signUpEffects): void {
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $signUpEffects, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($signUpEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+};
+$signUpOrder = [];
+$sent = static function (object $from, string $name, string $method, string $path, ?array $body, int $status, array $headers = ['Origin' => ORIGIN]) use (&$signUpOrder, $expect): void {
+    $signUpOrder[] = $name;
+    $expect($from->send($name, $method, $path, $body, $headers), $status, $name);
+};
+
+// Nobody signed in reads none of the settings or the list.
+$sent($guest, 'sign-up-settings.show.guest', 'GET', '/api/v1/admin/sign-up-settings', null, 401);
+$sent($guest, 'sign-up-settings.update.guest', 'PUT', '/api/v1/admin/sign-up-settings', [], 401);
+$sent($guest, 'sign-ups.index.guest', 'GET', '/api/v1/admin/sign-ups', null, 401);
+
+// Mona manages organizations: she reads the list, never the settings.
+$codesUsed();
+$mona = $browser();
+$expect($mona->signIn('sign-ups.login.manager', 'manager@example.test'), 202, 'the manager signs in');
+$expect($mona->send('sign-ups.login.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)]), 200, 'her second step');
+$sent($mona, 'sign-up-settings.show.manager', 'GET', '/api/v1/admin/sign-up-settings', null, 403);
+$sent($mona, 'sign-up-settings.update.manager', 'PUT', '/api/v1/admin/sign-up-settings', [], 403);
+// Asha belongs to organizations and holds no platform role.
+$asha = $browser();
+$asha->signIn('sign-ups.login.admin', $admin->email);
+$sent($asha, 'sign-up-settings.show.admin', 'GET', '/api/v1/admin/sign-up-settings', null, 403);
+$sent($asha, 'sign-ups.index.admin', 'GET', '/api/v1/admin/sign-ups', null, 403);
+
+// Cara opens sign-up.
+$cara = $browser();
+$expect($cara->signIn('sign-up-settings.login.chief', $chief->email), 202, 'the super administrator signs in');
+$expect($cara->send('sign-up-settings.login.chief.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($chiefSecret)]), 200, 'her second step');
+$sent($cara, 'sign-up-settings.show', 'GET', '/api/v1/admin/sign-up-settings', null, 200);
+$settings = ['open' => true, 'free_beta' => false, 'notify_push' => false, 'notify_email' => true, 'daily_limit' => 5, 'revision' => 1];
+foreach ([
+    'empty' => [], 'types' => ['open' => 'yes', 'free_beta' => [], 'notify_push' => 2, 'notify_email' => null, 'daily_limit' => 'many', 'revision' => 1.5],
+    'bounds' => [...$settings, 'daily_limit' => 0, 'revision' => -1], 'big' => [...$settings, 'daily_limit' => 10001],
+] as $case => $body) {
+    $sent($cara, "sign-up-settings.update.check.{$case}", 'PUT', '/api/v1/admin/sign-up-settings', $body, 422);
+}
+$sent($cara, 'sign-up-settings.update.stale', 'PUT', '/api/v1/admin/sign-up-settings', [...$settings, 'revision' => 0], 409);
+// The flags as Laravel's boolean rule takes them: 1, "0", "1".
+$sent($cara, 'sign-up-settings.update', 'PUT', '/api/v1/admin/sign-up-settings', [...$settings, 'free_beta' => '0', 'notify_email' => 1, 'daily_limit' => '5'], 200);
+$examples['sign-up-settings.update']['moments'] = ['data.updated_at'];
+$sent($cara, 'sign-up-settings.show.after', 'GET', '/api/v1/admin/sign-up-settings', null, 200);
+$examples['sign-up-settings.show.after']['moments'] = ['data.updated_at'];
+
+// What the page needs, closed and then open.
+$closed = $signUpBrowser('203.0.113.20');
+DB::table('sign_up_settings')->where('id', 1)->update(['open' => false]);
+$sent($closed, 'sign-up.show.closed', 'GET', $signUpPath, null, 200);
+$sent($closed, 'sign-up.store.closed', 'POST', $signUpPath, [], 403);
+DB::table('sign_up_settings')->where('id', 1)->update(['open' => true]);
+$sent($closed, 'sign-up.show', 'GET', $signUpPath, null, 200);
+$examples['sign-up.show']['patterned'] = ['form_token' => '^eyJpdiI6'];
+$sent($closed, 'sign-up.status.none', 'GET', $signUpPath.'/status', null, 404);
+$sent($closed, 'sign-up.resend.none', 'POST', $signUpPath.'/resend', null, 404);
+
+// What the form checks, and the sixth try from one address in an hour.
+$checks = $signUpBrowser('203.0.113.21');
+foreach ([
+    'empty' => [],
+    'types' => ['name' => 5, 'email' => ['a@example.test'], 'password' => 12345678, 'organization_name' => true, 'form_token' => [], 'website' => 7],
+    'invalid' => ['name' => '<b>Bot</b>', 'email' => 'not an address', 'password' => 'short', 'password_confirmation' => 'other', 'organization_name' => 'x'],
+    'links' => ['name' => 'See www.example.com', 'email' => 'links@example.test', 'password' => 'a-good-password', 'organization_name' => 'https://example.com'],
+    'long' => ['name' => str_repeat('n', 121), 'email' => str_repeat('e', 250).'@example.test', 'password' => 'a-good-password', 'password_confirmation' => 'a-good-password',
+        'organization_name' => str_repeat('o', 81), 'form_token' => str_repeat('t', 1001), 'website' => str_repeat('w', 1001)],
+] as $case => $body) {
+    $sent($checks, "sign-up.store.check.{$case}", 'POST', $signUpPath, $body, 422, $agent);
+}
+$sent($checks, 'sign-up.store.too-many', 'POST', $signUpPath, $form('Late Larry', 'larry@example.test', 'Late Works'), 429, $agent);
+
+// What a bot sends: the hidden field filled, the form sent at once, with no token, with
+// someone else's, or hours later. Each is kept for the list and answered alike.
+$bots = $signUpBrowser('203.0.113.22');
+foreach ([
+    'honeypot' => ['bot.one@example.test', ['website' => 'https://spam.example.com']],
+    'too-fast' => ['bot.two@example.test', ['form_token' => $formToken(0)]],
+    'no-token' => ['bot.three@example.test', ['form_token' => null]],
+    'forged' => ['bot.four@example.test', ['form_token' => 'forged']],
+    'stale' => ['bot.five@example.test', ['form_token' => $formToken(7300)]],
+] as $case => [$email, $more]) {
+    $sent($bots, "sign-up.store.{$case}", 'POST', $signUpPath, $form('Bot '.$case, $email, 'Bot Works', $more), 422, $agent);
+}
+
+// Wren signs up, spaces and capitals and all, and asks for the mail again too soon:
+// first the page says how long to wait, then the limit does.
+$wren = $signUpBrowser('203.0.113.23');
+$sent($wren, 'sign-up.store', 'POST', $signUpPath, $form('  Wren West ', ' Wren@Example.TEST ', ' West Works '), 202, $agent);
+// Sent just now, however long the requests before took.
+$sentNow = static function (string $email): void {
+    DB::table('sign_ups')->where('email', $email)->where('state', 'waiting')->update(['last_sent_at' => now()]);
+};
+$sentNow('wren@example.test');
+$sent($wren, 'sign-up.resend.too-soon', 'POST', $signUpPath.'/resend', null, 429);
+$sentNow('wren@example.test');
+$sent($wren, 'sign-up.resend.limited', 'POST', $signUpPath.'/resend', null, 429);
+$sentLongAgo('wren@example.test');
+$sent($wren, 'sign-up.status.waiting', 'GET', $signUpPath.'/status', null, 200);
+
+// Quinn's link is opened in another browser, which is not signed in; her waiting page
+// is, once. Opening the link again there says it was used.
+$quinn = $signUpBrowser('203.0.113.24');
+$sent($quinn, 'sign-up.store.quinn', 'POST', $signUpPath, $form('Quinn Quay', 'quinn@example.test', 'Quay Labs'), 202, $agent);
+$sentLongAgo('quinn@example.test');
+$sent($quinn, 'sign-up.resend', 'POST', $signUpPath.'/resend', null, 202);
+$signUpLink('quinn@example.test', 'quinn-link-0123456789');
+$elsewhere = $signUpBrowser('203.0.113.25');
+foreach (['empty' => [], 'type' => ['token' => ['x']], 'long' => ['token' => str_repeat('t', 129)]] as $case => $body) {
+    $sent($elsewhere, "sign-up.confirm.check.{$case}", 'POST', $signUpPath.'/confirm', $body, 422);
+}
+$sent($elsewhere, 'sign-up.confirm.unknown', 'POST', $signUpPath.'/confirm', ['token' => 'nobody-was-sent-this'], 404);
+$sent($elsewhere, 'sign-up.confirm', 'POST', $signUpPath.'/confirm', ['token' => 'quinn-link-0123456789'], 200);
+$examples['sign-up.confirm']['generated'] = ['organization_uuid'];
+$sent($elsewhere, 'sign-up.confirm.me', 'GET', '/api/v1/me', null, 401);
+$sent($quinn, 'sign-up.status.completed', 'GET', $signUpPath.'/status', null, 200);
+$examples['sign-up.status.completed']['generated'] = ['organization_uuid'];
+$sent($quinn, 'sign-up.status.me', 'GET', '/api/v1/me', null, 200);
+$examples['sign-up.status.me']['moments'] = ['data.email_verified_at'];
+$examples['sign-up.status.me']['numbered'] = ['data.id'];
+$examples['sign-up.status.me']['generated'] = ['data.organizations.0.uuid'];
+$sent($quinn, 'sign-up.status.again', 'GET', $signUpPath.'/status', null, 404);
+$sent($elsewhere, 'sign-up.confirm.used', 'POST', $signUpPath.'/confirm', ['token' => 'quinn-link-0123456789'], 410);
+
+// Ida opens her link in the browser she signed up in, which is signed in at once; the
+// link works once.
+$ida = $signUpBrowser('203.0.113.26');
+$sent($ida, 'sign-up.store.ida', 'POST', $signUpPath, $form('Ida Inlet', 'ida@example.test', 'Quay Labs'), 202, $agent);
+$signUpLink('ida@example.test', 'ida-link-0123456789');
+$sent($ida, 'sign-up.confirm.same-browser', 'POST', $signUpPath.'/confirm', ['token' => 'ida-link-0123456789'], 200);
+$examples['sign-up.confirm.same-browser']['generated'] = ['organization_uuid'];
+$sent($ida, 'sign-up.confirm.same-browser.again', 'POST', $signUpPath.'/confirm', ['token' => 'ida-link-0123456789'], 410);
+
+// Asha's address has an account: the same answer, and she is told by mail. Pat sends
+// the form again, which replaces her waiting sign-up. Jo's address gets an account
+// before her link is opened. Kim's link ran out.
+$others = $signUpBrowser('203.0.113.27');
+$sent($others, 'sign-up.store.account', 'POST', $signUpPath, $form('Asha Again', ' ADMIN@example.test', 'Acme Again'), 202, $agent);
+$sent($others, 'sign-up.store.again', 'POST', $signUpPath, $form('Pat Pending', 'pending@example.test', 'Pending Works Again'), 202, $agent);
+$sentLongAgo('pending@example.test');
+$sent($others, 'sign-up.status.again-waiting', 'GET', $signUpPath.'/status', null, 200);
+$sent($others, 'sign-up.store.jo', 'POST', $signUpPath, $form('Jo Jetty', 'jo@example.test', 'Jetty Co'), 202, $agent);
+$sent($others, 'sign-up.store.kim', 'POST', $signUpPath, $form('Kim Kettle', 'kim@example.test', 'Kettle Co'), 202, $agent);
+$signUpLink('jo@example.test', 'jo-link-0123456789');
+// An application of its own: the last request's is let go of at the next boot.
+$app = $boot();
+$person('Jo Jetty', 'jo@example.test');
+$sent($elsewhere, 'sign-up.confirm.account-exists', 'POST', $signUpPath.'/confirm', ['token' => 'jo-link-0123456789'], 409);
+$sent($elsewhere, 'sign-up.confirm.refused', 'POST', $signUpPath.'/confirm', ['token' => 'jo-link-0123456789'], 409);
+$signUpLink('kim@example.test', 'kim-link-0123456789');
+DB::table('sign_ups')->where('email', 'kim@example.test')->update(['token_expires_at' => LONG_AGO]);
+$sent($elsewhere, 'sign-up.confirm.expired', 'POST', $signUpPath.'/confirm', ['token' => 'kim-link-0123456789'], 410);
+
+// Pat's password signs her browser in to her waiting sign-up, so the page can send the
+// link again.
+$pat = $signUpBrowser('203.0.113.28');
+$sent($pat, 'sign-up.login.unconfirmed', 'POST', '/api/v1/auth/login', ['email' => ' pending@example.test ', 'password' => 'a-good-password'], 403);
+$sent($pat, 'sign-up.status.claimed', 'GET', $signUpPath.'/status', null, 200);
+
+// Four today, waiting or completed, and Lee makes five: the next is refused until tomorrow.
+$late = $signUpBrowser('203.0.113.29');
+$sent($late, 'sign-up.store.lee', 'POST', $signUpPath, $form('Lee Lantern', 'lee@example.test', 'Lantern Co'), 202, $agent);
+$sent($late, 'sign-up.store.paused', 'POST', $signUpPath, $form('Max Mast', 'max@example.test', 'Mast Co'), 503, $agent);
+$sent($cara, 'sign-up-settings.show.today', 'GET', '/api/v1/admin/sign-up-settings', null, 200);
+$examples['sign-up-settings.show.today']['moments'] = ['data.updated_at'];
+
+// The list, for Mona and Cara: each state, a search, pages, and what it checks.
+foreach ([
+    'sign-ups.index' => '', 'sign-ups.index.waiting' => '?state=waiting', 'sign-ups.index.expired' => '?state=expired',
+    'sign-ups.index.completed' => '?state=completed', 'sign-ups.index.refused' => '?state=refused', 'sign-ups.index.search' => '?search=QUAY',
+    'sign-ups.index.search.email' => '?search=bot.f&state=refused', 'sign-ups.index.page-2' => '?per_page=4&page=2', 'sign-ups.index.per-page.big' => '?per_page=500',
+    'sign-ups.index.per-page.zero' => '?per_page=0', 'sign-ups.index.blank' => '?state=&search=%20',
+] as $name => $query) {
+    $sent($mona, $name, 'GET', '/api/v1/admin/sign-ups'.$query, null, 200);
+}
+foreach (['sign-ups.index.check.state' => '?state=lost', 'sign-ups.index.check.per-page' => '?per_page=many', 'sign-ups.index.check.search' => '?search='.str_repeat('s', 256)] as $name => $query) {
+    $sent($mona, $name, 'GET', '/api/v1/admin/sign-ups'.$query, null, 422);
+}
+$sent($cara, 'sign-ups.index.chief', 'GET', '/api/v1/admin/sign-ups?state=completed', null, 200);
+// Each sign-up made here has a UUID and times of its own.
+foreach ($signUpOrder as $name) {
+    if (! str_starts_with($name, 'sign-ups.index') || ($examples[$name]['response']['status'] ?? 0) !== 200) {
+        continue;
+    }
+    foreach ($examples[$name]['response']['body']->data as $i => $row) {
+        if ($row->email === 'pending@example.test') {
+            continue;
+        }
+        $examples[$name]['generated'][] = "data.{$i}.uuid";
+        $examples[$name]['moments'][] = "data.{$i}.created_at";
+        if ($row->completed_at !== null) {
+            $examples[$name]['moments'][] = "data.{$i}.completed_at";
+        }
+        if ($row->organization !== null) {
+            $examples[$name]['generated'][] = "data.{$i}.organization.uuid";
+        }
+        if ($row->user_id !== null) {
+            $examples[$name]['numbered'][] = "data.{$i}.user_id";
+        }
+    }
+}
+$keepSignUpEffects('sign-up.effects');
+$examples['sign-up.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $signUpOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Back as they were: what was made here goes, Pat's sign-up and the settings are as the cast had them.
+$app = $boot();
+DB::table('activity_log')->where('id', '>', $activityBeforeSignUp)->delete();
+DB::table('jobs')->where('id', '>', $jobsBeforeSignUp)->delete();
+DB::table('sign_ups')->where('id', '>', $signUpsBefore)->delete();
+DB::table('sign_ups')->where('id', $patBefore->id)->update((array) $patBefore);
+$madeOrganizations = DB::table('organizations')->where('id', '>', $organizationsBeforeSignUp)->pluck('id');
+DB::table('model_has_roles')->whereIn('organization_id', $madeOrganizations)->delete();
+DB::table('roles')->whereIn('organization_id', $madeOrganizations)->delete();
+DB::table('organization_user')->whereIn('organization_id', $madeOrganizations)->delete();
+DB::table('billing_account_assignments')->whereIn('organization_id', $madeOrganizations)->delete();
+DB::table('organizations')->whereIn('id', $madeOrganizations)->delete();
+DB::table('billing_account_owners')->where('billing_account_id', '>', $accountsBeforeSignUp)->delete();
+DB::table('billing_accounts')->where('id', '>', $accountsBeforeSignUp)->delete();
+DB::table('sessions')->whereIn('user_id', DB::table('users')->where('id', '>', $usersBeforeSignUp)->pluck('id'))->delete();
+DB::table('users')->where('id', '>', $usersBeforeSignUp)->delete();
+DB::table('sign_up_settings')->where('id', 1)->update(['open' => false, 'free_beta' => true, 'notify_push' => true, 'notify_email' => false, 'daily_limit' => 50,
+    'revision' => 1, 'updated_by' => null, 'updated_at' => null]);
+DB::table('sessions')->whereIn('user_id', User::query()->whereIn('email', ['admin@example.test', 'manager@example.test', 'chief@example.test'])->pluck('id'))->delete();
+app(PermissionRegistrar::class)->forgetCachedPermissions();
 
 /* ------------------------------------------- the portal's geofences and maps */
 

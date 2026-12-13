@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/access"
+	"app/domain/adapters"
 	"app/domain/devices"
 	"app/support/php"
 	"app/support/settings"
@@ -44,7 +45,7 @@ var toolRuns = map[string]toolRun{
 		return devices.AgentDeviceHealth(ctx, in, settings.From(ctx).Portal, arguments)
 	},
 	"get_ingestion_diagnostics": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
-		return devices.AgentIngestionDiagnostics(ctx, in, settings.From(ctx).Portal, arguments)
+		return devices.AgentIngestionDiagnostics(ctx, in, settings.From(ctx).Portal, arguments, adapters.Diagnostics)
 	},
 	"get_measurements": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentMeasurements(ctx, in, arguments)

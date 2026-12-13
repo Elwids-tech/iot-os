@@ -82,7 +82,6 @@ final class DeviceProfileStudioTest extends TestCase
         $revision = $this->revision();
         $this->postJson($this->path('/parameters'), ['key' => 'voltage', 'label' => 'Duplicate', 'kind' => 'measurement', 'data_type' => 'number', 'draft_revision' => $revision])->assertUnprocessable()->assertJsonValidationErrors('key');
         $this->assertSame($revision, $this->revision());
-        $this->postJson($this->path('/alarm-templates'), ['draft_revision' => $revision])->assertUnprocessable()->assertJsonValidationErrors(['name', 'code', 'type', 'severity', 'condition_config']);
     }
 
     public function test_previews_are_non_mutating_typed_and_support_all_formula_operands(): void
@@ -136,13 +135,11 @@ final class DeviceProfileStudioTest extends TestCase
         $this->deleteJson($this->path(), ['draft_revision' => $this->revision()])->assertUnprocessable();
     }
 
-    public function test_alarm_crud_preserves_unknown_configuration_and_blocks_referenced_parameter_deletion(): void
+    public function test_alarm_templates_are_retired_and_never_block_deleting_a_parameter(): void
     {
         $parameter = $this->parameter();
-        $alarm = $this->postJson($this->path('/alarm-templates'), ['code' => 'stale', 'name' => 'Stale meter', 'type' => 'staleness', 'severity' => 'warning', 'condition_config' => ['max_age_seconds' => 300, 'vendor_extra' => ['keep' => true]], 'parameter_references' => [['parameter_uuid' => $parameter, 'role' => 'subject']], 'draft_revision' => $this->revision()])->assertCreated()->json('data.uuid');
-        $this->patchJson($this->path('/alarm-templates/'.$alarm), ['name' => 'Stale energy meter', 'draft_revision' => $this->revision()])->assertOk()->assertJsonPath('data.condition_config.vendor_extra.keep', true);
-        $this->deleteJson($this->path('/parameters/'.$parameter), ['draft_revision' => $this->revision()])->assertUnprocessable()->assertJsonPath('references.0.label', 'Stale energy meter');
-        $this->deleteJson($this->path('/alarm-templates/'.$alarm), ['draft_revision' => $this->revision()])->assertNoContent();
+        $this->postJson($this->path('/alarm-templates'), ['code' => 'stale', 'name' => 'Stale meter', 'type' => 'staleness', 'severity' => 'warning', 'condition_config' => [], 'draft_revision' => $this->revision()])->assertNotFound();
+        $this->getJson($this->path())->assertOk()->assertJsonMissingPath('data.alarm_templates');
         $this->deleteJson($this->path('/parameters/'.$parameter), ['draft_revision' => $this->revision()])->assertNoContent();
         $this->deleteJson($this->path(), ['draft_revision' => $this->revision()])->assertNoContent();
         $this->getJson($this->path())->assertNotFound();

@@ -737,10 +737,11 @@ Notes from building Phase 4:
   values, display range, consumption only for counters), a published parameter keeping
   its key, kind, data type and unit (two spellings of one unit are the same unit), no
   parameter taking a key a published one had, and the incoming conversion the model's
-  saving hook checks. A parameter that a calculation, alarm template or transport
+  saving hook checks. A parameter that a calculation or transport
   binding refers to is not deleted (422 with the references). The Go validator gained
   `gt` with a number as its bound. Calculations move to 12l-3d with validation, as
-  both need the calculation graph check.
+  both need the calculation graph check. Alarm templates are not ported: ADR-058
+  retired them (the three operations, the tables and the studio section are gone).
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
@@ -868,6 +869,23 @@ Notes from building Phase 4:
   (`encrypted` and `encrypted:array`); nothing is sealed yet. PHP's lists that ordered
   by `latest()` alone now break ties by id, so two rows made in the same second come in
   one order on both builds. Adapters are stored as before.
+  Part 13b (#468) adds what an adapter discovered: its candidate sources, newest first, each
+  with the device it is active on (or only the organization that uses it, spec 031) and
+  its name from the point map, and the last report a source's activation would keep.
+  The devices domain lends its list view (`devices.Shown`) and the last report
+  (`devices.LastReport`, which the runtime's first-activation readings use too).
+  Candidates seen in the same second come newest id first on both builds.
+  It also ports the shared runtime's status (`devices.runtimeStatus`), kept ten seconds
+  in this build's own cache; the contract now lists the 422 a runtime's rejection
+  passes on.
+  Part 13c (#468) writes a webhook source's signing secrets: one created (generated, or the
+  vendor's) and one revoked, stored with Laravel's encrypter as PHP's `encrypted` cast
+  stores them. The receiver is told each change through the adapter manager
+  (`support/manager`, PHP's AdapterManager with its words for a refusal); when it cannot
+  be told, a `SyncWebhookRoute` job on the `device-adapters` queue tells it later. The
+  contract lists the 422 a receiver rejection passes on for revoke. The agent tool
+  `get_ingestion_diagnostics` now takes the data source checks from the adapters domain
+  as an argument (`devices.SourceDiagnostics`), so the devices domain does not import it.
   Part 13d (#PRNUM) ports telemetry captures (listed, started for a gateway or one device
   on it, shown, stopped, deleted, suspended and resumed through the runtime; diagnosing
   one waits for the assistant) and discovery's reads: the Sparkplug connections, the
@@ -1277,7 +1295,16 @@ Notes from building Phase 4:
   cast), so the recording asks with an unknown UUID instead.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
-- [ ] T080 [P] [US4] Port SignUp by the recipe
+- [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
+  form and its checks (a hidden field, a token sealed when the form was shown, three
+  seconds to two hours), the limits per address, per email and per browser, the daily
+  ceiling, the link mails, confirming a link (the person, a billing account they own,
+  the organization with its default roles, and its audit events, as
+  OwnerOrganizations writes them), the waiting page that signs its browser in once,
+  sign-in with a waiting sign-up's password, and the platform's settings and list.
+  Mails are queued on `alerts`, as PHP queues them, and tests render each against
+  PHP's. The test replays the recorded requests browser by browser, the forms with
+  tokens made at the time of the test, and compares what they left.
 - [x] T081 [P] [US4] Port Support by the recipe
   Part 13s-1 ports a person's tickets (11 operations: list, file, summary, read, edit,
   attachments, replies, people, tag and untag, mark read). Attachments go to the
