@@ -1996,6 +1996,14 @@
     "v1.admin.billing.invoices.payments.store": {
       "contract": "sha256:c691bdd3024e0808f0fd8e29d62f87294fee710dc2695e7d8cb48b8222fc1175",
       "ported_in": "491"
+    },
+    "assistant.decideAdapterProposal": {
+      "contract": "sha256:7f50ee9718169780980ac048ff44e0b694fac5889dedcb23f2baa80815bd69b9",
+      "ported_in": "PRNUM"
+    },
+    "assistant.renewAdapterProposal": {
+      "contract": "sha256:a81d5c5bb5f77dcc6a0e638958a6bd96161934a0a9ac78600db78f642cdded7a",
+      "ported_in": "PRNUM"
     }
   }
 }

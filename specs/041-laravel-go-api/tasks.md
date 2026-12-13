@@ -962,6 +962,12 @@ Notes from building Phase 4:
   a deletion that lets the runtime and broker-admin go first. Saving an OPC UA data source
   checks its point map against the server and may publish a device type revision, so it
   answers "not available in this build" until the point map slice.
+  Part 13h (#PRNUM) decides the device onboarding assistant's proposals: a data source
+  reused, made or changed through the same save as the page, or the proposal rejected,
+  then the assistant asked to go on (a decision still counts when it cannot be); and an
+  outdated change made again against today's draft, keeping only the removals that draft
+  still needs. A proposal for an OPC UA data source waits for the point map slice, as its
+  save does.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
