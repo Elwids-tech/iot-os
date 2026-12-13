@@ -1667,15 +1667,15 @@
     },
     "v1.admin.activity.index": {
       "contract": "sha256:67f634df7d8cb65f93acffedebdb7da3cf0216b072a3998d6b8564619dab6900",
-      "ported_in": "PR"
+      "ported_in": "480"
     },
     "v1.admin.organizations.store": {
       "contract": "sha256:a7006c292d70223bbf5b339d35e078f738ed1512bab1ff3578baa709b8e201d1",
-      "ported_in": "PR"
+      "ported_in": "480"
     },
     "v1.admin.organizations.billing-account.update": {
       "contract": "sha256:f5ad7a9c0fe5d85205b613e14579deafd18b8e24f56859f4675d72adcb73b810",
-      "ported_in": "PR"
+      "ported_in": "480"
     }
   }
 }

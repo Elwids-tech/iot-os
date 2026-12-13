@@ -1338,7 +1338,7 @@ Notes from building Phase 4:
   permission (`can:` middleware) before the request's rules, so a person without it
   gets 403 even for a malformed body; these handlers, and creating and editing an
   account (13c), now do the same. `date_format` is ported for `Y-m` only.
-  Part 13e (#PR) ports the platform's activity feed and creating and moving an
+  Part 13e (#480) ports the platform's activity feed and creating and moving an
   organization (3 operations). The feed is cursor-paginated as Laravel's
   `cursorPaginate` writes it (`support/api.CursorPaginate`: an id cursor, links that
   carry the rest of the query), names subjects by their current name, and words
