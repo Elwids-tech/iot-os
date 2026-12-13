@@ -1300,6 +1300,12 @@ Notes from building Phase 4:
   `local` disk, PHP's layout, with PHP's sizes (`golang.org/x/image` decodes WebP and
   resamples). The pictures' bytes differ between the builds, so a new logo's address is
   compared by its shape; a fixture image is served byte for byte.
+  Part 13c ports a billing account's brand (8 operations): the branding page and the
+  brand's name, short name, support link and images, for the account's owners (another
+  account answers 404; a change needs the `branding` allowance) and for platform staff
+  who manage organizations (any account, allowance or not). Texts are saved under the
+  revision the editor read (a brand changed since answers 409); a first save makes the
+  brand; every change is audited on the account.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
