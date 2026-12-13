@@ -24,6 +24,7 @@ import (
 	"app/domain/help"
 	"app/domain/integrations"
 	"app/domain/profiles"
+	"app/domain/signup"
 	"app/domain/tickets"
 	"app/support/api"
 	"app/support/input"
@@ -150,6 +151,15 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/roles/{role}", Handler: administration.DestroyRole, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/invitations/{token}", Handler: administration.ShowInvitation},
 	{Method: http.MethodGet, Path: "/v1/admin/invitations", Handler: administration.PlatformInvitations, SignedIn: true},
+	// Self sign-up (spec 035): open to guests, each step behind its own limiter.
+	{Method: http.MethodGet, Path: "/v1/sign-up", Handler: signup.Show},
+	{Method: http.MethodPost, Path: "/v1/sign-up", Handler: signup.Store, Throttle: &signup.StoreLimiter},
+	{Method: http.MethodGet, Path: "/v1/sign-up/status", Handler: signup.Status, Throttle: &signup.StatusLimiter},
+	{Method: http.MethodPost, Path: "/v1/sign-up/resend", Handler: signup.Resend, Throttle: &signup.ResendLimiter},
+	{Method: http.MethodPost, Path: "/v1/sign-up/confirm", Handler: signup.Confirm, Throttle: &signup.ConfirmLimiter},
+	{Method: http.MethodGet, Path: "/v1/admin/sign-up-settings", Handler: signup.ShowSettings, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/sign-up-settings", Handler: signup.UpdateSettings, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/sign-ups", Handler: signup.PlatformSignUps, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/invitations/{invitation}", Handler: administration.RevokePlatformInvitation, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/organizations/{organization}/invitations", Handler: administration.StorePlatformInvitation, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/super-administrators/invitations", Handler: administration.StoreSuperAdministratorInvitation, SignedIn: true},

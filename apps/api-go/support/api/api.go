@@ -93,7 +93,7 @@ func (v *Invalid) Any() bool { return len(v.fields) > 0 }
 // Fields are the fields with messages, in the order the rules ran.
 func (v *Invalid) Fields() []string { return v.fields }
 
-// Messages are one field's messages.
+// Messages are the messages recorded for one field, in order.
 func (v *Invalid) Messages(field string) []string { return v.messages[field] }
 
 // First is the first message recorded.
