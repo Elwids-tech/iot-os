@@ -737,10 +737,11 @@ Notes from building Phase 4:
   values, display range, consumption only for counters), a published parameter keeping
   its key, kind, data type and unit (two spellings of one unit are the same unit), no
   parameter taking a key a published one had, and the incoming conversion the model's
-  saving hook checks. A parameter that a calculation, alarm template or transport
+  saving hook checks. A parameter that a calculation or transport
   binding refers to is not deleted (422 with the references). The Go validator gained
   `gt` with a number as its bound. Calculations move to 12l-3d with validation, as
-  both need the calculation graph check.
+  both need the calculation graph check. Alarm templates are not ported: ADR-058
+  retired them (the three operations, the tables and the studio section are gone).
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
