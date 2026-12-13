@@ -75,15 +75,6 @@ $profileReadsSetup = <<<'SQL'
             (980042, 980041, 980032, 's', '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00'),
             (980043, 980041, 980031, 't', '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
 
-        insert into public.profile_alarm_templates (id, uuid, device_profile_id, code, name, type, severity, condition_config, enabled_by_default, created_at, updated_at) values
-            (980052, '00000000-0000-4000-8000-0000000bf052', 980001, 'too-warm', 'Too warm', 'threshold', 'warning', '{"operator": ">", "value": 8, "for_seconds": 300}', true,
-                '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00'),
-            (980051, '00000000-0000-4000-8000-0000000bf051', 980001, 'offline', 'Offline', 'stale', 'critical', '{}', false,
-                '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
-        insert into public.profile_alarm_template_parameters (id, profile_alarm_template_id, profile_parameter_id, role, created_at, updated_at) values
-            (980054, 980052, 980032, 'threshold', '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00'),
-            (980053, 980052, 980031, 'subject', '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00');
-
         insert into public.transport_bindings (id, uuid, device_profile_id, adapter_key, name, status, adapter_config, compile_status, created_at, updated_at) values
             (980061, '00000000-0000-4000-8000-0000000bf061', 980001, 'mqtt', 'Main broker', 'active', '{"topic": "chillers/+/live", "qos": 1, "empty": {}}', 'compiled',
                 '2026-02-01 10:00:00+00', '2026-02-01 10:00:00+00'),
@@ -200,8 +191,6 @@ DB::unprepared(<<<'SQL'
     delete from public.devices where id between 980000 and 980999;
     delete from public.binding_parameter_mappings where id between 980000 and 980999;
     delete from public.transport_bindings where id between 980000 and 980999;
-    delete from public.profile_alarm_template_parameters where id between 980000 and 980999;
-    delete from public.profile_alarm_templates where id between 980000 and 980999;
     delete from public.profile_calculation_inputs where id between 980000 and 980999;
     delete from public.profile_calculations where id between 980000 and 980999;
     delete from public.profile_parameters where id between 980000 and 980999;

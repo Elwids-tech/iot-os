@@ -68,7 +68,7 @@ physical source.
 `Devices/Models/Device.php`
 
 **Device profile.** The editable description of a device type: parameters,
-groups, calculations and alarm suggestions. `status`: `draft`, `published`,
+groups and calculations. `status`: `draft`, `published`,
 `archived`. Editing a published profile creates pending changes, never a change
 to a published revision. `DeviceProfiles/Models/DeviceProfile.php`
 
@@ -89,9 +89,6 @@ UUID and a `key` that is fixed (and never reused) once published.
 **Calculation.** A restricted arithmetic expression that produces a `derived`
 parameter from other parameters, evaluated by the runtime after conversion.
 `DeviceProfiles/Models/ProfileCalculation.php`
-
-**Alarm template.** A suggestion stored with a profile. It never raises an alert
-by itself. `DeviceProfiles/Models/ProfileAlarmTemplate.php`
 
 **Transport binding.** A profile-level protocol mapping record
 (`TransportBinding`, `BindingParameterMapping`). It is stored and validated but

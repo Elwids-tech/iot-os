@@ -82,11 +82,6 @@ final class DeviceProfile extends Model
         return $this->hasMany(ProfileCalculation::class);
     }
 
-    public function alarmTemplates(): HasMany
-    {
-        return $this->hasMany(ProfileAlarmTemplate::class);
-    }
-
     public function artifacts(): HasMany
     {
         return $this->hasMany(DeviceProfileArtifact::class);

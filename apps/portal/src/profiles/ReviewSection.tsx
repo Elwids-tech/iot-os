@@ -46,7 +46,6 @@ const areas = [
   { key: "overview", label: "Profile" },
   { key: "parameters", label: "Parameters" },
   { key: "calculations", label: "Calculations" },
-  { key: "alarms", label: "Alarm templates" },
 ] as const
 /** Section and item name for a diagnostic pointer such as /parameters/{uuid}/rule. */
 function locate(diagnostic: DeviceProfileDiagnostic, profile: DeviceProfileDetail) {
@@ -62,11 +61,6 @@ function locate(diagnostic: DeviceProfileDiagnostic, profile: DeviceProfileDetai
       item: profile.parameters.find((item) => item.calculation?.uuid === id)
         ?.label,
     }
-  if (area === "alarm_templates")
-    return {
-      section: "alarms",
-      item: profile.alarm_templates.find((item) => item.uuid === id)?.name,
-    }
   return { section: "overview", item: profile.name }
 }
 /** What version 1 will hold: counts and the parameters by name, since nothing came before. */
@@ -77,14 +71,13 @@ function FirstVersion({ profile }: { profile: DeviceProfileDetail }) {
       "Calculations",
       profile.parameters.filter((item) => item.calculation).length,
     ],
-    ["Alarm templates", profile.alarm_templates.length],
   ] as const
   return (
     <section aria-labelledby="review-contents" className="flex flex-col gap-3">
       <h2 id="review-contents" className="text-sm font-semibold">
         Version 1 will contain
       </h2>
-      <dl className="grid max-w-lg grid-cols-3 rounded-md border">
+      <dl className="grid max-w-sm grid-cols-2 rounded-md border">
         {counts.map(([label, value]) => (
           <div key={label} className="flex flex-col gap-0.5 px-3 py-2 not-first:border-l">
             <dt className="text-meta text-muted-foreground">{label}</dt>

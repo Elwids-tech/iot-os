@@ -161,6 +161,8 @@ func Test_adapter_index(t *testing.T)           { replayAdapterReads(t, "adapter
 func Test_adapter_profiles(t *testing.T)        { replayAdapterReads(t, "adapter.profiles") }
 func Test_adapter_show(t *testing.T)            { replayAdapterReads(t, "adapter.show") }
 func Test_adapter_credentials(t *testing.T)     { replayAdapterReads(t, "adapter.credentials") }
+func Test_adapter_candidates(t *testing.T)      { replayAdapterReads(t, "adapter.candidates") }
+func Test_adapter_lastReport(t *testing.T)      { replayAdapterReads(t, "adapter.lastReport") }
 func Test_adapter_proposals(t *testing.T)       { replayAdapterReads(t, "adapter.proposals") }
 func Test_polling_runs(t *testing.T)            { replayAdapterReads(t, "polling.runs") }
 func Test_adapterConnection_index(t *testing.T) { replayAdapterReads(t, "adapterConnection.index") }

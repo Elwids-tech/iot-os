@@ -1,5 +1,5 @@
 // Package profiles is the device profile studio's API (spec 041, Part 12l-3): an
-// organization's device types, their parameters, alarms and transport bindings, and the
+// organization's device types, their parameters and transport bindings, and the
 // artifacts each publication compiles.
 package profiles
 
@@ -258,7 +258,7 @@ func Show(r *web.Request) *web.Response {
 }
 
 // authoringState is DeviceProfileResource of DeviceProfileController::authoringState:
-// the profile with its groups, parameters, alarms and active artifact.
+// the profile with its groups, parameters and active artifact.
 func authoringState(ctx context.Context, p *profileRow) (*php.Object, error) {
 	view := profileView(p)
 	view.Set("updated_at", iso8601(p.UpdatedAt))
@@ -292,12 +292,6 @@ func authoringState(ctx context.Context, p *profileRow) (*php.Object, error) {
 		return nil, err
 	}
 	view.Set("parameters", parameters)
-
-	alarms, err := alarmViews(ctx, p.ID)
-	if err != nil {
-		return nil, err
-	}
-	view.Set("alarm_templates", alarms)
 
 	active, err := db.Select[artifactRow](ctx, `select `+artifactColumns+` from public.device_profile_artifacts
 		where device_profile_id = ? and status = 'active' limit 1`, p.ID)
@@ -460,64 +454,6 @@ func calculationViews(ctx context.Context, profile int64) (map[int64]*php.Object
 	}
 
 	return views, nil
-}
-
-// alarmViews are ProfileAlarmTemplateResource of the profile's alarm templates. PHP's
-// eager loads have no order: they come as Postgres reads them, the templates through
-// their (profile, code) index and what they name in the order it was stored.
-func alarmViews(ctx context.Context, profile int64) (php.List, error) {
-	alarms, err := db.Select[struct {
-		ID               int64
-		UUID             string
-		Code             string
-		Name             string
-		Type             string
-		Severity         string
-		ConditionConfig  string
-		EnabledByDefault bool
-	}](ctx, `select id, uuid::text as uuid, code, name, type, severity, condition_config::text as condition_config, enabled_by_default
-		from public.profile_alarm_templates where device_profile_id = ? order by code`, profile)
-	if err != nil {
-		return nil, err
-	}
-	references, err := db.Select[struct {
-		Alarm         int64
-		ParameterUUID string
-		Role          string
-	}](ctx, `select r.profile_alarm_template_id as alarm, p.uuid::text as parameter_uuid, r.role
-		from public.profile_alarm_template_parameters r join public.profile_parameters p on p.id = r.profile_parameter_id
-		join public.profile_alarm_templates t on t.id = r.profile_alarm_template_id
-		where t.device_profile_id = ? order by r.profile_alarm_template_id, r.ctid`, profile)
-	if err != nil {
-		return nil, err
-	}
-	byAlarm := map[int64]php.List{}
-	for _, reference := range references {
-		row := php.NewObject()
-		row.Set("parameter_uuid", reference.ParameterUUID)
-		row.Set("role", reference.Role)
-		byAlarm[reference.Alarm] = append(byAlarm[reference.Alarm], row)
-	}
-	listed := php.List{}
-	for _, alarm := range alarms {
-		row := php.NewObject()
-		row.Set("uuid", alarm.UUID)
-		row.Set("code", alarm.Code)
-		row.Set("name", alarm.Name)
-		row.Set("type", alarm.Type)
-		row.Set("severity", alarm.Severity)
-		condition, _ := php.Decode([]byte(alarm.ConditionConfig))
-		row.Set("condition_config", condition)
-		row.Set("enabled_by_default", alarm.EnabledByDefault)
-		named := byAlarm[alarm.ID]
-		if named == nil {
-			named = php.List{}
-		}
-		row.Set("parameter_references", named)
-		listed = append(listed, row)
-	}
-
-	return listed, nil
 }
 
 // artifactRow is a device_profile_artifacts row.

@@ -357,7 +357,10 @@ operations:
       '503':
         $ref: '#/components/responses/ServiceUnavailable'
   POST /v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets/{secret}/revoke:
+    description: Revokes the secret and tells the webhook receiver. The revocation stays when the receiver cannot be told (503, told again later) or rejects the change (422, its answer passed on).
     responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/ServiceUnavailable'
   POST /v1/organizations/{organization}/device-adapters/{adapter}/cursor:

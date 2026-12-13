@@ -435,6 +435,11 @@ func Webhook(r *web.Request) *web.Response {
 // webhookSecrets are a webhook source's last twenty secrets as WebhookSecret::view
 // writes them: never the secret.
 func webhookSecrets(ctx context.Context, adapter int64, now time.Time) (php.List, error) {
+	return secretViews(ctx, `s.device_adapter_id = ?`, []any{adapter}, now)
+}
+
+// secretViews are the secrets the condition picks, newest first, twenty at most.
+func secretViews(ctx context.Context, condition string, args []any, now time.Time) (php.List, error) {
 	secrets, err := db.Select[struct {
 		UUID        string
 		Label       string
@@ -447,7 +452,7 @@ func webhookSecrets(ctx context.Context, adapter int64, now time.Time) (php.List
 		RevokedAt   *time.Time
 	}](ctx, `select s.uuid::text as uuid, s.label, s.origin, s.created_at, u.id as created_by, u.name as creator_name, s.last_used_at, s.expires_at, s.revoked_at
 		from public.device_adapter_webhook_secrets s left join public.users u on u.id = s.created_by
-		where s.device_adapter_id = ? order by s.created_at desc, s.id desc limit 20`, adapter)
+		where `+condition+` order by s.created_at desc, s.id desc limit 20`, args...)
 	if err != nil {
 		return nil, err
 	}
