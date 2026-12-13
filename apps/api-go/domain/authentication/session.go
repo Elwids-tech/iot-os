@@ -16,17 +16,7 @@ import (
 
 	"app/domain/authorization"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/stateful"
-)
-
-// The parts of signing in this build does not serve yet. Each is answered with the
-// not-available response, naming the part (contract api.not-available.v1): a Go build
-// never lets someone in on a password alone when the PHP application would ask for
-// more, and never promises what it cannot keep.
-const (
-	// Taking up a sign-up nobody confirmed yet (spec 035).
-	SignUpConfirmation = "sign-up confirmation"
 )
 
 const badCredentials = "These credentials do not match our records."
@@ -154,21 +144,22 @@ func Login(r *web.Request) *web.Response {
 }
 
 // failedLogin answers a wrong address or password. A sign-up nobody confirmed yet has
-// no account; with its own password the PHP application lets the browser send the
-// link again, which this build cannot do yet.
+// no account; with its own password the browser takes it over (spec 035).
 func failedLogin(r *web.Request, email, password string) *web.Response {
 	address := strings.ToLower(email)
 	rows, err := db.Select[struct {
 		Account bool
+		UUID    *string
 		SignUp  *string
 	}](r, `select exists (select 1 from public.users where email = ?) as account,
+		(select uuid::text from public.sign_ups where email = ? and state = 'waiting' order by id limit 1) as uuid,
 		(select password from public.sign_ups where email = ? and state = 'waiting' order by id limit 1) as sign_up`,
-		address, address)
+		address, address, address)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if found := rows[0]; !found.Account && found.SignUp != nil && hash.Check(password, *found.SignUp) {
-		return conformance.Refuse(SignUpConfirmation, conformance.NotPorted)
+		return unconfirmedSignUp(r, *found.UUID)
 	}
 
 	return api.Refused("email", badCredentials)

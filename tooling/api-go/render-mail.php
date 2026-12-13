@@ -22,6 +22,10 @@ declare(strict_types=1);
  *   {"organization_invitation": {"super": true, "token": "...", "expires_at": "2026-01-10 09:00:00"}}
  *   {"organization_welcome": {"organization": "...", "uuid": "...", "permissions": ["Device.view"]},
  *    "person": {"name": "...", "email": "..."}}
+ *   {"sign_up_confirmation": {"name": "...", "token": "..."}}
+ *   {"sign_up_account_exists": {}, "person": {"name": "...", "email": "..."}}
+ *   {"sign_up_welcome": {"organization": "...", "uuid": "...", "free_beta": true},
+ *    "person": {"name": "...", "email": "..."}}
  *
  * `app.portal` is FRONTEND_URL. The database is SQLite in memory: the welcome mail
  * reads the permissions the person holds, which are written there first.
@@ -34,6 +38,9 @@ use App\Domain\Authentication\Notifications\PasswordResetNotification;
 use App\Domain\Authentication\Notifications\SecurityChanged;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
+use App\Domain\SignUp\Notifications\SignUpAccountExists;
+use App\Domain\SignUp\Notifications\SignUpConfirmation;
+use App\Domain\SignUp\Notifications\SignUpWelcome;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -113,6 +120,32 @@ foreach ($input['messages'] as $spec) {
             'text' => (string) $markdown->renderText($message->markdown, $message->data()),
         ];
 
+        continue;
+    }
+    if (isset($spec['sign_up_confirmation']) || isset($spec['sign_up_account_exists']) || isset($spec['sign_up_welcome'])) {
+        // The welcome reads whether the deployment is a free beta from the settings row.
+        Schema::dropIfExists('sign_up_settings');
+        Schema::create('sign_up_settings', static function (Blueprint $table): void {
+            $table->id();
+            $table->boolean('free_beta');
+            $table->timestamp('updated_at')->nullable();
+            $table->unsignedBigInteger('updated_by')->nullable();
+        });
+        DB::table('sign_up_settings')->insert(['id' => 1, 'free_beta' => (bool) ($spec['sign_up_welcome']['free_beta'] ?? true)]);
+        $person = (new User)->forceFill(['name' => $spec['person']['name'] ?? '', 'email' => $spec['person']['email'] ?? '']);
+        $message = match (true) {
+            isset($spec['sign_up_confirmation']) => (new SignUpConfirmation($spec['sign_up_confirmation']['name'], $spec['sign_up_confirmation']['token']))
+                ->toMail(new Illuminate\Notifications\AnonymousNotifiable),
+            isset($spec['sign_up_account_exists']) => (new SignUpAccountExists)->toMail($person),
+            default => (new SignUpWelcome((new Organization)->forceFill(['name' => $spec['sign_up_welcome']['organization'], 'uuid' => $spec['sign_up_welcome']['uuid']])
+                ->setRelation('billingAccount', null)))->toMail($person),
+        };
+        $markdown = $app->make(Markdown::class);
+        $rendered[] = [
+            'subject' => $message->subject,
+            'html' => (string) $markdown->render($message->markdown, $message->data()),
+            'text' => (string) $markdown->renderText($message->markdown, $message->data()),
+        ];
         continue;
     }
     if (isset($spec['security_changed']) || isset($spec['password_reset'])) {
