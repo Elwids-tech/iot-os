@@ -5,7 +5,44 @@
 # Success bodies stay pending until the domain is described.
 # Format: ../meta/supplement.schema.json.
 components:
+  responses:
+    ProfileNotValid:
+      description: >-
+        The input failed validation (`errors` names the fields), the request cannot be
+        applied in the profile's current state (a message only), or the draft is not valid
+        (`diagnostics` says what keeps it from being compiled).
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/ProfileDiagnosticsError'
+              - $ref: '#/components/schemas/ValidationError'
+              - $ref: '#/components/schemas/ErrorMessage'
   schemas:
+    ProfileDiagnostic:
+      type: object
+      description: One thing that keeps a draft from being published; `pointer` is a JSON Pointer into the draft.
+      required: [code, message, pointer]
+      properties:
+        code:
+          type: string
+          example: calculation.missing_expression
+        message:
+          type: string
+        pointer:
+          type: string
+          example: /parameters/00000000-0000-4000-8000-000000000001/calculation
+    ProfileDiagnosticsError:
+      type: object
+      required: [message, diagnostics]
+      properties:
+        message:
+          type: string
+          example: The device profile is not valid.
+        diagnostics:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfileDiagnostic'
     GatewayHealthProfile:
       type: object
       additionalProperties: false
@@ -132,10 +169,36 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/DraftConflict'
+      # An archived profile (a message only), or a calculation the graph refuses (on `expression`).
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  PUT /v1/organizations/{organization}/device-profiles/{profile}/parameters/{parameter}/calculation:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # An archived profile (a message only), a target that is not derived (on `parameter`), or a calculation the graph refuses (on `expression`).
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  DELETE /v1/organizations/{organization}/device-profiles/{profile}/parameters/{parameter}/calculation:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # An archived profile: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-profiles/{profile}/compile:
     responses:
       '409':
         $ref: '#/components/responses/DraftConflict'
+      '422':
+        $ref: '#/components/responses/ProfileNotValid'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/publish:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # Archived, nothing unpublished (a message only), or a draft that is not valid (diagnostics).
+      '422':
+        $ref: '#/components/responses/ProfileNotValid'
   POST /v1/organizations/{organization}/device-profiles/{profile}/parameter-groups:
     responses:
       '409':
@@ -196,3 +259,24 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/DraftConflict'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/transport-bindings:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # An archived profile (a message only), or a name the profile already uses (on `code`, as for every profile item).
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/transport-bindings/{binding}/parameter-mappings:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # An archived profile (a message only), a parameter of another profile (on `parameter_uuid`), or the parameter already mapped in that direction (on `code`).
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  DELETE /v1/organizations/{organization}/device-profiles/{profile}/transport-bindings/{binding}:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # An archived profile: a message only.
+      '422':
+        $ref: '#/components/responses/Unprocessable'

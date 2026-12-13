@@ -742,6 +742,21 @@ Notes from building Phase 4:
   `gt` with a number as its bound. Calculations move to 12l-3d with validation, as
   both need the calculation graph check. Alarm templates are not ported: ADR-058
   retired them (the three operations, the tables and the studio section are gone).
+
+  Part 12l-3d ports calculations (adding a calculated output, saving and removing a
+  derived parameter's calculation) and checking, compiling and publishing a draft. The
+  restricted expression check (1,000 nodes, depth 32, one operator per node, the
+  variables a calculation names), the JSON Logic validation check and the calculation
+  graph (targets, cross-profile inputs, cycles) are ported from CalculationGraphValidator
+  and DeviceProfileValidator. The compiler writes the definition PHP writes: parameters
+  in sort order then key, calculations by target key with inputs by alias (numeric
+  aliases compared as numbers), each section's keys sorted, and the hash is the sha256
+  of the canonical JSON. A recorded publish answers with PHP's hash. ProfileArtifactCache
+  is not ported: nothing reads the cache keys it writes.
+  Part 12l-3e ports the transport binding writes: adding a binding, mapping a parameter
+  to a place of the transport, and deleting a binding. A name the profile already uses
+  and a parameter mapped twice in one direction answer on `code`, as every unique
+  profile item does on PHP.
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
