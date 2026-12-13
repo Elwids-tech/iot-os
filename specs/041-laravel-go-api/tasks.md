@@ -943,6 +943,13 @@ Notes from building Phase 4:
   a minute per source, its outcome kept in the source's health; and the connection test.
   The contract lists the 503 each passes on when the manager cannot be reached. Reading
   an activation batch waits for activating sources (T066), which writes it.
+  Part 13f (#483) saves OPC UA connections (each with a platform certificate of its own,
+  self-signed RSA 2048 for five years with its application URI, made with `crypto/x509`),
+  deletes, pauses and resumes them, and asks the adapter manager what a server offers,
+  whether it can be reached (with what a write sign-in may do), and for its nodes, their
+  values and a search. The `opcua-browse` limiter keeps PHP's default of sixty a minute.
+  Accepting a server certificate, the write sign-in and the writing switch redeploy the
+  data sources, so they wait for T066.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -1374,6 +1381,16 @@ Notes from building Phase 4:
   permission (`can:` middleware) before the request's rules, so a person without it
   gets 403 even for a malformed body; these handlers, and creating and editing an
   account (13c), now do the same. `date_format` is ported for `Y-m` only.
+  Part 13e (#480) ports the platform's activity feed and creating and moving an
+  organization (3 operations). The feed is cursor-paginated as Laravel's
+  `cursorPaginate` writes it (`support/api.CursorPaginate`: an id cursor, links that
+  carry the rest of the query), names subjects by their current name, and words
+  actions from ActivityCatalogue's list (`domain/audit/catalogue_list.go`, kept in
+  step by hand). Creating an organization makes its billing account, plan or trial,
+  default roles and audit events in one transaction; moving one refuses with 409 while
+  devices cross organizations of its account or a move is stopping, guards a shorter
+  retention, and releases the old account's portal addresses when it has no
+  organization left.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
@@ -1425,6 +1442,13 @@ Notes from building Phase 4:
   administrator acting as someone else and leaving. While she acts as a person, what
   they do is recorded with `impersonated_by`, `v1.me` shows it, and the person's
   required second step is not asked of her.
+  Part 13f (#484) ports firmware starters (2 operations): the targets in
+  `firmware/starters/targets.json` whose sources are present, and a starter for a direct
+  device or a gateway built from published profiles, zipped with every entry dated a day
+  back, with a gateway's selection saved. The Go image carries the SDK, the starter
+  templates and the contracts as the PHP image does (IOT_FIRMWARE_PATH,
+  IOT_CONTRACTS_PATH). The replay test compares each zip's files with PHP's; the zips'
+  bytes differ.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
