@@ -106,6 +106,11 @@ type Settings struct {
 	// ContractsPath is the repository's contracts/ likewise (IOT_CONTRACTS_PATH,
 	// `devices.contracts_path`).
 	FirmwarePath, ContractsPath string
+	// BrokerAdminURL and BrokerAdminToken reach broker-admin, which gives a gateway its
+	// broker access (DEVICE_BROKER_ADMIN_URL, DEVICE_BROKER_ADMIN_TOKEN). BrokerPublicURL
+	// and CAFile are the MQTT TLS endpoint and CA devices connect with
+	// (DEVICE_MQTT_PUBLIC_URL, DEVICE_MQTT_CA_FILE).
+	BrokerAdminURL, BrokerAdminToken, BrokerPublicURL, CAFile string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
 	Portal string
 	// Admin is the platform team's admin app, as written (ADMIN_FRONTEND_URL,
@@ -312,6 +317,10 @@ func Read(env *config.Env) Settings {
 		BrokerURL:              env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
 		FirmwarePath:           checkoutOr(env.String("IOT_FIRMWARE_PATH", ""), "firmware", "/var/firmware"),
 		ContractsPath:          checkoutOr(env.String("IOT_CONTRACTS_PATH", ""), "contracts", "/var/contracts"),
+		BrokerAdminURL:         env.String("DEVICE_BROKER_ADMIN_URL", "http://broker-admin:8082"),
+		BrokerAdminToken:       env.String("DEVICE_BROKER_ADMIN_TOKEN", ""),
+		BrokerPublicURL:        env.String("DEVICE_MQTT_PUBLIC_URL", "ssl://localhost:8883"),
+		CAFile:                 env.String("DEVICE_MQTT_CA_FILE", "/certs/ca.crt"),
 		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:             env.String("IOT_WORKER_NAME", ""),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
