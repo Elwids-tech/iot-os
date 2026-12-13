@@ -282,6 +282,13 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if other, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); holds && Required(value) {
 				message = "The " + f.display() + " field is prohibited when " + ifNamed(rule.args[0], path, row) + " is " + other + "."
 			}
+		case "prohibited_unless":
+			// Refused when sent and filled unless the other field holds one of the values.
+			// Not implicit: the field's other rules are judged after it fails.
+			path, row := f.resolve(rule.args[0])
+			if _, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); !holds && Required(value) {
+				message = "The " + f.display() + " field is prohibited unless " + ifNamed(rule.args[0], path, row) + " is in " + strings.Join(rule.args[1:], ", ") + "."
+			}
 		case "accepted":
 			// Implicit, as `required` is: judged when the field is missing too.
 			if !accepted(value) {

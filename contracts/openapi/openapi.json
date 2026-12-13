@@ -27537,7 +27537,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -31631,8 +31631,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -32883,45 +32889,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "description": "An error\n\nAn error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "message": {
-                          "type": "string",
-                          "description": "Error overview.",
-                          "examples": [
-                            "Archived devices are read-only."
-                          ]
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "message": {
-                          "type": "string",
-                          "description": "Error overview.",
-                          "examples": [
-                            "The existing gateway is managed separately."
-                          ]
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"

@@ -759,6 +759,8 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   PATCH /v1/organizations/{organization}/devices/{device}:
     responses:
       '409':
@@ -818,6 +820,12 @@ operations:
         $ref: '#/components/responses/Conflict'
       '422':
         $ref: '#/components/responses/Unprocessable'
+  GET /v1/organizations/{organization}/devices/{device}/connection-kit/archive:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
   POST /v1/organizations/{organization}/devices/{device}/connection-kit:
     responses:
       '422':
@@ -891,6 +899,8 @@ operations:
         $ref: '#/components/responses/RangeTimeout'
   POST /v1/organizations/{organization}/devices/{device}/onboarding/provision:
     responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
       '202':
         description: Provisioning started but has not finished; the body shows the setup as it is now. Call again to continue.
         content:
