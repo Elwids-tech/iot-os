@@ -31,6 +31,7 @@ func init() {
 	access.Bind(access.Binding{Parameter: "credential", After: "credentials", Table: "device_adapter_credentials", Class: php.AdapterCredential})
 	access.Bind(access.Binding{Parameter: "secret", After: "secrets", Table: "device_adapter_webhook_secrets", Class: php.WebhookSecret})
 	access.Bind(access.Binding{Parameter: "candidate", After: "candidates", Table: "device_adapter_candidates", Class: php.AdapterCandidate, Organization: "organization_id"})
+	access.Bind(access.Binding{Parameter: "proposal", After: "proposals", Under: "device-adapters", Table: "device_adapter_proposals", Class: php.AdapterProposal})
 }
 
 // adapterRow is a data source with its json columns as stored.

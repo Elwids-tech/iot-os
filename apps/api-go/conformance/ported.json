@@ -2052,6 +2052,14 @@
     "deviceMove.store": {
       "contract": "sha256:bd50d3572159e745f51fd9705205ef49221b08e5bd04a5e080a4775925a85631",
       "ported_in": "500"
+    },
+    "adapter.test": {
+      "contract": "sha256:b380bb2ca3c0a122f0ce514ac7466ef6ce147bcb7b9c8072fe9f93f275bb823d",
+      "ported_in": "498"
+    },
+    "adapter.proposalDecision": {
+      "contract": "sha256:8a6f5e2b11379ddf856f726104cb5d222de3629228cb67748a6a5cdcaff583cb",
+      "ported_in": "498"
     }
   }
 }
