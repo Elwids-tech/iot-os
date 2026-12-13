@@ -17,6 +17,7 @@ import (
 	"app/domain/assistant"
 	"app/domain/authentication"
 	"app/domain/billing"
+	"app/domain/branding"
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/entities"
@@ -146,6 +147,13 @@ var Operations = []Operation{
 	// the PHP controllers do: platform staff who manage organizations reach any of them.
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/administration", Handler: administration.Administration, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/name", Handler: administration.Rename, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/security", Handler: administration.Security, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/security", Handler: administration.UpdateSecurity, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo", Handler: administration.StoreLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo", Handler: administration.DestroyLogo, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.DestroyDarkLogo, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/brand-assets/{asset}/{variant}", Handler: branding.ServeImage},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/members", Handler: administration.Members, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.UpdateMember, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.RemoveMember, SignedIn: true},
@@ -318,6 +326,9 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}", Handler: entities.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/move-impact", Handler: entities.MoveImpact, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/move", Handler: entities.Move, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipStore, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}/memberships/{group}", Handler: entities.MembershipDestroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteStore, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/sites/{site}", Handler: entities.SiteUpdate, SignedIn: true, Organization: true},
@@ -647,6 +658,9 @@ var shapes = map[string]*regexp.Regexp{
 	// An allowance kind and an overridable price (apps/api/app/Domain/Billing/routes/api.php).
 	"{kind}":  regexp.MustCompile(`^(alerts|sms|devices|data_points|retention_days|organizations|branding|custom_domain|hide_powered_by)$`),
 	"{price}": regexp.MustCompile(`^(base_price|alert_overage_price|data_point_overage_price)$`),
+	// A brand image's public name: its UUID, then the start of its content hash.
+	"{asset}":   regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[0-9a-f]{12}$`),
+	"{variant}": regexp.MustCompile(`^[a-z0-9]{1,16}$`),
 }
 
 func number(segment string) bool {
