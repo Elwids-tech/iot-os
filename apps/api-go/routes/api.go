@@ -22,6 +22,7 @@ import (
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/entities"
+	"app/domain/firmware"
 	"app/domain/geospatial"
 	"app/domain/help"
 	"app/domain/integrations"
@@ -350,6 +351,10 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/overrides", Handler: devices.DeviceOverrides, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/overrides/release", Handler: devices.ReleaseOverride, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
+	// Firmware starters (spec 027): the targets, and a starter built from published
+	// profiles (spec 041, Part 13f).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/firmware/targets", Handler: firmware.Targets, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/firmware/starters", Handler: firmware.Starter, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	// Discovery: Sparkplug connections, gateways and the sources they reported (spec 041, T065).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sparkplug-connections", Handler: devices.SparkplugConnections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/gateways", Handler: devices.SparkplugGateways, SignedIn: true, Organization: true},

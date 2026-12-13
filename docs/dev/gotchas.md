@@ -539,6 +539,12 @@ Things that have cost time before. Add to this list when something surprises you
   notification that sets its own connection (the welcome mail goes on `alerts`) is
   queued even with `QUEUE_CONNECTION=sync`, and the claim tests then see PHP's
   unfinished work. A recorder section that sends one deletes the jobs it made.
+- **A recorder section's throttle counts outlive it.** Laravel keys `throttle:N,1` by the
+  person alone, so every limit shares one counter in the `cache` table, and a section
+  that moves `Carbon::setTestNow` leaves entries that a later section recording at an
+  earlier time still sees (its `X-RateLimit-Remaining` comes out one or more short). A
+  section that sends throttled requests deletes its people's `cache` rows when done,
+  as `record/firmware-starters.php` does.
 - **The recorder exits 0 when it throws.** Laravel's console exception handler takes
   an uncaught exception in `tooling/api-go/record-examples.php`, prints it and leaves
   the exit status at 0, so `prepare-test-db` only fails later with `schema
