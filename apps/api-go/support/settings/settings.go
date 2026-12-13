@@ -45,6 +45,9 @@ type Settings struct {
 	// AdapterQueueConnection is the queue connection adapter jobs go on
 	// (`adapters.queue_connection`).
 	AdapterQueueConnection string
+	// DeviceQueueConnection is the queue connection device jobs such as a bulk
+	// onboarding run go on (`devices.queue_connection`).
+	DeviceQueueConnection string
 	// Passkeys can be a second step only where a browser offers them.
 	PasskeyRelyingParty string
 	PasskeyOrigins      []string
@@ -54,6 +57,9 @@ type Settings struct {
 	// Portal addresses (spec 036): on only with a domain to claim names under.
 	AddressesEnabled bool
 	AddressesDomain  string
+	// AddressesAskToken is what the proxy asking whether a host is in use must send
+	// (`branding.ask_token`, PORTAL_ADDRESSES_TOKEN).
+	AddressesAskToken string
 	// AddressesDNSCheck looks a custom domain's CNAME record up; off only in
 	// development, where a made-up domain has no DNS (PORTAL_ADDRESSES_DNS_CHECK).
 	AddressesDNSCheck bool
@@ -303,6 +309,7 @@ func Read(env *config.Env) Settings {
 		AdapterManagerURL:      env.String("IOT_ADAPTER_MANAGER_URL", "http://adapter-manager:8090"),
 		AdapterManagerToken:    env.String("IOT_ADAPTER_MANAGER_TOKEN", ""),
 		AdapterQueueConnection: env.String("IOT_ADAPTER_QUEUE_CONNECTION", "database"),
+		DeviceQueueConnection:  env.String("IOT_DEVICE_QUEUE_CONNECTION", "database"),
 		PasskeyRelyingParty:    relyingParty,
 		PasskeyOrigins:         origins,
 		PasskeyUserHandleSecret: func() string {
@@ -313,6 +320,7 @@ func Read(env *config.Env) Settings {
 			return env.String("APP_KEY", "")
 		}(),
 		AddressesEnabled:  on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
+		AddressesAskToken: env.String("PORTAL_ADDRESSES_TOKEN", ""),
 		AddressesDomain:   domain,
 		AddressesDNSCheck: !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
 		CertificateProbe:  env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),

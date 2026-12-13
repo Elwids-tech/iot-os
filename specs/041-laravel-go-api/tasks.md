@@ -1501,6 +1501,18 @@ Notes from building Phase 4:
   JSON and as the zip. Broker-admin calls moved to domain/broker. Store, provision and
   the zip declare the message-only 422 (Unprocessable) they answer; the replay compares
   a zip download by its entries (`zipped`).
+  Part 13g-2 ports bulk onboarding (3 operations) and its job, OnboardDiscoveredSources:
+  a run over a gateway's discovered sources, kept by its operation UUID; each source
+  becomes a device with a name and code from the pattern, the mappings its birth
+  suggests (MappingSuggestions::forSource), a setup and an activation request. A source
+  that does not fit is skipped with the reason; one held at the device limit stays
+  registered and fails, so a retry activates it. Saving a draft and activating moved
+  out of their handlers (saveDraft, activate) for the job to share. Store declares the
+  message-only 422 it answers.
+  Part 13g-3 ports the proxy's question whether a host is in use
+  (`api.internal.portal-addresses.ask`): 200 for an address that serves or a renamed
+  name still sending its visitors on, 404 otherwise, 401 without the shared token
+  (PORTAL_ADDRESSES_TOKEN, 32 bytes at least). Recorded with the portal bootstrap.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

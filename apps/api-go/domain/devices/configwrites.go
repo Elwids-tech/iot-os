@@ -76,72 +76,79 @@ func SaveDeviceConfiguration(r *web.Request) *web.Response {
 	draft := validatedDraft(fields)
 
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
-		now := date.Now(ctx).UTC().Truncate(time.Second)
-		locked, err := lockConfiguredDevice(ctx, in.Device.ID, revision)
-		if err != nil {
-			return err
-		}
-		artifact, err := deviceArtifact(ctx, locked.OrganizationID, phpStringOf(at(draft, "artifact_uuid")))
-		if err != nil {
-			return err
-		}
-		if artifact.ProfileStatus == "archived" {
-			return refuse(api.Message(http.StatusUnprocessableEntity, "This profile is archived. Restore it before using it."))
-		}
-		previous, err := db.Select[int64](ctx, `select a.device_profile_id from public.device_configurations c
-			join public.device_profile_artifacts a on a.id = c.device_profile_artifact_id where c.device_id = ? order by c.id limit 1`, locked.ID)
-		if err != nil {
-			return err
-		}
-		if len(previous) > 0 && previous[0] != artifact.ProfileID {
-			return refuse(api.Message(http.StatusUnprocessableEntity, "Choose a revision of the device’s existing profile."))
-		}
-		candidateID, reserved := locked.CandidateID, locked.ReservedSourceUUID
-		if chosen := at(draft, "candidate_uuid"); truthy(chosen) {
-			candidate, err := allowedSource(ctx, locked, phpStringOf(chosen))
-			if err != nil {
-				return err
-			}
-			if candidate.Status == discoveryCandidateStatus {
-				return refuse(api.Message(http.StatusUnprocessableEntity, "Restore this discovery candidate before using it."))
-			}
-			if err := ensureNotAdapterSource(ctx, locked, candidate); err != nil {
-				return err
-			}
-			taken, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.devices where reserved_source_uuid = ?::uuid and id <> ?)`, candidate.UUID, locked.ID)
-			if err != nil {
-				return err
-			}
-			if taken {
-				return refuse(api.Message(http.StatusConflict, "This source is already assigned to another device."))
-			}
-			claimant, err := db.Select[int64](ctx, `select o.device_id from public.device_onboardings o
-				where o.sparkplug_gateway_id = ? and o.source_device_id = ?
-				  and exists (select 1 from public.devices d where d.id = o.device_id and d.lifecycle <> 'archived') order by o.id limit 1`,
-				candidate.GatewayID, candidate.SourceDeviceID)
-			if err != nil {
-				return err
-			}
-			if len(claimant) > 0 && claimant[0] != locked.ID {
-				return refuse(api.Message(http.StatusConflict, "This source is being set up as another device."))
-			}
-			if locked.AppliedConfigurationUUID != nil && (locked.ReservedSourceUUID == nil || *locked.ReservedSourceUUID != candidate.UUID) {
-				return refuse(api.Message(http.StatusUnprocessableEntity, "Deactivate before selecting a different source."))
-			}
-			candidateID, reserved = &candidate.ID, &candidate.UUID
-		}
-		if _, err := db.Exec(ctx, `update public.devices set draft = ?::jsonb, draft_revision = draft_revision + 1, updated_by = ?,
-			device_discovery_candidate_id = ?, reserved_source_uuid = ?::uuid, updated_at = ? where id = ?`,
-			php.EncodeStored(draft, false), in.User.ID, candidateID, reserved, now, locked.ID); err != nil {
-			return err
-		}
-		organization := locked.OrganizationID
-
-		return audit.Record(ctx, audit.Entry{Action: "device.configuration.saved", Organization: &organization, Actor: &in.User.ID,
-			SubjectUUID: locked.UUID, Details: map[string]any{"draft_revision": locked.DraftRevision + 1}})
+		return saveDraft(ctx, in.Device.ID, revision, in.User.ID, draft)
 	})
 
 	return configurationAnswer(r, "device.saveConfiguration", in, err, http.StatusOK)
+}
+
+// saveDraft is DeviceConfigurationService::saveDraft: the device's draft replaced at the
+// revision the person saw, its source reserved when the draft names one. Call it inside
+// a transaction.
+func saveDraft(ctx context.Context, device, revision, actor int64, draft *php.Object) error {
+	now := date.Now(ctx).UTC().Truncate(time.Second)
+	locked, err := lockConfiguredDevice(ctx, device, revision)
+	if err != nil {
+		return err
+	}
+	artifact, err := deviceArtifact(ctx, locked.OrganizationID, phpStringOf(at(draft, "artifact_uuid")))
+	if err != nil {
+		return err
+	}
+	if artifact.ProfileStatus == "archived" {
+		return refuse(api.Message(http.StatusUnprocessableEntity, "This profile is archived. Restore it before using it."))
+	}
+	previous, err := db.Select[int64](ctx, `select a.device_profile_id from public.device_configurations c
+		join public.device_profile_artifacts a on a.id = c.device_profile_artifact_id where c.device_id = ? order by c.id limit 1`, locked.ID)
+	if err != nil {
+		return err
+	}
+	if len(previous) > 0 && previous[0] != artifact.ProfileID {
+		return refuse(api.Message(http.StatusUnprocessableEntity, "Choose a revision of the device’s existing profile."))
+	}
+	candidateID, reserved := locked.CandidateID, locked.ReservedSourceUUID
+	if chosen := at(draft, "candidate_uuid"); truthy(chosen) {
+		candidate, err := allowedSource(ctx, locked, phpStringOf(chosen))
+		if err != nil {
+			return err
+		}
+		if candidate.Status == discoveryCandidateStatus {
+			return refuse(api.Message(http.StatusUnprocessableEntity, "Restore this discovery candidate before using it."))
+		}
+		if err := ensureNotAdapterSource(ctx, locked, candidate); err != nil {
+			return err
+		}
+		taken, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.devices where reserved_source_uuid = ?::uuid and id <> ?)`, candidate.UUID, locked.ID)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return refuse(api.Message(http.StatusConflict, "This source is already assigned to another device."))
+		}
+		claimant, err := db.Select[int64](ctx, `select o.device_id from public.device_onboardings o
+			where o.sparkplug_gateway_id = ? and o.source_device_id = ?
+			  and exists (select 1 from public.devices d where d.id = o.device_id and d.lifecycle <> 'archived') order by o.id limit 1`,
+			candidate.GatewayID, candidate.SourceDeviceID)
+		if err != nil {
+			return err
+		}
+		if len(claimant) > 0 && claimant[0] != locked.ID {
+			return refuse(api.Message(http.StatusConflict, "This source is being set up as another device."))
+		}
+		if locked.AppliedConfigurationUUID != nil && (locked.ReservedSourceUUID == nil || *locked.ReservedSourceUUID != candidate.UUID) {
+			return refuse(api.Message(http.StatusUnprocessableEntity, "Deactivate before selecting a different source."))
+		}
+		candidateID, reserved = &candidate.ID, &candidate.UUID
+	}
+	if _, err := db.Exec(ctx, `update public.devices set draft = ?::jsonb, draft_revision = draft_revision + 1, updated_by = ?,
+		device_discovery_candidate_id = ?, reserved_source_uuid = ?::uuid, updated_at = ? where id = ?`,
+		php.EncodeStored(draft, false), actor, candidateID, reserved, now, locked.ID); err != nil {
+		return err
+	}
+	organization := locked.OrganizationID
+
+	return audit.Record(ctx, audit.Entry{Action: "device.configuration.saved", Organization: &organization, Actor: &actor,
+		SubjectUUID: locked.UUID, Details: map[string]any{"draft_revision": locked.DraftRevision + 1}})
 }
 
 // validatedDraft is what `$request->validate(...)` keeps of a configuration draft
@@ -345,105 +352,116 @@ func ActivateDevice(r *web.Request) *web.Response {
 
 	var warned *deviceLimitCheck
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
-		now := date.Now(ctx).UTC()
-		locked, err := lockConfiguredDevice(ctx, in.Device.ID, revision)
-		if err != nil {
-			return err
-		}
-		if locked.DeploymentStatus == "pending" {
-			return refuse(api.Message(http.StatusConflict, pendingDeploymentMessage))
-		}
-		outstanding, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.device_commands where device_id = ? and outstanding_key is not null)`, locked.ID)
-		if err != nil {
-			return err
-		}
-		if outstanding {
-			return refuse(api.Message(http.StatusConflict, "Finish outstanding commands before changing configuration."))
-		}
-		// A first activation or a reactivation needs a place in the billing account's
-		// device limit; an active device keeps its own (spec 029 US2).
-		if warned, err = takeDevicePlace(ctx, locked, locked.Lifecycle != "active", now); err != nil {
-			return err
-		}
-		var candidate *discoveredSource
-		if locked.CandidateID != nil {
-			if candidate, err = sourceByID(ctx, *locked.CandidateID); err != nil {
-				return err
-			}
-		}
-		var definition *php.Object
-		if rollback != "" {
-			old, err := db.Select[string](ctx, `select definition::text from public.device_configurations where device_id = ? and uuid = ?::uuid`, locked.ID, rollback)
-			if err != nil {
-				return err
-			}
-			if len(old) == 0 {
-				return refuse(api.Message(http.StatusNotFound, "No query results for model [App\\Domain\\Devices\\Models\\DeviceConfiguration]."))
-			}
-			decoded, _ := php.Decode([]byte(old[0]))
-			definition, _ = decoded.(*php.Object)
-			if definition == nil {
-				definition = php.NewObject()
-			}
-			if candidate == nil || at(at(definition, "source"), "candidate_uuid") != php.Value(candidate.UUID) {
-				return refuse(api.Message(http.StatusUnprocessableEntity, "The rollback uses a different source."))
-			}
-			definition.Set("birth_revision", intOrNull(candidate.BirthRevision))
-		} else if definition, err = compileConfiguration(ctx, locked); err != nil {
-			return err
-		}
-		if _, err := askRuntimeToValidate(ctx, definition, candidate.metricsOf()); err != nil {
-			return err
-		}
-		artifact, err := deviceArtifact(ctx, locked.OrganizationID, phpStringOf(at(definition, "profile_artifact_uuid")))
-		if err != nil {
-			return err
-		}
-		configuration := uuid.NewString()
-		definition.Set("configuration_uuid", configuration)
-		sum := sha256.Sum256([]byte(php.EncodeCanonical(definition)))
-		if _, err := db.Exec(ctx, `insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_by, created_at)
-			values (?::uuid, ?, ?, (select coalesce(max(revision), 0) + 1 from public.device_configurations where device_id = ?), ?, ?::jsonb, ?, ?)`,
-			configuration, locked.ID, artifact.ID, locked.ID, hex.EncodeToString(sum[:]), php.EncodeStored(definition, false), in.User.ID, now.Truncate(time.Second)); err != nil {
-			return err
-		}
-		kind := "configure"
-		if rollback != "" {
-			kind = "rollback"
-		}
-		generation, operation, err := deploymentRequested(ctx, locked, &configuration, kind, &in.User.ID, "", now,
-			`draft_revision = draft_revision + 1, diagnostic = null, updated_by = ?`, in.User.ID)
-		if err != nil {
-			return err
-		}
-		if _, err := db.Exec(ctx, `update public.device_discovery_candidates set status = 'approved', updated_at = ? where id = ?`, now.Truncate(time.Second), candidate.ID); err != nil {
-			return err
-		}
-		payload := php.NewObject()
-		payload.Set("organization_uuid", locked.OrganizationUUID)
-		payload.Set("device_uuid", locked.UUID)
-		payload.Set("generation", php.Int(generation))
-		payload.Set("operation_uuid", operation)
-		payload.Set("definition", definition)
-		if err := addStoredBirth(ctx, payload, definition, candidate, now); err != nil {
-			return err
-		}
-		if err := enqueueDeviceMessage(ctx, "device.activate.v1", payload, now); err != nil {
-			return err
-		}
-		action := "device.activation.requested"
-		if rollback != "" {
-			action = "device.rollback.requested"
-		}
-		organization := locked.OrganizationID
-		return audit.Record(ctx, audit.Entry{Action: action, Organization: &organization, Actor: &in.User.ID, SubjectUUID: locked.UUID,
-			Details: map[string]any{"configuration_uuid": configuration}})
+		var err error
+		warned, err = activate(ctx, in.Device.ID, revision, in.User.ID, rollback)
+
+		return err
 	})
 	if err == nil {
 		err = warned.afterCommit(r.Context())
 	}
 
 	return configurationAnswer(r, "device.activate", in, err, http.StatusAccepted)
+}
+
+// activate is DeviceConfigurationService::activate: the draft compiled (or an earlier
+// configuration again, for a rollback) and sent to the runtime. The device limit's
+// warnings are owed after the transaction commits. Call it inside a transaction.
+func activate(ctx context.Context, device, revision, actor int64, rollback string) (*deviceLimitCheck, error) {
+	now := date.Now(ctx).UTC()
+	locked, err := lockConfiguredDevice(ctx, device, revision)
+	if err != nil {
+		return nil, err
+	}
+	if locked.DeploymentStatus == "pending" {
+		return nil, refuse(api.Message(http.StatusConflict, pendingDeploymentMessage))
+	}
+	outstanding, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.device_commands where device_id = ? and outstanding_key is not null)`, locked.ID)
+	if err != nil {
+		return nil, err
+	}
+	if outstanding {
+		return nil, refuse(api.Message(http.StatusConflict, "Finish outstanding commands before changing configuration."))
+	}
+	// A first activation or a reactivation needs a place in the billing account's
+	// device limit; an active device keeps its own (spec 029 US2).
+	warned, err := takeDevicePlace(ctx, locked, locked.Lifecycle != "active", now)
+	if err != nil {
+		return nil, err
+	}
+	var candidate *discoveredSource
+	if locked.CandidateID != nil {
+		if candidate, err = sourceByID(ctx, *locked.CandidateID); err != nil {
+			return nil, err
+		}
+	}
+	var definition *php.Object
+	if rollback != "" {
+		old, err := db.Select[string](ctx, `select definition::text from public.device_configurations where device_id = ? and uuid = ?::uuid`, locked.ID, rollback)
+		if err != nil {
+			return nil, err
+		}
+		if len(old) == 0 {
+			return nil, refuse(api.Message(http.StatusNotFound, "No query results for model [App\\Domain\\Devices\\Models\\DeviceConfiguration]."))
+		}
+		decoded, _ := php.Decode([]byte(old[0]))
+		definition, _ = decoded.(*php.Object)
+		if definition == nil {
+			definition = php.NewObject()
+		}
+		if candidate == nil || at(at(definition, "source"), "candidate_uuid") != php.Value(candidate.UUID) {
+			return nil, refuse(api.Message(http.StatusUnprocessableEntity, "The rollback uses a different source."))
+		}
+		definition.Set("birth_revision", intOrNull(candidate.BirthRevision))
+	} else if definition, err = compileConfiguration(ctx, locked); err != nil {
+		return nil, err
+	}
+	if _, err := askRuntimeToValidate(ctx, definition, candidate.metricsOf()); err != nil {
+		return nil, err
+	}
+	artifact, err := deviceArtifact(ctx, locked.OrganizationID, phpStringOf(at(definition, "profile_artifact_uuid")))
+	if err != nil {
+		return nil, err
+	}
+	configuration := uuid.NewString()
+	definition.Set("configuration_uuid", configuration)
+	sum := sha256.Sum256([]byte(php.EncodeCanonical(definition)))
+	if _, err := db.Exec(ctx, `insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_by, created_at)
+		values (?::uuid, ?, ?, (select coalesce(max(revision), 0) + 1 from public.device_configurations where device_id = ?), ?, ?::jsonb, ?, ?)`,
+		configuration, locked.ID, artifact.ID, locked.ID, hex.EncodeToString(sum[:]), php.EncodeStored(definition, false), actor, now.Truncate(time.Second)); err != nil {
+		return nil, err
+	}
+	kind := "configure"
+	if rollback != "" {
+		kind = "rollback"
+	}
+	generation, operation, err := deploymentRequested(ctx, locked, &configuration, kind, &actor, "", now,
+		`draft_revision = draft_revision + 1, diagnostic = null, updated_by = ?`, actor)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(ctx, `update public.device_discovery_candidates set status = 'approved', updated_at = ? where id = ?`, now.Truncate(time.Second), candidate.ID); err != nil {
+		return nil, err
+	}
+	payload := php.NewObject()
+	payload.Set("organization_uuid", locked.OrganizationUUID)
+	payload.Set("device_uuid", locked.UUID)
+	payload.Set("generation", php.Int(generation))
+	payload.Set("operation_uuid", operation)
+	payload.Set("definition", definition)
+	if err := addStoredBirth(ctx, payload, definition, candidate, now); err != nil {
+		return nil, err
+	}
+	if err := enqueueDeviceMessage(ctx, "device.activate.v1", payload, now); err != nil {
+		return nil, err
+	}
+	action := "device.activation.requested"
+	if rollback != "" {
+		action = "device.rollback.requested"
+	}
+	organization := locked.OrganizationID
+	return warned, audit.Record(ctx, audit.Entry{Action: action, Organization: &organization, Actor: &actor, SubjectUUID: locked.UUID,
+		Details: map[string]any{"configuration_uuid": configuration}})
 }
 
 // DeactivateDevice answers POST /v1/organizations/{organization}/devices/{device}/deactivate.
@@ -586,7 +604,7 @@ func takeDevicePlace(ctx context.Context, device configuredDevice, checked bool,
 		}
 	}
 	if checked && limit != nil && count >= *limit {
-		return nil, invalidValue("device", "Your billing account's device limit ("+numberFormat(*limit)+") is reached. Deactivate a device or contact the platform operator.")
+		return nil, &limitReached{invalidValue("device", "Your billing account's device limit ("+numberFormat(*limit)+") is reached. Deactivate a device or contact the platform operator.")}
 	}
 	stamp := now.Truncate(time.Second)
 	if _, err := db.Exec(ctx, `update public.devices set limit_place_at = ?, updated_at = ? where id = ?`, stamp, stamp, device.ID); err != nil {
@@ -604,6 +622,13 @@ func takeDevicePlace(ctx context.Context, device configuredDevice, checked bool,
 
 	return &deviceLimitCheck{account: account, month: month, count: count + 1, limit: limit}, nil
 }
+
+// limitReached is DeviceLimitReached: the validation refusal a device gets at its
+// billing account's device limit, told apart so a bulk run can hold the device.
+type limitReached struct{ refusal error }
+
+func (l *limitReached) Error() string { return l.refusal.Error() }
+func (l *limitReached) Unwrap() error { return l.refusal }
 
 // numberFormat is PHP's number_format of a whole number: thousands with commas.
 func numberFormat(value int64) string {
