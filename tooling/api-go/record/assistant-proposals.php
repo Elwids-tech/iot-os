@@ -85,9 +85,9 @@ begin
     -- a1 waits with an issue to resolve, a2 was dismissed, a3 was superseded, a4 is in
     -- Help, a5 a valve group the provider waits on.
     insert into public.assistant_proposals (id, conversation_id, section, status, summary, draft_revision, content_hash, changes, before, evidence, diagnostics, result, created_at, updated_at) values
-        ('b5c0ffee-0000-4000-8000-0000000088a1', 'b5c0ffee-0000-4000-8000-0000000088c2', 'groups', 'pending', 'Add a group', 3, repeat('1', 64),
-            '[{"operation":"upsert","values":{"code":"extra","label":"Extra"}}]', '[]', '[]',
-            '[{"code":"assistant.unresolved","message":"Which label?","pointer":"label","blocking":true}]', null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+        ('b5c0ffee-0000-4000-8000-0000000088a1', 'b5c0ffee-0000-4000-8000-0000000088c2', 'identity', 'pending', 'Rename the pump', 3, repeat('1', 64),
+            '[{"operation":"upsert","values":{"code":"pump-988","name":"Pump"}}]', '[]', '[]',
+            '[{"code":"assistant.unresolved","message":"Which name?","pointer":"name","blocking":true}]', null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
         ('b5c0ffee-0000-4000-8000-0000000088a2', 'b5c0ffee-0000-4000-8000-0000000088c2', 'groups', 'dismissed', 'Rename main', 3, repeat('2', 64), '[]', '[]', '[]', '[]', null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
         ('b5c0ffee-0000-4000-8000-0000000088a3', 'b5c0ffee-0000-4000-8000-0000000088c2', 'parameters', 'superseded', 'Old idea', 3, repeat('3', 64), '[]', '[]', '[]', '[]', null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
         ('b5c0ffee-0000-4000-8000-0000000088a4', 'b5c0ffee-0000-4000-8000-0000000088c3', 'automation', 'pending', 'Alert', 1, repeat('4', 64), '[]', '[]', null, null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
