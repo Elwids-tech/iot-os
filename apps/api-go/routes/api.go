@@ -235,6 +235,18 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}", Handler: billing.DestroyAccount, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/owners/{user}", Handler: billing.AddAccountOwner, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/owners/{user}", Handler: billing.RemoveAccountOwner, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/plan", Handler: billing.UpdateAccountPlan, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/allowances/{kind}", Handler: billing.OverrideAllowance, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/allowances/{kind}", Handler: billing.RemoveAllowanceOverride, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/prices/{price}", Handler: billing.OverridePrice, SignedIn: true},
+	{Method: http.MethodPatch, Path: "/v1/admin/billing-accounts/{billingAccount}/billing-details", Handler: billing.UpdateBillingDetails, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/trial", Handler: billing.StartTrial, SignedIn: true},
+	{Method: http.MethodPatch, Path: "/v1/admin/billing-accounts/{billingAccount}/trial", Handler: billing.ChangeTrial, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/trial/end", Handler: billing.EndTrial, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/trial/convert", Handler: billing.ConvertTrial, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts/{billingAccount}/usage", Handler: billing.AccountUsage, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/usage", Handler: billing.OwnedAccountUsage, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/usage", Handler: billing.OrganizationUsage, SignedIn: true, Organization: true},
 	// The device runtime's own routes, outside the public contract.
 	{Method: http.MethodGet, Path: "/internal/devices/state", Handler: devices.RuntimeState, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/outbox/claim", Handler: devices.ClaimOutbox, Runtime: true},
@@ -687,6 +699,9 @@ var shapes = map[string]*regexp.Regexp{
 	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
 	// An AI provider the assistant lists (`whereIn('provider', ...)`).
 	"{provider}": regexp.MustCompile(`^(openai|anthropic)$`),
+	// An allowance kind and an overridable price (apps/api/app/Domain/Billing/routes/api.php).
+	"{kind}":  regexp.MustCompile(`^(alerts|sms|devices|data_points|retention_days|organizations|branding|custom_domain|hide_powered_by)$`),
+	"{price}": regexp.MustCompile(`^(base_price|alert_overage_price|data_point_overage_price)$`),
 	// A brand image's public name: its UUID, then the start of its content hash.
 	"{asset}":   regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[0-9a-f]{12}$`),
 	"{variant}": regexp.MustCompile(`^[a-z0-9]{1,16}$`),

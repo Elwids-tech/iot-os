@@ -36,6 +36,15 @@ type BillingMail struct {
 	ToDays       int    `json:"to_days,omitempty"`
 	DeletionFrom string `json:"deletion_from,omitempty"`
 	Reminder     bool   `json:"reminder,omitempty"`
+	// The trial emails (TrialMail): the plan, its last UTC day ("8 December 2026"), the
+	// saved card, whether payments are on, and what the account is on after it ended.
+	Plan     string `json:"plan,omitempty"`
+	LastDay  string `json:"last_day,omitempty"`
+	Card     string `json:"card,omitempty"`
+	Payments bool   `json:"payments,omitempty"`
+	Charged  bool   `json:"charged,omitempty"`
+	NextPlan string `json:"next_plan,omitempty"`
+	Removed  bool   `json:"removed,omitempty"`
 }
 
 // sendNotice is Notices::send: the account's owners get the email once for this kind
@@ -136,6 +145,8 @@ func (m BillingMail) render(portal string) (string, string) {
 	switch m.Kind {
 	case "retention_reduced":
 		return m.retentionReduced(link, owner)
+	case "trial_ended", "trial_reminder":
+		return m.trial(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID)
 	default:
 		return m.usageThreshold(link, owner)
 	}
@@ -234,4 +245,69 @@ func upperFirst(text string) string {
 	}
 
 	return strings.ToUpper(text[:1]) + text[1:]
+}
+
+// trial is TrialMail with the billing.trial view: the lead, what happens next, the
+// action and the footer.
+func (m BillingMail) trial(link string) (string, string) {
+	ended := m.Kind == "trial_ended"
+	from := ""
+	if day, err := time.Parse("2 January 2006", m.LastDay); err == nil {
+		from = day.AddDate(0, 0, 1).Format("2 January 2006")
+	}
+	subject := fmt.Sprintf("Your trial of %s ends on %s: %s", m.Plan, m.LastDay, m.AccountName)
+	lead := fmt.Sprintf("The trial of %s on the billing account %s runs until %s (UTC).", m.Plan, m.AccountName, m.LastDay)
+	if ended {
+		subject = fmt.Sprintf("Your trial of %s has ended: %s", m.Plan, m.AccountName)
+		lead = fmt.Sprintf("The trial of %s on the billing account %s ended on %s.", m.Plan, m.AccountName, m.LastDay)
+	}
+	var next string
+	switch {
+	case ended && m.Removed:
+		next = "The account is no longer on a plan."
+	case ended && m.NextPlan != "" && m.NextPlan != m.Plan:
+		next = fmt.Sprintf("The account moved to %s.", m.NextPlan)
+		if m.Charged {
+			next = fmt.Sprintf("The account moved to %s and is charged from %s.", m.NextPlan, from)
+		}
+	case ended && m.Charged:
+		next = fmt.Sprintf("The account stays on %s and is charged from %s.", m.Plan, from)
+	case ended && m.Payments:
+		next = fmt.Sprintf("The account stays on %s and is not charged. Add a card to keep the plan: it is charged from the day after.", m.Plan)
+	case ended:
+		next = fmt.Sprintf("The account stays on %s and is not charged until it becomes a paid plan.", m.Plan)
+	case m.Card != "":
+		next = fmt.Sprintf("After that, the account stays on %s and is charged to %s from %s.", m.Plan, m.Card, from)
+	case m.Payments:
+		next = fmt.Sprintf("Add a card to keep %s after the trial. Without one, the account stays on the plan, uncharged, and is flagged for review.", m.Plan)
+	default:
+		next = fmt.Sprintf("After that, the account stays on %s.", m.Plan)
+	}
+	action := "Open the billing account"
+	if !m.Charged && m.Card == "" && m.Payments {
+		action = "Add a card"
+	}
+
+	return subject, strings.Join([]string{lead, next, action + ": " + link, "You receive this as an owner of this billing account."}, "\n\n") + "\n"
+}
+
+// lastDay is TrialMail::lastDay: the UTC day before the instant a trial ends.
+func lastDay(endsAt time.Time) string {
+	return endsAt.UTC().Add(-time.Microsecond).Format("2 January 2006")
+}
+
+// cardText is TrialMail::card: "Visa ending 4242", or empty without a saved card.
+func cardText(ctx context.Context, account int64) (string, error) {
+	cards, err := db.Select[struct {
+		PmType, PmLastFour *string
+	}](ctx, `select pm_type, pm_last_four from public.billing_accounts where id = ?`, account)
+	if err != nil || len(cards) == 0 || cards[0].PmType == nil {
+		return "", err
+	}
+	card := upperFirst(*cards[0].PmType)
+	if cards[0].PmLastFour != nil {
+		card += " ending " + *cards[0].PmLastFour
+	}
+
+	return card, nil
 }

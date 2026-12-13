@@ -173,6 +173,15 @@ type Billing struct {
 	// InvoiceDueDays after issue, InvoiceWaitDays after a month ends before an account
 	// whose usage is not final is listed anyway, and CardMinimum, the least Stripe charges.
 	InvoiceDueDays, InvoiceWaitDays, CardMinimum int
+	// TwilioAccountSID and TwilioFrom: the deployment sends SMS when both are set
+	// (TWILIO_ACCOUNT_SID, TWILIO_FROM).
+	TwilioAccountSID, TwilioFrom string
+}
+
+// SMSAvailable is Usage::smsAvailable: owners and managers see SMS usage only when the
+// deployment can send SMS.
+func (b Billing) SMSAvailable() bool {
+	return strings.TrimSpace(b.TwilioAccountSID) != "" && strings.TrimSpace(b.TwilioFrom) != ""
 }
 
 // PaymentsEnabled is Payments::enabled.
@@ -289,6 +298,8 @@ func Read(env *config.Env) Settings {
 			InvoiceDueDays:      phpInt(env.String("BILLING_INVOICE_DUE_DAYS", "14")),
 			InvoiceWaitDays:     phpInt(env.String("BILLING_INVOICE_WAIT_DAYS", "3")),
 			CardMinimum:         phpInt(env.String("BILLING_CARD_MINIMUM", "50")),
+			TwilioAccountSID:    env.String("TWILIO_ACCOUNT_SID", ""),
+			TwilioFrom:          env.String("TWILIO_FROM", ""),
 		},
 		Assistant: Assistant{
 			Enabled:     truthy(env.String("IOT_ASSISTANT_ENABLED", "")),
