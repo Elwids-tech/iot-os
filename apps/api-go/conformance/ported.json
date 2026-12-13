@@ -1580,6 +1580,42 @@
     "adapter.connectionTest": {
       "contract": "sha256:1ceb61a8bfedbc7eca9a02ac21673c23cee9072ca4b8cc061f95adf7e5b6bab3",
       "ported_in": "476"
+    },
+    "v1.organizations.device-profiles.calculations.store": {
+      "contract": "sha256:a9a8b53075bef265fa2e37ada198a3dbf5df6c478753bf2e707702fd8ba760f6",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.parameters.calculation.upsert": {
+      "contract": "sha256:7602e90fd7d458331aef915f156e8a641879d7d3f7c3d85f9b585ad43b4a243f",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.parameters.calculation.destroy": {
+      "contract": "sha256:7f5cc8d01b2d0da8ece55152df7947f57e0e2d1bb11d2c0b716674355a628c24",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.validate": {
+      "contract": "sha256:c4ffacf48e69d64f28d673bda94e182e5702e2b325bf16ec753d3d6369357444",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.compile": {
+      "contract": "sha256:9f1f6c1388cc46a0fc2b76db340f633302ed14b7580bde439cb4ace5c59b528a",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.publish": {
+      "contract": "sha256:e7a0314be5e4f4c6e85de4638ac3705d3430c405a933a442cdcbdc6f05f09edd",
+      "ported_in": "473"
+    },
+    "v1.organizations.transport-bindings.store": {
+      "contract": "sha256:346030f21d0ecf2dbd0bc28fa31323c993bfec2cda1c61886a5f9a8b53709b76",
+      "ported_in": "473"
+    },
+    "v1.organizations.transport-bindings.parameter-mappings.store": {
+      "contract": "sha256:9250eff33656932b13c6bc211f415894df0b37c13be5b5bb69216f01585ff7c8",
+      "ported_in": "473"
+    },
+    "v1.organizations.transport-bindings.destroy": {
+      "contract": "sha256:5652418b037cfa210a29062affebe9c18678c0112326af16c47224448f871483",
+      "ported_in": "473"
     }
   }
 }
