@@ -82,6 +82,8 @@ foreach ([
     'IOT_OPS_ENABLED' => 'false', 'PORTAL_ADDRESSES' => 'off',
     // A runtime no request reaches: each request that asks it something is given an answer of its own below.
     'DEVICE_RUNTIME_URL' => 'http://runtime.test:8081', 'DEVICE_RUNTIME_TOKEN' => 'recorded-runtime-token-0123456789',
+    // The adapter manager is faked the same way, by the same answers.
+    'IOT_ADAPTER_MANAGER_URL' => 'http://adapter-manager.test:8090', 'IOT_ADAPTER_MANAGER_TOKEN' => 'recorded-manager-token-0123456789',
 ] as $variable => $value) {
     putenv("{$variable}={$value}");
     $_ENV[$variable] = $_SERVER[$variable] = $value;

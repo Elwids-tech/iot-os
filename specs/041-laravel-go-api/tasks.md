@@ -877,6 +877,14 @@ Notes from building Phase 4:
   It also ports the shared runtime's status (`devices.runtimeStatus`), kept ten seconds
   in this build's own cache; the contract now lists the 422 a runtime's rejection
   passes on.
+  Part 13c writes a webhook source's signing secrets: one created (generated, or the
+  vendor's) and one revoked, stored with Laravel's encrypter as PHP's `encrypted` cast
+  stores them. The receiver is told each change through the adapter manager
+  (`support/manager`, PHP's AdapterManager with its words for a refusal); when it cannot
+  be told, a `SyncWebhookRoute` job on the `device-adapters` queue tells it later. The
+  contract lists the 422 a receiver rejection passes on for revoke. The agent tool
+  `get_ingestion_diagnostics` now takes the data source checks from the adapters domain
+  as an argument (`devices.SourceDiagnostics`), so the devices domain does not import it.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
