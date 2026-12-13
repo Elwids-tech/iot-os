@@ -559,3 +559,49 @@ func createAdapterProposal(ctx context.Context, conversationID string, organizat
 
 	return made, nil
 }
+
+// AdapterProposalDecision is `adapter.proposalDecision`: a proposal for a data source
+// applied or rejected from the adapter's page (AdapterController::proposalDecision),
+// through the same OnboardingProposals::decide, with no assistant reply asked for.
+func AdapterProposalDecision(r *web.Request) *web.Response {
+	if refused := adapters.Allowed(r, authorization.DeviceManage); refused != nil {
+		return refused
+	}
+	in := access.In(r.Context())
+	proposal, err := adapterProposalWhere(r, `id = ?`, in.BoundAt("proposal").ID)
+	if err != nil {
+		return failed(r, err)
+	}
+	if proposal == nil || proposal.DeviceAdapterID == nil || *proposal.DeviceAdapterID != in.BoundAt("adapter").ID || proposal.UserID != in.User.ID {
+		return api.Message(http.StatusNotFound, "")
+	}
+	fields := allFields(r)
+	if invalid := rules.Validate(fields, [][2]string{{"action", "required|in:apply,reject"}, {"content_hash", "required|string|size:64"}}); invalid.Any() {
+		return invalid.Response()
+	}
+	action, hash := rules.String(fields.Values["action"]), rules.String(fields.Values["content_hash"])
+	// A proposal made before proposals named their organization takes the adapter's.
+	if proposal.OrganizationID == nil {
+		adapter := in.BoundAt("adapter").OrganizationID
+		if _, err := db.Exec(r, `update public.device_adapter_proposals set organization_id = ?, updated_at = ? where id = ?`,
+			adapter, time.Now().UTC().Truncate(time.Second), proposal.ID); err != nil {
+			return failed(r, err)
+		}
+		proposal.OrganizationID = &adapter
+	}
+	result, saved, err := decideAdapterProposal(r, in, proposal, action, hash)
+	if err != nil {
+		return answered(r, err)
+	}
+	if saved != 0 {
+		if err := adapters.SyncSaved(r, saved); err != nil {
+			return failed(r, err)
+		}
+	}
+	if action == "reject" {
+		return respondData(object("status", "rejected"), http.StatusOK)
+	}
+	adapter, _ := result.Get("adapter")
+
+	return respondData(adapter, http.StatusOK)
+}
