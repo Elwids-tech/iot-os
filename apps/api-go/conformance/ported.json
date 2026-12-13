@@ -1868,6 +1868,14 @@
     "adapter.destroy": {
       "contract": "sha256:99d1cc8395a86135479e94289238cec5435d8f7a6c58d0ae2858a3ee9a81b241",
       "ported_in": "489"
+    },
+    "assistant.preview": {
+      "contract": "sha256:b656ed1373371bfc610d63d12ebba548512c8cdc0d01ce1d035bd5fccea53825",
+      "ported_in": "485"
+    },
+    "assistant.decide": {
+      "contract": "sha256:2c2b66c902f6a406f3cc48e4bf56eed8ce56fed80735608c656ce881ea02dcc5",
+      "ported_in": "485"
     }
   }
 }
