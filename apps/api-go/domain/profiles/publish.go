@@ -362,40 +362,9 @@ func Publish(r *web.Request) *web.Response {
 		if locked.Status == "published" {
 			return refusal("There are no unpublished changes.")
 		}
-		next := locked.Revision + 1
-		result, err := compileChecked(ctx, locked, next)
-		if err != nil {
-			return err
-		}
-		stamp := now(ctx)
-		if _, err := db.Exec(ctx, `update public.device_profile_artifacts set status = 'retired', updated_at = ? where device_profile_id = ? and status = 'active'`,
-			stamp, locked.ID); err != nil {
-			return err
-		}
-		uuid, err := db.SelectOne[string](ctx, `insert into public.device_profile_artifacts (device_profile_id, revision, definition_hash, definition, status,
-			compiled_at, compiled_by, uuid, created_at, updated_at) values (?, ?, ?, ?::jsonb, 'active', ?, ?, gen_random_uuid(), ?, ?) returning uuid::text`,
-			locked.ID, next, result.hash, php.EncodeStored(result.definition, false), stamp, actor, stamp, stamp)
-		if err != nil {
-			return err
-		}
-		if _, err := db.Exec(ctx, `update public.device_profiles set status = 'published', revision = ?, definition_hash = ?, published_at = ?,
-			updated_by = ?, updated_at = ? where id = ?`, next, result.hash, stamp, actor, stamp, locked.ID); err != nil {
-			return err
-		}
-		if err := audit.Record(ctx, audit.Entry{Action: "device_profile.published", Organization: locked.OrganizationID, Actor: &actor,
-			Subject: subject(locked), Details: map[string]any{"revision": next}}); err != nil {
-			return err
-		}
-		view = php.NewObject()
-		view.Set("uuid", uuid)
-		view.Set("profile_uuid", locked.UUID)
-		view.Set("revision", php.Int(next))
-		view.Set("definition_hash", result.hash)
-		view.Set("definition", result.definition)
-		view.Set("status", "active")
-		view.Set("compiled_at", iso8601(&stamp))
+		view, err = publishLocked(ctx, locked, actor)
 
-		return nil
+		return err
 	})
 	if refused := answerOf(err); refused != nil {
 		return refused
@@ -404,4 +373,45 @@ func Publish(r *web.Request) *web.Response {
 	res.Status = http.StatusCreated
 
 	return res
+}
+
+// publishLocked is the heart of PublishDeviceProfile::handle, under the profile's lock
+// once its revision and status are checked: the draft compiled into the next revision,
+// the active artifact retired, the profile published. It answers the artifact as
+// DeviceProfileArtifactResource shows it.
+func publishLocked(ctx context.Context, locked *profileRow, actor int64) (*php.Object, error) {
+	next := locked.Revision + 1
+	result, err := compileChecked(ctx, locked, next)
+	if err != nil {
+		return nil, err
+	}
+	stamp := now(ctx)
+	if _, err := db.Exec(ctx, `update public.device_profile_artifacts set status = 'retired', updated_at = ? where device_profile_id = ? and status = 'active'`,
+		stamp, locked.ID); err != nil {
+		return nil, err
+	}
+	uuid, err := db.SelectOne[string](ctx, `insert into public.device_profile_artifacts (device_profile_id, revision, definition_hash, definition, status,
+		compiled_at, compiled_by, uuid, created_at, updated_at) values (?, ?, ?, ?::jsonb, 'active', ?, ?, gen_random_uuid(), ?, ?) returning uuid::text`,
+		locked.ID, next, result.hash, php.EncodeStored(result.definition, false), stamp, actor, stamp, stamp)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(ctx, `update public.device_profiles set status = 'published', revision = ?, definition_hash = ?, published_at = ?,
+		updated_by = ?, updated_at = ? where id = ?`, next, result.hash, stamp, actor, stamp, locked.ID); err != nil {
+		return nil, err
+	}
+	if err := audit.Record(ctx, audit.Entry{Action: "device_profile.published", Organization: locked.OrganizationID, Actor: &actor,
+		Subject: subject(locked), Details: map[string]any{"revision": next}}); err != nil {
+		return nil, err
+	}
+	view := php.NewObject()
+	view.Set("uuid", uuid)
+	view.Set("profile_uuid", locked.UUID)
+	view.Set("revision", php.Int(next))
+	view.Set("definition_hash", result.hash)
+	view.Set("definition", result.definition)
+	view.Set("status", "active")
+	view.Set("compiled_at", iso8601(&stamp))
+
+	return view, nil
 }
