@@ -207,6 +207,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/sign-up/status", Handler: signup.Status, Throttle: &signup.StatusLimiter},
 	{Method: http.MethodPost, Path: "/v1/sign-up/resend", Handler: signup.Resend, Throttle: &signup.ResendLimiter},
 	{Method: http.MethodPost, Path: "/v1/sign-up/confirm", Handler: signup.Confirm, Throttle: &signup.ConfirmLimiter},
+	// The public site's form asking for access (Part 13g-4).
+	{Method: http.MethodPost, Path: "/site/access-requests", Handler: signup.StoreAccessRequest, Throttle: &signup.AccessRequestLimiter},
 	{Method: http.MethodGet, Path: "/v1/admin/sign-up-settings", Handler: signup.ShowSettings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/sign-up-settings", Handler: signup.UpdateSettings, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/sign-ups", Handler: signup.PlatformSignUps, SignedIn: true},
@@ -248,6 +250,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/proposals", Handler: assistant.Preview, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/proposals/{proposal}/decision", Handler: assistant.Decide, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/runs/{run}/cancel", Handler: assistant.Cancel, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/decision", Handler: assistant.DecideAdapterProposal, SignedIn: true, Organization: true, Throttle: &conversationLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/renew", Handler: assistant.RenewAdapterProposal, SignedIn: true, Organization: true, Throttle: &conversationLimit},
 	{Method: http.MethodGet, Path: "/v1/admin/assistant-settings", Handler: assistant.Settings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/assistant-settings", Handler: assistant.UpdateSettings, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/assistant-settings/keys/{provider}", Handler: assistant.DestroyKey, SignedIn: true},
@@ -862,7 +866,7 @@ var uuids = map[string]bool{
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
-	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
+	"{adapter}": true, "{adapterProposal}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
 }
 

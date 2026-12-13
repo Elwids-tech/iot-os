@@ -745,6 +745,10 @@
       "contract": "sha256:9f45c7335e91fd84ad4e6aa86c533d29f2d82f06664cd202d98ca0aa4cde68b3",
       "ported_in": "493"
     },
+    "api.site.access-requests.store": {
+      "contract": "sha256:82b63c71bba5d0889e2b5732fab2b89a657f8a442d2f50b584ff27023c7f17df",
+      "ported_in": "495"
+    },
     "mcp.oauth.register": {
       "contract": "sha256:beba92e1d6ec289a897f1e11cd2e0c1fd4b53b7b8c48222b7661178ff3ede4df",
       "ported_in": "421"
@@ -2012,6 +2016,14 @@
     "v1.admin.billing.invoices.payments.store": {
       "contract": "sha256:c691bdd3024e0808f0fd8e29d62f87294fee710dc2695e7d8cb48b8222fc1175",
       "ported_in": "491"
+    },
+    "assistant.decideAdapterProposal": {
+      "contract": "sha256:7f50ee9718169780980ac048ff44e0b694fac5889dedcb23f2baa80815bd69b9",
+      "ported_in": "494"
+    },
+    "assistant.renewAdapterProposal": {
+      "contract": "sha256:a81d5c5bb5f77dcc6a0e638958a6bd96161934a0a9ac78600db78f642cdded7a",
+      "ported_in": "494"
     },
     "deviceMove.targets": {
       "contract": "sha256:9d407f138195b31a31f99ae8ca133c05087209b0f4f4b18d087e04b3715a2ace",

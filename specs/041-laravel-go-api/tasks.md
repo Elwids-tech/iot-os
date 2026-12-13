@@ -976,6 +976,12 @@ Notes from building Phase 4:
   a deletion that lets the runtime and broker-admin go first. Saving an OPC UA data source
   checks its point map against the server and may publish a device type revision, so it
   answers "not available in this build" until the point map slice.
+  Part 13h (#494) decides the device onboarding assistant's proposals: a data source
+  reused, made or changed through the same save as the page, or the proposal rejected,
+  then the assistant asked to go on (a decision still counts when it cannot be); and an
+  outdated change made again against today's draft, keeping only the removals that draft
+  still needs. A proposal for an OPC UA data source waits for the point map slice, as its
+  save does.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -1521,6 +1527,12 @@ Notes from building Phase 4:
   (`api.internal.portal-addresses.ask`): 200 for an address that serves or a renamed
   name still sending its visitors on, 404 otherwise, 401 without the shared token
   (PORTAL_ADDRESSES_TOKEN, 32 bytes at least). Recorded with the portal bootstrap.
+  Part 13g-4 ports the public site's access request form
+  (`api.site.access-requests.store`): validated, mailed to ACCESS_REQUEST_EMAIL with a
+  Reply-To of the person asking (not mailed when the hidden `website` field is filled),
+  404 with no address, five an hour from one address; a browser posting the form goes
+  back to ACCESS_REQUEST_RETURN_URL with `sent=1` or `error=1` (303). The Go API now reads
+  urlencoded forms as PHP parses them.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

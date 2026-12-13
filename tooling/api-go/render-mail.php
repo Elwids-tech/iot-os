@@ -26,6 +26,7 @@ declare(strict_types=1);
  *   {"sign_up_account_exists": {}, "person": {"name": "...", "email": "..."}}
  *   {"sign_up_welcome": {"organization": "...", "uuid": "...", "free_beta": true},
  *    "person": {"name": "...", "email": "..."}}
+ *   {"access_requested": {"name": "...", "email": "...", "company": null, "phone": null, "message": null}}
  *
  * `app.portal` is FRONTEND_URL. The database is SQLite in memory: the welcome mail
  * reads the permissions the person holds, which are written there first.
@@ -38,6 +39,7 @@ use App\Domain\Authentication\Notifications\PasswordResetNotification;
 use App\Domain\Authentication\Notifications\SecurityChanged;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
+use App\Domain\SignUp\Notifications\AccessRequested;
 use App\Domain\SignUp\Notifications\SignUpAccountExists;
 use App\Domain\SignUp\Notifications\SignUpConfirmation;
 use App\Domain\SignUp\Notifications\SignUpWelcome;
@@ -116,6 +118,18 @@ foreach ($input['messages'] as $spec) {
         $markdown = $app->make(Markdown::class);
         $rendered[] = [
             'subject' => $message->subject,
+            'html' => (string) $markdown->render($message->markdown, $message->data()),
+            'text' => (string) $markdown->renderText($message->markdown, $message->data()),
+        ];
+
+        continue;
+    }
+    if (isset($spec['access_requested'])) {
+        $message = (new AccessRequested($spec['access_requested']))->toMail(new Illuminate\Notifications\AnonymousNotifiable);
+        $markdown = $app->make(Markdown::class);
+        $rendered[] = [
+            'subject' => $message->subject,
+            'reply_to' => $message->replyTo,
             'html' => (string) $markdown->render($message->markdown, $message->data()),
             'text' => (string) $markdown->renderText($message->markdown, $message->data()),
         ];

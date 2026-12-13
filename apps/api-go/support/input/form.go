@@ -4,6 +4,7 @@ import (
 	"io"
 	"mime"
 	"mime/multipart"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +52,9 @@ func (UnreadUploads) Handle(r *web.Request, next web.Next) *web.Response {
 // with brackets included; or a JSON body.
 func Form(r *web.Request) *php.Object {
 	kind, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if kind == "application/x-www-form-urlencoded" {
+		return urlencoded(r)
+	}
 	if kind != "multipart/form-data" {
 		return JSON(r)
 	}
@@ -81,6 +85,27 @@ func Form(r *web.Request) *php.Object {
 	merge(text, files)
 
 	return text
+}
+
+// urlencoded is a browser's posted form as PHP parses it, in the order it was sent,
+// trimmed, bracketed names placed as PHP places them.
+func urlencoded(r *web.Request) *php.Object {
+	fields := php.NewObject()
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return fields
+	}
+	for _, pair := range strings.Split(string(body), "&") {
+		if pair == "" {
+			continue
+		}
+		name, value, _ := strings.Cut(pair, "=")
+		name, _ = url.QueryUnescape(name)
+		value, _ = url.QueryUnescape(value)
+		place(fields, name, Trimmed(value))
+	}
+
+	return fields
 }
 
 // place sets a form field by its PHP name: `a[b][]` is a's b, appended to.

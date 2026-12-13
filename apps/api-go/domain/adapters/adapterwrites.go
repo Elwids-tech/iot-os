@@ -307,8 +307,9 @@ func persist(ctx context.Context, organization int64, v *php.Object, actor int64
 			return 0, refuse(api.Message(http.StatusNotFound, ""))
 		}
 		adapter = &locked[0]
-		// `$adapter->draft_revision === $expected`: the revision is an int by the signature.
-		if revision := expected.(php.Int); int64(revision) != adapter.DraftRevision {
+		// `$adapter->draft_revision === $expected`: the revision is an int or null by the
+		// signature, and null never matches.
+		if revision, whole := expected.(php.Int); !whole || int64(revision) != adapter.DraftRevision {
 			return 0, refuse(api.Message(http.StatusConflict, "The adapter changed. Refresh before saving."))
 		}
 		if adapter.Status == "pending" {
