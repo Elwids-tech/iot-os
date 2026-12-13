@@ -232,21 +232,29 @@ func artifact(ctx context.Context, uuid string, organization int64) (*profileInp
 	if refused := access.Authorize(ctx, permissionProfilesView); refused != nil {
 		return nil, refused, nil
 	}
+	loaded, err := revisionsOf(ctx, found[0].UUID, found[0].ProfileUUID, found[0].ProfileID, found[0].Revision)
+
+	return loaded, nil, err
+}
+
+// revisionsOf is StarterProfiles::load: an artifact with every revision of its profile
+// up to it.
+func revisionsOf(ctx context.Context, artifactUUID, profileUUID string, profileID, upTo int64) (*profileInput, error) {
 	rows, err := db.Select[struct {
 		Revision   int64
 		Definition string
 	}](ctx, `select revision, definition::text as definition from public.device_profile_artifacts
-		where device_profile_id = ? and revision <= ? order by revision`, found[0].ProfileID, found[0].Revision)
+		where device_profile_id = ? and revision <= ? order by revision`, profileID, upTo)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	loaded := &profileInput{ArtifactUUID: found[0].UUID, ProfileUUID: found[0].ProfileUUID}
+	loaded := &profileInput{ArtifactUUID: artifactUUID, ProfileUUID: profileUUID}
 	for _, row := range rows {
 		definition, _ := php.Decode([]byte(row.Definition))
 		loaded.Revisions = append(loaded.Revisions, revision{Number: row.Revision, Definition: definition})
 	}
 
-	return loaded, nil, nil
+	return loaded, nil
 }
 
 // saveSelection is FirmwareSelection::save: what the gateway's firmware was last built

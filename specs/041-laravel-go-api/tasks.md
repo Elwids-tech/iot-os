@@ -1425,6 +1425,12 @@ Notes from building Phase 4:
   templates and the contracts as the PHP image does (IOT_FIRMWARE_PATH,
   IOT_CONTRACTS_PATH). The replay test compares each zip's files with PHP's; the zips'
   bytes differ.
+  Part 13f-2 (#13f-2) ports firmware kits and connection settings (4 operations): a
+  direct device's settings with its connection kit, a gateway's after broker-admin gives
+  it its access (BrokerProvisioner), and either one inside a starter. A gateway kit
+  takes what the request leaves out from the gateway's saved selection, each profile at
+  its newest revision. The MQTT endpoint and CA are DEVICE_MQTT_PUBLIC_URL and
+  DEVICE_MQTT_CA_FILE; the replay test has broker-admin answered by the fake runtime.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
