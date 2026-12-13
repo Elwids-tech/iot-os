@@ -17,6 +17,8 @@ import (
 	"app/domain/assistant"
 	"app/domain/authentication"
 	"app/domain/billing"
+	"app/domain/branding"
+	"app/domain/brands"
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/entities"
@@ -87,6 +89,10 @@ var personLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", perso
 // whatever its limit, so it counts the same requests as personLimit.
 var searchLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(120, "user", personKey)}}
 
+// personTenLimit is `throttle:10,1` on a signed-in route; Laravel counts it with the
+// same key as every other limit on the person.
+var personTenLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(10, "user", personKey)}}
+
 func personKey(r *web.Request) string {
 	if user := authentication.Current(r); user != nil {
 		return "person:" + strconv.FormatInt(user.ID, 10)
@@ -142,6 +148,21 @@ var Operations = []Operation{
 	// the PHP controllers do: platform staff who manage organizations reach any of them.
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/administration", Handler: administration.Administration, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/name", Handler: administration.Rename, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/security", Handler: administration.Security, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/security", Handler: administration.UpdateSecurity, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo", Handler: administration.StoreLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo", Handler: administration.DestroyLogo, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.DestroyDarkLogo, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/brand-assets/{asset}/{variant}", Handler: branding.ServeImage},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/branding", Handler: brands.OwnedBranding, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/brand", Handler: brands.OwnedUpdate, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.OwnedStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.OwnedDestroyImage, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts/{billingAccount}/branding", Handler: brands.PlatformBranding, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/brand", Handler: brands.PlatformUpdate, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.PlatformStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.PlatformDestroyImage, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/members", Handler: administration.Members, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.UpdateMember, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.RemoveMember, SignedIn: true},
@@ -226,6 +247,16 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/adapters/events", Handler: adapters.ReceiveEvent, Reporter: true},
 	// The webhook receiver signs with its own token.
 	{Method: http.MethodPost, Path: "/internal/adapters/receiver-reports", Handler: adapters.ReceiveReports, Reporter: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets", Handler: adapters.CreateWebhookSecret, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets/{secret}/revoke", Handler: adapters.RevokeWebhookSecret, SignedIn: true, Organization: true},
+	// A platform source's device credentials, Fetch now and the connection test (spec 041, Part 13e).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials", Handler: adapters.CreateCredential, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/kit", Handler: adapters.CredentialKit, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/rotate", Handler: adapters.RotateCredential, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/revoke", Handler: adapters.RevokeCredential, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/fetch-now", Handler: adapters.FetchNow, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/connection-test", Handler: adapters.ConnectionTest, SignedIn: true, Organization: true, Throttle: &connectionTestLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/runtime-status", Handler: devices.RuntimeStatus, SignedIn: true, Organization: true},
 	// Spec 041, T065: what a person reads of an organization's data sources.
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters", Handler: adapters.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapter-profiles", Handler: adapters.Profiles, SignedIn: true, Organization: true},
@@ -238,6 +269,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.Connections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.Connection, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/client-certificate", Handler: adapters.ClientCertificate, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/last-report", Handler: adapters.LastReport, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
@@ -283,6 +316,17 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/overrides", Handler: devices.DeviceOverrides, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/overrides/release", Handler: devices.ReleaseOverride, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
+	// Discovery: Sparkplug connections, gateways and the sources they reported (spec 041, T065).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sparkplug-connections", Handler: devices.SparkplugConnections, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/gateways", Handler: devices.SparkplugGateways, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/discovery-candidates", Handler: devices.DiscoveryCandidates, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/discovery-candidates/{candidate}", Handler: devices.DiscoveryCandidate, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/discovery-candidates/{candidate}", Handler: devices.ReviewDiscoveryCandidate, SignedIn: true, Organization: true},
+	// Telemetry captures taken through the shared runtime (spec 041, T065).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/telemetry-captures", Handler: devices.TelemetryCaptures, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/telemetry-captures", Handler: devices.StartTelemetryCapture, SignedIn: true, Organization: true, Throttle: &devices.CaptureLimiter},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/telemetry-captures/{capture}", Handler: devices.TelemetryCapture, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/telemetry-captures/{capture}", Handler: devices.UpdateTelemetryCapture, SignedIn: true, Organization: true},
 	// An organization's automations (spec 041, Part 10a).
 	// The portal's geofences, location bindings and map (spec 041, T056).
 	// The hierarchy's entities (spec 041, T055): search and the suggestion before {entity}.
@@ -297,6 +341,9 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}", Handler: entities.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/move-impact", Handler: entities.MoveImpact, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/move", Handler: entities.Move, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipStore, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}/memberships/{group}", Handler: entities.MembershipDestroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteStore, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/sites/{site}", Handler: entities.SiteUpdate, SignedIn: true, Organization: true},
@@ -367,6 +414,14 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/notification-recipients", Handler: devices.NotificationRecipients, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/actions", Handler: devices.WorkflowActions, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/deployments/{operation}", Handler: devices.WorkflowDeployment, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows", Handler: devices.WorkflowIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/node-types", Handler: devices.WorkflowNodeTypes, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/transitions", Handler: devices.WorkflowTransitions, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/execution", Handler: devices.WorkflowExecution, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/location-overview", Handler: devices.WorkflowLocationOverview, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/alert-overview", Handler: devices.WorkflowAlertOverview, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/archive", Handler: devices.ArchiveWorkflow, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/restore", Handler: devices.RestoreWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts", Handler: devices.Alerts, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/acknowledge", Handler: devices.AcknowledgeAlerts, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts/{alert}", Handler: devices.ShowAlert, SignedIn: true, Organization: true},
@@ -634,7 +689,13 @@ var shapes = map[string]*regexp.Regexp{
 	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
 	// An AI provider the assistant lists (`whereIn('provider', ...)`).
 	"{provider}": regexp.MustCompile(`^(openai|anthropic)$`),
+	// A brand image's public name: its UUID, then the start of its content hash.
+	"{asset}":   regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[0-9a-f]{12}$`),
+	"{variant}": regexp.MustCompile(`^[a-z0-9]{1,16}$`),
 }
+
+// imageRoles are the roles a brand image plays.
+var imageRoles = regexp.MustCompile(`^(logo|logo_dark|icon)$`)
 
 func number(segment string) bool {
 	_, constrained := numbers[segment]
@@ -668,6 +729,9 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 		matches, wellFormed := true, true
 		for i, segment := range path {
 			switch {
+			case segment == "{role}" && i > 0 && path[i-1] == "images":
+				// A brand image's role (`whereIn('role', BrandAsset::ROLES)`).
+				wellFormed = wellFormed && imageRoles.MatchString(asked[i])
 			case uuids[segment]:
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):

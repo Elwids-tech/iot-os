@@ -24848,26 +24848,13 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "description": "An error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string",
-                      "description": "Error overview."
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -24884,6 +24871,7 @@
             "key": "user"
           }
         ],
+        "description": "A platform MQTT source's endpoint made ready, or any other source but a webhook or polling one (422) reached once through the adapter manager (503 when it cannot be).",
         "x-schema-status": "pending"
       }
     },
@@ -25015,10 +25003,13 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -25035,6 +25026,7 @@
             "key": "user"
           }
         ],
+        "description": "A device credential for a platform MQTT source (422, a message only, for any other source), answered with its connection kit. The credential stays when the adapter manager cannot be told (503) or rejects it (422).",
         "x-schema-status": "pending"
       }
     },
@@ -25098,6 +25090,12 @@
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -25170,6 +25168,12 @@
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -25179,6 +25183,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Tells the adapter manager to refuse the credential, then marks it revoked (again, if it was). Nothing changes when the manager cannot be told (503) or rejects it (422).",
         "x-schema-status": "pending"
       }
     },
@@ -25242,6 +25247,12 @@
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -25251,6 +25262,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "A new password, answered with the kit that carries it. The new password stays when the adapter manager cannot be told (503) or rejects it (422).",
         "x-schema-status": "pending"
       }
     },
@@ -25700,6 +25712,9 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -26642,6 +26657,9 @@
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -26652,7 +26670,8 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true
+        "x-organization-scoped": true,
+        "description": "Revokes the secret and tells the webhook receiver. The revocation stays when the receiver cannot be told (503, told again later) or rejects the change (422, its answer passed on)."
       }
     },
     "/v1/organizations/{organization}/device-move-targets": {
@@ -34165,11 +34184,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -34179,6 +34201,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Approves, rejects or puts back a discovered source at the birth revision the person reviewed, compared strictly (the number sent as text has changed). 409 when the source reported a new birth since; 422 when a device holds it, or when rejecting one a guided setup targets.",
         "x-schema-status": "pending"
       }
     },
@@ -40386,6 +40409,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -40395,6 +40421,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The shared runtime's health for a portal to explain partial outages once. Any member may read it; it is kept for ten seconds. A runtime that cannot answer is `unavailable`; 422 when the runtime rejects the read.",
         "x-schema-status": "pending"
       }
     },
@@ -40997,6 +41024,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "security": [
@@ -41006,6 +41036,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The organization's Sparkplug connections by name, 100 per page at most, narrowed by `search` over the name and group. The directory's filters are validated for every list, so a malformed one is a 422.",
         "x-schema-status": "pending"
       },
       "post": {
@@ -41186,6 +41217,12 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -41195,6 +41232,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The organization's telemetry captures, as the runtime keeps them. Needs device viewing and management. 422 when the runtime refuses the read, 503 when it is not configured, unavailable or fails.",
         "x-schema-status": "pending"
       },
       "post": {
@@ -41270,10 +41308,13 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -41290,6 +41331,7 @@
             "key": "user"
           }
         ],
+        "description": "Starts a capture of a gateway, or of one device on it, for one to ten minutes. 404 when the gateway or device is not the organization's; 422 for invalid input, a device on another gateway, or the runtime refusing; 503 when the runtime is not configured, unavailable or fails.",
         "x-schema-status": "pending"
       }
     },
@@ -41340,6 +41382,12 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -41430,6 +41478,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -41439,6 +41490,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Stops or deletes a capture, or suspends (with `confirm`) or resumes it; suspending, resuming and anything done to a suspended capture also need device activation. 422 when the runtime refuses, 503 when it is not configured, unavailable or fails.",
         "x-schema-status": "pending"
       }
     },
@@ -43663,6 +43715,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -44270,6 +44325,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -44480,6 +44538,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [

@@ -893,6 +893,37 @@ Notes from building Phase 4:
   (`encrypted` and `encrypted:array`); nothing is sealed yet. PHP's lists that ordered
   by `latest()` alone now break ties by id, so two rows made in the same second come in
   one order on both builds. Adapters are stored as before.
+  Part 13b (#468) adds what an adapter discovered: its candidate sources, newest first, each
+  with the device it is active on (or only the organization that uses it, spec 031) and
+  its name from the point map, and the last report a source's activation would keep.
+  The devices domain lends its list view (`devices.Shown`) and the last report
+  (`devices.LastReport`, which the runtime's first-activation readings use too).
+  Candidates seen in the same second come newest id first on both builds.
+  It also ports the shared runtime's status (`devices.runtimeStatus`), kept ten seconds
+  in this build's own cache; the contract now lists the 422 a runtime's rejection
+  passes on.
+  Part 13c (#468) writes a webhook source's signing secrets: one created (generated, or the
+  vendor's) and one revoked, stored with Laravel's encrypter as PHP's `encrypted` cast
+  stores them. The receiver is told each change through the adapter manager
+  (`support/manager`, PHP's AdapterManager with its words for a refusal); when it cannot
+  be told, a `SyncWebhookRoute` job on the `device-adapters` queue tells it later. The
+  contract lists the 422 a receiver rejection passes on for revoke. The agent tool
+  `get_ingestion_diagnostics` now takes the data source checks from the adapters domain
+  as an argument (`devices.SourceDiagnostics`), so the devices domain does not import it.
+  Part 13d (#474) ports telemetry captures (listed, started for a gateway or one device
+  on it, shown, stopped, deleted, suspended and resumed through the runtime; diagnosing
+  one waits for the assistant) and discovery's reads: the Sparkplug connections, the
+  gateways (with their device count and the firmware choice a person may see) and the
+  discovered sources, each a page of a directory, one source, and a source's review.
+  The devices view lends its gateway and source builders (`devices/sources.go`) to the
+  directory. Laravel's `accepted_if` rule joins `support/rules`.
+  Part 13e (#476) reaches a data source through the adapter manager: a platform MQTT
+  source's device credentials made, downloaded again as a connection kit (the settings,
+  the broker's CA and a quick start, zipped with `archive/zip`; the zip's bytes differ
+  from PHP's, its files do not), rotated and revoked; Fetch now on a polling source, six
+  a minute per source, its outcome kept in the source's health; and the connection test.
+  The contract lists the 503 each passes on when the manager cannot be reached. Reading
+  an activation batch waits for activating sources (T066), which writes it.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -993,6 +1024,16 @@ Notes from building Phase 4:
   whose push endpoint points at the harness's own push service
   (`tooling/lib/delivery-sinks.mjs`). Both builds now mail through SMTP with push on,
   and the PHP run has an alerts queue worker too.
+
+  Part 14a ports what a workflow's pages read: the workflow list (geofence workflows,
+  or every automation with `kind=all`; the search is PostgreSQL's case-sensitive
+  `like`, its `%` and `_` left as wildcards, as PHP sends them), the geofence node
+  catalog, a workflow's transitions as reported, what runs (an automation's stopped
+  reason described), the location overview with the retention in effect, and the
+  alert overview.
+  Archiving an automation that runs asks for a disable deployment first, through the
+  same request Part 10c ports; one still being activated is refused, and restoring
+  takes any workflow back to the lists. Neither touches when the draft last changed.
 - [x] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
@@ -1316,6 +1357,21 @@ Notes from building Phase 4:
   notes with a status change under the revision, team edits, deletion with its
   `support.ticket_deleted` audit entry, and the people's emails about team activity.
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
+  Part 13b ports an organization's settings (10 operations): its required two-step
+  sign-in (only someone with their own second step set up may change it; a change is
+  audited), its own logos for light and dark appearance, the public brand-image route,
+  and entity memberships across the tree (one current membership per member and group
+  type; joining another group of the type ends the first). Images are checked by
+  content, decoded and stored again as PNG at `branding/<uuid>/<variant>.png` on the
+  `local` disk, PHP's layout, with PHP's sizes (`golang.org/x/image` decodes WebP and
+  resamples). The pictures' bytes differ between the builds, so a new logo's address is
+  compared by its shape; a fixture image is served byte for byte.
+  Part 13c (#475) ports a billing account's brand (8 operations): the branding page and the
+  brand's name, short name, support link and images, for the account's owners (another
+  account answers 404; a change needs the `branding` allowance) and for platform staff
+  who manage organizations (any account, allowance or not). Texts are saved under the
+  revision the editor read (a brand changed since answers 409); a first save makes the
+  brand; every change is audited on the account.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

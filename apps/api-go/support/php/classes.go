@@ -35,6 +35,9 @@ const Passkey = `Laravel\Passkeys\Passkey`
 // The database never stores it, so it is not in Classes.
 const DeviceAdapter = `App\Domain\DeviceAdapters\Models\DeviceAdapter`
 
+// DiscoveryCandidate is a source a gateway reported.
+const DiscoveryCandidate = `App\Domain\Devices\Models\DiscoveryCandidate`
+
 // DeviceCommand is named in the answer to a path that names no command. The database
 // never stores it, so it is not in Classes.
 const DeviceCommand = `App\Domain\Devices\Models\DeviceCommand`

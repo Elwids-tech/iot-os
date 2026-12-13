@@ -166,7 +166,7 @@ final class AdapterController
         $limit = ($adapter->source['type'] ?? null) === 'opcua' ? 1000 : 100;
 
         // A source in use in another organization names that organization and nothing of its device (spec 031).
-        return ['data' => $adapter->candidates()->with(['installation.device', ...array_map(fn (string $relation) => 'installation.device.'.$relation, DeviceView::CONNECTIVITY)])->latest('last_seen_at')->limit($limit)->get()->map(function ($c) use ($adapter, $names) {
+        return ['data' => $adapter->candidates()->with(['installation.device', ...array_map(fn (string $relation) => 'installation.device.'.$relation, DeviceView::CONNECTIVITY)])->latest('last_seen_at')->latest('id')->limit($limit)->get()->map(function ($c) use ($adapter, $names) {
             $device = $c->installation?->device;
             $elsewhere = $device !== null && $device->organization_id !== $adapter->organization_id;
 
