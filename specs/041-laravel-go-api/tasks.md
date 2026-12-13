@@ -1377,6 +1377,17 @@ Notes from building Phase 4:
   devices cross organizations of its account or a move is stopping, guards a shorter
   retention, and releases the old account's portal addresses when it has no
   organization left.
+  Part 13f (#PR) ports what owners see of their billing accounts and the platform's
+  invoice reads (11 operations): an owner's accounts (allowances without switches, and
+  without SMS where none is sent; this month's usage, prices, latest issued invoice and
+  saved card), a new organization under an owned account (the organization limit
+  checked under a lock, a free slug made from the name when none is given, the owner
+  its administrator), issued invoices and credit notes with their CSV, and for platform
+  staff the invoice list and its filters, the accounts whose invoice waits for final
+  usage, an invoice with its history, and its CSV. CSV is written as fputcsv writes it
+  (a field with a space is quoted). A path such as `{invoice}.csv` shares the route of
+  its bare wildcard (`routes.suffixed`), as http.ServeMux cannot match it. PDFs stay
+  with T079.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
