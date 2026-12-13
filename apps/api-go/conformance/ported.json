@@ -1364,6 +1364,54 @@
     "v1.organizations.device-profiles.parameters.reorder": {
       "contract": "sha256:d77b929735cb60f059415cd5342eb638a7a1a659fc08b17a2a8e16532a7a07ab",
       "ported_in": "466"
+    },
+    "v1.admin.billing-accounts.plan.update": {
+      "contract": "sha256:7bce6242b445575fa5e935d28a8cd82d63f199297b0f01d916b541c2c66f2ad0",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.allowances.update": {
+      "contract": "sha256:0bb8d627344d3354016c81d7a9499acec835d1fa0a5f1f1c87e6792523bed61a",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.allowances.destroy": {
+      "contract": "sha256:f9e2c006b22e8d31b0f04a353927e70f6518c63645822183814667d92d338cb1",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.prices.update": {
+      "contract": "sha256:fe0d3e92619c6da7a9e8ee423371bb20d8e1dd9ed6030dd6f3cfb155dca02adb",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.billing-details.update": {
+      "contract": "sha256:96c3a8d0057e5e6ae9c11d1ff214daaacc4a33849d54bedd79396ce28fa768b6",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.trial.store": {
+      "contract": "sha256:0a8fb1eab070e987b6056ccde0468728674d4ad3af1e4613e8a3757813b8aedc",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.trial.update": {
+      "contract": "sha256:fb49d61820f30738482942abe6426101a368f266ebfba031f6ebf1eaf80934c1",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.trial.end": {
+      "contract": "sha256:236329d111084301163d35707449833e20761f3d7ffe29e9e7d82c5b45b06e45",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.trial.convert": {
+      "contract": "sha256:1fdd8fee4c1b348fd97e282d6776d4869477395b3fa6eac3b6dd9cb4b8a1f351",
+      "ported_in": "PRNUM"
+    },
+    "v1.admin.billing-accounts.usage.show": {
+      "contract": "sha256:ae7616ae75641fb28f2fe22b8afa9dc0ce6aa09ba358c60eacf9bda619f41c2b",
+      "ported_in": "PRNUM"
+    },
+    "v1.billing-accounts.usage.show": {
+      "contract": "sha256:962d72eba852c78e1410ef66a20a6c242dc355fad22647bd987c55059dd9815b",
+      "ported_in": "PRNUM"
+    },
+    "v1.organizations.usage.show": {
+      "contract": "sha256:41d25ca82630a548ae43d74c56281072d242651a20eb0f67a936dbf4d8d8c790",
+      "ported_in": "PRNUM"
     }
   }
 }

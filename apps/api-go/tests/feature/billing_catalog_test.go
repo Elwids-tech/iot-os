@@ -117,6 +117,20 @@ func Test_v1_admin_billing_plans_emails(t *testing.T) {
 		mails = mailtest.New(client)
 		jobs = queuetest.New(client)
 	})
+	sendBillingEmails(t, client, jobs, mails, "billing-emails.mails")
+}
+
+// Billing accounts for platform staff: the list and each filter, the pages of an account
+// with a plan and usage, one past due with a card and overrides, and two on trials; then
+// creating, editing, owning and deleting one, as PHP answered and stored them.
+func Test_v1_admin_billing_accounts(t *testing.T) {
+	billingGroup(t, "billing-accounts", true)
+}
+
+// sendBillingEmails runs the billing emails queued and compares what they sent with
+// what the PHP worker sent.
+func sendBillingEmails(t *testing.T, client *laraveltest.Client, jobs *queuetest.Fake, mails *mailtest.Fake, recorded string) {
+	t.Helper()
 	for _, queued := range jobs.Pushed[billing.DeliverBillingEmail]() {
 		if queued.Queue != "alerts" {
 			t.Errorf("queued on %q", queued.Queue)
@@ -132,7 +146,7 @@ func Test_v1_admin_billing_plans_emails(t *testing.T) {
 		Subject string
 		Text    string
 	}
-	if err := json.Unmarshal([]byte(tests.Recorded(t, "billing-emails.mails").Response.Body), &want); err != nil {
+	if err := json.Unmarshal([]byte(tests.Recorded(t, recorded).Response.Body), &want); err != nil {
 		t.Fatal(err)
 	}
 	got := mails.Emails()
@@ -151,11 +165,4 @@ func Test_v1_admin_billing_plans_emails(t *testing.T) {
 			t.Errorf("email %d from %+v, PHP %+v", i, email.From, w.From[0])
 		}
 	}
-}
-
-// Billing accounts for platform staff: the list and each filter, the pages of an account
-// with a plan and usage, one past due with a card and overrides, and two on trials; then
-// creating, editing, owning and deleting one, as PHP answered and stored them.
-func Test_v1_admin_billing_accounts(t *testing.T) {
-	billingGroup(t, "billing-accounts", true)
 }

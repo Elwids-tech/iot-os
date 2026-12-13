@@ -1268,6 +1268,18 @@ Notes from building Phase 4:
   Deleting ends the plan, records an ended trial and releases the portal addresses.
   `?plan=` with a value that is not a UUID answers 500 in PHP (PostgreSQL refuses the
   cast), so the recording asks with an unknown UUID instead.
+  Part 13d ports what platform staff change on an account, its trials and usage (12
+  operations): the plan (an archived plan refused, the same paid plan a no-op, an open
+  trial ended and its owners emailed), allowance and price overrides (prices from next
+  month, with `effective_from`), billing details (an archived tax rate only if the
+  account already has it), starting, changing, ending and converting a trial (with a
+  card the end is paid, without one `trial_unpaid`), and usage for staff in any month,
+  for owners (SMS shown only when Twilio is configured, `TWILIO_ACCOUNT_SID` and
+  `TWILIO_FROM`) and an organization's own share with its retention. A change that
+  shortens retention answers 409 until confirmed. The admin routes check the platform
+  permission (`can:` middleware) before the request's rules, so a person without it
+  gets 403 even for a malformed body; these handlers, and creating and editing an
+  account (13c), now do the same. `date_format` is ported for `Y-m` only.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [ ] T080 [P] [US4] Port SignUp by the recipe
