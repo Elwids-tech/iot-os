@@ -20,6 +20,7 @@ import (
 	"app/domain/branding"
 	"app/domain/brands"
 	"app/domain/dashboards"
+	"app/domain/devicemoves"
 	"app/domain/devices"
 	"app/domain/entities"
 	"app/domain/firmware"
@@ -112,6 +113,9 @@ var conversationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user",
 
 // personTwentyLimit is `throttle:20,1` on a signed-in route, on the person's one counter.
 var personTwentyLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", personKey)}}
+
+// personSixtyLimit is `throttle:60,1` on a signed-in route, on the person's one counter.
+var personSixtyLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(60, "user", personKey)}}
 
 // messageLimit is sending the assistant a message, `throttle:20,1`, on the same counter.
 var messageLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", personKey)}}
@@ -405,6 +409,11 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways/{gateway}/connection-settings", Handler: firmware.GatewaySettings, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/firmware-kit", Handler: firmware.DeviceKit, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways/{gateway}/firmware-kit", Handler: firmware.GatewayKit, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	// Moving devices to another organization of the billing account: where to, the review
+	// and a move's status (spec 031, Part 13h).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-move-targets", Handler: devicemoves.Targets, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-moves/preview", Handler: devicemoves.Preview, SignedIn: true, Organization: true, Throttle: &personSixtyLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-moves/{move}", Handler: devicemoves.Show, SignedIn: true, Organization: true},
 	// Discovery: Sparkplug connections, gateways and the sources they reported (spec 041, T065).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sparkplug-connections", Handler: devices.SparkplugConnections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/gateways", Handler: devices.SparkplugGateways, SignedIn: true, Organization: true},

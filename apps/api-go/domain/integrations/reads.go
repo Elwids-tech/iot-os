@@ -37,6 +37,13 @@ func grant(application *Application) (string, []any) {
 		append(append([]any{application.OrganizationID}, args...), args...)
 }
 
+// GrantedDevices is ApplicationGrant::deviceQuery for another domain: the devices a grant
+// of a device list, or else of a scope of entities, covers now, as SQL over the devices
+// aliased `d`, in the organization.
+func GrantedDevices(organization int64, deviceUUIDs, entityUUIDs []string) (string, []any) {
+	return grant(&Application{OrganizationID: organization, DeviceUUIDs: deviceUUIDs, EntityUUIDs: entityUUIDs})
+}
+
 // scopedQuery is the active scoped entities of the organization, as an id subquery;
 // none for a device list or an empty scope.
 func scopedQuery(application *Application) (string, []any) {

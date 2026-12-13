@@ -795,6 +795,20 @@ Notes from building Phase 4:
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
 
+  Part 13h ports the reads of device moves (3 operations): where a person may move an
+  organization's devices (and whether they may make a new organization), the review
+  of a move with its hash, and a move's status as each side sees it. The review is
+  domain/devicemoves: blockers, free codes, places in the target, how each device
+  reports, the profile versions copied, what ends, history, and the dashboards and
+  automations that come along with each one's choices. It changes nothing. Shared
+  pieces the confirmation will reuse sit with their domains: the dashboard rewrite
+  (dashboards.Rewrite), profile copy codes (profiles.CopyCode), a move's pipes and
+  history (devices.MoveSources, ReachesEarlier, ReturnsTo) and grants
+  (integrations.GrantedDevices). The hash is the sha256 of PHP's CanonicalJson
+  (php.EncodeCanonical). PHP reads the devices without an order; this build reads them
+  by id, which only shows in the device names of a kept dashboard's outcome.
+  Confirming a move, its cutover and ContinueDeviceMove are still open.
+
 ## Phase 8: Runtime — User Story 4 (P2)
 
 - [ ] T062 [US4] The internal API the runtime and adapter manager call, tested against
