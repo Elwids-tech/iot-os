@@ -49,10 +49,10 @@ const imagesDisk = "local"
 
 // The limits of `branding.images`.
 const (
-	maxBytes = 1048576
-	iconMin  = 512
-	logoMax  = 2000
-	iconMax  = 2048
+	MaxImageBytes = 1048576
+	IconMin       = 512
+	logoMax       = 2000
+	iconMax       = 2048
 )
 
 // A logo is scaled down to fit this box, never up.
@@ -64,8 +64,8 @@ const (
 // maskableFill is how much of a maskable icon the image fills, inside the safe zone.
 const maskableFill = 0.8
 
-// imageTypes are the types an upload may be (BrandImages::TYPES).
-var imageTypes = []string{"image/png", "image/jpeg", "image/webp"}
+// ImageTypes are the types an upload may be (BrandImages::TYPES).
+var ImageTypes = []string{"image/png", "image/jpeg", "image/webp"}
 
 // ImageOwner is who an image belongs to: a billing account's brand or an
 // organization's own logo.
@@ -191,15 +191,15 @@ func RetireImage(ctx context.Context, id *int64) error {
 // readImage checks the upload and decodes it. Size and dimensions are checked before
 // decoding, so a small file cannot expand into a huge bitmap.
 func readImage(ctx context.Context, upload *rules.Upload, icon bool) (image.Image, error) {
-	if len(upload.Content) > maxBytes {
-		return nil, imageRefusal("image_too_large", fmt.Sprintf("The image is larger than %s MB.", megabytes(maxBytes)))
+	if len(upload.Content) > MaxImageBytes {
+		return nil, imageRefusal("image_too_large", fmt.Sprintf("The image is larger than %s MB.", megabytes(MaxImageBytes)))
 	}
 	kind, err := finfo.MimeType(ctx, upload.Content)
 	if err != nil {
 		return nil, err
 	}
 	refusedType := imageRefusal("image_type", "Upload a PNG, JPEG or WebP image.")
-	if !slices.Contains(imageTypes, kind) {
+	if !slices.Contains(ImageTypes, kind) {
 		return nil, refusedType
 	}
 	config, _, err := image.DecodeConfig(bytes.NewReader(upload.Content))
@@ -212,8 +212,8 @@ func readImage(ctx context.Context, upload *rules.Upload, icon bool) (image.Imag
 		if math.Abs(float64(width-height))/float64(max(width, height)) > 0.02 {
 			return nil, imageRefusal("image_not_square", "The icon must be square.")
 		}
-		if min(width, height) < iconMin {
-			return nil, imageRefusal("image_too_small", fmt.Sprintf("The icon must be at least %[1]d × %[1]d pixels.", iconMin))
+		if min(width, height) < IconMin {
+			return nil, imageRefusal("image_too_small", fmt.Sprintf("The icon must be at least %[1]d × %[1]d pixels.", IconMin))
 		}
 	}
 	largest := logoMax
