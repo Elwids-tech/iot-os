@@ -1857,6 +1857,14 @@
       "contract": "sha256:a8586bf3f6e230ac47b91b225ab8be0718835c43db4d4c00ed7ca6cc8409d900",
       "ported_in": "482"
     },
+    "assistant.preview": {
+      "contract": "sha256:b656ed1373371bfc610d63d12ebba548512c8cdc0d01ce1d035bd5fccea53825",
+      "ported_in": "485"
+    },
+    "assistant.decide": {
+      "contract": "sha256:2c2b66c902f6a406f3cc48e4bf56eed8ce56fed80735608c656ce881ea02dcc5",
+      "ported_in": "485"
+    },
     "POST /api/internal/notifications/alertmanager": {
       "contract": "sha256:0607d301c19e56e0277ba97eb116178282ca8c8ae8a7436dcfd43236dd0b9b42",
       "ported_in": "488"
