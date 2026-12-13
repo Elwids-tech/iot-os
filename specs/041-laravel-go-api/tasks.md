@@ -1282,6 +1282,15 @@ Notes from building Phase 4:
   notes with a status change under the revision, team edits, deletion with its
   `support.ticket_deleted` audit entry, and the people's emails about team activity.
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
+  Part 13b ports an organization's settings (10 operations): its required two-step
+  sign-in (only someone with their own second step set up may change it; a change is
+  audited), its own logos for light and dark appearance, the public brand-image route,
+  and entity memberships across the tree (one current membership per member and group
+  type; joining another group of the type ends the first). Images are checked by
+  content, decoded and stored again as PNG at `branding/<uuid>/<variant>.png` on the
+  `local` disk, PHP's layout, with PHP's sizes (`golang.org/x/image` decodes WebP and
+  resamples). The pictures' bytes differ between the builds, so a new logo's address is
+  compared by its shape; a fixture image is served byte for byte.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

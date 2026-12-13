@@ -119,6 +119,21 @@ func NewProbe(t testing.TB, probe Probe, with ...laraveltest.Option) *laraveltes
 	return build(t, &probe, nil, with...)
 }
 
+// localRoots are the folders the tests' `local` disks keep their files in, by test.
+var localRoots sync.Map
+
+// LocalDisk is the folder the test's `local` disk keeps its files in, for a fixture
+// file the PHP application would have stored there (a brand image).
+func LocalDisk(t testing.TB) string {
+	t.Helper()
+	root, found := localRoots.Load(t)
+	if !found {
+		t.Fatal("the test has no application with a local disk")
+	}
+
+	return root.(string)
+}
+
 func build(t testing.TB, probe *Probe, more map[string]string, with ...laraveltest.Option) *laraveltest.Client {
 	t.Helper()
 
@@ -160,6 +175,8 @@ func build(t testing.TB, probe *Probe, more map[string]string, with ...laravelte
 	if local, isLocal := options.Config.Filesystems.Disks["local"].(config.LocalDisk); isLocal {
 		local.Root = t.TempDir()
 		options.Config.Filesystems.Disks["local"] = local
+		localRoots.Store(t, local.Root)
+		t.Cleanup(func() { localRoots.Delete(t) })
 	}
 
 	// Outermost, so it sees every response as a client would (tests/conformance.go).

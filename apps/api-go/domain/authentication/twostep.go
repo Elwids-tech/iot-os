@@ -39,24 +39,33 @@ func (s secondStep) setupRequired() bool {
 
 func secondStepOf(ctx context.Context, user *User, platform map[string]bool) (secondStep, error) {
 	step := secondStep{enabled: user.TwoFactorSecret != nil && user.TwoFactorConfirmedAt != nil}
-	step.satisfied = step.enabled
-	if !step.satisfied && passkeysAvailable(settings.From(ctx)) {
-		passkeys, err := db.Select[int](ctx, `select 1 from public.passkeys where user_id = ? limit 1`, user.ID)
-		if err != nil {
-			return step, err
-		}
-		step.satisfied = len(passkeys) > 0
+	var err error
+	if step.satisfied, err = TwoStepSatisfied(ctx, user); err != nil {
+		return step, err
 	}
 
 	step.required = user.IsSuperAdmin || platform[authorization.PlatformAccess]
 	if !step.required {
-		var err error
 		if step.required, err = organizations.RequiresTwoStep(ctx, user.ID); err != nil {
 			return step, err
 		}
 	}
 
 	return step, nil
+}
+
+// TwoStepSatisfied is User::twoStepSatisfied: authenticator codes are set up and
+// confirmed, or the person has a passkey and browsers offer passkeys here.
+func TwoStepSatisfied(ctx context.Context, user *User) (bool, error) {
+	if user.TwoFactorSecret != nil && user.TwoFactorConfirmedAt != nil {
+		return true, nil
+	}
+	if !passkeysAvailable(settings.From(ctx)) {
+		return false, nil
+	}
+	passkeys, err := db.Select[int](ctx, `select 1 from public.passkeys where user_id = ? limit 1`, user.ID)
+
+	return len(passkeys) > 0, err
 }
 
 // PasskeysOffered reports whether browsers offer passkeys on this deployment, for
