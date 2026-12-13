@@ -194,10 +194,9 @@ $billingEffects('billing-changes.effects', <<<'SQL'
         'floors', (select coalesce(json_agg(json_build_object('organization', (select slug from public.organizations where id = organization_id), 'days', days,
             'reason', reason, 'until', until::date - current_date) order by days, (select slug from public.organizations where id = organization_id)), '[]')
             from public.telemetry_retention_floors),
-        'notices', (select coalesce(json_agg(json_build_object('kind', kind,
-            'key', regexp_replace(regexp_replace(regexp_replace(regexp_replace(key, ':floor:[0-9]+$', ':floor:'), ':[0-9]{4}-[0-9]{2}:', ':month:'), '^[0-9a-f-]{36}', '<uuid>'),
-                '^trial:(?!0b1a0000)[0-9a-f-]{36}:', 'trial:<made>:'))
-            order by kind, key), '[]') from public.billing_notices),
+        'notices', (select coalesce(json_agg(json_build_object('kind', kind, 'key', key) order by kind, key), '[]') from (select kind,
+            regexp_replace(regexp_replace(regexp_replace(regexp_replace(key, ':floor:[0-9]+$', ':floor:'), ':[0-9]{4}-[0-9]{2}:', ':month:'), '^[0-9a-f-]{36}', '<uuid>'),
+                '^trial:(?!0b1a0000)[0-9a-f-]{36}:', 'trial:<made>:') as key from public.billing_notices) notice),
         'trials', (select coalesce(json_agg(json_build_object('account', (select name from public.billing_accounts where id = billing_account_id),
             'plan', (select name from public.billing_plans where id = billing_plan_id), 'kind', kind, 'ended', ended_at is not null, 'reason', end_reason,
             'ends', trial_ends_at, 'assigned_by', (select email from public.users where id = assigned_by), 'ended_by', (select email from public.users where id = ended_by),
