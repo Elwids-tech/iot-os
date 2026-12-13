@@ -96,13 +96,17 @@ func allowed(r *web.Request, permission string) *web.Response {
 
 // boundProfile reads the profile the path names.
 func boundProfile(ctx context.Context, lock bool) (*profileRow, error) {
+	return profileByID(ctx, access.In(ctx).BoundAt("profile").ID, lock)
+}
+
+// profileByID is the profile with this id, locked when asked, or nil.
+func profileByID(ctx context.Context, id int64, lock bool) (*profileRow, error) {
 	locking := ""
 	if lock {
 		locking = " for update"
 	}
 
-	found, err := db.Select[profileRow](ctx, `select `+profileColumns+` from public.device_profiles where id = ?`+locking,
-		access.In(ctx).BoundAt("profile").ID)
+	found, err := db.Select[profileRow](ctx, `select `+profileColumns+` from public.device_profiles where id = ?`+locking, id)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
