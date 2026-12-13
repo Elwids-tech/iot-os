@@ -1798,11 +1798,11 @@
       "ported_in": "482"
     },
     "assistant.preview": {
-      "contract": "sha256:81d4a5cc46b6c17e32ba7b73b592ffb742425e58af6bfc714e02b79cc61a929e",
+      "contract": "sha256:b656ed1373371bfc610d63d12ebba548512c8cdc0d01ce1d035bd5fccea53825",
       "ported_in": "12l-4"
     },
     "assistant.decide": {
-      "contract": "sha256:4425af1be70b7b9cc027fe9a2318527a018c20e0f2d969da7480a4b65826563e",
+      "contract": "sha256:2c2b66c902f6a406f3cc48e4bf56eed8ce56fed80735608c656ce881ea02dcc5",
       "ported_in": "12l-4"
     }
   }

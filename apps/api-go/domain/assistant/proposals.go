@@ -300,7 +300,7 @@ func Decide(r *web.Request) *web.Response {
 		return failed(r, err)
 	}
 	if proposal == nil {
-		return api.Message(http.StatusNotFound, "No query results for model ["+proposalClass+"] "+r.PathValue("proposal"))
+		return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+proposalClass+"] "+r.PathValue("proposal")))
 	}
 	if refused, err := allowed(r, in, c); err != nil || refused != nil {
 		if err != nil {

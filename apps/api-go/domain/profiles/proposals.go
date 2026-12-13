@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/access"
-	"app/support/api"
 	"app/domain/audit"
+	"app/support/api"
 	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
@@ -341,7 +341,6 @@ func applyIdentity(p *profileRow, values *php.Object) {
 func notFound(class string) error {
 	return input.Refuse(api.Message(http.StatusNotFound, "No query results for model ["+class+"]."))
 }
-
 
 // writeProposal is ProfileProposalService::writeChanges: the changes written to the
 // conversation's profile, or the profile made from an identity. It answers the
