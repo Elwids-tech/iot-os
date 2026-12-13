@@ -3,6 +3,7 @@ package feature_test
 import (
 	"encoding/json"
 	"net/http"
+	"sort"
 	"strings"
 	"testing"
 
@@ -117,6 +118,20 @@ func Test_v1_admin_billing_plans_emails(t *testing.T) {
 		mails = mailtest.New(client)
 		jobs = queuetest.New(client)
 	})
+	sendBillingEmails(t, client, jobs, mails, "billing-emails.mails")
+}
+
+// Billing accounts for platform staff: the list and each filter, the pages of an account
+// with a plan and usage, one past due with a card and overrides, and two on trials; then
+// creating, editing, owning and deleting one, as PHP answered and stored them.
+func Test_v1_admin_billing_accounts(t *testing.T) {
+	billingGroup(t, "billing-accounts", true)
+}
+
+// sendBillingEmails runs the billing emails queued and compares what they sent with
+// what the PHP worker sent.
+func sendBillingEmails(t *testing.T, client *laraveltest.Client, jobs *queuetest.Fake, mails *mailtest.Fake, recorded string) {
+	t.Helper()
 	for _, queued := range jobs.Pushed[billing.DeliverBillingEmail]() {
 		if queued.Queue != "alerts" {
 			t.Errorf("queued on %q", queued.Queue)
@@ -132,13 +147,27 @@ func Test_v1_admin_billing_plans_emails(t *testing.T) {
 		Subject string
 		Text    string
 	}
-	if err := json.Unmarshal([]byte(tests.Recorded(t, "billing-emails.mails").Response.Body), &want); err != nil {
+	if err := json.Unmarshal([]byte(tests.Recorded(t, recorded).Response.Body), &want); err != nil {
 		t.Fatal(err)
 	}
 	got := mails.Emails()
 	if len(got) != len(want) {
 		t.Fatalf("sent %d emails, PHP sent %d", len(got), len(want))
 	}
+	// PHP mails an account's organizations in the order PostgreSQL returns them (no
+	// `order by`), so both sides are compared sorted.
+	sort.SliceStable(want, func(i, j int) bool {
+		return want[i].Subject+"\x00"+want[i].To[0].Email+"\x00"+want[i].Text < want[j].Subject+"\x00"+want[j].To[0].Email+"\x00"+want[j].Text
+	})
+	gotKey := func(i int) string {
+		to := ""
+		if len(got[i].To) > 0 {
+			to = got[i].To[0].Email
+		}
+
+		return got[i].Subject + "\x00" + to + "\x00" + got[i].Text
+	}
+	sort.SliceStable(got, func(i, j int) bool { return gotKey(i) < gotKey(j) })
 	for i, w := range want {
 		email := got[i]
 		if email.Subject != w.Subject || email.Text != w.Text {
@@ -151,11 +180,4 @@ func Test_v1_admin_billing_plans_emails(t *testing.T) {
 			t.Errorf("email %d from %+v, PHP %+v", i, email.From, w.From[0])
 		}
 	}
-}
-
-// Billing accounts for platform staff: the list and each filter, the pages of an account
-// with a plan and usage, one past due with a card and overrides, and two on trials; then
-// creating, editing, owning and deleting one, as PHP answered and stored them.
-func Test_v1_admin_billing_accounts(t *testing.T) {
-	billingGroup(t, "billing-accounts", true)
 }
