@@ -45,6 +45,9 @@ type Settings struct {
 	// AdapterQueueConnection is the queue connection adapter jobs go on
 	// (`adapters.queue_connection`).
 	AdapterQueueConnection string
+	// DeviceQueueConnection is the queue connection device jobs such as a bulk
+	// onboarding run go on (`devices.queue_connection`).
+	DeviceQueueConnection string
 	// Passkeys can be a second step only where a browser offers them.
 	PasskeyRelyingParty string
 	PasskeyOrigins      []string
@@ -303,6 +306,7 @@ func Read(env *config.Env) Settings {
 		AdapterManagerURL:      env.String("IOT_ADAPTER_MANAGER_URL", "http://adapter-manager:8090"),
 		AdapterManagerToken:    env.String("IOT_ADAPTER_MANAGER_TOKEN", ""),
 		AdapterQueueConnection: env.String("IOT_ADAPTER_QUEUE_CONNECTION", "database"),
+		DeviceQueueConnection:  env.String("IOT_DEVICE_QUEUE_CONNECTION", "database"),
 		PasskeyRelyingParty:    relyingParty,
 		PasskeyOrigins:         origins,
 		PasskeyUserHandleSecret: func() string {

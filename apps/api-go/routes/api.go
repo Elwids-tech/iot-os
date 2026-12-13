@@ -102,6 +102,9 @@ func personKey(r *web.Request) string {
 	return "person:" + r.IP()
 }
 
+// personFiveLimit is `throttle:5,1` on a signed-in route, on the person's one counter.
+var personFiveLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(5, "user", personKey)}}
+
 // connectionTestLimit is the assistant's connection test, `throttle:6,1`: six a minute,
 // on the counter every plain throttle shares for the person.
 var connectionTestLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(6, "user", personKey)}}
@@ -404,6 +407,10 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/onboarding/provision", Handler: devices.ProvisionOnboarding, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/connection-kit", Handler: devices.OnboardingKit, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/connection-kit/archive", Handler: devices.OnboardingArchive, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	// Bulk onboarding: a gateway's discovered sources as devices, one run (Part 13g-2).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways/{gateway}/bulk-onboardings", Handler: devices.StoreBulkOnboarding, SignedIn: true, Organization: true, Throttle: &personFiveLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/bulk-onboardings/{run}", Handler: devices.ShowBulkOnboarding, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/bulk-onboardings/{run}/retry", Handler: devices.RetryBulkOnboarding, SignedIn: true, Organization: true, Throttle: &personFiveLimit},
 	// A device's or gateway's settings, alone or in a firmware kit (Part 13f-2).
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/connection-settings", Handler: firmware.DeviceSettings, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways/{gateway}/connection-settings", Handler: firmware.GatewaySettings, SignedIn: true, Organization: true, Throttle: &personTenLimit},
