@@ -1456,6 +1456,42 @@
     "webhook.revoke": {
       "contract": "sha256:3007b2c850e21d9ef391f38d98da29eb1c6caa02cd6fbd83b3bda172c9cf1623",
       "ported_in": "468"
+    },
+    "telemetryCapture.index": {
+      "contract": "sha256:299d9f18c866039bc37e3bc3513e7c6882b3ec0c5ce09932f4cb50068f1e38ec",
+      "ported_in": "474"
+    },
+    "telemetryCapture.store": {
+      "contract": "sha256:052d65f356408e86941b54b6a041632987e101c7224bb642e3263bfddafcdd15",
+      "ported_in": "474"
+    },
+    "telemetryCapture.show": {
+      "contract": "sha256:73a95adcefc78638aa342cf698b80cfc3ad093c353c2038d15882198e89d8d83",
+      "ported_in": "474"
+    },
+    "telemetryCapture.update": {
+      "contract": "sha256:616a21db29aff7f374b0a22a4024985230ba272edd552028b562d7097bba64d6",
+      "ported_in": "474"
+    },
+    "discovery.connections": {
+      "contract": "sha256:1d0e70cc69a7139c00845d97f059c7d7f9e3820deba309606b111011bf64792a",
+      "ported_in": "474"
+    },
+    "discovery.gateways": {
+      "contract": "sha256:8bd2ee9d99474431c59f073dfe790868adb8ec7dbed6f38c090cee0728922ceb",
+      "ported_in": "474"
+    },
+    "discovery.candidates": {
+      "contract": "sha256:2ed1616e57594b51f68f1dfce421eea1e021f1bf10de722e9dde952b71e4843c",
+      "ported_in": "474"
+    },
+    "discovery.candidate": {
+      "contract": "sha256:9597bf0d6feb3f4a60e04db61bb59cfc90314bc9783e06bab743a9e1a3321aac",
+      "ported_in": "474"
+    },
+    "discovery.review": {
+      "contract": "sha256:25810c58d91c4b6c4ef58e24d7dac992628d5b22c7046c8c2ce68863ff431ef3",
+      "ported_in": "474"
     }
   }
 }

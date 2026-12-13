@@ -909,6 +909,18 @@ operations:
   GET /v1/organizations/{organization}/devices/{device}:
     description: >-
       A device. `pipe` is what brings its messages in, null without a source or for a directly connected device: `kind` (`adapter` or `gateway`), `name`, `owner_organization_name`, `online` and `hosted`, true when another organization of the billing account owns the pipe (spec 031). For a hosted device `candidate.gateway` and `candidate.adapter` are null; the candidate keeps its `metrics` and `birth_revision`, and its installations' `adapter_revision_uuid` is null. `link` is null unless the device moved: `direction` (`moved_to` on the archived device, `moved_from` on the new one), the other organization's `organization_name`, `cutover_at`, and `history`: whether the readings from before the cutover are `included` in the new device's history, and when sharing stopped (`stopped_at`, `stopped_reason`: `stopped` by the source, or `left_account` when either organization left the billing account).
+  GET /v1/organizations/{organization}/sparkplug-connections:
+    description: The organization's Sparkplug connections by name, 100 per page at most, narrowed by `search` over the name and group. The directory's filters are validated for every list, so a malformed one is a 422.
+    responses:
+      '422':
+        $ref: '#/components/responses/ValidationFailed'
+  PATCH /v1/organizations/{organization}/discovery-candidates/{candidate}:
+    description: Approves, rejects or puts back a discovered source at the birth revision the person reviewed, compared strictly (the number sent as text has changed). 409 when the source reported a new birth since; 422 when a device holds it, or when rejecting one a guided setup targets.
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   GET /v1/organizations/{organization}/discovery-candidates:
     description: The organization's discovered sources. A source whose device is in another organization of the billing account (a hosted device, spec 031) carries `in_use_in` with that organization's name, and its `assigned_device_uuid` is null.
     responses:
@@ -948,6 +960,31 @@ operations:
     responses:
       '422':
         $ref: '#/components/responses/Unprocessable'
+  GET /v1/organizations/{organization}/telemetry-captures:
+    description: The organization's telemetry captures, as the runtime keeps them. Needs device viewing and management. 422 when the runtime refuses the read, 503 when it is not configured, unavailable or fails.
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  POST /v1/organizations/{organization}/telemetry-captures:
+    description: Starts a capture of a gateway, or of one device on it, for one to ten minutes. 404 when the gateway or device is not the organization's; 422 for invalid input, a device on another gateway, or the runtime refusing; 503 when the runtime is not configured, unavailable or fails.
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  GET /v1/organizations/{organization}/telemetry-captures/{capture}:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  POST /v1/organizations/{organization}/telemetry-captures/{capture}:
+    description: Stops or deletes a capture, or suspends (with `confirm`) or resumes it; suspending, resuming and anything done to a suspended capture also need device activation. 422 when the runtime refuses, 503 when it is not configured, unavailable or fails.
+    responses:
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   POST /v1/organizations/{organization}/telemetry-captures/{capture}/diagnose:
     responses:
       '503':
