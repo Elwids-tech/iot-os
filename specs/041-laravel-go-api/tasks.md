@@ -962,7 +962,7 @@ Notes from building Phase 4:
   a deletion that lets the runtime and broker-admin go first. Saving an OPC UA data source
   checks its point map against the server and may publish a device type revision, so it
   answers "not available in this build" until the point map slice.
-  Part 13h (#PRNUM) decides the device onboarding assistant's proposals: a data source
+  Part 13h (#494) decides the device onboarding assistant's proposals: a data source
   reused, made or changed through the same save as the page, or the proposal rejected,
   then the assistant asked to go on (a decision still counts when it cannot be); and an
   outdated change made again against today's draft, keeping only the removals that draft

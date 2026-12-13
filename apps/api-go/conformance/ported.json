@@ -1999,11 +1999,11 @@
     },
     "assistant.decideAdapterProposal": {
       "contract": "sha256:7f50ee9718169780980ac048ff44e0b694fac5889dedcb23f2baa80815bd69b9",
-      "ported_in": "PRNUM"
+      "ported_in": "494"
     },
     "assistant.renewAdapterProposal": {
       "contract": "sha256:a81d5c5bb5f77dcc6a0e638958a6bd96161934a0a9ac78600db78f642cdded7a",
-      "ported_in": "PRNUM"
+      "ported_in": "494"
     }
   }
 }
