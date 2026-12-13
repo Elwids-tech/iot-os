@@ -219,6 +219,18 @@ operations:
     responses:
       '503':
         $ref: '#/components/responses/RuntimeUnavailable'
+  GET /v1/organizations/{organization}/workflows/node-types:
+    responses:
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  GET /v1/organizations/{organization}/workflows/{workflow}/execution:
+    responses:
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  GET /v1/organizations/{organization}/workflows/{workflow}/location-overview:
+    responses:
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   GET /v1/organizations/{organization}/workflows/dag/health:
     responses:
       '503':

@@ -1016,6 +1016,16 @@ Notes from building Phase 4:
   whose push endpoint points at the harness's own push service
   (`tooling/lib/delivery-sinks.mjs`). Both builds now mail through SMTP with push on,
   and the PHP run has an alerts queue worker too.
+
+  Part 14a ports what a workflow's pages read: the workflow list (geofence workflows,
+  or every automation with `kind=all`; the search is PostgreSQL's case-sensitive
+  `like`, its `%` and `_` left as wildcards, as PHP sends them), the geofence node
+  catalog, a workflow's transitions as reported, what runs (an automation's stopped
+  reason described), the location overview with the retention in effect, and the
+  alert overview.
+  Archiving an automation that runs asks for a disable deployment first, through the
+  same request Part 10c ports; one still being activated is refused, and restoring
+  takes any workflow back to the lists. Neither touches when the draft last changed.
 - [x] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
