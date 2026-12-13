@@ -1673,6 +1673,26 @@
       "contract": "sha256:1ceb61a8bfedbc7eca9a02ac21673c23cee9072ca4b8cc061f95adf7e5b6bab3",
       "ported_in": "476"
     },
+    "dag.index": {
+      "contract": "sha256:417098239f4390cbe9e96be8d8eae6e4b8a1a8237b1f28445831fa8e053948d2",
+      "ported_in": "481"
+    },
+    "workflow.alertLimits": {
+      "contract": "sha256:553040867ba6b6137f743e87bd4eb5e85d2d02eadde8490a20ce33229e422e03",
+      "ported_in": "481"
+    },
+    "dag.series": {
+      "contract": "sha256:228a56deaf013e57c0b79f8b0f4a87a26346f5a67a907073e0f346bfcf5279b1",
+      "ported_in": "481"
+    },
+    "domain.automation.dag.timeline_210": {
+      "contract": "sha256:fb118f363649148218de2a3656ee77fb18c87c378b15baa07c414840e75d7750",
+      "ported_in": "481"
+    },
+    "domain.automation.dag.timeline_211": {
+      "contract": "sha256:b6e1b4f7fd08f9af169849215f1dd1f03f9f235e8c49fbeb0a5e2d8461f79cdf",
+      "ported_in": "481"
+    },
     "v1.portal.runtime-config": {
       "contract": "sha256:9255af2713f02c0bd54c4e5c5da531ab9219183e7e74a579ab89d152555e7204",
       "ported_in": "478"
@@ -1748,6 +1768,46 @@
     "v1.organizations.device-profiles.gateway-health.store": {
       "contract": "sha256:96d836d63ad418712aa9e590d1a258d5c184265195cb2525254bc08ce1959adb",
       "ported_in": "479"
+    },
+    "placement.update": {
+      "contract": "sha256:1a6aca94dc16c6d955279f529cdaa91d76f6b86efe203dbcabffeb383a2234f2",
+      "ported_in": "482"
+    },
+    "placement.destroy": {
+      "contract": "sha256:0dedde65ebb81ea980e62b7aca8219ae9323a175ebf3d6b2400d84ea4f58369c",
+      "ported_in": "482"
+    },
+    "placement.index": {
+      "contract": "sha256:7da66b6597d57a131d64ce805ff1344ecbab227712153fcb11d8c91c0c97ab75",
+      "ported_in": "482"
+    },
+    "placement.devices": {
+      "contract": "sha256:7bac9d3eb33da12b43ab313ac0bf14e02ad3d7a92af7568631fd20ee234a66ec",
+      "ported_in": "482"
+    },
+    "point.update": {
+      "contract": "sha256:33c71ebfa0cf2d488768fae8e24f7628820302ca6e9d4189b0c31c76b57d1b23",
+      "ported_in": "482"
+    },
+    "point.destroy": {
+      "contract": "sha256:73937b0aba1ecc53a1aaf4e89fa9dadcdb1aa3461b60fb062b4a4be0af80614f",
+      "ported_in": "482"
+    },
+    "point.index": {
+      "contract": "sha256:91bf7eba2a2b4ce720fcc885c108e5b5ffaed5fa60c3c06e66976961ad1f601b",
+      "ported_in": "482"
+    },
+    "entityHistory.entity": {
+      "contract": "sha256:c30fe09f2c03627795a08a8b26ec490dff6a5615065c8e96e3c5dd7c0e23090f",
+      "ported_in": "482"
+    },
+    "entityHistory.branchAt": {
+      "contract": "sha256:c1517b22d82cf3ea0b8b2bf3b48f1291c4230cf3ed0ba1b6da2e19445e71518d",
+      "ported_in": "482"
+    },
+    "entityHistory.device": {
+      "contract": "sha256:a8586bf3f6e230ac47b91b225ab8be0718835c43db4d4c00ed7ca6cc8409d900",
+      "ported_in": "482"
     }
   }
 }
