@@ -64,6 +64,11 @@ type Settings struct {
 	// mailed to (ACCESS_REQUEST_EMAIL; none, and the form is not there) and where a
 	// browser goes back to after posting it (ACCESS_REQUEST_RETURN_URL).
 	AccessRequestTo, AccessRequestReturn string
+	// SigningKeys sign and check signed URLs as Laravel's URL generator does: APP_KEY as
+	// it is written, then APP_PREVIOUS_KEYS.
+	SigningKeys []string
+	// Locale is `app.locale` (APP_LOCALE).
+	Locale string
 	// AddressesDNSCheck looks a custom domain's CNAME record up; off only in
 	// development, where a made-up domain has no DNS (PORTAL_ADDRESSES_DNS_CHECK).
 	AddressesDNSCheck bool
@@ -323,9 +328,20 @@ func Read(env *config.Env) Settings {
 
 			return env.String("APP_KEY", "")
 		}(),
-		AddressesEnabled:    on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
-		AddressesAskToken:   env.String("PORTAL_ADDRESSES_TOKEN", ""),
-		AccessRequestTo:     strings.TrimSpace(env.String("ACCESS_REQUEST_EMAIL", "")),
+		AddressesEnabled:  on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
+		AddressesAskToken: env.String("PORTAL_ADDRESSES_TOKEN", ""),
+		AccessRequestTo:   strings.TrimSpace(env.String("ACCESS_REQUEST_EMAIL", "")),
+		Locale:            env.String("APP_LOCALE", "en"),
+		SigningKeys: func() []string {
+			keys := []string{env.String("APP_KEY", "")}
+			for _, key := range strings.Split(env.String("APP_PREVIOUS_KEYS", ""), ",") {
+				if key != "" {
+					keys = append(keys, key)
+				}
+			}
+
+			return keys
+		}(),
 		AccessRequestReturn: strings.TrimSpace(env.String("ACCESS_REQUEST_RETURN_URL", "")),
 		AddressesDomain:     domain,
 		AddressesDNSCheck:   !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),

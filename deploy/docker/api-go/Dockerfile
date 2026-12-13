@@ -12,6 +12,7 @@ COPY tooling/api-go/prebuild.mjs tooling/api-go/operation-hash.mjs tooling/api-g
 COPY contracts contracts
 COPY apps/api/database/migrations apps/api/database/migrations
 COPY apps/api/resources/help apps/api/resources/help
+COPY apps/api/composer.lock apps/api/composer.lock
 RUN node tooling/api-go/prebuild.mjs
 
 FROM golang:1.27.5-bookworm AS build

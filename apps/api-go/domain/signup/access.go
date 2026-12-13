@@ -33,7 +33,7 @@ var AccessRequestLimiter = api.Throttle{
 func StoreAccessRequest(r *web.Request) *web.Response {
 	deployment := settings.From(r)
 	to := deployment.AccessRequestTo
-	browser := !expectsJSON(r) && deployment.AccessRequestReturn != ""
+	browser := !api.ExpectsJSON(r) && deployment.AccessRequestReturn != ""
 	fields := input.Form(r)
 	if invalid := checkAccessRequest(fields); invalid.Any() {
 		if browser {
@@ -57,24 +57,6 @@ func StoreAccessRequest(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(map[string]string{"status": "sent"}).WithStatus(http.StatusAccepted)
-}
-
-// expectsJSON is Laravel's `$request->expectsJson()`, which reads the request alone:
-// JSON first in its Accept header, or an AJAX request (not PJAX) that accepts anything.
-// The framework's ExpectsJSON is also true on every route that answers in JSON.
-func expectsJSON(r *web.Request) bool {
-	if r.WantsJSON() {
-		return true
-	}
-	if !r.IsAJAX() || r.Header.Get("X-PJAX") != "" {
-		return false
-	}
-	first, _, _ := strings.Cut(r.Header.Get("Accept"), ",")
-	first, _, _ = strings.Cut(first, ";")
-
-	first = strings.TrimSpace(first)
-
-	return first == "" || first == "*/*" || first == "*"
 }
 
 // backToSite is `redirect()->away()` with a 303: the site's page, told how it went.
