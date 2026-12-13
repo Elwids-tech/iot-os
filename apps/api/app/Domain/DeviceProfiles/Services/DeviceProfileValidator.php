@@ -26,7 +26,6 @@ final class DeviceProfileValidator
             'parameters.calculation',
             'calculations.target',
             'calculations.inputs.parameter',
-            'alarmTemplates.parameterReferences.parameter',
         ]);
 
         $diagnostics = [];
@@ -65,18 +64,6 @@ final class DeviceProfileValidator
         }
 
         $diagnostics = [...$diagnostics, ...$this->calculationGraph->validate($profile)];
-
-        foreach ($profile->alarmTemplates as $template) {
-            foreach ($template->parameterReferences as $reference) {
-                if ($reference->parameter === null || $reference->parameter->device_profile_id !== $profile->getKey()) {
-                    $diagnostics[] = new ProfileDiagnostic(
-                        'alarm_template.cross_profile_parameter',
-                        'Alarm template parameters must belong to the same profile.',
-                        '/alarm_templates/'.$template->uuid.'/parameters/'.$reference->id,
-                    );
-                }
-            }
-        }
 
         return $diagnostics;
     }

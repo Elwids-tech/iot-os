@@ -1,7 +1,7 @@
 # Device profiles
 
-A device profile describes a device type: its parameters, groups, calculations,
-display hints and alarm suggestions. Publishing it produces a revision with an immutable definition
+A device profile describes a device type: its parameters, groups, calculations
+and display hints. Publishing it produces a revision with an immutable definition
 that devices pin through their configuration ([devices](devices.md)).
 
 Code: Laravel [`Domain/DeviceProfiles`](../../apps/api/app/Domain/DeviceProfiles)
@@ -23,9 +23,7 @@ Open **Build → Device profiles** (visible to users who can edit profiles). Pro
    validation rules and display hints. Removing a group moves its parameters to
    Ungrouped.
 3. Add calculations for derived parameters and test them with sample values.
-4. Optionally add alarm templates. They are suggestions only and never raise
-   alerts.
-5. Validate the exact saved draft, review changes against the published revision,
+4. Validate the exact saved draft, review changes against the published revision,
    and publish. Publishing never activates or upgrades a device.
 
 Advanced configuration uses a JSON editor that shares form values with the guided
@@ -49,8 +47,8 @@ For a ready-made example, run the Schneider three-phase meter seeder
   editable.
 - **Retired keys are never reused.** A published parameter can be deleted when
   nothing references it, but its key cannot be used again in that profile.
-- **Dependencies block deletion.** A parameter referenced by a calculation, alarm
-  template or mapping cannot be deleted; the error names the dependants. Only
+- **Dependencies block deletion.** A parameter referenced by a calculation or a
+  mapping cannot be deleted; the error names the dependants. Only
   unused, never-published draft profiles can be deleted.
 - **Archiving retires a profile nothing uses.** **Archive** (the list's row menu or
   the profile page, `DeviceProfile.publish`) is refused while a device that is not
@@ -142,7 +140,6 @@ Under `/api/v1/organizations/{organization}/device-profiles`
 | `/gateway-health` | Create and publish the organization's gateway health profile once, or return it ([the gateway itself](devices.md#the-gateway-itself)) |
 | `/{profile}/parameters`, `parameter-order`, `parameter-groups`, `group-order` | Parameters and groups |
 | `/{profile}/calculations`, `parameters/{p}/calculation` | Calculations |
-| `/{profile}/alarm-templates` | Alarm suggestions |
 | `/{profile}/preview` | Non-saving validation, calculation or conversion preview for a draft revision |
 | `/{profile}/validate`, `compile`, `publish` | Validation, compilation, publication |
 | `/{profile}/archive`, `restore` | Archive a profile nothing uses, or restore it |

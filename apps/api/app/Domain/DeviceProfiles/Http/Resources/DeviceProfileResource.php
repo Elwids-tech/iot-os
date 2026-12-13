@@ -28,7 +28,6 @@ final class DeviceProfileResource extends JsonResource
             'updated_at' => $this->updated_at?->toIso8601String(),
             'parameter_groups' => ProfileParameterGroupResource::collection($this->whenLoaded('parameterGroups')),
             'parameters' => ProfileParameterResource::collection($this->whenLoaded('parameters')),
-            'alarm_templates' => ProfileAlarmTemplateResource::collection($this->whenLoaded('alarmTemplates')),
             'active_artifact' => DeviceProfileArtifactResource::make($this->whenLoaded('activeArtifact')),
             'transport_bindings' => TransportBindingResource::collection($this->whenLoaded('transportBindings')),
         ];

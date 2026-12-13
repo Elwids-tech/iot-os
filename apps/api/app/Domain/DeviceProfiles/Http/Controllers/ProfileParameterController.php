@@ -74,7 +74,6 @@ final class ProfileParameterController
             $editable = $locked->parameters()->whereKey($parameter->getKey())->firstOrFail();
             $references = [
                 ...$editable->calculationInputs()->with('calculation.target')->get()->map(fn ($input) => ['kind' => 'calculation', 'uuid' => $input->calculation->uuid, 'label' => $input->calculation->target->label])->all(),
-                ...$editable->alarmTemplateParameters()->with('template')->get()->map(fn ($ref) => ['kind' => 'alarm_template', 'uuid' => $ref->template->uuid, 'label' => $ref->template->name])->all(),
                 ...$editable->bindingMappings()->with('binding')->get()->map(fn ($mapping) => ['kind' => 'transport_binding', 'uuid' => $mapping->binding->uuid, 'label' => $mapping->binding->adapter_key])->all(),
             ];
             if ($references !== []) {

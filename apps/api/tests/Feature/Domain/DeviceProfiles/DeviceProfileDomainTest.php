@@ -35,6 +35,8 @@ final class DeviceProfileDomainTest extends TestCase
 
         $expected = $fixture;
         $expected['schema_version'] = 'device-profile.v2';
+        // Alarm templates are retired (ADR-058): new versions carry none.
+        $expected['alarm_templates'] = [];
         foreach ($expected['parameters'] as &$parameter) {
             $parameter['ingress_conversion'] = null;
         }
@@ -212,24 +214,6 @@ final class DeviceProfileDomainTest extends TestCase
                 $calculation->inputs()->create([
                     'profile_parameter_id' => $parameters[$input['parameter_uuid']]->getKey(),
                     'alias' => $input['alias'],
-                ]);
-            }
-        }
-
-        foreach ($fixture['alarm_templates'] as $alarmFixture) {
-            $alarm = $profile->alarmTemplates()->create([
-                'uuid' => $alarmFixture['uuid'],
-                'code' => $alarmFixture['code'],
-                'name' => $alarmFixture['name'],
-                'type' => $alarmFixture['type'],
-                'severity' => $alarmFixture['severity'],
-                'condition_config' => $alarmFixture['condition'],
-                'enabled_by_default' => $alarmFixture['enabled_by_default'],
-            ]);
-            foreach ($alarmFixture['parameters'] as $reference) {
-                $alarm->parameterReferences()->create([
-                    'profile_parameter_id' => $parameters[$reference['parameter_uuid']]->getKey(),
-                    'role' => $reference['role'],
                 ]);
             }
         }

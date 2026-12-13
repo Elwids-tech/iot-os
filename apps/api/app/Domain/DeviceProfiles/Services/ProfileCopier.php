@@ -10,8 +10,6 @@ use App\Domain\DeviceProfiles\Models\BindingParameterMapping;
 use App\Domain\DeviceProfiles\Models\DeviceProfile;
 use App\Domain\DeviceProfiles\Models\DeviceProfileArtifact;
 use App\Domain\DeviceProfiles\Models\DeviceProfileCopy;
-use App\Domain\DeviceProfiles\Models\ProfileAlarmTemplate;
-use App\Domain\DeviceProfiles\Models\ProfileAlarmTemplateParameter;
 use App\Domain\DeviceProfiles\Models\ProfileCalculation;
 use App\Domain\DeviceProfiles\Models\ProfileParameter;
 use App\Domain\DeviceProfiles\Models\ProfileParameterGroup;
@@ -125,7 +123,7 @@ final class ProfileCopier
 
     /**
      * Rebuilds the profile's draft from a canonical definition: parameters by key,
-     * calculations and alarm templates. Groups and descriptions are not in the definition,
+     * and calculations; alarm templates are retired (ADR-058). Groups and descriptions are not in the definition,
      * so they come from the source profile as it is now.
      *
      * @return array<string, string> source parameter UUID => copy's parameter UUID
@@ -133,7 +131,6 @@ final class ProfileCopier
     private function rebuild(DeviceProfile $profile, DeviceProfile $origin, array $definition): array
     {
         ProfileCalculation::where('device_profile_id', $profile->id)->delete();
-        ProfileAlarmTemplateParameter::whereIn('profile_alarm_template_id', ProfileAlarmTemplate::where('device_profile_id', $profile->id)->select('id'))->delete();
 
         $sources = ProfileParameter::whereIn('uuid', array_column($definition['parameters'], 'uuid'))->with('group')->get()->keyBy('uuid');
         $groups = $this->groups($profile, $origin);
@@ -168,19 +165,6 @@ final class ProfileCopier
                 $created->inputs()->create(['profile_parameter_id' => $ids[$map[$input['parameter_uuid']]], 'alias' => $input['alias']]);
             }
         }
-
-        $templates = ProfileAlarmTemplate::where('device_profile_id', $profile->id)->get()->keyBy('code');
-        foreach ($definition['alarm_templates'] as $alarm) {
-            $template = $templates->get($alarm['code']) ?? new ProfileAlarmTemplate(['device_profile_id' => $profile->id, 'code' => $alarm['code']]);
-            $template->fill([
-                'name' => $alarm['name'], 'type' => $alarm['type'], 'severity' => $alarm['severity'],
-                'condition_config' => self::remap($alarm['condition'], $map), 'enabled_by_default' => $alarm['enabled_by_default'],
-            ])->save();
-            foreach ($alarm['parameters'] as $reference) {
-                $template->parameterReferences()->create(['profile_parameter_id' => $ids[$map[$reference['parameter_uuid']]], 'role' => $reference['role']]);
-            }
-        }
-        ProfileAlarmTemplate::where('device_profile_id', $profile->id)->whereNotIn('code', array_column($definition['alarm_templates'], 'code'))->delete();
 
         return $map;
     }

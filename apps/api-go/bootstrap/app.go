@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"app/domain/adapters"
 	"slices"
 
 	laravel "go.laravel.com"
@@ -49,7 +50,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
-		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, tickets.DeliverTicketEmail{}, assistant.RunAssistant{}},
+		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, tickets.DeliverTicketEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 
