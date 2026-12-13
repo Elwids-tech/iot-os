@@ -745,6 +745,10 @@
       "contract": "sha256:9f45c7335e91fd84ad4e6aa86c533d29f2d82f06664cd202d98ca0aa4cde68b3",
       "ported_in": "493"
     },
+    "api.site.access-requests.store": {
+      "contract": "sha256:82b63c71bba5d0889e2b5732fab2b89a657f8a442d2f50b584ff27023c7f17df",
+      "ported_in": "494"
+    },
     "mcp.oauth.register": {
       "contract": "sha256:beba92e1d6ec289a897f1e11cd2e0c1fd4b53b7b8c48222b7661178ff3ede4df",
       "ported_in": "421"
