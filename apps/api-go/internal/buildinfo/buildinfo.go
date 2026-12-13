@@ -48,6 +48,8 @@ type Info struct {
 	Help       Help        `json:"help"`
 	// Units is contracts/units/v1/units.json as written.
 	Units string `json:"units"`
+	// Laravel is the PHP application's framework version (`app()->version()`).
+	Laravel string `json:"laravel"`
 }
 
 // Help is the Help library as apps/api/resources/help holds it.

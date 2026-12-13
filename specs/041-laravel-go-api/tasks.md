@@ -1533,6 +1533,12 @@ Notes from building Phase 4:
   404 with no address, five an hour from one address; a browser posting the form goes
   back to ACCESS_REQUEST_RETURN_URL with `sent=1` or `error=1` (303). The Go API now reads
   urlencoded forms as PHP parses them.
+  Part 13g-5 ports the last routes outside the contract: `GET /`, Laravel's welcome view
+  (kept as PHP renders it, with the app's name, locale and the Laravel version prebuild
+  reads from composer.lock), and the local disk's signed URLs (`storage.local`,
+  `storage.local.upload`), checked as `hasValidRelativeSignature()` checks them, with
+  Laravel's 403/404 error pages outside `api/`. The framework's own `/storage` mount of
+  the public disk is off: the PHP application serves no such route.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

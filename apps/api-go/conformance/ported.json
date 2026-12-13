@@ -749,6 +749,18 @@
       "contract": "sha256:82b63c71bba5d0889e2b5732fab2b89a657f8a442d2f50b584ff27023c7f17df",
       "ported_in": "495"
     },
+    "GET /": {
+      "contract": "sha256:034e4c81bd3d6396fdd166de514ea983f13e6982958123f321044e519f9b56bc",
+      "ported_in": "497"
+    },
+    "storage.local": {
+      "contract": "sha256:9c48ca294f471f1888a121e39b49b31dddd7d31e2e3bb38b0c8f871d6ee1130a",
+      "ported_in": "497"
+    },
+    "storage.local.upload": {
+      "contract": "sha256:039f80d141242f629b9ac33180d7b251015535f4d95d84300b89ae0db14ae242",
+      "ported_in": "497"
+    },
     "mcp.oauth.register": {
       "contract": "sha256:beba92e1d6ec289a897f1e11cd2e0c1fd4b53b7b8c48222b7661178ff3ede4df",
       "ported_in": "421"
