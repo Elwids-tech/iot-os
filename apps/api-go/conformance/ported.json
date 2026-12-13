@@ -1859,23 +1859,23 @@
     },
     "POST /api/internal/notifications/alertmanager": {
       "contract": "sha256:0607d301c19e56e0277ba97eb116178282ca8c8ae8a7436dcfd43236dd0b9b42",
-      "ported_in": "operations"
+      "ported_in": "488"
     },
     "POST /api/internal/notifications/watchdog": {
       "contract": "sha256:4eed1ed839bc0da7bb918c0b34bb3e175f75438afc2398d2621f2fac33a4ae7e",
-      "ported_in": "operations"
+      "ported_in": "488"
     },
     "GET /api/internal/notifications/watchdog-preferences": {
       "contract": "sha256:bde5d1f0fbe1f244f2ecf4384f9c869b207c9233f25209fdf6e8d0481bfc6860",
-      "ported_in": "operations"
+      "ported_in": "488"
     },
     "GET /health/ready": {
       "contract": "sha256:7181eb1bdc30e356338ba8a459b0f77d692d1c18c32bb56d27c06372ced974e2",
-      "ported_in": "operations"
+      "ported_in": "488"
     },
     "GET /internal/ops/metrics": {
       "contract": "sha256:e3cd4ceefc76443ccdc170ae0a639dd4538faee58bd50a85081dd09b74f67db0",
-      "ported_in": "operations"
+      "ported_in": "488"
     }
   }
 }
