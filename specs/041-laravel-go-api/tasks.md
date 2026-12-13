@@ -1521,6 +1521,12 @@ Notes from building Phase 4:
   (`api.internal.portal-addresses.ask`): 200 for an address that serves or a renamed
   name still sending its visitors on, 404 otherwise, 401 without the shared token
   (PORTAL_ADDRESSES_TOKEN, 32 bytes at least). Recorded with the portal bootstrap.
+  Part 13g-4 ports the public site's access request form
+  (`api.site.access-requests.store`): validated, mailed to ACCESS_REQUEST_EMAIL with a
+  Reply-To of the person asking (not mailed when the hidden `website` field is filled),
+  404 with no address, five an hour from one address; a browser posting the form goes
+  back to ACCESS_REQUEST_RETURN_URL with `sent=1` or `error=1` (303). The Go API now reads
+  urlencoded forms as PHP parses them.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

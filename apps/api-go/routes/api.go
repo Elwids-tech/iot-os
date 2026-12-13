@@ -207,6 +207,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/sign-up/status", Handler: signup.Status, Throttle: &signup.StatusLimiter},
 	{Method: http.MethodPost, Path: "/v1/sign-up/resend", Handler: signup.Resend, Throttle: &signup.ResendLimiter},
 	{Method: http.MethodPost, Path: "/v1/sign-up/confirm", Handler: signup.Confirm, Throttle: &signup.ConfirmLimiter},
+	// The public site's form asking for access (Part 13g-4).
+	{Method: http.MethodPost, Path: "/site/access-requests", Handler: signup.StoreAccessRequest, Throttle: &signup.AccessRequestLimiter},
 	{Method: http.MethodGet, Path: "/v1/admin/sign-up-settings", Handler: signup.ShowSettings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/sign-up-settings", Handler: signup.UpdateSettings, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/sign-ups", Handler: signup.PlatformSignUps, SignedIn: true},

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	osexec "os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +41,13 @@ func TestTheSignUpMailsAreThePHPApplications(t *testing.T) {
 			signup.WelcomeMail(portal, app, person["name"], "Quay & Labs", uuid, true)},
 		{"welcome after the beta", map[string]any{"sign_up_welcome": map[string]any{"organization": "Quay Labs", "uuid": uuid, "free_beta": false}, "person": person},
 			signup.WelcomeMail(portal, app, person["name"], "Quay Labs", uuid, false)},
+		// The site's access request (Part 13g-4): a message of several lines is one.
+		{"access request", map[string]any{"access_requested": map[string]any{"name": person["name"], "email": person["email"],
+			"company": "Quay <Labs>", "phone": "+1 555 0100", "message": "Line one\n  line two  \r\nthree"}},
+			signup.AccessRequestedMail(app, person["name"], person["email"], "Quay <Labs>", "+1 555 0100", "Line one\n  line two  \r\nthree")},
+		{"access request with nothing but a name", map[string]any{"access_requested": map[string]any{"name": "Q", "email": "q@example.test",
+			"company": nil, "phone": nil, "message": nil}},
+			signup.AccessRequestedMail(app, "Q", "q@example.test", "", "", "")},
 	}
 	messages := make([]map[string]any, len(cases))
 	for i, c := range cases {
@@ -55,7 +63,10 @@ func TestTheSignUpMailsAreThePHPApplications(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PHP failed: %v\n%s", err, out)
 	}
-	var php []struct{ Subject, HTML, Text string }
+	var php []struct {
+		Subject, HTML, Text string
+		ReplyTo             [][2]string `json:"reply_to"`
+	}
 	if err := json.Unmarshal(out, &php); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -67,6 +78,13 @@ func TestTheSignUpMailsAreThePHPApplications(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := rendered.Mail.(mail.Message)
+			var replyTo [][2]string
+			for _, address := range got.ReplyTo {
+				replyTo = append(replyTo, [2]string{address.Email, address.Name})
+			}
+			if !reflect.DeepEqual(replyTo, php[i].ReplyTo) {
+				t.Errorf("reply to %v, PHP %v", replyTo, php[i].ReplyTo)
+			}
 			if got.Subject != php[i].Subject {
 				t.Errorf("subject %q, PHP %q", got.Subject, php[i].Subject)
 			}
