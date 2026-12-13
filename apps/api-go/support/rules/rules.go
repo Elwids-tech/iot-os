@@ -278,6 +278,12 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if !accepted(value) {
 				message = "The " + f.display() + " field must be accepted."
 			}
+		case "accepted_if":
+			// Implicit too: accepted when the other field holds one of the values.
+			path, row := f.resolve(rule.args[0])
+			if other, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); holds && !(Required(value) && accepted(value)) {
+				message = "The " + f.display() + " field must be accepted when " + ifNamed(rule.args[0], path, row) + " is " + other + "."
+			}
 		case "required_without":
 			// Required when any field named is missing or blank.
 			needed = true
