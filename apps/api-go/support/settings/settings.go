@@ -36,6 +36,13 @@ type Settings struct {
 	// AdapterPortBase and AdapterPortLimit bound the ports tenant MQTT endpoints listen
 	// on (IOT_ADAPTER_PORT_BASE, IOT_ADAPTER_PORT_LIMIT).
 	AdapterPortBase, AdapterPortLimit int
+	// AdapterManagerURL and AdapterManagerToken reach the adapter manager, which runs
+	// each organization's adapters (`adapters.manager_url`, `adapters.manager_token`).
+	// With no token it is not configured.
+	AdapterManagerURL, AdapterManagerToken string
+	// AdapterQueueConnection is the queue connection adapter jobs go on
+	// (`adapters.queue_connection`).
+	AdapterQueueConnection string
 	// Passkeys can be a second step only where a browser offers them.
 	PasskeyRelyingParty string
 	PasskeyOrigins      []string
@@ -236,21 +243,24 @@ func Read(env *config.Env) Settings {
 			Private: env.String("WEBPUSH_VAPID_PRIVATE_KEY", ""),
 			Subject: cmp.Or(env.String("WEBPUSH_VAPID_SUBJECT", ""), env.String("APP_URL", "http://localhost")),
 		},
-		AllowedOrigins:        allowed,
-		AllowedOriginPatterns: allowedPatterns,
-		Stateful:              stateful(env),
-		Adapters:              truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
-		WebhookPublicURL:      env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
-		WritesPerSecond:       phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),
-		WriteBurst:            phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
-		Agents:                truthy(env.String("IOT_AGENTS_ENABLED", "")),
-		Partners:              truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
-		BuildingWrites:        truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
-		PlatformRanges:        nonEmpty(strings.Split(env.String("IOT_ADAPTER_PLATFORM_RANGES", ""), ",")),
-		AdapterPortBase:       phpInt(env.String("IOT_ADAPTER_PORT_BASE", "19000")),
-		AdapterPortLimit:      phpInt(env.String("IOT_ADAPTER_PORT_LIMIT", "19999")),
-		PasskeyRelyingParty:   relyingParty,
-		PasskeyOrigins:        origins,
+		AllowedOrigins:         allowed,
+		AllowedOriginPatterns:  allowedPatterns,
+		Stateful:               stateful(env),
+		Adapters:               truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
+		WebhookPublicURL:       env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
+		WritesPerSecond:        phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),
+		WriteBurst:             phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
+		Agents:                 truthy(env.String("IOT_AGENTS_ENABLED", "")),
+		Partners:               truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
+		BuildingWrites:         truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
+		PlatformRanges:         nonEmpty(strings.Split(env.String("IOT_ADAPTER_PLATFORM_RANGES", ""), ",")),
+		AdapterPortBase:        phpInt(env.String("IOT_ADAPTER_PORT_BASE", "19000")),
+		AdapterPortLimit:       phpInt(env.String("IOT_ADAPTER_PORT_LIMIT", "19999")),
+		AdapterManagerURL:      env.String("IOT_ADAPTER_MANAGER_URL", "http://adapter-manager:8090"),
+		AdapterManagerToken:    env.String("IOT_ADAPTER_MANAGER_TOKEN", ""),
+		AdapterQueueConnection: env.String("IOT_ADAPTER_QUEUE_CONNECTION", "database"),
+		PasskeyRelyingParty:    relyingParty,
+		PasskeyOrigins:         origins,
 		PasskeyUserHandleSecret: func() string {
 			if secret := env.String("PASSKEYS_USER_HANDLE_SECRET", ""); secret != "" {
 				return secret

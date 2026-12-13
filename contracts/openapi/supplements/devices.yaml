@@ -943,6 +943,11 @@ operations:
     responses:
       '422':
         $ref: '#/components/responses/ValidationFailed'
+  GET /v1/organizations/{organization}/runtime-status:
+    description: The shared runtime's health for a portal to explain partial outages once. Any member may read it; it is kept for ten seconds. A runtime that cannot answer is `unavailable`; 422 when the runtime rejects the read.
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/telemetry-captures/{capture}/diagnose:
     responses:
       '503':

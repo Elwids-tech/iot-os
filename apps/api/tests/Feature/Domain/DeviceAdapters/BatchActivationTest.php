@@ -60,6 +60,18 @@ final class BatchActivationTest extends MoveTestCase
         $this->assertCount(1, $this->deploys);
     }
 
+    public function test_sources_seen_in_the_same_second_list_the_newest_first(): void
+    {
+        $adapter = $this->adapter();
+        $first = $this->source('WM-2005', born: false);
+        $second = $this->source('WM-2006', born: false);
+        AdapterCandidate::whereKey([$first->id, $second->id])->update(['last_seen_at' => '2026-02-01 10:00:00']);
+
+        // Both builds of the API answer the same order (spec 041).
+        $this->getJson($this->in($this->a).'/device-adapters/'.$adapter->uuid.'/candidates')->assertOk()
+            ->assertJsonPath('data.0.uuid', $second->uuid)->assertJsonPath('data.1.uuid', $first->uuid);
+    }
+
     public function test_a_batch_is_bounded_and_seen_only_by_who_started_it(): void
     {
         $adapter = $this->adapter();

@@ -87,6 +87,10 @@ var personLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", perso
 // whatever its limit, so it counts the same requests as personLimit.
 var searchLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(120, "user", personKey)}}
 
+// personTenLimit is `throttle:10,1` on a signed-in route; Laravel counts it with the
+// same key as every other limit on the person.
+var personTenLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(10, "user", personKey)}}
+
 func personKey(r *web.Request) string {
 	if user := authentication.Current(r); user != nil {
 		return "person:" + strconv.FormatInt(user.ID, 10)
@@ -238,6 +242,9 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/adapters/events", Handler: adapters.ReceiveEvent, Reporter: true},
 	// The webhook receiver signs with its own token.
 	{Method: http.MethodPost, Path: "/internal/adapters/receiver-reports", Handler: adapters.ReceiveReports, Reporter: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets", Handler: adapters.CreateWebhookSecret, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets/{secret}/revoke", Handler: adapters.RevokeWebhookSecret, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/runtime-status", Handler: devices.RuntimeStatus, SignedIn: true, Organization: true},
 	// Spec 041, T065: what a person reads of an organization's data sources.
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters", Handler: adapters.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapter-profiles", Handler: adapters.Profiles, SignedIn: true, Organization: true},
@@ -250,6 +257,8 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.Connections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.Connection, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/client-certificate", Handler: adapters.ClientCertificate, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/last-report", Handler: adapters.LastReport, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
