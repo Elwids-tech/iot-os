@@ -423,6 +423,10 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 		if IsArray(value) || !contains(rule.args, String(value)) {
 			return "The selected " + f.display() + " is invalid."
 		}
+	case "not_in":
+		if !IsArray(value) && contains(rule.args, String(value)) {
+			return "The selected " + f.display() + " is invalid."
+		}
 	case "string":
 		if !isText {
 			return name + "must be a string."
