@@ -2024,6 +2024,18 @@
     "assistant.renewAdapterProposal": {
       "contract": "sha256:a81d5c5bb5f77dcc6a0e638958a6bd96161934a0a9ac78600db78f642cdded7a",
       "ported_in": "494"
+    },
+    "deviceMove.targets": {
+      "contract": "sha256:9d407f138195b31a31f99ae8ca133c05087209b0f4f4b18d087e04b3715a2ace",
+      "ported_in": "496"
+    },
+    "deviceMove.preview": {
+      "contract": "sha256:fa83e78f3f460a8c6c7f7427f84fc5730f7c793c0426f66d3853208dad6c9945",
+      "ported_in": "496"
+    },
+    "deviceMove.show": {
+      "contract": "sha256:0c87af8cc1434c935c860bf5a3c2df23099fc5d0c20419b64f2bf5b0cc7b37d4",
+      "ported_in": "496"
     }
   }
 }
