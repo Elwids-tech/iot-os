@@ -452,6 +452,30 @@ func keptValues(ctx context.Context, installationUUID string, birth php.Value, n
 		return nil, nil
 	}
 
+	names, report, err := lastReport(ctx, birth, installation.Preview, installation.LastSeenAt, installation.OrganizationID, now)
+	if err != nil {
+		return nil, err
+	}
+	kept := make(map[string]*php.Object, len(report))
+	for _, name := range names {
+		metric := report[name]
+		values := php.NewObject()
+		values.Set("value", metric.value)
+		values.Set("timestamp", metric.at.UTC().Format("2006-01-02T15:04:05.000Z"))
+		values.Set("timestamp_source", metric.source)
+		values.Set("installation_uuid", installation.UUID)
+		values.Set("adapter_revision_uuid", installation.RevisionUUID)
+		kept[name] = values
+	}
+
+	return kept, nil
+}
+
+// lastReport is DeviceConfigurationService::lastReport: what a source last reported,
+// metric by metric in the order first reported, from its stored birth and its
+// adapter's preview, whichever the source observed later. A retained preview is never
+// a reading, and nothing older than the organization's retention is kept.
+func lastReport(ctx context.Context, birth php.Value, preview *string, lastSeenAt *time.Time, organizationID int64, now time.Time) ([]string, map[string]reported, error) {
 	report := map[string]reported{}
 	var names []string
 	keep := func(name string, value reported) {
@@ -477,15 +501,15 @@ func keptValues(ctx context.Context, installationUUID string, birth php.Value, n
 		}
 		keep(name, reported{value, observed, source})
 	}
-	preview := decoded(installation.Preview)
-	if !truthy(at(preview, "retained")) && installation.LastSeenAt != nil {
-		observed, source := installation.LastSeenAt.UTC(), "receipt"
-		if stamp, told := at(preview, "observedAt").(string); told {
+	previewed := decoded(preview)
+	if !truthy(at(previewed, "retained")) && lastSeenAt != nil {
+		observed, source := lastSeenAt.UTC(), "receipt"
+		if stamp, told := at(previewed, "observedAt").(string); told {
 			if parsed, ok := moment(stamp); ok {
 				observed, source = parsed, "source"
 			}
 		}
-		for _, metric := range items(at(preview, "metrics")) {
+		for _, metric := range items(at(previewed, "metrics")) {
 			name, named := at(metric, "name").(string)
 			value := at(metric, "value")
 			if !named || value == nil || at(metric, "datatype") == nil {
@@ -498,27 +522,41 @@ func keptValues(ctx context.Context, installationUUID string, birth php.Value, n
 		}
 	}
 
-	days, err := effectiveRetentionDays(ctx, installation.OrganizationID)
+	days, err := effectiveRetentionDays(ctx, organizationID)
+	if err != nil {
+		return nil, nil, err
+	}
+	cutoff := now.AddDate(0, 0, -days)
+	var within []string
+	for _, name := range names {
+		if !report[name].at.Before(cutoff) {
+			within = append(within, name)
+		}
+	}
+
+	return within, report, nil
+}
+
+// Reported is one metric of what a source last reported.
+type Reported struct {
+	Name  string
+	Value php.Value
+	At    time.Time
+}
+
+// LastReport is what a source last reported inside its organization's retention, from
+// its stored birth and its adapter's preview (DeviceConfigurationService::lastReport).
+func LastReport(ctx context.Context, birth php.Value, preview *string, lastSeenAt *time.Time, organizationID int64) ([]Reported, error) {
+	names, report, err := lastReport(ctx, birth, preview, lastSeenAt, organizationID, date.Now(ctx))
 	if err != nil {
 		return nil, err
 	}
-	cutoff := now.AddDate(0, 0, -days)
-	kept := make(map[string]*php.Object, len(report))
+	out := make([]Reported, 0, len(names))
 	for _, name := range names {
-		metric := report[name]
-		if metric.at.Before(cutoff) {
-			continue
-		}
-		values := php.NewObject()
-		values.Set("value", metric.value)
-		values.Set("timestamp", metric.at.UTC().Format("2006-01-02T15:04:05.000Z"))
-		values.Set("timestamp_source", metric.source)
-		values.Set("installation_uuid", installation.UUID)
-		values.Set("adapter_revision_uuid", installation.RevisionUUID)
-		kept[name] = values
+		out = append(out, Reported{Name: name, Value: report[name].value, At: report[name].at})
 	}
 
-	return kept, nil
+	return out, nil
 }
 
 // moment reads a time a source or an adapter wrote: ISO 8601, with or without a zone

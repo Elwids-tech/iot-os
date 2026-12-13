@@ -26642,6 +26642,9 @@
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           }
@@ -26652,7 +26655,8 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true
+        "x-organization-scoped": true,
+        "description": "Revokes the secret and tells the webhook receiver. The revocation stays when the receiver cannot be told (503, told again later) or rejects the change (422, its answer passed on)."
       }
     },
     "/v1/organizations/{organization}/device-move-targets": {
@@ -40383,6 +40387,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -40392,6 +40399,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The shared runtime's health for a portal to explain partial outages once. Any member may read it; it is kept for ten seconds. A runtime that cannot answer is `unavailable`; 422 when the runtime rejects the read.",
         "x-schema-status": "pending"
       }
     },

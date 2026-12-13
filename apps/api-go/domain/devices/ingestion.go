@@ -13,7 +13,6 @@ import (
 	"go.laravel.com/db"
 
 	"app/domain/access"
-	"app/domain/adapters"
 	"app/domain/authorization"
 	"app/support/api"
 	"app/support/php"
@@ -27,7 +26,7 @@ import (
 // why a device, or a data source, is or is not delivering data, from facts the platform
 // already holds. Each check is ok, problem or unknown; a fact it cannot establish is
 // unknown, never ok.
-func AgentIngestionDiagnostics(ctx context.Context, in *access.Context, portalURL string, arguments *php.Object) (*AgentResult, *AgentRefusal, error) {
+func AgentIngestionDiagnostics(ctx context.Context, in *access.Context, portalURL string, arguments *php.Object, sources SourceDiagnostics) (*AgentResult, *AgentRefusal, error) {
 	if invalid := rules.Validate(arguments, [][2]string{
 		{"device_uuid", "required_without:adapter_uuid|nullable|uuid"},
 		{"adapter_uuid", "required_without:device_uuid|nullable|uuid"},
@@ -39,12 +38,12 @@ func AgentIngestionDiagnostics(ctx context.Context, in *access.Context, portalUR
 	}
 	now := date.Now(ctx)
 	if device, given := arguments.Values["device_uuid"]; given && device != nil {
-		return deviceDiagnostics(ctx, in, portalURL, rules.String(device), now)
+		return deviceDiagnostics(ctx, in, portalURL, rules.String(device), now, sources)
 	}
 	if !settings.From(ctx).Adapters {
 		return nil, &AgentRefusal{NotFound: true}, nil
 	}
-	diagnosed, err := adapters.Diagnose(ctx, in.OrganizationID, rules.String(arguments.Values["adapter_uuid"]), now)
+	diagnosed, err := sources.Diagnose(ctx, in.OrganizationID, rules.String(arguments.Values["adapter_uuid"]), now)
 	if err != nil || diagnosed == nil {
 		if err == nil {
 			return nil, &AgentRefusal{NotFound: true}, nil
@@ -60,7 +59,7 @@ func AgentIngestionDiagnostics(ctx context.Context, in *access.Context, portalUR
 	), Targets: []string{diagnosed.UUID}}, nil, nil
 }
 
-func deviceDiagnostics(ctx context.Context, in *access.Context, portalURL, uuid string, now time.Time) (*AgentResult, *AgentRefusal, error) {
+func deviceDiagnostics(ctx context.Context, in *access.Context, portalURL, uuid string, now time.Time, sources SourceDiagnostics) (*AgentResult, *AgentRefusal, error) {
 	found, err := db.Select[row](ctx, `select `+columns+` from public.devices d where d.organization_id = ? and d.uuid::text = lower(?) order by d.id limit 1`,
 		in.OrganizationID, uuid)
 	if err != nil {
@@ -79,7 +78,7 @@ func deviceDiagnostics(ctx context.Context, in *access.Context, portalURL, uuid 
 	if invalid != nil {
 		return nil, &AgentRefusal{Invalid: invalid}, nil
 	}
-	checks, err := deviceChecks(ctx, device, latest, unavailable, now)
+	checks, err := deviceChecks(ctx, device, latest, unavailable, now, sources)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -158,7 +157,7 @@ type ingestionSource struct {
 
 // deviceChecks is IngestionDiagnostics::device: the device's own checks, then those of
 // the data source that feeds it, if one does.
-func deviceChecks(ctx context.Context, device row, latest php.Value, unavailable *string, now time.Time) (php.List, error) {
+func deviceChecks(ctx context.Context, device row, latest php.Value, unavailable *string, now time.Time, sources SourceDiagnostics) (php.List, error) {
 	var source *ingestionSource
 	if device.DeviceDiscoveryCandidateID != nil {
 		found, err := db.Select[ingestionSource](ctx, `select s.source_device_id, s.presence, s.last_seen_at, s.birth_revision, s.metrics::text as metrics,
@@ -208,7 +207,7 @@ func deviceChecks(ctx context.Context, device row, latest php.Value, unavailable
 	checks := php.List{lifecycleCheck(device), deploymentCheck(device), sourceCheck, lastReadingCheck(device, now),
 		reviewCheck(device, source, definition), unmapped, readings}
 	if fedBy != nil {
-		more, err := adapters.IngestionChecks(ctx, *fedBy, now)
+		more, err := sources.Checks(ctx, *fedBy, now)
 		if err != nil {
 			return nil, err
 		}
@@ -236,7 +235,32 @@ func installedAdapter(ctx context.Context, device int64) (*int64, error) {
 }
 
 func check(name, status, detail string) *php.Object {
-	return adapters.IngestionCheck(name, status, detail)
+	return IngestionCheck(name, status, detail)
+}
+
+// IngestionCheck is one check as IngestionDiagnostics::check writes it.
+func IngestionCheck(check, status, detail string) *php.Object {
+	out := php.NewObject()
+	out.Set("check", check)
+	out.Set("status", status)
+	out.Set("detail", detail)
+
+	return out
+}
+
+// DiagnosedSource is a data source of an organization with its checks.
+type DiagnosedSource struct {
+	UUID   string
+	Name   string
+	Checks php.List
+}
+
+// SourceDiagnostics is the data source half of IngestionDiagnostics, which the adapters
+// domain supplies: Diagnose finds the organization's source by uuid (nil when it has
+// none), Checks gives the checks of a source a device is fed by.
+type SourceDiagnostics struct {
+	Diagnose func(ctx context.Context, organizationID int64, uuid string, now time.Time) (*DiagnosedSource, error)
+	Checks   func(ctx context.Context, id int64, now time.Time) (php.List, error)
 }
 
 func lifecycleCheck(device row) *php.Object {
