@@ -91,6 +91,12 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 func configure(cfg *config.Config, env *config.Env) {
 	cfg.Database.Init = []string{"set search_path to api_go, public"}
 	cfg.Session.Cookie = env.String("SESSION_COOKIE", str.Slug(cfg.App.Name)+"-session")
+	// The PHP application serves no disk at /storage but the local one's signed URLs
+	// (`storage.local`, routes/storage.go): the public disk is not mounted there.
+	if public, isLocal := cfg.Filesystems.Disks["public"].(config.LocalDisk); isLocal {
+		public.Mount = ""
+		cfg.Filesystems.Disks["public"] = public
+	}
 }
 
 // replace puts a middleware of ours where one of the framework's stands.

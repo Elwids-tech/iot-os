@@ -37,4 +37,7 @@ func Agents(route *routing.Router, cfg *config.Config) {
 func Bare(route *routing.Router, cfg *config.Config) {
 	Health(route, cfg)
 	Agents(route, cfg)
+	// The local disk's signed URLs, which have no session in the PHP application either.
+	route.Get("/storage/{path...}", serveFile)
+	route.Put("/storage/{path...}", receiveFile)
 }
