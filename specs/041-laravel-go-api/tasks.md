@@ -868,6 +868,13 @@ Notes from building Phase 4:
   (`encrypted` and `encrypted:array`); nothing is sealed yet. PHP's lists that ordered
   by `latest()` alone now break ties by id, so two rows made in the same second come in
   one order on both builds. Adapters are stored as before.
+  Part 13d (#PRNUM) ports telemetry captures (listed, started for a gateway or one device
+  on it, shown, stopped, deleted, suspended and resumed through the runtime; diagnosing
+  one waits for the assistant) and discovery's reads: the Sparkplug connections, the
+  gateways (with their device count and the firmware choice a person may see) and the
+  discovered sources, each a page of a directory, one source, and a source's review.
+  The devices view lends its gateway and source builders (`devices/sources.go`) to the
+  directory. Laravel's `accepted_if` rule joins `support/rules`.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
