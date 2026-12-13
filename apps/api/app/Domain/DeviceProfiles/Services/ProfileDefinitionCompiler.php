@@ -19,7 +19,6 @@ final class ProfileDefinitionCompiler
             'parameters',
             'calculations.target',
             'calculations.inputs.parameter',
-            'alarmTemplates.parameterReferences.parameter',
         ]);
 
         $parameters = $profile->parameters
@@ -59,27 +58,9 @@ final class ProfileDefinitionCompiler
                 'trigger' => $calculation->trigger,
             ])->all();
 
-        $alarms = $profile->alarmTemplates
-            ->sortBy('code')
-            ->values()
-            ->map(fn ($template): array => [
-                'code' => $template->code,
-                'condition' => $template->condition_config,
-                'enabled_by_default' => $template->enabled_by_default,
-                'name' => $template->name,
-                'parameters' => $template->parameterReferences
-                    ->sortBy(fn ($reference): string => $reference->role.':'.$reference->parameter->uuid)
-                    ->map(fn ($reference): array => [
-                        'parameter_uuid' => $reference->parameter->uuid,
-                        'role' => $reference->role,
-                    ])->values()->all(),
-                'severity' => $template->severity,
-                'type' => $template->type,
-                'uuid' => $template->uuid,
-            ])->all();
-
         $definition = [
-            'alarm_templates' => $alarms,
+            // Alarm templates are retired (ADR-058); the key stays so definitions keep one shape.
+            'alarm_templates' => [],
             'calculations' => $calculations,
             'profile' => [
                 'category' => $profile->category,

@@ -5,8 +5,8 @@ declare(strict_types=1);
 /*
  * What a workflow's pages read (spec 041, Part 14a): the workflow list with its search
  * and filters, the geofence node catalog, a workflow's transitions, what runs, the
- * location and alert overviews, the runtime's tenant-safe status, and archiving and
- * restoring an automation. Run by record-examples.php, in its scope.
+ * location and alert overviews, and archiving and restoring an automation. Run by
+ * record-examples.php, in its scope.
  *
  * The fixtures are SQL a test runs again (`workflow-reads.setup`), with ids from 986000
  * and UUIDs from 00000000-0000-4000-8000-0000000a6000, and fixed times. The runtime is
@@ -80,12 +80,7 @@ $examples['workflow-reads.setup'] = ['request' => ['method' => 'SQL', 'path' => 
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
 $workflowReadsOrder = [];
-$workflowRead = static function (object $who, string $name, string $method, string $path, int $status, array $moments = []) use (&$workflowReadsOrder, &$examples, $expect, $boot): void {
-    // The status is kept ten seconds; each request but the one that reads it again asks afresh.
-    if (str_starts_with($name, 'runtime-status.') && ! str_ends_with($name, '.cached')) {
-        $boot();
-        DB::table('cache')->where('key', 'like', '%devices.runtime-status')->delete();
-    }
+$workflowRead = static function (object $who, string $name, string $method, string $path, int $status, array $moments = []) use (&$workflowReadsOrder, &$examples, $expect): void {
     $expect($who->send("workflow-reads.{$name}", $method, $path), $status, "workflow-reads.{$name}");
     if ($moments !== []) {
         $examples["workflow-reads.{$name}"]['moments'] = $moments;
@@ -94,16 +89,13 @@ $workflowRead = static function (object $who, string $name, string $method, stri
 };
 $flows = '/api/v1/organizations/'.$acme->uuid.'/workflows';
 $flow = static fn (int $n, string $more = ''): string => $flows.'/00000000-0000-4000-8000-0000000a60'.str_pad((string) $n, 2, '0', STR_PAD_LEFT).$more;
-$runtimeStatusPath = '/api/v1/organizations/'.$acme->uuid.'/runtime-status';
 
 $readsGuest = $browser();
 $workflowRead($readsGuest, 'index.guest', 'GET', $flows, 401);
-$workflowRead($readsGuest, 'runtime-status.guest', 'GET', $runtimeStatusPath, 401);
 
 $readsNora = $browser();
 $readsNora->signIn('workflow-reads.login.nobody', $nobody->email);
 $workflowRead($readsNora, 'nobody.index', 'GET', $flows, 403);
-$workflowRead($readsNora, 'nobody.runtime-status', 'GET', $runtimeStatusPath, 403);
 
 $readsVik = $browser();
 $readsVik->signIn('workflow-reads.login.viewer', $viewer->email);
@@ -114,8 +106,6 @@ $workflowRead($readsVik, 'viewer.transitions', 'GET', $flow(1, '/transitions'), 
 $workflowRead($readsVik, 'viewer.alert-overview', 'GET', $flow(1, '/alert-overview'), 200, ['data.checked_at']);
 $workflowRead($readsVik, 'viewer.archive', 'POST', $flow(7, '/archive'), 403);
 $workflowRead($readsVik, 'viewer.restore', 'POST', $flow(8, '/restore'), 403);
-$readsVik->runtime = ['status' => 200, 'body' => '{"storage":"ok","messaging":"ok","workflows":{"state":"running"},"broker":"secret"}'];
-$workflowRead($readsVik, 'runtime-status.viewer', 'GET', $runtimeStatusPath, 200, ['data.checked_at']);
 
 $readsAsha = $browser();
 $readsAsha->signIn('workflow-reads.login.admin', $admin->email);
@@ -169,22 +159,6 @@ $workflowRead($readsAsha, 'alert-overview', 'GET', $flow(1, '/alert-overview'), 
 $workflowRead($readsAsha, 'alert-overview.none', 'GET', $flow(3, '/alert-overview'), 200, ['data.checked_at']);
 $workflowRead($readsAsha, 'alert-overview.elsewhere', 'GET', $flow(10, '/alert-overview'), 404);
 
-foreach ([
-    'operational' => '{"storage":"ok","messaging":"ok","workflows":{"state":"delayed","fault":{"code":"lagging","since":"2026-03-01T10:00:00Z","message":"hidden"}}}',
-    'paused' => '{"storage":"ok","messaging":"ok","workflows":{"state":"paused","fault":{"code":7,"since":null}}}',
-    'messaging-down' => '{"storage":"ok","messaging":"down","workflows":{"state":"running"}}',
-    'storage-down' => '{"storage":"down","messaging":"ok","workflows":"broken"}',
-    'unknown-state' => '{"storage":"ok","messaging":"ok","workflows":{"state":"stopped","fault":"text"}}',
-    'empty' => '[]',
-] as $which => $body) {
-    $readsAsha->runtime = ['status' => 200, 'body' => $body];
-    $workflowRead($readsAsha, "runtime-status.{$which}", 'GET', $runtimeStatusPath, 200, ['data.checked_at']);
-}
-$readsAsha->runtime = ['status' => 503, 'body' => '{"message":"The device runtime is unavailable."}'];
-$workflowRead($readsAsha, 'runtime-status.down', 'GET', $runtimeStatusPath, 200, ['data.checked_at']);
-$readsAsha->runtime = ['status' => 200, 'body' => '{"storage":"ok","messaging":"ok","workflows":{"state":"running"}}'];
-$workflowRead($readsAsha, 'runtime-status.cached', 'GET', $runtimeStatusPath, 200, ['data.checked_at']);
-$workflowRead($readsAsha, 'runtime-status.harbour', 'GET', '/api/v1/organizations/'.$harbour->uuid.'/runtime-status', 200, ['data.checked_at']);
 
 $workflowRead($readsAsha, 'archive.geofence', 'POST', $flow(3, '/archive'), 422);
 $workflowRead($readsAsha, 'archive.activating', 'POST', $flow(6, '/archive'), 409);
@@ -240,4 +214,3 @@ DB::unprepared(<<<'SQL'
     delete from public.automation_deployments where automation_workflow_id between 986000 and 986999;
     delete from public.automation_workflows where id between 986000 and 986999;
     SQL);
-DB::table('cache')->where('key', 'like', '%devices.runtime-status')->delete();

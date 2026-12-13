@@ -378,17 +378,6 @@ export type DeviceProfileCalculation = {
   trigger: "on_input_change"
 }
 
-export type DeviceProfileAlarmTemplate = {
-  uuid: string
-  code: string
-  name: string
-  type: string
-  severity: string
-  enabled_by_default: boolean
-  condition: JsonObject
-  parameters: Array<{ parameter_uuid: string; role: string }>
-}
-
 export type CompiledDeviceProfileDefinition = {
   schema_version: "device-profile.v1" | "device-profile.v2"
   profile: {
@@ -400,7 +389,8 @@ export type CompiledDeviceProfileDefinition = {
   }
   parameters: DeviceProfileParameter[]
   calculations: DeviceProfileCalculation[]
-  alarm_templates: DeviceProfileAlarmTemplate[]
+  /** Retired (ADR-058): empty in new versions; older versions may still list some. */
+  alarm_templates: JsonObject[]
 }
 
 export type DeviceProfile = {
@@ -481,17 +471,9 @@ export type AuthoringParameter = Omit<
   published?: boolean
   calculation?: AuthoringCalculation | null
 }
-export type AuthoringAlarm = Omit<
-  DeviceProfileAlarmTemplate,
-  "condition" | "parameters"
-> & {
-  condition_config: JsonObject
-  parameter_references: Array<{ parameter_uuid: string; role: string }>
-}
 export type DeviceProfileDetail = DeviceProfile & {
   parameter_groups: ProfileGroup[]
   parameters: AuthoringParameter[]
-  alarm_templates: AuthoringAlarm[]
   active_artifact: DeviceProfileArtifact | null
 }
 export type DraftInput = { draft_revision: number }
@@ -507,7 +489,6 @@ export type CalculationOutput = Pick<
 >
 export type CalculationInput = Omit<AuthoringCalculation, "uuid"> &
   DraftInput & { output?: CalculationOutput }
-export type AlarmInput = Omit<AuthoringAlarm, "uuid"> & DraftInput
 export type ProfileDirectoryQuery = DirectoryQuery & {
   status?: string
   category?: string
@@ -1125,34 +1106,6 @@ export class ApiClient {
       org,
       profile,
       "/parameters/" + encodeURIComponent(uuid) + "/calculation",
-      "DELETE",
-      { draft_revision: revision },
-    )
-  }
-  saveProfileAlarm(
-    org: string,
-    profile: string,
-    uuid: string | null,
-    input: AlarmInput,
-  ): Promise<AuthoringAlarm> {
-    return this.profileOperation(
-      org,
-      profile,
-      "/alarm-templates" + (uuid ? "/" + encodeURIComponent(uuid) : ""),
-      uuid ? "PATCH" : "POST",
-      input,
-    )
-  }
-  deleteProfileAlarm(
-    org: string,
-    profile: string,
-    uuid: string,
-    revision: number,
-  ): Promise<void> {
-    return this.profileOperation(
-      org,
-      profile,
-      "/alarm-templates/" + encodeURIComponent(uuid),
       "DELETE",
       { draft_revision: revision },
     )

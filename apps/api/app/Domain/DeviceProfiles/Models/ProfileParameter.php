@@ -69,11 +69,6 @@ final class ProfileParameter extends Model
         return $this->hasMany(ProfileCalculationInput::class, 'profile_parameter_id');
     }
 
-    public function alarmTemplateParameters(): HasMany
-    {
-        return $this->hasMany(ProfileAlarmTemplateParameter::class, 'profile_parameter_id');
-    }
-
     public function bindingMappings(): HasMany
     {
         return $this->hasMany(BindingParameterMapping::class, 'profile_parameter_id');

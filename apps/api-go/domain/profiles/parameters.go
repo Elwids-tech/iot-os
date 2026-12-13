@@ -803,11 +803,9 @@ func ParameterDestroy(r *web.Request) *web.Response {
 		}](ctx, `select * from (select 'calculation' as kind, c.uuid::text as uuid, t.label from public.profile_calculation_inputs i
 				join public.profile_calculations c on c.id = i.profile_calculation_id join public.profile_parameters t on t.id = c.target_profile_parameter_id
 				where i.profile_parameter_id = ? order by i.ctid) calculations
-			union all select * from (select 'alarm_template', a.uuid::text, a.name from public.profile_alarm_template_parameters ap
-				join public.profile_alarm_templates a on a.id = ap.profile_alarm_template_id where ap.profile_parameter_id = ? order by ap.ctid) alarms
 			union all select * from (select 'transport_binding', b.uuid::text, b.adapter_key from public.binding_parameter_mappings m
 				join public.transport_bindings b on b.id = m.transport_binding_id where m.profile_parameter_id = ? order by m.ctid) bindings`,
-			parameter.ID, parameter.ID, parameter.ID)
+			parameter.ID, parameter.ID)
 		if err != nil {
 			return "", err
 		}

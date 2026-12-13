@@ -248,11 +248,7 @@ export function artifactChanges(
         category: next.profile.category,
       },
     })
-  for (const area of [
-    "parameters",
-    "calculations",
-    "alarm_templates",
-  ] as const) {
+  for (const area of ["parameters", "calculations"] as const) {
     const identity = (item: Record<string, unknown>) =>
       String(item.uuid ?? item.target_parameter_uuid)
     const before = new Map(

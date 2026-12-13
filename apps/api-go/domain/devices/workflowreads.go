@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"go.laravel.com/cache"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -349,86 +348,6 @@ func WorkflowAlertOverview(r *web.Request) *web.Response {
 
 	return runtime.JSON(data(pairs("workflow_uuid", w.UUID, "workflow_name", w.Name, "checked_at", iso8601(&checked),
 		"active", php.Int(counts.Active), "unacknowledged_active", php.Int(counts.Unacknowledged), "total", php.Int(counts.Total), "recent", alerts)))
-}
-
-// runtimeStatusKey keeps the last status for ten seconds, as `devices.runtime-status`.
-const runtimeStatusKey = "devices.runtime-status"
-
-// runtimeStatus is RuntimeStatus::current's answer, in its order.
-type runtimeStatus struct {
-	State           string  `json:"state"`
-	LiveData        string  `json:"live_data"`
-	Automations     string  `json:"automations"`
-	AutomationFault *string `json:"automation_fault"`
-	Since           *string `json:"since"`
-	CheckedAt       string  `json:"checked_at"`
-}
-
-// RuntimeStatus answers GET /v1/organizations/{organization}/runtime-status: a summary
-// of the shared device runtime any member may read, kept for ten seconds. Broker and
-// tenant details stay out.
-func RuntimeStatus(r *web.Request) *web.Response {
-	ctx := r.Context()
-	status, err := currentRuntimeStatus(ctx)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	return web.JSON(map[string]any{"data": status})
-}
-
-func currentRuntimeStatus(ctx context.Context) (runtimeStatus, error) {
-	if kept, found, err := cache.Get[runtimeStatus](ctx, runtimeStatusKey); err != nil || found {
-		return kept, err
-	}
-	now := date.Now(ctx)
-	status := runtimeStatus{CheckedAt: iso8601(&now).(string)}
-	answer, refused, err := runtime.Get(ctx, "/internal/status", nil)
-	if err != nil {
-		return status, err
-	}
-	if refused != nil {
-		status.State, status.LiveData, status.Automations = "unavailable", "unavailable", "unknown"
-	} else {
-		reported, _ := php.ObjectOf(answer)
-		if reported == nil {
-			reported = php.NewObject()
-		}
-		// `(array) ($status['workflows'] ?? [])`: anything else is no state and no fault.
-		workflows, _ := php.ObjectOf(reported.Values["workflows"])
-		if workflows == nil {
-			workflows = php.NewObject()
-		}
-		fault, _ := php.ObjectOf(workflows.Values["fault"])
-		if fault == nil {
-			fault = php.NewObject()
-		}
-		storage, messaging := reported.Values["storage"], reported.Values["messaging"]
-		status.LiveData = "unavailable"
-		if storage == "ok" && messaging == "ok" {
-			status.LiveData = "available"
-		}
-		status.Automations = "unknown"
-		if state, isText := workflows.Values["state"].(string); isText && (state == "running" || state == "delayed" || state == "paused") {
-			status.Automations = state
-		}
-		switch {
-		case storage != "ok":
-			status.State = "unavailable"
-		case status.LiveData == "available" && status.Automations != "paused":
-			status.State = "operational"
-		default:
-			status.State = "degraded"
-		}
-		if code, isText := fault.Values["code"].(string); isText {
-			status.AutomationFault = &code
-		}
-		if since, isText := fault.Values["since"].(string); isText {
-			status.Since = &since
-		}
-	}
-
-	return status, cache.Put(ctx, runtimeStatusKey, status, 10*time.Second)
 }
 
 // ArchiveWorkflow answers POST /v1/organizations/{organization}/workflows/{workflow}/archive:

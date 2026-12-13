@@ -33,7 +33,7 @@ final class ProfileProposalService
         if ($profile === null) {
             return [];
         }
-        $profile->load(['parameterGroups', 'parameters.group', 'parameters.calculation.inputs.parameter', 'alarmTemplates.parameterReferences.parameter']);
+        $profile->load(['parameterGroups', 'parameters.group', 'parameters.calculation.inputs.parameter']);
 
         return DeviceProfileResource::make($profile)->resolve();
     }
@@ -228,7 +228,7 @@ final class ProfileProposalService
             if ($section === 'parameters') {
                 $parameter = $uuid ? $profile->parameters()->where('uuid', $uuid)->firstOrFail() : null;
                 if ($change['operation'] === 'remove') {
-                    abort_if($parameter->calculationInputs()->exists() || $parameter->alarmTemplateParameters()->exists() || $parameter->bindingMappings()->exists(), 422, 'This parameter is still referenced by calculations, alarm templates, or mappings.');
+                    abort_if($parameter->calculationInputs()->exists() || $parameter->bindingMappings()->exists(), 422, 'This parameter is still referenced by calculations, alarm templates, or mappings.');
                     $parameter->delete();
 
                     continue;
