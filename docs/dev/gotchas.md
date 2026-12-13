@@ -547,6 +547,11 @@ Things that have cost time before. Add to this list when something surprises you
   `env $vars` does not split a string). The template keeps what the recorder left:
   the Go tests start from the state after the last example, so a section that changes
   a person (a password reset) puts them back before the next.
+- **The recorder's helpers are plain variables.** `$person`, `$organization` and the
+  other cast helpers in `record-examples.php` are closures in one global scope, so a
+  later top-level loop that reuses the name (`foreach (...) { $person = ...; }`) breaks
+  every section after it with `Call to undefined function` (12-13, the MCP token loop).
+  Name loop variables after what they hold.
 - **A recorder section in its own file needs its own place in the template's
   fingerprint.** `prepare-test-db` rebuilds the template only when a file listed in
   `apps/api-go/tests/template/template.go` (`sources`) changed. A section `require`d
