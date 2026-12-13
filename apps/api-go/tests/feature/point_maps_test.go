@@ -8,7 +8,7 @@ import (
 	"app/tests"
 )
 
-// Building a point map (spec 041, Part 13i): equipment like one mapped and readings
+// Building a point map (spec 041, Part 13j): equipment like one mapped and readings
 // suggested from the server's points, replayed in the order the PHP application was
 // asked, with the adapter manager faked as it was and asked what it was asked.
 func Test_domain_deviceAdapters_point_maps(t *testing.T) {

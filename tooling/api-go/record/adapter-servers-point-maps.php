@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Building a point map (spec 041, Part 13i): equipment like one mapped, and readings
+ * Building a point map (spec 041, Part 13j): equipment like one mapped, and readings
  * suggested from the server's points, with the adapter manager faked. Run by
  * record-examples.php after adapter-reads.php, in its scope: its fixtures
  * (`adapter-reads.setup`) are put back first, with "Annex BMS" paused

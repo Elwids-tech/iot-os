@@ -12,7 +12,7 @@ import (
 	"app/support/rules"
 )
 
-// Building a point map (spec 038 US3; spec 041, Part 13i): equipment like one mapped,
+// Building a point map (spec 038 US3; spec 041, Part 13j): equipment like one mapped,
 // and readings suggested from the server's points (PointMapController::similar,
 // ::suggest, with PointMaps::suggest and ::commandPoints).
 

@@ -357,7 +357,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes", Handler: adapters.ConnectionNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/read", Handler: adapters.ReadNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/search", Handler: adapters.SearchNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
-	// Building a point map (Part 13i).
+	// Building a point map (Part 13j).
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/similar", Handler: adapters.SimilarEquipment, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/point-map/suggest", Handler: adapters.SuggestReadings, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
