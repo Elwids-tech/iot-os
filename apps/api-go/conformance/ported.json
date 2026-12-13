@@ -1445,6 +1445,38 @@
       "contract": "sha256:41d25ca82630a548ae43d74c56281072d242651a20eb0f67a936dbf4d8d8c790",
       "ported_in": "470"
     },
+    "workflow.index": {
+      "contract": "sha256:ff686f1df2a519d3d0fc88e94487de231d77743ffd34aff523313fd5e8a4943f",
+      "ported_in": "472"
+    },
+    "workflow.nodeTypes": {
+      "contract": "sha256:7f386e35bcd77a760674bd414933927f9c2816d58d78ff9e4f87a09a6209f233",
+      "ported_in": "472"
+    },
+    "workflow.transitions": {
+      "contract": "sha256:09317dddc0ac4bf4b708949ce8f01728cbaa343e9d108c260046683cd17e15eb",
+      "ported_in": "472"
+    },
+    "workflow.execution": {
+      "contract": "sha256:225916d6290754e7f46769c0604beef3eff3b90ec814f69cbc6cc3d67e0bd13e",
+      "ported_in": "472"
+    },
+    "workflow.locationOverview": {
+      "contract": "sha256:462f37cb3d7e4f11b75d11614fcd47caf5c1b4d6edbcb852583f6592c1ac8e89",
+      "ported_in": "472"
+    },
+    "workflow.alertOverview": {
+      "contract": "sha256:67d6ff5df82cc64120e382a72b8f029bbb4b467edfb329bb9b889d2c2b0a7ebd",
+      "ported_in": "472"
+    },
+    "dag.archive": {
+      "contract": "sha256:254493f35b76adf61eabaef78bde991582f14ec66391186b9a8ac89466e05e4a",
+      "ported_in": "472"
+    },
+    "dag.unarchive": {
+      "contract": "sha256:afd62a4216eb94843eb464c25ece67314abf3ee2e6748ab061578da0e7757be3",
+      "ported_in": "472"
+    },
     "v1.organizations.security.show": {
       "contract": "sha256:a3d52fa8daa5cb92ce44fcc5e19f3706bdf3ddb11520e4de46f27c75fc60cd5d",
       "ported_in": "471"
@@ -1484,6 +1516,38 @@
     "v1.brand-assets.show": {
       "contract": "sha256:f87725daac0354534e9e264066a21145f593a26b177e466b62f8902561cc19c6",
       "ported_in": "471"
+    },
+    "v1.billing-accounts.branding.show": {
+      "contract": "sha256:1e284005a5347d0aee54d328dcb12dc37165836c19abdc13fae81e7485c83afa",
+      "ported_in": "475"
+    },
+    "v1.billing-accounts.brand.update": {
+      "contract": "sha256:b42ff8d314c9d2f9c2ebe93e76ec33cfc06ddff69839f6136f2df3250e9ddb57",
+      "ported_in": "475"
+    },
+    "v1.billing-accounts.brand.images.store": {
+      "contract": "sha256:977f1e79d0f291a6d109d96c6da9997f4a6f6455f3113520da6e4557a2b4cd30",
+      "ported_in": "475"
+    },
+    "v1.billing-accounts.brand.images.destroy": {
+      "contract": "sha256:c5101bdf91f82e7c4d870436447c083f4328986239bfcff9d0b3eb83c67f166f",
+      "ported_in": "475"
+    },
+    "v1.admin.billing-accounts.branding.show": {
+      "contract": "sha256:951b41a80541922afa32879987708263dba7d9a8396470ef2768a08031126839",
+      "ported_in": "475"
+    },
+    "v1.admin.billing-accounts.brand.update": {
+      "contract": "sha256:ed7870991dee63ad3d7e1c13641ce906166254fc293ee01a88910c8a8dbb56f1",
+      "ported_in": "475"
+    },
+    "v1.admin.billing-accounts.brand.images.store": {
+      "contract": "sha256:90ee9038c7b0c0ac62cd9f1ef7fc17d990d084b95aff51adc483975b0d1557f0",
+      "ported_in": "475"
+    },
+    "v1.admin.billing-accounts.brand.images.destroy": {
+      "contract": "sha256:95a4bae1b117d430acd3fcf78bdbd9ab8f7a257ce2dd10a9787948c8161ebee7",
+      "ported_in": "475"
     },
     "adapter.candidates": {
       "contract": "sha256:55b3ddffc6cdeef574e7b7c69b7135cb92da971cf5935d7ce7f0829e41171315",
@@ -1540,6 +1604,30 @@
     "discovery.review": {
       "contract": "sha256:25810c58d91c4b6c4ef58e24d7dac992628d5b22c7046c8c2ce68863ff431ef3",
       "ported_in": "474"
+    },
+    "adapter.credential": {
+      "contract": "sha256:8e2cbb431d099b5bf504304327405c84d1bfc8efb4a36cda7bd9b2b7442d9f73",
+      "ported_in": "476"
+    },
+    "adapter.kit": {
+      "contract": "sha256:220708eac6976f40c1c40a63b75078335ac6cfdaf9ae4fd5a3ac72f93010ab3c",
+      "ported_in": "476"
+    },
+    "adapter.rotate": {
+      "contract": "sha256:8a80983c983ca954fc0dc9877ab45ace7e8b296235d4abd08cd67c90b483fdfb",
+      "ported_in": "476"
+    },
+    "adapter.revoke": {
+      "contract": "sha256:662bae25e6f21cacc601b73599ebcc47f4432fff79f17963b687aa4b057c3b8c",
+      "ported_in": "476"
+    },
+    "polling.fetch": {
+      "contract": "sha256:f59d72f1aa430337f3f4d7bc3ed330b3d87a694cea95c11d1ef5d3583db78a22",
+      "ported_in": "476"
+    },
+    "adapter.connectionTest": {
+      "contract": "sha256:1ceb61a8bfedbc7eca9a02ac21673c23cee9072ca4b8cc061f95adf7e5b6bab3",
+      "ported_in": "476"
     }
   }
 }
