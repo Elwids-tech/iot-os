@@ -5,6 +5,7 @@ package rules
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"regexp"
 	"sort"
 	"strconv"
@@ -522,8 +523,7 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 			return name + "must be greater than " + rule.args[0] + "."
 		}
 	case "min":
-		least, _ := strconv.ParseFloat(rule.args[0], 64)
-		if f.size(value) < least {
+		if f.compareSize(value, rule.args[0]) < 0 {
 			_, isFile := value.(*Upload)
 			switch {
 			case f.numeric():
@@ -549,8 +549,7 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 			return name + "must be " + rule.args[0] + " characters."
 		}
 	case "max":
-		most, _ := strconv.ParseFloat(rule.args[0], 64)
-		if f.size(value) > most {
+		if f.compareSize(value, rule.args[0]) > 0 {
 			_, isFile := value.(*Upload)
 			switch {
 			case f.has("array"):
@@ -653,6 +652,29 @@ func (f field) size(value php.Value) float64 {
 	}
 
 	return float64(utf8.RuneCountInString(String(value)))
+}
+
+// compareSize compares the field's size with a bound, as `min` and `max` do: a number
+// exactly, as Laravel's BigNumber does, so 9223372036854775808 is above
+// 9223372036854775807 though a float holds them as one; any other size as a float.
+func (f field) compareSize(value php.Value, bound string) int {
+	if _, isNumber := Numeric(value); isNumber && f.numeric() {
+		if number, exact := new(big.Rat).SetString(strings.TrimSpace(String(value))); exact {
+			if limit, exactLimit := new(big.Rat).SetString(bound); exactLimit {
+				return number.Cmp(limit)
+			}
+		}
+	}
+	size := f.size(value)
+	limit, _ := strconv.ParseFloat(bound, 64)
+	switch {
+	case size < limit:
+		return -1
+	case size > limit:
+		return 1
+	}
+
+	return 0
 }
 
 // keysAmong is whether an array's keys are all among the given ones; any are when none

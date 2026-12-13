@@ -81,15 +81,18 @@ type pathModel struct {
 	// key is the column the path's value names, `uuid` unless the record's own key is
 	// its UUID (`id`).
 	key string
+	// under is a segment the path must hold before the parameter, or "" for any: a
+	// device's `parameters/{parameter}` is a parameter UUID, not a profile's parameter.
+	under string
 }
 
 // pathModels are bound in this order, which is each route's parameter order.
 var pathModels = []pathModel{
-	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, "", "organization_id", "", ""},
-	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, "", "organization_id", "", ""},
-	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`, "", "organization_id", "", ""},
-	{"entity", "entities", `App\Domain\Entities\Models\Entity`, "", "organization_id", "", ""},
-	{"site", "entities", `App\Domain\Devices\Models\Site`, "", "organization_id", `archived_at is null and entity_type_id in (select id from public.entity_types where key = 'site')`, ""},
+	{"geofence", "geofences", `App\Domain\Geospatial\Models\Geofence`, "", "organization_id", "", "", ""},
+	{"batch", "geofence_activation_batches", `App\Domain\Geospatial\Models\GeofenceActivationBatch`, "", "organization_id", "", "", ""},
+	{"type", "entity_types", `App\Domain\Entities\Models\EntityType`, "", "organization_id", "", "", ""},
+	{"entity", "entities", `App\Domain\Entities\Models\Entity`, "", "organization_id", "", "", ""},
+	{"site", "entities", `App\Domain\Devices\Models\Site`, "", "organization_id", `archived_at is null and entity_type_id in (select id from public.entity_types where key = 'site')`, "", ""},
 }
 
 // Binding is a path model another domain binds: a domain registers its own from an init
@@ -111,11 +114,14 @@ type Binding struct {
 	// Scope narrows the rows, as a model's global scope does (`deleted_at is null` for
 	// a soft-deleting model), or is "".
 	Scope string
+	// Under is a segment the path must hold before the parameter (`device-profiles`), or
+	// "" for any.
+	Under string
 }
 
 // Bind registers a binding. It is meant for init functions.
 func Bind(binding Binding) {
-	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization, binding.Scope, binding.Key})
+	pathModels = append(pathModels, pathModel{binding.Parameter, binding.Table, binding.Class, binding.After, binding.Organization, binding.Scope, binding.Key, binding.Under})
 }
 
 func (c *Context) BoundAt(param string) *Bound { return c.bound[param] }
@@ -324,7 +330,8 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 	bound := map[string]*Bound{}
 	for _, model := range pathModels {
 		named := r.PathValue(model.param)
-		if named == "" || (model.after != "" && !strings.Contains(r.URL.Path+"/", "/"+model.after+"/"+named+"/")) {
+		if named == "" || (model.after != "" && !strings.Contains(r.URL.Path+"/", "/"+model.after+"/"+named+"/")) ||
+			(model.under != "" && !strings.Contains(r.URL.Path, "/"+model.under+"/")) {
 			continue
 		}
 		organizationColumn := "0"

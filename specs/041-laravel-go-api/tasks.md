@@ -655,6 +655,18 @@ Notes from building Phase 4:
   The sites API (the compatibility view of the active Site entities: list, make,
   change, delete, and the organization's own time zone) runs on the same tree code;
   the contract now lists the 422 a site change answers.
+  Placements port where a device is in the tree: placed at an entity under leaf names
+  (each must name one of the device's parameters, follow the path-name rules and be free
+  there), moved (the old placement ends as `moved`), taken out, its history (the current
+  placement first), and the devices at an entity or anywhere in its branch. Placing it
+  where it already is, under the same names in the same order, changes nothing and
+  logs nothing.
+  One parameter is placed apart under a leaf name (its key by default), checked
+  against the names at the entity without that parameter itself. The points at an
+  entity, or in its coverage, are listed by path with the runtime's latest scalar
+  readings, which are unknown when the runtime cannot answer. A device's
+  `parameters/{parameter}` is a parameter UUID, so the profile-parameter binding now
+  applies only under `device-profiles/`.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read
@@ -1041,6 +1053,15 @@ Notes from building Phase 4:
   Archiving an automation that runs asks for a disable deployment first, through the
   same request Part 10c ports; one still being activated is refused, and restoring
   takes any workflow back to the lists. Neither touches when the draft last changed.
+  Part 14b ports what an organization's automation pages read about running
+  automations: the automation directory (where each stands, what starts it and its
+  latest problem, 25 a page), the alert limits applied automations hold on a set of
+  devices (the definition's limits worked out as `DeploymentGraph::alertLimits` does,
+  checked against the shared fixture), and an automation's execution history: the
+  series band with the deployed steps described, the timeline and one evaluation with
+  its trace and the actions it asked for. A refusal from the runtime is a 503 on both
+  builds. `min` and `max` now compare a number exactly, as Laravel's BigNumber does,
+  so an id past the largest integer is refused for both reasons.
 - [x] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
