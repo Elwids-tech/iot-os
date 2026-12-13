@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 
 	"app/domain/audit"
 	"app/support/api"
+	"app/support/logic"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -279,58 +279,7 @@ func phpKeyLess(a, b string) bool {
 }
 
 // looseEqual is PHP 8's `==`.
-func looseEqual(a, b php.Value) bool {
-	if a == nil || b == nil {
-		other := a
-		if a == nil {
-			other = b
-		}
-		if text, isText := other.(string); isText {
-			return text == ""
-		}
-
-		return !rules.Truthy(other)
-	}
-	if x, isBool := a.(bool); isBool {
-		return x == rules.Truthy(b)
-	}
-	if y, isBool := b.(bool); isBool {
-		return y == rules.Truthy(a)
-	}
-	left, leftArray := php.ObjectOf(a)
-	right, rightArray := php.ObjectOf(b)
-	if leftArray || rightArray {
-		if !leftArray || !rightArray || len(left.Keys) != len(right.Keys) {
-			return false
-		}
-		for _, key := range left.Keys {
-			other, has := right.Get(key)
-			if !has || !looseEqual(left.Values[key], other) {
-				return false
-			}
-		}
-
-		return true
-	}
-	x, xText := a.(string)
-	y, yText := b.(string)
-	if xText && yText {
-		m, mNumber := rules.Numeric(x)
-		n, nNumber := rules.Numeric(y)
-		if mNumber && nNumber {
-			return m == n
-		}
-
-		return x == y
-	}
-	m, mNumber := rules.Numeric(a)
-	n, nNumber := rules.Numeric(b)
-	if mNumber && nNumber {
-		return m == n && !math.IsNaN(m)
-	}
-	// A number and text that is no number compare as text.
-	return rules.String(a) == rules.String(b)
-}
+func looseEqual(a, b php.Value) bool { return logic.LooseEqual(a, b) }
 
 // workflowReport applies what the runtime reports of a workflow's execution
 // (WorkflowDeploymentService::event).

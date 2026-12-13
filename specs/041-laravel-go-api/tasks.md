@@ -758,6 +758,14 @@ Notes from building Phase 4:
   to a place of the transport, and deleting a binding. A name the profile already uses
   and a parameter mapped twice in one direction answer on `code`, as every unique
   profile item does on PHP.
+
+  Part 12l-3f ports trying a profile's settings on samples (preview): a sample checked
+  against a parameter's type, format and rule, converted as it arrives, or a
+  calculation worked out over samples. The bounded JSON Logic evaluator moved to
+  support/logic, shared with the device domain, and now carries PHP's messages (the
+  preview shows them) and carries on in floats past the 64-bit range as PHP does. Part
+  12l-3g ports the gateway health profile, made and published once from the SDK's
+  health metrics; publishing is one function both use.
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
