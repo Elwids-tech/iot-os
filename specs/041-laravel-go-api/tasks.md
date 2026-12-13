@@ -893,6 +893,13 @@ Notes from building Phase 4:
   discovered sources, each a page of a directory, one source, and a source's review.
   The devices view lends its gateway and source builders (`devices/sources.go`) to the
   directory. Laravel's `accepted_if` rule joins `support/rules`.
+  Part 13e (#476) reaches a data source through the adapter manager: a platform MQTT
+  source's device credentials made, downloaded again as a connection kit (the settings,
+  the broker's CA and a quick start, zipped with `archive/zip`; the zip's bytes differ
+  from PHP's, its files do not), rotated and revoked; Fetch now on a polling source, six
+  a minute per source, its outcome kept in the source's health; and the connection test.
+  The contract lists the 503 each passes on when the manager cannot be reached. Reading
+  an activation batch waits for activating sources (T066), which writes it.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification

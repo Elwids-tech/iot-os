@@ -1492,6 +1492,30 @@
     "discovery.review": {
       "contract": "sha256:25810c58d91c4b6c4ef58e24d7dac992628d5b22c7046c8c2ce68863ff431ef3",
       "ported_in": "474"
+    },
+    "adapter.credential": {
+      "contract": "sha256:8e2cbb431d099b5bf504304327405c84d1bfc8efb4a36cda7bd9b2b7442d9f73",
+      "ported_in": "476"
+    },
+    "adapter.kit": {
+      "contract": "sha256:220708eac6976f40c1c40a63b75078335ac6cfdaf9ae4fd5a3ac72f93010ab3c",
+      "ported_in": "476"
+    },
+    "adapter.rotate": {
+      "contract": "sha256:8a80983c983ca954fc0dc9877ab45ace7e8b296235d4abd08cd67c90b483fdfb",
+      "ported_in": "476"
+    },
+    "adapter.revoke": {
+      "contract": "sha256:662bae25e6f21cacc601b73599ebcc47f4432fff79f17963b687aa4b057c3b8c",
+      "ported_in": "476"
+    },
+    "polling.fetch": {
+      "contract": "sha256:f59d72f1aa430337f3f4d7bc3ed330b3d87a694cea95c11d1ef5d3583db78a22",
+      "ported_in": "476"
+    },
+    "adapter.connectionTest": {
+      "contract": "sha256:1ceb61a8bfedbc7eca9a02ac21673c23cee9072ca4b8cc061f95adf7e5b6bab3",
+      "ported_in": "476"
     }
   }
 }
