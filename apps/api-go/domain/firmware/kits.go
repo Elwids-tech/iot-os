@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,6 +24,7 @@ import (
 	"app/domain/access"
 	"app/domain/audit"
 	"app/domain/authentication"
+	"app/domain/broker"
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
@@ -56,6 +56,10 @@ func answered(err error) *web.Response {
 	var stop *refused
 	if errors.As(err, &stop) {
 		return stop.response
+	}
+	var unavailable *broker.Unavailable
+	if errors.As(err, &unavailable) {
+		return api.Message(http.StatusServiceUnavailable, unavailable.Message)
 	}
 	var refusal *refusal
 	if errors.As(err, &refusal) {
@@ -217,32 +221,32 @@ func endpointOf(ctx context.Context) (*brokerEndpoint, error) {
 
 // connectionKitFiles is DeviceConnectionKit::files: device-config.json, ca.crt and
 // quickstart.md for a provisioned direct device.
-func connectionKitFiles(ctx context.Context, device *kitDevice, setup *onboarding, gateway *kitGateway) ([]file, error) {
+func connectionKitFiles(ctx context.Context, device *kitDevice, setup *onboarding, gateway *kitGateway) ([]file, *php.Object, string, error) {
 	if setup.Mode != "direct" || setup.ProvisionedAt == nil {
-		return nil, abort(http.StatusUnprocessableEntity, "Provision this direct connection before downloading its kit.")
+		return nil, nil, "", abort(http.StatusUnprocessableEntity, "Provision this direct connection before downloading its kit.")
 	}
 	if device.Lifecycle == "archived" {
-		return nil, abort(http.StatusUnprocessableEntity, "Archived devices cannot download connection kits.")
+		return nil, nil, "", abort(http.StatusUnprocessableEntity, "Archived devices cannot download connection kits.")
 	}
 	endpoint, err := endpointOf(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, "", err
 	}
 	definitions, err := db.Select[string](ctx, `select definition::text from public.device_profile_artifacts where id = ?`, setup.ArtifactID)
 	if err != nil || len(definitions) == 0 {
-		return nil, errors.Join(err, errors.New("the onboarding's artifact is missing"))
+		return nil, nil, "", errors.Join(err, errors.New("the onboarding's artifact is missing"))
 	}
 	definition, _ := php.Decode([]byte(definitions[0]))
 	var parameters []*php.Object
 	for _, item := range items(lookup(definition, "parameters")) {
 		parameter, isObject := item.(*php.Object)
 		if !isObject {
-			return nil, errors.New("a parameter is not an object")
+			return nil, nil, "", errors.New("a parameter is not an object")
 		}
 		reports, hasReports := parameter.Get("reports_state")
 		kind, hasKind := parameter.Get("kind")
 		if !hasReports || !hasKind {
-			return nil, errors.New("a parameter has no reports_state or kind")
+			return nil, nil, "", errors.New("a parameter has no reports_state or kind")
 		}
 		if truthy(reports) && kind != "derived" {
 			parameters = append(parameters, parameter)
@@ -264,7 +268,7 @@ func connectionKitFiles(ctx context.Context, device *kitDevice, setup *onboardin
 	for _, parameter := range parameters {
 		label, hasLabel := parameter.Get("label")
 		if !hasLabel {
-			return nil, errors.New("Undefined array key \"label\"")
+			return nil, nil, "", errors.New("Undefined array key \"label\"")
 		}
 		unit := parameter.Values["unit"]
 		metric := php.NewObject()
@@ -282,7 +286,7 @@ func connectionKitFiles(ctx context.Context, device *kitDevice, setup *onboardin
 	config.Set("metrics", metrics)
 	var pretty bytes.Buffer
 	if err := json.Indent(&pretty, []byte(php.EncodeFlags(config, true, false)), "", "    "); err != nil {
-		return nil, err
+		return nil, nil, "", err
 	}
 	group, edge := orEmpty(gateway.GroupID), gateway.EdgeNodeID
 	readme := "# Connect " + device.Name + "\n\n" +
@@ -297,7 +301,7 @@ func connectionKitFiles(ctx context.Context, device *kitDevice, setup *onboardin
 		"Broker: " + endpoint.url + "\n" +
 		"Use a hostname reachable from the hardware and present in the broker certificate. localhost works only on the machine hosting the broker. Ask the administrator to configure the public endpoint for other hardware.\n"
 
-	return []file{{"device-config.json", pretty.String()}, {"ca.crt", endpoint.ca}, {"quickstart.md", readme}}, nil
+	return []file{{"device-config.json", pretty.String()}, {"ca.crt", endpoint.ca}, {"quickstart.md", readme}}, config, endpoint.ca, nil
 }
 
 // settingsValues are what the settings files are rendered from.
@@ -384,7 +388,7 @@ func deviceSettings(ctx context.Context, made builder, device *kitDevice) ([]fil
 	if err != nil || gateway == nil {
 		return nil, errors.Join(err, errors.New("the onboarding's gateway is missing"))
 	}
-	kit, err := connectionKitFiles(ctx, device, setup, gateway)
+	kit, _, _, err := connectionKitFiles(ctx, device, setup, gateway)
 	if err != nil {
 		return nil, err
 	}
@@ -437,54 +441,7 @@ func adapterMessage(name string) string {
 // provisionGateway is BrokerProvisioner::gateway: broker-admin replaces the gateway's
 // password and rules with what it may publish and subscribe to.
 func provisionGateway(ctx context.Context, gateway *kitGateway) error {
-	deployment := settings.From(ctx)
-	if deployment.BrokerAdminToken == "" {
-		return abort(http.StatusServiceUnavailable, "Broker provisioning is not configured.")
-	}
-	root := "spBv1.0/" + orEmpty(gateway.GroupID) + "/"
-	rule := func(action, topic string) *php.Object {
-		out := php.NewObject()
-		out.Set("permission", "allow")
-		out.Set("action", action)
-		out.Set("topic", topic)
-
-		return out
-	}
-	rulesList := php.List{}
-	for _, kind := range []string{"NBIRTH", "NDATA", "NDEATH"} {
-		rulesList = append(rulesList, rule("publish", root+kind+"/"+gateway.EdgeNodeID))
-	}
-	for _, kind := range []string{"DBIRTH", "DDATA", "DDEATH"} {
-		rulesList = append(rulesList, rule("publish", root+kind+"/"+gateway.EdgeNodeID+"/+"))
-	}
-	rulesList = append(rulesList, rule("subscribe", root+"NCMD/"+gateway.EdgeNodeID),
-		rule("subscribe", root+"DCMD/"+gateway.EdgeNodeID+"/+"),
-		rule("subscribe", "spBv1.0/STATE/"+orEmpty(gateway.HostID)))
-	body := php.NewObject()
-	body.Set("username", *gateway.Username)
-	body.Set("password", *gateway.Password)
-	body.Set("rules", rulesList)
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodPut, strings.TrimRight(deployment.BrokerAdminURL, "/")+"/clients", strings.NewReader(string(php.Encode(body))))
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Authorization", "Bearer "+deployment.BrokerAdminToken)
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("Content-Type", "application/json")
-	client := &http.Client{Timeout: 30 * time.Second}
-	response, err := client.Do(request)
-	if err != nil {
-		// Laravel's client throws a ConnectionException: a server error.
-		return fmt.Errorf("broker-admin: %w", err)
-	}
-	_, _ = io.Copy(io.Discard, response.Body)
-	response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return abort(http.StatusServiceUnavailable, "Broker credential or namespace provisioning failed.")
-	}
-
-	return nil
+	return broker.Gateway(ctx, *gateway.Username, *gateway.Password, orEmpty(gateway.GroupID), gateway.EdgeNodeID, orEmpty(gateway.HostID))
 }
 
 // recordDownload is FirmwareKitController::record: what the kit was built from, never
@@ -796,3 +753,43 @@ func latest(ctx context.Context, profileUUID string, organization int64) (*profi
 
 	return revisionsOf(ctx, *found[0].Artifact, found[0].UUID, found[0].ID, *found[0].Revision)
 }
+
+// Kit is DeviceConnectionKit::make: a direct device's connection kit zipped, with its
+// configuration and the broker's CA beside it.
+type Kit struct {
+	Filename, ArchiveBase64, CA string
+	Config                      *php.Object
+	Archive                     []byte
+}
+
+// ConnectionKit makes the kit of the device's onboarding; an error is a refusal Answer
+// turns into its response, or a server error.
+func ConnectionKit(ctx context.Context, deviceID int64) (*Kit, error) {
+	found, err := db.Select[kitDevice](ctx, `select id, uuid::text as uuid, code, name, lifecycle, applied_configuration_uuid::text as applied_configuration_uuid
+		from public.devices where id = ?`, deviceID)
+	if err != nil || len(found) == 0 {
+		return nil, errors.Join(err, errors.New("the device is missing"))
+	}
+	device := &found[0]
+	setup, err := onboardingOf(ctx, device.ID)
+	if err != nil || setup == nil {
+		return nil, errors.Join(err, errors.New("the device has no onboarding"))
+	}
+	gateway, err := gatewayByID(ctx, setup.GatewayID)
+	if err != nil || gateway == nil {
+		return nil, errors.Join(err, errors.New("the onboarding's gateway is missing"))
+	}
+	files, config, ca, err := connectionKitFiles(ctx, device, setup, gateway)
+	if err != nil {
+		return nil, err
+	}
+	archive, err := zipped(files, date.Now(ctx).Add(-24*time.Hour))
+	if err != nil {
+		return nil, err
+	}
+
+	return &Kit{Filename: device.Code + "-connection-kit.zip", ArchiveBase64: base64.StdEncoding.EncodeToString(archive), CA: ca, Config: config, Archive: archive}, nil
+}
+
+// Answer is the response an error from this package ends a request with.
+func Answer(err error) *web.Response { return answered(err) }
