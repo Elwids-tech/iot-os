@@ -334,6 +334,8 @@ operations:
     summary: Ask the server what it offers
     description: Lists the server's endpoints with their security and certificate. A certificate that is not the accepted one waits for review in `pending_server_certificate`.
     responses:
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
       '200':
         description: What the server offers, and the connection.
         content:
@@ -406,6 +408,8 @@ operations:
     summary: Test the connection
     description: Opens a session and records the result on the connection. A failure answers 200 with `connected` false, `reason` and `fix`.
     responses:
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
       '200':
         description: The result and the connection.
         content:
@@ -527,12 +531,16 @@ operations:
         $ref: '#/components/responses/AdapterConnection'
   POST /v1/organizations/{organization}/adapter-connections/{connection}/resume:
     responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
       '200':
         $ref: '#/components/responses/AdapterConnection'
   GET /v1/organizations/{organization}/adapter-connections/{connection}/nodes:
     summary: Browse one level of the server's address space
     description: Children of `parent` (nsu=<uri>;<id>), or of the Objects folder when it is left out, a page at a time.
     responses:
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
       '200':
         description: One page of children.
         content:
@@ -558,6 +566,8 @@ operations:
   POST /v1/organizations/{organization}/adapter-connections/{connection}/nodes/read:
     summary: Read the current values of up to 200 nodes
     responses:
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
       '200':
         description: Each node's value, unit and quality.
         content:
@@ -581,6 +591,8 @@ operations:
   POST /v1/organizations/{organization}/adapter-connections/{connection}/nodes/search:
     summary: Search the address space by name
     responses:
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
       '200':
         description: Matches with their paths; `truncated` when the search stopped early.
         content:

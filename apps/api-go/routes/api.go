@@ -108,6 +108,9 @@ var connectionTestLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(6, "user"
 // counter.
 var conversationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", personKey)}}
 
+// personTwentyLimit is `throttle:20,1` on a signed-in route, on the person's one counter.
+var personTwentyLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", personKey)}}
+
 // messageLimit is sending the assistant a message, `throttle:20,1`, on the same counter.
 var messageLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", personKey)}}
 
@@ -260,6 +263,17 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.Connections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.Connection, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/client-certificate", Handler: adapters.ClientCertificate, SignedIn: true, Organization: true},
+	// OPC UA connections saved, paused, tried and browsed (spec 041, Part 13f).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.CreateConnection, SignedIn: true, Organization: true, Throttle: &personTwentyLimit},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.UpdateConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.DeleteConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/endpoints", Handler: adapters.ConnectionEndpoints, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/test", Handler: adapters.TestConnection, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/pause", Handler: adapters.PauseConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/resume", Handler: adapters.ResumeConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes", Handler: adapters.ConnectionNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/read", Handler: adapters.ReadNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/search", Handler: adapters.SearchNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/last-report", Handler: adapters.LastReport, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
