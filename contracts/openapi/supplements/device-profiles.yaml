@@ -280,3 +280,10 @@ operations:
       # An archived profile: a message only.
       '422':
         $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/preview:
+    responses:
+      '409':
+        $ref: '#/components/responses/DraftConflict'
+      # The input failed validation, or a conversion was refused (on `ingress_conversion` or `value`).
+      '422':
+        $ref: '#/components/responses/Unprocessable'
