@@ -542,4 +542,3 @@ func textValue(text *string) php.Value {
 
 	return *text
 }
-
