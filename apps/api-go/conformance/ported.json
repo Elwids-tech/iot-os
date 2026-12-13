@@ -1944,6 +1944,26 @@
     "v1.admin.billing.credit-notes.csv": {
       "contract": "sha256:e80c98fb76d0b174ee80187c9ea5cbdccc29bfb341066a1f68a591642481d249",
       "ported_in": "486"
+    },
+    "v1.admin.billing-accounts.invoices.store": {
+      "contract": "sha256:57b16dfc8d131be8f8286f2c89b93fce7b5aa82010cc639d04848a4735b78d69",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.invoices.recalculate": {
+      "contract": "sha256:e0fa2cdcda1b0536e58a3801a2a8a6c29a524eabd9627d235c9bebc42b64df0d",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.invoices.adjustments.store": {
+      "contract": "sha256:f808a33b453f735554431266c77f618744e91675c39ecc93507ad5b2478bb209",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.invoices.adjustments.destroy": {
+      "contract": "sha256:e50ee2c476be5133564362e63d17daf25a5562e33ac42276990323dd1c167a14",
+      "ported_in": "PENDING"
+    },
+    "v1.admin.billing.invoices.payments.store": {
+      "contract": "sha256:c691bdd3024e0808f0fd8e29d62f87294fee710dc2695e7d8cb48b8222fc1175",
+      "ported_in": "PENDING"
     }
   }
 }

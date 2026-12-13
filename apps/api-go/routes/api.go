@@ -212,6 +212,11 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/admin/billing/invoices/waiting", Handler: billing.WaitingInvoices, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/billing/invoices/{invoice}", Handler: billing.PlatformInvoice, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/billing/invoices/{invoice}.csv", Handler: billing.PlatformInvoiceCSV, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/invoices", Handler: billing.DraftInvoice, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/recalculate", Handler: billing.RecalculateInvoice, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/adjustments", Handler: billing.AddAdjustment, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing/invoices/{invoice}/adjustments/{line}", Handler: billing.RemoveAdjustment, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/payments", Handler: billing.RecordPayment, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/billing/credit-notes/{creditNote}.csv", Handler: billing.PlatformCreditNoteCSV, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/billing-account", Handler: billing.MoveOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/building-writes", Handler: administration.PlatformBuildingWrites, SignedIn: true},
@@ -836,7 +841,7 @@ var uuids = map[string]bool{
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
 // each with the most digits it may have, or 0 for any number of them (a dashboard's
 // version is `[0-9]{1,9}`).
-var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0, "{revision}": 0}
+var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0, "{revision}": 0, "{line}": 0}
 
 // shapes are the path parameters the PHP routes constrain with a pattern of their own
 // (`->where('preset', '[a-z_]+')`).

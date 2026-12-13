@@ -137,6 +137,20 @@ func WaitingInvoices(r *web.Request) *web.Response {
 // platformInvoice is the invoice the path names; route binding answers before the
 // permission is checked.
 func platformInvoice(r *web.Request) (*invoiceRow, *web.Response) {
+	invoice, refused := boundInvoice(r)
+	if refused != nil {
+		return nil, refused
+	}
+	if _, refused := billingStaff(r); refused != nil {
+		return nil, refused
+	}
+
+	return invoice, nil
+}
+
+// boundInvoice is the `{invoice}` the path names, before any check: a form request
+// validates between the two.
+func boundInvoice(r *web.Request) (*invoiceRow, *web.Response) {
 	uuid := r.PathValue("invoice")
 	rows, err := invoicesWhere(r, `invoice.uuid = ?::uuid`, uuid)
 	if err != nil {
@@ -145,9 +159,6 @@ func platformInvoice(r *web.Request) (*invoiceRow, *web.Response) {
 	if len(rows) == 0 {
 		// Route binding answers before the no-store middleware.
 		return nil, api.Early(api.Message(http.StatusNotFound, "No query results for model ["+invoiceClass+"] "+uuid))
-	}
-	if _, refused := billingStaff(r); refused != nil {
-		return nil, refused
 	}
 
 	return &rows[0], nil
