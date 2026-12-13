@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -13,6 +15,9 @@ import (
 // RuntimeToken is the token tooling/api-go/record-examples.php gives the PHP
 // application for the device runtime; the fake here expects the same.
 const RuntimeToken = "recorded-runtime-token-0123456789"
+
+// ManagerToken is the token it gives the adapter manager, which the same fake answers.
+const ManagerToken = "recorded-manager-token-0123456789"
 
 // Runtime is a fake device runtime. Before a recorded request is replayed it is told
 // what the PHP application asked the runtime then, and what the runtime answered; it
@@ -128,6 +133,14 @@ func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 				rt.t.Errorf("example %s: %s in what was sent the runtime is not a time: %s", name, place, body)
 			}
 			atMoment(sent, place)
+		}
+		for place, pattern := range want.Patterned {
+			shape := regexp.MustCompile(pattern)
+			matches := func(text string) (string, bool) { return "a secret shaped " + pattern, shape.MatchString(text) }
+			if !placed(got, strings.Split(place, "."), matches) {
+				rt.t.Errorf("example %s: %s in what was sent the runtime does not match %s: %s", name, place, pattern, body)
+			}
+			placed(sent, strings.Split(place, "."), matches)
 		}
 		for _, list := range want.Unordered {
 			unordered(got, list)

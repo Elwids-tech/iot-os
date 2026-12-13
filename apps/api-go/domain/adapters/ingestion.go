@@ -8,6 +8,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"app/domain/devices"
 	"app/support/php"
 	"app/support/rules"
 )
@@ -18,25 +19,13 @@ import (
 // unknown, never ok.
 
 // IngestionCheck is one check as IngestionDiagnostics::check writes it.
-func IngestionCheck(check, status, detail string) *php.Object {
-	out := php.NewObject()
-	out.Set("check", check)
-	out.Set("status", status)
-	out.Set("detail", detail)
+var IngestionCheck = devices.IngestionCheck
 
-	return out
-}
-
-// Diagnosed is a data source of an organization with its checks, for the agent tool
-// get_ingestion_diagnostics; nil where the organization has no such source.
-type Diagnosed struct {
-	UUID   string
-	Name   string
-	Checks php.List
-}
+// Diagnostics is what the agent tool get_ingestion_diagnostics asks of data sources.
+var Diagnostics = devices.SourceDiagnostics{Diagnose: Diagnose, Checks: IngestionChecks}
 
 // Diagnose is IngestionDiagnostics::adapter of the organization's data source uuid.
-func Diagnose(ctx context.Context, organizationID int64, uuid string, now time.Time) (*Diagnosed, error) {
+func Diagnose(ctx context.Context, organizationID int64, uuid string, now time.Time) (*devices.DiagnosedSource, error) {
 	found, err := db.Select[adapterRow](ctx, `select `+adapterColumns+` from public.device_adapters
 		where organization_id = ? and uuid::text = lower(?) order by id limit 1`, organizationID, uuid)
 	if err != nil || len(found) == 0 {
@@ -47,7 +36,7 @@ func Diagnose(ctx context.Context, organizationID int64, uuid string, now time.T
 		return nil, err
 	}
 
-	return &Diagnosed{UUID: found[0].UUID, Name: found[0].Name, Checks: checks}, nil
+	return &devices.DiagnosedSource{UUID: found[0].UUID, Name: found[0].Name, Checks: checks}, nil
 }
 
 // IngestionChecks is IngestionDiagnostics::adapter of the data source id, the checks a
