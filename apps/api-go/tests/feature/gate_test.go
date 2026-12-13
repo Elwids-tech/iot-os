@@ -75,10 +75,13 @@ func TestARefusalNeedsNoSignInAndComesBeforeValidation(t *testing.T) {
 	tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)
 }
 
+// unknownInvoice names an invoice for the operations no build serves yet (its PDF).
+const unknownInvoice = "0b1a0000-0000-4000-8000-00000000dead"
+
 func TestAHeadRequestIsRefusedAsItsGetOperation(t *testing.T) {
 	client := tests.New(t)
 
-	client.Head("/api/v1/billing-accounts").AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
+	client.Head("/api/v1/admin/billing/invoices/"+unknownInvoice+".pdf").AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
 }
 
 func TestAnUnknownPathGetsTheOrdinary404(t *testing.T) {
@@ -151,12 +154,12 @@ func operation(t *testing.T, id string) buildinfo.Operation {
 }
 
 func TestAnOperationOnTheListWithTheCurrentHashIsOpen(t *testing.T) {
-	me := operation(t, "v1.billing-accounts.index")
+	me := operation(t, "v1.admin.billing.invoices.pdf")
 	listed(t, map[string]ported.Entry{me.ID: {Contract: me.Hash, PortedIn: "0"}})
 	client := tests.New(t)
 
 	// Nothing serves it in this test, so past the gate it is the router's 404.
-	res := client.GetJSON(me.Path)
+	res := client.GetJSON(strings.Replace(me.Path, "{invoice}", unknownInvoice, 1))
 
 	res.AssertStatus(http.StatusNotFound)
 	if conformance.StateOf(me.ID) != conformance.Open || conformance.OpenCount() != 1 {
