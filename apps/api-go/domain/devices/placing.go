@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,8 +57,25 @@ type placementDevice struct {
 // placeDevice is Placements::place without leaf names and without its own log entry
 // (a device edit records one `device.updated`).
 func placeDevice(ctx context.Context, device placementDevice, entity int64, actor *int64, now time.Time) error {
+	_, err := placeDeviceAt(ctx, device, entity, actor, nil, now)
+
+	return err
+}
+
+// placed is what placing did: the placement now current, and whether it is new, with
+// the path of the place the device left.
+type placed struct {
+	ID       int64
+	Created  bool
+	FromPath *string
+}
+
+// placeDeviceAt is Placements::place without its own log entry: the device placed at
+// the entity under the leaf names given (parameter UUID => name, nil for none). Placed
+// there already under the same names, nothing changes.
+func placeDeviceAt(ctx context.Context, device placementDevice, entity int64, actor *int64, leaves *php.Object, now time.Time) (*placed, error) {
 	if err := lockEntityTree(ctx, device.OrganizationID); err != nil {
-		return err
+		return nil, err
 	}
 	found, err := db.Select[struct {
 		ID             int64
@@ -69,45 +87,57 @@ func placeDevice(ctx context.Context, device placementDevice, entity int64, acto
 	}](ctx, `select e.id, e.organization_id, e.name, e.archived_at is not null as archived, t.accepts_devices, t.name as type_name
 		from public.entities e join public.entity_types t on t.id = e.entity_type_id where e.id = ?`, entity)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(found) == 0 {
-		return &placementRefusal{"entity_uuid", "Choose a place in this device's organization."}
+		return nil, &placementRefusal{"entity_uuid", "Choose a place in this device's organization."}
 	}
 	place := found[0]
 	switch {
 	case place.OrganizationID != device.OrganizationID:
-		return &placementRefusal{"entity_uuid", "Choose a place in this device's organization."}
+		return nil, &placementRefusal{"entity_uuid", "Choose a place in this device's organization."}
 	case place.Archived:
-		return &placementRefusal{"entity_uuid", place.Name + " is archived."}
+		return nil, &placementRefusal{"entity_uuid", place.Name + " is archived."}
 	case !place.AcceptsDevices:
-		return &placementRefusal{"entity_uuid", "Devices cannot be placed on a " + place.TypeName + "."}
+		return nil, &placementRefusal{"entity_uuid", "Devices cannot be placed on a " + place.TypeName + "."}
 	case device.Lifecycle == "archived":
-		return &placementRefusal{"entity_uuid", "Archived devices are read-only."}
+		return nil, &placementRefusal{"entity_uuid", "Archived devices are read-only."}
 	}
 	current, err := currentPlacement(ctx, device.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if current != nil && current.EntityID == entity && current.noLeafNames() {
-		return nil
+	if current != nil && current.EntityID == entity && current.sameLeafNames(leaves) {
+		return &placed{ID: current.ID}, nil
 	}
-	if err := checkDeviceLeaves(ctx, device.ID, entity); err != nil {
-		return err
+	if err := checkDeviceLeaves(ctx, device.ID, entity, leaves); err != nil {
+		return nil, err
 	}
 	stamp := now.UTC().Truncate(time.Second)
+	result := &placed{Created: true}
 	if current != nil {
 		if _, err := db.Exec(ctx, `update public.entity_placements set ended_at = ?, end_reason = ?, ended_by = ? where id = ?`,
 			stamp, placementMoved, actor, current.ID); err != nil {
-			return err
+			return nil, err
 		}
+		from, err := db.SelectOne[string](ctx, `select path from public.entities where id = ?`, current.EntityID)
+		if err != nil {
+			return nil, err
+		}
+		result.FromPath = &from
 	}
-	if _, err := db.Exec(ctx, `insert into public.entity_placements (uuid, organization_id, device_id, entity_id, leaf_names, started_at, started_by)
-		values (gen_random_uuid(), ?, ?, ?, null, ?, ?)`, device.OrganizationID, device.ID, entity, stamp, actor); err != nil {
-		return err
+	var names *string
+	if leaves != nil && len(leaves.Keys) > 0 {
+		text := string(php.Encode(leaves))
+		names = &text
+	}
+	result.ID, err = db.SelectOne[int64](ctx, `insert into public.entity_placements (uuid, organization_id, device_id, entity_id, leaf_names, started_at, started_by)
+		values (gen_random_uuid(), ?, ?, ?, ?::json, ?, ?) returning id`, device.OrganizationID, device.ID, entity, names, stamp, actor)
+	if err != nil {
+		return nil, err
 	}
 
-	return refreshDeviceAnchors(ctx, device.ID)
+	return result, refreshDeviceAnchors(ctx, device.ID)
 }
 
 // endDevicePlacement is Placements::end without its own log entry: the device is no
@@ -146,20 +176,39 @@ type currentPlacementRow struct {
 	LeafNames *string
 }
 
-// noLeafNames is whether the placement names none of its leaves itself.
-func (p currentPlacementRow) noLeafNames() bool {
-	if p.LeafNames == nil {
-		return true
+// sameLeafNames is PHP's `($current->leaf_names ?? []) === $leafNames`: the same names
+// for the same parameters, in the same order.
+func (p currentPlacementRow) sameLeafNames(leaves *php.Object) bool {
+	var stored php.Value
+	if p.LeafNames != nil {
+		stored, _ = php.Decode([]byte(*p.LeafNames))
 	}
-	value, _ := php.Decode([]byte(*p.LeafNames))
-	switch value := value.(type) {
-	case nil:
-		return true
+	var keys []string
+	values := map[string]php.Value{}
+	switch stored := stored.(type) {
+	case *php.Object:
+		keys, values = stored.Keys, stored.Values
 	case php.List:
-		return len(value) == 0
+		for i, v := range stored {
+			key := strconv.Itoa(i)
+			keys = append(keys, key)
+			values[key] = v
+		}
+	}
+	given := 0
+	if leaves != nil {
+		given = len(leaves.Keys)
+	}
+	if len(keys) != given {
+		return false
+	}
+	for i, key := range keys {
+		if leaves.Keys[i] != key || !identical(values[key], leaves.Values[key]) {
+			return false
+		}
 	}
 
-	return false
+	return true
 }
 
 func currentPlacement(ctx context.Context, device int64) (*currentPlacementRow, error) {
@@ -257,13 +306,27 @@ func phpStringOf(value php.Value) string {
 	return string(encoded)
 }
 
-// checkDeviceLeaves is Placements::checkLeaves without leaf names: the device's
-// parameters take their keys as names at the entity, which must follow the path-name
-// rules and be free there. Its own placement is left out.
-func checkDeviceLeaves(ctx context.Context, device, entity int64) error {
+// checkDeviceLeaves is Placements::checkLeaves: the names the device's parameters would
+// take at the entity (their leaf names, else their keys) must follow the path-name rules
+// and be free there. Its own placement is left out.
+func checkDeviceLeaves(ctx context.Context, device, entity int64, leaves *php.Object) error {
 	parameters, err := deviceParameterKeys(ctx, device)
-	if err != nil || len(parameters) == 0 {
+	if err != nil {
 		return err
+	}
+	if leaves != nil {
+		for _, uuid := range leaves.Keys {
+			known := false
+			for _, parameter := range parameters {
+				known = known || parameter[0] == uuid
+			}
+			if !known {
+				return &placementRefusal{"leaf_names", "This device has no parameter " + uuid + "."}
+			}
+		}
+	}
+	if len(parameters) == 0 {
+		return nil
 	}
 	elsewhere, err := db.Select[string](ctx, `select parameter_uuid::text from public.parameter_placements where device_id = ? and ended_at is null`, device)
 	if err != nil {
@@ -286,6 +349,11 @@ func checkDeviceLeaves(ctx context.Context, device, entity int64) error {
 			continue
 		}
 		name := parameter[1]
+		if leaves != nil {
+			if leaf, named := leaves.Get(parameter[0]); named {
+				name = phpStringOf(leaf)
+			}
+		}
 		if !pathNamePattern.MatchString(name) {
 			return &placementRefusal{"leaf_names", name + ": " + pathNameRule}
 		}

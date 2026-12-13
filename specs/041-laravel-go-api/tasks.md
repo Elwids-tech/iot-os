@@ -655,6 +655,12 @@ Notes from building Phase 4:
   The sites API (the compatibility view of the active Site entities: list, make,
   change, delete, and the organization's own time zone) runs on the same tree code;
   the contract now lists the 422 a site change answers.
+  Placements port where a device is in the tree: placed at an entity under leaf names
+  (each must name one of the device's parameters, follow the path-name rules and be free
+  there), moved (the old placement ends as `moved`), taken out, its history (the current
+  placement first), and the devices at an entity or anywhere in its branch. Placing it
+  where it already is, under the same names in the same order, changes nothing and
+  logs nothing.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read

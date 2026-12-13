@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Where a device is in the hierarchy (spec 041, Part 13e; spec 009 FR-009): placing a
+ * device at an entity under leaf names, moving it, taking it out, where it has been,
+ * and the devices placed at an entity or in its branch. Run by record-examples.php, in
+ * its scope. The fixtures are SQL a Go test runs again (`placements.setup`); everything
+ * made here goes at the end.
+ */
+
+use Illuminate\Support\Facades\DB;
+
+$placementsSetup = <<<'SQL'
+    do $$
+    declare
+        acme bigint := (select id from public.organizations where slug = 'acme-manufacturing');
+        beacon bigint := (select id from public.organizations where slug = 'beacon-labs');
+        asha bigint := (select id from public.users where email = 'admin@example.test');
+        site_type bigint := (select id from public.entity_types where organization_id = (select id from public.organizations where slug = 'acme-manufacturing') and key = 'site');
+        meter_artifact bigint := (select a.id from public.device_profile_artifacts a join public.device_profiles p on p.id = a.device_profile_id where p.code = 'meter');
+        profile text := '{"parameters":[{"uuid":"00000000-0000-4000-8000-0000000e0a01","key":"temp","label":"Temperature","data_type":"number","reports_state":true},'
+            '{"uuid":"00000000-0000-4000-8000-0000000e0a02","key":"flow","label":"Flow","data_type":"number","reports_state":true}]}';
+    begin
+        -- A bay type that takes no devices.
+        insert into public.entity_types (id, uuid, organization_id, key, name, top_level, parent_type_keys, member_type_keys, accepts_devices, carries_timezone, carries_location, preset_keys, created_at, updated_at) values
+            (987001, '00000000-0000-4000-8000-0000000e0b01', acme, 'bay987', 'Bay', true, '[]', '[]', false, false, false, '[]', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        -- A plant with a line under it, the line holding a point named "temp"; a bay; an archived store.
+        insert into public.entities (id, uuid, organization_id, entity_type_id, parent_id, name, path_name, depth, path, timezone, archived_at, created_at, updated_at) values
+            (987011, '00000000-0000-4000-8000-0000000e0c01', acme, site_type, null, 'Plant 987', 'Plant987', 0, 'Plant987', null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (987012, '00000000-0000-4000-8000-0000000e0c02', acme, site_type, 987011, 'Line 987', 'Line987', 1, 'Plant987/Line987', null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (987013, '00000000-0000-4000-8000-0000000e0c03', acme, 987001, 987012, 'Temperature', 'temp', 2, 'Plant987/Line987/temp', null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (987014, '00000000-0000-4000-8000-0000000e0c04', acme, 987001, null, 'Bay 987', 'Bay987', 0, 'Bay987', null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00'),
+            (987015, '00000000-0000-4000-8000-0000000e0c05', acme, site_type, null, 'Old store', 'OldStore987', 0, 'OldStore987', null, '2026-01-10 09:00:00', '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.entity_closure (ancestor_id, descendant_id, depth) values
+            (987011, 987011, 0), (987012, 987012, 0), (987011, 987012, 1), (987013, 987013, 0), (987012, 987013, 1), (987011, 987013, 2),
+            (987014, 987014, 0), (987015, 987015, 0);
+
+        -- A meter whose parameters are temp and flow, a second one with none yet, and one of Beacon's.
+        insert into public.devices (id, uuid, organization_id, code, name, lifecycle, presence, deployment_status, draft_revision, deployment_generation, state_revision,
+            applied_configuration_uuid, last_applied_configuration_uuid, created_by, created_at, updated_at) values
+            (987021, '00000000-0000-4000-8000-0000000e0d01', acme, 'meter-987', 'Meter 987', 'active', 'online', 'applied', 1, 1, 0,
+                '00000000-0000-4000-8000-0000000e0e01', '00000000-0000-4000-8000-0000000e0e01', asha, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            (987022, '00000000-0000-4000-8000-0000000e0d02', acme, 'gauge-987', 'Gauge 987', 'registered', 'unseen', 'inactive', 1, 0, 0,
+                null, null, asha, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'),
+            (987023, '00000000-0000-4000-8000-0000000e0d03', beacon, 'beacon-987', 'Beacon 987', 'registered', 'unseen', 'inactive', 1, 0, 0,
+                null, null, asha, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+        insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
+            ('00000000-0000-4000-8000-0000000e0e01', 987021, meter_artifact, 1, repeat('7', 64), jsonb_build_object('profile_canonical_json', profile), '2026-01-10 09:00:00+00');
+    end $$;
+    SQL;
+
+DB::unprepared($placementsSetup);
+$examples['placements.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $placementsSetup, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+$placementsOrder = [];
+$placementsBase = '/api/v1/organizations/'.$acme->uuid;
+$placementsMeter = $placementsBase.'/devices/00000000-0000-4000-8000-0000000e0d01';
+$placementsGauge = $placementsBase.'/devices/00000000-0000-4000-8000-0000000e0d02';
+$placementsPlant = '00000000-0000-4000-8000-0000000e0c01';
+$placementsLine = '00000000-0000-4000-8000-0000000e0c02';
+$placementsCall = static function (object $who, string $name, string $method, string $path, ?array $body, int $status) use (&$placementsOrder, $expect): void {
+    $expect($who->send("placements.{$name}", $method, $path, $body), $status, "placements.{$name}");
+    $placementsOrder[] = "placements.{$name}";
+};
+
+$placementsVik = $browser();
+$placementsVik->signIn('placements.login.viewer', $viewer->email);
+$placementsAsha = $browser();
+$placementsAsha->signIn('placements.login', $admin->email);
+
+$placementsCall($placementsVik, 'viewer.place', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => $placementsLine], 403);
+$placementsCall($placementsVik, 'viewer.unplace', 'DELETE', $placementsMeter.'/placement', null, 403);
+$placementsCall($placementsAsha, 'place.invalid', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => 'nope', 'leaf_names' => ['00000000-0000-4000-8000-0000000e0a01' => str_repeat('x', 65)]], 422);
+$placementsCall($placementsAsha, 'place.missing', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => '00000000-0000-4000-8000-0000000effff'], 422);
+$placementsCall($placementsAsha, 'place.bay', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => '00000000-0000-4000-8000-0000000e0c04'], 422);
+$placementsCall($placementsAsha, 'place.archived', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => '00000000-0000-4000-8000-0000000e0c05'], 422);
+$placementsCall($placementsAsha, 'place.clash', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => $placementsLine], 422);
+$placementsCall($placementsAsha, 'place.unknown-leaf', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => $placementsLine, 'leaf_names' => ['00000000-0000-4000-8000-0000000e0aff' => 'other']], 422);
+$placementsCall($placementsAsha, 'place.bad-leaf', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => $placementsLine, 'leaf_names' => ['00000000-0000-4000-8000-0000000e0a01' => 'line temp']], 422);
+$placementsCall($placementsAsha, 'place.line', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => $placementsLine, 'leaf_names' => ['00000000-0000-4000-8000-0000000e0a01' => 'line_temp']], 200);
+$placementsCall($placementsAsha, 'place.same', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => $placementsLine, 'leaf_names' => ['00000000-0000-4000-8000-0000000e0a01' => 'line_temp']], 200);
+$placementsCall($placementsAsha, 'place.plant', 'PUT', $placementsMeter.'/placement', ['entity_uuid' => $placementsPlant], 200);
+$placementsCall($placementsAsha, 'place.gauge', 'PUT', $placementsGauge.'/placement', ['entity_uuid' => $placementsLine], 200);
+$placementsCall($placementsAsha, 'place.other-organization', 'PUT', $placementsBase.'/devices/00000000-0000-4000-8000-0000000e0d03/placement', ['entity_uuid' => $placementsLine], 404);
+$placementsCall($placementsAsha, 'history', 'GET', $placementsMeter.'/placements', null, 200);
+$placementsCall($placementsVik, 'viewer.history', 'GET', $placementsMeter.'/placements', null, 200);
+$placementsCall($placementsAsha, 'devices', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/devices', null, 200);
+$placementsCall($placementsAsha, 'devices.branch', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/devices?branch=1', null, 200);
+$placementsCall($placementsAsha, 'devices.branch.page-two', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/devices?branch=1&page=2', null, 200);
+$placementsCall($placementsAsha, 'devices.invalid', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/devices?branch=yes&page=0', null, 422);
+$placementsCall($placementsVik, 'viewer.devices', 'GET', $placementsBase.'/entities/'.$placementsLine.'/devices', null, 200);
+$placementsCall($placementsAsha, 'unplace', 'DELETE', $placementsMeter.'/placement', null, 204);
+$placementsCall($placementsAsha, 'unplace.again', 'DELETE', $placementsMeter.'/placement', null, 204);
+$placementsCall($placementsAsha, 'history.after', 'GET', $placementsMeter.'/placements', null, 200);
+
+foreach (['place.line', 'place.same'] as $which) {
+    $examples['placements.'.$which]['generated'] = ['data.uuid'];
+    $examples['placements.'.$which]['moments'] = ['data.started_at'];
+}
+foreach (['place.plant', 'place.gauge'] as $which) {
+    $examples['placements.'.$which]['generated'] = ['data.uuid'];
+    $examples['placements.'.$which]['moments'] = ['data.started_at'];
+}
+foreach (['history', 'viewer.history'] as $which) {
+    $examples['placements.'.$which]['generated'] = ['data.0.uuid', 'data.1.uuid'];
+    $examples['placements.'.$which]['moments'] = ['data.0.started_at', 'data.1.started_at', 'data.1.ended_at'];
+}
+$examples['placements.history.after']['generated'] = ['data.0.uuid', 'data.1.uuid'];
+$examples['placements.history.after']['moments'] = ['data.0.started_at', 'data.0.ended_at', 'data.1.started_at', 'data.1.ended_at'];
+
+$placementsEffects = <<<'SQL'
+    select json_build_object(
+        'placements', (select json_agg(json_build_object('device', d.code, 'entity', e.path, 'leaf_names', p.leaf_names, 'ended', p.ended_at is not null,
+            'end_reason', p.end_reason, 'started_by', p.started_by, 'ended_by', p.ended_by) order by p.id)
+            from public.entity_placements p join public.devices d on d.id = p.device_id join public.entities e on e.id = p.entity_id where p.device_id between 987021 and 987023),
+        'devices', (select json_agg(json_build_object('code', d.code, 'entity', d.entity_id, 'site', d.site_id) order by d.id)
+            from public.devices d where d.id between 987021 and 987023),
+        'activity', (select json_agg(json_build_object('event', l.event, 'subject_type', l.subject_type, 'subject_name', l.subject_name,
+            'causer', l.causer_id, 'organization', l.organization_id, 'properties', l.properties::jsonb) order by l.id)
+            from public.activity_log l where l.event in ('device.placed', 'device.unplaced'))
+    )::text as effects
+    SQL;
+$examples['placements.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $placementsEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($placementsEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+$examples['placements.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $placementsOrder, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+
+// Put back what was there.
+$app = $boot();
+DB::unprepared(<<<'SQL'
+    delete from public.activity_log where event in ('device.placed', 'device.unplaced');
+    delete from public.entity_placements where device_id between 987021 and 987023;
+    delete from public.device_configurations where device_id between 987021 and 987023;
+    delete from public.devices where id between 987021 and 987023;
+    delete from public.entity_closure where descendant_id between 987011 and 987015;
+    delete from public.entities where id between 987011 and 987015;
+    delete from public.entity_types where id = 987001;
+    SQL);

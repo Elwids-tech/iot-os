@@ -1492,6 +1492,22 @@
     "discovery.review": {
       "contract": "sha256:25810c58d91c4b6c4ef58e24d7dac992628d5b22c7046c8c2ce68863ff431ef3",
       "ported_in": "474"
+    },
+    "placement.update": {
+      "contract": "sha256:1a6aca94dc16c6d955279f529cdaa91d76f6b86efe203dbcabffeb383a2234f2",
+      "ported_in": "placements"
+    },
+    "placement.destroy": {
+      "contract": "sha256:0dedde65ebb81ea980e62b7aca8219ae9323a175ebf3d6b2400d84ea4f58369c",
+      "ported_in": "placements"
+    },
+    "placement.index": {
+      "contract": "sha256:7da66b6597d57a131d64ce805ff1344ecbab227712153fcb11d8c91c0c97ab75",
+      "ported_in": "placements"
+    },
+    "placement.devices": {
+      "contract": "sha256:7bac9d3eb33da12b43ab313ac0bf14e02ad3d7a92af7568631fd20ee234a66ec",
+      "ported_in": "placements"
     }
   }
 }
