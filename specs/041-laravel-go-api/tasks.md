@@ -886,7 +886,7 @@ Notes from building Phase 4:
   contract lists the 422 a receiver rejection passes on for revoke. The agent tool
   `get_ingestion_diagnostics` now takes the data source checks from the adapters domain
   as an argument (`devices.SourceDiagnostics`), so the devices domain does not import it.
-  Part 13d (#PRNUM) ports telemetry captures (listed, started for a gateway or one device
+  Part 13d (#474) ports telemetry captures (listed, started for a gateway or one device
   on it, shown, stopped, deleted, suspended and resumed through the runtime; diagnosing
   one waits for the assistant) and discovery's reads: the Sparkplug connections, the
   gateways (with their device count and the firmware choice a person may see) and the
