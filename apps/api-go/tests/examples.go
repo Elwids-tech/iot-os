@@ -1,10 +1,13 @@
 package tests
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -51,6 +54,9 @@ type Example struct {
 		KeptSignIn string `json:"kept_sign_in"`
 		// BodyBase64 is a body that is not text, such as a downloaded image, in base64.
 		BodyBase64 string `json:"body_base64"`
+		// Zipped says the body is a zip archive, compared by its entries (names, order,
+		// contents and times): two compressors write the same files as other bytes.
+		Zipped bool `json:"zipped"`
 	} `json:"response"`
 	// At is the time the request was answered at, when the recording set one.
 	At string `json:"at"`
@@ -388,7 +394,11 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Body != string(content) {
+		if want.Zipped {
+			if problem := sameZip([]byte(res.Body), content); problem != "" {
+				differs("the archives differ: %s", problem)
+			}
+		} else if res.Body != string(content) {
 			differs("the bytes differ: %d of them, the PHP application sends %d", len(res.Body), len(content))
 		}
 		want.Body = nil
@@ -786,4 +796,47 @@ func learn(recorded, got any, rewrite map[string]string) {
 			rewrite[was] = made
 		}
 	}
+}
+
+// sameZip says how two zip archives differ in their entries, or "".
+func sameZip(got, want []byte) string {
+	read := func(archive []byte) ([]string, error) {
+		reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+		if err != nil {
+			return nil, err
+		}
+		var entries []string
+		for _, f := range reader.File {
+			opened, err := f.Open()
+			if err != nil {
+				return nil, err
+			}
+			content, err := io.ReadAll(opened)
+			opened.Close()
+			if err != nil {
+				return nil, err
+			}
+			entries = append(entries, fmt.Sprintf("%s at %d/%d:\n%s", f.Name, f.ModifiedDate, f.ModifiedTime, content))
+		}
+
+		return entries, nil
+	}
+	mine, err := read(got)
+	if err != nil {
+		return "this application's is no zip: " + err.Error()
+	}
+	theirs, err := read(want)
+	if err != nil {
+		return "the PHP application's is no zip: " + err.Error()
+	}
+	if len(mine) != len(theirs) {
+		return fmt.Sprintf("%d entries, the PHP application's %d", len(mine), len(theirs))
+	}
+	for i := range mine {
+		if mine[i] != theirs[i] {
+			return fmt.Sprintf("entry %d:\n%s\nthe PHP application's:\n%s", i, mine[i], theirs[i])
+		}
+	}
+
+	return ""
 }

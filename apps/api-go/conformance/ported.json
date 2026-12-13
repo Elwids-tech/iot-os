@@ -1769,6 +1769,26 @@
       "contract": "sha256:7d85dfb8ef98a12d21fa6fee1ef0e2270465eadafb767ac863b7beb95214017d",
       "ported_in": "487"
     },
+    "onboarding.archive": {
+      "contract": "sha256:c672cc2116ed6e5fda8e4da7321a65338bc973a78e813ccf3a502b067550ee1b",
+      "ported_in": "490"
+    },
+    "onboarding.kit": {
+      "contract": "sha256:e450c8fe3afcb00bd2e876c2a3cab00595c91d477bdaa972f84e07912240437f",
+      "ported_in": "490"
+    },
+    "onboarding.provision": {
+      "contract": "sha256:8b05cea73a53827c0f9a1c351f1175643f5d48fcfb8ee891dfa06863b639dc7e",
+      "ported_in": "490"
+    },
+    "onboarding.show": {
+      "contract": "sha256:6d46cfa748e0ae766baa36431a05c4c074b4251ef0445a526be09ac50b3f7e86",
+      "ported_in": "490"
+    },
+    "onboarding.store": {
+      "contract": "sha256:074590ed1b77321d78e76edc6f60f1b75c9a4d88da6a12d5eb397b739db74e0e",
+      "ported_in": "490"
+    },
     "firmwareKit.device": {
       "contract": "sha256:8ef5190b8477711e14f97b1dddd187240a78a5a290a6542b6e26fdfe23474277",
       "ported_in": "487"

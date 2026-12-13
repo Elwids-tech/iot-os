@@ -393,6 +393,12 @@ var Operations = []Operation{
 	// profiles (spec 041, Part 13f).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/firmware/targets", Handler: firmware.Targets, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/firmware/starters", Handler: firmware.Starter, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	// Device onboarding: a setup, a direct connection's broker access and its kit (Part 13g).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-onboardings", Handler: devices.StoreOnboarding, SignedIn: true, Organization: true, Throttle: &personTwentyLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/onboarding", Handler: devices.ShowOnboarding, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/onboarding/provision", Handler: devices.ProvisionOnboarding, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/connection-kit", Handler: devices.OnboardingKit, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/connection-kit/archive", Handler: devices.OnboardingArchive, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	// A device's or gateway's settings, alone or in a firmware kit (Part 13f-2).
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/connection-settings", Handler: firmware.DeviceSettings, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways/{gateway}/connection-settings", Handler: firmware.GatewaySettings, SignedIn: true, Organization: true, Throttle: &personTenLimit},
