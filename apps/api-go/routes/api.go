@@ -22,6 +22,7 @@ import (
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/entities"
+	"app/domain/firmware"
 	"app/domain/geospatial"
 	"app/domain/help"
 	"app/domain/integrations"
@@ -108,6 +109,9 @@ var connectionTestLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(6, "user"
 // conversationLimit is starting an assistant conversation, `throttle:30,1`, on the same
 // counter.
 var conversationLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", personKey)}}
+
+// personTwentyLimit is `throttle:20,1` on a signed-in route, on the person's one counter.
+var personTwentyLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", personKey)}}
 
 // messageLimit is sending the assistant a message, `throttle:20,1`, on the same counter.
 var messageLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", personKey)}}
@@ -197,11 +201,14 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/admin/sign-up-settings", Handler: signup.ShowSettings, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/sign-up-settings", Handler: signup.UpdateSettings, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/sign-ups", Handler: signup.PlatformSignUps, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/activity", Handler: administration.PlatformActivity, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/invitations/{invitation}", Handler: administration.RevokePlatformInvitation, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/organizations/{organization}/invitations", Handler: administration.StorePlatformInvitation, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/super-administrators/invitations", Handler: administration.StoreSuperAdministratorInvitation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/users", Handler: administration.PlatformUsers, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations", Handler: administration.PlatformOrganizations, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/organizations", Handler: billing.StorePlatformOrganization, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/billing-account", Handler: billing.MoveOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/building-writes", Handler: administration.PlatformBuildingWrites, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/building-writes", Handler: administration.UpdatePlatformBuildingWrites, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/adapter-private-ranges", Handler: administration.PlatformPrivateRanges, SignedIn: true},
@@ -299,6 +306,17 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.Connections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.Connection, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/client-certificate", Handler: adapters.ClientCertificate, SignedIn: true, Organization: true},
+	// OPC UA connections saved, paused, tried and browsed (spec 041, Part 13f).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections", Handler: adapters.CreateConnection, SignedIn: true, Organization: true, Throttle: &personTwentyLimit},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.UpdateConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/adapter-connections/{connection}", Handler: adapters.DeleteConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/endpoints", Handler: adapters.ConnectionEndpoints, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/test", Handler: adapters.TestConnection, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/pause", Handler: adapters.PauseConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/resume", Handler: adapters.ResumeConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes", Handler: adapters.ConnectionNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/read", Handler: adapters.ReadNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/search", Handler: adapters.SearchNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/last-report", Handler: adapters.LastReport, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
@@ -352,6 +370,10 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/overrides", Handler: devices.DeviceOverrides, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/overrides/release", Handler: devices.ReleaseOverride, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
+	// Firmware starters (spec 027): the targets, and a starter built from published
+	// profiles (spec 041, Part 13f).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/firmware/targets", Handler: firmware.Targets, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/firmware/starters", Handler: firmware.Starter, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	// Discovery: Sparkplug connections, gateways and the sources they reported (spec 041, T065).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sparkplug-connections", Handler: devices.SparkplugConnections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/gateways", Handler: devices.SparkplugGateways, SignedIn: true, Organization: true},

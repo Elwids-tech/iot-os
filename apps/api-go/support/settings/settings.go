@@ -6,6 +6,8 @@ import (
 	"cmp"
 	"context"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -76,6 +78,9 @@ type Settings struct {
 	// WritesPerSecond and WriteBurst are how fast one OPC UA connection writes to its
 	// server (IOT_OPCUA_WRITES_PER_SECOND, IOT_OPCUA_WRITE_BURST, spec 040), as written.
 	WritesPerSecond, WriteBurst int
+	// OPCUAConnections is how many OPC UA connections an organization may save
+	// (IOT_OPCUA_MAX_CONNECTIONS, spec 038).
+	OPCUAConnections int
 	// WebhookPublicURL is the public address of the webhook receiver
 	// (IOT_WEBHOOK_PUBLIC_URL, ADR-022); with none, adapters take no webhooks.
 	WebhookPublicURL string
@@ -96,6 +101,11 @@ type Settings struct {
 	StreamsMaxOpen, StreamsPerApplication, StreamsPerOrganization int
 	// BrokerURL is where the runtime reaches the MQTT broker (`devices.broker_url`).
 	BrokerURL string
+	// FirmwarePath holds firmware/sdk and firmware/starters (IOT_FIRMWARE_PATH,
+	// `firmware.path`): the repository's checkout locally, /var/firmware in images.
+	// ContractsPath is the repository's contracts/ likewise (IOT_CONTRACTS_PATH,
+	// `devices.contracts_path`).
+	FirmwarePath, ContractsPath string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
 	Portal string
 	// Admin is the platform team's admin app, as written (ADMIN_FRONTEND_URL,
@@ -263,6 +273,7 @@ func Read(env *config.Env) Settings {
 		WebhookPublicURL:       env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
 		WritesPerSecond:        phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),
 		WriteBurst:             phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
+		OPCUAConnections:       phpInt(env.String("IOT_OPCUA_MAX_CONNECTIONS", "10")),
 		Agents:                 truthy(env.String("IOT_AGENTS_ENABLED", "")),
 		Partners:               truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
 		BuildingWrites:         truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
@@ -299,6 +310,8 @@ func Read(env *config.Env) Settings {
 		StreamsPerApplication:  phpInt(env.String("IOT_STREAMS_PER_APPLICATION", "2")),
 		StreamsPerOrganization: phpInt(env.String("IOT_STREAMS_PER_ORGANIZATION", "10")),
 		BrokerURL:              env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
+		FirmwarePath:           checkoutOr(env.String("IOT_FIRMWARE_PATH", ""), "firmware", "/var/firmware"),
+		ContractsPath:          checkoutOr(env.String("IOT_CONTRACTS_PATH", ""), "contracts", "/var/contracts"),
 		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:             env.String("IOT_WORKER_NAME", ""),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
@@ -507,4 +520,21 @@ func orDefault(value, fallback string) string {
 	}
 
 	return value
+}
+
+// checkoutOr is `env(name, is_dir(base_path('../../<folder>')) ? ... : fallback)`: the
+// variable when set, else the repository's folder beside apps/ when the application
+// runs from a checkout, else the image's copy.
+func checkoutOr(set, folder, fallback string) string {
+	if set != "" {
+		return set
+	}
+	if working, err := os.Getwd(); err == nil {
+		inCheckout := filepath.Join(working, "..", "..", folder)
+		if info, err := os.Stat(inCheckout); err == nil && info.IsDir() {
+			return filepath.Clean(inCheckout)
+		}
+	}
+
+	return fallback
 }

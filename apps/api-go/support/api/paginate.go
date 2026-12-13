@@ -92,7 +92,7 @@ func PageNumber(r *web.Request) int {
 // Paginate writes a page of items found among total, for the request's own address and
 // query: every query value but the page carries over to the links.
 func Paginate[T any](r *web.Request, items []T, total, page, perPage int) Paginated[T] {
-	return paginate(r, items, total, page, perPage, carriedQuery(r))
+	return paginate(r, items, total, page, perPage, carriedQuery(r, "page"))
 }
 
 // PaginateBare is Paginate for a paginator the PHP application did not give the
@@ -181,14 +181,14 @@ func window(current, last int) [][2]int {
 	}
 }
 
-// carriedQuery is the request's query but its page, as PHP's http_build_query writes it
+// carriedQuery is the request's query but the page's own parameter, as PHP's http_build_query writes it
 // (RFC 3986), ending in "&" when there is any: names in the order they first came, the
 // last value of each, lists numbered, and empty values left out (the PHP application
 // turns them to null, which http_build_query skips).
-func carriedQuery(r *web.Request) string {
+func carriedQuery(r *web.Request, own string) string {
 	var built strings.Builder
 	for _, name := range rawNames(r) {
-		if name == "page" {
+		if name == own {
 			continue
 		}
 		switch value := rawQuery(r)[name].(type) {
