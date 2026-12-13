@@ -60,6 +60,10 @@ type Settings struct {
 	// AddressesAskToken is what the proxy asking whether a host is in use must send
 	// (`branding.ask_token`, PORTAL_ADDRESSES_TOKEN).
 	AddressesAskToken string
+	// Access requests from the public site (`access_requests`): the address each is
+	// mailed to (ACCESS_REQUEST_EMAIL; none, and the form is not there) and where a
+	// browser goes back to after posting it (ACCESS_REQUEST_RETURN_URL).
+	AccessRequestTo, AccessRequestReturn string
 	// AddressesDNSCheck looks a custom domain's CNAME record up; off only in
 	// development, where a made-up domain has no DNS (PORTAL_ADDRESSES_DNS_CHECK).
 	AddressesDNSCheck bool
@@ -319,18 +323,20 @@ func Read(env *config.Env) Settings {
 
 			return env.String("APP_KEY", "")
 		}(),
-		AddressesEnabled:  on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
-		AddressesAskToken: env.String("PORTAL_ADDRESSES_TOKEN", ""),
-		AddressesDomain:   domain,
-		AddressesDNSCheck: !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
-		CertificateProbe:  env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),
-		SameOriginNames:   on(env.String("PORTAL_ADDRESSES_SAME_ORIGIN", "off")),
-		MapStyleURL:       phpEnv(env.String("PUBLIC_MAP_STYLE_URL", "")),
-		Environment:       phpEnv(env.String("DEPLOY_ENVIRONMENT", "local")),
-		RuntimeURL:        strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
-		RuntimeToken:      runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
-		ReceiverToken:     env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
-		WebhookHosts:      nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
+		AddressesEnabled:    on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
+		AddressesAskToken:   env.String("PORTAL_ADDRESSES_TOKEN", ""),
+		AccessRequestTo:     strings.TrimSpace(env.String("ACCESS_REQUEST_EMAIL", "")),
+		AccessRequestReturn: strings.TrimSpace(env.String("ACCESS_REQUEST_RETURN_URL", "")),
+		AddressesDomain:     domain,
+		AddressesDNSCheck:   !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
+		CertificateProbe:    env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),
+		SameOriginNames:     on(env.String("PORTAL_ADDRESSES_SAME_ORIGIN", "off")),
+		MapStyleURL:         phpEnv(env.String("PUBLIC_MAP_STYLE_URL", "")),
+		Environment:         phpEnv(env.String("DEPLOY_ENVIRONMENT", "local")),
+		RuntimeURL:          strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
+		RuntimeToken:        runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
+		ReceiverToken:       env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
+		WebhookHosts:        nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
 		WebhookLocalSink: truthy(env.String("IOT_WEBHOOK_LOCAL_SINK_ENABLED", "")) &&
 			slices.Contains([]string{"local", "testing"}, env.String("APP_ENV", "production")),
 		StreamLifetime:         time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
