@@ -936,6 +936,13 @@ Notes from building Phase 4:
   a minute per source, its outcome kept in the source's health; and the connection test.
   The contract lists the 503 each passes on when the manager cannot be reached. Reading
   an activation batch waits for activating sources (T066), which writes it.
+  Part 13f (#483) saves OPC UA connections (each with a platform certificate of its own,
+  self-signed RSA 2048 for five years with its application URI, made with `crypto/x509`),
+  deletes, pauses and resumes them, and asks the adapter manager what a server offers,
+  whether it can be reached (with what a write sign-in may do), and for its nodes, their
+  values and a search. The `opcua-browse` limiter keeps PHP's default of sixty a minute.
+  Accepting a server certificate, the write sign-in and the writing switch redeploy the
+  data sources, so they wait for T066.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
