@@ -1348,7 +1348,7 @@ Notes from building Phase 4:
   who manage organizations (any account, allowance or not). Texts are saved under the
   revision the editor read (a brand changed since answers 409); a first save makes the
   brand; every change is audited on the account.
-  Part 13d ports portal addresses (11 operations): an account's name under the
+  Part 13d (#477) ports portal addresses (11 operations): an account's name under the
   platform's domain and its custom domain, claimed, renamed (the old name leads to the
   new one), checked at most once a minute and given up by its owners or by staff, and
   the staff list, suspension and restore. A domain's CNAME record is looked up with the
