@@ -1268,7 +1268,7 @@ Notes from building Phase 4:
   Deleting ends the plan, records an ended trial and releases the portal addresses.
   `?plan=` with a value that is not a UUID answers 500 in PHP (PostgreSQL refuses the
   cast), so the recording asks with an unknown UUID instead.
-  Part 13d ports what platform staff change on an account, its trials and usage (12
+  Part 13d (#470) ports what platform staff change on an account, its trials and usage (12
   operations): the plan (an archived plan refused, the same paid plan a no-op, an open
   trial ended and its owners emailed), allowance and price overrides (prices from next
   month, with `effective_from`), billing details (an archived tax rate only if the
