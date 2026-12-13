@@ -1675,23 +1675,23 @@
     },
     "v1.portal.runtime-config": {
       "contract": "sha256:9255af2713f02c0bd54c4e5c5da531ab9219183e7e74a579ab89d152555e7204",
-      "ported_in": "13e"
+      "ported_in": "478"
     },
     "v1.portal.manifest": {
       "contract": "sha256:9be16db025f4fe295e78927c2b6896b3775eb34cc0061a8b325e7e644c79fe39",
-      "ported_in": "13e"
+      "ported_in": "478"
     },
     "v1.portal.icons": {
       "contract": "sha256:b3d85b45992fb34e144f1e2c51b15054473162df12715c3a749ed7887d13f916",
-      "ported_in": "13e"
+      "ported_in": "478"
     },
     "v1.admin.users.impersonation.store": {
       "contract": "sha256:a17cd29b6ae27de2b5a31fb316ed8f0b4dfb75635e35a8eaae5bb091e2df89b2",
-      "ported_in": "13e"
+      "ported_in": "478"
     },
     "v1.auth.impersonation.destroy": {
       "contract": "sha256:9c9b896fd7e0c97e44694a59b455a563025ea1b7a508610a1f1e440615c8685d",
-      "ported_in": "13e"
+      "ported_in": "478"
     },
     "v1.organizations.device-profiles.calculations.store": {
       "contract": "sha256:a9a8b53075bef265fa2e37ada198a3dbf5df6c478753bf2e707702fd8ba760f6",
