@@ -478,35 +478,47 @@ func DeactivateDevice(r *web.Request) *web.Response {
 		return refused
 	}
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
-		now := date.Now(ctx).UTC()
-		locked, err := lockConfiguredDevice(ctx, in.Device.ID, revision)
-		if err != nil {
-			return err
-		}
-		if locked.DeploymentStatus == "pending" {
-			return refuse(api.Message(http.StatusConflict, pendingDeploymentMessage))
-		}
-		generation, operation, err := deploymentRequested(ctx, locked, nil, "deactivate", &in.User.ID, "", now, `draft_revision = draft_revision + 1`)
-		if err != nil {
-			return err
-		}
-		if err := releaseDevicePlace(ctx, locked.ID, locked.OrganizationID, now.Truncate(time.Second)); err != nil {
-			return err
-		}
-		payload := php.NewObject()
-		payload.Set("organization_uuid", locked.OrganizationUUID)
-		payload.Set("device_uuid", locked.UUID)
-		payload.Set("generation", php.Int(generation))
-		payload.Set("operation_uuid", operation)
-		if err := enqueueDeviceMessage(ctx, "device.deactivate.v1", payload, now); err != nil {
-			return err
-		}
-		organization := locked.OrganizationID
+		_, err := deactivate(ctx, in.Device.ID, revision, in.User.ID, false)
 
-		return audit.Record(ctx, audit.Entry{Action: "device.deactivation.requested", Organization: &organization, Actor: &in.User.ID, SubjectUUID: locked.UUID})
+		return err
 	})
 
 	return configurationAnswer(r, "device.deactivate", in, err, http.StatusAccepted)
+}
+
+// deactivate is DeviceConfigurationService::deactivate inside the caller's transaction:
+// the device asked to stop under its next generation. A move keeps its device-limit
+// place, which the cutover hands to the successor (spec 031, research R4). It answers
+// the stop's operation UUID.
+func deactivate(ctx context.Context, device, revision, actor int64, keepPlace bool) (string, error) {
+	now := date.Now(ctx).UTC()
+	locked, err := lockConfiguredDevice(ctx, device, revision)
+	if err != nil {
+		return "", err
+	}
+	if locked.DeploymentStatus == "pending" {
+		return "", refuse(api.Message(http.StatusConflict, pendingDeploymentMessage))
+	}
+	generation, operation, err := deploymentRequested(ctx, locked, nil, "deactivate", &actor, "", now, `draft_revision = draft_revision + 1`)
+	if err != nil {
+		return "", err
+	}
+	if !keepPlace {
+		if err := releaseDevicePlace(ctx, locked.ID, locked.OrganizationID, now.Truncate(time.Second)); err != nil {
+			return "", err
+		}
+	}
+	payload := php.NewObject()
+	payload.Set("organization_uuid", locked.OrganizationUUID)
+	payload.Set("device_uuid", locked.UUID)
+	payload.Set("generation", php.Int(generation))
+	payload.Set("operation_uuid", operation)
+	if err := enqueueDeviceMessage(ctx, "device.deactivate.v1", payload, now); err != nil {
+		return "", err
+	}
+	organization := locked.OrganizationID
+
+	return operation, audit.Record(ctx, audit.Entry{Action: "device.deactivation.requested", Organization: &organization, Actor: &actor, SubjectUUID: locked.UUID})
 }
 
 // deploymentRequested is Device::deploymentRequested and DeviceLifecycleService::record:

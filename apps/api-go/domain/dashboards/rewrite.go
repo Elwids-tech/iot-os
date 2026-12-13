@@ -249,3 +249,9 @@ func MayDelete(ctx context.Context, in *access.Context, id int64, createdBy *int
 
 	return can.delete, nil
 }
+
+// Snapshot is SaveDashboard::snapshot: the dashboard as it now is kept as a version,
+// for a dashboard a device move copied.
+func Snapshot(ctx context.Context, id int64) error {
+	return snapshot(ctx, id, nil)
+}
