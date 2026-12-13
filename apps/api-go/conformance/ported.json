@@ -1397,6 +1397,46 @@
       "contract": "sha256:d77b929735cb60f059415cd5342eb638a7a1a659fc08b17a2a8e16532a7a07ab",
       "ported_in": "466"
     },
+    "v1.organizations.security.show": {
+      "contract": "sha256:a3d52fa8daa5cb92ce44fcc5e19f3706bdf3ddb11520e4de46f27c75fc60cd5d",
+      "ported_in": "471"
+    },
+    "v1.organizations.security.update": {
+      "contract": "sha256:012b084620074ed294428f3c24778eed572050232f1ccde354d7500be8400e82",
+      "ported_in": "471"
+    },
+    "membership.index": {
+      "contract": "sha256:adedc89514e56a905a44598116002a23fe616370eda1c9b9066bce3a600e6659",
+      "ported_in": "471"
+    },
+    "membership.store": {
+      "contract": "sha256:b6f4b74514f8fcf9ca1c2ebccd865b6705a6d6d5f2a66af8363f1b9fea9f05e0",
+      "ported_in": "471"
+    },
+    "membership.destroy": {
+      "contract": "sha256:7708bed33951b0760115f7cc2be2911a7cf5882e653e39f0661710ead19eeace",
+      "ported_in": "471"
+    },
+    "v1.organizations.logo.store": {
+      "contract": "sha256:670df756b6b7c86f543e9f791768a7759498f57bd71f1a64b81edf69ba53065a",
+      "ported_in": "471"
+    },
+    "v1.organizations.logo.destroy": {
+      "contract": "sha256:56fda0ef6f32135e451f8749817c0fed8b60b9b107895c35279a700faf2a6920",
+      "ported_in": "471"
+    },
+    "v1.organizations.logo.dark.store": {
+      "contract": "sha256:5244a8ef1f43f7ab2824a99fcfb1ead9059050b1c946ca160a23815e883d0c5a",
+      "ported_in": "471"
+    },
+    "v1.organizations.logo.dark.destroy": {
+      "contract": "sha256:1e472adf7c0b23bf220cd451a138c361c313fa55563fda5534640e4d30ec5a0e",
+      "ported_in": "471"
+    },
+    "v1.brand-assets.show": {
+      "contract": "sha256:f87725daac0354534e9e264066a21145f593a26b177e466b62f8902561cc19c6",
+      "ported_in": "471"
+    },
     "adapter.candidates": {
       "contract": "sha256:55b3ddffc6cdeef574e7b7c69b7135cb92da971cf5935d7ce7f0829e41171315",
       "ported_in": "468"
