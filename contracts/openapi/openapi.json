@@ -43948,6 +43948,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -44555,6 +44558,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -44765,6 +44771,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
