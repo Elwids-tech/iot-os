@@ -387,8 +387,6 @@ func views(ctx context.Context, in *access.Context, rows []row) ([]Device, error
 	}
 
 	// The adapter installation feeding each device, with its adapter.
-	const adapterColumns = `adapter.id, adapter.uuid::text as uuid, adapter.name, adapter.status, adapter.organization_id,
-		adapter.sparkplug_gateway_id`
 	installed, err := first[adapterRow](ctx, `select installation.device_id as owner, `+adapterColumns+`
 		from public.device_installations installation
 		join public.device_adapter_candidates physical on physical.id = installation.device_adapter_candidate_id
@@ -404,51 +402,16 @@ func views(ctx context.Context, in *access.Context, rows []row) ([]Device, error
 		}
 	}
 
-	gateways, err := first[gatewayRow](ctx, `select gateway.id, gateway.uuid::text as uuid, gateway.organization_id, gateway.name, gateway.edge_node_id,
-		gateway.presence, gateway.last_seen_at, gateway.runtime_seen_at, connection.uuid::text as connection_uuid, connection.group_id,
-		(select count(*) from public.device_discovery_candidates source where source.sparkplug_gateway_id = gateway.id) as sources
-		from public.sparkplug_gateways gateway
-		join public.sparkplug_connections connection on connection.id = gateway.sparkplug_connection_id
-		where gateway.id in (?)`, gatewayIDs, func(g gatewayRow) int64 { return g.ID })
+	set, err := loadGateways(ctx, gatewayIDs)
 	if err != nil {
 		return nil, err
 	}
-	// The device adapter each gateway publishes for.
-	publishers, err := first[adapterRow](ctx, `select adapter.sparkplug_gateway_id as owner, `+adapterColumns+`
-		from public.device_adapters adapter where adapter.sparkplug_gateway_id in (?) order by adapter.id`, gatewayIDs,
-		func(a adapterRow) int64 { return a.Owner })
-	if err != nil {
-		return nil, err
-	}
-	// The open Gateway offline alert of each gateway, its own organization's.
-	gatewayAlerts, err := first[alertRow](ctx, `select alert.subject_gateway_id as owner, `+alertColumns+`
-		where alert.subject_gateway_id in (?) and alert.kind = 'gateway_offline' and alert.cleared_at is null
-		  and subject_gateway.organization_id = alert.organization_id
-		order by alert.id desc`, gatewayIDs, func(a alertRow) int64 { return a.Owner })
-	if err != nil {
-		return nil, err
-	}
-
+	gateways, publishers := set.gateways, set.publishers
 	// The device that holds each source, and the one whose guided setup targets it.
-	holders, err := firstBy[held, string](ctx, `select uuid::text as uuid, organization_id, reserved_source_uuid::text as reserved_source_uuid
-		from public.devices where reserved_source_uuid in (?) order by id`, sourceUUIDs, func(h held) string { return h.ReservedSourceUUID })
+	holders, settingUp, err := loadClaims(ctx, sourceUUIDs, gatewayIDs)
 	if err != nil {
 		return nil, err
 	}
-	type setup struct {
-		SparkplugGatewayID int64
-		SourceDeviceID     string
-		UUID               string
-	}
-	settingUp, err := db.Select[setup](ctx, `select onboarding.sparkplug_gateway_id, onboarding.source_device_id, device.uuid::text as uuid
-		from public.device_onboardings onboarding
-		join public.devices device on device.id = onboarding.device_id
-		where device.lifecycle != 'archived' and onboarding.source_device_id is not null and onboarding.sparkplug_gateway_id in (?)
-		order by onboarding.id`, many(gatewayIDs))
-	if err != nil {
-		return nil, err
-	}
-
 	type configured struct {
 		UUID        string
 		Revision    int
@@ -530,23 +493,6 @@ func views(ctx context.Context, in *access.Context, rows []row) ([]Device, error
 		return names[organization].Name
 	}
 
-	// The physical source behind each source an adapter's gateway reported.
-	type physical struct {
-		DeviceAdapterID   int64
-		SparkplugDeviceID string
-		UUID              string
-		SourceDeviceID    string
-	}
-	var adapterIDs []int64
-	for _, adapter := range publishers {
-		adapterIDs = append(adapterIDs, adapter.ID)
-	}
-	physicals, err := db.Select[physical](ctx, `select device_adapter_id, sparkplug_device_id, uuid::text as uuid, source_device_id
-		from public.device_adapter_candidates where device_adapter_id in (?) order by id`, many(adapterIDs))
-	if err != nil {
-		return nil, err
-	}
-
 	adapterPipe := func(adapter adapterRow, device row) *Pipe {
 		online := false
 		if adapter.SparkplugGatewayID != nil {
@@ -558,15 +504,6 @@ func views(ctx context.Context, in *access.Context, rows []row) ([]Device, error
 		return &Pipe{Kind: "adapter", Name: adapter.Name, OwnerOrganizationName: owner(adapter.OrganizationID), Online: online,
 			Hosted: adapter.OrganizationID != device.OrganizationID}
 	}
-	publisher := func(gateway gatewayRow) (adapterRow, bool) {
-		if !strings.HasPrefix(gateway.GroupID, "adapters-") {
-			return adapterRow{}, false
-		}
-		adapter, found := publishers[gateway.ID]
-
-		return adapter, found
-	}
-
 	for _, device := range rows {
 		view := Device{
 			UUID: device.UUID, Code: device.Code, Name: device.Name, SerialNumber: device.SerialNumber, Description: device.Description,
@@ -648,62 +585,7 @@ func views(ctx context.Context, in *access.Context, rows []row) ([]Device, error
 		hosted := view.Pipe != nil && view.Pipe.Hosted
 
 		if source != nil {
-			candidate := &Candidate{UUID: source.UUID, SourceDeviceID: source.SourceDeviceID, Status: source.Status, Presence: source.Presence,
-				SessionID: source.SessionID, BirthRevision: source.BirthRevision, Metrics: json.RawMessage(source.Metrics),
-				LastSeenAt: api.StampOrNull(source.LastSeenAt)}
-			holder, assigned := holders[source.UUID]
-			switch {
-			case hosted:
-				candidate.SessionID = nil
-				if assigned {
-					candidate.AssignedDeviceUUID = &holder.UUID
-				}
-			default:
-				elsewhere := assigned && holder.OrganizationID != source.OrganizationID
-				switch {
-				case elsewhere:
-					candidate.InUseIn = &InUseIn{OrganizationName: names[holder.OrganizationID].Name}
-				case assigned:
-					candidate.AssignedDeviceUUID = &holder.UUID
-				default:
-					for _, onboarding := range settingUp {
-						if onboarding.SparkplugGatewayID == source.SparkplugGatewayID && onboarding.SourceDeviceID == source.SourceDeviceID {
-							candidate.SetupDeviceUUID = text(onboarding.UUID)
-
-							break
-						}
-					}
-				}
-				if gateway != nil {
-					shown := &Gateway{UUID: gateway.UUID, Name: gateway.Name, EdgeNodeID: gateway.EdgeNodeID, Presence: gateway.Presence,
-						LastSeenAt: api.StampOrNull(gateway.LastSeenAt), ConnectionUUID: gateway.ConnectionUUID, GroupID: gateway.GroupID,
-						SourcesCount: gateway.Sources}
-					if gateway.Presence == "online" && !gateway.online(now) {
-						shown.Presence = "unknown"
-					}
-					if open, alerted := gatewayAlerts[gateway.ID]; alerted {
-						shown.OfflineAlert = open.view()
-					}
-					if adapter, publishes := publisher(*gateway); publishes {
-						shown.Adapter = &Named{UUID: adapter.UUID, Name: adapter.Name}
-						behind := &AdapterSource{UUID: adapter.UUID, Name: adapter.Name}
-						if source.SourceDeviceID != "" {
-							for _, unit := range physicals {
-								if unit.DeviceAdapterID == adapter.ID && unit.SparkplugDeviceID == source.SourceDeviceID {
-									behind.CandidateUUID, behind.Serial = text(unit.UUID), text(unit.SourceDeviceID)
-									// SourceName stays empty: the PHP list reads the adapter without its
-									// source, so it names no equipment here (the device's own page does).
-
-									break
-								}
-							}
-						}
-						candidate.Adapter = behind
-					}
-					candidate.Gateway = shown
-				}
-			}
-			view.Candidate = candidate
+			view.Candidate = set.candidate(*source, hosted, holders, settingUp, func(organization int64) string { return names[organization].Name }, now)
 		}
 
 		// Where it moved to, or moved from (spec 031). A device that moved on is shown as moved to.

@@ -34148,11 +34148,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -34162,6 +34165,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Approves, rejects or puts back a discovered source at the birth revision the person reviewed, compared strictly (the number sent as text has changed). 409 when the source reported a new birth since; 422 when a device holds it, or when rejecting one a guided setup targets.",
         "x-schema-status": "pending"
       }
     },
@@ -40984,6 +40988,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
           }
         },
         "security": [
@@ -40993,6 +41000,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The organization's Sparkplug connections by name, 100 per page at most, narrowed by `search` over the name and group. The directory's filters are validated for every list, so a malformed one is a 422.",
         "x-schema-status": "pending"
       },
       "post": {
@@ -41173,6 +41181,12 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -41182,6 +41196,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The organization's telemetry captures, as the runtime keeps them. Needs device viewing and management. 422 when the runtime refuses the read, 503 when it is not configured, unavailable or fails.",
         "x-schema-status": "pending"
       },
       "post": {
@@ -41257,10 +41272,13 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -41277,6 +41295,7 @@
             "key": "user"
           }
         ],
+        "description": "Starts a capture of a gateway, or of one device on it, for one to ten minutes. 404 when the gateway or device is not the organization's; 422 for invalid input, a device on another gateway, or the runtime refusing; 503 when the runtime is not configured, unavailable or fails.",
         "x-schema-status": "pending"
       }
     },
@@ -41327,6 +41346,12 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -41417,6 +41442,9 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -41426,6 +41454,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Stops or deletes a capture, or suspends (with `confirm`) or resumes it; suspending, resuming and anything done to a suspended capture also need device activation. 422 when the runtime refuses, 503 when it is not configured, unavailable or fails.",
         "x-schema-status": "pending"
       }
     },

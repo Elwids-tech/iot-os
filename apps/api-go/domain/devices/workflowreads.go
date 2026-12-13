@@ -37,8 +37,8 @@ func queryOf(r *web.Request, names ...string) *php.Object {
 	return fields
 }
 
-// filledText is `$request->filled($name)`'s text, or "" when it is not filled.
-func filledText(fields *php.Object, name string) string {
+// presentText is `$request->filled($name)`'s text, or "" when it is not filled.
+func presentText(fields *php.Object, name string) string {
 	text, isText := fields.Values[name].(string)
 	if !isText || strings.TrimSpace(text) == "" {
 		return ""
@@ -87,7 +87,7 @@ func WorkflowIndex(r *web.Request) *web.Response {
 		args = append(args, "automation-workflow.v2")
 	}
 	matching += `)`
-	if search := filledText(fields, "search"); search != "" {
+	if search := presentText(fields, "search"); search != "" {
 		matching += ` and w.name like ?`
 		args = append(args, "%"+search+"%")
 	}
