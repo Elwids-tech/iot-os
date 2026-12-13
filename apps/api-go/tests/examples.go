@@ -239,6 +239,12 @@ func (b *Browser) Send(method, path string, body any, headers map[string]string)
 		request.Header.Set("Content-Type", "application/json")
 	}
 	for name, value := range headers {
+		// A host the request was sent to, as the portal's proxy passes an address's on.
+		if name == "Host" {
+			request.Host = value
+
+			continue
+		}
 		request.Header.Set(name, value)
 	}
 	if _, fromPage := headers["Origin"]; fromPage && b.SendToken && b.token != "" {

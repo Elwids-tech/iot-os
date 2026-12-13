@@ -51,6 +51,17 @@ type Entry struct {
 	ImpersonatedBy *int64
 }
 
+// actingKey holds the super administrator acting as the signed-in person this request.
+type actingKey struct{}
+
+type acting struct{ person, impersonator int64 }
+
+// ActingAs marks a request in which a super administrator acts as the signed-in person:
+// what that person is recorded doing carries `impersonated_by` (ActivityLog::impersonator).
+func ActingAs(ctx context.Context, person, impersonator int64) context.Context {
+	return context.WithValue(ctx, actingKey{}, acting{person, impersonator})
+}
+
 // userClass is the class PHP names a causer by.
 const userClass = `App\Domain\Shared\Models\User`
 
@@ -66,8 +77,12 @@ func Record(ctx context.Context, entry Entry) error {
 		}
 		details = merged
 	}
-	if entry.ImpersonatedBy != nil && entry.Actor != nil {
-		details["impersonated_by"] = *entry.ImpersonatedBy
+	impersonator := entry.ImpersonatedBy
+	if acting, ok := ctx.Value(actingKey{}).(acting); ok && impersonator == nil && entry.Actor != nil && *entry.Actor == acting.person {
+		impersonator = &acting.impersonator
+	}
+	if impersonator != nil && entry.Actor != nil {
+		details["impersonated_by"] = *impersonator
 	}
 	// An empty collection is stored as `[]`, as the PHP application stores it.
 	var properties any = details
