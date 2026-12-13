@@ -52,6 +52,12 @@ type Settings struct {
 	// Portal addresses (spec 036): on only with a domain to claim names under.
 	AddressesEnabled bool
 	AddressesDomain  string
+	// AddressesDNSCheck looks a custom domain's CNAME record up; off only in
+	// development, where a made-up domain has no DNS (PORTAL_ADDRESSES_DNS_CHECK).
+	AddressesDNSCheck bool
+	// CertificateProbe is where a serving domain's certificate is read, `host:port` of
+	// the deployment's proxy; empty reads nothing (PORTAL_ADDRESSES_CERTIFICATE_PROBE).
+	CertificateProbe string
 	// AllowedOrigins and AllowedOriginPatterns are the pages on other origins that may
 	// call the API from a browser, with cookies (CORS_ALLOWED_ORIGINS).
 	AllowedOrigins        []string
@@ -268,12 +274,14 @@ func Read(env *config.Env) Settings {
 
 			return env.String("APP_KEY", "")
 		}(),
-		AddressesEnabled: on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
-		AddressesDomain:  domain,
-		RuntimeURL:       strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
-		RuntimeToken:     runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
-		ReceiverToken:    env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
-		WebhookHosts:     nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
+		AddressesEnabled:  on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
+		AddressesDomain:   domain,
+		AddressesDNSCheck: !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
+		CertificateProbe:  env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),
+		RuntimeURL:        strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
+		RuntimeToken:      runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
+		ReceiverToken:     env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
+		WebhookHosts:      nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
 		WebhookLocalSink: truthy(env.String("IOT_WEBHOOK_LOCAL_SINK_ENABLED", "")) &&
 			slices.Contains([]string{"local", "testing"}, env.String("APP_ENV", "production")),
 		StreamLifetime:         time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
