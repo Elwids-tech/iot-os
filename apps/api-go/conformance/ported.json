@@ -1520,6 +1520,18 @@
     "point.index": {
       "contract": "sha256:91bf7eba2a2b4ce720fcc885c108e5b5ffaed5fa60c3c06e66976961ad1f601b",
       "ported_in": "placements"
+    },
+    "entityHistory.entity": {
+      "contract": "sha256:c30fe09f2c03627795a08a8b26ec490dff6a5615065c8e96e3c5dd7c0e23090f",
+      "ported_in": "placements"
+    },
+    "entityHistory.branchAt": {
+      "contract": "sha256:c1517b22d82cf3ea0b8b2bf3b48f1291c4230cf3ed0ba1b6da2e19445e71518d",
+      "ported_in": "placements"
+    },
+    "entityHistory.device": {
+      "contract": "sha256:a8586bf3f6e230ac47b91b225ab8be0718835c43db4d4c00ed7ca6cc8409d900",
+      "ported_in": "placements"
     }
   }
 }

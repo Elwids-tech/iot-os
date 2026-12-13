@@ -48,6 +48,33 @@ $placementsSetup = <<<'SQL'
                 null, null, asha, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
         insert into public.device_configurations (uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
             ('00000000-0000-4000-8000-0000000e0e01', 987021, meter_artifact, 1, repeat('7', 64), jsonb_build_object('profile_canonical_json', profile), '2026-01-10 09:00:00+00');
+
+        -- History: the plant made on 10 January; the line made under the bay then moved to
+        -- the plant on 1 March; an annex made under the plant, in the bay's group for a
+        -- while, moved out on 1 March and renamed on 1 April. A sensor sat at the annex
+        -- from before history was kept until 20 February, then at the bay; the meter's
+        -- flow sat at the annex from 20 January to 25 February.
+        insert into public.entities (id, uuid, organization_id, entity_type_id, parent_id, name, path_name, depth, path, timezone, archived_at, created_at, updated_at) values
+            (987016, '00000000-0000-4000-8000-0000000e0c06', acme, site_type, null, 'Annex 987', 'Annex987', 0, 'Annex987', null, null, '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+        insert into public.entity_closure (ancestor_id, descendant_id, depth) values (987016, 987016, 0);
+        insert into public.entity_changes (id, organization_id, entity_id, kind, old_parent_id, new_parent_id, old_path_name, new_path_name, old_type_id, new_type_id, user_id, changed_at) values
+            (987101, acme, 987011, 'created', null, null, null, 'Plant987', null, site_type, asha, '2026-01-10 09:00:00'),
+            (987102, acme, 987012, 'created', null, 987014, null, 'Line987', null, site_type, asha, '2026-01-10 09:00:00'),
+            (987103, acme, 987016, 'created', null, 987011, null, 'Annex', null, site_type, null, '2026-01-10 09:00:00'),
+            (987104, acme, 987012, 'moved', 987014, 987011, 'Line987', 'Line987', site_type, site_type, asha, '2026-03-01 08:00:00'),
+            (987105, acme, 987016, 'moved', 987011, null, 'Annex', 'Annex', site_type, site_type, asha, '2026-03-01 08:00:00'),
+            (987106, acme, 987016, 'renamed', null, null, 'Annex', 'Annex987', site_type, site_type, asha, '2026-04-01 08:00:00');
+        insert into public.entity_memberships (id, organization_id, member_id, group_id, group_type_id, started_at, ended_at, end_reason, started_by, ended_by) values
+            (987111, acme, 987016, 987014, 987001, '2026-01-12 08:00:00', '2026-03-05 08:00:00', 'removed', asha, asha);
+        insert into public.devices (id, uuid, organization_id, code, name, lifecycle, presence, deployment_status, draft_revision, deployment_generation, state_revision,
+            applied_configuration_uuid, last_applied_configuration_uuid, created_by, created_at, updated_at) values
+            (987024, '00000000-0000-4000-8000-0000000e0d04', acme, 'sensor-987', 'Sensor 987', 'registered', 'unseen', 'inactive', 1, 0, 0,
+                null, null, asha, '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00');
+        insert into public.entity_placements (id, uuid, organization_id, device_id, entity_id, leaf_names, started_at, ended_at, end_reason, started_by, ended_by) values
+            (987121, '00000000-0000-4000-8000-0000000e0f01', acme, 987024, 987016, null, null, '2026-02-20 08:00:00', 'moved', null, asha),
+            (987122, '00000000-0000-4000-8000-0000000e0f02', acme, 987024, 987014, null, '2026-02-20 08:00:00', null, null, asha, null);
+        insert into public.parameter_placements (id, uuid, organization_id, device_id, parameter_uuid, parameter_key, entity_id, leaf_name, started_at, ended_at, end_reason, started_by, ended_by) values
+            (987131, '00000000-0000-4000-8000-0000000e0f11', acme, 987021, '00000000-0000-4000-8000-0000000e0a02', 'flow', 987016, 'annex_flow', '2026-01-20 08:00:00', '2026-02-25 08:00:00', 'removed', asha, asha);
     end $$;
     SQL;
 
@@ -133,6 +160,28 @@ $placementsCall($placementsVik, 'viewer.points', 'GET', $placementsBase.'/entiti
 $placementsCall($placementsAsha, 'point.unplace', 'DELETE', $placementsFlow, null, 204);
 $placementsCall($placementsAsha, 'point.unplace.again', 'DELETE', $placementsFlow, null, 204);
 
+// History: an entity's, a group's, a device's, and a branch as it was at past times.
+$placementsAnnex = $placementsBase.'/entities/00000000-0000-4000-8000-0000000e0c06';
+$placementsBay = $placementsBase.'/entities/00000000-0000-4000-8000-0000000e0c04';
+$placementsSensor = $placementsBase.'/devices/00000000-0000-4000-8000-0000000e0d04';
+$placementsCall($placementsAsha, 'entity-history', 'GET', $placementsAnnex.'/history', null, 200);
+$placementsCall($placementsVik, 'viewer.entity-history', 'GET', $placementsAnnex.'/history', null, 200);
+$placementsCall($placementsAsha, 'entity-history.group', 'GET', $placementsBay.'/history', null, 200);
+$placementsCall($placementsAsha, 'entity-history.page-two', 'GET', $placementsAnnex.'/history?page=2', null, 200);
+$placementsCall($placementsAsha, 'entity-history.invalid', 'GET', $placementsAnnex.'/history?page=0', null, 422);
+$placementsCall($placementsAsha, 'place-history', 'GET', $placementsSensor.'/place-history', null, 200);
+$placementsCall($placementsVik, 'viewer.place-history', 'GET', $placementsSensor.'/place-history', null, 200);
+$placementsCall($placementsAsha, 'place-history.invalid', 'GET', $placementsSensor.'/place-history?page=x', null, 422);
+$placementsCall($placementsAsha, 'branch-at.before', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/branch-at?time=2025-06-01', null, 200);
+$placementsCall($placementsAsha, 'branch-at.february', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/branch-at?time=2026-02-01T00:00:00Z', null, 200);
+$placementsCall($placementsAsha, 'branch-at.bay', 'GET', $placementsBay.'/branch-at?time=2026-02-01T00:00:00Z', null, 200);
+$placementsCall($placementsAsha, 'branch-at.bay.march', 'GET', $placementsBay.'/branch-at?time='.rawurlencode('2026-03-02T00:00:00+02:00'), null, 200);
+$placementsCall($placementsAsha, 'branch-at.june', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/branch-at?time=2026-06-01T00:00:00Z&page=1', null, 200);
+$placementsCall($placementsVik, 'viewer.branch-at', 'GET', $placementsAnnex.'/branch-at?time=2026-02-01', null, 200);
+$placementsCall($placementsAsha, 'branch-at.missing', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/branch-at', null, 422);
+$placementsCall($placementsAsha, 'branch-at.future', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/branch-at?time=2999-01-01', null, 422);
+$placementsCall($placementsAsha, 'branch-at.not-a-time', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/branch-at?time=soon&page=0', null, 422);
+
 $placementsCall($placementsAsha, 'unplace', 'DELETE', $placementsMeter.'/placement', null, 204);
 $placementsCall($placementsAsha, 'unplace.again', 'DELETE', $placementsMeter.'/placement', null, 204);
 $placementsCall($placementsAsha, 'history.after', 'GET', $placementsMeter.'/placements', null, 200);
@@ -177,10 +226,12 @@ $app = $boot();
 DB::unprepared(<<<'SQL'
     delete from public.activity_log where event in ('device.placed', 'device.unplaced', 'parameter.placed', 'parameter.unplaced');
     delete from public.parameter_placements where device_id between 987021 and 987023;
-    delete from public.entity_placements where device_id between 987021 and 987023;
+    delete from public.entity_placements where device_id between 987021 and 987024;
     delete from public.device_configurations where device_id between 987021 and 987023;
-    delete from public.devices where id between 987021 and 987023;
-    delete from public.entity_closure where descendant_id between 987011 and 987015;
-    delete from public.entities where id between 987011 and 987015;
+    delete from public.entity_memberships where id = 987111;
+    delete from public.entity_changes where id between 987101 and 987106;
+    delete from public.devices where id between 987021 and 987024;
+    delete from public.entity_closure where descendant_id between 987011 and 987016;
+    delete from public.entities where id between 987011 and 987016;
     delete from public.entity_types where id = 987001;
     SQL);
