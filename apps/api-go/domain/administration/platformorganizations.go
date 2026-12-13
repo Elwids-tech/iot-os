@@ -112,6 +112,16 @@ var alphaDash = regexp.MustCompile(`^[\pL\pM\pN_-]+$`)
 // (required, text, at most 255, alpha_dash, unique among every organization but
 // except, deleted ones included), as the platform's organization requests check them.
 func NameAndSlug(ctx context.Context, nameValue, slugValue any, except *int64, invalid *api.Invalid) error {
+	return nameAndSlug(ctx, nameValue, slugValue, except, true, invalid)
+}
+
+// NameAndNullableSlug is the same with the slug optional, as an owner's new organization
+// checks them: left out, a free one is made from the name.
+func NameAndNullableSlug(ctx context.Context, nameValue, slugValue any, invalid *api.Invalid) error {
+	return nameAndSlug(ctx, nameValue, slugValue, nil, false, invalid)
+}
+
+func nameAndSlug(ctx context.Context, nameValue, slugValue any, except *int64, slugRequired bool, invalid *api.Invalid) error {
 	name, isText := nameValue.(string)
 	switch {
 	case !authentication.Filled(nameValue):
@@ -124,7 +134,9 @@ func NameAndSlug(ctx context.Context, nameValue, slugValue any, except *int64, i
 	slug, isText := slugValue.(string)
 	switch {
 	case !authentication.Filled(slugValue):
-		invalid.Add("slug", "The slug field is required.")
+		if slugRequired {
+			invalid.Add("slug", "The slug field is required.")
+		}
 	case !isText:
 		invalid.Add("slug", "The slug field must be a string.")
 	default:

@@ -2,9 +2,7 @@ package signup
 
 import (
 	"context"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -75,7 +73,7 @@ func complete(ctx context.Context, signUp *pendingRow, assignedBy *int64) (*welc
 
 	// A new account has no organization, override or plan, so the deployment's default
 	// organization allowance (one) leaves room for this one.
-	slug, err := freeSlug(ctx, signUp.OrganizationName)
+	slug, err := organizations.FreeSlug(ctx, signUp.OrganizationName)
 	if err != nil {
 		return nil, err
 	}
@@ -168,41 +166,4 @@ func ensureDefaultRoles(ctx context.Context, organization organizations.Organiza
 	}
 
 	return administrator, nil
-}
-
-// freeSlug is OwnerOrganizations::freeSlug: the name's slug, or the first free `-2`,
-// `-3`... after it. Trashed organizations count, because the unique index does.
-func freeSlug(ctx context.Context, name string) (string, error) {
-	base := laravelSlug(name)
-	if base == "" {
-		base = "organization"
-	}
-	for suffix := 1; ; suffix++ {
-		slug := base
-		if suffix > 1 {
-			slug = base + "-" + strconv.Itoa(suffix)
-		}
-		taken, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.organizations where slug = ?)`, slug)
-		if err != nil || !taken {
-			return slug, err
-		}
-	}
-}
-
-var (
-	slugUnderscores = regexp.MustCompile(`_+`)
-	slugOther       = regexp.MustCompile(`[^-\pL\pN\s]+`)
-	slugSeparators  = regexp.MustCompile(`[-\s]+`)
-)
-
-// laravelSlug is Str::slug with its defaults: ASCII, `_` and `@` spelled out, then
-// lowercase words joined by `-`.
-func laravelSlug(title string) string {
-	title = str.ASCII(title)
-	title = slugUnderscores.ReplaceAllString(title, "-")
-	title = strings.ReplaceAll(title, "@", "-at-")
-	title = slugOther.ReplaceAllString(strings.ToLower(title), "")
-	title = slugSeparators.ReplaceAllString(title, "-")
-
-	return strings.Trim(title, "-")
 }

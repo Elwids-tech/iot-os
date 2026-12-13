@@ -208,6 +208,11 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/admin/users", Handler: administration.PlatformUsers, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations", Handler: administration.PlatformOrganizations, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/organizations", Handler: billing.StorePlatformOrganization, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing/invoices", Handler: billing.PlatformInvoices, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing/invoices/waiting", Handler: billing.WaitingInvoices, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing/invoices/{invoice}", Handler: billing.PlatformInvoice, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing/invoices/{invoice}.csv", Handler: billing.PlatformInvoiceCSV, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing/credit-notes/{creditNote}.csv", Handler: billing.PlatformCreditNoteCSV, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/billing-account", Handler: billing.MoveOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/building-writes", Handler: administration.PlatformBuildingWrites, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/building-writes", Handler: administration.UpdatePlatformBuildingWrites, SignedIn: true},
@@ -271,6 +276,12 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/trial/convert", Handler: billing.ConvertTrial, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts/{billingAccount}/usage", Handler: billing.AccountUsage, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/usage", Handler: billing.OwnedAccountUsage, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts", Handler: billing.OwnedAccounts, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/organizations", Handler: billing.StoreOwnedOrganization, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/invoices", Handler: billing.OwnedInvoices, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/invoices/{invoice}", Handler: billing.OwnedInvoice, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/invoices/{invoice}.csv", Handler: billing.OwnedInvoiceCSV, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/credit-notes/{creditNote}.csv", Handler: billing.OwnedCreditNoteCSV, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/usage", Handler: billing.OrganizationUsage, SignedIn: true, Organization: true},
 	// The device runtime's own routes, outside the public contract.
 	{Method: http.MethodGet, Path: "/internal/devices/state", Handler: devices.RuntimeState, Runtime: true},
@@ -615,9 +626,68 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/me/agent-connections/{connection}", Handler: agents.ConnectionDisconnectMine, SignedIn: true, Agents: true},
 }
 
+// suffixed splits a path whose last segment is a wildcard with an ending, such as
+// `/invoices/{invoice}.csv`, into the bare path, the wildcard's name and the ending.
+// http.ServeMux cannot match such a segment, so the bare path's route picks them.
+func suffixed(path string) (bare, name, ending string) {
+	slash := strings.LastIndex(path, "/")
+	last := path[slash+1:]
+	close := strings.Index(last, "}")
+	if !strings.HasPrefix(last, "{") || close < 0 || close == len(last)-1 {
+		return path, "", ""
+	}
+
+	return path[:slash+1] + last[:close+1], last[1:close], last[close+1:]
+}
+
+// byEnding routes a request on a bare wildcard path to the operation its ending names,
+// with the wildcard's value without it; without a known ending, to bare, or not found.
+func byEnding(name string, endings map[string]web.Handler, bare web.Handler) web.Handler {
+	return func(r *web.Request) *web.Response {
+		value := r.PathValue(name)
+		for ending, handler := range endings {
+			if strings.HasSuffix(value, ending) {
+				r.SetPathValue(name, strings.TrimSuffix(value, ending))
+
+				return handler(r)
+			}
+		}
+		if bare == nil {
+			return api.RouteNotFound(r)
+		}
+
+		return bare(r)
+	}
+}
+
 // API registers the operations, under /api.
 func API(route *routing.Router, cfg *config.Config) {
+	// The operations whose path ends in a wildcard with an ending, by their bare route.
+	endings := map[string]map[string]web.Handler{}
+	wildcard := map[string]string{}
 	for _, operation := range Operations {
+		if bare, name, ending := suffixed(operation.Path); ending != "" {
+			key := operation.Method + " " + bare
+			if endings[key] == nil {
+				endings[key] = map[string]web.Handler{}
+			}
+			endings[key][ending], wildcard[key] = operation.Handler, name
+		}
+	}
+	registered := map[string]bool{}
+	for _, operation := range Operations {
+		handler, path := operation.Handler, operation.Path
+		if bare, _, ending := suffixed(path); ending != "" {
+			// Registered with its bare route, or as one if there is none.
+			if registered[operation.Method+" "+bare] || bareOperation(operation.Method, bare) {
+				continue
+			}
+			handler, path = nil, bare
+		}
+		if key := operation.Method + " " + path; endings[key] != nil {
+			handler = byEnding(wildcard[key], endings[key], handler)
+			registered[key] = true
+		}
 		var guards []web.Middleware
 		if operation.Uploads {
 			guards = append(guards, web.MiddlewareFunc(input.Uploads))
@@ -668,8 +738,19 @@ func API(route *routing.Router, cfg *config.Config) {
 		case operation.Partner:
 			guards = append(guards, integrations.Partner{})
 		}
-		route.Middleware(guards...).Match([]string{operation.Method}, operation.Path, operation.Handler)
+		route.Middleware(guards...).Match([]string{operation.Method}, path, handler)
 	}
+}
+
+// bareOperation tells whether an operation takes the bare path itself.
+func bareOperation(method, path string) bool {
+	for _, operation := range Operations {
+		if operation.Method == method && operation.Path == path {
+			return true
+		}
+	}
+
+	return false
 }
 
 // setUpExempt are the operations a person who must set up two-step can still reach:
@@ -753,7 +834,7 @@ var uuids = map[string]bool{
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
-	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true,
+	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
@@ -821,6 +902,12 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 				wellFormed = wellFormed && icon
 			case uuids[segment]:
 				wellFormed = wellFormed && api.IsUUID(asked[i])
+			case strings.HasPrefix(segment, "{") && !strings.HasSuffix(segment, "}"):
+				// A wildcard with an ending (`{invoice}.csv`): the ending, then the wildcard's shape.
+				_, name, ending := suffixed("/" + segment)
+				value, ends := strings.CutSuffix(asked[i], ending)
+				matches = matches && ends
+				wellFormed = wellFormed && (!uuids["{"+name+"}"] || api.IsUUID(value))
 			case number(segment):
 				wellFormed = wellFormed && digits(asked[i], numbers[segment])
 			case shapes[segment] != nil:
