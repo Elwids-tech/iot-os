@@ -78,6 +78,9 @@ type Settings struct {
 	// WritesPerSecond and WriteBurst are how fast one OPC UA connection writes to its
 	// server (IOT_OPCUA_WRITES_PER_SECOND, IOT_OPCUA_WRITE_BURST, spec 040), as written.
 	WritesPerSecond, WriteBurst int
+	// OPCUAConnections is how many OPC UA connections an organization may save
+	// (IOT_OPCUA_MAX_CONNECTIONS, spec 038).
+	OPCUAConnections int
 	// WebhookPublicURL is the public address of the webhook receiver
 	// (IOT_WEBHOOK_PUBLIC_URL, ADR-022); with none, adapters take no webhooks.
 	WebhookPublicURL string
@@ -275,6 +278,7 @@ func Read(env *config.Env) Settings {
 		WebhookPublicURL:       env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
 		WritesPerSecond:        phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),
 		WriteBurst:             phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
+		OPCUAConnections:       phpInt(env.String("IOT_OPCUA_MAX_CONNECTIONS", "10")),
 		Agents:                 truthy(env.String("IOT_AGENTS_ENABLED", "")),
 		Partners:               truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
 		BuildingWrites:         truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
