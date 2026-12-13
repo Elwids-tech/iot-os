@@ -1418,7 +1418,7 @@ Notes from building Phase 4:
   administrator acting as someone else and leaving. While she acts as a person, what
   they do is recorded with `impersonated_by`, `v1.me` shows it, and the person's
   required second step is not asked of her.
-  Part 13f (#13f) ports firmware starters (2 operations): the targets in
+  Part 13f (#484) ports firmware starters (2 operations): the targets in
   `firmware/starters/targets.json` whose sources are present, and a starter for a direct
   device or a gateway built from published profiles, zipped with every entry dated a day
   back, with a gateway's selection saved. The Go image carries the SDK, the starter

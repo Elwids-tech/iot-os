@@ -1715,11 +1715,11 @@
     },
     "firmwareTarget.index": {
       "contract": "sha256:d5bad7bb3f92d7ca6c607834f1771d81443fc5c5e65841d25e5afa5b42089bbc",
-      "ported_in": "13f"
+      "ported_in": "484"
     },
     "firmwareStarter.store": {
       "contract": "sha256:746c53d0ef54cd7c70e636f15428670d7ddcd8c89f999e24a8e4042d9d6817b0",
-      "ported_in": "13f"
+      "ported_in": "484"
     },
     "v1.organizations.device-profiles.calculations.store": {
       "contract": "sha256:a9a8b53075bef265fa2e37ada198a3dbf5df6c478753bf2e707702fd8ba760f6",
