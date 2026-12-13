@@ -1439,35 +1439,35 @@
     },
     "v1.billing-accounts.branding.show": {
       "contract": "sha256:1e284005a5347d0aee54d328dcb12dc37165836c19abdc13fae81e7485c83afa",
-      "ported_in": "13c"
+      "ported_in": "475"
     },
     "v1.billing-accounts.brand.update": {
       "contract": "sha256:b42ff8d314c9d2f9c2ebe93e76ec33cfc06ddff69839f6136f2df3250e9ddb57",
-      "ported_in": "13c"
+      "ported_in": "475"
     },
     "v1.billing-accounts.brand.images.store": {
       "contract": "sha256:977f1e79d0f291a6d109d96c6da9997f4a6f6455f3113520da6e4557a2b4cd30",
-      "ported_in": "13c"
+      "ported_in": "475"
     },
     "v1.billing-accounts.brand.images.destroy": {
       "contract": "sha256:c5101bdf91f82e7c4d870436447c083f4328986239bfcff9d0b3eb83c67f166f",
-      "ported_in": "13c"
+      "ported_in": "475"
     },
     "v1.admin.billing-accounts.branding.show": {
       "contract": "sha256:951b41a80541922afa32879987708263dba7d9a8396470ef2768a08031126839",
-      "ported_in": "13c"
+      "ported_in": "475"
     },
     "v1.admin.billing-accounts.brand.update": {
       "contract": "sha256:ed7870991dee63ad3d7e1c13641ce906166254fc293ee01a88910c8a8dbb56f1",
-      "ported_in": "13c"
+      "ported_in": "475"
     },
     "v1.admin.billing-accounts.brand.images.store": {
       "contract": "sha256:90ee9038c7b0c0ac62cd9f1ef7fc17d990d084b95aff51adc483975b0d1557f0",
-      "ported_in": "13c"
+      "ported_in": "475"
     },
     "v1.admin.billing-accounts.brand.images.destroy": {
       "contract": "sha256:95a4bae1b117d430acd3fcf78bdbd9ab8f7a257ce2dd10a9787948c8161ebee7",
-      "ported_in": "13c"
+      "ported_in": "475"
     },
     "adapter.candidates": {
       "contract": "sha256:55b3ddffc6cdeef574e7b7c69b7135cb92da971cf5935d7ce7f0829e41171315",
