@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
+	"app/domain/access"
 	"app/domain/audit"
 	"app/domain/authentication"
 	"app/domain/authorization"
@@ -549,7 +550,7 @@ func automationsOn(ctx context.Context, organization int64) (bool, error) {
 // turnOff is CarriedItems::turnOff: the automation's deactivation requested, unless it
 // is off or a deployment is pending, with the reason it stops (`moved`,
 // `device_moved`, or none).
-func turnOff(ctx context.Context, in interface{}, workflow int64, reason string) error {
+func turnOff(ctx context.Context, in *access.Context, workflow int64, reason string) error {
 	w, err := workflowByID(ctx, workflow, true)
 	if err != nil || w == nil {
 		return err
@@ -558,7 +559,7 @@ func turnOff(ctx context.Context, in interface{}, workflow int64, reason string)
 		return nil
 	}
 
-	return devices.DeployForMove(ctx, in.(contextOf), workflow, "inactive", reason)
+	return devices.DeployForMove(ctx, in, workflow, "inactive", reason)
 }
 
 // archive is CarriedItems::archive: a dashboard or automation archived as this move's,

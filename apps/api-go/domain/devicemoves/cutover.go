@@ -82,9 +82,9 @@ type predecessor struct {
 	Draft                        *string
 	Definition                   *string
 	OrganizationID               int64
-	DesiredConfigurationUUID *string
-	CandidateID              *int64
-	ReservedSourceUUID       *string
+	DesiredConfigurationUUID     *string
+	CandidateID                  *int64
+	ReservedSourceUUID           *string
 }
 
 // row is the device as the review reads it.

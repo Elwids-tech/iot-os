@@ -809,6 +809,21 @@ Notes from building Phase 4:
   by id, which only shows in the device names of a kept dashboard's outcome.
   Confirming a move, its cutover and ContinueDeviceMove are still open.
 
+  Part 13h-2 ports confirming a move (1 operation) and everything after it. The
+  confirmation rebuilds the review under both organizations' locks, checks the hash
+  and the archives confirmed, and stops each running device with a deactivation that
+  keeps its device-limit place. A repeated request answers 200 with the same move. The
+  Go runtime-event handler takes the move on: a stop it asked for marks the device
+  stopped (or failed), and a successor's activation lets a moved automation start.
+  Both queue moves.ContinueDeviceMove (default queue, 3 tries, no backoff, on the
+  device queue connection) after the commit. The job runs the cutover
+  (domain/devicemoves: successors, links, places, alerts, geofences, the profile copy
+  in profiles.CopyInto, and the dashboards and automations moved, copied, archived or
+  turned on) or fails the move and resumes what it stopped. A device an adapter feeds
+  is not moved yet: confirming its move answers 501 until adapter installs and
+  redeploys are ported, and an installation that appears before the cutover fails the
+  move. The published-parameters cache PHP forgets has no Go counterpart.
+
 ## Phase 8: Runtime — User Story 4 (P2)
 
 - [ ] T062 [US4] The internal API the runtime and adapter manager call, tested against

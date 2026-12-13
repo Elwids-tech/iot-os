@@ -429,6 +429,7 @@ var Operations = []Operation{
 	// Moving devices to another organization of the billing account: where to, the review
 	// and a move's status (spec 031, Part 13h).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-move-targets", Handler: devicemoves.Targets, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-moves", Handler: devicemoves.Store, SignedIn: true, Organization: true, Throttle: &personTwentyLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-moves/preview", Handler: devicemoves.Preview, SignedIn: true, Organization: true, Throttle: &personSixtyLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-moves/{move}", Handler: devicemoves.Show, SignedIn: true, Organization: true},
 	// Discovery: Sparkplug connections, gateways and the sources they reported (spec 041, T065).
