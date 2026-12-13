@@ -49,10 +49,10 @@ const imagesDisk = "local"
 
 // The limits of `branding.images`.
 const (
-	maxBytes = 1048576
-	iconMin  = 512
-	logoMax  = 2000
-	iconMax  = 2048
+	MaxImageBytes = 1048576
+	IconMin       = 512
+	logoMax       = 2000
+	iconMax       = 2048
 )
 
 // A logo is scaled down to fit this box, never up.
@@ -64,8 +64,8 @@ const (
 // maskableFill is how much of a maskable icon the image fills, inside the safe zone.
 const maskableFill = 0.8
 
-// imageTypes are the types an upload may be (BrandImages::TYPES).
-var imageTypes = []string{"image/png", "image/jpeg", "image/webp"}
+// ImageTypes are the types an upload may be (BrandImages::TYPES).
+var ImageTypes = []string{"image/png", "image/jpeg", "image/webp"}
 
 // ImageOwner is who an image belongs to: a billing account's brand or an
 // organization's own logo.
@@ -191,15 +191,15 @@ func RetireImage(ctx context.Context, id *int64) error {
 // readImage checks the upload and decodes it. Size and dimensions are checked before
 // decoding, so a small file cannot expand into a huge bitmap.
 func readImage(ctx context.Context, upload *rules.Upload, icon bool) (image.Image, error) {
-	if len(upload.Content) > maxBytes {
-		return nil, imageRefusal("image_too_large", fmt.Sprintf("The image is larger than %s MB.", megabytes(maxBytes)))
+	if len(upload.Content) > MaxImageBytes {
+		return nil, imageRefusal("image_too_large", fmt.Sprintf("The image is larger than %s MB.", megabytes(MaxImageBytes)))
 	}
 	kind, err := finfo.MimeType(ctx, upload.Content)
 	if err != nil {
 		return nil, err
 	}
 	refusedType := imageRefusal("image_type", "Upload a PNG, JPEG or WebP image.")
-	if !slices.Contains(imageTypes, kind) {
+	if !slices.Contains(ImageTypes, kind) {
 		return nil, refusedType
 	}
 	config, _, err := image.DecodeConfig(bytes.NewReader(upload.Content))
@@ -212,8 +212,8 @@ func readImage(ctx context.Context, upload *rules.Upload, icon bool) (image.Imag
 		if math.Abs(float64(width-height))/float64(max(width, height)) > 0.02 {
 			return nil, imageRefusal("image_not_square", "The icon must be square.")
 		}
-		if min(width, height) < iconMin {
-			return nil, imageRefusal("image_too_small", fmt.Sprintf("The icon must be at least %[1]d × %[1]d pixels.", iconMin))
+		if min(width, height) < IconMin {
+			return nil, imageRefusal("image_too_small", fmt.Sprintf("The icon must be at least %[1]d × %[1]d pixels.", IconMin))
 		}
 	}
 	largest := logoMax
@@ -316,17 +316,31 @@ func ServeImage(r *web.Request) *web.Response {
 	if len(found) == 0 || found[0].UUID+found[0].ContentHash[:min(hashLength, len(found[0].ContentHash))] != asset {
 		return notFound
 	}
-	var variants map[string]variant
-	if err := json.Unmarshal([]byte(found[0].Variants), &variants); err != nil {
+	res, err := imageResponse(r, found[0].Variants, named)
+	if err != nil {
 		return web.Fail(err)
 	}
-	stored, known := variants[named]
-	if !known || stored.Path == "" {
+	if res == nil {
 		return notFound
 	}
-	content, err := storage.Use(imagesDisk).Get(r, stored.Path)
+
+	return res.WithHeader("Cache-Control", "immutable, max-age=31536000, public")
+}
+
+// imageResponse is BrandImages::response: one stored size of an image, or nil when the
+// size or its file is missing. The caller says how long it may be cached.
+func imageResponse(r *web.Request, stored, named string) (*web.Response, error) {
+	var variants map[string]variant
+	if err := json.Unmarshal([]byte(stored), &variants); err != nil {
+		return nil, err
+	}
+	size, known := variants[named]
+	if !known || size.Path == "" {
+		return nil, nil
+	}
+	content, err := storage.Use(imagesDisk).Get(r, size.Path)
 	if err != nil {
-		return notFound
+		return nil, nil
 	}
 
 	return web.Text(string(content)).
@@ -334,6 +348,5 @@ func ServeImage(r *web.Request) *web.Response {
 		WithHeader("Content-Length", strconv.Itoa(len(content))).
 		WithHeader("Content-Disposition", api.Disposition("inline", named+".png")).
 		WithHeader("X-Content-Type-Options", "nosniff").
-		WithHeader("Cache-Control", "immutable, max-age=31536000, public").
-		WithHeader("Content-Security-Policy", "default-src 'none'; sandbox")
+		WithHeader("Content-Security-Policy", "default-src 'none'; sandbox"), nil
 }

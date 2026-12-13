@@ -26,9 +26,9 @@ type account struct {
 	// PushDevicesElsewhere counts the browsers the person has push on in at portal
 	// addresses, where it must be turned on again (spec 036, FR-032).
 	PushDevicesElsewhere int `json:"push_devices_elsewhere"`
-	// Impersonation is the super administrator acting as this person. Acting as someone
-	// is not ported, and no session of this build can be in that state: null.
-	Impersonation *struct{} `json:"impersonation"`
+	// Impersonation is the super administrator acting as this person, or null. The apps
+	// show it and offer to leave.
+	Impersonation *impersonationView `json:"impersonation"`
 }
 
 type platformCapabilities struct {
@@ -53,14 +53,20 @@ func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response
 		return web.Fail(err)
 	}
 	allowed := func(permission string) bool { return user.IsSuperAdmin || platform[permission] }
+	impersonating, err := impersonationViewOf(r, user)
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	body := account{
-		ID:                   user.ID,
-		Name:                 user.Name,
-		Email:                user.Email,
-		EmailVerifiedAt:      api.TimeOrNull(user.EmailVerifiedAt),
-		IsSuperAdmin:         user.IsSuperAdmin,
-		TwoStepSetupRequired: step.setupRequired(),
+		Impersonation:   impersonating,
+		ID:              user.ID,
+		Name:            user.Name,
+		Email:           user.Email,
+		EmailVerifiedAt: api.TimeOrNull(user.EmailVerifiedAt),
+		IsSuperAdmin:    user.IsSuperAdmin,
+		// Not while a super administrator impersonates them: setting it up is the person's own.
+		TwoStepSetupRequired: impersonating == nil && step.setupRequired(),
 		Capabilities: platformCapabilities{
 			PlatformAdministration: allowed(authorization.PlatformAccess),
 			ManageOrganizations:    allowed(authorization.PlatformManageOrganizations),

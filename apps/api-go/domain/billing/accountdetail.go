@@ -139,8 +139,14 @@ var usageKinds = []string{"alerts", "sms", "data_points"}
 // accountUsage is Usage::forAccount for this month: each counted kind with each
 // organization's share, then devices.
 func accountUsage(ctx context.Context, account int64, allowances []ResolvedAllowance) ([]MonthlyUsage, error) {
-	now := date.Now(ctx).UTC()
-	month := dateText(monthStart(now))
+	return accountUsageIn(ctx, account, allowances, monthStart(date.Now(ctx)), true)
+}
+
+// accountUsageIn is Usage::forAccount for a month, without SMS when the deployment
+// cannot send it and the reader is no platform administrator.
+func accountUsageIn(ctx context.Context, account int64, allowances []ResolvedAllowance, start time.Time, withSMS bool) ([]MonthlyUsage, error) {
+	month := dateText(start)
+	earlier := start.Before(monthStart(date.Now(ctx)))
 	totals, err := db.Select[struct {
 		Kind           string
 		Count, Overage int64
@@ -156,13 +162,16 @@ func accountUsage(ctx context.Context, account int64, allowances []ResolvedAllow
 	if err != nil {
 		return nil, err
 	}
-	final, reportedAt, stale, err := dataPointReports(ctx, monthStart(now))
+	final, reportedAt, stale, err := dataPointReports(ctx, start)
 	if err != nil {
 		return nil, err
 	}
 	staleAfter := config(ctx).UsageStaleSeconds
 	var usage []MonthlyUsage
 	for _, kind := range usageKinds {
+		if kind == "sms" && !withSMS {
+			continue
+		}
 		entry := MonthlyUsage{Kind: kind, Month: month, Allowance: allowanceOf(allowances, kind), Organizations: []UsageShare{}}
 		for _, total := range totals {
 			if total.Kind == kind {
@@ -174,11 +183,27 @@ func accountUsage(ctx context.Context, account int64, allowances []ResolvedAllow
 				entry.Organizations = append(entry.Organizations, share.UsageShare)
 			}
 		}
-		entry.Left = leftOf(entry.Allowance, entry.Count)
+		if !earlier {
+			entry.Left = leftOf(entry.Allowance, entry.Count)
+		}
 		if kind == "data_points" {
 			entry.Final, entry.ReportedAt, entry.Stale, entry.StaleAfter = final, reportedAt, stale, staleAfter
 		}
 		usage = append(usage, entry)
+	}
+	if earlier {
+		// An earlier month shows its peak.
+		peak, err := db.Select[int64](ctx, `select peak from public.billing_device_peaks where billing_account_id = ? and month = ?::date`, account, month)
+		if err != nil {
+			return nil, err
+		}
+		var highest int64
+		if len(peak) > 0 {
+			highest = peak[0]
+		}
+
+		return append(usage, MonthlyUsage{Kind: "devices", Month: month, Count: highest, Allowance: allowanceOf(allowances, "devices"),
+			Organizations: []UsageShare{}, Peak: highest}), nil
 	}
 	devices, err := deviceUsage(ctx, account, month, allowanceOf(allowances, "devices"))
 	if err != nil {

@@ -411,12 +411,23 @@ func guard(ctx context.Context, profile int64, current *parameterRow, given *php
 // ingress is ProfileParameter's saving hook, IngressConversion::validate over the
 // parameter as it is about to be saved: its conversion, normalised, or a refusal.
 func ingress(parameter *php.Object) (php.Value, error) {
+	normal, problem := ingressCheck(parameter)
+	if problem != "" {
+		return nil, input.Refuse(api.Refused("ingress_conversion", problem))
+	}
+
+	return normal, nil
+}
+
+// ingressCheck is IngressConversion::validate: the conversion normalised, or why it
+// is refused.
+func ingressCheck(parameter *php.Object) (php.Value, string) {
 	conversion := parameter.Values["ingress_conversion"]
 	if conversion == nil {
-		return nil, nil
+		return nil, ""
 	}
-	fail := func(message string) (php.Value, error) {
-		return nil, input.Refuse(api.Refused("ingress_conversion", message))
+	fail := func(message string) (php.Value, string) {
+		return nil, message
 	}
 	kind, dataType := parameter.Values["kind"], parameter.Values["data_type"]
 	reports, hasReports := parameter.Get("reports_state")
@@ -464,7 +475,7 @@ func ingress(parameter *php.Object) (php.Value, error) {
 	normal.Set("multiplier", settings.Values["multiplier"])
 	normal.Set("offset", settings.Values["offset"])
 
-	return normal, nil
+	return normal, ""
 }
 
 // truthy is PHP's boolean reading of a value.
