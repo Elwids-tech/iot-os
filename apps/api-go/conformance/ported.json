@@ -1763,19 +1763,19 @@
     },
     "connectionSettings.device": {
       "contract": "sha256:f897a45715bc7a1bb62a4b5cfa3634dfba5c888b3b28bbf7ff6a1acc30a44741",
-      "ported_in": "13f-2"
+      "ported_in": "487"
     },
     "connectionSettings.gateway": {
       "contract": "sha256:7d85dfb8ef98a12d21fa6fee1ef0e2270465eadafb767ac863b7beb95214017d",
-      "ported_in": "13f-2"
+      "ported_in": "487"
     },
     "firmwareKit.device": {
       "contract": "sha256:8ef5190b8477711e14f97b1dddd187240a78a5a290a6542b6e26fdfe23474277",
-      "ported_in": "13f-2"
+      "ported_in": "487"
     },
     "firmwareKit.gateway": {
       "contract": "sha256:a444e5c9c5be28d403ef5678f73df222083adc0384a2f7143abb463e2875127b",
-      "ported_in": "13f-2"
+      "ported_in": "487"
     },
     "v1.organizations.device-profiles.calculations.store": {
       "contract": "sha256:a9a8b53075bef265fa2e37ada198a3dbf5df6c478753bf2e707702fd8ba760f6",

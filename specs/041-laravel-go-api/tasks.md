@@ -1442,7 +1442,7 @@ Notes from building Phase 4:
   templates and the contracts as the PHP image does (IOT_FIRMWARE_PATH,
   IOT_CONTRACTS_PATH). The replay test compares each zip's files with PHP's; the zips'
   bytes differ.
-  Part 13f-2 (#13f-2) ports firmware kits and connection settings (4 operations): a
+  Part 13f-2 (#487) ports firmware kits and connection settings (4 operations): a
   direct device's settings with its connection kit, a gateway's after broker-admin gives
   it its access (BrokerProvisioner), and either one inside a starter. A gateway kit
   takes what the request leaves out from the gateway's saved selection, each profile at
