@@ -1675,43 +1675,43 @@
     },
     "adapterConnection.store": {
       "contract": "sha256:ede5550116b321b306623cbef0228b718cc995b22621bd7b754252aed2532c0c",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.update": {
       "contract": "sha256:148730a0e8b6b63c61334e2541b3c33191cf737a5df488e8f0b711558600d343",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.destroy": {
       "contract": "sha256:92f6b3957be6c5acb813cd663ba0c9258f3663d4cb7a1f0a93e5bdbd90df3ec1",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.endpoints": {
       "contract": "sha256:4e242917f32a2af9d47e33f5a7179451a4fa52a52497526071eed0582ececb9e",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.test": {
       "contract": "sha256:097650ae7b37725d60c7ec1f8110a1bbf851910ab9a2d549c4123480d77639ec",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.pause": {
       "contract": "sha256:1ea4fadc381a32ad56e2833ae962207aeae9e80e502f1427a8bd21220af7215d",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.resume": {
       "contract": "sha256:1313eabc7df6a8539516af21177035686e69889699151ecd91c4f0e54bf9237f",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.nodes": {
       "contract": "sha256:9d46a157c7f6a252fcd7ae54be87f86c378e1eabf04a8cd38d10e23368534966",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.read": {
       "contract": "sha256:3c191179f4c3ae0efca0884afe9462360534e892d26c28d369ecf535e51c256c",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "adapterConnection.search": {
       "contract": "sha256:e558884740dc5fa8bf59bdd937a741982c40ce6db72e12525249758fae0e3c0a",
-      "ported_in": "PRNUM"
+      "ported_in": "483"
     },
     "v1.portal.runtime-config": {
       "contract": "sha256:9255af2713f02c0bd54c4e5c5da531ab9219183e7e74a579ab89d152555e7204",
