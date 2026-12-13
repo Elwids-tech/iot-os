@@ -1389,6 +1389,13 @@ Notes from building Phase 4:
   administrator acting as someone else and leaving. While she acts as a person, what
   they do is recorded with `impersonated_by`, `v1.me` shows it, and the person's
   required second step is not asked of her.
+  Part 13f (#13f) ports firmware starters (2 operations): the targets in
+  `firmware/starters/targets.json` whose sources are present, and a starter for a direct
+  device or a gateway built from published profiles, zipped with every entry dated a day
+  back, with a gateway's selection saved. The Go image carries the SDK, the starter
+  templates and the contracts as the PHP image does (IOT_FIRMWARE_PATH,
+  IOT_CONTRACTS_PATH). The replay test compares each zip's files with PHP's; the zips'
+  bytes differ.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
