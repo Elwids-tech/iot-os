@@ -970,6 +970,12 @@ Notes from building Phase 4:
   values and a search. The `opcua-browse` limiter keeps PHP's default of sixty a minute.
   Accepting a server certificate, the write sign-in and the writing switch redeploy the
   data sources, so they wait for T066.
+  Part 13g (#489) saves and deletes MQTT, webhook and polling data sources: the source
+  settings checked as SourceSettings checks them, the draft revision edited in place until
+  a deployment uses it (ADR-055), a repeated setup request answered with what it made, and
+  a deletion that lets the runtime and broker-admin go first. Saving an OPC UA data source
+  checks its point map against the server and may publish a device type revision, so it
+  answers "not available in this build" until the point map slice.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -1503,6 +1509,18 @@ Notes from building Phase 4:
   JSON and as the zip. Broker-admin calls moved to domain/broker. Store, provision and
   the zip declare the message-only 422 (Unprocessable) they answer; the replay compares
   a zip download by its entries (`zipped`).
+  Part 13g-2 ports bulk onboarding (3 operations) and its job, OnboardDiscoveredSources:
+  a run over a gateway's discovered sources, kept by its operation UUID; each source
+  becomes a device with a name and code from the pattern, the mappings its birth
+  suggests (MappingSuggestions::forSource), a setup and an activation request. A source
+  that does not fit is skipped with the reason; one held at the device limit stays
+  registered and fails, so a retry activates it. Saving a draft and activating moved
+  out of their handlers (saveDraft, activate) for the job to share. Store declares the
+  message-only 422 it answers.
+  Part 13g-3 ports the proxy's question whether a host is in use
+  (`api.internal.portal-addresses.ask`): 200 for an address that serves or a renamed
+  name still sending its visitors on, 404 otherwise, 401 without the shared token
+  (PORTAL_ADDRESSES_TOKEN, 32 bytes at least). Recorded with the portal bootstrap.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

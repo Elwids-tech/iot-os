@@ -5,7 +5,9 @@ declare(strict_types=1);
 /*
  * What a portal address is given before the app starts (spec 041, Part 13e):
  * `runtime-config.js`, the web app manifest and the icons, asked for by the portal's
- * proxy with the address's host. Run by record-examples.php, in its scope.
+ * proxy with the address's host; and whether a host is in use, which the proxy asks
+ * with its token before it gets the host a certificate (Part 13g-3). Run by
+ * record-examples.php, in its scope.
  *
  * Portal addresses are on for this section only, under `portal.example.test`. The
  * fixtures are SQL a test runs again (`bootstrap.setup`), with the brand's icon files
@@ -29,7 +31,7 @@ $bootstrapEnv = static function (array $values): void {
         $_ENV[$variable] = $_SERVER[$variable] = $value;
     }
 };
-$bootstrapEnv(['PORTAL_ADDRESSES' => 'on', 'PORTAL_ADDRESSES_DOMAIN' => 'portal.example.test']);
+$bootstrapEnv(['PORTAL_ADDRESSES' => 'on', 'PORTAL_ADDRESSES_DOMAIN' => 'portal.example.test', 'PORTAL_ADDRESSES_TOKEN' => 'recorded-ask-token-0123456789abcdef']);
 $app = $boot();
 $bootstrapStart = Carbon\Carbon::parse('2026-03-09 09:00:00', 'UTC');
 $bootstrapClock = 0;
@@ -144,13 +146,27 @@ $bootstrapStep('oak.portal.example.test', 'icon.file-missing', $icons.'pwa-512x5
 $bootstrapStep('pine.portal.example.test', 'icon.no-icon', $icons.'apple-touch-icon-180x180.png', 204);
 $bootstrapStep('resting.portal.example.test', 'icon.suspended', $icons.'pwa-192x192.png', 404);
 $bootstrapStep('oak.portal.example.test', 'icon.unknown-name', $icons.'favicon.ico', 404);
+
+/* Whether a host is in use, as the proxy asks before it gets a certificate. */
+
+$ask = static fn (array $query): string => '/api/internal/portal-addresses/ask?'.http_build_query($query);
+$askToken = 'recorded-ask-token-0123456789abcdef';
+$bootstrapStep('localhost', 'ask.name', $ask(['domain' => 'oak.portal.example.test', 'token' => $askToken]), 200);
+$bootstrapStep('localhost', 'ask.domain', $ask(['domain' => 'PORTAL.OAK.EXAMPLE.ORG.:443', 'token' => $askToken]), 200);
+$bootstrapStep('localhost', 'ask.moved', $ask(['domain' => 'acorn.portal.example.test', 'token' => $askToken]), 200);
+$bootstrapStep('localhost', 'ask.moved-long-ago', $ask(['domain' => 'sapling.portal.example.test', 'token' => $askToken]), 404);
+$bootstrapStep('localhost', 'ask.suspended', $ask(['domain' => 'resting.portal.example.test', 'token' => $askToken]), 404);
+$bootstrapStep('localhost', 'ask.unclaimed', $ask(['domain' => 'nobody.portal.example.test', 'token' => $askToken]), 404);
+$bootstrapStep('localhost', 'ask.no-domain', $ask(['domain' => '  ', 'token' => $askToken]), 404);
+$bootstrapStep('localhost', 'ask.wrong-token', $ask(['domain' => 'oak.portal.example.test', 'token' => $askToken.'x']), 401);
+$bootstrapStep('localhost', 'ask.no-token', $ask(['domain' => 'oak.portal.example.test']), 401);
 Carbon\Carbon::setTestNow();
 
 $examples['bootstrap.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $bootstrapOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
 // Put back what was there.
-$bootstrapEnv(['PORTAL_ADDRESSES' => 'off', 'PORTAL_ADDRESSES_DOMAIN' => '']);
+$bootstrapEnv(['PORTAL_ADDRESSES' => 'off', 'PORTAL_ADDRESSES_DOMAIN' => '', 'PORTAL_ADDRESSES_TOKEN' => '']);
 $app = $boot();
 DB::unprepared(<<<'SQL'
     delete from public.portal_addresses where id between 986000 and 986999;
