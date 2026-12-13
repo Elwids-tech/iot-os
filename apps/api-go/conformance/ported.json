@@ -1619,11 +1619,11 @@
     },
     "deviceProfiles.profilePreview": {
       "contract": "sha256:5548128ac398bcb92b81580874e11f82f475ffbbf7a648bbe309f79cf5eddd8e",
-      "ported_in": "12l-3f"
+      "ported_in": "479"
     },
     "v1.organizations.device-profiles.gateway-health.store": {
       "contract": "sha256:96d836d63ad418712aa9e590d1a258d5c184265195cb2525254bc08ce1959adb",
-      "ported_in": "12l-3f"
+      "ported_in": "479"
     }
   }
 }
