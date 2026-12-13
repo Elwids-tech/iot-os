@@ -1338,6 +1338,16 @@ Notes from building Phase 4:
   permission (`can:` middleware) before the request's rules, so a person without it
   gets 403 even for a malformed body; these handlers, and creating and editing an
   account (13c), now do the same. `date_format` is ported for `Y-m` only.
+  Part 13e (#PR) ports the platform's activity feed and creating and moving an
+  organization (3 operations). The feed is cursor-paginated as Laravel's
+  `cursorPaginate` writes it (`support/api.CursorPaginate`: an id cursor, links that
+  carry the rest of the query), names subjects by their current name, and words
+  actions from ActivityCatalogue's list (`domain/audit/catalogue_list.go`, kept in
+  step by hand). Creating an organization makes its billing account, plan or trial,
+  default roles and audit events in one transaction; moving one refuses with 409 while
+  devices cross organizations of its account or a move is stopping, guards a shorter
+  retention, and releases the old account's portal addresses when it has no
+  organization left.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
