@@ -420,9 +420,20 @@ func persist(ctx context.Context, organization int64, v *php.Object, actor int64
 		if err != nil {
 			return 0, err
 		}
+		// Eloquent writes an `array` or `encrypted:array` column only when its decoded
+		// value is no longer identical, so an unchanged one keeps its stored text.
+		sameSource := php.Identical(php.Array(adapter.source()), php.Array(source))
+		sameSecrets := false
+		if adapter.Secrets != nil {
+			opened, err := adapter.secrets(ctx)
+			if err != nil {
+				return 0, err
+			}
+			sameSecrets = php.Identical(php.Array(opened), php.Array(secrets))
+		}
 		if _, err := db.Exec(ctx, `update public.device_adapters set name = ?, device_profile_artifact_id = ?, draft_revision = draft_revision + 1, code = ?, fixtures = ?,
-				source = ?, secrets = ?, ingest_id = ?, adapter_connection_id = null, updated_at = ? where id = ?`,
-			get(v, "name"), artifact.ID, get(v, "code"), fixtures, settings, sealed, ingest, wall(now), id); err != nil {
+				source = case when ? then source else ?::json end, secrets = case when ? then secrets else ? end, ingest_id = ?, adapter_connection_id = null, updated_at = ? where id = ?`,
+			get(v, "name"), artifact.ID, get(v, "code"), fixtures, sameSource, settings, sameSecrets, sealed, ingest, wall(now), id); err != nil {
 			return 0, err
 		}
 	}
