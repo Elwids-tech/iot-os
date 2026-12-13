@@ -440,7 +440,8 @@ func activate(ctx context.Context, device, revision, actor int64, rollback strin
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(ctx, `update public.device_discovery_candidates set status = 'approved', updated_at = ? where id = ?`, now.Truncate(time.Second), candidate.ID); err != nil {
+	// Eloquent's update saves nothing, and leaves updated_at, when the source is approved already.
+	if _, err := db.Exec(ctx, `update public.device_discovery_candidates set status = 'approved', updated_at = ? where id = ? and status is distinct from 'approved'`, now.Truncate(time.Second), candidate.ID); err != nil {
 		return nil, err
 	}
 	payload := php.NewObject()

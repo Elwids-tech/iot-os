@@ -46,6 +46,7 @@ func Test_v1_device_move_cutover(t *testing.T) {
 		case example.Request.Method == "JOB":
 			replayMoveJob(t, client, runtime, name)
 		case strings.HasPrefix(example.Request.Path, "/api/internal/"):
+			arrived(t, client, reporter, example)
 			reporter.Replay(name)
 		default:
 			asha.Replay(name)
@@ -55,6 +56,29 @@ func Test_v1_device_move_cutover(t *testing.T) {
 		t.Fatalf("the move confirmed here is %s, not completed", status)
 	}
 	organizationEffects(t, client, "cutover.effects")
+}
+
+// arrived points a runtime report about a successor at the one this application made:
+// the successor and the configuration its activation asked for are made at the cutover,
+// so the recorded report names PHP's.
+func arrived(t *testing.T, client *laraveltest.Client, reporter *tests.Browser, example tests.Example) {
+	t.Helper()
+	var event struct {
+		Payload struct {
+			DeviceUUID        string `json:"device_uuid"`
+			ConfigurationUUID string `json:"configuration_uuid"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(example.Request.Body, &event); err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(event.Payload.DeviceUUID, "00000000-") {
+		return
+	}
+	device := value[string](t, client, `select d.uuid::text from public.devices d join public.device_move_devices r on r.successor_device_id = d.id
+		where d.deployment_status = 'pending'`)
+	configuration := value[string](t, client, `select desired_configuration_uuid::text from public.devices where uuid = ?::uuid`, device)
+	reporter.Rewrite = map[string]string{event.Payload.DeviceUUID: device, event.Payload.ConfigurationUUID: configuration}
 }
 
 // replayMoveJob runs the move's one queued ContinueDeviceMove, at the time PHP's worker

@@ -27,12 +27,14 @@ use Spatie\Permission\PermissionRegistrar;
 $cutoverTables = ['activity_log', 'automation_deployments', 'automation_workflow_revisions', 'automation_workflows', 'dashboard_revisions', 'dashboard_shares', 'dashboards',
     'device_configurations', 'device_links', 'device_move_devices', 'device_move_items', 'device_moves', 'device_operations', 'device_outbox', 'device_profile_artifacts',
     'device_profile_copies', 'device_profiles', 'devices', 'entity_placements', 'parameter_placements', 'profile_parameters', 'profile_parameter_groups',
-    'binding_parameter_mappings', 'jobs'];
+    'binding_parameter_mappings', 'jobs', 'sparkplug_connections', 'sparkplug_gateways', 'device_discovery_candidates'];
 DB::statement('create schema if not exists recorded_cutover');
 foreach ($cutoverTables as $table) {
     DB::statement("create table recorded_cutover.{$table} as select id from public.{$table}");
 }
 DB::statement('create table recorded_cutover.billing_device_peaks as table public.billing_device_peaks');
+DB::statement('create table recorded_cutover.automation_settings as table public.automation_settings');
+DB::statement('create table recorded_cutover.model_has_permissions as table public.model_has_permissions');
 DB::statement('create table recorded_cutover.devices_before as table public.devices');
 
 $cutoverStart = Carbon\Carbon::parse('2026-03-20 09:00:00', 'UTC');
@@ -61,22 +63,41 @@ $cutoverSetup = <<<'SQL'
         insert into public.device_profiles (id, uuid, organization_id, code, name, category, status, revision, draft_revision, created_at, updated_at) values
             (993031, (p || '031')::uuid, acme, 'cutpump-993', 'Cutover pump 993', 'pumps', 'published', 1, 2, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
         insert into public.device_profile_artifacts (id, uuid, device_profile_id, revision, definition_hash, definition, status, compiled_at, created_at, updated_at) values
-            (993032, (p || '032')::uuid, 993031, 1, repeat('7', 64), ('{"profile": {"code": "cutpump-993", "name": "Cutover pump 993", "category": "pumps"}, "parameters": [{"uuid": "'
-                || p || '041", "key": "flow", "label": "Flow", "kind": "measurement", "data_type": "number", "reports_state": false, "accepts_command": false}]}')::jsonb,
+            (993032, (p || '032')::uuid, 993031, 1, repeat('7', 64), ('{"alarm_templates": [], "calculations": [], "parameters": [{"accepts_command": false, "counter": null,'
+                || ' "data_type": "number", "display": null, "format": null, "ingress_conversion": null, "key": "flow", "kind": "measurement", "label": "Flow", "reporting": null,'
+                || ' "reports_state": true, "unit": "L/min", "uuid": "' || p || '041", "validation": null}],'
+                || ' "profile": {"category": "pumps", "code": "cutpump-993", "name": "Cutover pump 993", "revision": 1, "uuid": "' || p || '031"}, "schema_version": "device-profile.v2"}')::jsonb,
                 'active', '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
+        insert into public.profile_parameters (id, uuid, device_profile_id, key, label, description, kind, data_type, unit, reports_state, sort_order, created_at, updated_at) values
+            (993041, (p || '041')::uuid, 993031, 'flow', 'Flow', 'Litres a minute through the pump.', 'measurement', 'number', 'L/min', true, 0, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
 
-        -- A running pump and a gauge that never ran, moved together; a running valve; a pump that stays; a lamp that never ran.
+        -- A gateway of Acme's, with the sources it reported: the gauge's, the tap's and the meter's.
+        insert into public.sparkplug_connections (id, uuid, organization_id, name, group_id, host_id, username, password, status, created_at, updated_at) values
+            (993160, (p || '160')::uuid, acme, 'Cutover broker 993', 'cutover-993', 'cutover-993-host', 'cutover-993-user', 'sealed', 'ready', '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
+        insert into public.sparkplug_gateways (id, uuid, organization_id, sparkplug_connection_id, edge_node_id, name, presence, created_at, updated_at) values
+            (993161, (p || '161')::uuid, acme, 993160, 'cutline-993', 'Cutover line 993', 'online', '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
+        insert into public.device_discovery_candidates (id, uuid, organization_id, sparkplug_gateway_id, source_device_id, status, presence, birth_revision, metrics, created_at, updated_at) values
+            (993171, (p || '171')::uuid, acme, 993161, 'tap-src', 'claimed', 'online', 1, '[]', '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993172, (p || '172')::uuid, acme, 993161, 'gauge-src', 'claimed', 'online', 1, '[]', '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993173, (p || '173')::uuid, acme, 993161, 'meter-src', 'approved', 'online', 1, '[{"name": "flow", "datatype": "Double"}]', '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
+
+        -- A running pump and a gauge behind the gateway that never ran, moved together; a running valve and a running tap behind the
+        -- gateway, moved together; a pump that stays; a lamp that never ran; a running meter behind the gateway.
         insert into public.devices (id, uuid, organization_id, code, name, lifecycle, presence, deployment_status, draft_revision, deployment_generation, applied_generation,
-            state_revision, applied_configuration_uuid, last_applied_configuration_uuid, limit_place_at, created_by, created_at, updated_at) values
-            (993101, (p || '101')::uuid, acme, 'cutpump-993', 'Cutover Pump 993', 'active', 'online', 'applied', 2, 2, 2, 0, (p || '111')::uuid, (p || '111')::uuid, '2026-03-01 09:00:00+00', asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
-            (993102, (p || '102')::uuid, acme, 'cutgauge-993', 'Cutover Gauge 993', 'registered', 'unseen', 'inactive', 1, 0, null, 0, null, null, null, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
-            (993103, (p || '103')::uuid, acme, 'cutvalve-993', 'Cutover Valve 993', 'active', 'online', 'applied', 1, 1, 1, 0, (p || '113')::uuid, (p || '113')::uuid, '2026-03-01 09:00:00+00', asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
-            (993104, (p || '104')::uuid, acme, 'cutstay-993', 'Cutover Stay 993', 'active', 'online', 'applied', 1, 1, 1, 0, (p || '114')::uuid, (p || '114')::uuid, '2026-03-01 09:00:00+00', asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
-            (993105, (p || '105')::uuid, acme, 'cutlamp-993', 'Cutover Lamp 993', 'registered', 'unseen', 'inactive', 1, 0, null, 0, null, null, null, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
+            state_revision, applied_configuration_uuid, last_applied_configuration_uuid, limit_place_at, device_discovery_candidate_id, created_by, created_at, updated_at) values
+            (993101, (p || '101')::uuid, acme, 'cutpump-993', 'Cutover Pump 993', 'active', 'online', 'applied', 2, 2, 2, 0, (p || '111')::uuid, (p || '111')::uuid, '2026-03-01 09:00:00+00', null, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993102, (p || '102')::uuid, acme, 'cutgauge-993', 'Cutover Gauge 993', 'registered', 'unseen', 'inactive', 1, 0, null, 0, null, null, null, 993172, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993103, (p || '103')::uuid, acme, 'cutvalve-993', 'Cutover Valve 993', 'active', 'online', 'applied', 1, 1, 1, 0, (p || '113')::uuid, (p || '113')::uuid, '2026-03-01 09:00:00+00', null, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993104, (p || '104')::uuid, acme, 'cutstay-993', 'Cutover Stay 993', 'active', 'online', 'applied', 1, 1, 1, 0, (p || '114')::uuid, (p || '114')::uuid, '2026-03-01 09:00:00+00', null, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993105, (p || '105')::uuid, acme, 'cutlamp-993', 'Cutover Lamp 993', 'registered', 'unseen', 'inactive', 1, 0, null, 0, null, null, null, null, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993106, (p || '106')::uuid, acme, 'cuttap-993', 'Cutover Tap 993', 'active', 'online', 'applied', 1, 1, 1, 0, (p || '116')::uuid, (p || '116')::uuid, '2026-03-01 09:00:00+00', 993171, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993107, (p || '107')::uuid, acme, 'cutmeter-993', 'Cutover Meter 993', 'active', 'online', 'applied', 1, 1, 1, 0, (p || '117')::uuid, (p || '117')::uuid, '2026-03-01 09:00:00+00', 993173, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
         insert into public.device_configurations (id, uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
             (993111, (p || '111')::uuid, 993101, 993032, 1, repeat('8', 64), configuration, '2026-03-01 09:00:00+00'),
             (993113, (p || '113')::uuid, 993103, 993032, 1, repeat('9', 64), configuration, '2026-03-01 09:00:00+00'),
-            (993114, (p || '114')::uuid, 993104, 993032, 1, repeat('a', 64), configuration, '2026-03-01 09:00:00+00');
+            (993114, (p || '114')::uuid, 993104, 993032, 1, repeat('a', 64), configuration, '2026-03-01 09:00:00+00'),
+            (993116, (p || '116')::uuid, 993106, 993032, 1, repeat('d', 64), jsonb_set(configuration, '{source,candidate_uuid}', to_jsonb(p || '171')), '2026-03-01 09:00:00+00'),
+            (993117, (p || '117')::uuid, 993107, 993032, 1, repeat('e', 64), jsonb_set(jsonb_set(configuration, '{source,candidate_uuid}', to_jsonb(p || '173')), '{birth_revision}', '1'), '2026-03-01 09:00:00+00');
 
         -- An automation on the pump alone, with two recipients; one on the pump and the pump that stays.
         insert into public.automation_workflows (id, uuid, organization_id, name, draft_revision, workflow, definition, definition_hash, deployment_generation, deployment_status,
@@ -89,6 +110,15 @@ $cutoverSetup = <<<'SQL'
                 ('{"schema_version": "automation-workflow.v2", "bindings": [{"role": "a", "device_uuid": "' || p || '101", "configuration_uuid": "' || p || '111", "generation": 2, "parameter_uuid": "' || p || '041"},'
                 || ' {"role": "b", "device_uuid": "' || p || '104", "configuration_uuid": "' || p || '114", "generation": 1, "parameter_uuid": "' || p || '041"}], "nodes": [], "edges": []}')::json,
                 '{}', repeat('c', 64), 0, 'inactive', null, 0, '2026-03-01 09:00:00', '2026-03-01 09:00:00');
+        -- An automation on the meter alone, running.
+        insert into public.automation_workflows (id, uuid, organization_id, name, draft_revision, workflow, definition, definition_hash, deployment_generation, deployment_status,
+            desired_deployment_uuid, applied_deployment_uuid, notification_settings, notification_revision, created_at, updated_at) values
+            (993403, (p || '403')::uuid, acme, 'Cutover meter watch 993', 1,
+                ('{"schema_version": "automation-workflow.v2", "bindings": [{"role": "flow", "device_uuid": "' || p || '107", "configuration_uuid": "' || p || '117", "generation": 1, "parameter_uuid": "' || p || '041"}],'
+                || ' "nodes": [{"id": "n1", "type": "source.binding.v1", "config": {"role": "flow"}}], "edges": []}')::json,
+                '{}', repeat('f', 64), 1, 'applied', (p || '481')::uuid, (p || '481')::uuid, null, 0, '2026-03-01 09:00:00', '2026-03-01 09:00:00');
+        insert into public.automation_deployments (id, uuid, automation_workflow_id, generation, draft_revision, target, definition, definition_hash, status, created_by, created_at, completed_at) values
+            (993481, (p || '481')::uuid, 993403, 1, 1, 'active', '{}', 'deployed-993', 'succeeded', asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:01+00');
 
         -- A dashboard on the pump and the gauge, shared with Vik; one on the pump and the pump that stays.
         insert into public.dashboards (id, uuid, organization_id, name, widgets, layouts, created_by, updated_by, revision, access, created_at, updated_at) values
@@ -113,13 +143,20 @@ foreach ([$admin, $viewer] as $person) {
 
 $cutoverOrder = [];
 $cutoverUuid = static fn (string $n): string => '00000000-0000-4000-8000-000000993'.$n;
-$cutoverOperations = [$cutoverUuid('901'), $cutoverUuid('902'), $cutoverUuid('903')];
+$cutoverOperations = [$cutoverUuid('901'), $cutoverUuid('902'), $cutoverUuid('903'), $cutoverUuid('904')];
 // The UUIDs a move made: its own until it is named, and its successors'.
 $cutoverMade = static function () use ($cutoverOperations): array {
     $moves = "select id from public.device_moves where operation_uuid in ('".implode("', '", $cutoverOperations)."')";
 
     return array_map(static fn (object $row): string => $row->uuid, DB::select("select uuid::text as uuid from public.device_moves where id in ({$moves}) and uuid::text not like '00000000-%'
-        union select d.uuid::text from public.devices d join public.device_move_devices row on row.successor_device_id = d.id where row.device_move_id in ({$moves})"));
+        union select d.uuid::text from public.devices d join public.device_move_devices row on row.successor_device_id = d.id where row.device_move_id in ({$moves})
+        union select d.uuid::text from public.dashboards d join public.device_move_items i on i.kind = 'dashboard' and i.target_item_id = d.id
+            where i.device_move_id in ({$moves}) and d.uuid::text not like '00000000-%'
+        union select w.uuid::text from public.automation_workflows w join public.device_move_items i on i.kind = 'automation' and i.target_item_id = w.id
+            where i.device_move_id in ({$moves}) and w.uuid::text not like '00000000-%'
+        union select p.uuid::text from public.device_profiles p join public.device_profile_copies c on c.target_profile_id = p.id where c.source_profile_id = 993031
+        union select a.uuid::text from public.device_profile_artifacts a join public.device_profile_copies c on c.target_profile_id = a.device_profile_id where c.source_profile_id = 993031
+        union select x.uuid::text from public.profile_parameters x join public.device_profile_copies c on c.target_profile_id = x.device_profile_id where c.source_profile_id = 993031"));
 };
 // The places in a body that hold one of them.
 $cutoverPlaces = static function (mixed $value, string $at, array $made) use (&$cutoverPlaces): array {
@@ -132,6 +169,29 @@ $cutoverPlaces = static function (mixed $value, string $at, array $made) use (&$
     $found = [];
     foreach ((array) $value as $key => $one) {
         $found = [...$found, ...$cutoverPlaces($one, $at === '' ? (string) $key : "{$at}.{$key}", $made)];
+    }
+
+    return $found;
+};
+// The places in a body whose text holds one of them, each with the pattern its text
+// must match with any UUID there; and a profile's hash, which covers its UUIDs.
+$cutoverPatterns = static function (mixed $value, string $at, array $made) use (&$cutoverPatterns): array {
+    if (is_string($value)) {
+        if (str_ends_with($at, 'profile_hash') && preg_match('/^[0-9a-f]{64}$/', $value)) {
+            return [$at => '^[0-9a-f]{64}$'];
+        }
+        if (in_array($value, $made, true) || array_filter($made, static fn (string $uuid): bool => str_contains($value, $uuid)) === []) {
+            return [];
+        }
+
+        return [$at => '^'.str_replace(array_map(static fn (string $uuid): string => preg_quote($uuid), $made), '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', preg_quote($value)).'$'];
+    }
+    if (! is_array($value) && ! is_object($value)) {
+        return [];
+    }
+    $found = [];
+    foreach ((array) $value as $key => $one) {
+        $found = [...$found, ...$cutoverPatterns($one, $at === '' ? (string) $key : "{$at}.{$key}", $made)];
     }
 
     return $found;
@@ -163,7 +223,7 @@ $cutoverName = static function (string $name, string $operation, string $uuid) u
 };
 // The move's queued ContinueDeviceMove as the worker takes it, a minute later: what it
 // asked the runtime (the telemetry captures of the source, which has none).
-$cutoverJob = static function (string $name, string $operation) use (&$examples, &$cutoverOrder, $cutoverTick): void {
+$cutoverJob = static function (string $name, string $operation) use (&$examples, &$cutoverOrder, $cutoverTick, $cutoverMade, $cutoverPlaces, $cutoverPatterns): void {
     $cutoverTick();
     $asked = [];
     Http::swap(new HttpFactory(app('events')));
@@ -184,6 +244,14 @@ $cutoverJob = static function (string $name, string $operation) use (&$examples,
     DB::table('jobs')->where('payload', 'like', '%ContinueDeviceMove%')->delete();
     app()->call([new ContinueDeviceMove((int) DB::table('device_moves')->where('operation_uuid', $operation)->value('id')), 'handle']);
     Http::swap(new HttpFactory(app('events')));
+    $made = $cutoverMade();
+    foreach ($asked as $i => $one) {
+        if (isset($one['body'])) {
+            $generated = $cutoverPlaces($one['body'], '', $made);
+            $patterned = $cutoverPatterns($one['body'], '', $made);
+            $asked[$i] += [...($generated === [] ? [] : ['generated' => $generated]), ...($patterned === [] ? [] : ['patterned' => $patterned])];
+        }
+    }
     $examples["cutover.{$name}"] = ['request' => ['method' => 'JOB', 'path' => '', 'body' => ['operation' => $operation], 'headers' => new stdClass],
         'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null], 'at' => now()->toIso8601String(),
         ...($asked === [] ? [] : ['runtimes' => array_map(static fn (array $one): array => ['request' => $one,
@@ -233,20 +301,35 @@ $cutoverCall($cutoverAsha, 'pump.while-moving', 'POST', $cutoverBase.'/devices/'
 // The runtime stops the pump; the job moves both.
 $cutoverReport('stopped', $cutoverUuid('101'), 3, $cutoverUuid('e01'));
 $cutoverJob('job', $cutoverOperations[0]);
+$cutoverEnds = static function (string $operation, string $status): void {
+    $ended = DB::table('device_moves')->where('operation_uuid', $operation)->value('status');
+    if ($ended !== $status) {
+        throw new RuntimeException("cutover: the move {$operation} is {$ended}, not {$status}; see storage/logs/laravel.log");
+    }
+};
+$cutoverEnds($cutoverOperations[0], 'completed');
 $cutoverCall($cutoverAsha, 'show.completed', 'GET', $cutoverBase.'/device-moves/'.$cutoverUuid('951'), null, 200);
 $cutoverCall($cutoverAsha, 'show.harbour', 'GET', '/api/v1/organizations/'.$cutoverHarbour.'/device-moves/'.$cutoverUuid('951'), null, 200);
 $cutoverCall($cutoverAsha, 'store.after', 'POST', $cutoverBase.'/device-moves', $cutoverPairBody, 200);
 
-// The valve: confirmed, then Asha may no longer move devices into Harbour Shop. The
-// runtime stops it, the cutover is refused and the valve is resumed.
-$cutoverCall($cutoverAsha, 'preview.valve', 'POST', $cutoverBase.'/device-moves/preview', ['target_organization_uuid' => $cutoverHarbour, 'device_uuids' => [$cutoverUuid('103')]], 200);
-$cutoverCall($cutoverAsha, 'store.valve', 'POST', $cutoverBase.'/device-moves', $cutoverConfirmation('preview.valve', [$cutoverUuid('103')], $cutoverOperations[1]), 202);
+// The valve and the tap: confirmed, then Asha may no longer move devices into Harbour
+// Shop. The runtime stops the valve, and the move waits for the tap; once the tap has
+// stopped the cutover is refused and both are resumed: the tap is, the valve's own
+// configuration names no source it still has, so it stays stopped with the reason.
+$cutoverValve = [$cutoverUuid('103'), $cutoverUuid('106')];
+$cutoverCall($cutoverAsha, 'preview.valve', 'POST', $cutoverBase.'/device-moves/preview', ['target_organization_uuid' => $cutoverHarbour, 'device_uuids' => $cutoverValve], 200);
+$cutoverCall($cutoverAsha, 'store.valve', 'POST', $cutoverBase.'/device-moves', $cutoverConfirmation('preview.valve', $cutoverValve, $cutoverOperations[1]), 202);
 $cutoverName('store.valve.named', $cutoverOperations[1], $cutoverUuid('952'));
 $cutoverSql('revoked', "delete from public.model_has_permissions where model_type = 'App\\Domain\\Shared\\Models\\User'
     and model_id = (select id from public.users where email = 'admin@example.test') and organization_id = (select id from public.organizations where slug = 'harbour-shop')
     and permission_id = (select id from public.permissions where name = 'Device.move' and guard_name = 'web')");
 $cutoverReport('valve.stopped', $cutoverUuid('103'), 2, $cutoverUuid('e02'));
 $cutoverJob('job.valve', $cutoverOperations[1]);
+$cutoverEnds($cutoverOperations[1], 'stopping');
+$cutoverCall($cutoverAsha, 'show.waiting', 'GET', $cutoverBase.'/device-moves/'.$cutoverUuid('952'), null, 200);
+$cutoverReport('tap.stopped', $cutoverUuid('106'), 2, $cutoverUuid('e03'));
+$cutoverJob('job.tap', $cutoverOperations[1]);
+$cutoverEnds($cutoverOperations[1], 'failed');
 $cutoverCall($cutoverAsha, 'show.failed', 'GET', $cutoverBase.'/device-moves/'.$cutoverUuid('952'), null, 200);
 $cutoverSql('granted', "insert into public.model_has_permissions (permission_id, model_type, model_id, organization_id)
     select p.id, 'App\\Domain\\Shared\\Models\\User', u.id, o.id from public.permissions p, public.users u, public.organizations o
@@ -256,16 +339,45 @@ $cutoverSql('granted', "insert into public.model_has_permissions (permission_id,
 $cutoverCall($cutoverAsha, 'preview.lamp', 'POST', $cutoverBase.'/device-moves/preview', ['target_organization_uuid' => $cutoverHarbour, 'device_uuids' => [$cutoverUuid('105')]], 200);
 $cutoverCall($cutoverAsha, 'store.lamp', 'POST', $cutoverBase.'/device-moves', $cutoverConfirmation('preview.lamp', [$cutoverUuid('105')], $cutoverOperations[2]), 202);
 $cutoverName('store.lamp.named', $cutoverOperations[2], $cutoverUuid('953'));
+$cutoverEnds($cutoverOperations[2], 'completed');
 $cutoverCall($cutoverAsha, 'show.lamp', 'GET', $cutoverBase.'/device-moves/'.$cutoverUuid('953'), null, 200);
+// The meter, with the automation that runs on it alone: Asha may now activate devices and
+// turn automations on in Harbour Shop, and asks to. Its successor arrives being
+// activated, and the automation arrives to start once the successor runs. Before the
+// runtime answers, Asha may no longer turn automations on there: the successor's answer
+// takes the move on, and the automation is left for someone in Harbour Shop to turn on.
+$cutoverSql('meter.granted', "insert into public.model_has_permissions (permission_id, model_type, model_id, organization_id)
+    select p.id, 'App\\Domain\\Shared\\Models\\User', u.id, o.id from public.permissions p, public.users u, public.organizations o
+     where p.name in ('Device.activate', 'Workflow.manage', 'Workflow.activate') and p.guard_name = 'web' and u.email = 'admin@example.test' and o.slug = 'harbour-shop'");
+$cutoverCall($cutoverAsha, 'preview.meter', 'POST', $cutoverBase.'/device-moves/preview', ['target_organization_uuid' => $cutoverHarbour, 'device_uuids' => [$cutoverUuid('107')], 'turn_on_automations' => true], 200);
+$cutoverCall($cutoverAsha, 'store.meter', 'POST', $cutoverBase.'/device-moves',
+    [...$cutoverConfirmation('preview.meter', [$cutoverUuid('107')], $cutoverOperations[3]), 'turn_on_automations' => true], 202);
+$cutoverName('store.meter.named', $cutoverOperations[3], $cutoverUuid('954'));
+$cutoverReport('meter.stopped', $cutoverUuid('107'), 2, $cutoverUuid('e04'));
+$cutoverJob('job.meter', $cutoverOperations[3]);
+$cutoverEnds($cutoverOperations[3], 'completed');
+$cutoverCall($cutoverAsha, 'show.meter', 'GET', $cutoverBase.'/device-moves/'.$cutoverUuid('954'), null, 200);
+$cutoverSql('meter.revoked', "delete from public.model_has_permissions where model_type = 'App\\Domain\\Shared\\Models\\User'
+    and model_id = (select id from public.users where email = 'admin@example.test') and organization_id = (select id from public.organizations where slug = 'harbour-shop')
+    and permission_id = (select id from public.permissions where name = 'Workflow.activate' and guard_name = 'web')");
+$cutoverArrived = DB::selectOne('select d.uuid::text as uuid, d.desired_configuration_uuid::text as configuration, d.deployment_generation as generation from public.devices d
+    join public.device_move_devices r on r.successor_device_id = d.id join public.device_moves m on m.id = r.device_move_id where m.operation_uuid = ?', [$cutoverOperations[3]]);
+$cutoverCall($cutoverRuntime, 'meter.applied', 'POST', '/api/internal/devices/events', ['uuid' => $cutoverUuid('e05'), 'type' => 'device.applied.v1',
+    'payload' => ['organization_uuid' => $cutoverHarbour, 'device_uuid' => $cutoverArrived->uuid, 'generation' => (int) $cutoverArrived->generation,
+        'configuration_uuid' => $cutoverArrived->configuration, 'presence' => 'online']], 200, RUNTIME);
+$cutoverJob('job.meter.started', $cutoverOperations[3]);
+$cutoverCall($cutoverAsha, 'show.meter.started', 'GET', $cutoverBase.'/device-moves/'.$cutoverUuid('954'), null, 200);
+
 if (DB::table('jobs')->where('payload', 'like', '%ContinueDeviceMove%')->exists()) {
     throw new RuntimeException('cutover: a ContinueDeviceMove job is left queued');
 }
 
 // What the moves left, with each UUID made on the way written as `made`.
 $cutoverEffects = <<<'SQL'
-    with moves as (select id from public.device_moves where operation_uuid in ('00000000-0000-4000-8000-000000993901', '00000000-0000-4000-8000-000000993902', '00000000-0000-4000-8000-000000993903')),
-    moved as (select id from public.devices where id between 993101 and 993105 union select successor_device_id from public.device_move_devices where device_move_id in (select id from moves))
-    select regexp_replace(json_build_object(
+    with moves as (select id from public.device_moves where operation_uuid in ('00000000-0000-4000-8000-000000993901', '00000000-0000-4000-8000-000000993902', '00000000-0000-4000-8000-000000993903',
+        '00000000-0000-4000-8000-000000993904')),
+    moved as (select id from public.devices where id between 993101 and 993107 union select successor_device_id from public.device_move_devices where device_move_id in (select id from moves))
+    select regexp_replace(regexp_replace(json_build_object(
         'moves', (select json_agg(json_build_object('uuid', m.uuid, 'operation', m.operation_uuid, 'request_hash', m.request_hash, 'source', m.source_organization_id,
                 'target', m.target_organization_id, 'account', m.billing_account_id, 'mover', m.mover_id, 'origin', m.origin, 'status', m.status, 'failure_reason', m.failure_reason,
                 'include_history', m.include_history, 'turns_on_automations', m.turns_on_automations, 'review', m.review, 'confirmed_at', m.confirmed_at,
@@ -299,10 +411,16 @@ $cutoverEffects = <<<'SQL'
                 'diagnostic', o.diagnostic, 'created_at', o.created_at, 'completed_at', o.completed_at) order by d.organization_id, d.code, o.generation)
             from public.device_operations o join public.devices d on d.id = o.device_id where d.id in (select id from moved)),
         'outbox', (select json_agg(json_build_object('type', b.type, 'payload', b.payload, 'created_at', b.created_at) order by b.payload->>'device_uuid', b.payload->>'generation', b.type)
-            from public.device_outbox b where b.payload->>'device_uuid' in (select uuid::text from public.devices where id in (select id from moved))),
+            from public.device_outbox b where b.payload->>'device_uuid' in (select uuid::text from public.devices where id in (select id from moved))
+                or b.payload->>'rule_uuid' in (select uuid::text from public.automation_workflows where name like 'Cutover %')),
+        'candidates', (select json_agg(json_build_object('uuid', c.uuid, 'status', c.status, 'presence', c.presence, 'updated_at', c.updated_at) order by c.id)
+            from public.device_discovery_candidates c where c.sparkplug_gateway_id = 993161),
+        'settings', (select json_agg(json_build_object('organization', s.organization_id, 'enabled', s.enabled, 'stopped', s.stopped, 'revision', s.revision) order by s.organization_id)
+            from public.automation_settings s),
         'profiles', (select json_agg(json_build_object('uuid', p.uuid, 'code', p.code, 'name', p.name, 'category', p.category, 'status', p.status, 'revision', p.revision,
                 'draft_revision', p.draft_revision, 'created_by', p.created_by, 'updated_by', p.updated_by, 'created_at', p.created_at, 'updated_at', p.updated_at,
-                'artifacts', (select json_agg(json_build_object('uuid', a.uuid, 'revision', a.revision, 'definition', a.definition, 'definition_hash', a.definition_hash, 'status', a.status)
+                'artifacts', (select json_agg(json_build_object('uuid', a.uuid, 'revision', a.revision, 'definition', a.definition,
+                    'definition_hash', case when p.uuid::text like '00000000-%' then a.definition_hash else 'made' end, 'status', a.status)
                     order by a.revision) from public.device_profile_artifacts a where a.device_profile_id = p.id),
                 'parameters', (select json_agg(json_build_object('uuid', x.uuid, 'key', x.key, 'label', x.label, 'kind', x.kind, 'data_type', x.data_type, 'unit', x.unit,
                     'sort_order', x.sort_order) order by x.sort_order, x.key) from public.profile_parameters x where x.device_profile_id = p.id),
@@ -315,6 +433,9 @@ $cutoverEffects = <<<'SQL'
                 'updated_by', w.updated_by, 'desired', w.desired_deployment_uuid, 'applied', w.applied_deployment_uuid, 'pending', w.pending_operation_uuid,
                 'revisions', (select json_agg(json_build_object('revision', r.revision, 'by', r.created_by, 'created_at', r.created_at) order by r.revision)
                     from public.automation_workflow_revisions r where r.automation_workflow_id = w.id),
+                'deployments', (select json_agg(json_build_object('uuid', x.uuid, 'generation', x.generation, 'revision', x.draft_revision, 'target', x.target, 'status', x.status,
+                    'stopped_reason', x.stopped_reason, 'by', x.created_by, 'created_at', x.created_at, 'completed_at', x.completed_at) order by x.generation)
+                    from public.automation_deployments x where x.automation_workflow_id = w.id),
                 'created_at', w.created_at, 'updated_at', w.updated_at) order by w.organization_id, w.name, w.id)
             from public.automation_workflows w left join public.device_moves am on am.id = w.archived_by_move_id where w.name like 'Cutover %'),
         'dashboards', (select json_agg(json_build_object('uuid', d.uuid, 'organization', d.organization_id, 'name', d.name, 'widgets', d.widgets, 'layouts', d.layouts,
@@ -331,7 +452,7 @@ $cutoverEffects = <<<'SQL'
         'activity', (select json_agg(json_build_object('event', a.event, 'description', a.description, 'causer', a.causer_id, 'organization', a.organization_id,
                 'subject_type', a.subject_type, 'subject', a.subject_uuid, 'subject_name', a.subject_name, 'properties', a.properties, 'created_at', a.created_at) order by a.id)
             from public.activity_log a where a.created_at >= '2026-03-20 09:00:00+00' and a.created_at < '2026-03-21 00:00:00+00' and a.event not like 'auth.%')
-    )::text, '(?!00000000-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'made', 'g') as effects
+    )::text, '(?!00000000-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', 'made', 'g'), '("profile_hash"\s*:\s*")[0-9a-f]{64}', '\1made', 'g') as effects
     SQL;
 $examples['cutover.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $cutoverEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($cutoverEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
@@ -347,13 +468,19 @@ DB::statement('update public.dashboards set archived_by_move_id = null where arc
 foreach (['activity_log', 'device_move_items', 'device_move_devices', 'device_links', 'automation_deployments', 'automation_workflow_revisions', 'dashboard_revisions',
     'dashboard_shares', 'entity_placements', 'parameter_placements', 'binding_parameter_mappings', 'device_operations', 'device_outbox', 'device_configurations',
     'automation_workflows', 'dashboards', 'device_moves', 'devices', 'device_profile_copies', 'profile_parameters', 'profile_parameter_groups', 'device_profile_artifacts',
-    'device_profiles', 'jobs'] as $table) {
+    'device_profiles', 'device_discovery_candidates', 'sparkplug_gateways', 'sparkplug_connections', 'jobs'] as $table) {
     DB::statement("delete from public.{$table} p where not exists (select 1 from recorded_cutover.{$table} r where r.id = p.id)");
 }
 $cutoverChanged = DB::selectOne('select count(*) as n from public.devices p join recorded_cutover.devices_before r on r.id = p.id where row(r.*)::text is distinct from row(p.*)::text')->n;
 if ($cutoverChanged > 0) {
     fwrite(STDERR, "record-examples: the device move cutover changed {$cutoverChanged} device(s) from before\n");
 }
+DB::statement("delete from public.device_inbox where uuid in ('00000000-0000-4000-8000-000000993e01', '00000000-0000-4000-8000-000000993e02', '00000000-0000-4000-8000-000000993e03',
+    '00000000-0000-4000-8000-000000993e04', '00000000-0000-4000-8000-000000993e05')");
+DB::statement('delete from public.automation_settings');
+DB::statement('insert into public.automation_settings select * from recorded_cutover.automation_settings');
+DB::statement('delete from public.model_has_permissions p where not exists (select 1 from recorded_cutover.model_has_permissions r
+    where r.permission_id = p.permission_id and r.model_type = p.model_type and r.model_id = p.model_id and r.organization_id is not distinct from p.organization_id)');
 DB::statement('delete from public.billing_device_peaks');
 DB::statement('insert into public.billing_device_peaks select * from recorded_cutover.billing_device_peaks');
 DB::statement('drop schema recorded_cutover cascade');

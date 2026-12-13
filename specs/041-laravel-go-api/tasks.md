@@ -822,7 +822,14 @@ Notes from building Phase 4:
   turned on) or fails the move and resumes what it stopped. A device an adapter feeds
   is not moved yet: confirming its move answers 501 until adapter installs and
   redeploys are ported, and an installation that appears before the cutover fails the
-  move. The published-parameters cache PHP forgets has no Go counterpart.
+  move. The published-parameters cache PHP forgets has no Go counterpart. The recorded
+  moves (tooling/api-go/record/device-move-cutover.php) cover a move that waits for its
+  stop and completes from the job, a repeated and a reused confirmation, a move refused
+  at cutover that resumes one device and records why it could not resume the other, a
+  move of devices that never ran, and one whose successor arrives active and whose
+  moved automation is left needing attention once the runtime reports the successor
+  applied. Activating a device no longer touches an approved source's updated_at, as
+  Eloquent does not.
 
 ## Phase 8: Runtime — User Story 4 (P2)
 

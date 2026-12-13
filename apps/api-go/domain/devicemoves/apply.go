@@ -99,7 +99,7 @@ func (d carriedDashboard) subject() *audit.Subject {
 }
 
 func workflowByID(ctx context.Context, id int64, lock bool) (*carriedWorkflow, error) {
-	found, err := db.Select[carriedWorkflow](ctx, `select `+carriedWorkflowColumns+` from public.automation_workflows where id = ?`+locking(lock), id)
+	found, err := db.Select[carriedWorkflow](ctx, `select `+carriedWorkflowColumns+` from public.automation_workflows where id = ?`+forUpdate(lock), id)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
@@ -107,8 +107,17 @@ func workflowByID(ctx context.Context, id int64, lock bool) (*carriedWorkflow, e
 	return &found[0], nil
 }
 
+// forUpdate is the row lock of a one-table read that locks.
+func forUpdate(lock bool) string {
+	if lock {
+		return ` for update`
+	}
+
+	return ""
+}
+
 func dashboardByID(ctx context.Context, id int64, lock bool) (*carriedDashboard, error) {
-	found, err := db.Select[carriedDashboard](ctx, `select `+carriedDashboardColumns+` from public.dashboards where id = ?`+locking(lock), id)
+	found, err := db.Select[carriedDashboard](ctx, `select `+carriedDashboardColumns+` from public.dashboards where id = ?`+forUpdate(lock), id)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
