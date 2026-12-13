@@ -21,7 +21,7 @@ import (
 const parameterClass = `App\Domain\DeviceProfiles\Models\ProfileParameter`
 
 func init() {
-	access.Bind(access.Binding{Parameter: "parameter", After: "parameters", Table: "profile_parameters", Class: parameterClass})
+	access.Bind(access.Binding{Parameter: "parameter", After: "parameters", Under: "device-profiles", Table: "profile_parameters", Class: parameterClass})
 }
 
 // parameterFields are UpsertProfileParameterRequest's fields a parameter takes, in the

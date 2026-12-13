@@ -92,6 +92,47 @@ $placementsCall($placementsAsha, 'devices.branch', 'GET', $placementsBase.'/enti
 $placementsCall($placementsAsha, 'devices.branch.page-two', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/devices?branch=1&page=2', null, 200);
 $placementsCall($placementsAsha, 'devices.invalid', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/devices?branch=yes&page=0', null, 422);
 $placementsCall($placementsVik, 'viewer.devices', 'GET', $placementsBase.'/entities/'.$placementsLine.'/devices', null, 200);
+
+// One parameter placed apart (points): the meter sits at the plant now, with temp and flow.
+$placementsTemp = $placementsMeter.'/parameters/00000000-0000-4000-8000-0000000e0a01/placement';
+$placementsFlow = $placementsMeter.'/parameters/00000000-0000-4000-8000-0000000e0a02/placement';
+$placementsCall($placementsVik, 'viewer.point', 'PUT', $placementsFlow, ['entity_uuid' => $placementsLine], 403);
+$placementsCall($placementsAsha, 'point.invalid', 'PUT', $placementsFlow, ['leaf_name' => str_repeat('x', 65)], 422);
+$placementsCall($placementsAsha, 'point.missing', 'PUT', $placementsFlow, ['entity_uuid' => '00000000-0000-4000-8000-0000000effff'], 422);
+$placementsCall($placementsAsha, 'point.unknown-parameter', 'PUT', $placementsMeter.'/parameters/00000000-0000-4000-8000-0000000e0aff/placement', ['entity_uuid' => $placementsLine], 422);
+$placementsCall($placementsAsha, 'point.bay', 'PUT', $placementsFlow, ['entity_uuid' => '00000000-0000-4000-8000-0000000e0c04'], 422);
+$placementsCall($placementsAsha, 'point.archived', 'PUT', $placementsFlow, ['entity_uuid' => '00000000-0000-4000-8000-0000000e0c05'], 422);
+$placementsCall($placementsAsha, 'point.clash', 'PUT', $placementsTemp, ['entity_uuid' => $placementsLine], 422);
+$placementsCall($placementsAsha, 'point.bad-leaf', 'PUT', $placementsFlow, ['entity_uuid' => $placementsLine, 'leaf_name' => 'line flow'], 422);
+$placementsCall($placementsAsha, 'point.line', 'PUT', $placementsFlow, ['entity_uuid' => $placementsLine, 'leaf_name' => 'line_flow'], 200);
+$placementsCall($placementsAsha, 'point.same', 'PUT', $placementsFlow, ['entity_uuid' => $placementsLine, 'leaf_name' => 'line_flow'], 200);
+$placementsCall($placementsAsha, 'point.renamed', 'PUT', $placementsFlow, ['entity_uuid' => $placementsLine, 'leaf_name' => 'flow2'], 200);
+// Its own name at the plant, where the meter's placement holds it: the parameter itself is left out.
+$placementsCall($placementsAsha, 'point.own-name', 'PUT', $placementsTemp, ['entity_uuid' => $placementsPlant, 'leaf_name' => ' temp '], 200);
+foreach (['point.line', 'point.same', 'point.renamed', 'point.own-name'] as $which) {
+    $examples['placements.'.$which]['generated'] = ['data.uuid'];
+    $examples['placements.'.$which]['moments'] = ['data.started_at'];
+}
+
+// The points, with the runtime's latest readings: a number, a text, a location fix
+// (not a scalar, so unknown) and a reading of another parameter.
+$placementsLatest = ['status' => 200, 'body' => json_encode(['data' => ['00000000-0000-4000-8000-0000000e0d01' => ['data' => [
+    ['parameter_uuid' => '00000000-0000-4000-8000-0000000e0a02', 'value' => 12.5, 'quality' => 'good', 'observed_at' => '2026-12-01T10:00:00.000000Z', 'received_at' => '2026-12-01T10:00:01.000000Z'],
+    ['parameter_uuid' => '00000000-0000-4000-8000-0000000e0a01', 'value' => ['lat' => 1, 'lon' => 2]],
+    ['parameter_uuid' => '00000000-0000-4000-8000-0000000e0aff', 'value' => 'other'],
+]]]], JSON_UNESCAPED_SLASHES)];
+$placementsAsha->runtime = $placementsLatest;
+$placementsCall($placementsAsha, 'points', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/points', null, 200);
+$placementsCall($placementsAsha, 'points.branch', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/points?branch=1', null, 200);
+$placementsAsha->runtime = ['status' => 500, 'body' => '{"message":"down"}'];
+$placementsCall($placementsAsha, 'points.runtime-down', 'GET', $placementsBase.'/entities/'.$placementsLine.'/points', null, 200);
+$placementsCall($placementsAsha, 'points.page-two', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/points?branch=1&page=2', null, 200);
+$placementsCall($placementsAsha, 'points.invalid', 'GET', $placementsBase.'/entities/'.$placementsPlant.'/points?branch=2', null, 422);
+$placementsVik->runtime = ['status' => 500, 'body' => '{"message":"down"}'];
+$placementsCall($placementsVik, 'viewer.points', 'GET', $placementsBase.'/entities/'.$placementsLine.'/points', null, 200);
+$placementsCall($placementsAsha, 'point.unplace', 'DELETE', $placementsFlow, null, 204);
+$placementsCall($placementsAsha, 'point.unplace.again', 'DELETE', $placementsFlow, null, 204);
+
 $placementsCall($placementsAsha, 'unplace', 'DELETE', $placementsMeter.'/placement', null, 204);
 $placementsCall($placementsAsha, 'unplace.again', 'DELETE', $placementsMeter.'/placement', null, 204);
 $placementsCall($placementsAsha, 'history.after', 'GET', $placementsMeter.'/placements', null, 200);
@@ -120,7 +161,10 @@ $placementsEffects = <<<'SQL'
             from public.devices d where d.id between 987021 and 987023),
         'activity', (select json_agg(json_build_object('event', l.event, 'subject_type', l.subject_type, 'subject_name', l.subject_name,
             'causer', l.causer_id, 'organization', l.organization_id, 'properties', l.properties::jsonb) order by l.id)
-            from public.activity_log l where l.event in ('device.placed', 'device.unplaced'))
+            from public.activity_log l where l.event in ('device.placed', 'device.unplaced', 'parameter.placed', 'parameter.unplaced')),
+        'points', (select json_agg(json_build_object('device', d.code, 'parameter_uuid', p.parameter_uuid, 'parameter_key', p.parameter_key, 'entity', e.path,
+            'leaf_name', p.leaf_name, 'ended', p.ended_at is not null, 'end_reason', p.end_reason, 'started_by', p.started_by, 'ended_by', p.ended_by) order by p.id)
+            from public.parameter_placements p join public.devices d on d.id = p.device_id join public.entities e on e.id = p.entity_id where p.device_id between 987021 and 987023)
     )::text as effects
     SQL;
 $examples['placements.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $placementsEffects, 'headers' => new stdClass],
@@ -131,7 +175,8 @@ $examples['placements.order'] = ['request' => ['method' => 'ORDER', 'path' => ''
 // Put back what was there.
 $app = $boot();
 DB::unprepared(<<<'SQL'
-    delete from public.activity_log where event in ('device.placed', 'device.unplaced');
+    delete from public.activity_log where event in ('device.placed', 'device.unplaced', 'parameter.placed', 'parameter.unplaced');
+    delete from public.parameter_placements where device_id between 987021 and 987023;
     delete from public.entity_placements where device_id between 987021 and 987023;
     delete from public.device_configurations where device_id between 987021 and 987023;
     delete from public.devices where id between 987021 and 987023;

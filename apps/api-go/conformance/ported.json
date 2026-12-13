@@ -1508,6 +1508,18 @@
     "placement.devices": {
       "contract": "sha256:7bac9d3eb33da12b43ab313ac0bf14e02ad3d7a92af7568631fd20ee234a66ec",
       "ported_in": "placements"
+    },
+    "point.update": {
+      "contract": "sha256:33c71ebfa0cf2d488768fae8e24f7628820302ca6e9d4189b0c31c76b57d1b23",
+      "ported_in": "placements"
+    },
+    "point.destroy": {
+      "contract": "sha256:73937b0aba1ecc53a1aaf4e89fa9dadcdb1aa3461b60fb062b4a4be0af80614f",
+      "ported_in": "placements"
+    },
+    "point.index": {
+      "contract": "sha256:91bf7eba2a2b4ce720fcc885c108e5b5ffaed5fa60c3c06e66976961ad1f601b",
+      "ported_in": "placements"
     }
   }
 }

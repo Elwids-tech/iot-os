@@ -379,6 +379,13 @@ func checkDeviceLeaves(ctx context.Context, device, entity int64, leaves *php.Ob
 // use at an entity, lower-cased: its active children's path names and the points
 // placed there, leaving out the device's own placement.
 func devicePointNamesAt(ctx context.Context, entity, device int64) (map[string]bool, error) {
+	return pointNamesAt(ctx, entity, device, "")
+}
+
+// pointNamesAt is EntityPoints::namesAt($entity, [$device, $parameter]): with a
+// parameter, only that parameter of the device is left out, wherever it is placed;
+// without one, the device's own placement is.
+func pointNamesAt(ctx context.Context, entity, device int64, parameter string) (map[string]bool, error) {
 	names := map[string]bool{}
 	children, err := db.Select[string](ctx, `select path_name from public.entities where parent_id = ? and archived_at is null`, entity)
 	if err != nil {
@@ -397,7 +404,7 @@ func devicePointNamesAt(ctx context.Context, entity, device int64) (map[string]b
 	}](ctx, `select p.device_id, p.leaf_names::text as leaf_names, c.definition::text as definition
 		from public.entity_placements p join public.devices d on d.id = p.device_id
 		left join public.device_configurations c on c.uuid = coalesce(d.applied_configuration_uuid, d.last_applied_configuration_uuid)
-		where p.entity_id = ? and p.ended_at is null and p.device_id <> ?`, entity, device)
+		where p.entity_id = ? and p.ended_at is null and (p.device_id <> ? or ? <> '')`, entity, device, parameter)
 	if err != nil {
 		return nil, err
 	}
@@ -414,17 +421,17 @@ func devicePointNamesAt(ctx context.Context, entity, device int64) (map[string]b
 			decoded, _ := php.Decode([]byte(*placement.LeafNames))
 			leaves, _ = decoded.(*php.Object)
 		}
-		for _, parameter := range parameterKeysOf(*placement.Definition) {
-			skip := false
+		for _, known := range parameterKeysOf(*placement.Definition) {
+			skip := placement.DeviceID == device && known[0] == parameter
 			for _, uuid := range apart {
-				skip = skip || uuid == parameter[0]
+				skip = skip || uuid == known[0]
 			}
 			if skip {
 				continue
 			}
-			name := parameter[1]
+			name := known[1]
 			if leaves != nil {
-				if leaf, named := leaves.Get(parameter[0]); named && leaf != nil {
+				if leaf, named := leaves.Get(known[0]); named && leaf != nil {
 					name = phpStringOf(leaf)
 				}
 			}
@@ -434,10 +441,11 @@ func devicePointNamesAt(ctx context.Context, entity, device int64) (map[string]b
 
 	// Parameters placed there on their own, while the device's profile still has them.
 	apart, err := db.Select[struct {
+		DeviceID      int64
 		ParameterUUID string
 		LeafName      string
 		Definition    *string
-	}](ctx, `select p.parameter_uuid::text as parameter_uuid, p.leaf_name, c.definition::text as definition
+	}](ctx, `select p.device_id, p.parameter_uuid::text as parameter_uuid, p.leaf_name, c.definition::text as definition
 		from public.parameter_placements p join public.devices d on d.id = p.device_id
 		left join public.device_configurations c on c.uuid = coalesce(d.applied_configuration_uuid, d.last_applied_configuration_uuid)
 		where p.entity_id = ? and p.ended_at is null`, entity)
@@ -445,11 +453,11 @@ func devicePointNamesAt(ctx context.Context, entity, device int64) (map[string]b
 		return nil, err
 	}
 	for _, placed := range apart {
-		if placed.Definition == nil {
+		if placed.Definition == nil || (parameter != "" && placed.DeviceID == device && placed.ParameterUUID == parameter) {
 			continue
 		}
-		for _, parameter := range parameterKeysOf(*placed.Definition) {
-			if parameter[0] == placed.ParameterUUID {
+		for _, known := range parameterKeysOf(*placed.Definition) {
+			if known[0] == placed.ParameterUUID {
 				names[strings.ToLower(placed.LeafName)] = true
 			}
 		}

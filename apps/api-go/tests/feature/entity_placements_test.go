@@ -8,18 +8,20 @@ import (
 	"app/tests"
 )
 
-// Where a device is in the hierarchy (spec 041, Part 13e), replayed in the order the
+// Where a device and its parameters are in the hierarchy (spec 041, Part 13c-2), replayed in the order the
 // PHP application answered it: placed under leaf names, moved, taken out, its history,
-// and the devices at an entity or in its branch. What the requests left is compared at
+// the devices at an entity or in its branch, one parameter placed apart, and the
+// points at an entity with the runtime's latest readings. What the requests left is compared at
 // the end.
 func Test_entity_placements(t *testing.T) {
-	client := tests.New(t)
+	client, runtime := tests.NewWithRuntime(t)
 	exec(t, client, recordedSQL(t, "placements.setup"))
 
 	vik := tests.NewBrowser(t, client.Client)
 	vik.SignIn("viewer@example.test")
 	asha := tests.NewBrowser(t, client.Client)
 	asha.SignIn("admin@example.test")
+	vik.Runtime, asha.Runtime = runtime, runtime
 	var order []string
 	if err := json.Unmarshal(tests.Recorded(t, "placements.order").Request.Body, &order); err != nil {
 		t.Fatal(err)

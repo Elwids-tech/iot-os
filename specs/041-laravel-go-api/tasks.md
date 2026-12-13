@@ -661,6 +661,12 @@ Notes from building Phase 4:
   placement first), and the devices at an entity or anywhere in its branch. Placing it
   where it already is, under the same names in the same order, changes nothing and
   logs nothing.
+  One parameter is placed apart under a leaf name (its key by default), checked
+  against the names at the entity without that parameter itself. The points at an
+  entity, or in its coverage, are listed by path with the runtime's latest scalar
+  readings, which are unknown when the runtime cannot answer. A device's
+  `parameters/{parameter}` is a parameter UUID, so the profile-parameter binding now
+  applies only under `device-profiles/`.
 - [ ] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read
