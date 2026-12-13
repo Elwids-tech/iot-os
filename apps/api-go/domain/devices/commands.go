@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"app/domain/authorization"
 	"app/support/api"
 	"app/support/input"
+	"app/support/logic"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/runtime"
@@ -619,38 +619,8 @@ func sendCommand(ctx context.Context, deviceID int64, values commandValues, acto
 	return sent, err
 }
 
-// identical is PHP's `===` of two decoded JSON values: the same types, and an array's
-// keys in the same order.
-func identical(a, b php.Value) bool {
-	switch a := a.(type) {
-	case php.List:
-		other, isList := b.(php.List)
-		if !isList || len(a) != len(other) {
-			return false
-		}
-		for i := range a {
-			if !identical(a[i], other[i]) {
-				return false
-			}
-		}
-
-		return true
-	case *php.Object:
-		other, isObject := b.(*php.Object)
-		if !isObject || !slices.Equal(a.Keys, other.Keys) {
-			return false
-		}
-		for _, key := range a.Keys {
-			if !identical(a.Values[key], other.Values[key]) {
-				return false
-			}
-		}
-
-		return true
-	}
-
-	return a == b
-}
+// identical is PHP's `===` of two decoded JSON values.
+func identical(a, b php.Value) bool { return logic.Identical(a, b) }
 
 /* ------------------------------------------------------------------ the routes */
 

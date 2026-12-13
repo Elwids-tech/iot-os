@@ -170,11 +170,12 @@ func failedLogin(r *web.Request, email, password string) *web.Response {
 type Required struct{}
 
 func (Required) Handle(r *web.Request, next web.Next) *web.Response {
-	if Current(r) == nil {
+	user := Current(r)
+	if user == nil {
 		return api.Unauthenticated()
 	}
 
-	return next(r)
+	return next(actingAs(r, user))
 }
 
 // Logout signs the person out of this browser (`v1.auth.logout`), and ends the kept

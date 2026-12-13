@@ -18,6 +18,7 @@ import (
 	"app/domain/authentication"
 	"app/domain/billing"
 	"app/domain/branding"
+	"app/domain/brands"
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/entities"
@@ -126,6 +127,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/auth/confirm-password", Handler: authentication.ConfirmPassword, SignedIn: true, Throttle: &authentication.ConfirmLimiter},
 	{Method: http.MethodPost, Path: "/v1/auth/logout", Handler: authentication.Logout, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me", Handler: authentication.Me, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/users/{user}/impersonation", Handler: authentication.Impersonate, SignedIn: true, Throttle: &personLimit},
+	{Method: http.MethodDelete, Path: "/v1/auth/impersonation", Handler: authentication.LeaveImpersonation, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/me/security", Handler: authentication.Security, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/me/two-step", Handler: authentication.StartTwoStep, SignedIn: true, Confirmed: true},
 	{Method: http.MethodPost, Path: "/v1/me/two-step/confirm", Handler: authentication.ConfirmTwoStep, SignedIn: true, Throttle: &authentication.EnrolmentLimiter},
@@ -157,6 +160,28 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.DestroyDarkLogo, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/brand-assets/{asset}/{variant}", Handler: branding.ServeImage},
+	{Method: http.MethodGet, Path: "/v1/portal/runtime-config.js", Handler: branding.RuntimeConfig},
+	{Method: http.MethodGet, Path: "/v1/portal/manifest.webmanifest", Handler: branding.Manifest},
+	{Method: http.MethodGet, Path: "/v1/portal/icons/{name}", Handler: branding.Icon},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/branding", Handler: brands.OwnedBranding, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/brand", Handler: brands.OwnedUpdate, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.OwnedStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.OwnedDestroyImage, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts/{billingAccount}/branding", Handler: brands.PlatformBranding, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/brand", Handler: brands.PlatformUpdate, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.PlatformStoreImage, SignedIn: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/brand/images/{role}", Handler: brands.PlatformDestroyImage, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/addresses/name", Handler: brands.OwnedName, SignedIn: true, Throttle: &personLimit},
+	{Method: http.MethodPut, Path: "/v1/billing-accounts/{billingAccount}/addresses/domain", Handler: brands.OwnedDomain, SignedIn: true, Throttle: &personLimit},
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/addresses/{address}/check", Handler: brands.OwnedCheck, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/billing-accounts/{billingAccount}/addresses/{address}", Handler: brands.OwnedRelease, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/portal-addresses", Handler: brands.PlatformAddresses, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/portal-addresses/{address}/suspend", Handler: brands.PlatformSuspend, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/portal-addresses/{address}/restore", Handler: brands.PlatformRestore, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/addresses/name", Handler: brands.PlatformName, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/addresses/domain", Handler: brands.PlatformDomain, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/addresses/{address}/check", Handler: brands.PlatformCheck, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/addresses/{address}", Handler: brands.PlatformRelease, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/members", Handler: administration.Members, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.UpdateMember, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.RemoveMember, SignedIn: true},
@@ -229,6 +254,18 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}", Handler: billing.DestroyAccount, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/owners/{user}", Handler: billing.AddAccountOwner, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/owners/{user}", Handler: billing.RemoveAccountOwner, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/plan", Handler: billing.UpdateAccountPlan, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/allowances/{kind}", Handler: billing.OverrideAllowance, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/admin/billing-accounts/{billingAccount}/allowances/{kind}", Handler: billing.RemoveAllowanceOverride, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/admin/billing-accounts/{billingAccount}/prices/{price}", Handler: billing.OverridePrice, SignedIn: true},
+	{Method: http.MethodPatch, Path: "/v1/admin/billing-accounts/{billingAccount}/billing-details", Handler: billing.UpdateBillingDetails, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/trial", Handler: billing.StartTrial, SignedIn: true},
+	{Method: http.MethodPatch, Path: "/v1/admin/billing-accounts/{billingAccount}/trial", Handler: billing.ChangeTrial, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/trial/end", Handler: billing.EndTrial, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing-accounts/{billingAccount}/trial/convert", Handler: billing.ConvertTrial, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/admin/billing-accounts/{billingAccount}/usage", Handler: billing.AccountUsage, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/usage", Handler: billing.OwnedAccountUsage, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/usage", Handler: billing.OrganizationUsage, SignedIn: true, Organization: true},
 	// The device runtime's own routes, outside the public contract.
 	{Method: http.MethodGet, Path: "/internal/devices/state", Handler: devices.RuntimeState, Runtime: true},
 	{Method: http.MethodPost, Path: "/internal/devices/outbox/claim", Handler: devices.ClaimOutbox, Runtime: true},
@@ -384,6 +421,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/artifacts/{revision}", Handler: profiles.Artifact, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/transport-bindings", Handler: profiles.TransportBindings, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles", Handler: profiles.Store, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/gateway-health", Handler: profiles.GatewayHealth, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/device-profiles/{profile}", Handler: profiles.Update, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/device-profiles/{profile}", Handler: profiles.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/archive", Handler: profiles.Archive, SignedIn: true, Organization: true},
@@ -396,6 +434,16 @@ var Operations = []Operation{
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameters/{parameter}", Handler: profiles.ParameterUpdate, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameters/{parameter}", Handler: profiles.ParameterDestroy, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameter-order", Handler: profiles.ParameterOrder, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/calculations", Handler: profiles.CalculationStore, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameters/{parameter}/calculation", Handler: profiles.CalculationUpsert, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameters/{parameter}/calculation", Handler: profiles.CalculationDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/validate", Handler: profiles.Validate, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/compile", Handler: profiles.Compile, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/publish", Handler: profiles.Publish, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/preview", Handler: profiles.Preview, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/transport-bindings", Handler: profiles.BindingStore, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/transport-bindings/{binding}/parameter-mappings", Handler: profiles.MappingStore, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/device-profiles/{profile}/transport-bindings/{binding}", Handler: profiles.BindingDestroy, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/dag/validate", Handler: devices.ValidateWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows", Handler: devices.StoreWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}", Handler: devices.ShowWorkflow, SignedIn: true, Organization: true},
@@ -408,6 +456,14 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/notification-recipients", Handler: devices.NotificationRecipients, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/actions", Handler: devices.WorkflowActions, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/deployments/{operation}", Handler: devices.WorkflowDeployment, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows", Handler: devices.WorkflowIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/node-types", Handler: devices.WorkflowNodeTypes, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/transitions", Handler: devices.WorkflowTransitions, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/execution", Handler: devices.WorkflowExecution, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/location-overview", Handler: devices.WorkflowLocationOverview, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/alert-overview", Handler: devices.WorkflowAlertOverview, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/archive", Handler: devices.ArchiveWorkflow, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/restore", Handler: devices.RestoreWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts", Handler: devices.Alerts, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/alerts/acknowledge", Handler: devices.AcknowledgeAlerts, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts/{alert}", Handler: devices.ShowAlert, SignedIn: true, Organization: true},
@@ -659,7 +715,7 @@ var uuids = map[string]bool{
 	"{invitation}": true, "{event}": true, "{alert}": true, "{delivery}": true, "{workflow}": true, "{uuid}": true, "{application}": true, "{batch}": true,
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
-	"{profile}": true, "{group}": true, "{parameter}": true,
+	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true,
 }
 
 // numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
@@ -675,10 +731,16 @@ var shapes = map[string]*regexp.Regexp{
 	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
 	// An AI provider the assistant lists (`whereIn('provider', ...)`).
 	"{provider}": regexp.MustCompile(`^(openai|anthropic)$`),
+	// An allowance kind and an overridable price (apps/api/app/Domain/Billing/routes/api.php).
+	"{kind}":  regexp.MustCompile(`^(alerts|sms|devices|data_points|retention_days|organizations|branding|custom_domain|hide_powered_by)$`),
+	"{price}": regexp.MustCompile(`^(base_price|alert_overage_price|data_point_overage_price)$`),
 	// A brand image's public name: its UUID, then the start of its content hash.
 	"{asset}":   regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[0-9a-f]{12}$`),
 	"{variant}": regexp.MustCompile(`^[a-z0-9]{1,16}$`),
 }
+
+// imageRoles are the roles a brand image plays.
+var imageRoles = regexp.MustCompile(`^(logo|logo_dark|icon)$`)
 
 func number(segment string) bool {
 	_, constrained := numbers[segment]
@@ -712,6 +774,13 @@ func (WellFormed) Handle(r *web.Request, next web.Next) *web.Response {
 		matches, wellFormed := true, true
 		for i, segment := range path {
 			switch {
+			case segment == "{role}" && i > 0 && path[i-1] == "images":
+				// A brand image's role (`whereIn('role', BrandAsset::ROLES)`).
+				wellFormed = wellFormed && imageRoles.MatchString(asked[i])
+			case segment == "{name}" && i > 0 && path[i-1] == "icons":
+				// One of the portal's five icon paths (`whereIn('name', PortalBootstrap::ICONS)`).
+				_, icon := branding.Icons[asked[i]]
+				wellFormed = wellFormed && icon
 			case uuids[segment]:
 				wellFormed = wellFormed && api.IsUUID(asked[i])
 			case number(segment):

@@ -28365,7 +28365,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -28448,7 +28448,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/ProfileNotValid"
           }
         },
         "security": [
@@ -29375,11 +29375,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/DraftConflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -29450,11 +29453,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/DraftConflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -29670,11 +29676,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/DraftConflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -29754,11 +29763,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/DraftConflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/ProfileNotValid"
           }
         },
         "security": [
@@ -29973,11 +29985,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/DraftConflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -30050,11 +30065,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/DraftConflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -30135,11 +30153,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/DraftConflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -43712,6 +43733,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -44319,6 +44343,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -44529,6 +44556,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -47018,6 +47048,26 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorMessage"
+            }
+          }
+        }
+      },
+      "ProfileNotValid": {
+        "description": "The input failed validation (`errors` names the fields), the request cannot be applied in the profile's current state (a message only), or the draft is not valid (`diagnostics` says what keeps it from being compiled).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProfileDiagnosticsError"
+                },
+                {
+                  "$ref": "#/components/schemas/ValidationError"
+                },
+                {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              ]
             }
           }
         }
@@ -56976,6 +57026,47 @@
           "certificate_expiring"
         ],
         "title": "PortalAddressResource"
+      },
+      "ProfileDiagnostic": {
+        "type": "object",
+        "description": "One thing that keeps a draft from being published; `pointer` is a JSON Pointer into the draft.",
+        "required": [
+          "code",
+          "message",
+          "pointer"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "calculation.missing_expression"
+          },
+          "message": {
+            "type": "string"
+          },
+          "pointer": {
+            "type": "string",
+            "example": "/parameters/00000000-0000-4000-8000-000000000001/calculation"
+          }
+        }
+      },
+      "ProfileDiagnosticsError": {
+        "type": "object",
+        "required": [
+          "message",
+          "diagnostics"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "The device profile is not valid."
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileDiagnostic"
+            }
+          }
+        }
       },
       "ProfileParameterDataType": {
         "type": "string",
