@@ -82,7 +82,10 @@ $secretStep('revoke.unconfirmed', $secretsAsha, $secretPath('00000000-0000-4000-
 $examples['adapter-secrets.revoke.unconfirmed']['runtime']['request']['generated'] = ['secrets.0.uuid'];
 $examples['adapter-secrets.revoke.unconfirmed']['runtime']['request']['patterned'] = ['secrets.0.value' => '^[A-Za-z0-9_-]{43}$'];
 
-// The vendor's own secret, now a rotation of the generated one.
+// The vendor's own secret, now a rotation of the generated one. Made a second after it:
+// the runtime is sent the active secrets oldest first, and two made in the same second
+// would come in whatever order the table holds them.
+sleep(1);
 $secretStep('create.vendor', $secretsAsha, $hook, ['label' => 'Vendor issued', 'value' => 'vendor-signing-secret-0123'], 201, $told);
 $examples['adapter-secrets.create.vendor']['generated'] = ['data.secret.uuid'];
 $examples['adapter-secrets.create.vendor']['moments'] = ['data.secret.created_at'];
