@@ -943,7 +943,7 @@ Notes from building Phase 4:
   values and a search. The `opcua-browse` limiter keeps PHP's default of sixty a minute.
   Accepting a server certificate, the write sign-in and the writing switch redeploy the
   data sources, so they wait for T066.
-  Part 13g (#PRNUM) saves and deletes MQTT, webhook and polling data sources: the source
+  Part 13g (#489) saves and deletes MQTT, webhook and polling data sources: the source
   settings checked as SourceSettings checks them, the draft revision edited in place until
   a deployment uses it (ADR-055), a repeated setup request answered with what it made, and
   a deletion that lets the runtime and broker-admin go first. Saving an OPC UA data source
