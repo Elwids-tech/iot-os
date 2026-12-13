@@ -189,8 +189,11 @@ operations:
                           unit: {type: string}
                           data_type: {type: string}
                           fresh_seconds: {type: [integer, 'null']}
+      # A field that fails validation, or not a v2 automation (a message only).
       '422':
-        $ref: '#/components/responses/ValidationFailed'
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   POST /v1/organizations/{organization}/workflows:
     responses:
       '422':
@@ -229,6 +232,20 @@ operations:
         $ref: '#/components/responses/RuntimeUnavailable'
   GET /v1/organizations/{organization}/workflows/{workflow}/location-overview:
     responses:
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  GET /v1/organizations/{organization}/workflows/{workflow}/timeline:
+    responses:
+      # A field that fails validation, or not a v2 automation (a message only).
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  GET /v1/organizations/{organization}/workflows/{workflow}/timeline/{evaluation}:
+    responses:
+      # A field that fails validation, or not a v2 automation (a message only).
+      '422':
+        $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/RuntimeUnavailable'
   GET /v1/organizations/{organization}/workflows/dag/health:

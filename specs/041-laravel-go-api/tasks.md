@@ -1010,6 +1010,15 @@ Notes from building Phase 4:
   Archiving an automation that runs asks for a disable deployment first, through the
   same request Part 10c ports; one still being activated is refused, and restoring
   takes any workflow back to the lists. Neither touches when the draft last changed.
+  Part 14b ports what an organization's automation pages read about running
+  automations: the automation directory (where each stands, what starts it and its
+  latest problem, 25 a page), the alert limits applied automations hold on a set of
+  devices (the definition's limits worked out as `DeploymentGraph::alertLimits` does,
+  checked against the shared fixture), and an automation's execution history: the
+  series band with the deployed steps described, the timeline and one evaluation with
+  its trace and the actions it asked for. A refusal from the runtime is a 503 on both
+  builds. `min` and `max` now compare a number exactly, as Laravel's BigNumber does,
+  so an id past the largest integer is refused for both reasons.
 - [x] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 

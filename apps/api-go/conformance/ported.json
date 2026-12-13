@@ -1580,6 +1580,26 @@
     "adapter.connectionTest": {
       "contract": "sha256:1ceb61a8bfedbc7eca9a02ac21673c23cee9072ca4b8cc061f95adf7e5b6bab3",
       "ported_in": "476"
+    },
+    "dag.index": {
+      "contract": "sha256:417098239f4390cbe9e96be8d8eae6e4b8a1a8237b1f28445831fa8e053948d2",
+      "ported_in": "PENDING"
+    },
+    "workflow.alertLimits": {
+      "contract": "sha256:553040867ba6b6137f743e87bd4eb5e85d2d02eadde8490a20ce33229e422e03",
+      "ported_in": "PENDING"
+    },
+    "dag.series": {
+      "contract": "sha256:228a56deaf013e57c0b79f8b0f4a87a26346f5a67a907073e0f346bfcf5279b1",
+      "ported_in": "PENDING"
+    },
+    "domain.automation.dag.timeline_210": {
+      "contract": "sha256:fb118f363649148218de2a3656ee77fb18c87c378b15baa07c414840e75d7750",
+      "ported_in": "PENDING"
+    },
+    "domain.automation.dag.timeline_211": {
+      "contract": "sha256:b6e1b4f7fd08f9af169849215f1dd1f03f9f235e8c49fbeb0a5e2d8461f79cdf",
+      "ported_in": "PENDING"
     }
   }
 }
