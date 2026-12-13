@@ -1377,7 +1377,7 @@ Notes from building Phase 4:
   devices cross organizations of its account or a move is stopping, guards a shorter
   retention, and releases the old account's portal addresses when it has no
   organization left.
-  Part 13f (#PR) ports what owners see of their billing accounts and the platform's
+  Part 13f (#486) ports what owners see of their billing accounts and the platform's
   invoice reads (11 operations): an owner's accounts (allowances without switches, and
   without SMS where none is sent; this month's usage, prices, latest issued invoice and
   saved card), a new organization under an owned account (the organization limit

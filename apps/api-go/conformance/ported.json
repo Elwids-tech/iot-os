@@ -1819,47 +1819,47 @@
     },
     "v1.billing-accounts.index": {
       "contract": "sha256:fd05734dd53a212f2db4f2de794887601b546aeac77712403623a2ab8a7680a5",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.billing-accounts.organizations.store": {
       "contract": "sha256:90a3660a5f1966d0a9a0b9f37aeecbd0f0e6b8459aba204a2a00d624d1c02b04",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.billing-accounts.invoices.index": {
       "contract": "sha256:eb0bbc08591601b64955f936593d7e1e6064dd6e7d1b01818f951561b1c82806",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.billing-accounts.invoices.show": {
       "contract": "sha256:4cd13db0d372552a3fbd1f716578473688ee65d3936082bc2c39be876519de15",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.billing-accounts.invoices.csv": {
       "contract": "sha256:1779c33af762cecba6d47f2f9f164392d2cc003158f0cce6c8d08f2ba4c15259",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.billing-accounts.credit-notes.csv": {
       "contract": "sha256:d36d2cf971f5f747f819690c6e98413c43c0cba4a80655ee4bc629447bf978ec",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.admin.billing.invoices.index": {
       "contract": "sha256:b64f51dfb26c8c40f2ac3212fd1dacffb324934129c888a7631d20b2db6ceeec",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.admin.billing.invoices.waiting": {
       "contract": "sha256:3d65398ff7666c20b2676787e42af814a84255eae777989100129a89bd7f071b",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.admin.billing.invoices.show": {
       "contract": "sha256:9af464e115a98b3280b198c04a328e425813ffcd9678b6e512c79d03e2e96077",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.admin.billing.invoices.csv": {
       "contract": "sha256:361e489a6a61efa7aa11ba12129cd35d82caa610c0a834abe91208d29871ce74",
-      "ported_in": "PR"
+      "ported_in": "486"
     },
     "v1.admin.billing.credit-notes.csv": {
       "contract": "sha256:e80c98fb76d0b174ee80187c9ea5cbdccc29bfb341066a1f68a591642481d249",
-      "ported_in": "PR"
+      "ported_in": "486"
     }
   }
 }
