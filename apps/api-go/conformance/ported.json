@@ -1893,6 +1893,18 @@
       "contract": "sha256:a8586bf3f6e230ac47b91b225ab8be0718835c43db4d4c00ed7ca6cc8409d900",
       "ported_in": "482"
     },
+    "adapter.store": {
+      "contract": "sha256:2441340be15f481c9cc9616ab6e81e2f27bb8f9ea09eb38962cee91ca5bb1ede",
+      "ported_in": "489"
+    },
+    "adapter.update": {
+      "contract": "sha256:c71e5a72c7554f82bd9921d5b3828e850bb966c17fb589bad873a80ecd13b583",
+      "ported_in": "489"
+    },
+    "adapter.destroy": {
+      "contract": "sha256:99d1cc8395a86135479e94289238cec5435d8f7a6c58d0ae2858a3ee9a81b241",
+      "ported_in": "489"
+    },
     "assistant.preview": {
       "contract": "sha256:b656ed1373371bfc610d63d12ebba548512c8cdc0d01ce1d035bd5fccea53825",
       "ported_in": "485"

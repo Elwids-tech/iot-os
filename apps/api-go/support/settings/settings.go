@@ -101,6 +101,9 @@ type Settings struct {
 	StreamsMaxOpen, StreamsPerApplication, StreamsPerOrganization int
 	// BrokerURL is where the runtime reaches the MQTT broker (`devices.broker_url`).
 	BrokerURL string
+	// AdapterPrivateEndpoints lets data sources reach private addresses
+	// (IOT_ADAPTER_ALLOW_PRIVATE_BROKERS, `adapters.allow_private_endpoints`).
+	AdapterPrivateEndpoints bool
 	// FirmwarePath holds firmware/sdk and firmware/starters (IOT_FIRMWARE_PATH,
 	// `firmware.path`): the repository's checkout locally, /var/firmware in images.
 	// ContractsPath is the repository's contracts/ likewise (IOT_CONTRACTS_PATH,
@@ -347,9 +350,10 @@ func Read(env *config.Env) Settings {
 
 			return workers
 		}(),
-		ExpectedSimulators: phpInt(env.String("IOT_OPS_EXPECTED_SIMULATORS", "0")),
-		IngestToken:        env.String("NOTIFICATION_INGEST_TOKEN", ""),
-		OperatorEmail:      env.String("NOTIFICATION_OPERATOR_EMAIL", env.String("ALERT_EMAIL", "")),
+		ExpectedSimulators:      phpInt(env.String("IOT_OPS_EXPECTED_SIMULATORS", "0")),
+		AdapterPrivateEndpoints: truthy(env.String("IOT_ADAPTER_ALLOW_PRIVATE_BROKERS", "")),
+		IngestToken:             env.String("NOTIFICATION_INGEST_TOKEN", ""),
+		OperatorEmail:           env.String("NOTIFICATION_OPERATOR_EMAIL", env.String("ALERT_EMAIL", "")),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
 		PassportPublicKey:    strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
 		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
