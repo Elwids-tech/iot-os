@@ -17,6 +17,7 @@ import (
 	"app/domain/assistant"
 	"app/domain/authentication"
 	"app/domain/billing"
+	"app/domain/branding"
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/domain/entities"
@@ -146,6 +147,13 @@ var Operations = []Operation{
 	// the PHP controllers do: platform staff who manage organizations reach any of them.
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/administration", Handler: administration.Administration, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/name", Handler: administration.Rename, SignedIn: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/security", Handler: administration.Security, SignedIn: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/security", Handler: administration.UpdateSecurity, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo", Handler: administration.StoreLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo", Handler: administration.DestroyLogo, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.StoreDarkLogo, SignedIn: true, Organization: true, Throttle: &personLimit, Uploads: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/logo/dark", Handler: administration.DestroyDarkLogo, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/brand-assets/{asset}/{variant}", Handler: branding.ServeImage},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/members", Handler: administration.Members, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.UpdateMember, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/members/{member}", Handler: administration.RemoveMember, SignedIn: true},
@@ -292,6 +300,17 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/overrides", Handler: devices.DeviceOverrides, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/overrides/release", Handler: devices.ReleaseOverride, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/settings/override-duration", Handler: devices.UpdateOverrideDuration, SignedIn: true, Organization: true},
+	// Discovery: Sparkplug connections, gateways and the sources they reported (spec 041, T065).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sparkplug-connections", Handler: devices.SparkplugConnections, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/gateways", Handler: devices.SparkplugGateways, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/discovery-candidates", Handler: devices.DiscoveryCandidates, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/discovery-candidates/{candidate}", Handler: devices.DiscoveryCandidate, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/discovery-candidates/{candidate}", Handler: devices.ReviewDiscoveryCandidate, SignedIn: true, Organization: true},
+	// Telemetry captures taken through the shared runtime (spec 041, T065).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/telemetry-captures", Handler: devices.TelemetryCaptures, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/telemetry-captures", Handler: devices.StartTelemetryCapture, SignedIn: true, Organization: true, Throttle: &devices.CaptureLimiter},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/telemetry-captures/{capture}", Handler: devices.TelemetryCapture, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/telemetry-captures/{capture}", Handler: devices.UpdateTelemetryCapture, SignedIn: true, Organization: true},
 	// An organization's automations (spec 041, Part 10a).
 	// The portal's geofences, location bindings and map (spec 041, T056).
 	// The hierarchy's entities (spec 041, T055): search and the suggestion before {entity}.
@@ -306,6 +325,9 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}", Handler: entities.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/move-impact", Handler: entities.MoveImpact, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/move", Handler: entities.Move, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/entities/{entity}/memberships", Handler: entities.MembershipStore, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/entities/{entity}/memberships/{group}", Handler: entities.MembershipDestroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sites", Handler: entities.SiteStore, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/sites/{site}", Handler: entities.SiteUpdate, SignedIn: true, Organization: true},
@@ -641,6 +663,9 @@ var shapes = map[string]*regexp.Regexp{
 	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
 	// An AI provider the assistant lists (`whereIn('provider', ...)`).
 	"{provider}": regexp.MustCompile(`^(openai|anthropic)$`),
+	// A brand image's public name: its UUID, then the start of its content hash.
+	"{asset}":   regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[0-9a-f]{12}$`),
+	"{variant}": regexp.MustCompile(`^[a-z0-9]{1,16}$`),
 }
 
 func number(segment string) bool {

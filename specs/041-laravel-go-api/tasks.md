@@ -902,6 +902,13 @@ Notes from building Phase 4:
   contract lists the 422 a receiver rejection passes on for revoke. The agent tool
   `get_ingestion_diagnostics` now takes the data source checks from the adapters domain
   as an argument (`devices.SourceDiagnostics`), so the devices domain does not import it.
+  Part 13d (#474) ports telemetry captures (listed, started for a gateway or one device
+  on it, shown, stopped, deleted, suspended and resumed through the runtime; diagnosing
+  one waits for the assistant) and discovery's reads: the Sparkplug connections, the
+  gateways (with their device count and the firmware choice a person may see) and the
+  discovered sources, each a page of a directory, one source, and a source's review.
+  The devices view lends its gateway and source builders (`devices/sources.go`) to the
+  directory. Laravel's `accepted_if` rule joins `support/rules`.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -1325,6 +1332,15 @@ Notes from building Phase 4:
   notes with a status change under the revision, team edits, deletion with its
   `support.ticket_deleted` audit entry, and the people's emails about team activity.
 - [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
+  Part 13b ports an organization's settings (10 operations): its required two-step
+  sign-in (only someone with their own second step set up may change it; a change is
+  audited), its own logos for light and dark appearance, the public brand-image route,
+  and entity memberships across the tree (one current membership per member and group
+  type; joining another group of the type ends the first). Images are checked by
+  content, decoded and stored again as PNG at `branding/<uuid>/<variant>.png` on the
+  `local` disk, PHP's layout, with PHP's sizes (`golang.org/x/image` decodes WebP and
+  resamples). The pictures' bytes differ between the builds, so a new logo's address is
+  compared by its shape; a fixture image is served byte for byte.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
