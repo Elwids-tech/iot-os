@@ -741,6 +741,10 @@
       "contract": "sha256:23d864939ca311ce1dae7c1cea046b5ed404456983f14af8b6b8820da6eaefe3",
       "ported_in": "421"
     },
+    "api.internal.portal-addresses.ask": {
+      "contract": "sha256:9f45c7335e91fd84ad4e6aa86c533d29f2d82f06664cd202d98ca0aa4cde68b3",
+      "ported_in": "493"
+    },
     "mcp.oauth.register": {
       "contract": "sha256:beba92e1d6ec289a897f1e11cd2e0c1fd4b53b7b8c48222b7661178ff3ede4df",
       "ported_in": "421"
