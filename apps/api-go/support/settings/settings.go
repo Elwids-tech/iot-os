@@ -134,6 +134,18 @@ type Settings struct {
 	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
 	OpsEnabled bool
 	WorkerName string
+	// MetricsToken is the bearer the operations metrics ask for, 32 characters or more
+	// (IOT_METRICS_TOKEN); ExpectedWorkers are the workers whose heartbeats they report
+	// (IOT_OPS_WORKERS, among the known ones) and ExpectedSimulators the simulated
+	// devices the deployment runs (IOT_OPS_EXPECTED_SIMULATORS).
+	MetricsToken       string
+	ExpectedWorkers    []string
+	ExpectedSimulators int
+	// IngestToken is the bearer Alertmanager and the host watchdog send with what they
+	// report (NOTIFICATION_INGEST_TOKEN), and OperatorEmail the super administrator
+	// their emails go to (NOTIFICATION_OPERATOR_EMAIL, else ALERT_EMAIL).
+	IngestToken   string
+	OperatorEmail string
 	// PassportPublicKey checks the signature of a person's token that a partner
 	// application sends (PASSPORT_PUBLIC_KEY, ADR-033). Empty: no such token is valid.
 	PassportPublicKey string
@@ -323,6 +335,21 @@ func Read(env *config.Env) Settings {
 		CAFile:                 env.String("DEVICE_MQTT_CA_FILE", "/certs/ca.crt"),
 		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:             env.String("IOT_WORKER_NAME", ""),
+		MetricsToken:           env.String("IOT_METRICS_TOKEN", ""),
+		ExpectedWorkers: func() []string {
+			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,webhooks,scheduler,automation"), ",")
+			var workers []string
+			for _, worker := range []string{"default", "alerts", "assistant", "webhooks", "scheduler", "automation"} {
+				if slices.Contains(named, worker) {
+					workers = append(workers, worker)
+				}
+			}
+
+			return workers
+		}(),
+		ExpectedSimulators: phpInt(env.String("IOT_OPS_EXPECTED_SIMULATORS", "0")),
+		IngestToken:        env.String("NOTIFICATION_INGEST_TOKEN", ""),
+		OperatorEmail:      env.String("NOTIFICATION_OPERATOR_EMAIL", env.String("ALERT_EMAIL", "")),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
 		PassportPublicKey:    strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
 		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
