@@ -742,6 +742,22 @@ Notes from building Phase 4:
   `gt` with a number as its bound. Calculations move to 12l-3d with validation, as
   both need the calculation graph check. Alarm templates are not ported: ADR-058
   retired them (the three operations, the tables and the studio section are gone).
+
+  Part 12l-3d ports calculations (adding a calculated output, saving and removing a
+  derived parameter's calculation) and checking, compiling and publishing a draft. The
+  restricted expression check (1,000 nodes, depth 32, one operator per node, the
+  variables a calculation names), the JSON Logic validation check and the calculation
+  graph (targets, cross-profile inputs, cycles) are ported from CalculationGraphValidator
+  and DeviceProfileValidator. The compiler writes the definition PHP writes: parameters
+  in sort order then key, calculations by target key with inputs by alias (numeric
+  aliases compared as numbers), each section's keys sorted, and the hash is the sha256
+  of the canonical JSON. A recorded publish answers with PHP's hash. ProfileArtifactCache
+  is not ported: nothing reads the cache keys it writes.
+
+  Part 12l-3e ports the transport binding writes: adding a binding, mapping a parameter
+  to a place of the transport, and deleting a binding. A name the profile already uses
+  and a parameter mapped twice in one direction answer on `code`, as every unique
+  profile item does on PHP.
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
@@ -1319,6 +1335,18 @@ Notes from building Phase 4:
   Deleting ends the plan, records an ended trial and releases the portal addresses.
   `?plan=` with a value that is not a UUID answers 500 in PHP (PostgreSQL refuses the
   cast), so the recording asks with an unknown UUID instead.
+  Part 13d (#470) ports what platform staff change on an account, its trials and usage (12
+  operations): the plan (an archived plan refused, the same paid plan a no-op, an open
+  trial ended and its owners emailed), allowance and price overrides (prices from next
+  month, with `effective_from`), billing details (an archived tax rate only if the
+  account already has it), starting, changing, ending and converting a trial (with a
+  card the end is paid, without one `trial_unpaid`), and usage for staff in any month,
+  for owners (SMS shown only when Twilio is configured, `TWILIO_ACCOUNT_SID` and
+  `TWILIO_FROM`) and an organization's own share with its retention. A change that
+  shortens retention answers 409 until confirmed. The admin routes check the platform
+  permission (`can:` middleware) before the request's rules, so a person without it
+  gets 403 even for a malformed body; these handlers, and creating and editing an
+  account (13c), now do the same. `date_format` is ported for `Y-m` only.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
@@ -1357,6 +1385,19 @@ Notes from building Phase 4:
   who manage organizations (any account, allowance or not). Texts are saved under the
   revision the editor read (a brand changed since answers 409); a first save makes the
   brand; every change is audited on the account.
+  Part 13d (#477) ports portal addresses (11 operations): an account's name under the
+  platform's domain and its custom domain, claimed, renamed (the old name leads to the
+  new one), checked at most once a minute and given up by its owners or by staff, and
+  the staff list, suspension and restore. A domain's CNAME record is looked up with the
+  system resolver and the certificate read from the deployment's proxy, as PHP does;
+  owners hear of a lapsed or unreachable domain through the billing notices ledger. The
+  replay test runs with addresses on and the DNS check off, as in development.
+  Part 13e (#478) finishes the area (5 operations): what a portal address is given before the
+  app starts (`runtime-config.js`, the manifest under the brand's name, and the icons,
+  else the platform's own file through the proxy's `X-Accel-Redirect`), and a super
+  administrator acting as someone else and leaving. While she acts as a person, what
+  they do is recorded with `impersonated_by`, `v1.me` shows it, and the person's
+  required second step is not asked of her.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

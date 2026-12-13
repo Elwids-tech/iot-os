@@ -52,6 +52,19 @@ type Settings struct {
 	// Portal addresses (spec 036): on only with a domain to claim names under.
 	AddressesEnabled bool
 	AddressesDomain  string
+	// AddressesDNSCheck looks a custom domain's CNAME record up; off only in
+	// development, where a made-up domain has no DNS (PORTAL_ADDRESSES_DNS_CHECK).
+	AddressesDNSCheck bool
+	// CertificateProbe is where a serving domain's certificate is read, `host:port` of
+	// the deployment's proxy; empty reads nothing (PORTAL_ADDRESSES_CERTIFICATE_PROBE).
+	CertificateProbe string
+	// SameOriginNames: a name's portal calls the API on the name itself, through the
+	// portal's proxy; development only (PORTAL_ADDRESSES_SAME_ORIGIN).
+	SameOriginNames bool
+	// MapStyleURL and Environment are what a portal address's runtime-config.js
+	// carries besides the brand (PUBLIC_MAP_STYLE_URL, DEPLOY_ENVIRONMENT).
+	MapStyleURL string
+	Environment string
 	// AllowedOrigins and AllowedOriginPatterns are the pages on other origins that may
 	// call the API from a browser, with cookies (CORS_ALLOWED_ORIGINS).
 	AllowedOrigins        []string
@@ -173,6 +186,15 @@ type Billing struct {
 	// InvoiceDueDays after issue, InvoiceWaitDays after a month ends before an account
 	// whose usage is not final is listed anyway, and CardMinimum, the least Stripe charges.
 	InvoiceDueDays, InvoiceWaitDays, CardMinimum int
+	// TwilioAccountSID and TwilioFrom: the deployment sends SMS when both are set
+	// (TWILIO_ACCOUNT_SID, TWILIO_FROM).
+	TwilioAccountSID, TwilioFrom string
+}
+
+// SMSAvailable is Usage::smsAvailable: owners and managers see SMS usage only when the
+// deployment can send SMS.
+func (b Billing) SMSAvailable() bool {
+	return strings.TrimSpace(b.TwilioAccountSID) != "" && strings.TrimSpace(b.TwilioFrom) != ""
 }
 
 // PaymentsEnabled is Payments::enabled.
@@ -259,12 +281,17 @@ func Read(env *config.Env) Settings {
 
 			return env.String("APP_KEY", "")
 		}(),
-		AddressesEnabled: on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
-		AddressesDomain:  domain,
-		RuntimeURL:       strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
-		RuntimeToken:     runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
-		ReceiverToken:    env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
-		WebhookHosts:     nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
+		AddressesEnabled:  on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
+		AddressesDomain:   domain,
+		AddressesDNSCheck: !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
+		CertificateProbe:  env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),
+		SameOriginNames:   on(env.String("PORTAL_ADDRESSES_SAME_ORIGIN", "off")),
+		MapStyleURL:       phpEnv(env.String("PUBLIC_MAP_STYLE_URL", "")),
+		Environment:       phpEnv(env.String("DEPLOY_ENVIRONMENT", "local")),
+		RuntimeURL:        strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
+		RuntimeToken:      runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
+		ReceiverToken:     env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
+		WebhookHosts:      nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
 		WebhookLocalSink: truthy(env.String("IOT_WEBHOOK_LOCAL_SINK_ENABLED", "")) &&
 			slices.Contains([]string{"local", "testing"}, env.String("APP_ENV", "production")),
 		StreamLifetime:         time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
@@ -289,6 +316,8 @@ func Read(env *config.Env) Settings {
 			InvoiceDueDays:      phpInt(env.String("BILLING_INVOICE_DUE_DAYS", "14")),
 			InvoiceWaitDays:     phpInt(env.String("BILLING_INVOICE_WAIT_DAYS", "3")),
 			CardMinimum:         phpInt(env.String("BILLING_CARD_MINIMUM", "50")),
+			TwilioAccountSID:    env.String("TWILIO_ACCOUNT_SID", ""),
+			TwilioFrom:          env.String("TWILIO_FROM", ""),
 		},
 		Assistant: Assistant{
 			Enabled:     truthy(env.String("IOT_ASSISTANT_ENABLED", "")),

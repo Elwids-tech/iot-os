@@ -1397,6 +1397,54 @@
       "contract": "sha256:d77b929735cb60f059415cd5342eb638a7a1a659fc08b17a2a8e16532a7a07ab",
       "ported_in": "466"
     },
+    "v1.admin.billing-accounts.plan.update": {
+      "contract": "sha256:7bce6242b445575fa5e935d28a8cd82d63f199297b0f01d916b541c2c66f2ad0",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.allowances.update": {
+      "contract": "sha256:0bb8d627344d3354016c81d7a9499acec835d1fa0a5f1f1c87e6792523bed61a",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.allowances.destroy": {
+      "contract": "sha256:f9e2c006b22e8d31b0f04a353927e70f6518c63645822183814667d92d338cb1",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.prices.update": {
+      "contract": "sha256:fe0d3e92619c6da7a9e8ee423371bb20d8e1dd9ed6030dd6f3cfb155dca02adb",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.billing-details.update": {
+      "contract": "sha256:96c3a8d0057e5e6ae9c11d1ff214daaacc4a33849d54bedd79396ce28fa768b6",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.trial.store": {
+      "contract": "sha256:0a8fb1eab070e987b6056ccde0468728674d4ad3af1e4613e8a3757813b8aedc",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.trial.update": {
+      "contract": "sha256:fb49d61820f30738482942abe6426101a368f266ebfba031f6ebf1eaf80934c1",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.trial.end": {
+      "contract": "sha256:236329d111084301163d35707449833e20761f3d7ffe29e9e7d82c5b45b06e45",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.trial.convert": {
+      "contract": "sha256:1fdd8fee4c1b348fd97e282d6776d4869477395b3fa6eac3b6dd9cb4b8a1f351",
+      "ported_in": "470"
+    },
+    "v1.admin.billing-accounts.usage.show": {
+      "contract": "sha256:ae7616ae75641fb28f2fe22b8afa9dc0ce6aa09ba358c60eacf9bda619f41c2b",
+      "ported_in": "470"
+    },
+    "v1.billing-accounts.usage.show": {
+      "contract": "sha256:962d72eba852c78e1410ef66a20a6c242dc355fad22647bd987c55059dd9815b",
+      "ported_in": "470"
+    },
+    "v1.organizations.usage.show": {
+      "contract": "sha256:41d25ca82630a548ae43d74c56281072d242651a20eb0f67a936dbf4d8d8c790",
+      "ported_in": "470"
+    },
     "workflow.index": {
       "contract": "sha256:ff686f1df2a519d3d0fc88e94487de231d77743ffd34aff523313fd5e8a4943f",
       "ported_in": "472"
@@ -1521,6 +1569,50 @@
       "contract": "sha256:3007b2c850e21d9ef391f38d98da29eb1c6caa02cd6fbd83b3bda172c9cf1623",
       "ported_in": "468"
     },
+    "v1.billing-accounts.addresses.name": {
+      "contract": "sha256:884bffb4ee8db48a87096ba5bd16d99f47ce962b6f54390df352e4d5fa279515",
+      "ported_in": "477"
+    },
+    "v1.billing-accounts.addresses.domain": {
+      "contract": "sha256:8cb6742e90d4596381c97a2f4b8f3d47e8b490cb10e815b0fcdc10b5826619e4",
+      "ported_in": "477"
+    },
+    "v1.billing-accounts.addresses.check": {
+      "contract": "sha256:5db2f565ab418caef748a43ede5a8ed327cdb6ecfd3ef86f9973ec7f0a5ba110",
+      "ported_in": "477"
+    },
+    "v1.billing-accounts.addresses.destroy": {
+      "contract": "sha256:38763ffe9c127fe9407db208593fbfe1d9479fc50e882c6f7bdb87fb94f80984",
+      "ported_in": "477"
+    },
+    "v1.admin.portal-addresses.index": {
+      "contract": "sha256:b5eaf23e03b7a3e1f77b4b954c2e5236d625f7b21ca9aec465e39707f71457c8",
+      "ported_in": "477"
+    },
+    "v1.admin.portal-addresses.suspend": {
+      "contract": "sha256:2c3067628874067fcb3dfeaa154a91c08ca15b6cb71d0d76f41ac70384830405",
+      "ported_in": "477"
+    },
+    "v1.admin.portal-addresses.restore": {
+      "contract": "sha256:68b122ea385d1c4a3008e939493033ddd341554a224d3e963d4081d6cf6482c6",
+      "ported_in": "477"
+    },
+    "v1.admin.billing-accounts.addresses.name": {
+      "contract": "sha256:404da80f69f4736a37eac19ed760d95b5d28b1a0e35f4f66483e425e4c0c446f",
+      "ported_in": "477"
+    },
+    "v1.admin.billing-accounts.addresses.domain": {
+      "contract": "sha256:f93c59b6e76e8b49337fd5583eed4d3742589aa20eb694c64c9f0ae36b1aba34",
+      "ported_in": "477"
+    },
+    "v1.admin.billing-accounts.addresses.check": {
+      "contract": "sha256:62b1cbc243377585fd41761a95bb8bd125f61d522692ba8ee9bc402f4f8c9c53",
+      "ported_in": "477"
+    },
+    "v1.admin.billing-accounts.addresses.destroy": {
+      "contract": "sha256:83a156cb2c1ec8e406f22775975fa489a07bf3d654648776cf92a073a74ff3d7",
+      "ported_in": "477"
+    },
     "telemetryCapture.index": {
       "contract": "sha256:299d9f18c866039bc37e3bc3513e7c6882b3ec0c5ce09932f4cb50068f1e38ec",
       "ported_in": "474"
@@ -1600,6 +1692,62 @@
     "domain.automation.dag.timeline_211": {
       "contract": "sha256:b6e1b4f7fd08f9af169849215f1dd1f03f9f235e8c49fbeb0a5e2d8461f79cdf",
       "ported_in": "PENDING"
+    },
+    "v1.portal.runtime-config": {
+      "contract": "sha256:9255af2713f02c0bd54c4e5c5da531ab9219183e7e74a579ab89d152555e7204",
+      "ported_in": "478"
+    },
+    "v1.portal.manifest": {
+      "contract": "sha256:9be16db025f4fe295e78927c2b6896b3775eb34cc0061a8b325e7e644c79fe39",
+      "ported_in": "478"
+    },
+    "v1.portal.icons": {
+      "contract": "sha256:b3d85b45992fb34e144f1e2c51b15054473162df12715c3a749ed7887d13f916",
+      "ported_in": "478"
+    },
+    "v1.admin.users.impersonation.store": {
+      "contract": "sha256:a17cd29b6ae27de2b5a31fb316ed8f0b4dfb75635e35a8eaae5bb091e2df89b2",
+      "ported_in": "478"
+    },
+    "v1.auth.impersonation.destroy": {
+      "contract": "sha256:9c9b896fd7e0c97e44694a59b455a563025ea1b7a508610a1f1e440615c8685d",
+      "ported_in": "478"
+    },
+    "v1.organizations.device-profiles.calculations.store": {
+      "contract": "sha256:a9a8b53075bef265fa2e37ada198a3dbf5df6c478753bf2e707702fd8ba760f6",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.parameters.calculation.upsert": {
+      "contract": "sha256:7602e90fd7d458331aef915f156e8a641879d7d3f7c3d85f9b585ad43b4a243f",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.parameters.calculation.destroy": {
+      "contract": "sha256:7f5cc8d01b2d0da8ece55152df7947f57e0e2d1bb11d2c0b716674355a628c24",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.validate": {
+      "contract": "sha256:c4ffacf48e69d64f28d673bda94e182e5702e2b325bf16ec753d3d6369357444",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.compile": {
+      "contract": "sha256:9f1f6c1388cc46a0fc2b76db340f633302ed14b7580bde439cb4ace5c59b528a",
+      "ported_in": "473"
+    },
+    "v1.organizations.device-profiles.publish": {
+      "contract": "sha256:e7a0314be5e4f4c6e85de4638ac3705d3430c405a933a442cdcbdc6f05f09edd",
+      "ported_in": "473"
+    },
+    "v1.organizations.transport-bindings.store": {
+      "contract": "sha256:346030f21d0ecf2dbd0bc28fa31323c993bfec2cda1c61886a5f9a8b53709b76",
+      "ported_in": "473"
+    },
+    "v1.organizations.transport-bindings.parameter-mappings.store": {
+      "contract": "sha256:9250eff33656932b13c6bc211f415894df0b37c13be5b5bb69216f01585ff7c8",
+      "ported_in": "473"
+    },
+    "v1.organizations.transport-bindings.destroy": {
+      "contract": "sha256:5652418b037cfa210a29062affebe9c18678c0112326af16c47224448f871483",
+      "ported_in": "473"
     }
   }
 }

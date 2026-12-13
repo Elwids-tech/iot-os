@@ -102,6 +102,10 @@ type SetUp struct{}
 
 func (SetUp) Handle(r *web.Request, next web.Next) *web.Response {
 	user := Current(r)
+	// A super administrator acting as the person is not asked to set up their two-step.
+	if impersonationOf(r) != nil {
+		return next(r)
+	}
 	platform, err := authorization.Platform(r.Context(), user.ID)
 	if err != nil {
 		r.Report(err)

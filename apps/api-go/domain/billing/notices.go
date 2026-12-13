@@ -22,7 +22,8 @@ import (
 // BillingMail is one billing email's plain values, which the queued job turns into a
 // message when it runs; it carries nothing that can go stale.
 type BillingMail struct {
-	// Kind is "usage_threshold" or "retention_reduced".
+	// Kind is "usage_threshold", "retention_reduced" or, for a portal address
+	// (PortalAddressMail), "address_lapsed", "address_unreachable" or "address_released".
 	Kind         string `json:"kind"`
 	AccountUUID  string `json:"account_uuid"`
 	AccountName  string `json:"account_name"`
@@ -36,6 +37,26 @@ type BillingMail struct {
 	ToDays       int    `json:"to_days,omitempty"`
 	DeletionFrom string `json:"deletion_from,omitempty"`
 	Reminder     bool   `json:"reminder,omitempty"`
+	// A portal address's host, the CNAME value it must point to (unreachable only) and
+	// the days the message names.
+	Host   string `json:"host,omitempty"`
+	Record string `json:"record,omitempty"`
+	Days   int    `json:"days,omitempty"`
+	// The trial emails (TrialMail): the plan, its last UTC day ("8 December 2026"), the
+	// saved card, whether payments are on, and what the account is on after it ended.
+	Plan     string `json:"plan,omitempty"`
+	LastDay  string `json:"last_day,omitempty"`
+	Card     string `json:"card,omitempty"`
+	Payments bool   `json:"payments,omitempty"`
+	Charged  bool   `json:"charged,omitempty"`
+	NextPlan string `json:"next_plan,omitempty"`
+	Removed  bool   `json:"removed,omitempty"`
+}
+
+// SendNotice is Notices::send for the other domains that mail an account's owners: the
+// email goes once for this kind and key. It reports whether the notice was new.
+func SendNotice(ctx context.Context, account int64, kind, key string, message BillingMail) (bool, error) {
+	return sendNotice(ctx, account, kind, key, message)
 }
 
 // sendNotice is Notices::send: the account's owners get the email once for this kind
@@ -134,11 +155,41 @@ func (m BillingMail) render(portal string) (string, string) {
 	link := "Open the billing account: " + strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID
 	owner := "You receive this because you own this billing account."
 	switch m.Kind {
+	case "address_lapsed", "address_unreachable", "address_released":
+		return m.portalAddress(link, owner)
 	case "retention_reduced":
 		return m.retentionReduced(link, owner)
+	case "trial_ended", "trial_reminder":
+		return m.trial(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID)
 	default:
 		return m.usageThreshold(link, owner)
 	}
+}
+
+// portalAddress is PortalAddressMail: a custom domain whose request lapsed or whose
+// record went missing, or an address given up without its allowance.
+func (m BillingMail) portalAddress(link, owner string) (string, string) {
+	var subject, lead, next string
+	switch m.Kind {
+	case "address_lapsed":
+		subject = fmt.Sprintf("The request for %s lapsed", m.Host)
+		lead = fmt.Sprintf("The DNS record for %s was not found within %d days, so the request to use it for the portal of %s lapsed.", m.Host, m.Days, m.AccountName)
+		next = "To use the domain, add it again on the billing account. You then get a new record to add where you manage DNS."
+	case "address_unreachable":
+		subject = fmt.Sprintf("The DNS record for %s is missing", m.Host)
+		lead = fmt.Sprintf("The DNS record that points %s to the portal of %s can no longer be found.", m.Host, m.AccountName)
+		pointing := ""
+		if m.Record != "" {
+			pointing = ", pointing to " + m.Record
+		}
+		next = fmt.Sprintf("The portal still opens there for now, and links in emails use your other address. Put the CNAME record for %s back%s to recover. Nothing else is needed: it is checked again every few minutes.", m.Host, pointing)
+	default:
+		subject = fmt.Sprintf("%s no longer opens the portal", m.Host)
+		lead = fmt.Sprintf("%s was an address of the portal of %s. The plan of the billing account has not included it for %d days, so the address was given up.", m.Host, m.AccountName, m.Days)
+		next = fmt.Sprintf("It is held for %d more days, so nobody else can take it. Once it is part of your plan again you can claim it again on the billing account.", m.Days)
+	}
+
+	return subject, strings.Join([]string{lead, next, link, owner}, "\n\n") + "\n"
 }
 
 func (m BillingMail) retentionReduced(link, owner string) (string, string) {
@@ -234,4 +285,69 @@ func upperFirst(text string) string {
 	}
 
 	return strings.ToUpper(text[:1]) + text[1:]
+}
+
+// trial is TrialMail with the billing.trial view: the lead, what happens next, the
+// action and the footer.
+func (m BillingMail) trial(link string) (string, string) {
+	ended := m.Kind == "trial_ended"
+	from := ""
+	if day, err := time.Parse("2 January 2006", m.LastDay); err == nil {
+		from = day.AddDate(0, 0, 1).Format("2 January 2006")
+	}
+	subject := fmt.Sprintf("Your trial of %s ends on %s: %s", m.Plan, m.LastDay, m.AccountName)
+	lead := fmt.Sprintf("The trial of %s on the billing account %s runs until %s (UTC).", m.Plan, m.AccountName, m.LastDay)
+	if ended {
+		subject = fmt.Sprintf("Your trial of %s has ended: %s", m.Plan, m.AccountName)
+		lead = fmt.Sprintf("The trial of %s on the billing account %s ended on %s.", m.Plan, m.AccountName, m.LastDay)
+	}
+	var next string
+	switch {
+	case ended && m.Removed:
+		next = "The account is no longer on a plan."
+	case ended && m.NextPlan != "" && m.NextPlan != m.Plan:
+		next = fmt.Sprintf("The account moved to %s.", m.NextPlan)
+		if m.Charged {
+			next = fmt.Sprintf("The account moved to %s and is charged from %s.", m.NextPlan, from)
+		}
+	case ended && m.Charged:
+		next = fmt.Sprintf("The account stays on %s and is charged from %s.", m.Plan, from)
+	case ended && m.Payments:
+		next = fmt.Sprintf("The account stays on %s and is not charged. Add a card to keep the plan: it is charged from the day after.", m.Plan)
+	case ended:
+		next = fmt.Sprintf("The account stays on %s and is not charged until it becomes a paid plan.", m.Plan)
+	case m.Card != "":
+		next = fmt.Sprintf("After that, the account stays on %s and is charged to %s from %s.", m.Plan, m.Card, from)
+	case m.Payments:
+		next = fmt.Sprintf("Add a card to keep %s after the trial. Without one, the account stays on the plan, uncharged, and is flagged for review.", m.Plan)
+	default:
+		next = fmt.Sprintf("After that, the account stays on %s.", m.Plan)
+	}
+	action := "Open the billing account"
+	if !m.Charged && m.Card == "" && m.Payments {
+		action = "Add a card"
+	}
+
+	return subject, strings.Join([]string{lead, next, action + ": " + link, "You receive this as an owner of this billing account."}, "\n\n") + "\n"
+}
+
+// lastDay is TrialMail::lastDay: the UTC day before the instant a trial ends.
+func lastDay(endsAt time.Time) string {
+	return endsAt.UTC().Add(-time.Microsecond).Format("2 January 2006")
+}
+
+// cardText is TrialMail::card: "Visa ending 4242", or empty without a saved card.
+func cardText(ctx context.Context, account int64) (string, error) {
+	cards, err := db.Select[struct {
+		PmType, PmLastFour *string
+	}](ctx, `select pm_type, pm_last_four from public.billing_accounts where id = ?`, account)
+	if err != nil || len(cards) == 0 || cards[0].PmType == nil {
+		return "", err
+	}
+	card := upperFirst(*cards[0].PmType)
+	if cards[0].PmLastFour != nil {
+		card += " ending " + *cards[0].PmLastFour
+	}
+
+	return card, nil
 }

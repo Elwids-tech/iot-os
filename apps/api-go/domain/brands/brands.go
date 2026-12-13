@@ -248,6 +248,12 @@ func owned(r *web.Request, changing bool) (*account, *web.Response) {
 // organizations: the permission is checked before the path is bound, so anyone else
 // is refused whether the account exists or not.
 func platformAccount(r *web.Request) (*account, *web.Response) {
+	return platformAccountOf(r, true)
+}
+
+// platformAccountOf refuses anyone but platform staff who manage organizations, then
+// binds the path's account when bind is set.
+func platformAccountOf(r *web.Request, bind bool) (*account, *web.Response) {
 	user := authentication.Current(r)
 	if !user.IsSuperAdmin {
 		platform, err := authorization.Platform(r, user.ID)
@@ -257,6 +263,9 @@ func platformAccount(r *web.Request) (*account, *web.Response) {
 		if !platform[authorization.PlatformManageOrganizations] {
 			return nil, api.Message(http.StatusForbidden, "This action is unauthorized.")
 		}
+	}
+	if !bind {
+		return nil, nil
 	}
 	named := r.PathValue("billingAccount")
 	found, err := db.Select[account](r, `select id, uuid::text as uuid, name from public.billing_accounts

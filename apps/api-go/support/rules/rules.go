@@ -376,6 +376,12 @@ func Required(value php.Value) bool {
 	return true
 }
 
+// dateFormats are the `date_format` rules the application writes, as patterns a value
+// must match to be read and written back unchanged.
+var dateFormats = map[string]*regexp.Regexp{
+	"Y-m": regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`),
+}
+
 // broken is the message of a rule the value breaks, or nothing.
 func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	name := "The " + f.display() + " field "
@@ -481,6 +487,12 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 	case "date":
 		if _, valid := ParseTime(text); !isText || !valid {
 			return name + "must be a valid date."
+		}
+	case "date_format":
+		// PHP's DateTime::createFromFormat, written back the same: only the formats the
+		// application uses.
+		if !isText || !dateFormats[rule.args[0]].MatchString(text) {
+			return name + "must match the format " + rule.args[0] + "."
 		}
 	case "integer":
 		if !Integer(value) {

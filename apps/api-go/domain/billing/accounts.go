@@ -470,13 +470,14 @@ func nullableText(value php.Value) *string {
 
 // StoreAccount creates an account (`v1.admin.billing-accounts.store`).
 func StoreAccount(r *web.Request) *web.Response {
-	fields := input.JSON(r)
-	if invalid := accountInvalid(fields, false); invalid.Any() {
-		return invalid.Response()
-	}
 	user, refused := billingStaff(r)
 	if refused != nil {
 		return refused
+	}
+	// The platform's permission is checked before the request's rules (`can:` middleware).
+	fields := input.JSON(r)
+	if invalid := accountInvalid(fields, false); invalid.Any() {
+		return invalid.Response()
 	}
 	var created *accountRow
 	err := db.Transaction(r, func(ctx context.Context) error {
@@ -505,13 +506,14 @@ func UpdateAccount(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	fields := input.JSON(r)
-	if invalid := accountInvalid(fields, true); invalid.Any() {
-		return invalid.Response()
-	}
 	user, refused := billingStaff(r)
 	if refused != nil {
 		return refused
+	}
+	// The platform's permission is checked before the request's rules (`can:` middleware).
+	fields := input.JSON(r)
+	if invalid := accountInvalid(fields, true); invalid.Any() {
+		return invalid.Response()
 	}
 	before := map[string]*string{"name": &account.Name, "contact_email": account.ContactEmail, "notes": account.Notes}
 	changes := map[string]any{}
