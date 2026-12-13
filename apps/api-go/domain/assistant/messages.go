@@ -379,6 +379,17 @@ type queuing struct {
 // queued is AssistantController::queueRun: under the conversation's lock, the reply for
 // the request if there is one, else a new one holding part of the day's allowance.
 func queued(r *web.Request, c *conversation, plan queuing) *web.Response {
+	data, refused := queueRun(r, c, plan)
+	if refused != nil {
+		return refused
+	}
+
+	return respondData(data, http.StatusAccepted)
+}
+
+// queueRun is queued's reply as runData shows it, or the answer refusing it: an
+// HttpException in PHP, which a decision turns into a notice.
+func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.Response) {
 	var made *run
 	var fresh bool
 	var refused *web.Response
@@ -499,22 +510,22 @@ func queued(r *web.Request, c *conversation, plan queuing) *web.Response {
 		return emit(ctx, c.ID, &made.ID, "status", object("status", "queued"))
 	})
 	if errors.Is(err, errRolledBack) {
-		return refused
+		return nil, refused
 	}
 	if err != nil {
-		return failed(r, err)
+		return nil, failed(r, err)
 	}
 	if refused != nil {
-		return refused
+		return nil, refused
 	}
 	if fresh {
 		if _, err := queue.Dispatch(r, RunAssistant{Run: made.ID}); err != nil {
-			return failed(r, err)
+			return nil, failed(r, err)
 		}
 	}
 	data, err := runData(r, c, made)
 	if err != nil {
-		return failed(r, err)
+		return nil, failed(r, err)
 	}
 	if fresh {
 		// The reply PHP just created holds only what it was given: the columns'
@@ -523,7 +534,7 @@ func queued(r *web.Request, c *conversation, plan queuing) *web.Response {
 		data.Set("cost_usd", nil)
 	}
 
-	return respondData(data, http.StatusAccepted)
+	return data, nil
 }
 
 // errRolledBack undoes what a transaction did before it refused.

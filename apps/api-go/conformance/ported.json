@@ -1736,6 +1736,14 @@
     "v1.organizations.device-profiles.gateway-health.store": {
       "contract": "sha256:96d836d63ad418712aa9e590d1a258d5c184265195cb2525254bc08ce1959adb",
       "ported_in": "479"
+    },
+    "assistant.preview": {
+      "contract": "sha256:81d4a5cc46b6c17e32ba7b73b592ffb742425e58af6bfc714e02b79cc61a929e",
+      "ported_in": "12l-4"
+    },
+    "assistant.decide": {
+      "contract": "sha256:4425af1be70b7b9cc027fe9a2318527a018c20e0f2d969da7480a4b65826563e",
+      "ported_in": "12l-4"
     }
   }
 }
