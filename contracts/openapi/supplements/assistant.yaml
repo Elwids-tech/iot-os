@@ -104,8 +104,10 @@ operations:
                       type: [string, 'null']
       '409':
         $ref: '#/components/responses/Conflict'
+      # Fields the data source's save checks, or a change leaving more samples than a
+      # data source keeps: a message only.
       '422':
-        $ref: '#/components/responses/ValidationFailed'
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/renew:
     responses:
       '200':
