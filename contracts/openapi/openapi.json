@@ -25955,7 +25955,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -25965,6 +25965,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The assistant's proposal applied to the data source's draft or rejected. A change that would leave more samples than a draft keeps is refused with a message only (422).",
         "x-schema-status": "pending"
       }
     },
@@ -26159,14 +26160,20 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -26183,6 +26190,7 @@
             "key": "user"
           }
         ],
+        "description": "The latest draft's decoder run by the adapter manager against its samples, the result kept on that revision. A draft that is not the latest, or one that changed while the tests ran, is refused (409); the manager's own refusal is passed on (422, a message only), and 503 when it cannot be reached.",
         "x-schema-status": "pending"
       }
     },

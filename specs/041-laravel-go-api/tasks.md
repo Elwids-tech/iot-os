@@ -982,6 +982,11 @@ Notes from building Phase 4:
   outdated change made again against today's draft, keeping only the removals that draft
   still needs. A proposal for an OPC UA data source waits for the point map slice, as its
   save does.
+  Part 13i (#PRNUM) tests a draft's decoder: the adapter manager runs it against the
+  draft's samples and the result is kept on that revision, refused when the draft moved
+  on, before or while the tests ran. A proposal is also decided from the data source's
+  page, through the same decision as the assistant's, with no reply asked for. An OPC UA
+  source is tested by its point map's check, which waits for the point map slice.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification

@@ -335,6 +335,9 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters", Handler: adapters.StoreAdapter, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/device-adapters/{adapter}", Handler: adapters.UpdateAdapter, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/device-adapters/{adapter}", Handler: adapters.DestroyAdapter, SignedIn: true, Organization: true},
+	// Spec 041, Part 13i: a draft's decoder tested, a proposal decided from the adapter's page.
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/test", Handler: adapters.TestAdapter, SignedIn: true, Organization: true, Throttle: &personTwentyLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/proposals/{proposal}/decision", Handler: assistant.AdapterProposalDecision, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials", Handler: adapters.Credentials, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/proposals", Handler: adapters.Proposals, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/poll-runs", Handler: adapters.PollRuns, SignedIn: true, Organization: true},

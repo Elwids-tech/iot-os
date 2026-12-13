@@ -268,10 +268,22 @@ operations:
                   $ref: '#/components/schemas/AdapterActivationBatch'
       '404':
         $ref: '#/components/responses/NotFound'
-  POST /v1/organizations/{organization}/device-adapters/{adapter}/proposals/{proposal}/decision:
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/test:
+    description: The latest draft's decoder run by the adapter manager against its samples, the result kept on that revision. A draft that is not the latest, or one that changed while the tests ran, is refused (409); the manager's own refusal is passed on (422, a message only), and 503 when it cannot be reached.
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/proposals/{proposal}/decision:
+    description: The assistant's proposal applied to the data source's draft or rejected. A change that would leave more samples than a draft keeps is refused with a message only (422).
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-adapters/{adapter}/fetch-now:
     responses:
       '200':
