@@ -286,6 +286,42 @@ operations:
         $ref: '#/components/responses/Unprocessable'
       '429':
         $ref: '#/components/responses/TooManyRequests'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/connection-test:
+    description: A platform MQTT source's endpoint made ready, or any other source but a webhook or polling one (422) reached once through the adapter manager (503 when it cannot be).
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/credentials:
+    description: A device credential for a platform MQTT source (422, a message only, for any other source), answered with its connection kit. The credential stays when the adapter manager cannot be told (503) or rejects it (422).
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/kit:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/rotate:
+    description: A new password, answered with the kit that carries it. The new password stays when the adapter manager cannot be told (503) or rejects it (422).
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/revoke:
+    description: Tells the adapter manager to refuse the credential, then marks it revoked (again, if it was). Nothing changes when the manager cannot be told (503) or rejects it (422).
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
   GET /v1/organizations/{organization}/device-adapters/{adapter}/webhook:
     responses:
       '200':

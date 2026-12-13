@@ -232,6 +232,13 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/internal/adapters/receiver-reports", Handler: adapters.ReceiveReports, Reporter: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets", Handler: adapters.CreateWebhookSecret, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/webhook/secrets/{secret}/revoke", Handler: adapters.RevokeWebhookSecret, SignedIn: true, Organization: true},
+	// A platform source's device credentials, Fetch now and the connection test (spec 041, Part 13e).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials", Handler: adapters.CreateCredential, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/kit", Handler: adapters.CredentialKit, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/rotate", Handler: adapters.RotateCredential, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials/{credential}/revoke", Handler: adapters.RevokeCredential, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/fetch-now", Handler: adapters.FetchNow, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/connection-test", Handler: adapters.ConnectionTest, SignedIn: true, Organization: true, Throttle: &connectionTestLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/runtime-status", Handler: devices.RuntimeStatus, SignedIn: true, Organization: true},
 	// Spec 041, T065: what a person reads of an organization's data sources.
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters", Handler: adapters.Index, SignedIn: true, Organization: true},
