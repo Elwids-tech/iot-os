@@ -22,7 +22,8 @@ import (
 // BillingMail is one billing email's plain values, which the queued job turns into a
 // message when it runs; it carries nothing that can go stale.
 type BillingMail struct {
-	// Kind is "usage_threshold" or "retention_reduced".
+	// Kind is "usage_threshold", "retention_reduced" or, for a portal address
+	// (PortalAddressMail), "address_lapsed", "address_unreachable" or "address_released".
 	Kind         string `json:"kind"`
 	AccountUUID  string `json:"account_uuid"`
 	AccountName  string `json:"account_name"`
@@ -36,6 +37,17 @@ type BillingMail struct {
 	ToDays       int    `json:"to_days,omitempty"`
 	DeletionFrom string `json:"deletion_from,omitempty"`
 	Reminder     bool   `json:"reminder,omitempty"`
+	// A portal address's host, the CNAME value it must point to (unreachable only) and
+	// the days the message names.
+	Host   string `json:"host,omitempty"`
+	Record string `json:"record,omitempty"`
+	Days   int    `json:"days,omitempty"`
+}
+
+// SendNotice is Notices::send for the other domains that mail an account's owners: the
+// email goes once for this kind and key. It reports whether the notice was new.
+func SendNotice(ctx context.Context, account int64, kind, key string, message BillingMail) (bool, error) {
+	return sendNotice(ctx, account, kind, key, message)
 }
 
 // sendNotice is Notices::send: the account's owners get the email once for this kind
@@ -134,11 +146,39 @@ func (m BillingMail) render(portal string) (string, string) {
 	link := "Open the billing account: " + strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID
 	owner := "You receive this because you own this billing account."
 	switch m.Kind {
+	case "address_lapsed", "address_unreachable", "address_released":
+		return m.portalAddress(link, owner)
 	case "retention_reduced":
 		return m.retentionReduced(link, owner)
 	default:
 		return m.usageThreshold(link, owner)
 	}
+}
+
+// portalAddress is PortalAddressMail: a custom domain whose request lapsed or whose
+// record went missing, or an address given up without its allowance.
+func (m BillingMail) portalAddress(link, owner string) (string, string) {
+	var subject, lead, next string
+	switch m.Kind {
+	case "address_lapsed":
+		subject = fmt.Sprintf("The request for %s lapsed", m.Host)
+		lead = fmt.Sprintf("The DNS record for %s was not found within %d days, so the request to use it for the portal of %s lapsed.", m.Host, m.Days, m.AccountName)
+		next = "To use the domain, add it again on the billing account. You then get a new record to add where you manage DNS."
+	case "address_unreachable":
+		subject = fmt.Sprintf("The DNS record for %s is missing", m.Host)
+		lead = fmt.Sprintf("The DNS record that points %s to the portal of %s can no longer be found.", m.Host, m.AccountName)
+		pointing := ""
+		if m.Record != "" {
+			pointing = ", pointing to " + m.Record
+		}
+		next = fmt.Sprintf("The portal still opens there for now, and links in emails use your other address. Put the CNAME record for %s back%s to recover. Nothing else is needed: it is checked again every few minutes.", m.Host, pointing)
+	default:
+		subject = fmt.Sprintf("%s no longer opens the portal", m.Host)
+		lead = fmt.Sprintf("%s was an address of the portal of %s. The plan of the billing account has not included it for %d days, so the address was given up.", m.Host, m.AccountName, m.Days)
+		next = fmt.Sprintf("It is held for %d more days, so nobody else can take it. Once it is part of your plan again you can claim it again on the billing account.", m.Days)
+	}
+
+	return subject, strings.Join([]string{lead, next, link, owner}, "\n\n") + "\n"
 }
 
 func (m BillingMail) retentionReduced(link, owner string) (string, string) {

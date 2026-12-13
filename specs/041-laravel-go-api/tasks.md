@@ -1324,6 +1324,13 @@ Notes from building Phase 4:
   who manage organizations (any account, allowance or not). Texts are saved under the
   revision the editor read (a brand changed since answers 409); a first save makes the
   brand; every change is audited on the account.
+  Part 13d ports portal addresses (11 operations): an account's name under the
+  platform's domain and its custom domain, claimed, renamed (the old name leads to the
+  new one), checked at most once a minute and given up by its owners or by staff, and
+  the staff list, suspension and restore. A domain's CNAME record is looked up with the
+  system resolver and the certificate read from the deployment's proxy, as PHP does;
+  owners hear of a lapsed or unreachable domain through the billing notices ledger. The
+  replay test runs with addresses on and the DNS check off, as in development.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

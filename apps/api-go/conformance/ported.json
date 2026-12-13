@@ -1488,6 +1488,50 @@
     "webhook.revoke": {
       "contract": "sha256:3007b2c850e21d9ef391f38d98da29eb1c6caa02cd6fbd83b3bda172c9cf1623",
       "ported_in": "468"
+    },
+    "v1.billing-accounts.addresses.name": {
+      "contract": "sha256:884bffb4ee8db48a87096ba5bd16d99f47ce962b6f54390df352e4d5fa279515",
+      "ported_in": "13d"
+    },
+    "v1.billing-accounts.addresses.domain": {
+      "contract": "sha256:8cb6742e90d4596381c97a2f4b8f3d47e8b490cb10e815b0fcdc10b5826619e4",
+      "ported_in": "13d"
+    },
+    "v1.billing-accounts.addresses.check": {
+      "contract": "sha256:5db2f565ab418caef748a43ede5a8ed327cdb6ecfd3ef86f9973ec7f0a5ba110",
+      "ported_in": "13d"
+    },
+    "v1.billing-accounts.addresses.destroy": {
+      "contract": "sha256:38763ffe9c127fe9407db208593fbfe1d9479fc50e882c6f7bdb87fb94f80984",
+      "ported_in": "13d"
+    },
+    "v1.admin.portal-addresses.index": {
+      "contract": "sha256:b5eaf23e03b7a3e1f77b4b954c2e5236d625f7b21ca9aec465e39707f71457c8",
+      "ported_in": "13d"
+    },
+    "v1.admin.portal-addresses.suspend": {
+      "contract": "sha256:2c3067628874067fcb3dfeaa154a91c08ca15b6cb71d0d76f41ac70384830405",
+      "ported_in": "13d"
+    },
+    "v1.admin.portal-addresses.restore": {
+      "contract": "sha256:68b122ea385d1c4a3008e939493033ddd341554a224d3e963d4081d6cf6482c6",
+      "ported_in": "13d"
+    },
+    "v1.admin.billing-accounts.addresses.name": {
+      "contract": "sha256:404da80f69f4736a37eac19ed760d95b5d28b1a0e35f4f66483e425e4c0c446f",
+      "ported_in": "13d"
+    },
+    "v1.admin.billing-accounts.addresses.domain": {
+      "contract": "sha256:f93c59b6e76e8b49337fd5583eed4d3742589aa20eb694c64c9f0ae36b1aba34",
+      "ported_in": "13d"
+    },
+    "v1.admin.billing-accounts.addresses.check": {
+      "contract": "sha256:62b1cbc243377585fd41761a95bb8bd125f61d522692ba8ee9bc402f4f8c9c53",
+      "ported_in": "13d"
+    },
+    "v1.admin.billing-accounts.addresses.destroy": {
+      "contract": "sha256:83a156cb2c1ec8e406f22775975fa489a07bf3d654648776cf92a073a74ff3d7",
+      "ported_in": "13d"
     }
   }
 }
