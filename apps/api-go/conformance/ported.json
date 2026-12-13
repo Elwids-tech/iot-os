@@ -1673,6 +1673,46 @@
       "contract": "sha256:1ceb61a8bfedbc7eca9a02ac21673c23cee9072ca4b8cc061f95adf7e5b6bab3",
       "ported_in": "476"
     },
+    "adapterConnection.store": {
+      "contract": "sha256:ede5550116b321b306623cbef0228b718cc995b22621bd7b754252aed2532c0c",
+      "ported_in": "483"
+    },
+    "adapterConnection.update": {
+      "contract": "sha256:148730a0e8b6b63c61334e2541b3c33191cf737a5df488e8f0b711558600d343",
+      "ported_in": "483"
+    },
+    "adapterConnection.destroy": {
+      "contract": "sha256:92f6b3957be6c5acb813cd663ba0c9258f3663d4cb7a1f0a93e5bdbd90df3ec1",
+      "ported_in": "483"
+    },
+    "adapterConnection.endpoints": {
+      "contract": "sha256:4e242917f32a2af9d47e33f5a7179451a4fa52a52497526071eed0582ececb9e",
+      "ported_in": "483"
+    },
+    "adapterConnection.test": {
+      "contract": "sha256:097650ae7b37725d60c7ec1f8110a1bbf851910ab9a2d549c4123480d77639ec",
+      "ported_in": "483"
+    },
+    "adapterConnection.pause": {
+      "contract": "sha256:1ea4fadc381a32ad56e2833ae962207aeae9e80e502f1427a8bd21220af7215d",
+      "ported_in": "483"
+    },
+    "adapterConnection.resume": {
+      "contract": "sha256:1313eabc7df6a8539516af21177035686e69889699151ecd91c4f0e54bf9237f",
+      "ported_in": "483"
+    },
+    "adapterConnection.nodes": {
+      "contract": "sha256:9d46a157c7f6a252fcd7ae54be87f86c378e1eabf04a8cd38d10e23368534966",
+      "ported_in": "483"
+    },
+    "adapterConnection.read": {
+      "contract": "sha256:3c191179f4c3ae0efca0884afe9462360534e892d26c28d369ecf535e51c256c",
+      "ported_in": "483"
+    },
+    "adapterConnection.search": {
+      "contract": "sha256:e558884740dc5fa8bf59bdd937a741982c40ce6db72e12525249758fae0e3c0a",
+      "ported_in": "483"
+    },
     "dag.index": {
       "contract": "sha256:417098239f4390cbe9e96be8d8eae6e4b8a1a8237b1f28445831fa8e053948d2",
       "ported_in": "481"
@@ -1720,6 +1760,22 @@
     "firmwareStarter.store": {
       "contract": "sha256:746c53d0ef54cd7c70e636f15428670d7ddcd8c89f999e24a8e4042d9d6817b0",
       "ported_in": "484"
+    },
+    "connectionSettings.device": {
+      "contract": "sha256:f897a45715bc7a1bb62a4b5cfa3634dfba5c888b3b28bbf7ff6a1acc30a44741",
+      "ported_in": "487"
+    },
+    "connectionSettings.gateway": {
+      "contract": "sha256:7d85dfb8ef98a12d21fa6fee1ef0e2270465eadafb767ac863b7beb95214017d",
+      "ported_in": "487"
+    },
+    "firmwareKit.device": {
+      "contract": "sha256:8ef5190b8477711e14f97b1dddd187240a78a5a290a6542b6e26fdfe23474277",
+      "ported_in": "487"
+    },
+    "firmwareKit.gateway": {
+      "contract": "sha256:a444e5c9c5be28d403ef5678f73df222083adc0384a2f7143abb463e2875127b",
+      "ported_in": "487"
     },
     "v1.organizations.device-profiles.calculations.store": {
       "contract": "sha256:a9a8b53075bef265fa2e37ada198a3dbf5df6c478753bf2e707702fd8ba760f6",
@@ -1816,6 +1872,34 @@
     "entityHistory.device": {
       "contract": "sha256:a8586bf3f6e230ac47b91b225ab8be0718835c43db4d4c00ed7ca6cc8409d900",
       "ported_in": "482"
+    },
+    "assistant.preview": {
+      "contract": "sha256:b656ed1373371bfc610d63d12ebba548512c8cdc0d01ce1d035bd5fccea53825",
+      "ported_in": "485"
+    },
+    "assistant.decide": {
+      "contract": "sha256:2c2b66c902f6a406f3cc48e4bf56eed8ce56fed80735608c656ce881ea02dcc5",
+      "ported_in": "485"
+    },
+    "POST /api/internal/notifications/alertmanager": {
+      "contract": "sha256:0607d301c19e56e0277ba97eb116178282ca8c8ae8a7436dcfd43236dd0b9b42",
+      "ported_in": "488"
+    },
+    "POST /api/internal/notifications/watchdog": {
+      "contract": "sha256:4eed1ed839bc0da7bb918c0b34bb3e175f75438afc2398d2621f2fac33a4ae7e",
+      "ported_in": "488"
+    },
+    "GET /api/internal/notifications/watchdog-preferences": {
+      "contract": "sha256:bde5d1f0fbe1f244f2ecf4384f9c869b207c9233f25209fdf6e8d0481bfc6860",
+      "ported_in": "488"
+    },
+    "GET /health/ready": {
+      "contract": "sha256:7181eb1bdc30e356338ba8a459b0f77d692d1c18c32bb56d27c06372ced974e2",
+      "ported_in": "488"
+    },
+    "GET /internal/ops/metrics": {
+      "contract": "sha256:e3cd4ceefc76443ccdc170ae0a639dd4538faee58bd50a85081dd09b74f67db0",
+      "ported_in": "488"
     },
     "v1.billing-accounts.index": {
       "contract": "sha256:fd05734dd53a212f2db4f2de794887601b546aeac77712403623a2ab8a7680a5",
