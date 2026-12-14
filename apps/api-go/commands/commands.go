@@ -25,4 +25,6 @@ var All = []laravel.Command{
 	RetentionWarnings(),
 	DraftInvoices(),
 	PaymentReminders(),
+
+	// Deployment and fixture commands (the branding session).
 }

@@ -90,10 +90,10 @@ These wait for the owner's decisions on the Stripe port and the invoice PDFs:
 | `branding:serving-name` | release check | `branding:serving-name` |
 | `adapters:timestamp-audit` | operator | missing |
 | `auth:reset-two-step` | operator | missing |
-| `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | missing |
+| `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | missing; the branding session ports these |
 | `devices:export-gateway`, `devices:recover-workflow-checkpoint`, `devices:reprovision-broker` | operator | missing |
 | `notifications:backfill` | operator | missing |
-| `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | missing |
+| `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | missing; the branding session ports these |
 | `contract:export`, `contract:check`, `contract:coverage` | CI tooling | stays with PHP: reads the PHP routes, requests and test run |
 | `agents:tools` | CI tooling | stays with PHP: exports the catalogue from the PHP tool classes; the Go build embeds the file |
 | `help:validate` | CI tooling | stays with PHP: the Go build checks the library when it is built |

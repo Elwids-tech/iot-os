@@ -65,22 +65,26 @@ var describedOtherwise = map[string]string{
 	"api:claim": "each build claims the database for itself",
 }
 
-// waiting are the PHP application's tasks and commands a later part of T083 ports.
+// waiting are the PHP application's tasks and commands a later part of T083 ports. Two
+// sessions port them, each deleting lines in its own block only.
 var waiting = map[string]string{
-	"adapters:check-certificates":                "the OPC UA certificate check and its mail",
-	"adapters:timestamp-audit":                   "an operator's report",
-	"auth:reset-two-step":                        "an operator's command",
+	// Operator commands (the scheduler session).
+	"adapters:check-certificates":         "the OPC UA certificate check and its mail",
+	"adapters:timestamp-audit":            "an operator's report",
+	"auth:reset-two-step":                 "an operator's command",
+	"devices:export-gateway":              "an operator's command",
+	"devices:recover-workflow-checkpoint": "an operator's command",
+	"devices:reprovision-broker":          "an operator's command",
+	"notifications:backfill":              "an operator's command",
+
+	// Deployment and fixture commands (the branding session).
 	"deployment:activate-staging":                "a deployment command",
 	"deployment:administrator":                   "a deployment command",
 	"deployment:quarantine-restore":              "a deployment command",
 	"deployment:staging":                         "a deployment command",
-	"devices:export-gateway":                     "an operator's command",
 	"devices:prepare-environment-sensor-profile": "a local fixture command",
 	"devices:prepare-simulator":                  "a local fixture command",
 	"devices:prepare-water-meter-profile":        "a local fixture command",
-	"devices:recover-workflow-checkpoint":        "an operator's command",
-	"devices:reprovision-broker":                 "an operator's command",
-	"notifications:backfill":                     "an operator's command",
 }
 
 func recordedList[T any](t *testing.T, name string) []T {
