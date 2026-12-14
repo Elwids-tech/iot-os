@@ -34,6 +34,18 @@ type deployRequest struct {
 	revision  php.Value
 	expected  php.Value
 	grants    php.Value
+	// reason is why a deactivation stops the automation, such as a device move (spec
+	// 031), or empty.
+	reason string
+}
+
+// stoppedReason is the deployment's `stopped_reason`: the reason of a deactivation.
+func (d deployRequest) stoppedReason() php.Value {
+	if d.target != "inactive" || d.reason == "" {
+		return nil
+	}
+
+	return d.reason
 }
 
 // DeployWorkflow answers POST /v1/organizations/{organization}/workflows/{workflow}/deployments.
@@ -355,8 +367,8 @@ func requestDeployment(ctx context.Context, by deployer, w workflowRow, request 
 	}
 	id, err := db.SelectOne[int64](ctx, `insert into public.automation_deployments
 		(uuid, automation_workflow_id, generation, draft_revision, target, definition, definition_hash, command_grants, status, stopped_reason, created_by, created_at)
-		values (?, ?, ?, ?, ?, ?::json, ?, ?::json, 'pending', null, ?, ?) returning id`,
-		request.operation, w.ID, generation, w.DraftRevision, request.target, stored, hash, grantsText, by.actor, now)
+		values (?, ?, ?, ?, ?, ?::json, ?, ?::json, 'pending', ?, ?, ?) returning id`,
+		request.operation, w.ID, generation, w.DraftRevision, request.target, stored, hash, grantsText, request.stoppedReason(), by.actor, now)
 	if err != nil {
 		return nil, err
 	}
@@ -423,7 +435,7 @@ func requestDeployment(ctx context.Context, by deployer, w workflowRow, request 
 		created.Set("command_grants", grants)
 	}
 	created.Set("status", "pending")
-	created.Set("stopped_reason", nil)
+	created.Set("stopped_reason", request.stoppedReason())
 	created.Set("created_by", php.Int(*by.actor))
 	created.Set("created_at", *carbonJSON(&at))
 	created.Set("id", php.Int(id))

@@ -809,6 +809,32 @@ Notes from building Phase 4:
   by id, which only shows in the device names of a kept dashboard's outcome.
   Confirming a move, its cutover and ContinueDeviceMove are still open.
 
+  Part 13h-2 ports confirming a move (1 operation) and everything after it. The
+  confirmation rebuilds the review under both organizations' locks, checks the hash
+  and the archives confirmed, and stops each running device with a deactivation that
+  keeps its device-limit place. A repeated request answers 200 with the same move. The
+  Go runtime-event handler takes the move on: a stop it asked for marks the device
+  stopped (or failed), and a successor's activation lets a moved automation start.
+  Both queue moves.ContinueDeviceMove (default queue, 3 tries, no backoff, on the
+  device queue connection) after the commit. The job runs the cutover
+  (domain/devicemoves: successors, links, places, alerts, geofences, the profile copy
+  in profiles.CopyInto, and the dashboards and automations moved, copied, archived or
+  turned on) or fails the move and resumes what it stopped. A device an adapter feeds
+  moves to the same adapter source: its installation ends as moved, the successor's
+  starts stamped with the adapter's running revision, and each adapter is redeployed
+  once after the commit (adapters.RedeployOnce, a paused one as a pause). A device an
+  OPC UA adapter feeds is not moved yet, as OPC UA deployments are not ported:
+  confirming its move answers 501, and such an installation that appears before the
+  cutover fails the move. The published-parameters cache PHP forgets has no Go counterpart. The recorded
+  moves (tooling/api-go/record/device-move-cutover.php) cover a move that waits for its
+  stop and completes from the job, a repeated and a reused confirmation, a move refused
+  at cutover that resumes one device and records why it could not resume the other, a
+  move of devices that never ran, and one whose successor arrives active and whose
+  moved automation is left needing attention once the runtime reports the successor
+  applied, a move of an adapter-fed device that redeploys its adapter, and one of an
+  OPC UA-fed device, refused here. Activating a device no longer touches an approved source's updated_at, as
+  Eloquent does not.
+
 ## Phase 8: Runtime — User Story 4 (P2)
 
 - [ ] T062 [US4] The internal API the runtime and adapter manager call, tested against
