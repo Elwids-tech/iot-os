@@ -2068,6 +2068,18 @@
     "adapter.proposalDecision": {
       "contract": "sha256:8a6f5e2b11379ddf856f726104cb5d222de3629228cb67748a6a5cdcaff583cb",
       "ported_in": "498"
+    },
+    "adapter.deploy": {
+      "contract": "sha256:86dd13081be6a249a69f912c65d6b1c0dd0ef34fa8a2b1a80b9d56186d3c15c8",
+      "ported_in": "501"
+    },
+    "polling.cursor": {
+      "contract": "sha256:cad5c047e9bf36dec2c2d7aeecd47dd3b8dfdb477641acee4b319a3d650f1830",
+      "ported_in": "501"
+    },
+    "polling.resume": {
+      "contract": "sha256:9af21b5f5dc51cec0ca8f56d95f229f964280ecff0ab38fdc147a173721395ae",
+      "ported_in": "501"
     }
   }
 }

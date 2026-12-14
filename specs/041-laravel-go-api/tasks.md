@@ -987,6 +987,12 @@ Notes from building Phase 4:
   on, before or while the tests ran. A proposal is also decided from the data source's
   page, through the same decision as the assistant's, with no reply asked for. An OPC UA
   source is tested by its point map's check, which waits for the point map slice.
+  Part 13j (#501) deploys a data source: the deploy, cursor reset and resume requests
+  queue one operation per request uuid, and the `device-adapters` worker's
+  DeployAdapter job gives the source its Edge Node and broker access, sends the
+  revision to the tenant's runtime with its bindings and credentials, records it as
+  applied, and tells the webhook receiver its route. An OPC UA source's deployment
+  waits for the point map slice (its certificate, write sign-in and command points).
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
