@@ -56,8 +56,21 @@ $examples['scheduler.commands'] = ['request' => ['method' => 'COMMANDS', 'path' 
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => $schedulerOwn]];
 
 // Runs `$line` on the rows `$setup` makes, records what it said and what `$left` reads,
-// then rolls it all back.
-$schedulerRun = static function (string $key, string $setup, string $line, string $left) use (&$examples): void {
+// then rolls it all back. `$env` is the deployment it runs in (`<key>.env` for the Go
+// test), and files go to an empty folder of their own, as the Go tests' disk does.
+$schedulerRun = static function (string $key, string $setup, string $line, string $left, array $env = []) use (&$examples, $boot): void {
+    $schedulerEnv = ['PORTAL_ADDRESSES' => 'off', 'PORTAL_ADDRESSES_DOMAIN' => '', 'PORTAL_ADDRESSES_DNS_CHECK' => 'on', 'PORTAL_ADDRESSES_CERTIFICATE_PROBE' => ''];
+    foreach ($env + $schedulerEnv as $variable => $value) {
+        putenv("{$variable}={$value}");
+        $_ENV[$variable] = $_SERVER[$variable] = $value;
+    }
+    $boot();
+    Carbon\Carbon::setTestNow();
+    Carbon\CarbonImmutable::setTestNow();
+    $files = sys_get_temp_dir().'/record-scheduler-'.bin2hex(random_bytes(6));
+    config(['filesystems.disks.local.root' => $files]);
+    $examples[$key.'.env'] = ['request' => ['method' => 'ENV', 'path' => '', 'body' => (object) $env, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
     DB::beginTransaction();
     DB::unprepared($setup);
     $examples[$key.'.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $setup, 'headers' => new stdClass],
@@ -68,6 +81,11 @@ $schedulerRun = static function (string $key, string $setup, string $line, strin
     $examples[$key.'.left'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $left, 'headers' => new stdClass],
         'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($left)->left, false, 512, JSON_THROW_ON_ERROR)]];
     DB::rollBack();
+    Illuminate\Support\Facades\File::deleteDirectory($files);
+    foreach ($schedulerEnv as $variable => $value) {
+        putenv("{$variable}={$value}");
+        $_ENV[$variable] = $_SERVER[$variable] = $value;
+    }
 };
 
 // auth:prune-kept-sign-ins: a kept sign-in goes 30 days after it ended or expired.
@@ -214,3 +232,56 @@ $schedulerRun('scheduler.assistant-recover', <<<'SQL'
         'events', (select json_agg(json_build_array(type, payload::jsonb) order by id) from public.assistant_events where conversation_id = '00000000-0000-4000-8000-0000000e7001')
     )::text as left
     SQL);
+
+// branding:prune-assets: an image replaced more than a day ago goes, row and files; one
+// replaced since, or still in use, stays.
+$schedulerRun('scheduler.brand-assets', <<<'SQL'
+    insert into public.brand_assets (uuid, billing_account_id, role, content_hash, variants, replaced_at, created_at, updated_at)
+    select ('00000000-0000-4000-8000-0000000e80' || n)::uuid, (select id from public.billing_accounts where name = 'Acme Group'), 'logo', repeat('c', 64), '{}',
+        now() at time zone 'utc' - replaced, now() at time zone 'utc' - interval '3 days', now() at time zone 'utc' - interval '3 days'
+      from (values ('01', interval '25 hours'), ('02', interval '23 hours'), ('03', null::interval)) as v(n, replaced)
+    SQL, 'branding:prune-assets', <<<'SQL'
+    select coalesce(json_agg(right(uuid::text, 2) order by uuid), '[]')::text as left from public.brand_assets where uuid::text like '00000000-0000-4000-8000-0000000e80%'
+    SQL);
+
+// branding:check-addresses, with the DNS check off (every record points here): a waiting
+// domain goes live, a serving one not checked for 15 minutes is checked, one checked
+// since is not; a live address whose account lost its allowance starts counting, one
+// counting for 30 days is released and its owners told.
+$schedulerAddresses = ['PORTAL_ADDRESSES' => 'on', 'PORTAL_ADDRESSES_DOMAIN' => 'portal.example.test', 'PORTAL_ADDRESSES_DNS_CHECK' => 'off'];
+$schedulerRun('scheduler.addresses', <<<'SQL'
+    insert into public.billing_accounts (id, uuid, name, contact_email, created_at, updated_at) values
+        (989001, '00000000-0000-4000-8000-000000989001', 'Oak Group', 'oak@example.test', now(), now()),
+        (989002, '00000000-0000-4000-8000-000000989002', 'Ash Group', 'ash@example.test', now(), now()),
+        (989003, '00000000-0000-4000-8000-000000989003', 'Elm Group', 'elm@example.test', now(), now());
+    insert into public.billing_account_owners (billing_account_id, user_id, created_at) values
+        (989002, (select id from public.users where email = 'admin@example.test'), now());
+    insert into public.billing_allowance_overrides (billing_account_id, kind, value, note, created_at, updated_at) values
+        (989001, 'branding', 1, 'scheduler', now(), now()), (989001, 'custom_domain', 1, 'scheduler', now(), now()),
+        (989003, 'branding', 1, 'scheduler', now(), now()), (989003, 'custom_domain', 1, 'scheduler', now(), now());
+    insert into public.portal_addresses (id, uuid, billing_account_id, kind, host, state, claim_token, claimed_at, activated_at, last_checked_at, failed_checks, allowance_off_since, created_at, updated_at) values
+        (989011, '00000000-0000-4000-8000-000000989011', 989001, 'domain', 'one.oak.example.com', 'waiting_dns', 'tok-989011', now() at time zone 'utc' - interval '1 day', null, null, 0, null, now(), now()),
+        (989012, '00000000-0000-4000-8000-000000989012', 989003, 'domain', 'one.elm.example.com', 'active', 'tok-989012', now() at time zone 'utc' - interval '9 days', now() at time zone 'utc' - interval '8 days',
+            now() at time zone 'utc' - interval '20 minutes', 1, null, now(), now()),
+        (989013, '00000000-0000-4000-8000-000000989013', 989001, 'name', 'oak.portal.example.test', 'active', null, now() at time zone 'utc' - interval '9 days', now() at time zone 'utc' - interval '9 days',
+            null, 0, now() at time zone 'utc' - interval '2 days', now(), now()),
+        (989021, '00000000-0000-4000-8000-000000989021', 989002, 'name', 'ash.portal.example.test', 'active', null, now() at time zone 'utc' - interval '40 days', now() at time zone 'utc' - interval '40 days',
+            null, 0, null, now(), now()),
+        (989022, '00000000-0000-4000-8000-000000989022', 989002, 'domain', 'one.ash.example.com', 'active', 'tok-989022', now() at time zone 'utc' - interval '40 days', now() at time zone 'utc' - interval '40 days',
+            now() at time zone 'utc' - interval '1 minute', 0, now() at time zone 'utc' - interval '31 days', now(), now())
+    SQL, 'branding:check-addresses', <<<'SQL'
+    select json_build_object(
+        'addresses', (select json_agg(json_build_array(id, state, failed_checks, last_checked_at is not null, activated_at is not null, allowance_off_since is not null, released_at is not null) order by id)
+            from public.portal_addresses where id between 989000 and 989999),
+        'notices', (select json_agg(json_build_array(billing_account_id, kind) order by id) from public.billing_notices where billing_account_id between 989000 and 989999),
+        'activity', (select json_agg(json_build_array(event, properties::jsonb) order by id) from public.activity_log where event like 'portal_address.%'
+            and properties::text like '%example.com%')
+    )::text as left
+    SQL, $schedulerAddresses);
+
+// branding:serving-name: the first active claimed name whose account allows it.
+$schedulerRun('scheduler.serving-name', <<<'SQL'
+    select 1
+    SQL, 'branding:serving-name', <<<'SQL'
+    select '[]' as left
+    SQL, $schedulerAddresses);

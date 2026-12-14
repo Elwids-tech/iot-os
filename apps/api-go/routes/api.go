@@ -78,6 +78,9 @@ type Operation struct {
 	Agents bool
 	// Uploads: the handler reads a form with files itself, as PHP does (support tickets).
 	Uploads bool
+	// LargeJSON: a JSON body of any number of fields up to PHP's post_max_size, as PHP
+	// takes it (max_input_vars counts forms only).
+	LargeJSON bool
 }
 
 // integrationLimit is the integration API's limit for each address (`throttle:240,1`).
@@ -568,6 +571,13 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/deployments/{operation}", Handler: devices.WorkflowDeployment, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows", Handler: devices.WorkflowIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/node-types", Handler: devices.WorkflowNodeTypes, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/scenarios", Handler: devices.ScenarioIndex, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/scenarios", Handler: devices.ScenarioSave, SignedIn: true, Organization: true, LargeJSON: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}", Handler: devices.ScenarioSave, SignedIn: true, Organization: true, LargeJSON: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}", Handler: devices.ScenarioDestroy, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}/runs", Handler: devices.ScenarioHistory, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}/runs", Handler: devices.ScenarioRun, SignedIn: true, Organization: true, LargeJSON: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/dag/commands/{command}/reconcile", Handler: devices.ReconcileCommand, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/dag", Handler: devices.DagIndex, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/alert-limits", Handler: devices.WorkflowAlertLimits, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/series", Handler: devices.DagSeries, SignedIn: true, Organization: true},
@@ -760,6 +770,9 @@ func API(route *routing.Router, cfg *config.Config) {
 		var guards []web.Middleware
 		if operation.Uploads {
 			guards = append(guards, web.MiddlewareFunc(input.Uploads))
+		}
+		if operation.LargeJSON {
+			guards = append(guards, web.MiddlewareFunc(input.LargeJSON))
 		}
 		// A guest is turned away before anything is counted, as `auth:sanctum` comes
 		// before a route's own limit in PHP.

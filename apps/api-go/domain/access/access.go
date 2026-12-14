@@ -252,8 +252,10 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 		device = &devices[0]
 	}
 
+	// Reconciling a command takes it as a plain string, as the PHP route does: the
+	// command is looked up inside, with its own 404.
 	var command *Command
-	if named := r.PathValue("command"); named != "" {
+	if named := r.PathValue("command"); named != "" && !strings.HasSuffix(r.URL.Path, "/reconcile") {
 		commands, err := db.Select[Command](r.Context(),
 			`select id, device_id, created_by from public.device_commands where uuid = ? limit 1`, named)
 		if err != nil {

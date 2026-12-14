@@ -27,6 +27,16 @@ func Uploads(r *web.Request, next web.Next) *web.Response {
 // uploadsMark is the name Uploads goes by in a route's middleware.
 var uploadsMark = (web.Stack{web.MiddlewareFunc(Uploads)}).Names()[0]
 
+// LargeJSON marks a route that takes a JSON body of any number of fields, up to the
+// PHP image's post_max_size: PHP's max_input_vars counts form fields only. UnreadUploads
+// lifts the limits before the session stack's CSRF check reads the body.
+func LargeJSON(r *web.Request, next web.Next) *web.Response {
+	return next(r)
+}
+
+// largeMark is the name LargeJSON goes by in a route's middleware.
+var largeMark = (web.Stack{web.MiddlewareFunc(LargeJSON)}).Names()[0]
+
 // UnreadUploads leaves the body of a route marked with Uploads unread, with room for
 // its files. It comes first in the API stack: the session stack's CSRF check reads
 // the body before a route's own middleware runs.
@@ -35,6 +45,11 @@ type UnreadUploads struct{}
 // Handle leaves a marked route's body for its handler.
 func (UnreadUploads) Handle(r *web.Request, next web.Next) *web.Response {
 	route := r.Route()
+	if slices.Contains(route.Middleware, largeMark) {
+		limits := r.Limits()
+		limits.Fields, limits.Body = web.NoLimit, uploadsLimit
+		r.SetLimits(limits)
+	}
 	if !slices.Contains(route.Middleware, uploadsMark) {
 		return next(r)
 	}

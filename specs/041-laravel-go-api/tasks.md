@@ -1162,6 +1162,15 @@ Notes from building Phase 4:
   its trace and the actions it asked for. A refusal from the runtime is a 503 on both
   builds. `min` and `max` now compare a number exactly, as Laravel's BigNumber does,
   so an id past the largest integer is refused for both reasons.
+  Part 14c ports an automation's scenarios and reconciling an uncertain command:
+  listing, saving (created or updated against the draft and scenario revisions, at
+  most 50 to a workflow and 256 KiB to a scenario, each step checked as
+  ScenarioSimulation checks it), deleting, running one through the runtime's simulate
+  request and judging its expectations as `ScenarioSimulation::evaluate` does (the
+  last 20 runs kept), and the run history. A command left uncertain or timed out is
+  reconciled only when the runtime's command check reports the device already at the
+  target; the note is kept, the target forgets the command and the activity log
+  records it. A refusal from the runtime is a 503 on both builds.
 - [x] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
@@ -1638,6 +1647,11 @@ Notes from building Phase 4:
   `sign-ups:prune`, the HTTP bucket prune, and `devices:prune-ledgers` as a command.
   Still listed as waiting: billing's and branding's tasks, the certificate check and
   the operator and deployment commands.
+
+  Part 17b ports branding's: `branding:check-addresses` (the due custom domains checked,
+  then the allowance sweep that gives up an address 30 days without its allowance and
+  tells the owners), `branding:prune-assets` (with the folders no row names) and
+  `branding:serving-name` for the release check.
 - [x] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006). `release.json` names
   `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the
