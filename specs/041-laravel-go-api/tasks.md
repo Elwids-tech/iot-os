@@ -1550,6 +1550,10 @@ Notes from building Phase 4:
   `storage.local.upload`), checked as `hasValidRelativeSignature()` checks them, with
   Laravel's 403/404 error pages outside `api/`. The framework's own `/storage` mount of
   the public disk is off: the PHP application serves no such route.
+  Part 13j starts on point maps: `pointMap.similar` (equipment like one mapped, asked of
+  the adapter manager) and `pointMap.suggest` (the ticked points read once and each
+  storable one suggested as a reading, keyed as Str::snake keys it, with what the
+  server lets be written of it). The rules gained `required_unless`.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
