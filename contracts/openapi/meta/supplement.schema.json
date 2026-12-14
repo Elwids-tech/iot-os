@@ -44,10 +44,10 @@
           "type": "object"
         },
         "responses": {
-          "description": "Per status; replaces the inferred response for that status. Use $ref to components.responses for shared errors.",
+          "description": "Per status; replaces the inferred response for that status, or null removes a status inference gave but the route never answers. Use $ref to components.responses for shared errors.",
           "type": "object",
           "propertyNames": { "pattern": "^[1-5][0-9]{2}$" },
-          "additionalProperties": { "type": "object" }
+          "additionalProperties": { "type": ["object", "null"] }
         }
       },
       "patternProperties": {
