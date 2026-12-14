@@ -155,6 +155,9 @@ type Settings struct {
 	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
 	OpsEnabled bool
 	WorkerName string
+	// AgentActivityDays is how long an agent's activity is kept (IOT_AGENTS_ACTIVITY_DAYS,
+	// config/agents.php activity_days).
+	AgentActivityDays int
 	// MetricsToken is the bearer the operations metrics ask for, 32 characters or more
 	// (IOT_METRICS_TOKEN); ExpectedWorkers are the workers whose heartbeats they report
 	// (IOT_OPS_WORKERS, among the known ones) and ExpectedSimulators the simulated
@@ -372,6 +375,7 @@ func Read(env *config.Env) Settings {
 		CAFile:                 env.String("DEVICE_MQTT_CA_FILE", "/certs/ca.crt"),
 		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:             env.String("IOT_WORKER_NAME", ""),
+		AgentActivityDays:      phpInt(env.String("IOT_AGENTS_ACTIVITY_DAYS", "90")),
 		MetricsToken:           env.String("IOT_METRICS_TOKEN", ""),
 		ExpectedWorkers: func() []string {
 			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,webhooks,scheduler,automation"), ",")

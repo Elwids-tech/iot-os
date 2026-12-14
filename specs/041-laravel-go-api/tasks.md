@@ -1627,6 +1627,17 @@ Notes from building Phase 4:
   organization's own and give it its access, broker-admin's refusal a 503.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
+
+  Part 17a: the inventory is [scheduler.md](scheduler.md). The parity test
+  (`tests/feature/scheduler_test.go`) reads the PHP schedule and command list the
+  recorder takes from the checkout and holds `commands.Tasks` to them: cadence, overlap
+  lock, background. It runs the schedule minute by minute over a day (each task once,
+  in its minutes only) and hangs each locked task's run to see it skipped until its
+  lock lapses. Ported: `assistant:recover`, `agents:prune`, `adapters:prune`,
+  `integrations:prune-stream-sessions`, `passport:purge`, `auth:prune-kept-sign-ins`,
+  `sign-ups:prune`, the HTTP bucket prune, and `devices:prune-ledgers` as a command.
+  Still listed as waiting: billing's and branding's tasks, the certificate check and
+  the operator and deployment commands.
 - [x] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006). `release.json` names
   `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the
@@ -1637,8 +1648,16 @@ Notes from building Phase 4:
 
 ## Phase 14: Switch readiness — User Story 5 (P3)
 
-- [ ] T085 [US5] tooling/verify-api-carry-over.mjs: every row of the carried-over data
+- [x] T085 [US5] tooling/verify-api-carry-over.mjs: every row of the carried-over data
   table, checked after a claim in each direction (SC-008)
+  On a stack it writes on one build and checks after the claim on the other: the
+  password (through the reset mail), two-step sign-in (a code and a recovery code), a
+  passkey, an application's token, an agent's access and refresh tokens, the person's
+  roles, the log, and that the other build's session signs no one in; it names the
+  encrypted columns and the billing tables as not checked there. `Test_carry_over`
+  crosses every row both ways without a stack, the PHP side through its own models and
+  packages (tooling/api-go/carry-over.php), and fails on a row of the table it has no
+  check for or an encrypted column it does not list.
 - [ ] T086 [US5] The report shows every operation `correct`; every verification script,
   `./taskw devices:test`, both end-to-end suites and the isolation check pass on a
   Go build (FR-025)

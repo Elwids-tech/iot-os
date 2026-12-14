@@ -68,3 +68,14 @@ var Tick = laravel.Tick{
 func Scheduler(ctx context.Context) error {
 	return Heartbeat(ctx, "scheduler")
 }
+
+// PruneHTTPBuckets is the PHP scheduler's five-minute closure: while operations are on,
+// the request counts older than an hour, which the metrics no longer read, go.
+func PruneHTTPBuckets(ctx context.Context) error {
+	if !settings.From(ctx).OpsEnabled {
+		return nil
+	}
+	_, err := db.Exec(ctx, `delete from public.operation_http_buckets where minute < ?`, date.Now(ctx).Unix()-3600)
+
+	return err
+}
