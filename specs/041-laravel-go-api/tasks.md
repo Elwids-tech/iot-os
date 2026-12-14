@@ -1641,8 +1641,10 @@ Notes from building Phase 4:
   as the connection's diagnostic and answered 202; `discovery.storeGateway` and
   `discovery.provisionGateway` register an Edge Node on a ready connection of the
   organization's own and give it its access, broker-admin's refusal a 503.
-- [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
+- [X] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
+  (Parts 17a–17f, #516 #517 #519 #524 #525; the parity test's waiting list is empty.
+  Card charges in `billing:payment-reminders` wait on the Stripe port, see scheduler.md)
 
   Part 17a: the inventory is [scheduler.md](scheduler.md). The parity test
   (`tests/feature/scheduler_test.go`) reads the PHP schedule and command list the
