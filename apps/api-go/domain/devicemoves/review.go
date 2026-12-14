@@ -88,13 +88,17 @@ func Validate(fields *php.Object, written [][2]string) *web.Response {
 
 // Request is a validated review request, as `$request->validate()` leaves it.
 type Request struct {
-	TargetUUID   string
-	DeviceUUIDs  []string
-	Overrides    []Override
-	Items        []Choice
-	History      bool
-	TurnOn       bool
+	TargetUUID  string
+	DeviceUUIDs []string
+	Overrides   []Override
+	Items       []Choice
+	History     bool
+	TurnOn      bool
+	// Origin is a confirmation's `origin`, or empty.
+	Origin       string
 	sentOverride bool
+	// lock is whether the build locks the devices, for the confirmation.
+	lock bool
 }
 
 // Override is what a request changes about one successor.
@@ -142,6 +146,9 @@ func RequestOf(fields *php.Object) Request {
 	}
 	request.History = input.Bool(fields.Values["include_history"])
 	request.TurnOn = input.Bool(fields.Values["turn_on_automations"])
+	if origin := fields.Values["origin"]; origin != nil {
+		request.Origin = rules.String(origin)
+	}
 
 	return request
 }
@@ -245,7 +252,11 @@ type Row struct {
 	EntityID  int64
 	Pipe      *devices.MovePipe
 	WasActive bool
-	View      *php.Object
+	// Stops is whether the device runs a configuration the move must stop first.
+	Stops bool
+	// DraftRevision is the device's draft revision as the build read it.
+	DraftRevision int64
+	View          *php.Object
 }
 
 // Built is MovePreview::build: the review with its hash, and what the confirmation acts on.
@@ -263,7 +274,7 @@ func Build(ctx context.Context, in *access.Context, mover *person, target *organ
 		d.draft_revision, d.applied_configuration_uuid::text as applied_configuration_uuid,
 		d.last_applied_configuration_uuid::text as last_applied_configuration_uuid, d.draft::text as draft, c.definition::text as definition
 		from public.devices d left join public.device_configurations c on c.uuid = d.last_applied_configuration_uuid
-		where d.organization_id = ? and d.uuid in (?) order by d.id`, in.OrganizationID, db.In(uuids))
+		where d.organization_id = ? and d.uuid in (?) order by d.id`+locking(request.lock), in.OrganizationID, db.In(uuids))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -357,7 +368,8 @@ func Build(ctx context.Context, in *access.Context, mover *person, target *organ
 		if err != nil {
 			return nil, nil, err
 		}
-		row := Row{DeviceID: device.ID, Base: base, EntityID: override.entityID, Pipe: source.Pipe, WasActive: device.Lifecycle == "active"}
+		row := Row{DeviceID: device.ID, Base: base, EntityID: override.entityID, Pipe: source.Pipe, WasActive: device.Lifecycle == "active",
+			Stops: device.AppliedConfigurationUUID != nil, DraftRevision: device.DraftRevision}
 		if base != nil {
 			artifactUUID, _ := base.Get("artifact_uuid")
 			artifact, err := db.Select[artifactRow](ctx, `select a.id, a.uuid::text as uuid, a.revision, a.definition::text as definition,
@@ -579,6 +591,15 @@ func Build(ctx context.Context, in *access.Context, mover *person, target *organ
 	}
 
 	return &Built{Review: answer, Rows: rows, Items: carried.Rows}, nil, nil
+}
+
+// locking is the lock a confirmation's build takes on the devices it reads.
+func locking(lock bool) string {
+	if lock {
+		return ` for update of d`
+	}
+
+	return ""
 }
 
 // sortedByUUID is the devices in `sortKeys()` order of their UUIDs.
