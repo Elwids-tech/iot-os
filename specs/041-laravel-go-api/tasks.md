@@ -1632,8 +1632,16 @@ Notes from building Phase 4:
 
 ## Phase 14: Switch readiness — User Story 5 (P3)
 
-- [ ] T085 [US5] tooling/verify-api-carry-over.mjs: every row of the carried-over data
+- [x] T085 [US5] tooling/verify-api-carry-over.mjs: every row of the carried-over data
   table, checked after a claim in each direction (SC-008)
+  On a stack it writes on one build and checks after the claim on the other: the
+  password (through the reset mail), two-step sign-in (a code and a recovery code), a
+  passkey, an application's token, an agent's access and refresh tokens, the person's
+  roles, the log, and that the other build's session signs no one in; it names the
+  encrypted columns and the billing tables as not checked there. `Test_carry_over`
+  crosses every row both ways without a stack, the PHP side through its own models and
+  packages (tooling/api-go/carry-over.php), and fails on a row of the table it has no
+  check for or an encrypted column it does not list.
 - [ ] T086 [US5] The report shows every operation `correct`; every verification script,
   `./taskw devices:test`, both end-to-end suites and the isolation check pass on a
   Go build (FR-025)
