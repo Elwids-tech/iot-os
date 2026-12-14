@@ -86,7 +86,8 @@ func replayDeploymentCommand(t *testing.T, key string) {
 	server := httptest.NewServer(broker)
 	t.Cleanup(server.Close)
 	deployment := map[string]string{"APP_ENV": "local", "IOT_STAGING_DEMO_ENABLED": "", "IOT_RECOVERY_MODE": "",
-		"DEVICE_BROKER_ADMIN_URL": server.URL, "DEVICE_BROKER_ADMIN_TOKEN": tests.BrokerAdminToken}
+		"DEVICE_BROKER_ADMIN_URL": server.URL, "DEVICE_BROKER_ADMIN_TOKEN": tests.BrokerAdminToken,
+		"IOT_CONTRACTS_PATH": filepath.Join(tests.Root(), "contracts")}
 	for name, value := range env {
 		deployment[name] = value
 	}

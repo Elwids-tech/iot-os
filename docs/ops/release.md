@@ -58,7 +58,12 @@ scheduler and `adapter-worker` from the Go image as user 33, with
 [`api-web.go.conf`](../../deploy/release/api-web.go.conf) proxying to it on port 8000.
 A release never mixes the two in the API family. The PHP image stays only as the
 one-shot `migrate` tool: the PHP migrations own the schema until the switch (FR-014),
-and the release checks and the staging commands run their PHP one-shots there.
+and the permission seeder, `devices:reprovision-broker`, `deployment:quarantine-restore`
+and the probes run there. The API's own commands (`deployment:staging`,
+`devices:prepare-simulator`, `deployment:activate-staging`, `branding:serving-name`)
+run in the Go `api` container as `/app/api <command>`, with the same options, lines and
+exit codes as artisan's; their private files go to `/app/storage/app/private`, the
+same host folder PHP writes as `/var/www/html/storage/app/private`.
 
 A Go release needs `API_GO_DB_PASSWORD` in the environment file: 64 hex characters
 (`openssl rand -hex 32`), kept with the other generated secrets. `deploy` creates the
@@ -280,7 +285,8 @@ left, or has not been readable for an hour. **Portal addresses** marks the domai
    `certificates --dry-run` tests renewal without installing anything.
 6. Create the first administrator:
    `php artisan deployment:administrator EMAIL --output=<new private file>` in the
-   API container. It refuses existing accounts.
+   API container (`/app/api deployment:administrator ...` in a Go release). It refuses
+   existing accounts.
    For a demo staging environment only, `manage.py staging` creates two tenants,
    fixture accounts on `example.test`, simulators and the GPS dashboard.
 7. Take a backup immediately and test a restore on a disposable host before

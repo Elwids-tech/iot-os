@@ -257,6 +257,28 @@ class GoReleaseTests(unittest.TestCase):
                 ship.probe(deployment, {})
             self.assertEqual(("run", "--rm", "--no-deps", "-T", "migrate", "php"), compose.call_args.args)
 
+    def test_the_api_commands_run_on_the_build_the_release_runs(self):
+        for build, prefix, private in ((None, ["php", "artisan"], "/var/www/html/storage/app/private/"), ("go", ["/app/api"], "/app/storage/app/private/")):
+            with tempfile.TemporaryDirectory() as temp:
+                deployment = self.deployment(temp, build)
+                self.assertEqual(private, deployment.api_private)
+                with patch.object(release, "run") as run:
+                    deployment.api_command("deployment:activate-staging")
+                tail = ["exec", "-T", "api", *prefix, "deployment:activate-staging"]
+                self.assertEqual(tail, [str(arg) for arg in run.call_args.args[0][-len(tail):]])
+
+    def test_staging_runs_the_api_commands_of_its_build(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp, "go")
+            deployment.env.update(DEPLOY_ENVIRONMENT="staging", IOT_STAGING_DEMO_ENABLED="true")
+            with patch.object(deployment, "compose") as compose, patch.object(release.shutil, "copy2"), patch.object(release.time, "sleep"):
+                deployment.staging()
+            commands = [call.args for call in compose.call_args_list if call.args[:3] == ("exec", "-T", "api")]
+            self.assertEqual(["deployment:staging", "devices:prepare-simulator", "devices:prepare-simulator", "deployment:activate-staging"], [args[4] for args in commands])
+            self.assertTrue(all(args[3] == "/app/api" for args in commands))
+            self.assertTrue(commands[0][5].startswith("--output=/app/storage/app/private/staging-accounts-"))
+            self.assertFalse(any(call.args[:5] == ("run", "--rm", "--no-deps", "-T", "migrate") for call in compose.call_args_list))
+
     def test_the_overlay_moves_the_whole_api_family_and_nothing_else(self):
         base = yaml.safe_load((release.RELEASE / "compose.yml").read_text())["services"]
         overlay = yaml.safe_load((release.RELEASE / "compose.api-go.yml").read_text())["services"]

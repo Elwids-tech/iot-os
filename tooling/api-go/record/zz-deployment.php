@@ -103,8 +103,11 @@ $deploymentMark = <<<'SQL'
         select (select coalesce(max(id), 0) from public.activity_log) as activity, (select coalesce(max(id), 0) from public.device_outbox) as outbox;
     SQL;
 $deploymentUuid = "'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'";
+// Made UUIDs, and the hashes of documents that hold them, differ between runs.
+$deploymentMade = static fn (string $column): string => "regexp_replace(regexp_replace({$column}, {$deploymentUuid}, 'UUID', 'g'), '[0-9a-f]{64}', 'HASH', 'g')";
 $deploymentLogs = <<<SQL
-    'activity', (select json_agg(json_build_array(a.event, a.description, a.subject_type, a.causer_id, a.organization_id,
+    'activity', (select json_agg(json_build_array(a.event, a.description, a.subject_type,
+            (select email from public.users where id = a.causer_id), (select slug from public.organizations where id = a.organization_id),
             regexp_replace(a.properties::text, {$deploymentUuid}, 'UUID', 'g')) order by a.id)
         from public.activity_log a where a.id > (select activity from deployment_mark)),
     'outbox', (select json_agg(json_build_array(o.type, regexp_replace(o.payload::text, {$deploymentUuid}, 'UUID', 'g')) order by o.id)
@@ -135,10 +138,14 @@ $deploymentRun('quarantine', ['IOT_RECOVERY_MODE' => 'true'], <<<'SQL'
     insert into public.integration_webhook_deliveries (uuid, integration_webhook_id, integration_event_id, webhook_revision, body, next_attempt_at, expires_at, status, created_at, updated_at)
         values ('00000000-0000-4000-8000-0000000d0e0e', 990103, 990104, 1, '{}', '2026-01-01 00:00:00+00', '2030-01-01 00:00:00+00', 'pending', '2026-01-01 00:00:00+00', '2026-01-01 00:00:00+00');
     -- The runtime's migrations run after the recorder: its table, as they make it, for the recording only.
-    create schema if not exists device_runtime;
-    create table if not exists device_runtime.commands (command_uuid uuid primary key, organization_uuid uuid not null, device_uuid uuid not null,
-        parameter_uuid uuid not null, configuration_uuid uuid not null, request jsonb not null, status text not null, sent_at timestamptz,
-        expires_at timestamptz not null, diagnostic text, updated_at timestamptz not null default now());
+    do $made$ begin
+        if to_regclass('device_runtime.commands') is null then
+            create schema if not exists device_runtime;
+            create table device_runtime.commands (command_uuid uuid primary key, organization_uuid uuid not null, device_uuid uuid not null,
+                parameter_uuid uuid not null, configuration_uuid uuid not null, request jsonb not null, status text not null, sent_at timestamptz,
+                expires_at timestamptz not null, diagnostic text, updated_at timestamptz not null default now());
+        end if;
+    end $made$;
     insert into device_runtime.commands (command_uuid, organization_uuid, device_uuid, parameter_uuid, configuration_uuid, request, status, expires_at, updated_at)
         values ('00000000-0000-4000-8000-0000000d0e0f', '00000000-0000-4000-8000-0000000d0e10', '00000000-0000-4000-8000-0000000d0e11', '00000000-0000-4000-8000-0000000d0e12',
                 '00000000-0000-4000-8000-0000000d0e13', '{}', 'sent', '2030-01-01 00:00:00+00', '2026-01-01 00:00:00+00'),
@@ -237,11 +244,11 @@ $deploymentSparkplug = <<<SQL
         'devices', (select json_agg(json_build_array(d.uuid, d.code, d.name, d.serial_number, d.description, d.lifecycle, d.presence, d.deployment_status,
                 d.deployment_generation, d.draft_revision, d.reserved_source_uuid, d.last_applied_configuration_uuid) order by d.uuid)
             from public.devices d where d.code like 'gps-demo-tracker%'),
-        'configurations', (select json_agg(json_build_array(c.uuid, c.revision, regexp_replace(c.definition::text, {$deploymentUuid}, 'UUID', 'g'),
+        'configurations', (select json_agg(json_build_array(c.uuid, c.revision, {$deploymentMade('c.definition::text')},
                 (select code from public.devices where id = c.device_id)) order by c.uuid)
             from public.device_configurations c where c.uuid::text like '30000000-%'),
-        'workflows', (select json_agg(json_build_array(w.uuid, w.name, w.workflow::text, w.definition::text, w.definition_hash, w.deployment_status,
-                (select json_agg(json_build_array(r.revision, r.snapshot::text)) from public.automation_workflow_revisions r where r.automation_workflow_id = w.id)) order by w.uuid)
+        'workflows', (select json_agg(json_build_array(w.uuid, w.name, {$deploymentMade('w.workflow::text')}, {$deploymentMade('w.definition::text')}, w.deployment_status,
+                (select json_agg(json_build_array(r.revision, {$deploymentMade('r.snapshot::text')})) from public.automation_workflow_revisions r where r.automation_workflow_id = w.id)) order by w.uuid)
             from public.automation_workflows w where w.uuid::text like '30000000-%'),
         'bindings', (select json_agg(json_build_array(b.uuid, b.configuration_uuid, b.generation, b.max_age_seconds, b.max_future_skew_seconds,
                 b.allow_unknown_accuracy, b.revision, (select code from public.devices where id = b.device_id)) order by b.uuid)
