@@ -94,6 +94,7 @@ suites. Expect all to pass unedited.
 
 ## 9. The rehearsal (US5, SC-008, SC-009)
 
-On a copy of the pilot's database: claim for Go, run the carried-over data checks,
-use the product, claim back for PHP, run the checks again. Expect every check to pass
+On a copy of the pilot's database: claim for Go, run the carried-over data checks
+(`node tooling/verify-api-carry-over.mjs` before and after each claim, `--finish` on
+the last run), use the product, claim back for PHP, run the checks again. Expect every check to pass
 both times and the only thing lost to be sessions.
