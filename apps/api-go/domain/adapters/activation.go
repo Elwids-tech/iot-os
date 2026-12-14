@@ -266,8 +266,15 @@ func sourceMappings(ctx context.Context, adapter *adapterRow, metrics php.Value)
 			}
 		}
 	}
+	return profileMappings(decoded(definition), reported, commands), nil
+}
+
+// profileMappings is PointMaps::mappings: a reading for each parameter of the device
+// type that reports state, is not derived and was reported, commanded where the map
+// marks it a command and the parameter accepts one.
+func profileMappings(artifact php.Value, reported, commands map[string]bool) php.List {
 	mappings := php.List{}
-	for _, parameter := range list(get(decoded(definition), "parameters")) {
+	for _, parameter := range list(get(artifact, "parameters")) {
 		key, _ := get(parameter, "key").(string)
 		if !rules.Truthy(get(parameter, "reports_state")) || get(parameter, "kind") == php.Value("derived") || !reported[key] {
 			continue
@@ -282,7 +289,7 @@ func sourceMappings(ctx context.Context, adapter *adapterRow, metrics php.Value)
 		mappings = append(mappings, mapping)
 	}
 
-	return mappings, nil
+	return mappings
 }
 
 // activationRefusal is the answer of an activation refused: its own, or one devices gave.
@@ -349,9 +356,6 @@ func ActivateCandidates(r *web.Request) *web.Response {
 	}
 	if adapter.Status != "running" || adapter.Applied == nil {
 		return api.Message(http.StatusUnprocessableEntity, "Deploy the data source before activating devices.")
-	}
-	if adapter.sourceType() == "opcua" {
-		return operated(&notPorted{OPCUADeployments})
 	}
 	names := sourceNames(adapter)
 	type known struct {
