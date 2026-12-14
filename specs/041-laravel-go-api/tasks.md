@@ -1641,7 +1641,7 @@ Notes from building Phase 4:
   as the connection's diagnostic and answered 202; `discovery.storeGateway` and
   `discovery.provisionGateway` register an Edge Node on a ready connection of the
   organization's own and give it its access, broker-admin's refusal a 503.
-- [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
+- [x] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 
   Part 17a: the inventory is [scheduler.md](scheduler.md). The parity test
