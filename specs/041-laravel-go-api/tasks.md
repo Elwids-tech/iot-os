@@ -1028,7 +1028,7 @@ Notes from building Phase 4:
   revision whose parameters accept commands, a state's choices labelled with the
   server's names (PointMaps::deviceTypeFor, through `profiles.PublishCommands`). A
   revision carries the connection's settings and, sealed, its secrets.
-  Part 16c (#PRNUM) activates a data source's sources (adapter.activate, activateMany
+  Part 16c (#510) activates a data source's sources (adapter.activate, activateMany
   and activation): the source's device, the one named or a new one, installed on it and
   configured from the readings its birth named (`devices.SourceDevice` and
   `devices.ConfigureFromSource`, through the device configuration's own save and
