@@ -1659,6 +1659,12 @@ Notes from building Phase 4:
   then the allowance sweep that gives up an address 30 days without its allowance and
   tells the owners), `branding:prune-assets` (with the folders no row names) and
   `branding:serving-name` for the release check.
+
+  Part 17c ports billing's six: `billing:prune`, `billing:end-trials` (with the 7-day
+  and 1-day reminders), `billing:device-peaks`, `billing:retention-warnings`,
+  `billing:draft-invoices` and `billing:payment-reminders`, each with `--now`. Card
+  charges wait for the Stripe port: with payments on, a card due a charge fails the
+  run once the reminders and past-due flags are done.
 - [x] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006). `release.json` names
   `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the

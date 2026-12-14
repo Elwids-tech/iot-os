@@ -19,4 +19,12 @@ var All = []laravel.Command{
 	&CheckPortalAddresses{},
 	&PruneBrandAssets{},
 	&ServingName{},
+	PruneBilling(),
+	EndTrials(),
+	RecordDevicePeaks(),
+	RetentionWarnings(),
+	DraftInvoices(),
+	PaymentReminders(),
+
+	// Deployment and fixture commands (the branding session).
 }
