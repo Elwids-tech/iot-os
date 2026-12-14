@@ -106,8 +106,8 @@ func personKey(r *web.Request) string {
 // personFiveLimit is `throttle:5,1` on a signed-in route, on the person's one counter.
 var personFiveLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(5, "user", personKey)}}
 
-// connectionTestLimit is the assistant's connection test, `throttle:6,1`: six a minute,
-// on the counter every plain throttle shares for the person.
+// connectionTestLimit is `throttle:6,1`, on connection tests and a capture's diagnosis:
+// six a minute, on the counter every plain throttle shares for the person.
 var connectionTestLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(6, "user", personKey)}}
 
 // conversationLimit is starting an assistant conversation, `throttle:30,1`, on the same
@@ -454,6 +454,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/telemetry-captures", Handler: devices.StartTelemetryCapture, SignedIn: true, Organization: true, Throttle: &devices.CaptureLimiter},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/telemetry-captures/{capture}", Handler: devices.TelemetryCapture, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/telemetry-captures/{capture}", Handler: devices.UpdateTelemetryCapture, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/telemetry-captures/{capture}/diagnose", Handler: assistant.DiagnoseCapture, SignedIn: true, Organization: true, Throttle: &connectionTestLimit},
 	// An organization's automations (spec 041, Part 10a).
 	// The portal's geofences, location bindings and map (spec 041, T056).
 	// The hierarchy's entities (spec 041, T055): search and the suggestion before {entity}.

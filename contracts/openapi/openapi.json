@@ -41540,10 +41540,20 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "description": "The assistant's answer cited none of the selected samples; what it cost is charged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -41563,6 +41573,7 @@
             "key": "user"
           }
         ],
+        "description": "The assistant's reading of up to five of a capture's samples, their wire payloads left out, as advice that changes nothing. Needs device viewing and management. 422 for invalid input, a sample no longer in the capture or samples too large to send; 429 when the day's assistant allowance is used up; 502 when the answer cites no selected sample; 503 when AI troubleshooting is off, the provider fails or the runtime is unavailable.",
         "x-schema-status": "pending"
       }
     },

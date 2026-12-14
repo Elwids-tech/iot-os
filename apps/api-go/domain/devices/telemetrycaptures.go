@@ -100,6 +100,33 @@ type captureGateway struct {
 	ConnectionUUID string
 }
 
+// ShownCapture is `$this->show($request, $organization, $capture)['data']` for another
+// domain: authorized as show is, the runtime asked for the path's capture, and its
+// `data`. A response means the request ends with it.
+func ShownCapture(r *web.Request) (php.Value, *web.Response) {
+	if refused := captureAllowed(r); refused != nil {
+		return nil, refused
+	}
+	shown, refused, err := captureSession(r)
+	if err != nil || refused != nil {
+		return nil, captureAnswer(r, shown, refused, err)
+	}
+	result, _ := php.ObjectOf(shown)
+	if result == nil {
+		r.Report(errCaptureAnswer)
+
+		return nil, api.ServerError()
+	}
+	data, found := result.Get("data")
+	if !found {
+		r.Report(errCaptureAnswer)
+
+		return nil, api.ServerError()
+	}
+
+	return data, nil
+}
+
 // StartTelemetryCapture answers POST /v1/organizations/{organization}/telemetry-captures:
 // a capture of a whole gateway, or of one device on it.
 func StartTelemetryCapture(r *web.Request) *web.Response {
