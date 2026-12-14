@@ -31,6 +31,7 @@ export default defineConfig({
         SocialIcons: './src/components/docs/SocialIcons.astro',
         Footer: './src/components/docs/Footer.astro',
         PageTitle: './src/components/docs/PageTitle.astro',
+        Head: './src/components/docs/Head.astro',
       },
       plugins: [
         starlightOpenAPI([

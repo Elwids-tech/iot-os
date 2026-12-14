@@ -1505,6 +1505,13 @@ The portal is a progressive web app (spec 033,
   `astro preview` starts in the background and returns, so Playwright reports
   "Process from config.webServer exited early". Start the server first and run
   the tests without `CI`, which makes them reuse it.
+- **Expressive Code links its stylesheet beside a page's first code block**, in the
+  body, so the browser finds it late and holds that block back. On the API
+  reference a code block is the largest paint, and the late stylesheet alone put
+  it over the 2-second mobile budget. `src/components/docs/Head.astro` also links
+  it from the head. Don't set `emitExternalStylesheet: false` instead: on MDX pages
+  that import a component, the inlined styles come out as a literal `set:html`
+  attribute and code stops wrapping.
 - **`test.use({ reducedMotion })` does nothing in Playwright.** Use
   `test.use({ contextOptions: { reducedMotion: 'reduce' } })`.
 - **Starlight's `docsLoader` takes no pattern.** To leave a folder out of the
