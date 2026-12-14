@@ -338,6 +338,10 @@ var Operations = []Operation{
 	// Spec 041, Part 13i: a draft's decoder tested, a proposal decided from the adapter's page.
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/test", Handler: adapters.TestAdapter, SignedIn: true, Organization: true, Throttle: &personTwentyLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/proposals/{proposal}/decision", Handler: assistant.AdapterProposalDecision, SignedIn: true, Organization: true},
+	// Spec 041, Part 13j: a data source deployed by the device-adapters worker.
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/deploy", Handler: adapters.Deploy, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/cursor", Handler: adapters.ResetCursor, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/resume", Handler: adapters.ResumePolling, SignedIn: true, Organization: true, Throttle: &personTenLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/credentials", Handler: adapters.Credentials, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/proposals", Handler: adapters.Proposals, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/poll-runs", Handler: adapters.PollRuns, SignedIn: true, Organization: true},
@@ -357,6 +361,9 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes", Handler: adapters.ConnectionNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/read", Handler: adapters.ReadNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/search", Handler: adapters.SearchNodes, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	// Building a point map (Part 13j).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/similar", Handler: adapters.SimilarEquipment, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/point-map/suggest", Handler: adapters.SuggestReadings, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/last-report", Handler: adapters.LastReport, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},

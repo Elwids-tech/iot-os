@@ -25368,6 +25368,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -25391,7 +25394,8 @@
             "per": "minute",
             "key": "user"
           }
-        ]
+        ],
+        "description": "The polling cursor moved to a time in the last 30 days, by redeploying the applied revision with a new generation. Refused while a deployment is running (409)."
       }
     },
     "/v1/organizations/{organization}/device-adapters/{adapter}/deliveries": {
@@ -25577,32 +25581,13 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "An error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string",
-                      "description": "Error overview.",
-                      "examples": [
-                        "Review the latest draft before deployment."
-                      ]
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/Conflict"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -25622,6 +25607,7 @@
             "key": "user"
           }
         ],
+        "description": "The draft deployed, paused or rolled back to a tested revision by the device-adapters worker, once per request_uuid. A draft that is not the latest, a deployment still running, or a request_uuid used for another operation is refused (409); an untested revision, a rollback with no revision, or a polling start more than 30 days back (422, a message only).",
         "x-schema-status": "pending"
       }
     },
@@ -26067,6 +26053,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -26090,7 +26079,8 @@
             "per": "minute",
             "key": "user"
           }
-        ]
+        ],
+        "description": "A stopped poller restarted from its last committed cursor by redeploying the applied revision. Refused while a deployment is running (409)."
       }
     },
     "/v1/organizations/{organization}/device-adapters/{adapter}/test": {

@@ -415,12 +415,25 @@ operations:
         $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/ServiceUnavailable'
-  POST /v1/organizations/{organization}/device-adapters/{adapter}/cursor:
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/deploy:
+    description: The draft deployed, paused or rolled back to a tested revision by the device-adapters worker, once per request_uuid. A draft that is not the latest, a deployment still running, or a request_uuid used for another operation is refused (409); an untested revision, a rollback with no revision, or a polling start more than 30 days back (422, a message only).
     responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/cursor:
+    description: The polling cursor moved to a time in the last 30 days, by redeploying the applied revision with a new generation. Refused while a deployment is running (409).
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
       '422':
         $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-adapters/{adapter}/resume:
+    description: A stopped poller restarted from its last committed cursor by redeploying the applied revision. Refused while a deployment is running (409).
     responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
       '422':
         $ref: '#/components/responses/Unprocessable'
   GET /v1/organizations/{organization}/device-adapters/{adapter}/deliveries:
