@@ -1665,6 +1665,18 @@ Notes from building Phase 4:
   `billing:draft-invoices` and `billing:payment-reminders`, each with `--now`. Card
   charges wait for the Stripe port: with payments on, a card due a charge fails the
   run once the reminders and past-due flags are done.
+
+  Part 17d ports `adapters:check-certificates`: the notices and the mail to the
+  organization's people with Device.manage, in the organization's brand when one is in
+  effect, as PHP sends it.
+
+  Part 17e ports the operator commands: `auth:reset-two-step` (which also ends the
+  person's sessions on this build), `devices:reprovision-broker`,
+  `notifications:backfill`, `devices:recover-workflow-checkpoint`,
+  `devices:export-gateway` and `adapters:timestamp-audit`. The replay fakes
+  broker-admin and the runtime with PHP's recorded exchanges and keeps a failing run's
+  exit status. Only the deployment and fixture commands still wait, for the branding
+  session's part.
 - [x] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006). `release.json` names
   `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.laravel.com/cache"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/schedule"
 	"go.laravel.com/storage"
 
@@ -68,14 +69,7 @@ var describedOtherwise = map[string]string{
 // waiting are the PHP application's tasks and commands a later part of T083 ports. Two
 // sessions port them, each deleting lines in its own block only.
 var waiting = map[string]string{
-	// Operator commands (the scheduler session).
-	"adapters:check-certificates":         "the OPC UA certificate check and its mail",
-	"adapters:timestamp-audit":            "an operator's report",
-	"auth:reset-two-step":                 "an operator's command",
-	"devices:export-gateway":              "an operator's command",
-	"devices:recover-workflow-checkpoint": "an operator's command",
-	"devices:reprovision-broker":          "an operator's command",
-	"notifications:backfill":              "an operator's command",
+	// Operator commands (the scheduler session): all ported.
 
 	// Deployment and fixture commands (the branding session).
 	"deployment:activate-staging":                "a deployment command",
@@ -417,13 +411,32 @@ func Test_scheduled_commands_do_what_PHP_does(t *testing.T) {
 		{"scheduler.billing-waiting", "billing:draft-invoices"},
 		{"scheduler.billing-drafts", "billing:draft-invoices"},
 		{"scheduler.billing-payments", "billing:payment-reminders"},
+		{"scheduler.certificates", "adapters:check-certificates"},
+		{"scheduler.reset-two-step", `auth:reset-two-step Locked-Out@Example.test --reason="Checked by phone"`},
+		{"scheduler.reprovision-broker", "devices:reprovision-broker"},
+		{"scheduler.notifications-backfill", "notifications:backfill"},
+		{"scheduler.checkpoint-running", "devices:recover-workflow-checkpoint --force"},
+		{"scheduler.checkpoint-lost", `devices:recover-workflow-checkpoint --force --reason="  NATS volume replaced  "`},
+		{"scheduler.timestamp-audit", "adapters:timestamp-audit"},
 	} {
 		t.Run(run.line, func(t *testing.T) {
 			var env map[string]string
 			if err := json.Unmarshal(tests.Recorded(t, run.key+".env").Request.Body, &env); err != nil {
 				t.Fatal(err)
 			}
-			client := tests.NewWithEnv(t, env)
+			output := tests.Recorded(t, run.key+".output")
+			var client *laraveltest.Client
+			if len(output.Runtimes) == 0 {
+				client = tests.NewWithEnv(t, env)
+			} else {
+				// What the command asked broker-admin or the runtime, asked of the fake.
+				delete(env, "DEVICE_BROKER_ADMIN_URL")
+				delete(env, "DEVICE_RUNTIME_URL")
+				var runtime *tests.Runtime
+				client, runtime = tests.NewWithRuntimeEnv(t, env)
+				runtime.Expect(run.key, output.Runtimes)
+				defer runtime.Done()
+			}
 			var setup, left, line string
 			for into, name := range map[*string]string{&setup: run.key + ".setup", &left: run.key + ".left"} {
 				if err := json.Unmarshal(tests.Recorded(t, name).Request.Body, into); err != nil {
@@ -435,7 +448,7 @@ func Test_scheduled_commands_do_what_PHP_does(t *testing.T) {
 				t.Fatalf("PHP ran %q", line)
 			}
 			exec(t, client, setup)
-			result := client.Command(run.line).AssertSuccessful()
+			result := client.Command(run.line).AssertExitCode(output.Exit)
 			var said string
 			if err := json.Unmarshal(tests.Recorded(t, run.key+".output").Response.Body, &said); err != nil {
 				t.Fatal(err)
@@ -443,8 +456,18 @@ func Test_scheduled_commands_do_what_PHP_does(t *testing.T) {
 			for _, line := range strings.Split(strings.TrimSpace(said), "\n") {
 				// Laravel's components print an INFO badge before the line; this build its own.
 				line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "INFO"))
-				if line != "" && !strings.Contains(result.Stdout+result.Stderr, line) {
-					t.Errorf("the command did not say %q: %s%s", line, result.Stdout, result.Stderr)
+				// A table is drawn in this build's style: its cells are what must be there.
+				cells := []string{line}
+				switch {
+				case strings.HasPrefix(line, "+"):
+					cells = nil
+				case strings.HasPrefix(line, "|"):
+					cells = strings.Split(strings.Trim(line, "|"), "|")
+				}
+				for _, cell := range cells {
+					if cell = strings.TrimSpace(cell); cell != "" && !strings.Contains(result.Stdout+result.Stderr, cell) {
+						t.Errorf("the command did not say %q: %s%s", cell, result.Stdout, result.Stderr)
+					}
 				}
 			}
 			effects := tests.Recorded(t, run.key+".left")

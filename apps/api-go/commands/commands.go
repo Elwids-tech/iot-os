@@ -25,6 +25,13 @@ var All = []laravel.Command{
 	RetentionWarnings(),
 	DraftInvoices(),
 	PaymentReminders(),
+	CheckCertificates(),
+	&ResetTwoStep{},
+	ReprovisionBroker{},
+	BackfillNotifications{},
+	&RecoverWorkflowCheckpoint{},
+	&ExportGateway{},
+	TimestampAudit{},
 
 	// Deployment and fixture commands (the branding session).
 }

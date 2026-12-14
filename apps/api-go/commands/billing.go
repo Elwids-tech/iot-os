@@ -15,21 +15,21 @@ import (
 // The billing tasks of the PHP application (App\Domain\Billing\Console), each with
 // `--now` to run as of another time.
 
-// billingTask is a billing command: its name, description and what it does as of a time.
-type billingTask struct {
+// asOfTask is a command that runs as of a time (`--now`): its name, description and what it does as of a time.
+type asOfTask struct {
 	name, description, nowUsage string
 	run                         func(ctx context.Context, now time.Time) ([]string, error)
 	now                         string
 }
 
-func (b *billingTask) Name() string        { return b.name }
-func (b *billingTask) Description() string { return b.description }
+func (b *asOfTask) Name() string        { return b.name }
+func (b *asOfTask) Description() string { return b.description }
 
-func (b *billingTask) Flags(flags *flag.FlagSet) {
+func (b *asOfTask) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&b.now, "now", "", b.nowUsage)
 }
 
-func (b *billingTask) Run(ctx context.Context, c *console.Console) error {
+func (b *asOfTask) Run(ctx context.Context, c *console.Console) error {
 	at, err := asOf(ctx, b.now)
 	if err != nil {
 		return err
@@ -43,14 +43,14 @@ func (b *billingTask) Run(ctx context.Context, c *console.Console) error {
 }
 
 // scheduled is the task the scheduler runs: the command as of the clock.
-func (b *billingTask) scheduled(ctx context.Context) error {
+func (b *asOfTask) scheduled(ctx context.Context) error {
 	_, err := b.run(ctx, date.Now(ctx))
 
 	return err
 }
 
-func PruneBilling() *billingTask {
-	return &billingTask{
+func PruneBilling() *asOfTask {
+	return &asOfTask{
 		name:        "billing:prune",
 		description: "Delete billing email notices and data point buckets older than 13 months, Stripe event ids older than 30 days, and retention floors that ended",
 		nowUsage:    "Prune as of this `time` instead of now",
@@ -66,8 +66,8 @@ func PruneBilling() *billingTask {
 	}
 }
 
-func EndTrials() *billingTask {
-	return &billingTask{
+func EndTrials() *asOfTask {
+	return &asOfTask{
 		name:        "billing:end-trials",
 		description: "End trials that reached their end date, and remind owners 7 days and 1 day before a trial ends",
 		nowUsage:    "Run as of this `time` instead of now",
@@ -82,8 +82,8 @@ func EndTrials() *billingTask {
 	}
 }
 
-func RecordDevicePeaks() *billingTask {
-	return &billingTask{
+func RecordDevicePeaks() *asOfTask {
+	return &asOfTask{
 		name:        "billing:device-peaks",
 		description: "Record each billing account's active devices as at least this month's peak",
 		nowUsage:    "Record as of this `time` instead of now",
@@ -98,8 +98,8 @@ func RecordDevicePeaks() *billingTask {
 	}
 }
 
-func RetentionWarnings() *billingTask {
-	return &billingTask{
+func RetentionWarnings() *asOfTask {
+	return &asOfTask{
 		name:        "billing:retention-warnings",
 		description: "Warn owners 7 days before a shortened telemetry retention takes effect",
 		nowUsage:    "Warn as of this `time` instead of now",
@@ -114,8 +114,8 @@ func RetentionWarnings() *billingTask {
 	}
 }
 
-func DraftInvoices() *billingTask {
-	return &billingTask{
+func DraftInvoices() *asOfTask {
+	return &asOfTask{
 		name:        "billing:draft-invoices",
 		description: "Draft the invoices of ended months whose usage is final",
 		nowUsage:    "Draft as of this `time` instead of now",
@@ -138,8 +138,8 @@ func DraftInvoices() *billingTask {
 	}
 }
 
-func PaymentReminders() *billingTask {
-	return &billingTask{
+func PaymentReminders() *asOfTask {
+	return &asOfTask{
 		name:        "billing:payment-reminders",
 		description: "Remind owners of unpaid invoices on their due date and 7 days after, charge saved cards again, and flag accounts past due",
 		nowUsage:    "Run as of this `time` instead of now",

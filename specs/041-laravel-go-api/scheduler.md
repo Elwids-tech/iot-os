@@ -36,7 +36,7 @@ Go schedule is the table `commands.Tasks` in `apps/api-go/commands/schedule.go`.
 | `devices:prune-ledgers` | 03:15 | withoutOverlapping(120) | `devices.PruneLedgers` |
 | `agents:prune` | 03:30 | withoutOverlapping(120) | `agents.Prune` |
 | `adapters:prune` | 03:40 | withoutOverlapping(120) | `adapters.Prune` |
-| `adapters:check-certificates` | 07:10 | withoutOverlapping(120) | missing |
+| `adapters:check-certificates` | 07:10 | withoutOverlapping(120) | `adapters.CheckCertificates` |
 | `alerts:prune-notifications` | 03:45 | withoutOverlapping(120) | `devices.PruneAlertNotifications` |
 | `integrations:prune-stream-sessions` | 03:50 | withoutOverlapping(120) | `integrations.PruneStreamSessions` |
 | `billing:prune` | 03:30 | withoutOverlapping(120) | `billing.Prune` |
@@ -66,6 +66,9 @@ These wait for the owner's decisions on the Stripe port and the invoice PDFs:
 - No scheduled task issues invoices or mails a PDF: `billing:draft-invoices` only
   drafts, which needs neither.
 
+`adapters:check-certificates` mails an organization with a brand in effect in that
+brand, from the brand's name, as PHP's MailBrand does (`branding.MailBrand`).
+
 ## Console commands
 
 | PHP command | Kind | Go counterpart |
@@ -83,16 +86,16 @@ These wait for the owner's decisions on the Stripe port and the invoice PDFs:
 | `auth:prune-kept-sign-ins` | scheduled | `auth:prune-kept-sign-ins` |
 | `sign-ups:prune` | scheduled | `sign-ups:prune` |
 | `passport:purge` (laravel/passport) | scheduled | `passport:purge` |
-| `adapters:check-certificates` | scheduled | missing |
+| `adapters:check-certificates` | scheduled | `adapters:check-certificates` |
 | `billing:device-peaks`, `billing:draft-invoices`, `billing:end-trials`, `billing:payment-reminders`, `billing:prune`, `billing:retention-warnings` | scheduled | the same names; `billing:payment-reminders` card charges blocked (above) |
 | `branding:check-addresses` | scheduled | `branding:check-addresses` |
 | `branding:prune-assets` | scheduled | `branding:prune-assets` |
 | `branding:serving-name` | release check | `branding:serving-name` |
-| `adapters:timestamp-audit` | operator | missing |
-| `auth:reset-two-step` | operator | missing |
+| `adapters:timestamp-audit` | operator | `adapters:timestamp-audit` (its table in this build's style, PHP's columns) |
+| `auth:reset-two-step` | operator | `auth:reset-two-step` (also ends the person's sessions on this build) |
 | `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | missing; the branding session ports these |
-| `devices:export-gateway`, `devices:recover-workflow-checkpoint`, `devices:reprovision-broker` | operator | missing |
-| `notifications:backfill` | operator | missing |
+| `devices:export-gateway`, `devices:recover-workflow-checkpoint`, `devices:reprovision-broker` | operator | the same names |
+| `notifications:backfill` | operator | `notifications:backfill` |
 | `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | missing; the branding session ports these |
 | `contract:export`, `contract:check`, `contract:coverage` | CI tooling | stays with PHP: reads the PHP routes, requests and test run |
 | `agents:tools` | CI tooling | stays with PHP: exports the catalogue from the PHP tool classes; the Go build embeds the file |
