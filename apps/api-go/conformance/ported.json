@@ -1901,6 +1901,14 @@
       "contract": "sha256:7bac9d3eb33da12b43ab313ac0bf14e02ad3d7a92af7568631fd20ee234a66ec",
       "ported_in": "482"
     },
+    "pointMap.similar": {
+      "contract": "sha256:bee9336d6f7bdd9c2a9e8c5cda0fd5b298e7a6f26997705e4e36f1ddc970f817",
+      "ported_in": "499"
+    },
+    "pointMap.suggest": {
+      "contract": "sha256:a712844a094f07e275ac1d1d4e016c886c99d283272481fe75d9d338b2b92311",
+      "ported_in": "499"
+    },
     "point.update": {
       "contract": "sha256:33c71ebfa0cf2d488768fae8e24f7628820302ca6e9d4189b0c31c76b57d1b23",
       "ported_in": "482"

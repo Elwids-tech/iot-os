@@ -262,6 +262,13 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if other, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); holds && !Required(value) {
 				message = "The " + f.display() + " field is required when " + ifNamed(rule.args[0], path, row) + " is " + other + "."
 			}
+		case "required_unless":
+			// Implicit: required unless the other field holds one of the values.
+			needed = true
+			path, row := f.resolve(rule.args[0])
+			if _, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); !holds && !Required(value) {
+				message = "The " + f.display() + " field is required unless " + ifNamed(rule.args[0], path, row) + " is in " + strings.Join(rule.args[1:], ", ") + "."
+			}
 		case "present_if":
 			needed = true
 			path, row := f.resolve(rule.args[0])
