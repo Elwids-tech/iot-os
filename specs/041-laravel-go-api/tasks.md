@@ -1659,8 +1659,13 @@ Notes from building Phase 4:
   then the allowance sweep that gives up an address 30 days without its allowance and
   tells the owners), `branding:prune-assets` (with the folders no row names) and
   `branding:serving-name` for the release check.
-- [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
-  assemble one while switch-record.md is incomplete (FR-006)
+- [x] T084 [US4] Release image and release tooling for a Go build, refusing to
+  assemble one while switch-record.md is incomplete (FR-006). `release.json` names
+  `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the
+  whole API family; `tooling/release/api_build.py` defines a complete switch record
+  (data-model) and refuses in the release workflow, in the manifest step and in
+  `manage.py validate`/`deploy`. PHP releases compose, deploy and write their manifest
+  as before
 
 ## Phase 14: Switch readiness — User Story 5 (P3)
 

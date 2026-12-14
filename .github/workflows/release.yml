@@ -8,6 +8,12 @@ on:
         description: Successful release run to export for private offline deployment (blank builds a release)
         required: false
         type: string
+      api_build:
+        description: Build of the API (spec 041). go is refused until specs/041-laravel-go-api/switch-record.md is complete
+        required: false
+        type: choice
+        options: [php, go]
+        default: php
 permissions:
   contents: read
 jobs:
@@ -48,9 +54,17 @@ jobs:
         run: |
           docker build -f deploy/docker/runtime/Dockerfile -t elwids-mosquitto-runtime:check .
           python3 tooling/release/verify_mosquitto.py
+  # Refuses a Go release before anything is built while the switch record is incomplete
+  # (spec 041, FR-006). A tag always releases the PHP API.
+  api-build:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: python3 tooling/release/api_build.py check --api-build "${{ inputs.api_build || 'php' }}"
   images:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '' }}
-    needs: [verify, release-checks]
+    needs: [verify, release-checks, api-build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,9 +113,48 @@ jobs:
         with:
           name: image-${{ matrix.name }}
           path: image.json
+  # The Go build of the API, workers and scheduler (spec 041), only for a Go release.
+  api-go-image:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.export_existing_run == '' && inputs.api_build == 'go' }}
+    needs: [verify, release-checks, api-build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - name: Image name
+        id: image
+        shell: bash
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}/api-go" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: build
+        with:
+          context: .
+          file: deploy/docker/api-go/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
+          cache-from: type=gha,scope=api-go
+          cache-to: type=gha,mode=max,scope=api-go
+      - name: Record digest
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+        run: python3 -c 'import os,json;open("image.json","w").write(json.dumps({"API_GO_IMAGE":os.environ["IMAGE"]}))'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-api-go
+          path: image.json
   manifest:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '' }}
-    needs: images
+    # api-go-image is skipped for a PHP release; the manifest still needs every image job that ran.
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '') && needs.images.result == 'success' && (needs.api-go-image.result == 'success' || (needs.api-go-image.result == 'skipped' && inputs.api_build != 'go')) }}
+    needs: [images, api-go-image]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -109,16 +162,9 @@ jobs:
         with:
           pattern: image-*
           path: images
+      # Refuses a Go release again while the switch record is incomplete (spec 041, FR-006).
       - name: Assemble manifest
-        run: |
-          python3 - <<'PY'
-          import json, os, pathlib
-          images = {}
-          for path in pathlib.Path('images').glob('*/image.json'):
-              images.update(json.loads(path.read_text()))
-          assert len(images) == 8
-          pathlib.Path('release.json').write_text(json.dumps({'format': 1, 'commit': os.environ['GITHUB_SHA'], 'images': images}, indent=2))
-          PY
+        run: python3 tooling/release/api_build.py manifest --api-build "${{ inputs.api_build || 'php' }}" --images images --commit "$GITHUB_SHA" --output release.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: single-node-release
@@ -127,6 +173,8 @@ jobs:
             deploy/release/
             deploy/ansible/
             tooling/release/
+            specs/041-laravel-go-api/switch-record.md
+            docs/adr/
 
   export-images:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.export_existing_run != '' }}
@@ -167,6 +215,10 @@ jobs:
           source = json.loads(pathlib.Path('source-run.json').read_text())
           assert manifest['commit'] == source['head_sha']
           expected = {'API_IMAGE', 'API_WEB_IMAGE', 'PORTAL_IMAGE', 'ADMIN_IMAGE', 'RUNTIME_IMAGE', 'SIMULATOR_IMAGE'}
+          # A Go release (spec 041) carries the Go image as well.
+          assert manifest.get('api_build', 'php') in ('php', 'go')
+          if manifest.get('api_build') == 'go':
+              expected.add('API_GO_IMAGE')
           assert set(manifest['images']) in (expected, expected | {'ADAPTER_MANAGER_IMAGE', 'ADAPTER_RUNTIME_IMAGE'})
           prefix = 'ghcr.io/' + os.environ['GITHUB_REPOSITORY'].lower() + '/'
           with open('image-list.tsv', 'w') as stream:

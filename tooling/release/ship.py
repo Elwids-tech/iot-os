@@ -65,7 +65,8 @@ ROUTE = re.compile(r"(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /?([^\s/]\S*)")
 SECTIONS = ("routes", "named_routes", "tables", "columns", "config", "unchanged", "may_change")
 
 PROBE_PREFIX = "IOT-RELEASE-PROBE "
-# Runs in the API container and only reads. Python decides what passes.
+# Runs in the API container (in a Go release, the PHP `migrate` tool) and only reads.
+# Python decides what passes.
 PROBE = r"""<?php
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';
@@ -250,7 +251,9 @@ def probe(deployment, request):
     request = {"routes": [], "named_routes": [], "tables": [], "columns": [], "config": [], "counts": [], "runtime": False, **request}
     # Base64 keeps names and values out of PHP syntax.
     script = PROBE.replace("REQUEST", base64.b64encode(json.dumps(request).encode()).decode())
-    output = deployment.compose("exec", "-T", "api", "php", input=script, text=True, stdout=subprocess.PIPE).stdout
+    # A Go release keeps PHP only as its `migrate` tool, on the same database (spec 041).
+    where = ("run", "--rm", "--no-deps", "-T", "migrate") if getattr(deployment, "api_build", "php") == "go" else ("exec", "-T", "api")
+    output = deployment.compose(*where, "php", input=script, text=True, stdout=subprocess.PIPE).stdout
     for line in reversed(output.splitlines()):
         if line.startswith(PROBE_PREFIX):
             return json.loads(line[len(PROBE_PREFIX):])
