@@ -71,6 +71,22 @@ final class ExportContractTest extends TestCase
         app(ContractExporter::class)->export();
     }
 
+    public function test_a_supplement_removes_an_inferred_status_with_null(): void
+    {
+        $copy = $this->useContractCopy();
+        file_put_contents($copy.'/supplements/zz-status.yaml', <<<'YAML'
+            operations:
+              GET /v1/me:
+                responses:
+                  '401': null
+            YAML);
+
+        $responses = app(ContractExporter::class)->export()['paths']['/v1/me']['get']['responses'];
+
+        $this->assertArrayNotHasKey('401', $responses);
+        $this->assertArrayHasKey('200', $responses);
+    }
+
     public function test_check_mode_names_an_operation_edited_by_hand(): void
     {
         $copy = $this->useContractCopy();

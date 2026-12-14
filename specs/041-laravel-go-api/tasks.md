@@ -1055,6 +1055,15 @@ Notes from building Phase 4:
   its trace and the actions it asked for. A refusal from the runtime is a 503 on both
   builds. `min` and `max` now compare a number exactly, as Laravel's BigNumber does,
   so an id past the largest integer is refused for both reasons.
+  Part 14c ports an automation's scenarios and reconciling an uncertain command:
+  listing, saving (created or updated against the draft and scenario revisions, at
+  most 50 to a workflow and 256 KiB to a scenario, each step checked as
+  ScenarioSimulation checks it), deleting, running one through the runtime's simulate
+  request and judging its expectations as `ScenarioSimulation::evaluate` does (the
+  last 20 runs kept), and the run history. A command left uncertain or timed out is
+  reconciled only when the runtime's command check reports the device already at the
+  target; the note is kept, the target forgets the command and the activity log
+  records it. A refusal from the runtime is a 503 on both builds.
 - [x] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
