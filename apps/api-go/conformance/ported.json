@@ -1673,6 +1673,22 @@
       "contract": "sha256:25810c58d91c4b6c4ef58e24d7dac992628d5b22c7046c8c2ce68863ff431ef3",
       "ported_in": "474"
     },
+    "discovery.storeConnection": {
+      "contract": "sha256:6cd67ed6e73536958e7e2cefb228e47f463211989da7d1170114cd7b21984411",
+      "ported_in": "509"
+    },
+    "discovery.provisionConnection": {
+      "contract": "sha256:52cdcf47bdb6e165b7d031774b7d0c7bbaf86d80bbea0bd6e06f2245badd2341",
+      "ported_in": "509"
+    },
+    "discovery.storeGateway": {
+      "contract": "sha256:61c879e497e7c6a4c19bb8f09fa8762bbdae8f331993cf025efc512b70fd72ce",
+      "ported_in": "509"
+    },
+    "discovery.provisionGateway": {
+      "contract": "sha256:fcc1053049989fbf1b844301b1dfead2a6507eadbd7abdd1ac0c7808f6d5a652",
+      "ported_in": "509"
+    },
     "adapter.credential": {
       "contract": "sha256:8e2cbb431d099b5bf504304327405c84d1bfc8efb4a36cda7bd9b2b7442d9f73",
       "ported_in": "476"

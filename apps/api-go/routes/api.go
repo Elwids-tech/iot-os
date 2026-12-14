@@ -448,6 +448,11 @@ var Operations = []Operation{
 	// Discovery: Sparkplug connections, gateways and the sources they reported (spec 041, T065).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/sparkplug-connections", Handler: devices.SparkplugConnections, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/gateways", Handler: devices.SparkplugGateways, SignedIn: true, Organization: true},
+	// Discovery provisioning: connections and gateways registered and given broker access (Part 13j).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sparkplug-connections", Handler: devices.StoreSparkplugConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/sparkplug-connections/{connection}/provision", Handler: devices.ProvisionSparkplugConnection, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways", Handler: devices.StoreSparkplugGateway, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/gateways/{gateway}/provision", Handler: devices.ProvisionSparkplugGateway, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/discovery-candidates", Handler: devices.DiscoveryCandidates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/discovery-candidates/{candidate}", Handler: devices.DiscoveryCandidate, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/discovery-candidates/{candidate}", Handler: devices.ReviewDiscoveryCandidate, SignedIn: true, Organization: true},

@@ -1605,6 +1605,11 @@ Notes from building Phase 4:
   their wire payloads left out, once, within the run's allowance, as
   TelemetryDiagnosis::answer does, the cost (or, on a failure, the reservation) charged
   to the day's budget.
+  The discovery writes: `discovery.storeConnection` and `discovery.provisionConnection`
+  register a host application's connection and give it its broker access, a failure kept
+  as the connection's diagnostic and answered 202; `discovery.storeGateway` and
+  `discovery.provisionGateway` register an Edge Node on a ready connection of the
+  organization's own and give it its access, broker-admin's refusal a 503.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
