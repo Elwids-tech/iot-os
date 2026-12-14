@@ -974,19 +974,17 @@ Notes from building Phase 4:
   settings checked as SourceSettings checks them, the draft revision edited in place until
   a deployment uses it (ADR-055), a repeated setup request answered with what it made, and
   a deletion that lets the runtime and broker-admin go first. Saving an OPC UA data source
-  checks its point map against the server and may publish a device type revision, so it
-  answers "not available in this build" until the point map slice.
+  follows in Part 16b.
   Part 13h (#494) decides the device onboarding assistant's proposals: a data source
   reused, made or changed through the same save as the page, or the proposal rejected,
   then the assistant asked to go on (a decision still counts when it cannot be); and an
   outdated change made again against today's draft, keeping only the removals that draft
-  still needs. A proposal for an OPC UA data source waits for the point map slice, as its
-  save does.
+  still needs. A proposal for an OPC UA data source follows with its save (Part 16b).
   Part 13i (#498) tests a draft's decoder: the adapter manager runs it against the
   draft's samples and the result is kept on that revision, refused when the draft moved
   on, before or while the tests ran. A proposal is also decided from the data source's
   page, through the same decision as the assistant's, with no reply asked for. An OPC UA
-  source is tested by its point map's check, which waits for the point map slice.
+  source is tested by its point map's check (Part 16a).
   Part 13j (#501) deploys a data source: the deploy, cursor reset and resume requests
   queue one operation per request uuid, and the `device-adapters` worker's
   DeployAdapter job gives the source its Edge Node and broker access, sends the
@@ -998,6 +996,12 @@ Notes from building Phase 4:
   (PointMaps::check): the adapter manager finds and reads every point once, and the
   organization's point limit (`IOT_OPCUA_MAX_POINTS`) and a command on a connection
   with no write sign-in add their problems.
+  Part 16b (#PRNUM) saves OPC UA data sources, and with them the proposals for one:
+  the point map held to the contract, the device type and the organization's point
+  limit (PointMaps::source), and a map with command points publishing a device type
+  revision whose parameters accept commands, a state's choices labelled with the
+  server's names (PointMaps::deviceTypeFor, through `profiles.PublishCommands`). A
+  revision carries the connection's settings and, sealed, its secrets.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification

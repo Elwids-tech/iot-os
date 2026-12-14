@@ -336,13 +336,31 @@ func PointMapCommandPoints(r *web.Request) *web.Response {
 	if invalid := rules.Validate(fields, [][2]string{{"point_map", "required|array"}}); invalid.Any() {
 		return invalid.Response()
 	}
-	pointMap := fields.Values["point_map"]
-	invalid, err := validatePointMap(r.Context(), pointMap)
+	points, refused, err := commandPointsOf(r.Context(), connection, fields.Values["point_map"])
+	if refused != nil || err != nil {
+		return answered(refused, err)
+	}
+	writeSecrets, err := openArray(r.Context(), connection.WriteSecrets)
 	if err != nil {
 		return failed(err)
 	}
+	out := php.NewObject()
+	out.Set("command_points", points)
+	out.Set("write", writeView(r.Context(), connection, writeSecrets))
+
+	return data(out)
+}
+
+// commandPointsOf is PointMaps::commandPointsOf: the map held to its contract and rules,
+// then, by reading key, what the server allows of each reading's point on the first
+// equipment (null where it has no such point).
+func commandPointsOf(ctx context.Context, connection *connectionRow, pointMap php.Value) (*php.Object, *web.Response, error) {
+	invalid, err := validatePointMap(ctx, pointMap)
+	if err != nil {
+		return nil, nil, err
+	}
 	if invalid != nil {
-		return invalid.Response()
+		return nil, invalid.Response(), nil
 	}
 	readings := php.List{}
 	for _, reading := range list(get(pointMap, "readings")) {
@@ -357,9 +375,9 @@ func PointMapCommandPoints(r *web.Request) *web.Response {
 	probe.Set("equipment", php.List{php.Array(first)})
 	extra := php.NewObject()
 	extra.Set("point_map", probe)
-	result, refused, err := callConnection(r.Context(), connection, "/opcua/check", extra)
+	result, refused, err := callConnection(ctx, connection, "/opcua/check", extra)
 	if refused != nil || err != nil {
-		return answered(refused, err)
+		return nil, refused, err
 	}
 	rows := map[string]php.Value{}
 	for _, row := range list(get(get(get(result, "equipment"), "0"), "readings")) {
@@ -376,13 +394,6 @@ func PointMapCommandPoints(r *web.Request) *web.Response {
 		}
 		points.Set(key, commandPoint(row, text(get(reading, "data_type"))))
 	}
-	writeSecrets, err := openArray(r.Context(), connection.WriteSecrets)
-	if err != nil {
-		return failed(err)
-	}
-	out := php.NewObject()
-	out.Set("command_points", points)
-	out.Set("write", writeView(r.Context(), connection, writeSecrets))
 
-	return data(out)
+	return points, nil, nil
 }
