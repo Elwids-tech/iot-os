@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
+	"app/domain/adapters"
 	"app/domain/audit"
 	"app/domain/authentication"
 	"app/domain/authorization"
@@ -36,10 +37,10 @@ func init() {
 	moves.Continue = Continue
 }
 
-// errAdapterInstalled is a predecessor an adapter came to feed while the move waited:
-// this build does not install a successor on an adapter source (AdapterMoves), so the
-// move fails as a cutover that can't complete.
-var errAdapterInstalled = errors.New("a device of the move reports through an adapter, which this build does not move")
+// errOPCUAInstalled is a predecessor an OPC UA adapter came to feed while the move
+// waited: its redeployment is not in this build (AdapterMoves), so the move fails as a
+// cutover that can't complete.
+var errOPCUAInstalled = errors.New("a device of the move reports through an OPC UA adapter, which this build does not redeploy")
 
 // lockedMove is a move as the cutover reads it under its lock.
 type lockedMove struct {
@@ -227,11 +228,15 @@ func runCutover(ctx context.Context, id int64) error {
 		at := date.Now(ctx).UTC().Truncate(time.Second)
 		successors := map[string]successorRow{}
 		var order []string
+		var redeploy []int64
 		for _, row := range rows {
 			device := byID[row.PredecessorDeviceID]
-			successor, err := makeSuccessor(ctx, row, device, target, user.ID, copies, row.ArrivesActive && activate)
+			successor, adapter, err := makeSuccessor(ctx, row, device, target, user.ID, copies, row.ArrivesActive && activate)
 			if err != nil {
 				return err
+			}
+			if adapter != nil {
+				redeploy = append(redeploy, *adapter)
 			}
 			if _, err := db.Exec(ctx, `insert into public.device_links (uuid, predecessor_device_id, successor_device_id, source_organization_id, target_organization_id,
 				device_move_id, cutover_at, history_included, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -294,6 +299,9 @@ func runCutover(ctx context.Context, id int64) error {
 		}
 
 		return db.AfterCommit(ctx, func(ctx context.Context) error {
+			if err := adapters.RedeployOnce(ctx, redeploy, user.ID); err != nil {
+				return err
+			}
 			stopCaptures(ctx, source, stopped)
 
 			return nil
@@ -361,14 +369,14 @@ func sourceArtifact(ctx context.Context, device predecessor, source int64) (int6
 // successor created in the target, placed where the mover chose, holding the place
 // the predecessor held, and activated when it arrives active and has a draft.
 func makeSuccessor(ctx context.Context, row moveDevice, device predecessor, target *organizationRow, mover int64,
-	copies map[int64]*profiles.Copy, activate bool) (*successorRow, error) {
+	copies map[int64]*profiles.Copy, activate bool) (*successorRow, *int64, error) {
 	base, err := baseDraft(device.row())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	artifact, err := sourceArtifact(ctx, device, device.OrganizationID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var draft *string
 	if copied := copies[artifact]; base != nil && copied != nil {
@@ -401,25 +409,31 @@ func makeSuccessor(ctx context.Context, row moveDevice, device predecessor, targ
 		draft = &text
 	}
 	now := date.Now(ctx).UTC().Truncate(time.Second)
-	ended, err := db.Select[int64](ctx, `select id from public.device_installations where device_id = ? and ended_at is null limit 1 for update`, device.ID)
+	// DeviceInstallation::end: the predecessor's installation on an adapter source ends as moved.
+	ended, err := db.Select[struct {
+		ID          int64
+		CandidateID int64
+	}](ctx, `select id, device_adapter_candidate_id as candidate_id from public.device_installations where device_id = ? and ended_at is null limit 1 for update`, device.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(ended) > 0 {
-		return nil, errAdapterInstalled
+		if _, err := db.Exec(ctx, `update public.device_installations set ended_at = ?, ended_reason = 'moved', updated_at = ? where id = ?`, now.Format(time.DateTime), now.Format(time.DateTime), ended[0].ID); err != nil {
+			return nil, nil, err
+		}
 	}
 	// A gateway source stays with its owner, who can onboard it again once no device holds it.
 	if _, err := db.Exec(ctx, `update public.device_onboardings set released_at = ?, updated_at = ? where device_id = ? and released_at is null`,
 		now.Format(time.DateTime), now.Format(time.DateTime), device.ID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := db.Exec(ctx, `update public.devices set lifecycle = 'archived', reserved_source_uuid = null, draft_revision = draft_revision + 1,
 		updated_by = ?, updated_at = ? where id = ?`, mover, now, device.ID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// Its place ends here and stays its anchor; nothing of the source's hierarchy travels (spec 009, R7).
 	if err := devices.MovedOutPlacement(ctx, device.ID, device.OrganizationID, mover); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	successor, err := db.SelectOne[successorRow](ctx, `insert into public.devices (uuid, organization_id, name, code, serial_number, description, tags,
 		custom_attributes, device_discovery_candidate_id, reserved_source_uuid, draft, created_by, updated_by, created_at, updated_at)
@@ -427,38 +441,66 @@ func makeSuccessor(ctx context.Context, row moveDevice, device predecessor, targ
 		returning id, uuid::text as uuid, desired_configuration_uuid::text as desired_configuration_uuid, deployment_generation`,
 		uuid.NewString(), target.ID, row.Name, row.Code, device.CandidateID, device.ReservedSourceUUID, draft, mover, mover, now, now, device.ID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if row.TargetEntityID != nil {
 		if err := devices.PlaceMoved(ctx, successor.ID, target.ID, *row.TargetEntityID, mover); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
+	// AdapterService::install: the successor takes the same adapter source, its
+	// installation the adapter's organization's and stamped with its running revision.
+	var adapter *int64
+	if len(ended) > 0 {
+		source, err := db.SelectOne[struct {
+			AdapterID      int64
+			OrganizationID int64
+			Applied        *string
+			SourceDeviceID string
+		}](ctx, `select a.id as adapter_id, a.organization_id, a.applied_revision_uuid::text as applied, c.source_device_id
+			from public.device_adapter_candidates c join public.device_adapters a on a.id = c.device_adapter_id where c.id = ?`, ended[0].CandidateID)
+		if err != nil {
+			return nil, nil, err
+		}
+		opcua, err := adapters.RedeploysOPCUA(ctx, source.AdapterID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if opcua {
+			return nil, nil, errOPCUAInstalled
+		}
+		if _, err := db.Exec(ctx, `insert into public.device_installations (uuid, organization_id, device_id, device_adapter_candidate_id, adapter_revision_uuid,
+			manufacturer_serial, started_at, keeps_last_readings, created_by, created_at, updated_at) values (?, ?, ?, ?, ?::uuid, ?, ?, false, ?, ?, ?)`,
+			uuid.NewString(), source.OrganizationID, successor.ID, ended[0].CandidateID, source.Applied, source.SourceDeviceID, now, mover, now, now); err != nil {
+			return nil, nil, err
+		}
+		adapter = &source.AdapterID
+	}
 	if err := devices.TransferPlace(ctx, device.ID, successor.ID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if activate && draft != nil {
 		// Its draft stays, so a member of the target activates it later (research R6).
 		refused, err := devices.ActivateForMove(ctx, successor.ID, 1, mover)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if refused != nil {
 			if err := devices.SetDiagnostic(ctx, successor.ID, *refused); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if err := devices.ReleasePlace(ctx, successor.ID, target.ID); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 	} else if err := devices.ReleasePlace(ctx, successor.ID, target.ID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	fresh, err := db.SelectOne[successorRow](ctx, `select id, uuid::text as uuid, desired_configuration_uuid::text as desired_configuration_uuid,
 		deployment_generation from public.devices where id = ?`, successor.ID)
 
-	return &fresh, err
+	return &fresh, adapter, err
 }
 
 // endAlerts is MoveCutover::endAlerts: the predecessors' open alerts end as

@@ -2,13 +2,16 @@ package feature_test
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"go.laravel.com/laraveltest"
 
+	"app/domain/devicemoves"
 	"app/domain/moves"
+	"app/support/conformance"
 	"app/tests"
 )
 
@@ -18,7 +21,9 @@ import (
 // device stopped; and the queued ContinueDeviceMove job, run as the worker would, that
 // moves the devices, their dashboard and automation, and copies their profile. A
 // second move fails at its cutover and resumes the device it stopped; a third, of a
-// device that never ran, moves while it is confirmed. What the moves left must match.
+// device that never ran, moves while it is confirmed. A device an adapter feeds moves to
+// the same source and its adapter is redeployed; one an OPC UA adapter feeds is refused
+// as not available. What the moves left must match.
 func Test_v1_device_move_cutover(t *testing.T) {
 	// The move's job is queued, as on the PHP deployment: kept, then run by the test.
 	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"QUEUE_CONNECTION": "database"})
@@ -45,6 +50,8 @@ func Test_v1_device_move_cutover(t *testing.T) {
 			exec(t, client, recordedSQL(t, name))
 		case example.Request.Method == "JOB":
 			replayMoveJob(t, client, runtime, name)
+		case name == "cutover.store.plc":
+			refusedOPCUAMove(t, asha, example)
 		case strings.HasPrefix(example.Request.Path, "/api/internal/"):
 			arrived(t, client, reporter, example)
 			reporter.Replay(name)
@@ -55,7 +62,34 @@ func Test_v1_device_move_cutover(t *testing.T) {
 	if status := value[string](t, client, `select status from public.device_moves where operation_uuid = '00000000-0000-4000-8000-000000993901'`); status != "completed" {
 		t.Fatalf("the move confirmed here is %s, not completed", status)
 	}
+	// The pipe's adapter was redeployed once after its move; the PLC's collector was not.
+	if count := value[int64](t, client, `select count(*) from api_go.jobs where payload::text like '%DeployAdapter%'`); count != 1 {
+		t.Fatalf("%d DeployAdapter jobs were queued, not one", count)
+	}
 	organizationEffects(t, client, "cutover.effects")
+}
+
+// refusedOPCUAMove sends the PLC's confirmation, which PHP answered by moving it and
+// redeploying the OPC UA collector that feeds it: this build does not deploy OPC UA data
+// sources, so it refuses the move as not available and moves nothing.
+func refusedOPCUAMove(t *testing.T, asha *tests.Browser, example tests.Example) {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, example.At)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asha.Clock(at)
+	res := asha.Send(example.Request.Method, example.Request.Path, example.Request.Body, map[string]string{"Origin": tests.Origin})
+	if res.Status != http.StatusNotImplemented {
+		t.Fatalf("the PLC's move answered %d, not the not-available response: %s", res.Status, res.Body)
+	}
+	var body conformance.NotAvailable
+	if err := json.Unmarshal([]byte(res.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Operation == nil || *body.Operation != devicemoves.AdapterMoves || body.Reason != conformance.NotPorted {
+		t.Errorf("refused as %s", res.Body)
+	}
 }
 
 // arrived points a runtime report about a successor at the one this application made:

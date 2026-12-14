@@ -27,7 +27,8 @@ use Spatie\Permission\PermissionRegistrar;
 $cutoverTables = ['activity_log', 'automation_deployments', 'automation_workflow_revisions', 'automation_workflows', 'dashboard_revisions', 'dashboard_shares', 'dashboards',
     'device_configurations', 'device_links', 'device_move_devices', 'device_move_items', 'device_moves', 'device_operations', 'device_outbox', 'device_profile_artifacts',
     'device_profile_copies', 'device_profiles', 'devices', 'entity_placements', 'parameter_placements', 'profile_parameters', 'profile_parameter_groups',
-    'binding_parameter_mappings', 'jobs', 'sparkplug_connections', 'sparkplug_gateways', 'device_discovery_candidates'];
+    'binding_parameter_mappings', 'jobs', 'sparkplug_connections', 'sparkplug_gateways', 'device_discovery_candidates', 'device_adapters', 'device_adapter_revisions',
+    'device_adapter_candidates', 'device_adapter_operations', 'device_installations'];
 DB::statement('create schema if not exists recorded_cutover');
 foreach ($cutoverTables as $table) {
     DB::statement("create table recorded_cutover.{$table} as select id from public.{$table}");
@@ -92,6 +93,27 @@ $cutoverSetup = <<<'SQL'
             (993105, (p || '105')::uuid, acme, 'cutlamp-993', 'Cutover Lamp 993', 'registered', 'unseen', 'inactive', 1, 0, null, 0, null, null, null, null, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
             (993106, (p || '106')::uuid, acme, 'cuttap-993', 'Cutover Tap 993', 'active', 'online', 'applied', 1, 1, 1, 0, (p || '116')::uuid, (p || '116')::uuid, '2026-03-01 09:00:00+00', 993171, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
             (993107, (p || '107')::uuid, acme, 'cutmeter-993', 'Cutover Meter 993', 'active', 'online', 'applied', 1, 1, 1, 0, (p || '117')::uuid, (p || '117')::uuid, '2026-03-01 09:00:00+00', 993173, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
+        -- Two adapters of Acme's, running: a platform decoder feeding a pipe, and an OPC UA collector feeding a PLC.
+        -- Neither device ever ran, so each moves while its move is confirmed.
+        insert into public.device_adapters (id, uuid, organization_id, device_profile_artifact_id, name, code, fixtures, source, status, applied_revision_uuid, desired_revision_uuid,
+            created_by, created_at, updated_at) values
+            (993151, (p || '151')::uuid, acme, 993032, 'Cutover decoder 993', 'export default () => ({})', '[]', '{"type": "platform"}', 'running', (p || '154')::uuid, (p || '154')::uuid,
+                asha, '2026-03-01 09:00:00', '2026-03-01 09:00:00'),
+            (993155, (p || '155')::uuid, acme, 993032, 'Cutover collector 993', 'export default () => ({})', '[]', '{"type": "opcua"}', 'running', (p || '157')::uuid, (p || '157')::uuid,
+                asha, '2026-03-01 09:00:00', '2026-03-01 09:00:00');
+        insert into public.device_adapter_revisions (id, uuid, device_adapter_id, revision, content_hash, definition, secret_snapshot, test_result, tested_at, created_by, created_at, updated_at) values
+            (993154, (p || '154')::uuid, 993151, 1, repeat('1', 64), '{"source": {"type": "platform"}}', '', '{"valid": true}', '2026-03-01 09:00:00', asha, '2026-03-01 09:00:00', '2026-03-01 09:00:00'),
+            (993157, (p || '157')::uuid, 993155, 1, repeat('2', 64), '{"source": {"type": "opcua", "point_map": []}}', '', '{"valid": true}', '2026-03-01 09:00:00', asha, '2026-03-01 09:00:00', '2026-03-01 09:00:00');
+        insert into public.device_adapter_candidates (id, uuid, organization_id, device_adapter_id, source_device_id, sparkplug_device_id, preview, last_seen_at, status, created_at, updated_at) values
+            (993152, (p || '152')::uuid, acme, 993151, 'pipe-src', 'pipe-993', '{}', '2026-03-01 09:00:00', 'claimed', '2026-03-01 09:00:00', '2026-03-01 09:00:00'),
+            (993156, (p || '156')::uuid, acme, 993155, 'plc-src', 'plc-993', '{}', '2026-03-01 09:00:00', 'claimed', '2026-03-01 09:00:00', '2026-03-01 09:00:00');
+        insert into public.devices (id, uuid, organization_id, code, name, lifecycle, presence, deployment_status, draft_revision, deployment_generation, state_revision,
+            created_by, created_at, updated_at) values
+            (993108, (p || '108')::uuid, acme, 'cutpipe-993', 'Cutover Pipe 993', 'registered', 'unseen', 'inactive', 1, 0, 0, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00'),
+            (993109, (p || '109')::uuid, acme, 'cutplc-993', 'Cutover PLC 993', 'registered', 'unseen', 'inactive', 1, 0, 0, asha, '2026-03-01 09:00:00+00', '2026-03-01 09:00:00+00');
+        insert into public.device_installations (id, uuid, organization_id, device_id, device_adapter_candidate_id, adapter_revision_uuid, manufacturer_serial, started_at, created_by, created_at, updated_at) values
+            (993153, (p || '153')::uuid, acme, 993108, 993152, (p || '154')::uuid, 'SER-PIPE-993', '2026-03-01 09:00:00', asha, '2026-03-01 09:00:00', '2026-03-01 09:00:00'),
+            (993158, (p || '158')::uuid, acme, 993109, 993156, (p || '157')::uuid, 'SER-PLC-993', '2026-03-01 09:00:00', asha, '2026-03-01 09:00:00', '2026-03-01 09:00:00');
         insert into public.device_configurations (id, uuid, device_id, device_profile_artifact_id, revision, definition_hash, definition, created_at) values
             (993111, (p || '111')::uuid, 993101, 993032, 1, repeat('8', 64), configuration, '2026-03-01 09:00:00+00'),
             (993113, (p || '113')::uuid, 993103, 993032, 1, repeat('9', 64), configuration, '2026-03-01 09:00:00+00'),
@@ -143,7 +165,7 @@ foreach ([$admin, $viewer] as $person) {
 
 $cutoverOrder = [];
 $cutoverUuid = static fn (string $n): string => '00000000-0000-4000-8000-000000993'.$n;
-$cutoverOperations = [$cutoverUuid('901'), $cutoverUuid('902'), $cutoverUuid('903'), $cutoverUuid('904')];
+$cutoverOperations = [$cutoverUuid('901'), $cutoverUuid('902'), $cutoverUuid('903'), $cutoverUuid('904'), $cutoverUuid('905'), $cutoverUuid('906')];
 // The UUIDs a move made: its own until it is named, and its successors'.
 $cutoverMade = static function () use ($cutoverOperations): array {
     $moves = "select id from public.device_moves where operation_uuid in ('".implode("', '", $cutoverOperations)."')";
@@ -368,6 +390,18 @@ $cutoverCall($cutoverRuntime, 'meter.applied', 'POST', '/api/internal/devices/ev
 $cutoverJob('job.meter.started', $cutoverOperations[3]);
 $cutoverCall($cutoverAsha, 'show.meter.started', 'GET', $cutoverBase.'/device-moves/'.$cutoverUuid('954'), null, 200);
 
+// The pipe, which an adapter feeds: its successor takes the same adapter source, and the
+// adapter is redeployed once, after the commit, with the revision it runs.
+$cutoverCall($cutoverAsha, 'preview.pipe', 'POST', $cutoverBase.'/device-moves/preview', ['target_organization_uuid' => $cutoverHarbour, 'device_uuids' => [$cutoverUuid('108')]], 200);
+$cutoverCall($cutoverAsha, 'store.pipe', 'POST', $cutoverBase.'/device-moves', $cutoverConfirmation('preview.pipe', [$cutoverUuid('108')], $cutoverOperations[4]), 202);
+$cutoverName('store.pipe.named', $cutoverOperations[4], $cutoverUuid('955'));
+$cutoverEnds($cutoverOperations[4], 'completed');
+$cutoverDeploys = DB::table('jobs')->where('queue', 'device-adapters')->where('payload', 'like', '%DeployAdapter%')->count();
+if ($cutoverDeploys !== 1) {
+    throw new RuntimeException("cutover: {$cutoverDeploys} DeployAdapter jobs were queued for the pipe, not one");
+}
+DB::table('jobs')->where('queue', 'device-adapters')->delete();
+
 if (DB::table('jobs')->where('payload', 'like', '%ContinueDeviceMove%')->exists()) {
     throw new RuntimeException('cutover: a ContinueDeviceMove job is left queued');
 }
@@ -375,8 +409,8 @@ if (DB::table('jobs')->where('payload', 'like', '%ContinueDeviceMove%')->exists(
 // What the moves left, with each UUID made on the way written as `made`.
 $cutoverEffects = <<<'SQL'
     with moves as (select id from public.device_moves where operation_uuid in ('00000000-0000-4000-8000-000000993901', '00000000-0000-4000-8000-000000993902', '00000000-0000-4000-8000-000000993903',
-        '00000000-0000-4000-8000-000000993904')),
-    moved as (select id from public.devices where id between 993101 and 993107 union select successor_device_id from public.device_move_devices where device_move_id in (select id from moves))
+        '00000000-0000-4000-8000-000000993904', '00000000-0000-4000-8000-000000993905')),
+    moved as (select id from public.devices where id between 993101 and 993108 union select successor_device_id from public.device_move_devices where device_move_id in (select id from moves))
     select regexp_replace(regexp_replace(json_build_object(
         'moves', (select json_agg(json_build_object('uuid', m.uuid, 'operation', m.operation_uuid, 'request_hash', m.request_hash, 'source', m.source_organization_id,
                 'target', m.target_organization_id, 'account', m.billing_account_id, 'mover', m.mover_id, 'origin', m.origin, 'status', m.status, 'failure_reason', m.failure_reason,
@@ -415,6 +449,16 @@ $cutoverEffects = <<<'SQL'
                 or b.payload->>'rule_uuid' in (select uuid::text from public.automation_workflows where name like 'Cutover %')),
         'candidates', (select json_agg(json_build_object('uuid', c.uuid, 'status', c.status, 'presence', c.presence, 'updated_at', c.updated_at) order by c.id)
             from public.device_discovery_candidates c where c.sparkplug_gateway_id = 993161),
+        'installations', (select json_agg(json_build_object('uuid', i.uuid, 'organization', i.organization_id, 'device', d.code, 'device_organization', d.organization_id,
+                'candidate', i.device_adapter_candidate_id, 'revision', i.adapter_revision_uuid, 'serial', i.manufacturer_serial, 'keeps_last_readings', i.keeps_last_readings,
+                'started_at', i.started_at, 'ended_at', i.ended_at, 'ended_reason', i.ended_reason, 'by', i.created_by, 'created_at', i.created_at, 'updated_at', i.updated_at)
+                order by i.started_at, d.organization_id)
+            from public.device_installations i join public.devices d on d.id = i.device_id where i.device_adapter_candidate_id = 993152),
+        'adapters', (select json_agg(json_build_object('uuid', a.uuid, 'status', a.status, 'applied', a.applied_revision_uuid, 'desired', a.desired_revision_uuid, 'updated_at', a.updated_at,
+                'operations', (select json_agg(json_build_object('uuid', o.uuid, 'organization', o.organization_id, 'revision', o.revision_uuid, 'action', o.action, 'status', o.status,
+                    'by', o.created_by, 'created_at', o.created_at, 'updated_at', o.updated_at) order by o.id) from public.device_adapter_operations o where o.device_adapter_id = a.id))
+                order by a.id)
+            from public.device_adapters a where a.id in (993151, 993155)),
         'settings', (select json_agg(json_build_object('organization', s.organization_id, 'enabled', s.enabled, 'stopped', s.stopped, 'revision', s.revision) order by s.organization_id)
             from public.automation_settings s),
         'profiles', (select json_agg(json_build_object('uuid', p.uuid, 'code', p.code, 'name', p.name, 'category', p.category, 'status', p.status, 'revision', p.revision,
@@ -456,6 +500,13 @@ $cutoverEffects = <<<'SQL'
     SQL;
 $examples['cutover.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $cutoverEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($cutoverEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+// The PLC, which an OPC UA adapter feeds: PHP moves it and redeploys the collector, which
+// the Go build does not deploy yet, so there its confirmation is refused as not available.
+// Read after the effects, so what PHP's move left is not compared.
+$cutoverCall($cutoverAsha, 'preview.plc', 'POST', $cutoverBase.'/device-moves/preview', ['target_organization_uuid' => $cutoverHarbour, 'device_uuids' => [$cutoverUuid('109')]], 200);
+$cutoverCall($cutoverAsha, 'store.plc', 'POST', $cutoverBase.'/device-moves', $cutoverConfirmation('preview.plc', [$cutoverUuid('109')], $cutoverOperations[5]), 202);
+$cutoverEnds($cutoverOperations[5], 'completed');
+
 $examples['cutover.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $cutoverOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
@@ -469,6 +520,11 @@ foreach (['activity_log', 'device_move_items', 'device_move_devices', 'device_li
     'dashboard_shares', 'entity_placements', 'parameter_placements', 'binding_parameter_mappings', 'device_operations', 'device_outbox', 'device_configurations',
     'automation_workflows', 'dashboards', 'device_moves', 'devices', 'device_profile_copies', 'profile_parameters', 'profile_parameter_groups', 'device_profile_artifacts',
     'device_profiles', 'device_discovery_candidates', 'sparkplug_gateways', 'sparkplug_connections', 'jobs'] as $table) {
+    if ($table === 'devices') {
+        foreach (['device_installations', 'device_adapter_operations', 'device_adapter_candidates', 'device_adapter_revisions', 'device_adapters'] as $adapterTable) {
+            DB::statement("delete from public.{$adapterTable} p where not exists (select 1 from recorded_cutover.{$adapterTable} r where r.id = p.id)");
+        }
+    }
     DB::statement("delete from public.{$table} p where not exists (select 1 from recorded_cutover.{$table} r where r.id = p.id)");
 }
 $cutoverChanged = DB::selectOne('select count(*) as n from public.devices p join recorded_cutover.devices_before r on r.id = p.id where row(r.*)::text is distinct from row(p.*)::text')->n;
