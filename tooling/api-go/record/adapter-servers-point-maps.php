@@ -3,8 +3,9 @@
 declare(strict_types=1);
 
 /*
- * Building a point map (spec 041, Part 13j): equipment like one mapped, and readings
- * suggested from the server's points, with the adapter manager faked. Run by
+ * Building a point map (spec 041, Part 13j): equipment like one mapped, readings
+ * suggested from the server's points, a map's command points and a device type made
+ * from its readings, with the adapter manager faked. Run by
  * record-examples.php after adapter-reads.php, in its scope: its fixtures
  * (`adapter-reads.setup`) are put back first, with a paused copy of "Annex BMS"
  * (`point-maps.setup`), and taken away again at the end.
@@ -173,6 +174,55 @@ $pointMapsStep('command-points.paused', $pointMapsAsha, 'POST', $pointMapsPaused
 $pointMapsStep('command-points.paused-invalid', $pointMapsAsha, 'POST', $pointMapsPaused.'/point-map/command-points', ['point_map' => ['version' => 1]], 422);
 $pointMapsStep('viewer.command-points', $pointMapsVik, 'POST', $pointMapsFloor.'/point-map/command-points', ['point_map' => $pointMapsBase], 403);
 
+/* A device type made from a map's readings: a number with a percentage command, a
+   state with the server's names, a true-or-false command, text marked as a command (no
+   command then), a name taken twice and one with no letters; refused input. */
+
+$pointMapsTypes = '/api/v1/organizations/'.$acme->uuid.'/device-adapters/point-map/device-type';
+$pointMapsMade = [];
+$pointMapsType = static function (string $name, object $who, ?array $body, int $status) use ($pointMapsStep, $pointMapsTypes, &$examples, &$pointMapsMade): void {
+    $pointMapsStep('device-type.'.$name, $who, 'POST', $pointMapsTypes, $body, $status);
+    if ($status === 200) {
+        $examples['point-maps.device-type.'.$name]['generated'] = ['data.artifact_uuid', 'data.profile_uuid'];
+    }
+};
+$pointMapsReadings = [
+    ['key' => 'damper', 'name' => 'Damper position', 'data_type' => 'number', 'unit' => '%', 'command' => ['state_key' => 'damper', 'limits' => [0, 100], 'override' => ['automatic' => 0]]],
+    ['key' => 'mode', 'name' => 'Mode', 'data_type' => 'state', 'unit' => 'x', 'command' => ['state_key' => 'mode', 'states' => [0, 2, 5]], 'state_names' => ['  Auto  ', null, 'Manual', 'Off']],
+    ['key' => 'enable', 'name' => str_repeat('Enable ', 17), 'data_type' => 'boolean', 'command' => ['state_key' => 'enable']],
+    ['key' => 'note', 'name' => 'Note', 'data_type' => 'text', 'unit' => 'ignored', 'command' => ['state_key' => 'note']],
+    ['key' => 'flow', 'name' => 'Flow', 'data_type' => 'number', 'unit' => 'L/s', 'command' => ['override' => ['automatic' => 1]]],
+    ['key' => 'empty_states', 'name' => 'Empty', 'data_type' => 'state', 'command' => ['states' => []], 'state_names' => []],
+];
+$pointMapsType('made', $pointMapsAsha, ['name' => 'Floor 3 VAV', 'readings' => $pointMapsReadings], 200);
+$pointMapsType('again', $pointMapsAsha, ['name' => 'Floor 3 VAV', 'readings' => [['key' => 'flow', 'name' => 'Flow', 'data_type' => 'number', 'unit' => null]]], 200);
+$pointMapsType('no-letters', $pointMapsAsha, ['name' => '—— #', 'readings' => [['key' => 'flow', 'name' => 'Flow', 'data_type' => 'number']]], 200);
+$pointMapsType('invalid', $pointMapsAsha, ['name' => '', 'readings' => [['key' => '9x', 'name' => '', 'data_type' => 'kelvin', 'unit' => str_repeat('u', 33),
+    'command' => ['state_key' => 5, 'limits' => [1, 'a', 3], 'states' => [-1, 'b']], 'state_names' => [5]], ['key' => '9x', 'name' => 'Same']]], 422);
+$pointMapsType('none', $pointMapsAsha, ['name' => 'Nothing', 'readings' => []], 422);
+$pointMapsType('limits-reversed', $pointMapsAsha, ['name' => 'Reversed', 'readings' => [['key' => 'damper', 'name' => 'Damper', 'data_type' => 'number',
+    'command' => ['state_key' => 'damper', 'limits' => [100, 0]]]]], 422);
+$pointMapsStep('viewer.device-type', $pointMapsVik, 'POST', $pointMapsTypes, ['name' => 'Viewer type', 'readings' => [['key' => 'flow', 'name' => 'Flow', 'data_type' => 'number']]], 403);
+
+$pointMapsEffects = <<<'SQL'
+    select json_build_object(
+        'profiles', (select json_agg(json_build_object('code', p.code, 'name', p.name, 'status', p.status, 'revision', p.revision, 'draft_revision', p.draft_revision,
+            'category', p.category, 'by', p.created_by is not null,
+            'parameters', (select json_agg(json_build_object('key', x.key, 'label', x.label, 'kind', x.kind, 'data_type', x.data_type, 'unit', x.unit,
+                'reports_state', x.reports_state, 'accepts_command', x.accepts_command, 'sort_order', x.sort_order, 'display', x.display_config,
+                'ingress', x.ingress_conversion, 'group', x.parameter_group_id) order by x.sort_order) from public.profile_parameters x where x.device_profile_id = p.id),
+            'artifacts', (select json_agg(json_build_object('revision', a.revision, 'status', a.status, 'hash', a.definition_hash = p.definition_hash,
+                'profile', (a.definition->'profile') - 'uuid', 'calculations', a.definition->'calculations',
+                'parameters', (select json_agg(e - 'uuid' order by n) from jsonb_array_elements(a.definition->'parameters') with ordinality t(e, n))))
+                from public.device_profile_artifacts a where a.device_profile_id = p.id)) order by p.id)
+            from public.device_profiles p where p.name in ('Floor 3 VAV', '—— #', 'Reversed', 'Nothing')),
+        'events', (select json_agg(json_build_object('event', event, 'by', causer_id is not null, 'properties', properties) order by id)
+            from public.activity_log where event like 'device_profile.%' and subject_id in (select id from public.device_profiles where name in ('Floor 3 VAV', '—— #')))
+    ) as effects
+    SQL;
+$examples['point-maps.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $pointMapsEffects, 'headers' => new stdClass],
+    'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($pointMapsEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
+
 $examples['point-maps.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $pointMapsOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
@@ -187,4 +237,10 @@ foreach ([$admin, $viewer] as $limited) {
 foreach (['ad060', 'ad061', 'ad062', 'ad069'] as $pointMapsConnection) {
     RateLimiter::clear(md5('opcua-browse'.'opcua-browse-organization:'.$acme->uuid.':00000000-0000-4000-8000-0000000'.$pointMapsConnection));
 }
+// Taken away again: the device types made.
+DB::table('activity_log')->where('event', 'like', 'device_profile.%')->whereIn('subject_id', DB::table('device_profiles')->whereIn('name', ['Floor 3 VAV', '—— #'])->select('id'))->delete();
+foreach (['device_profile_artifacts', 'profile_parameters'] as $pointMapsTable) {
+    DB::table($pointMapsTable)->whereIn('device_profile_id', DB::table('device_profiles')->whereIn('name', ['Floor 3 VAV', '—— #'])->select('id'))->delete();
+}
+DB::table('device_profiles')->whereIn('name', ['Floor 3 VAV', '—— #'])->delete();
 DB::unprepared($adapterReadsCleanup);

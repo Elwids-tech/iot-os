@@ -10,7 +10,6 @@ import (
 
 	"app/domain/authorization"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/input"
 	"app/support/manager"
 	"app/support/php"
@@ -20,10 +19,6 @@ import (
 // A draft's decoder run against its samples (spec 041, Part 13i): AdapterController::test
 // with AdapterService::test. The adapter manager runs the code; the result is kept on
 // the revision it tested, which a deployment then requires to have passed.
-
-// OPCUATests names what this build does not do yet: an OPC UA data source is tested by
-// its point map's review check, every point found and read once.
-const OPCUATests = "OPC UA data source tests"
 
 var errTestNotWhole = errors.New("AdapterService::test(): Argument #2 ($expected) must be of type int")
 
@@ -66,25 +61,20 @@ func TestAdapter(r *web.Request) *web.Response {
 	}
 	definition := stored(&revision.Definition)
 	source := asObject(get(definition, "source"))
+	var result php.Value
 	if text(get(source, "type")) == "opcua" {
-		return conformance.Refuse(OPCUATests, conformance.NotPorted)
-	}
-	profile, err := db.Select[string](ctx, `select definition::text from public.device_profile_artifacts where id = ?`, adapter.ArtifactID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	var artifact php.Value
-	if len(profile) > 0 {
-		artifact = decoded(&profile[0])
-	}
-	samples, _ := definition.Get("fixtures")
-	body := php.NewObject()
-	body.Set("code", get(definition, "code"))
-	body.Set("fixtures", fixtureList(samples))
-	body.Set("profile", artifact)
-	result, refused, err := manager.Post(ctx, "/test", body)
-	if refused != nil || err != nil {
-		return answered(refused, err)
+		// An OPC UA source is tested by its review check: every point found and read once.
+		checked, refused, err := checkPointMap(ctx, adapter.OrganizationID, adapter.ID, source)
+		if refused != nil || err != nil {
+			return answered(refused, err)
+		}
+		result = checked
+	} else {
+		tested, refused, err := decoderRun(ctx, adapter.ArtifactID, definition)
+		if refused != nil || err != nil {
+			return answered(refused, err)
+		}
+		result = tested
 	}
 
 	var conflict bool
@@ -122,4 +112,24 @@ func TestAdapter(r *web.Request) *web.Response {
 	}
 
 	return data(result)
+}
+
+// decoderRun is the adapter manager's run of a revision's decoder against its samples,
+// with the device type it publishes.
+func decoderRun(ctx context.Context, artifactID int64, definition *php.Object) (php.Value, *web.Response, error) {
+	profile, err := db.Select[string](ctx, `select definition::text from public.device_profile_artifacts where id = ?`, artifactID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var artifact php.Value
+	if len(profile) > 0 {
+		artifact = decoded(&profile[0])
+	}
+	samples, _ := definition.Get("fixtures")
+	body := php.NewObject()
+	body.Set("code", get(definition, "code"))
+	body.Set("fixtures", fixtureList(samples))
+	body.Set("profile", artifact)
+
+	return manager.Post(ctx, "/test", body)
 }

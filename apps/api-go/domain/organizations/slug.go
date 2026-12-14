@@ -13,7 +13,7 @@ import (
 // FreeSlug is OwnerOrganizations::freeSlug: the name's slug, or the first free `-2`,
 // `-3`... after it. Trashed organizations count, because the unique index does.
 func FreeSlug(ctx context.Context, name string) (string, error) {
-	base := laravelSlug(name)
+	base := Slug(name)
 	if base == "" {
 		base = "organization"
 	}
@@ -35,9 +35,9 @@ var (
 	slugSeparators  = regexp.MustCompile(`[-\s]+`)
 )
 
-// laravelSlug is Str::slug with its defaults: ASCII, `_` and `@` spelled out, then
+// Slug is Str::slug with its defaults: ASCII, `_` and `@` spelled out, then
 // lowercase words joined by `-`.
-func laravelSlug(title string) string {
+func Slug(title string) string {
 	title = str.ASCII(title)
 	title = slugUnderscores.ReplaceAllString(title, "-")
 	title = strings.ReplaceAll(title, "@", "-at-")

@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 /*
  * A draft's decoder tested and a data source's proposal decided from its page (spec 041,
- * Part 13i): AdapterController::test with the adapter manager faked as it answered, and
+ * Part 13i): AdapterController::test with the adapter manager faked as it answered (an
+ * OPC UA draft by PointMaps::check), and
  * AdapterController::proposalDecision. Run by record-examples.php after
  * adapter-sources.php, in its scope: the fixtures of adapter-reads.php
  * (`adapter-reads.setup`) are put back first with the changes in `adapter-tests.setup`,
@@ -74,6 +75,41 @@ $testsStep('test.poll', $testsAsha, $testsApi.'/test', ['draft_revision' => 1], 
 $testsStep('test.rejected', $testsAsha, $testsApi.'/test', ['draft_revision' => 1], 422, [$testsAnswers(['message' => 'The decoder does not compile.'], 422)]);
 $testsStep('test.unavailable', $testsAsha, $testsApi.'/test', ['draft_revision' => 1], 503, [$testsAnswers(['message' => 'down'], 503)]);
 
+// An OPC UA draft tested by its review check (spec 038 US3): the manager finds and reads
+// every point, with the organization's limit of five points. A command on a connection
+// with no write sign-in is refused; given one, a map one point over the limit is refused;
+// back inside it, valid. The server out of reach, and a connection of another
+// organization, are refused.
+$testsFloor = $testsPrefix.'00000000-0000-4000-8000-0000000ad050';
+$testsMap = static fn (string $connection, int $equipment): string => json_encode(['name' => 'Floor 3 server', 'source' => ['type' => 'opcua', 'connection_uuid' => '00000000-0000-4000-8000-0000000'.$connection,
+    'point_map' => ['rhythm_seconds' => 60, 'readings' => [['key' => 'flow'], ['key' => 'valve', 'command' => ['kind' => 'setpoint', 'min' => 0, 'max' => 100]]],
+        'equipment' => array_map(fn (int $i) => ['source_id' => 'L03/VAV-'.$i, 'display_name' => 'VAV '.$i, ...($i % 2 === 1 ? ['missing' => ['valve']] : [])], range(1, $equipment))]]], JSON_UNESCAPED_SLASHES);
+$testsSql = static function (string $name, string $sql) use (&$examples, &$testsOrder): void {
+    DB::unprepared($sql);
+    $examples['adapter-tests.'.$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sql, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+    $testsOrder[] = 'adapter-tests.'.$name;
+};
+$testsPoints = static function (string $value): void {
+    putenv("IOT_OPCUA_MAX_POINTS={$value}");
+    $_ENV['IOT_OPCUA_MAX_POINTS'] = $_SERVER['IOT_OPCUA_MAX_POINTS'] = $value;
+};
+$testsPoints('5');
+$testsChecked = $testsAnswers(['valid' => true, 'equipment' => [['source_id' => 'L03/VAV-1', 'readings' => [['key' => 'flow', 'value' => 12.5, 'data_type' => 'Double']]]], 'problems' => []]);
+$testsSql('opcua.setup', "update public.device_adapter_revisions set definition = '".$testsMap('ad060', 2)."' where id = 970055;");
+$testsStep('test.opcua.command', $testsAsha, $testsFloor.'/test', ['draft_revision' => 1], 200, [$testsChecked]);
+$testsSql('opcua.over', "update public.adapter_connections set write_identity = 'username', write_secrets = ':writer' where id = 970031;
+    update public.device_adapter_revisions set definition = '".$testsMap('ad060', 4)."' where id = 970055;");
+$testsStep('test.opcua.over', $testsAsha, $testsFloor.'/test', ['draft_revision' => 1], 200,
+    [$testsAnswers(['valid' => true, 'equipment' => [], 'problems' => [['source_id' => 'L03/VAV-4/Valve', 'key' => 'valve', 'problem' => 'The server does not let this point be written.']]])]);
+$testsSql('opcua.inside', "update public.device_adapter_revisions set definition = '".$testsMap('ad060', 3)."' where id = 970055;");
+$testsStep('test.opcua', $testsAsha, $testsFloor.'/test', ['draft_revision' => 1], 200, [$testsChecked]);
+$testsStep('test.opcua.unreachable', $testsAsha, $testsFloor.'/test', ['draft_revision' => 1], 422,
+    [$testsAnswers(['reason' => 'timeout', 'message' => 'The server did not answer in time.', 'fix' => 'Check the address and the firewall.'])]);
+$testsSql('opcua.elsewhere', "update public.device_adapter_revisions set definition = '".$testsMap('ad062', 2)."' where id = 970055;");
+$testsStep('test.opcua.elsewhere', $testsAsha, $testsFloor.'/test', ['draft_revision' => 1], 422);
+$testsPoints('10000');
+
 // A proposal decided from the adapter's page: refused when invalid, for a viewer, for
 // another person's proposal, for another data source's, for one nobody has, for a
 // content hash that changed; then applied (the proposal takes the adapter's
@@ -113,4 +149,6 @@ foreach ([$admin, $viewer] as $limited) {
     DB::table('cache')->where('key', 'like', '%'.sha1((string) $limited->getKey()).'%')->delete();
 }
 DB::table('activity_log')->where('event', 'device.adapter.draft.saved')->delete();
+putenv('IOT_OPCUA_MAX_POINTS');
+unset($_ENV['IOT_OPCUA_MAX_POINTS'], $_SERVER['IOT_OPCUA_MAX_POINTS']);
 DB::unprepared($adapterReadsCleanup);

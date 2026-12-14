@@ -993,6 +993,11 @@ Notes from building Phase 4:
   revision to the tenant's runtime with its bindings and credentials, records it as
   applied, and tells the webhook receiver its route. An OPC UA source's deployment
   waits for the point map slice (its certificate, write sign-in and command points).
+  The adapter parts after 13j are numbered 16 (13j is also a point map part).
+  Part 16a (#503) tests an OPC UA draft by its point map's review check
+  (PointMaps::check): the adapter manager finds and reads every point once, and the
+  organization's point limit (`IOT_OPCUA_MAX_POINTS`) and a command on a connection
+  with no write sign-in add their problems.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -1560,6 +1565,9 @@ Notes from building Phase 4:
   opis/json-schema's CompliantValidator does (its keyword groups, its error limit, PHP's
   arrays), checked against PHP's answers for over ten thousand changed point maps; the
   rules keep to `point-map.v1.rules.json`.
+  `pointMap.deviceType` ends point maps: a device type made from a map's readings, one
+  parameter a reading (a command's limits and states as its display, the server's state
+  names as its labels), published at once as PointMaps::deviceType publishes it.
   `deviceLink.history` stops the readings from before a move being shared with the
   organization the device moved to, once, recorded on both sides; the rules gained
   `declined`.
