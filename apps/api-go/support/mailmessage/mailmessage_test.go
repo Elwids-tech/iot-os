@@ -9,8 +9,12 @@ import (
 	"time"
 )
 
-// phpRendering is what tooling/api-go/render-mail.php writes for each message.
-type phpRendering struct{ HTML, Text string }
+// phpRendering is what tooling/api-go/render-mail.php writes for each message, and
+// the sender a brand gives it ([address, name]).
+type phpRendering struct {
+	HTML, Text string
+	From       []string
+}
 
 // renderInPHP renders messages with the PHP application's Laravel. The test runs from
 // this package's folder.
@@ -20,7 +24,14 @@ func renderInPHP(t *testing.T, app App, messages []Message) []phpRendering {
 		Text string `json:"text"`
 		URL  string `json:"url"`
 	}
+	type brand struct {
+		Name       string `json:"name"`
+		Home       string `json:"home_url"`
+		Logo       string `json:"logo_url,omitempty"`
+		SupportURL string `json:"support_url,omitempty"`
+	}
 	type spec struct {
+		Brand      *brand   `json:"brand,omitempty"`
 		Subject    string   `json:"subject,omitempty"`
 		Greeting   string   `json:"greeting,omitempty"`
 		Intro      []string `json:"intro"`
@@ -33,6 +44,9 @@ func renderInPHP(t *testing.T, app App, messages []Message) []phpRendering {
 		specs[i] = spec{Subject: m.Subject, Greeting: m.Greeting, Intro: append([]string{}, m.Intro...), Outro: append([]string{}, m.Outro...), Salutation: m.Salutation}
 		if m.ActionText != "" {
 			specs[i].Action = &action{m.ActionText, m.ActionURL}
+		}
+		if app.Brand != nil {
+			specs[i].Brand = &brand{app.Brand.Name, app.Brand.Home, app.Brand.Logo, app.Brand.SupportURL}
 		}
 	}
 	input, err := json.Marshal(map[string]any{"app": map[string]string{"name": app.Name, "url": app.URL}, "messages": specs})
@@ -70,7 +84,18 @@ func TestNotificationMailsRenderAsInPHP(t *testing.T) {
 		{ActionText: "Open", ActionURL: "http://portal.example.test/é/path?q=%2F&r=1|2"},
 	}
 	year := time.Now().Year()
-	for _, app := range []App{{Name: "Laravel", URL: "http://localhost", Year: year}, {Name: "IoT OS", URL: "http://api.example.test", Year: year}} {
+	for _, app := range []App{
+		{Name: "Laravel", URL: "http://localhost", Year: year},
+		{Name: "IoT OS", URL: "http://api.example.test", Year: year},
+		// A brand with a logo and a support link (an https:// address or a mailto: link,
+		// UpdateBrandRequest's supportLink), ones with their name only, and one whose name
+		// is the framework's (whose header Laravel shows its own logo for).
+		{Name: "IoT OS", URL: "http://api.example.test", Year: year, Brand: &Brand{Name: `Acme & "O'Neil" <M>`, Home: "http://monitor.example.test",
+			Logo: "http://api.example.test/api/v1/brand-assets/0b0e/logo?v=1&w=2 x", SupportURL: "https://help.example.test/s?a=1&b=(2)~x%2F"}},
+		{Name: "IoT OS", URL: "http://api.example.test", Year: year, Brand: &Brand{Name: "Acme Monitor", Home: "http://localhost:5173", SupportURL: "mailto:help+mail@example.test"}},
+		{Name: "IoT OS", URL: "http://api.example.test", Year: year, Brand: &Brand{Name: "Acme Monitor", Home: "http://localhost:5173"}},
+		{Name: "IoT OS", URL: "http://api.example.test", Year: year, Brand: &Brand{Name: "Laravel", Home: "http://localhost:5173", SupportURL: "https://help.example.test"}},
+	} {
 		php := renderInPHP(t, app, messages)
 		for i, m := range messages {
 			html, text, err := m.Render(app)

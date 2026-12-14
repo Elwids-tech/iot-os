@@ -32,7 +32,12 @@ return new class extends Migration
         if (DB::getDriverName() === 'pgsql') {
             DB::statement('ALTER TABLE api_build ADD CONSTRAINT api_build_one_row CHECK (id = 1)');
             DB::statement("ALTER TABLE api_build ADD CONSTRAINT api_build_implementation CHECK (implementation IN ('php', 'go'))");
-            DB::statement('CREATE SCHEMA IF NOT EXISTS api_go');
+            // A release creates it as the superuser before the migrations: its application
+            // role has no CREATE on the database, and PostgreSQL checks that right even for
+            // IF NOT EXISTS on a schema that is already there.
+            if (DB::selectOne("SELECT 1 FROM pg_namespace WHERE nspname = 'api_go'") === null) {
+                DB::statement('CREATE SCHEMA api_go');
+            }
         }
     }
 

@@ -1,0 +1,11 @@
+# The Go build of the adapter worker in a release (spec 041, T084). manage.py adds it
+# after compose.adapters.yml when adapters are on and release.json says
+# "api_build": "go" (see compose.api-go.yml).
+services:
+  adapter-worker:
+    image: ${API_GO_IMAGE:?}
+    user: "33:33"
+    environment:
+      DATABASE_URL: postgres://iot_api_go:${API_GO_DB_PASSWORD:?}@${DATABASE_HOST:-timescaledb}:5432/iot?sslmode=disable
+      DB_CONNECTION: ""
+    command: ["/app/api", "queue:work", "--queue=device-adapters", "--sleep=1", "--max-time=3600"]

@@ -704,7 +704,12 @@ func settle(ctx context.Context, invoice int64) error {
 // refreshPastDue is Payments::refreshPastDue: past due from the first day an issued
 // invoice is unpaid after its due date, cleared once none is.
 func refreshPastDue(ctx context.Context, account int64) error {
-	now := date.Now(ctx)
+	return refreshPastDueAt(ctx, account, date.Now(ctx))
+}
+
+// refreshPastDueAt is Payments::refreshPastDue as of a time: billing:payment-reminders
+// runs as of `--now`.
+func refreshPastDueAt(ctx context.Context, account int64, now time.Time) error {
 	overdue, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.billing_invoices invoice where invoice.billing_account_id = ?
 		and invoice.status = 'issued' and invoice.payment_status in ('pending', 'failed') and invoice.due_at < ?
 		and invoice.amount_due - coalesce((select sum(applied) from public.billing_credit_notes where invoice_id = invoice.id), 0)

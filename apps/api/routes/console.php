@@ -46,7 +46,8 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::call(fn () => Operations::heartbeat('scheduler'))->everyMinute();
+// Named, so the Go build's scheduler parity test can match them (spec 041, T083).
+Schedule::call(fn () => Operations::heartbeat('scheduler'))->name('operations-heartbeat')->everyMinute();
 // Every overlap lock lapses well inside the task's own interval. Laravel's default is 24
 // hours, so a run the kernel killed (out of memory) or a restart cut short held its lock
 // for a day and the task silently skipped every run until then (docs/dev/gotchas.md).
@@ -79,4 +80,4 @@ Schedule::call(function (): void {
     if (config('deployment.ops_enabled')) {
         DB::table('operation_http_buckets')->where('minute', '<', time() - 3600)->delete();
     }
-})->everyFiveMinutes();
+})->name('operations-prune-http-buckets')->everyFiveMinutes();

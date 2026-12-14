@@ -114,3 +114,30 @@ signs or sends, sensitive (yes or no), reviewed by and when, decision.
 
 The conditions of FR-025, each with a link to its evidence and the date it was met,
 and the owner's decision.
+
+The release tooling reads it before it assembles or deploys a Go release
+(`tooling/release/api_build.py`, T084), so its form is fixed:
+
+```markdown
+## Every operation correct
+Evidence: [the conformance report](https://...)
+Met: 2027-01-10
+
+## Verification scripts and end-to-end suites on a Go build
+## Cross-organization leak test
+## Rehearsal of the switch and the way back
+## Seven-day soak
+(each with its own Evidence: and Met: lines)
+
+## Decision
+Decision: switch to the Go build
+Decided by: the owner
+Date: 2027-01-21
+ADR: [ADR-0NN](../../docs/adr/ADR-0NN-....md)
+```
+
+Complete means every section is there; each condition has an `Evidence:` link and a
+`Met:` date; the decision reads `switch to the Go build`, names who decided, is dated
+no earlier than any condition, and links an ADR in `docs/adr` whose status is
+Accepted (FR-026); and nothing is a placeholder (`TODO`, `TBD`, `FIXME`, `XXX`,
+`YYYY`, `<...>`, `...`, `…`, an unticked `- [ ]`). The example above is not complete.

@@ -584,6 +584,13 @@ Notes from building Phase 4:
   ported the page an invitation link opens and accepting it (a new account, an
   account signed in, a super administrator invitation), with the welcome mail; the
   mail renderer now writes `**strong**` as Laravel does.
+  Part 17b (#520) ported branded mail: an invitation or welcome about an organization
+  whose billing account has a brand in effect goes out in the brand's template
+  (`branding.MailBrand`, PHP's MailBrand::forOrganization), titled, headed and signed
+  by the brand, with its logo (the organization's own first), its support link and its
+  main portal address, and sent under the brand's name; the `branded mail` refusal is
+  gone. tooling/api-go/record/branded-mail.php keeps every mail PHP sent and
+  `Test_branded_mail` compares Go's with them (sender, subject, HTML, text).
   Part 5e ported the platform's invitations: the list of every invitation, an
   invitation into an organization for the platform, revoking any of them, and
   inviting a super administrator. In PHP the list now breaks ties by id, the routes
@@ -1172,6 +1179,15 @@ Notes from building Phase 4:
   its trace and the actions it asked for. A refusal from the runtime is a 503 on both
   builds. `min` and `max` now compare a number exactly, as Laravel's BigNumber does,
   so an id past the largest integer is refused for both reasons.
+  Part 14c ports an automation's scenarios and reconciling an uncertain command:
+  listing, saving (created or updated against the draft and scenario revisions, at
+  most 50 to a workflow and 256 KiB to a scenario, each step checked as
+  ScenarioSimulation checks it), deleting, running one through the runtime's simulate
+  request and judging its expectations as `ScenarioSimulation::evaluate` does (the
+  last 20 runs kept), and the run history. A command left uncertain or timed out is
+  reconciled only when the runtime's command check reports the device already at the
+  target; the note is kept, the target forgets the command and the activity log
+  records it. A refusal from the runtime is a 503 on both builds.
 - [x] T071 [US4] On a Go build: the automation verification script passes and an
   alert reaches the bell, the mailbox and a subscribed browser
 
@@ -1635,15 +1651,75 @@ Notes from building Phase 4:
   as the connection's diagnostic and answered 202; `discovery.storeGateway` and
   `discovery.provisionGateway` register an Edge Node on a ready connection of the
   organization's own and give it its access, broker-admin's refusal a 503.
-- [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
+- [x] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
-- [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
-  assemble one while switch-record.md is incomplete (FR-006)
+
+  Part 17a: the inventory is [scheduler.md](scheduler.md). The parity test
+  (`tests/feature/scheduler_test.go`) reads the PHP schedule and command list the
+  recorder takes from the checkout and holds `commands.Tasks` to them: cadence, overlap
+  lock, background. It runs the schedule minute by minute over a day (each task once,
+  in its minutes only) and hangs each locked task's run to see it skipped until its
+  lock lapses. Ported: `assistant:recover`, `agents:prune`, `adapters:prune`,
+  `integrations:prune-stream-sessions`, `passport:purge`, `auth:prune-kept-sign-ins`,
+  `sign-ups:prune`, the HTTP bucket prune, and `devices:prune-ledgers` as a command.
+  Still listed as waiting: billing's and branding's tasks, the certificate check and
+  the operator and deployment commands.
+
+  Part 17b ports branding's: `branding:check-addresses` (the due custom domains checked,
+  then the allowance sweep that gives up an address 30 days without its allowance and
+  tells the owners), `branding:prune-assets` (with the folders no row names) and
+  `branding:serving-name` for the release check.
+
+  Part 17c ports billing's six: `billing:prune`, `billing:end-trials` (with the 7-day
+  and 1-day reminders), `billing:device-peaks`, `billing:retention-warnings`,
+  `billing:draft-invoices` and `billing:payment-reminders`, each with `--now`. Card
+  charges wait for the Stripe port: with payments on, a card due a charge fails the
+  run once the reminders and past-due flags are done.
+
+  Part 17d ports `adapters:check-certificates`: the notices and the mail to the
+  organization's people with Device.manage, in the organization's brand when one is in
+  effect, as PHP sends it.
+
+  Part 17e ports the operator commands: `auth:reset-two-step` (which also ends the
+  person's sessions on this build), `devices:reprovision-broker`,
+  `notifications:backfill`, `devices:recover-workflow-checkpoint`,
+  `devices:export-gateway` and `adapters:timestamp-audit`. The replay fakes
+  broker-admin and the runtime with PHP's recorded exchanges and keeps a failing run's
+  exit status.
+
+  Part 17f ports the deployment and fixture commands the release scripts call:
+  `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`,
+  `deployment:quarantine-restore`, `devices:prepare-simulator` (with the GPS use-case
+  fixture) and the two example profiles, each with artisan's options, lines and exit
+  codes (`Test_deployment_commands_do_what_PHP_does` replays what PHP did with each).
+  A Go release's `manage.py staging` and its serving-name check run them in the Go
+  `api` container; the seeders, `devices:reprovision-broker` and the quarantine restore
+  stay in the PHP `migrate` tool.
+
+  Done: the parity test's waiting list is empty. Every task and command PHP defines has
+  its Go counterpart, the schedule is held to PHP's cadence and overlap locks, and the
+  card charges of `billing:payment-reminders` stay blocked on the Stripe port
+  ([scheduler.md](scheduler.md#blocked)).
+- [x] T084 [US4] Release image and release tooling for a Go build, refusing to
+  assemble one while switch-record.md is incomplete (FR-006). `release.json` names
+  `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the
+  whole API family; `tooling/release/api_build.py` defines a complete switch record
+  (data-model) and refuses in the release workflow, in the manifest step and in
+  `manage.py validate`/`deploy`. PHP releases compose, deploy and write their manifest
+  as before
 
 ## Phase 14: Switch readiness — User Story 5 (P3)
 
-- [ ] T085 [US5] tooling/verify-api-carry-over.mjs: every row of the carried-over data
+- [x] T085 [US5] tooling/verify-api-carry-over.mjs: every row of the carried-over data
   table, checked after a claim in each direction (SC-008)
+  On a stack it writes on one build and checks after the claim on the other: the
+  password (through the reset mail), two-step sign-in (a code and a recovery code), a
+  passkey, an application's token, an agent's access and refresh tokens, the person's
+  roles, the log, and that the other build's session signs no one in; it names the
+  encrypted columns and the billing tables as not checked there. `Test_carry_over`
+  crosses every row both ways without a stack, the PHP side through its own models and
+  packages (tooling/api-go/carry-over.php), and fails on a row of the table it has no
+  check for or an encrypted column it does not list.
 - [ ] T086 [US5] The report shows every operation `correct`; every verification script,
   `./taskw devices:test`, both end-to-end suites and the isolation check pass on a
   Go build (FR-025)

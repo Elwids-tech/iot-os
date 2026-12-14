@@ -801,6 +801,10 @@ func recover_(ctx context.Context, conversation string) error {
 // worker left.
 func recoverAll(ctx context.Context) error { return recoverWhere(ctx, ``) }
 
+// Recover is `assistant:recover`, every minute: the replies stopped workers left
+// release their reservations and close.
+func Recover(ctx context.Context) error { return recoverAll(ctx) }
+
 func recoverWhere(ctx context.Context, where string, args ...any) error {
 	stale, err := db.Select[string](ctx, `select id::text from public.assistant_runs where reserved_usd > 0 `+where+`
 		and created_at < ? order by id`, append(args, time.Now().UTC().Add(-5*time.Minute))...)

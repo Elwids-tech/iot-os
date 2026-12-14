@@ -5,8 +5,10 @@
 // (tooling/api-go/render-mail.php renders it); the tests compare both forms with PHP's
 // for each kind of message.
 //
-// It renders the platform's mail only. A brand's header and footer (spec 036) come
-// with the port of portal addresses, which this build refuses until then.
+// A mail about an organization whose billing account has a brand in effect goes out in
+// the brand's template (spec 036, research R11): the brand's name titles and signs it,
+// its logo (or name) heads it and links to its portal, and its footer carries the
+// brand's support link. Without a brand the mail is the platform's, as before.
 //
 // Lines are text with one piece of Markdown: `**strong**`, which the HTML writes as
 // Laravel's theme does. Laravel reads the rest of Markdown too, so a line with other
@@ -37,16 +39,28 @@ type Message struct {
 }
 
 // App is what the theme shows of the application: APP_NAME and APP_URL, and the year
-// in the footer.
+// in the footer. Brand, when set, takes their place.
 type App struct {
 	Name, URL string
 	Year      int
+	Brand     *Brand
+}
+
+// Brand is the PHP application's MailBrand while a brand is in effect: the name that
+// titles and signs the mail, the portal its header links to, and the logo and support
+// link when the brand has them.
+type Brand struct {
+	Name, Home       string
+	Logo, SupportURL string
 }
 
 type data struct {
 	Message
 	App  App
 	Year int
+	// Signer names the mail in its title, header, salutation and footer; Home is where
+	// its header links; Logo heads it when set; Support is the footer's link.
+	Signer, Home, Logo, Support string
 }
 
 var (
@@ -67,6 +81,7 @@ var (
 			return attribute(encode(url, func(c byte) bool { return c > ' ' && c < 0x80 }))
 		},
 		"link": func(url string) string { return attribute(link(url)) },
+		"alt":  textAttribute,
 	}).Parse(htmlSource))
 	// The text is Laravel's with tags taken out and entities decoded: as written.
 	textTemplate = template.Must(template.New("text").Funcs(template.FuncMap{
@@ -77,7 +92,10 @@ var (
 
 // Render returns the mail's HTML and text.
 func (m Message) Render(app App) (html, text string, err error) {
-	values := data{Message: m, App: app, Year: app.Year}
+	values := data{Message: m, App: app, Year: app.Year, Signer: app.Name, Home: app.URL}
+	if brand := app.Brand; brand != nil {
+		values.Signer, values.Home, values.Logo, values.Support = brand.Name, brand.Home, brand.Logo, brand.SupportURL
+	}
 	var out strings.Builder
 	if err := htmlTemplate.Execute(&out, values); err != nil {
 		return "", "", err
@@ -99,6 +117,9 @@ var strong = regexp.MustCompile(`\*\*([^*]+)\*\*`)
 const strongStyle = "box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol'; position: relative;"
 
 var attribute = strings.NewReplacer("&", "&amp;", "\"", "&quot;").Replace
+
+// textAttribute is text in an attribute, as Blade escapes it and libxml writes it back.
+var textAttribute = strings.NewReplacer("&", "&amp;", "\"", "&quot;", "<", "&lt;", ">", "&gt;").Replace
 
 // link is a Markdown link's destination as CommonMark writes it: every byte
 // percent-encoded but letters, digits, the characters a URL may hold as they are and

@@ -185,9 +185,6 @@ func join(ctx context.Context, person *authentication.User, invitation invitatio
 	if member {
 		return nil, refuse("token", "This user already belongs to the organization.")
 	}
-	if refused := refuseBranded(ctx, *organization); refused != nil {
-		return nil, refusal{refused}
-	}
 	_, asked := invitation.roleIDs()
 	var unique []int64
 	for _, id := range asked {
@@ -226,17 +223,25 @@ func join(ctx context.Context, person *authentication.User, invitation invitatio
 	if portal != nil {
 		base = *portal
 	}
-	welcome := WelcomeMail(base, mailmessage.App{Name: deployment.AppName, URL: deployment.AppURL, Year: now.Year()},
+	brand, err := branding.MailBrand(ctx, organization.ID)
+	if err != nil {
+		return nil, err
+	}
+	welcome := WelcomeMail(base, mailmessage.App{Name: deployment.AppName, URL: deployment.AppURL, Year: now.Year(), Brand: brand},
 		person.Name, organization.Name, organization.UUID, held[organization.ID])
+
+	welcome.From = branding.MailSender(ctx, brand)
 
 	return &welcome, nil
 }
 
-// Welcome is OrganizationWelcomeNotification for an organization without a brand: what
-// the person can do there, by what they hold.
+// Welcome is OrganizationWelcomeNotification: what the person can do in the
+// organization, by what they hold, in its brand when one is in effect (App.Brand, and
+// From with the brand's name).
 type Welcome struct {
 	Message mailmessage.Message
 	App     mailmessage.App
+	From    mail.Address
 }
 
 // WelcomeMail writes the welcome to an organization for someone who holds the
@@ -261,7 +266,7 @@ func WelcomeMail(portal string, app mailmessage.App, person, organization, uuid 
 	lines = append(lines, "**Get help.** Every page has a step-by-step guide behind its **Help** button, and **Support** takes bug reports and feature requests. Choose which alerts reach your inbox and your phone in **My notifications** in your user menu.")
 
 	return Welcome{App: app, Message: mailmessage.Message{
-		Subject:    "Welcome to " + organization + " on IoT OS",
+		Subject:    "Welcome to " + organization + " on " + branding.MailProduct(app.Brand, "IoT OS"),
 		Greeting:   "Welcome, " + person,
 		Intro:      lines,
 		ActionText: "Open " + organization,
@@ -277,7 +282,7 @@ func (n Welcome) Messages(notification.Routes) (notification.Messages, error) {
 		return notification.Messages{}, err
 	}
 
-	return notification.Messages{Mail: mail.Message{Subject: n.Message.Subject, HTML: html, Text: text}}, nil
+	return notification.Messages{Mail: mail.Message{From: n.From, Subject: n.Message.Subject, HTML: html, Text: text}}, nil
 }
 
 // optionalText is `nullable|string|min|max`: nil when left out or blank.

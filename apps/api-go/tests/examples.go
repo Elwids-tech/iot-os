@@ -60,6 +60,8 @@ type Example struct {
 	} `json:"response"`
 	// At is the time the request was answered at, when the recording set one.
 	At string `json:"at"`
+	// Exit is a recorded command's exit status, when it is not 0.
+	Exit int `json:"exit"`
 	// Runtime is what the PHP application asked the device runtime while answering,
 	// and what the fake runtime answered; nil when it asked nothing.
 	Runtime *RuntimeExchange `json:"runtime"`

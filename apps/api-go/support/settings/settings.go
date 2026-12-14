@@ -78,6 +78,11 @@ type Settings struct {
 	// SameOriginNames: a name's portal calls the API on the name itself, through the
 	// portal's proxy; development only (PORTAL_ADDRESSES_SAME_ORIGIN).
 	SameOriginNames bool
+	// AppEnv is APP_ENV; StagingDemo and RecoveryMode are config/deployment.php's
+	// `demo_enabled` (IOT_STAGING_DEMO_ENABLED) and `recovery_mode` (IOT_RECOVERY_MODE),
+	// which the deployment and fixture commands check.
+	AppEnv                    string
+	StagingDemo, RecoveryMode bool
 	// MapStyleURL and Environment are what a portal address's runtime-config.js
 	// carries besides the brand (PUBLIC_MAP_STYLE_URL, DEPLOY_ENVIRONMENT).
 	MapStyleURL string
@@ -155,6 +160,9 @@ type Settings struct {
 	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
 	OpsEnabled bool
 	WorkerName string
+	// AgentActivityDays is how long an agent's activity is kept (IOT_AGENTS_ACTIVITY_DAYS,
+	// config/agents.php activity_days).
+	AgentActivityDays int
 	// MetricsToken is the bearer the operations metrics ask for, 32 characters or more
 	// (IOT_METRICS_TOKEN); ExpectedWorkers are the workers whose heartbeats they report
 	// (IOT_OPS_WORKERS, among the known ones) and ExpectedSimulators the simulated
@@ -351,6 +359,9 @@ func Read(env *config.Env) Settings {
 		AddressesDNSCheck:   !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
 		CertificateProbe:    env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),
 		SameOriginNames:     on(env.String("PORTAL_ADDRESSES_SAME_ORIGIN", "off")),
+		AppEnv:              env.String("APP_ENV", "production"),
+		StagingDemo:         truthy(env.String("IOT_STAGING_DEMO_ENABLED", "")),
+		RecoveryMode:        truthy(env.String("IOT_RECOVERY_MODE", "")),
 		MapStyleURL:         phpEnv(env.String("PUBLIC_MAP_STYLE_URL", "")),
 		Environment:         phpEnv(env.String("DEPLOY_ENVIRONMENT", "local")),
 		RuntimeURL:          strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
@@ -372,6 +383,7 @@ func Read(env *config.Env) Settings {
 		CAFile:                 env.String("DEVICE_MQTT_CA_FILE", "/certs/ca.crt"),
 		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:             env.String("IOT_WORKER_NAME", ""),
+		AgentActivityDays:      phpInt(env.String("IOT_AGENTS_ACTIVITY_DAYS", "90")),
 		MetricsToken:           env.String("IOT_METRICS_TOKEN", ""),
 		ExpectedWorkers: func() []string {
 			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,webhooks,scheduler,automation"), ",")

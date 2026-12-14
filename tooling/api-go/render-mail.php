@@ -12,7 +12,13 @@ declare(strict_types=1);
  *                  "action": {"text": "...", "url": "..."}, "outro": ["..."],
  *                  "salutation": "..."}]}
  *
- * Every field of a message but `intro` and `outro` may be left out. A message may
+ * Every field of a message but `intro` and `outro` may be left out. A message may carry
+ * the brand it goes out in (spec 036, research R11), which writes it in the brand's
+ * template and signs it with the brand's name; `name` and `home_url` are needed:
+ *
+ *   {"brand": {"name": "...", "logo_url": "...", "support_url": "...", "home_url": "..."}, ...}
+ *
+ * A message may
  * instead name one of the application's notifications, rendered for a person:
  *
  *   {"security_changed": {"event": "person.recovery_code_used", "details": {"remaining": 2}},
@@ -27,6 +33,9 @@ declare(strict_types=1);
  *   {"sign_up_welcome": {"organization": "...", "uuid": "...", "free_beta": true},
  *    "person": {"name": "...", "email": "..."}}
  *   {"access_requested": {"name": "...", "email": "...", "company": null, "phone": null, "message": null}}
+ *   {"certificate_expiring": {"organization": "...", "uuid": "...", "connection": "...",
+ *    "certificate": "server", "expires_at": "2026-12-24T10:00:00+00:00", "adapter": null}}
+ *    (with `brand` too, for the organization's brand)
  *
  * `app.portal` is FRONTEND_URL. The database is SQLite in memory: the welcome mail
  * reads the permissions the person holds, which are written there first.
@@ -36,7 +45,9 @@ use App\Domain\Administration\Models\OrganizationInvitation;
 use App\Domain\Administration\Notifications\OrganizationInvitationNotification;
 use App\Domain\Administration\Notifications\OrganizationWelcomeNotification;
 use App\Domain\Authentication\Notifications\PasswordResetNotification;
+use App\Domain\DeviceAdapters\Notifications\CertificateExpiringNotification;
 use App\Domain\Authentication\Notifications\SecurityChanged;
+use App\Domain\Branding\Services\MailBrand;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use App\Domain\SignUp\Notifications\AccessRequested;
@@ -65,6 +76,22 @@ foreach ([
 $app = require $api.'/bootstrap/app.php';
 $app->make(ConsoleKernel::class)->bootstrap();
 
+// A message in the brand a spec names (`brand`), or as it is.
+$branded = static function (MailMessage $message, array $spec): MailMessage {
+    if (! isset($spec['brand'])) {
+        return $message;
+    }
+    // MailBrand is made only from a billing account; the values are set on one directly.
+    $brand = (new ReflectionClass(MailBrand::class))->newInstanceWithoutConstructor();
+    (function (array $values): void {
+        $this->name = $values['name'];
+        $this->logoUrl = $values['logo_url'] ?? null;
+        $this->supportUrl = $values['support_url'] ?? null;
+        $this->homeUrl = $values['home_url'];
+    })->call($brand, $spec['brand']);
+
+    return $brand->apply($message);
+};
 $rendered = [];
 foreach ($input['messages'] as $spec) {
     if (isset($spec['organization_invitation'])) {
@@ -162,6 +189,23 @@ foreach ($input['messages'] as $spec) {
         ];
         continue;
     }
+    if (isset($spec['certificate_expiring'])) {
+        // An organization with no billing account renders the platform's mail, with links
+        // on the platform's portal; `brand` then applies a brand as MailBrand does.
+        $certificate = $spec['certificate_expiring'];
+        $organization = (new Organization)->forceFill(['name' => $certificate['organization'], 'uuid' => $certificate['uuid']])->setRelation('billingAccount', null);
+        $message = $branded((new CertificateExpiringNotification($organization, $certificate['connection'], $certificate['certificate'],
+            Carbon\CarbonImmutable::parse($certificate['expires_at']), $certificate['adapter']))->toMail(new Illuminate\Notifications\AnonymousNotifiable), $spec);
+        $markdown = $app->make(Markdown::class);
+        $rendered[] = [
+            'subject' => $message->subject,
+            'from' => $message->from,
+            'html' => (string) $markdown->render($message->markdown, $message->data()),
+            'text' => (string) $markdown->renderText($message->markdown, $message->data()),
+        ];
+
+        continue;
+    }
     if (isset($spec['security_changed']) || isset($spec['password_reset'])) {
         $person = new User(['name' => $spec['person']['name'], 'email' => $spec['person']['email']]);
         $message = isset($spec['security_changed'])
@@ -192,8 +236,10 @@ foreach ($input['messages'] as $spec) {
     if (isset($spec['salutation'])) {
         $message->salutation($spec['salutation']);
     }
+    $message = $branded($message, $spec);
     $markdown = $app->make(Markdown::class);
     $rendered[] = [
+        'from' => $message->from,
         'html' => (string) $markdown->render($message->markdown, $message->data()),
         'text' => (string) $markdown->renderText($message->markdown, $message->data()),
     ];

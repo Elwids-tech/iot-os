@@ -16620,6 +16620,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -17466,6 +17469,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -17707,6 +17713,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -22861,6 +22870,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -22985,6 +22997,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -24067,6 +24082,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -27712,6 +27730,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -27976,6 +27997,9 @@
           },
           "409": {
             "$ref": "#/components/responses/DraftConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -28424,6 +28448,9 @@
           "409": {
             "$ref": "#/components/responses/DraftConflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -28512,6 +28539,9 @@
           },
           "409": {
             "$ref": "#/components/responses/DraftConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -28851,6 +28881,9 @@
           },
           "409": {
             "$ref": "#/components/responses/DraftConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -29659,6 +29692,9 @@
           "409": {
             "$ref": "#/components/responses/DraftConflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -29968,6 +30004,9 @@
           "409": {
             "$ref": "#/components/responses/DraftConflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -30136,6 +30175,9 @@
           "409": {
             "$ref": "#/components/responses/DraftConflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -30218,6 +30260,9 @@
           },
           "409": {
             "$ref": "#/components/responses/DraftConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -33943,6 +33988,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -37767,6 +37815,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -39287,6 +39338,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -42942,6 +42996,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -43215,11 +43272,17 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
             "$ref": "#/components/responses/ValidationFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -43643,6 +43706,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -43860,6 +43926,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -44174,6 +44243,9 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -44458,6 +44530,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -44906,6 +44981,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -44986,16 +45064,6 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
-                }
-              }
-            }
-          },
           "201": {
             "description": "The scenario was created.",
             "content": {
@@ -45015,11 +45083,17 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -45134,11 +45208,14 @@
           "409": {
             "$ref": "#/components/responses/Conflict"
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -45242,7 +45319,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -45312,6 +45389,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -45426,11 +45506,17 @@
               }
             }
           },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
           }
         },
         "security": [
@@ -45813,6 +45899,9 @@
                 }
               }
             }
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
@@ -47024,6 +47113,28 @@
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ErrorMessage"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The request body is over the API's limit of 26 MiB (`post_max_size`); nothing was read. A deployment's proxy may refuse a smaller body first.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "enum": [
+                    "The POST data is too large."
+                  ]
+                }
+              }
             }
           }
         }

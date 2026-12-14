@@ -38,6 +38,59 @@ monitoring stack, one-off `migrate` and `runtime-migrate` jobs, and demo simulat
 `compose.adapters.yml` (`adapter-manager`, `adapter-worker` and `webhook-receiver`,
 all started whenever `IOT_ADAPTERS_ENABLED` is true).
 
+### The build of the API (spec 041)
+
+A release runs the PHP API until the owner decides the switch to the
+[Laravel Go build](../../specs/041-laravel-go-api/spec.md) (FR-006, FR-026). A tag
+always releases PHP. A manual dispatch can ask for `api_build: go`, and
+[`tooling/release/api_build.py`](../../tooling/release/api_build.py) refuses it, before
+any image is built and again when the manifest is assembled, while
+[`specs/041-laravel-go-api/switch-record.md`](../../specs/041-laravel-go-api/data-model.md#switch-record-switch-recordmd-phase-14)
+is missing or incomplete. `manage.py validate` and `deploy` refuse a Go manifest the
+same way, before anything changes on the host.
+
+A Go release's `release.json` says `"api_build": "go"` and carries one more image,
+`API_GO_IMAGE` (from `deploy/docker/api-go/Dockerfile`). A manifest without
+`api_build` is a PHP release, so every earlier manifest stays what it was.
+[`compose.api-go.yml`](../../deploy/release/compose.api-go.yml) (and
+`compose.adapters.api-go.yml` with adapters) then runs `api`, every worker, the
+scheduler and `adapter-worker` from the Go image as user 33, with
+[`api-web.go.conf`](../../deploy/release/api-web.go.conf) proxying to it on port 8000.
+A release never mixes the two in the API family. The PHP image stays only as the
+one-shot `migrate` tool: the PHP migrations own the schema until the switch (FR-014),
+and the permission seeder, `devices:reprovision-broker`, `deployment:quarantine-restore`
+and the probes run there. The API's own commands (`deployment:staging`,
+`devices:prepare-simulator`, `deployment:activate-staging`, `branding:serving-name`)
+run in the Go `api` container as `/app/api <command>`, with the same options, lines and
+exit codes as artisan's; their private files go to `/app/storage/app/private`, the
+same host folder PHP writes as `/var/www/html/storage/app/private`.
+
+Every release, PHP's too, has the superuser create the schema `api_go` (owned by
+`iot_api`) before the migrations, as it does `pg_trgm`: spec 041's migration creates
+`api_go` only when it is missing, and `iot_api` may not create schemas. A new database
+gets it from `init-db.sql`. A deploy of a release with spec 041 from tooling older than
+this step stops in `migrate` with `permission denied for database iot`; on that host,
+once, run as the superuser in the database `iot`:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api;
+```
+
+then reconcile and remove `DEPLOYMENT_INCOMPLETE` as for any stopped deploy, and deploy
+again.
+
+A Go release needs `API_GO_DB_PASSWORD` in the environment file: 64 hex characters
+(`openssl rand -hex 32`), kept with the other generated secrets. `deploy` creates the
+role `iot_api_go` after the migrations
+([`api-go-role.sql`](../../deploy/release/api-go-role.sql)), then runs the Go
+`api:claim` and the Go application's own `migrate` (its sessions, queue and cache
+tables in `api_go`) before it starts the API family, so no worker or scheduled minute
+starts without them. Deploying a PHP release over a Go one runs
+PHP's `api:claim` the same way (the way back). A deploy from PHP to PHP claims
+nothing, as before. The claim refuses while the other build has queued work: let it
+finish, or clear it as the switch's operations guide says (spec 041, T089), then
+remove `DEPLOYMENT_INCOMPLETE` and deploy again.
+
 ## Private inputs
 
 Never commit these, paste expanded Compose configuration anywhere, or put them in
@@ -248,7 +301,8 @@ left, or has not been readable for an hour. **Portal addresses** marks the domai
    `certificates --dry-run` tests renewal without installing anything.
 6. Create the first administrator:
    `php artisan deployment:administrator EMAIL --output=<new private file>` in the
-   API container. It refuses existing accounts.
+   API container (`/app/api deployment:administrator ...` in a Go release). It refuses
+   existing accounts.
    For a demo staging environment only, `manage.py staging` creates two tenants,
    fixture accounts on `example.test`, simulators and the GPS dashboard.
 7. Take a backup immediately and test a restore on a disposable host before
