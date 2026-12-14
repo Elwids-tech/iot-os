@@ -1627,8 +1627,13 @@ Notes from building Phase 4:
   organization's own and give it its access, broker-admin's refusal a 503.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
-- [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
-  assemble one while switch-record.md is incomplete (FR-006)
+- [x] T084 [US4] Release image and release tooling for a Go build, refusing to
+  assemble one while switch-record.md is incomplete (FR-006). `release.json` names
+  `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the
+  whole API family; `tooling/release/api_build.py` defines a complete switch record
+  (data-model) and refuses in the release workflow, in the manifest step and in
+  `manage.py validate`/`deploy`. PHP releases compose, deploy and write their manifest
+  as before
 
 ## Phase 14: Switch readiness — User Story 5 (P3)
 

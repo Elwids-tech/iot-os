@@ -26,6 +26,8 @@ import urllib.parse
 
 import yaml
 
+import api_build
+
 ROOT = Path(__file__).resolve().parents[2]
 RELEASE = ROOT / "deploy/release"
 IMAGES = ("API_IMAGE", "API_WEB_IMAGE", "PORTAL_IMAGE", "ADMIN_IMAGE", "RUNTIME_IMAGE", "SIMULATOR_IMAGE")
@@ -38,6 +40,8 @@ BROKER = "mqtt"
 ADAPTER_SERVICES = ("adapter-manager", "adapter-worker", "webhook-receiver")
 BROKER_UID = 1883
 BROKER_KEYS = ("DEVICE_BROKER_ADMIN_TOKEN", "MOSQUITTO_ADMIN_PASSWORD")
+# The Go build of the API's database password (spec 041); only a Go release needs it.
+API_GO_DB_PASSWORD = "API_GO_DB_PASSWORD"
 
 
 def read_env(path):
@@ -183,6 +187,8 @@ class Deployment:
             self.release_text = self.manifest.read_text()
             self.images = json.loads(self.release_text)
             self.env.update(self.images["images"])
+        # A manifest without api_build is a PHP release (spec 041, FR-006).
+        self.api_build = api_build.build_of(self.images) if self.manifest else "php"
         self.state = Path(self.env["STATE_DIR"])
         self.config = Path(self.env["CONFIG_DIR"])
 
@@ -196,9 +202,25 @@ class Deployment:
         if self.env.get("IOT_ADAPTERS_ENABLED", "false").lower() == "true":
             overlays += ["-f", RELEASE / "compose.adapters.yml"]
             names += ADAPTER_SERVICES
+        if self.api_build == "go":
+            # The whole API family moves together, the adapter worker included (FR-002).
+            overlays += ["-f", RELEASE / "compose.api-go.yml"]
+            if self.adapters_enabled:
+                overlays += ["-f", RELEASE / "compose.adapters.api-go.yml"]
         env["EXPECTED_SERVICES"] = ",".join(names)
         return run(["docker", "compose", "--project-directory", RELEASE, "--env-file", self.env_path,
                     "-f", RELEASE / "compose.yml", *overlays, *profiles, *args], env=env, **kwargs)
+
+    def php_tool(self, *args, **kwargs):
+        """Run a one-shot PHP command (artisan, a probe) where the release keeps PHP.
+
+        In a PHP release that is the running API container, as always. In a Go release
+        the PHP image remains only as the `migrate` tool, which reads the same
+        environment and storage.
+        """
+        if self.api_build == "go":
+            return self.compose("run", "--rm", "--no-deps", "-T", "migrate", *args, **kwargs)
+        return self.compose("exec", "-T", "api", *args, **kwargs)
 
     @property
     def adapters_enabled(self):
@@ -321,6 +343,14 @@ class Deployment:
             raise ValueError("A release manifest is required")
         expected = set(IMAGES)
         actual = set(self.images["images"])
+        if self.api_build == "go":
+            # Refused before anything else about the build: no Go release before the switch.
+            api_build.refuse_incomplete_switch("go")
+            expected |= {api_build.GO_IMAGE}
+            if actual not in (expected, expected | set(ADAPTER_IMAGES)):
+                raise ValueError("A Go release manifest must contain six application images, API_GO_IMAGE and optionally both adapter images")
+            if not re.fullmatch(r"[a-f0-9]{64}", self.env.get(API_GO_DB_PASSWORD, "")):
+                raise ValueError("A Go release needs API_GO_DB_PASSWORD: 64 hex characters (openssl rand -hex 32); keep it in the environment file")
         if actual not in (expected, expected | set(ADAPTER_IMAGES)):
             raise ValueError("Release manifest must contain six application images and optionally both adapter images")
         if self.adapters_enabled:
@@ -473,6 +503,7 @@ class Deployment:
         self.compose("pull", stdout=subprocess.DEVNULL)
         self.broker_init()
         old_manifest = self.config / "current-release.json"
+        previous_build = api_build.build_of(json.loads(old_manifest.read_text())) if old_manifest.exists() else "php"
         if old_manifest.exists():
             # Back up with the currently running release, not new images.
             current = Deployment(self.env_path, old_manifest)
@@ -490,6 +521,9 @@ class Deployment:
         # Extensions the migrations use need the superuser: the application role may not create
         # them (spec 009's pg_trgm stopped the first deploy of its release on the pilot).
         self.database_command("psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c", "CREATE EXTENSION IF NOT EXISTS pg_trgm", stdout=subprocess.DEVNULL)
+        if self.api_build == "go":
+            # The PHP migration that creates `api_go` needs a right iot_api lacks.
+            self.database_command("psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c", "CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api", stdout=subprocess.DEVNULL)
         # Generated files are atomically replaced. Recreate their bind mounts so
         # Docker cannot retain the previous config inode after a release.
         self.compose("up", "-d", "--force-recreate", "--wait", "nats", BROKER, stdout=subprocess.DEVNULL)
@@ -499,6 +533,10 @@ class Deployment:
         self.compose("run", "--rm", "runtime-migrate", stdout=subprocess.DEVNULL)
         self.compose("run", "--rm", "migrate", "php", "artisan", "db:seed", "--class=PermissionSeeder", "--force", stdout=subprocess.DEVNULL)
         self.compose("run", "--rm", "migrate", "php", "artisan", "devices:reprovision-broker", stdout=subprocess.DEVNULL)
+        # One owner per database (FR-005): claim it for this release's build when it or
+        # the release before it is Go. PHP to PHP never claims, as before.
+        if self.api_build == "go" or previous_build == "go":
+            self.claim()
         services = yaml.safe_load((RELEASE / "compose.yml").read_text())["services"]
         # The broker and broker-admin are already up; recreating them would drop every device again.
         applications = [name for name, service in services.items() if not service.get("profiles") and name not in ("timescaledb", "nats", BROKER, "broker-admin")]
@@ -511,6 +549,25 @@ class Deployment:
         self.smoke()
         private_write(old_manifest, self.release_text)
         (self.config / "DEPLOYMENT_INCOMPLETE").unlink()
+
+    def claim(self):
+        """Make the database this release's build's (spec 041, FR-005, FR-027).
+
+        The API family is stopped by now; `api:claim` waits up to a minute for its
+        heartbeats to go stale, refuses while the other build has queued work (which the
+        operator lets finish or clears by hand, docs/ops/release.md) and signs everyone
+        out. A refusal leaves DEPLOYMENT_INCOMPLETE for review.
+        """
+        if self.api_build == "go":
+            password = self.env[API_GO_DB_PASSWORD]
+            if not re.fullmatch(r"[a-f0-9]{64}", password):
+                raise ValueError("Unsafe generated database credential")
+            # On standard input, so the password is never on a command line.
+            sql = (RELEASE / "api-go-role.sql").read_text().replace("__"+API_GO_DB_PASSWORD+"__", password)
+            self.database_command("psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-q", input=sql.encode(), stdout=subprocess.DEVNULL)
+            self.compose("run", "--rm", "--no-deps", "-T", "api", "/app/api", "api:claim", "--by=release", "--wait=60", stdout=subprocess.DEVNULL)
+        else:
+            self.compose("run", "--rm", "--no-deps", "-T", "api", "php", "artisan", "api:claim", "--by=release", "--wait=60", stdout=subprocess.DEVNULL)
 
     def restic(self, backup_env, *args, **kwargs):
         if not backup_env:
@@ -687,13 +744,13 @@ class Deployment:
             raise ValueError("Demo bootstrap is staging-only")
         private = self.state / "app/app/private"
         filename = "staging-accounts-"+str(int(time.time()))+".json"
-        self.compose("exec", "-T", "api", "php", "artisan", "deployment:staging", "--output=/var/www/html/storage/app/private/"+filename, stdout=subprocess.DEVNULL)
+        self.php_tool("php", "artisan", "deployment:staging", "--output=/var/www/html/storage/app/private/"+filename, stdout=subprocess.DEVNULL)
         for name, flag in (("meter", []), ("gps", ["--gps"])):
-            self.compose("exec", "-T", "api", "php", "artisan", "devices:prepare-simulator", *flag, "--broker=ssl://mqtt."+self.env["DOMAIN"]+":8883", "--ca=/etc/ssl/certs/ca-certificates.crt", "--output=/var/www/html/storage/app/private/"+name+".json", stdout=subprocess.DEVNULL)
+            self.php_tool("php", "artisan", "devices:prepare-simulator", *flag, "--broker=ssl://mqtt."+self.env["DOMAIN"]+":8883", "--ca=/etc/ssl/certs/ca-certificates.crt", "--output=/var/www/html/storage/app/private/"+name+".json", stdout=subprocess.DEVNULL)
             shutil.copy2(private / (name+".json"), self.state / "simulator-config" / (name+".json"))
         self.compose("--profile", "demo", "up", "-d", "simulator", "gps-simulator", stdout=subprocess.DEVNULL)
         time.sleep(10)
-        self.compose("exec", "-T", "api", "php", "artisan", "deployment:activate-staging", stdout=subprocess.DEVNULL)
+        self.php_tool("php", "artisan", "deployment:activate-staging", stdout=subprocess.DEVNULL)
         print("Staging fixtures prepared; new account credentials: "+str(private / filename))
 
     def metrics(self):
@@ -757,7 +814,7 @@ class Deployment:
             raise RuntimeError("Portal address smoke check failed: an unclaimed name did not reach the API as its own host")
         # A claimed name, when there is one: the proxy may get its certificate, serves one
         # that has not expired, and the portal starts there as that address.
-        line = self.compose("exec", "-T", "api", "php", "artisan", "branding:serving-name", stdout=subprocess.PIPE, text=True).stdout.strip()
+        line = self.php_tool("php", "artisan", "branding:serving-name", stdout=subprocess.PIPE, text=True).stdout.strip()
         if not line:
             print("No claimed name serves yet: its certificate and start-up were not checked.", file=sys.stderr)
             return
