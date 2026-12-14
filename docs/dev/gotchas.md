@@ -601,7 +601,7 @@ Things that have cost time before. Add to this list when something surprises you
   `_token` from the body before the handler runs, so a workflow draft over 1000 fields
   got 413 although its handler lifted the limit; replays with a token never showed
   it. A route that takes large documents carries `LargeJSON: true` in
-  `apps/api-go/routes/api.go`, which lifts the field limit first; the body limit stays.
+  `apps/api-go/routes/api.go`, which lifts the field limit first.
 - **The Go tests' memory session store cannot end other sessions.** Laravel Go's
   `DestroyOtherSessions` works only with a store that indexes sessions by person (the
   database store, as the stack runs). A test of "ends the person's other sign-ins"
@@ -677,11 +677,12 @@ Things that have cost time before. Add to this list when something surprises you
 - **Laravel Go limits a JSON body as PHP limits a form.** The framework counts every
   JSON member and list item against `MaxInputVars` (1000) and takes a body of 2 MiB;
   PHP counts fields in forms only and takes a body up to `post_max_size` (26 MiB in
-  `deploy/docker/api/uploads.ini`). A route that takes a large JSON document (an
-  automation of a hundred nodes, a simulation of a thousand steps, a runtime batch)
-  answers 413 on Go where PHP accepts it. Such a handler lifts the limits before it
-  reads the body: `limits.Fields, limits.Body = web.NoLimit, runtimeBodyLimit`
-  (`domain/devices/workflowauthoring.go`, `domain/devices/runtime.go`).
+  `deploy/docker/api/uploads.ini`), refusing a larger one with Laravel's
+  `ValidatePostSize` (413, `The POST data is too large.`) before authentication, on
+  every route. The Go build does the same in `api.PostSize`, a global middleware that
+  also lifts the body limit to 26 MiB; the field limit is lifted on routes marked
+  `LargeJSON` (above). A release's nginx refuses a body over 20 MiB first, for both
+  builds.
 - **Laravel Go's validation does not answer as PHP's does.** It binds `"true"` into a
   `bool` (PHP's `boolean` refuses it), says "must be a list." for "must be an
   array.", stops at a field's type (one message where PHP gives two) and has no

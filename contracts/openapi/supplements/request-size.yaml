@@ -1,0 +1,128 @@
+# A request body over PHP's post_max_size (26 MiB, deploy/docker/api/uploads.ini) is
+# refused by Laravel's ValidatePostSize before any route runs. It is documented on the
+# routes that take large JSON documents, where a body that size is plausible (spec 041).
+components:
+  responses:
+    PayloadTooLarge:
+      description: >-
+        The request body is over the API's limit of 26 MiB (`post_max_size`); nothing was
+        read. A deployment's proxy may refuse a smaller body first.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [message]
+            properties:
+              message:
+                type: string
+                enum: [The POST data is too large.]
+operations:
+  POST /v1/organizations/{organization}/workflows/dag/validate:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/workflows:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  PUT /v1/organizations/{organization}/workflows/{workflow}:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/workflows/{workflow}/simulate:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/workflows/{workflow}/deployments:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  PUT /v1/organizations/{organization}/workflows/{workflow}/layout:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/workflows/{workflow}/scenarios:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  PUT /v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}/runs:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/dashboards:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  PUT /v1/organizations/{organization}/dashboards/{dashboard}:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/device-profiles:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  PATCH /v1/organizations/{organization}/device-profiles/{profile}:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/validate:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/compile:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/preview:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  PUT /v1/organizations/{organization}/device-profiles/{profile}/parameter-order:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  PUT /v1/organizations/{organization}/device-profiles/{profile}/group-order:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/transport-bindings:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/device-profiles/{profile}/transport-bindings/{binding}/parameter-mappings:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/devices/{device}/validate:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/adapter-connections/{connection}/endpoints:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/adapter-connections/{connection}/point-map/suggest:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/adapter-connections/{connection}/point-map/command-points:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/device-adapters/point-map/device-type:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/gateways/{gateway}/bulk-onboardings:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
+  POST /v1/organizations/{organization}/location-map/query:
+    responses:
+      '413':
+        $ref: '#/components/responses/PayloadTooLarge'
