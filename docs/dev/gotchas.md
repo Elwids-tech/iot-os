@@ -595,6 +595,13 @@ Things that have cost time before. Add to this list when something surprises you
   which strips every `\s` under `/u` plus `Str::INVISIBLE_CHARACTERS`; a title of
   `"\u{2003}ab"` is `"ab"` and fails `min:3`. The Go build's `input.Trimmed` does the
   same.
+- **A Go handler that lifts the request limits is too late for the portal.** PHP takes
+  a JSON body of any number of fields (`max_input_vars` counts forms only); Laravel
+  Go allows 1000. On a request from the portal the session stack's CSRF check reads
+  `_token` from the body before the handler runs, so a workflow draft over 1000 fields
+  got 413 although its handler lifted the limit; replays with a token never showed
+  it. A route that takes large documents carries `LargeJSON: true` in
+  `apps/api-go/routes/api.go`, which lifts the field limit first; the body limit stays.
 - **The Go tests' memory session store cannot end other sessions.** Laravel Go's
   `DestroyOtherSessions` works only with a store that indexes sessions by person (the
   database store, as the stack runs). A test of "ends the person's other sign-ins"
