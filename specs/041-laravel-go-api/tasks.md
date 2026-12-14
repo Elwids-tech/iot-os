@@ -1036,6 +1036,13 @@ Notes from building Phase 4:
   ActivateSources job, which redeploys once, and is kept in the cache the API and its
   workers share for a day. An OPC UA data source's batch answers "not available in this
   build" until OPC UA deployments, as its redeployment would.
+  Part 16d (#512) accepts a connection's server certificate and sets its write
+  sign-in and writing switch (adapterConnection.acceptCertificate, setWriteSignIn,
+  clearWriteSignIn and writing), on the connection's own columns, which the OPC UA
+  deployments read. `adapters.AcceptedRedeploys` and `adapters.WriteRedeploys` name
+  the data sources PHP redeploys (AdapterService::redeployOnce, BuildingWrites::redeploy);
+  until OPC UA deployments a change that would redeploy one answers "not available in
+  this build" before it changes anything, and the FollowWriteSwitches job is not ported.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
