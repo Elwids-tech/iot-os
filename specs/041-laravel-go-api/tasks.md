@@ -1580,6 +1580,12 @@ Notes from building Phase 4:
   the adapter manager) and `pointMap.suggest` (the ticked points read once and each
   storable one suggested as a reading, keyed as Str::snake keys it, with what the
   server lets be written of it). The rules gained `required_unless`.
+  `pointMap.commandPoints` follows: a point map held to its contract and its rules
+  (PointMaps::validate) and the server asked what each reading's point allows. The
+  contract check is `support/contracts`, which holds a value to a schema of contracts/ as
+  opis/json-schema's CompliantValidator does (its keyword groups, its error limit, PHP's
+  arrays), checked against PHP's answers for over ten thousand changed point maps; the
+  rules keep to `point-map.v1.rules.json`.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

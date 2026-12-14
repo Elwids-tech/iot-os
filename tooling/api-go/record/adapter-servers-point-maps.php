@@ -6,7 +6,7 @@ declare(strict_types=1);
  * Building a point map (spec 041, Part 13j): equipment like one mapped, and readings
  * suggested from the server's points, with the adapter manager faked. Run by
  * record-examples.php after adapter-reads.php, in its scope: its fixtures
- * (`adapter-reads.setup`) are put back first, with "Annex BMS" paused
+ * (`adapter-reads.setup`) are put back first, with a paused copy of "Annex BMS"
  * (`point-maps.setup`), and taken away again at the end.
  */
 
@@ -15,8 +15,13 @@ use Illuminate\Support\Facades\RateLimiter;
 
 $app = $boot();
 DB::unprepared($adapterReadsSetup);
+// A paused copy of "Annex BMS"; "Floor 3 BMS" and "Annex BMS" share the cases
+// between them, sixty a minute each.
 $pointMapsSetup = <<<'SQL'
-    update public.adapter_connections set state = 'paused' where uuid = '00000000-0000-4000-8000-0000000ad061'
+    create temporary table point_maps_copy as select * from public.adapter_connections where id = 970032;
+    update point_maps_copy set id = 970039, uuid = '00000000-0000-4000-8000-0000000ad069', name = 'Paused BMS', state = 'paused';
+    insert into public.adapter_connections select * from point_maps_copy;
+    drop table point_maps_copy;
     SQL;
 DB::unprepared($pointMapsSetup);
 $examples['point-maps.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $pointMapsSetup, 'headers' => new stdClass],
@@ -27,6 +32,7 @@ $pointMapsOrder = [];
 $pointMapsPrefix = '/api/v1/organizations/'.$acme->uuid.'/adapter-connections';
 $pointMapsFloor = $pointMapsPrefix.'/00000000-0000-4000-8000-0000000ad060';
 $pointMapsAnnex = $pointMapsPrefix.'/00000000-0000-4000-8000-0000000ad061';
+$pointMapsPaused = $pointMapsPrefix.'/00000000-0000-4000-8000-0000000ad069';
 $pointMapsHarbour = $pointMapsPrefix.'/00000000-0000-4000-8000-0000000ad062';
 $pointMapsAnswers = static fn (array $body, int $status = 200): array => ['status' => $status, 'body' => json_encode($body, JSON_UNESCAPED_SLASHES)];
 $pointMapsStep = static function (string $name, object $who, string $method, string $path, ?array $body, int $status, ?array $manager = null) use (&$pointMapsOrder, $expect): void {
@@ -75,7 +81,7 @@ $pointMapsStep('similar.bad-address', $pointMapsAsha, 'POST', $pointMapsFloor.'/
 $pointMapsStep('similar.reason', $pointMapsAsha, 'POST', $pointMapsFloor.'/nodes/similar', [
     'equipment' => $pointMapsEquipment, 'by' => 'type', 'points' => [['key' => 'flow', 'name' => 'Flow']],
 ], 422, [$pointMapsAnswers(['reason' => 'unreachable', 'message' => 'Nothing answered.', 'fix' => 'Check the address.'])]);
-$pointMapsStep('similar.paused', $pointMapsAsha, 'POST', $pointMapsAnnex.'/nodes/similar', [
+$pointMapsStep('similar.paused', $pointMapsAsha, 'POST', $pointMapsPaused.'/nodes/similar', [
     'equipment' => $pointMapsEquipment, 'by' => 'type', 'points' => [['key' => 'flow', 'name' => 'Flow']],
 ], 409);
 $pointMapsStep('similar.elsewhere', $pointMapsAsha, 'POST', $pointMapsHarbour.'/nodes/similar', [
@@ -109,8 +115,63 @@ $pointMapsStep('suggest.invalid', $pointMapsAsha, 'POST', $pointMapsFloor.'/poin
 $pointMapsStep('suggest.bad-address', $pointMapsAsha, 'POST', $pointMapsFloor.'/point-map/suggest', ['points' => [['node' => 'L03', 'name' => 'L03']]], 422);
 $pointMapsStep('suggest.reason', $pointMapsAsha, 'POST', $pointMapsFloor.'/point-map/suggest', ['points' => [['node' => 'nsu=urn:example:bms;s=X', 'name' => 'X']]], 422,
     [$pointMapsAnswers(['reason' => 'timeout', 'message' => 'The server took too long.', 'fix' => null])]);
-$pointMapsStep('suggest.paused', $pointMapsAsha, 'POST', $pointMapsAnnex.'/point-map/suggest', ['points' => [['node' => 'nsu=urn:example:bms;s=X', 'name' => 'X']]], 409);
+$pointMapsStep('suggest.paused', $pointMapsAsha, 'POST', $pointMapsPaused.'/point-map/suggest', ['points' => [['node' => 'nsu=urn:example:bms;s=X', 'name' => 'X']]], 409);
 $pointMapsStep('viewer.suggest', $pointMapsVik, 'POST', $pointMapsFloor.'/point-map/suggest', ['points' => [['node' => 'nsu=urn:example:bms;s=X', 'name' => 'X']]], 403);
+
+/* The command points of a map: every case of the point map contract and of its rules
+   (contracts/pointmaps/v1), the valid ones asked of the server; refused input. */
+
+$pointMapsContracts = dirname(__DIR__, 3).'/contracts/pointmaps/v1/';
+$pointMapsCases = [
+    ...json_decode((string) file_get_contents($pointMapsContracts.'point-map.v1.cases.json'), true, 512, JSON_THROW_ON_ERROR),
+    ...json_decode((string) file_get_contents($pointMapsContracts.'point-map.v1.rules.json'), true, 512, JSON_THROW_ON_ERROR),
+];
+// What the server says of each reading's point on the first equipment: the second has
+// no data type, the third is not found, the others alternate writable.
+$pointMapsCheck = static function (array $map) use ($pointMapsAnswers): array {
+    $rows = [];
+    foreach (array_values($map['readings']) as $i => $reading) {
+        if ($i === 2) {
+            continue;
+        }
+        $rows[] = ['key' => $reading['key'], 'node_id' => 's=P'.$i, 'namespace_uri' => 'urn:example:bms', 'data_type' => $i === 1 ? null : $reading['data_type'],
+            'writable' => $i % 2 === 0, 'range' => $i === 3 ? [5, 1] : [0, 100], 'states' => $reading['data_type'] === 'state' ? ['Auto', null, 'Manual'] : null];
+    }
+
+    return [$pointMapsAnswers(['equipment' => [['source_id' => $map['equipment'][0]['source_id'], 'readings' => $rows]], 'problems' => []])];
+};
+$pointMapsBroken = 0;
+foreach ($pointMapsCases as $i => $case) {
+    // A schema case says whether it is valid; a rules case lists its problems, and those
+    // that need the server's answer are not found without it.
+    $broken = isset($case['problems']) ? array_diff(array_column($case['problems'], 'rule'), ['not_writable', 'limits_wider', 'states_unknown']) !== [] : ! $case['valid'];
+    $pointMapsBroken += $broken ? 1 : 0;
+    $pointMapsStep('command-points.case-'.$i, $pointMapsAsha, 'POST', ($i % 2 ? $pointMapsAnnex : $pointMapsFloor).'/point-map/command-points', ['point_map' => $case['data']],
+        $broken ? 422 : 200, $broken ? null : $pointMapsCheck($case['data']));
+}
+$pointMapsBase = $pointMapsCases[0]['data'];
+$pointMapsWith = static function (array $changes) use ($pointMapsBase): array {
+    return array_replace_recursive($pointMapsBase, $changes);
+};
+foreach ([
+    'not-a-map' => ['point_map' => 'map'],
+    'none' => [],
+    'list' => ['point_map' => [1, 2]],
+    'empty-readings' => ['point_map' => [...$pointMapsBase, 'readings' => [], 'equipment' => [], 'extra' => true]],
+    'wrong-everything' => ['point_map' => ['version' => 2, 'protocol' => 'modbus', 'rhythm_seconds' => 59.5, 'readings' => [['key' => '9', 'name' => '', 'data_type' => 'x', 'unit' => 5,
+        'report' => ['sample_ms' => 999, 'deadband' => ['kind' => 'percent', 'value' => -1]], 'address' => ['relative_path' => [['name' => 'n']]], 'command' => ['limits' => [1]]]],
+        'equipment' => [['source_id' => ' ', 'display_name' => 'Box', 'address' => ['namespace_uri' => 'urn:x', 'path' => []], 'overrides' => ['1x' => []], 'missing' => ['a', 'a']]]]],
+    'whole-floats' => ['point_map' => $pointMapsWith(['version' => 1.0, 'rhythm_seconds' => 300.0, 'readings' => [['report' => ['sample_ms' => 10000.0]]]])],
+    'automatic-boolean' => ['point_map' => $pointMapsWith(['readings' => [['data_type' => 'boolean', 'scale' => 2, 'command' => ['state_key' => 'nobody', 'override' => ['automatic' => 1]]]]])],
+] as $name => $body) {
+    $pointMapsStep('command-points.'.$name, $pointMapsAsha, 'POST', $pointMapsFloor.'/point-map/command-points', $body, $name === 'whole-floats' ? 200 : 422,
+        $name === 'whole-floats' ? $pointMapsCheck($pointMapsBase) : null);
+}
+$pointMapsStep('command-points.reason', $pointMapsAsha, 'POST', $pointMapsFloor.'/point-map/command-points', ['point_map' => $pointMapsBase], 422,
+    [$pointMapsAnswers(['reason' => 'timeout', 'message' => 'The server took too long.', 'fix' => null])]);
+$pointMapsStep('command-points.paused', $pointMapsAsha, 'POST', $pointMapsPaused.'/point-map/command-points', ['point_map' => $pointMapsBase], 409);
+$pointMapsStep('command-points.paused-invalid', $pointMapsAsha, 'POST', $pointMapsPaused.'/point-map/command-points', ['point_map' => ['version' => 1]], 422);
+$pointMapsStep('viewer.command-points', $pointMapsVik, 'POST', $pointMapsFloor.'/point-map/command-points', ['point_map' => $pointMapsBase], 403);
 
 $examples['point-maps.order'] = ['request' => ['method' => 'ORDER', 'path' => '', 'body' => $pointMapsOrder, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
@@ -123,7 +184,7 @@ foreach ([$admin, $viewer] as $limited) {
 }
 // The `opcua-browse` counts these requests left: adapter-servers.php, after this,
 // records its rate-limit headers from a fresh minute.
-foreach (['ad060', 'ad061', 'ad062'] as $pointMapsConnection) {
+foreach (['ad060', 'ad061', 'ad062', 'ad069'] as $pointMapsConnection) {
     RateLimiter::clear(md5('opcua-browse'.'opcua-browse-organization:'.$acme->uuid.':00000000-0000-4000-8000-0000000'.$pointMapsConnection));
 }
 DB::unprepared($adapterReadsCleanup);

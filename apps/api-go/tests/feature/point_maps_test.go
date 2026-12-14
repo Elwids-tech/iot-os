@@ -2,14 +2,15 @@ package feature_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"app/tests"
 )
 
-// Building a point map (spec 041, Part 13j): equipment like one mapped and readings
-// suggested from the server's points, replayed in the order the PHP application was
+// Building a point map (spec 041, Part 13j): equipment like one mapped, readings
+// suggested from the server's points and the command points of a map, replayed in the order the PHP application was
 // asked, with the adapter manager faked as it was and asked what it was asked.
 func Test_domain_deviceAdapters_point_maps(t *testing.T) {
 	var setup, paused string
@@ -26,7 +27,7 @@ func Test_domain_deviceAdapters_point_maps(t *testing.T) {
 	if len(order) < 10 {
 		t.Fatalf("only %d requests were recorded", len(order))
 	}
-	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_ADAPTERS_ENABLED": "true"})
+	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_ADAPTERS_ENABLED": "true", "IOT_CONTRACTS_PATH": filepath.Join(tests.Root(), "contracts")})
 	exec(t, client, setup)
 	exec(t, client, paused)
 	browsers := map[string]*tests.Browser{}
