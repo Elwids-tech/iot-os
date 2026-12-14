@@ -20,7 +20,6 @@ import (
 	"app/domain/authentication"
 	"app/domain/authorization"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/input"
 	"app/support/manager"
 	"app/support/php"
@@ -31,10 +30,6 @@ import (
 // Data sources saved and deleted (spec 041, Part 13g): AdapterController::store,
 // update and destroy with AdapterService::fields, save, persist and delete. A save
 // edits the draft revision in place until a deployment uses it (ADR-055).
-
-// OPCUASaves names what this build does not do yet: an OPC UA data source's save
-// checks its point map against the server and may publish a device type revision.
-const OPCUASaves = "OPC UA data source saves"
 
 // artifactClass is the model a missing device type revision is reported as.
 const artifactClass = `App\Domain\DeviceProfiles\Models\DeviceProfileArtifact`
@@ -255,13 +250,29 @@ func saveSource(ctx context.Context, organization int64, fields *php.Object, act
 	if artifact.ProfileStatus == "archived" {
 		return 0, unprocessable("This profile is archived. Restore it before using it."), nil
 	}
+	var connection *connectionRow
 	if text(get(get(v, "source"), "type")) == "opcua" {
-		return 0, conformance.Refuse(OPCUASaves, conformance.NotPorted), nil
+		var adapter int64
+		if existing != nil {
+			adapter = existing.ID
+		}
+		source, found, refused, err := pointMapSource(ctx, organization, get(v, "source"), artifact, adapter)
+		if refused != nil || err != nil {
+			return 0, refused, err
+		}
+		v.Set("source", source)
+		// A command point's parameter accepts commands: the device type gets a revision
+		// with exactly that, published here, when it does not have one (spec 040 FR-005).
+		if artifact, refused, err = deviceTypeFor(ctx, artifact, source.Values["point_map"], found); refused != nil || err != nil {
+			return 0, refused, err
+		}
+		v.Set("artifact_uuid", artifact.UUID)
+		connection = found
 	}
 	var id int64
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		var err error
-		id, err = persist(ctx, organization, v, actor, existing, expected, artifact)
+		id, err = persist(ctx, organization, v, actor, existing, expected, artifact, connection)
 
 		return err
 	})
@@ -289,7 +300,7 @@ func syncLater(ctx context.Context, id int64) error {
 }
 
 // persist is AdapterService::persist, in the save's transaction.
-func persist(ctx context.Context, organization int64, v *php.Object, actor int64, existing *adapterRow, expected php.Value, artifact *artifactRow) (int64, error) {
+func persist(ctx context.Context, organization int64, v *php.Object, actor int64, existing *adapterRow, expected php.Value, artifact *artifactRow, connection *connectionRow) (int64, error) {
 	if _, err := db.Exec(ctx, `select id from public.organizations where id = ? for update`, organization); err != nil {
 		return 0, err
 	}
@@ -391,6 +402,9 @@ func persist(ctx context.Context, organization int64, v *php.Object, actor int64
 		secrets.Set("password", password)
 	case "poll":
 		secrets = kept("api_key", "token", "username", "password", "ca_certificate")
+	case "opcua":
+		// The connection keeps its own secrets; each revision snapshots them below.
+		secrets = php.NewObject()
 	default:
 		secrets = kept("username", "password", "ca_certificate")
 	}
@@ -400,6 +414,22 @@ func persist(ctx context.Context, organization int64, v *php.Object, actor int64
 	}
 	fixtures := php.EncodeKeepingZeros(get(v, "fixtures"), true)
 	settings := php.EncodeStored(source, false)
+	// A revision carries the connection as it was saved: its settings in the definition
+	// (so a changed certificate makes a new revision) and its secrets in the encrypted
+	// snapshot (spec 038 T049).
+	var connectionID *int64
+	revisionSecrets, sealedSnapshot := secrets, sealed
+	var payload *php.Object
+	if connection != nil {
+		connectionID = &connection.ID
+		if payload, err = connectionPayload(ctx, connection); err != nil {
+			return 0, err
+		}
+		revisionSecrets = asObject(payload.Values["secrets"])
+		if sealedSnapshot, err = sealedSecrets(ctx, revisionSecrets); err != nil {
+			return 0, err
+		}
+	}
 
 	var id int64
 	if adapter == nil {
@@ -408,9 +438,9 @@ func persist(ctx context.Context, organization int64, v *php.Object, actor int64
 			return 0, err
 		}
 		id, err = db.SelectOne[int64](ctx, `insert into public.device_adapters (uuid, organization_id, created_by, name, device_profile_artifact_id, draft_revision,
-				code, fixtures, source, secrets, ingest_id, created_at, updated_at)
-			values (?::uuid, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?) returning id`,
-			text(get(v, "request_uuid")), organization, actor, get(v, "name"), artifact.ID, get(v, "code"), fixtures, settings, sealed, ingest, wall(now), wall(now))
+				code, fixtures, source, secrets, ingest_id, adapter_connection_id, created_at, updated_at)
+			values (?::uuid, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?) returning id`,
+			text(get(v, "request_uuid")), organization, actor, get(v, "name"), artifact.ID, get(v, "code"), fixtures, settings, sealed, ingest, connectionID, wall(now), wall(now))
 		if err != nil {
 			return 0, err
 		}
@@ -432,13 +462,16 @@ func persist(ctx context.Context, organization int64, v *php.Object, actor int64
 			sameSecrets = php.Identical(php.Array(opened), php.Array(secrets))
 		}
 		if _, err := db.Exec(ctx, `update public.device_adapters set name = ?, device_profile_artifact_id = ?, draft_revision = draft_revision + 1, code = ?, fixtures = ?,
-				source = case when ? then source else ?::json end, secrets = case when ? then secrets else ? end, ingest_id = ?, adapter_connection_id = null, updated_at = ? where id = ?`,
-			get(v, "name"), artifact.ID, get(v, "code"), fixtures, sameSource, settings, sameSecrets, sealed, ingest, wall(now), id); err != nil {
+				source = case when ? then source else ?::json end, secrets = case when ? then secrets else ? end, ingest_id = ?, adapter_connection_id = ?, updated_at = ? where id = ?`,
+			get(v, "name"), artifact.ID, get(v, "code"), fixtures, sameSource, settings, sameSecrets, sealed, ingest, connectionID, wall(now), id); err != nil {
 			return 0, err
 		}
 	}
 
 	definition := definitionOf(v, artifact)
+	if payload != nil {
+		definition.Set("connection", payload.Values["connection"])
+	}
 	hash := sha256.Sum256([]byte(php.EncodeCanonical(definition)))
 	contentHash := hex.EncodeToString(hash[:])
 	written := php.EncodeStored(definition, false)
@@ -465,18 +498,18 @@ func persist(ctx context.Context, organization int64, v *php.Object, actor int64
 			return 0, err
 		}
 		definitionChanged := !bytes.Equal(php.Encode(decoded(&draft.Definition)), php.Encode(definition))
-		snapshotChanged := !bytes.Equal(php.Encode(php.Array(before)), php.Encode(php.Array(secrets)))
+		snapshotChanged := !bytes.Equal(php.Encode(php.Array(before)), php.Encode(php.Array(revisionSecrets)))
 		if draft.ContentHash != contentHash || definitionChanged || snapshotChanged {
 			clearTest := draft.ContentHash != contentHash && (draft.TestResult != nil || draft.TestedAt != nil)
 			if _, err := db.Exec(ctx, `update public.device_adapter_revisions set content_hash = ?, definition = ?, secret_snapshot = ?,
 					test_result = case when ? then null else test_result end, tested_at = case when ? then null else tested_at end, updated_at = ? where id = ?`,
-				contentHash, written, sealed, clearTest, clearTest, wall(now), draft.ID); err != nil {
+				contentHash, written, sealedSnapshot, clearTest, clearTest, wall(now), draft.ID); err != nil {
 				return 0, err
 			}
 		}
 	} else {
 		if _, err := db.Exec(ctx, `insert into public.device_adapter_revisions (uuid, device_adapter_id, revision, content_hash, definition, secret_snapshot, created_by, created_at, updated_at)
-			values (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?)`, id, revision, contentHash, written, sealed, actor, wall(now), wall(now)); err != nil {
+			values (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?)`, id, revision, contentHash, written, sealedSnapshot, actor, wall(now), wall(now)); err != nil {
 			return 0, err
 		}
 	}
