@@ -365,6 +365,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/nodes/similar", Handler: adapters.SimilarEquipment, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/point-map/suggest", Handler: adapters.SuggestReadings, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/adapter-connections/{connection}/point-map/command-points", Handler: adapters.PointMapCommandPoints, SignedIn: true, Organization: true, Throttle: &adapters.BrowseLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/point-map/device-type", Handler: adapters.PointMapDeviceType, SignedIn: true, Organization: true, Throttle: &adapters.DeviceTypeLimiter},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/last-report", Handler: adapters.LastReport, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
