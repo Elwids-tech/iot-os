@@ -2081,6 +2081,18 @@
       "contract": "sha256:b380bb2ca3c0a122f0ce514ac7466ef6ce147bcb7b9c8072fe9f93f275bb823d",
       "ported_in": "498"
     },
+    "adapter.activate": {
+      "contract": "sha256:14d95d6550bce928c880bb795107fcacc654450a950d49ebd680f1e7ff254cb1",
+      "ported_in": "PRNUM"
+    },
+    "adapter.activateMany": {
+      "contract": "sha256:664b593e5d55b654b26f2b6959121e3651471e3c8057538376880cd31afdcb84",
+      "ported_in": "PRNUM"
+    },
+    "adapter.activation": {
+      "contract": "sha256:e28ea02e6b9b9eae40a3ff5bac7f4b7ef03e5c799221e098abb1aa0ccea0860b",
+      "ported_in": "PRNUM"
+    },
     "adapter.proposalDecision": {
       "contract": "sha256:8a6f5e2b11379ddf856f726104cb5d222de3629228cb67748a6a5cdcaff583cb",
       "ported_in": "498"

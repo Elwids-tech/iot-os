@@ -227,9 +227,17 @@ operations:
                             type: string
                             format: date-time
   POST /v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/activate:
+    description: >-
+      The source's device, the one named or a new one, installed on the source and
+      configured with the readings its birth named, then the data source redeployed. A
+      source already installed is answered as it is. A source with no live birth, a data
+      source not running, a device that is not inactive or a birth that named none of the
+      device type's readings is refused with a message only (422).
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-adapters/{adapter}/candidates/activate:
     summary: Activate several sources
     description: >-

@@ -24653,7 +24653,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -24663,6 +24663,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The source's device, the one named or a new one, installed on the source and configured with the readings its birth named, then the data source redeployed. A source already installed is answered as it is. A source with no live birth, a data source not running, a device that is not inactive or a birth that named none of the device type's readings is refused with a message only (422).",
         "x-schema-status": "pending"
       }
     },
