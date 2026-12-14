@@ -1741,6 +1741,22 @@
       "contract": "sha256:1313eabc7df6a8539516af21177035686e69889699151ecd91c4f0e54bf9237f",
       "ported_in": "483"
     },
+    "adapterConnection.acceptCertificate": {
+      "contract": "sha256:d0c71be42a10b4bfd21fb143029747784bba1f608180f215e1b5f6b79737df85",
+      "ported_in": "512"
+    },
+    "adapterConnection.setWriteSignIn": {
+      "contract": "sha256:852288ee85c1c5793456421d6cd4027d1a0c19cfc53befc6fee7db0dde8562db",
+      "ported_in": "512"
+    },
+    "adapterConnection.clearWriteSignIn": {
+      "contract": "sha256:9368ee352feafd7af9ea56241f309998d241897a460324652ce137ca9d6ddbfb",
+      "ported_in": "512"
+    },
+    "adapterConnection.writing": {
+      "contract": "sha256:64f44fb6dfb142f4891ee7350dee3319677ba46eeb7991116416be1f3758889b",
+      "ported_in": "512"
+    },
     "adapterConnection.nodes": {
       "contract": "sha256:9d46a157c7f6a252fcd7ae54be87f86c378e1eabf04a8cd38d10e23368534966",
       "ported_in": "483"
