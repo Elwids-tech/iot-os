@@ -10,7 +10,7 @@ import (
 
 // A draft's decoder tested and a data source's proposal decided from its page (spec
 // 041, Part 13i), replayed in the order the PHP application was asked with the adapter
-// manager faked as it was; then the revisions, proposals and draft held against PHP's.
+// manager faked as it was (an OPC UA draft tested by its point map's review check); then the revisions, proposals and draft held against PHP's.
 func Test_domain_deviceAdapters_decoder_test_and_proposal_decision(t *testing.T) {
 	sql := func(name string) string {
 		var body string
@@ -27,11 +27,16 @@ func Test_domain_deviceAdapters_decoder_test_and_proposal_decision(t *testing.T)
 	if len(order) < 15 {
 		t.Fatalf("only %d requests were recorded", len(order))
 	}
-	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_ADAPTERS_ENABLED": "true"})
+	client, runtime := tests.NewWithRuntimeEnv(t, map[string]string{"IOT_ADAPTERS_ENABLED": "true", "IOT_OPCUA_MAX_POINTS": "5"})
 	exec(t, client, sql("adapter-reads.setup"))
 	exec(t, client, sql("adapter-tests.setup"))
 	browsers := map[string]*tests.Browser{}
 	for _, name := range order {
+		if tests.Recorded(t, name).Request.Method == "SQL" {
+			exec(t, client, sql(name))
+
+			continue
+		}
 		person := "admin@example.test"
 		if strings.HasPrefix(name, "adapter-tests.viewer.") {
 			person = "viewer@example.test"
