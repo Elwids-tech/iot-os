@@ -2053,6 +2053,10 @@
       "contract": "sha256:a81d5c5bb5f77dcc6a0e638958a6bd96161934a0a9ac78600db78f642cdded7a",
       "ported_in": "494"
     },
+    "deviceLink.history": {
+      "contract": "sha256:4434bb411b04ac4f6e9b73a8d25ffd4e2435a81c892bde46890579b6a19bb493",
+      "ported_in": "505"
+    },
     "deviceMove.targets": {
       "contract": "sha256:9d407f138195b31a31f99ae8ca133c05087209b0f4f4b18d087e04b3715a2ace",
       "ported_in": "496"
