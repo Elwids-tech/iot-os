@@ -1643,7 +1643,7 @@
     },
     "telemetryCapture.diagnose": {
       "contract": "sha256:c01c6c1c587b1231b3c8babfdf1d74f7d4b844c95f7b15aada813b95517602f9",
-      "ported_in": "507"
+      "ported_in": "508"
     },
     "telemetryCapture.show": {
       "contract": "sha256:73a95adcefc78638aa342cf698b80cfc3ad093c353c2038d15882198e89d8d83",
