@@ -1907,7 +1907,7 @@
     },
     "pointMap.deviceType": {
       "contract": "sha256:5e25e66b705e5a354eddb73123f08c93b0818ad8e08dec122c01037ef2725fde",
-      "ported_in": "503"
+      "ported_in": "504"
     },
     "pointMap.similar": {
       "contract": "sha256:bee9336d6f7bdd9c2a9e8c5cda0fd5b298e7a6f26997705e4e36f1ddc970f817",
