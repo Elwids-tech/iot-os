@@ -78,7 +78,9 @@ A Go release needs `API_GO_DB_PASSWORD` in the environment file: 64 hex characte
 (`openssl rand -hex 32`), kept with the other generated secrets. `deploy` creates the
 role `iot_api_go` after the migrations
 ([`api-go-role.sql`](../../deploy/release/api-go-role.sql)), then runs the Go
-`api:claim` before it starts the API family. Deploying a PHP release over a Go one runs
+`api:claim` and the Go application's own `migrate` (its sessions, queue and cache
+tables in `api_go`) before it starts the API family, so no worker or scheduled minute
+starts without them. Deploying a PHP release over a Go one runs
 PHP's `api:claim` the same way (the way back). A deploy from PHP to PHP claims
 nothing, as before. The claim refuses while the other build has queued work: let it
 finish, or clear it as the switch's operations guide says (spec 041, T089), then
