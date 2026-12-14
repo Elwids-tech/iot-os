@@ -987,7 +987,7 @@ Notes from building Phase 4:
   on, before or while the tests ran. A proposal is also decided from the data source's
   page, through the same decision as the assistant's, with no reply asked for. An OPC UA
   source is tested by its point map's check, which waits for the point map slice.
-  Part 13j (#PRNUM) deploys a data source: the deploy, cursor reset and resume requests
+  Part 13j (#501) deploys a data source: the deploy, cursor reset and resume requests
   queue one operation per request uuid, and the `device-adapters` worker's
   DeployAdapter job gives the source its Edge Node and broker access, sends the
   revision to the tenant's runtime with its bindings and credentials, records it as
