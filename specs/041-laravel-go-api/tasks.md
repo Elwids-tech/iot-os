@@ -1560,6 +1560,9 @@ Notes from building Phase 4:
   opis/json-schema's CompliantValidator does (its keyword groups, its error limit, PHP's
   arrays), checked against PHP's answers for over ten thousand changed point maps; the
   rules keep to `point-map.v1.rules.json`.
+  `pointMap.deviceType` ends point maps: a device type made from a map's readings, one
+  parameter a reading (a command's limits and states as its display, the server's state
+  names as its labels), published at once as PointMaps::deviceType publishes it.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

@@ -10,7 +10,8 @@ import (
 )
 
 // Building a point map (spec 041, Part 13j): equipment like one mapped, readings
-// suggested from the server's points and the command points of a map, replayed in the order the PHP application was
+// suggested from the server's points, the command points of a map and a device type
+// made from its readings, replayed in the order the PHP application was
 // asked, with the adapter manager faked as it was and asked what it was asked.
 func Test_domain_deviceAdapters_point_maps(t *testing.T) {
 	var setup, paused string
@@ -45,4 +46,5 @@ func Test_domain_deviceAdapters_point_maps(t *testing.T) {
 		}
 		browser.Replay(name)
 	}
+	organizationEffects(t, client, "point-maps.effects")
 }
