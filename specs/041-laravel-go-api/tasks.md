@@ -996,7 +996,7 @@ Notes from building Phase 4:
   (PointMaps::check): the adapter manager finds and reads every point once, and the
   organization's point limit (`IOT_OPCUA_MAX_POINTS`) and a command on a connection
   with no write sign-in add their problems.
-  Part 16b (#PRNUM) saves OPC UA data sources, and with them the proposals for one:
+  Part 16b (#507) saves OPC UA data sources, and with them the proposals for one:
   the point map held to the contract, the device type and the organization's point
   limit (PointMaps::source), and a map with command points publishing a device type
   revision whose parameters accept commands, a state's choices labelled with the
