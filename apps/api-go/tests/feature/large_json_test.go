@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,8 +14,7 @@ import (
 // reaches the controller. On a request from the portal the session stack's CSRF check
 // reads the body first, so a route that takes a large document must lift the field
 // limit before that: a handler lifting it is too late. Each route answers here whatever
-// it answers to an unknown resource or an invalid body, never 413. (The body limit
-// staying is support/input's test.)
+// it answers to an unknown resource or an invalid body, never 413.
 
 // largeJSONRoutes are the routes whose documents run past 1000 fields: workflow and
 // scenario authoring, dashboards, device profile drafts, a device's configuration, point
@@ -75,4 +75,40 @@ func Test_a_large_JSON_document_from_the_portal_reaches_the_route(t *testing.T) 
 		}
 	}
 
+}
+
+// bodyOf is a JSON body of exactly size bytes: {"padding":"xx…"}.
+func bodyOf(size int) json.RawMessage {
+	return json.RawMessage(`{"padding":"` + strings.Repeat("x", size-len(`{"padding":""}`)) + `"}`)
+}
+
+// PHP's ValidatePostSize refuses a body over post_max_size (26 MiB) before anything
+// else, whoever sends it; a body up to that size goes on to the route's own checks.
+func Test_a_body_over_post_max_size_is_refused_as_PHP_refuses_it(t *testing.T) {
+	client, runtime := tests.NewWithRuntime(t)
+	organization := value[string](t, client, `select uuid::text from public.organizations where slug = 'acme-manufacturing'`)
+	path := "/api/v1/organizations/" + organization + "/workflows/dag/validate"
+	token := map[string]string{"Authorization": "Bearer 1|not-a-session"}
+
+	// With a token: just over the limit is 413, at the limit the request reaches the
+	// sign-in check (this route takes the session sign-in only).
+	browser := tests.NewBrowser(t, client.Client)
+	res := browser.Send(http.MethodPost, path, bodyOf(26<<20+1), token)
+	if res.Status != http.StatusRequestEntityTooLarge || res.Body != `{"message":"The POST data is too large."}` {
+		t.Errorf("26 MiB and a byte with a token answered %d: %.200s", res.Status, res.Body)
+	}
+	if res := browser.Send(http.MethodPost, path, bodyOf(26<<20), token); res.Status != http.StatusUnauthorized {
+		t.Errorf("26 MiB with a token answered %d: %.200s", res.Status, res.Body)
+	}
+
+	// From the portal: the same limit, not the framework's 2 MiB.
+	portal := tests.NewBrowser(t, client.Client)
+	portal.Runtime = runtime
+	portal.SignIn("admin@example.test")
+	if res := portal.Send(http.MethodPost, path, bodyOf(26<<20+1), nil); res.Status != http.StatusRequestEntityTooLarge {
+		t.Errorf("26 MiB and a byte from the portal answered %d: %.200s", res.Status, res.Body)
+	}
+	if res := portal.Send(http.MethodPost, path, bodyOf(3<<20), nil); res.Status == http.StatusRequestEntityTooLarge {
+		t.Errorf("3 MiB from the portal answered 413: %.200s", res.Body)
+	}
 }

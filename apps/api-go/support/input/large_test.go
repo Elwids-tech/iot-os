@@ -7,8 +7,9 @@ import (
 	"go.laravel.com/web"
 )
 
-// A route marked LargeJSON takes any number of fields, and still no larger a body.
-func TestLargeJSONLiftsTheFieldLimitAndKeepsTheBodyLimit(t *testing.T) {
+// A route marked LargeJSON takes any number of fields; its body limit is left as the
+// request came.
+func TestLargeJSONLiftsTheFieldLimit(t *testing.T) {
 	for _, marked := range []bool{true, false} {
 		r := web.NewRequest(httptest.NewRequest("POST", "/", nil))
 		before := r.Limits()

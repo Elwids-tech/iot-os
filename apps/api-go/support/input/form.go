@@ -28,9 +28,9 @@ func Uploads(r *web.Request, next web.Next) *web.Response {
 var uploadsMark = (web.Stack{web.MiddlewareFunc(Uploads)}).Names()[0]
 
 // LargeJSON marks a route that takes a JSON document of any number of fields, as PHP
-// does (its max_input_vars counts form fields only); the body limit stays. UnreadUploads
-// lifts the field limit before the session stack's CSRF check reads the body: a handler
-// lifting it would be too late for a request from the portal.
+// does: its max_input_vars counts form fields only. (The body may be as large as on any
+// route: api.PostSize.) UnreadUploads lifts the field limit before the session stack's
+// CSRF check reads the body: a handler lifting it would be too late for the portal.
 func LargeJSON(r *web.Request, next web.Next) *web.Response {
 	return next(r)
 }
