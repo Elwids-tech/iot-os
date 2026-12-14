@@ -301,6 +301,11 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if !accepted(value) {
 				message = "The " + f.display() + " field must be accepted."
 			}
+		case "declined":
+			// Implicit too: a missing field is not declined.
+			if !declined(value) {
+				message = "The " + f.display() + " field must be declined."
+			}
 		case "accepted_if":
 			// Implicit too: accepted when the other field holds one of the values.
 			path, row := f.resolve(rule.args[0])
@@ -738,6 +743,20 @@ func accepted(value php.Value) bool {
 		return value == 1
 	case string:
 		return value == "yes" || value == "on" || value == "1" || value == "true"
+	}
+
+	return false
+}
+
+// declined is Laravel's validateDeclined: no, off, 0, false, as text or not.
+func declined(value php.Value) bool {
+	switch value := value.(type) {
+	case bool:
+		return !value
+	case php.Int:
+		return value == 0
+	case string:
+		return value == "no" || value == "off" || value == "0" || value == "false"
 	}
 
 	return false

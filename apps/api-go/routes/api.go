@@ -402,6 +402,7 @@ var Operations = []Operation{
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/devices/{device}/parameters/{parameter}/placement", Handler: devices.PlacePoint, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/devices/{device}/parameters/{parameter}/placement", Handler: devices.UnplacePoint, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/archive", Handler: devices.ArchiveDevice, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices/{device}/link/history", Handler: devices.StopLinkHistory, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/operations/{operation}", Handler: devices.DeviceOperation, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/devices/{device}/configuration", Handler: devices.SaveDeviceConfiguration, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/mapping-suggestions", Handler: devices.DeviceMappingSuggestions, SignedIn: true, Organization: true},
