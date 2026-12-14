@@ -12,7 +12,13 @@ declare(strict_types=1);
  *                  "action": {"text": "...", "url": "..."}, "outro": ["..."],
  *                  "salutation": "..."}]}
  *
- * Every field of a message but `intro` and `outro` may be left out. A message may
+ * Every field of a message but `intro` and `outro` may be left out. A message may carry
+ * the brand it goes out in (spec 036, research R11), which writes it in the brand's
+ * template and signs it with the brand's name; `name` and `home_url` are needed:
+ *
+ *   {"brand": {"name": "...", "logo_url": "...", "support_url": "...", "home_url": "..."}, ...}
+ *
+ * A message may
  * instead name one of the application's notifications, rendered for a person:
  *
  *   {"security_changed": {"event": "person.recovery_code_used", "details": {"remaining": 2}},
@@ -37,6 +43,7 @@ use App\Domain\Administration\Notifications\OrganizationInvitationNotification;
 use App\Domain\Administration\Notifications\OrganizationWelcomeNotification;
 use App\Domain\Authentication\Notifications\PasswordResetNotification;
 use App\Domain\Authentication\Notifications\SecurityChanged;
+use App\Domain\Branding\Services\MailBrand;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use App\Domain\SignUp\Notifications\AccessRequested;
@@ -192,8 +199,20 @@ foreach ($input['messages'] as $spec) {
     if (isset($spec['salutation'])) {
         $message->salutation($spec['salutation']);
     }
+    if (isset($spec['brand'])) {
+        // MailBrand is made only from a billing account; the values are set on one directly.
+        $brand = (new ReflectionClass(MailBrand::class))->newInstanceWithoutConstructor();
+        (function (array $values): void {
+            $this->name = $values['name'];
+            $this->logoUrl = $values['logo_url'] ?? null;
+            $this->supportUrl = $values['support_url'] ?? null;
+            $this->homeUrl = $values['home_url'];
+        })->call($brand, $spec['brand']);
+        $message = $brand->apply($message);
+    }
     $markdown = $app->make(Markdown::class);
     $rendered[] = [
+        'from' => $message->from,
         'html' => (string) $markdown->render($message->markdown, $message->data()),
         'text' => (string) $markdown->renderText($message->markdown, $message->data()),
     ];

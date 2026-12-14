@@ -1,4 +1,4 @@
-{{e .App.Name}}: {{e .App.URL}}
+{{e .Signer}}: {{e .Home}}
 
 # {{if .Greeting}}{{e .Greeting}}{{else}}Hello!{{end}}
 
@@ -9,9 +9,9 @@
 {{end}}{{range .Outro}}{{md .}}
 
 {{end}}{{if .Salutation}}{{e .Salutation}}{{else}}Regards,
-{{e .App.Name}}{{end}}
+{{e .Signer}}{{end}}
 
 {{if .ActionText}}If you're having trouble clicking the "{{e .ActionText}}" button, copy and paste the URL below
 into your web browser: [{{e .ActionURL}}]({{e .ActionURL}})
 
-{{end}}© {{.Year}} {{e .App.Name}}. All rights reserved.
+{{end}}© {{.Year}} {{e .Signer}}. All rights reserved.{{if .Support}} Support: {{e .Support}}{{end}}

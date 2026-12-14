@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net/http"
 	osexec "os/exec"
 	"path/filepath"
 	"testing"
@@ -16,7 +15,6 @@ import (
 	"go.laravel.com/mailtest"
 
 	"app/domain/administration"
-	"app/support/conformance"
 	"app/support/mailmessage"
 	"app/tests"
 )
@@ -118,42 +116,6 @@ func Test_v1_invitations_accept(t *testing.T) {
 		if len(email.To) != 1 || email.To[0] != (mail.Address{Email: want[i]}) || email.Subject != "Welcome to Beacon Labs on IoT OS" {
 			t.Errorf("mail %d went to %v as %q", i, email.To, email.Subject)
 		}
-	}
-}
-
-// An invitation into an organization whose billing account has a brand in effect would
-// be welcomed in the brand's template: refused by name, and nothing changes.
-func Test_v1_invitations_accept_RefusesBrandedMail(t *testing.T) {
-	client := tests.New(t)
-	mails := mailtest.New(client)
-	schema := tests.InternalSchema(t, notAvailable)
-	before := value[string](t, client, `select json_build_object('people', (select count(*) from public.users),
-		'accepted', (select count(*) from public.organization_invitations where accepted_at is not null))::text`)
-
-	guest := tests.NewBrowser(t, client.Client)
-	guest.Replay("csrf-cookie")
-	res := guest.Send(http.MethodPost, "/api/v1/invitations/invitation-1/accept",
-		map[string]any{"name": "Ann", "password": "a-good-password", "password_confirmation": "a-good-password"}, nil)
-	if res.Status != http.StatusNotImplemented {
-		t.Fatalf("answered %d, not the not-available response: %s", res.Status, res.Body)
-	}
-	tests.AssertConforms(t, schema, res.Body)
-	var body conformance.NotAvailable
-	if err := json.Unmarshal([]byte(res.Body), &body); err != nil {
-		t.Fatal(err)
-	}
-	if body.Operation == nil || *body.Operation != administration.BrandedMail || body.Reason != conformance.NotPorted {
-		t.Errorf("refused as %s", res.Body)
-	}
-	if after := value[string](t, client, `select json_build_object('people', (select count(*) from public.users),
-		'accepted', (select count(*) from public.organization_invitations where accepted_at is not null))::text`); after != before {
-		t.Errorf("the refusal changed %s into %s", before, after)
-	}
-	if me := guest.Send(http.MethodGet, "/api/v1/me", nil, nil); me.Status != http.StatusUnauthorized {
-		t.Errorf("the refusal signed someone in: %d", me.Status)
-	}
-	if sent := mails.Emails(); len(sent) != 0 {
-		t.Errorf("%d mails sent", len(sent))
 	}
 }
 

@@ -584,6 +584,13 @@ Notes from building Phase 4:
   ported the page an invitation link opens and accepting it (a new account, an
   account signed in, a super administrator invitation), with the welcome mail; the
   mail renderer now writes `**strong**` as Laravel does.
+  Part 17b (#PR) ported branded mail: an invitation or welcome about an organization
+  whose billing account has a brand in effect goes out in the brand's template
+  (`branding.MailBrand`, PHP's MailBrand::forOrganization), titled, headed and signed
+  by the brand, with its logo (the organization's own first), its support link and its
+  main portal address, and sent under the brand's name; the `branded mail` refusal is
+  gone. tooling/api-go/record/branded-mail.php keeps every mail PHP sent and
+  `Test_branded_mail` compares Go's with them (sender, subject, HTML, text).
   Part 5e ported the platform's invitations: the list of every invitation, an
   invitation into an organization for the platform, revoking any of them, and
   inviting a super administrator. In PHP the list now breaks ties by id, the routes

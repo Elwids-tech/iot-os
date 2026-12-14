@@ -96,6 +96,23 @@ func nameIn(host, domain string) bool {
 // organization has no account, or the account has no such address. The scheme and
 // port are the platform portal's (PortalAddresses::mainFor and url).
 func MainURL(ctx context.Context, account *int64) (*string, error) {
+	main, err := MainAddress(ctx, account)
+	if err != nil || main == nil {
+		return nil, err
+	}
+
+	return &main.URL, nil
+}
+
+// Main is a billing account's main address: its kind, its host and the portal's URL
+// there.
+type Main struct {
+	Kind, Host, URL string
+}
+
+// MainAddress is PortalAddresses::mainFor: the account's main address, or nil (see
+// MainURL).
+func MainAddress(ctx context.Context, account *int64) (*Main, error) {
 	deployment := settings.From(ctx)
 	if !deployment.AddressesEnabled || account == nil {
 		return nil, nil
@@ -120,17 +137,8 @@ func MainURL(ctx context.Context, account *int64) (*string, error) {
 		if address.Kind == "domain" && !domains {
 			continue
 		}
-		portal, _ := url.Parse(deployment.Portal)
-		scheme, port := "https", ""
-		if portal != nil && portal.Scheme != "" {
-			scheme = portal.Scheme
-		}
-		if portal != nil && portal.Port() != "" {
-			port = ":" + portal.Port()
-		}
-		found := scheme + "://" + address.Host + port
 
-		return &found, nil
+		return &Main{Kind: address.Kind, Host: address.Host, URL: PortalURL(deployment, address.Host)}, nil
 	}
 
 	return nil, nil
