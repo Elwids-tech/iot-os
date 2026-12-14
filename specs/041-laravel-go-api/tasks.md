@@ -1675,8 +1675,16 @@ Notes from building Phase 4:
   `notifications:backfill`, `devices:recover-workflow-checkpoint`,
   `devices:export-gateway` and `adapters:timestamp-audit`. The replay fakes
   broker-admin and the runtime with PHP's recorded exchanges and keeps a failing run's
-  exit status. Only the deployment and fixture commands still wait, for the branding
-  session's part.
+  exit status.
+
+  Part 17f ports the deployment and fixture commands the release scripts call:
+  `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`,
+  `deployment:quarantine-restore`, `devices:prepare-simulator` (with the GPS use-case
+  fixture) and the two example profiles, each with artisan's options, lines and exit
+  codes (`Test_deployment_commands_do_what_PHP_does` replays what PHP did with each).
+  A Go release's `manage.py staging` and its serving-name check run them in the Go
+  `api` container; the seeders, `devices:reprovision-broker` and the quarantine restore
+  stay in the PHP `migrate` tool.
 - [x] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006). `release.json` names
   `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the

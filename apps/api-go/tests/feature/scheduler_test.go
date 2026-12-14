@@ -71,14 +71,7 @@ var describedOtherwise = map[string]string{
 var waiting = map[string]string{
 	// Operator commands (the scheduler session): all ported.
 
-	// Deployment and fixture commands (the branding session).
-	"deployment:activate-staging":                "a deployment command",
-	"deployment:administrator":                   "a deployment command",
-	"deployment:quarantine-restore":              "a deployment command",
-	"deployment:staging":                         "a deployment command",
-	"devices:prepare-environment-sensor-profile": "a local fixture command",
-	"devices:prepare-simulator":                  "a local fixture command",
-	"devices:prepare-water-meter-profile":        "a local fixture command",
+	// Deployment and fixture commands (the branding session): all ported.
 }
 
 func recordedList[T any](t *testing.T, name string) []T {

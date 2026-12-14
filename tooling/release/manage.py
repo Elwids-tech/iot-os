@@ -222,6 +222,21 @@ class Deployment:
             return self.compose("run", "--rm", "--no-deps", "-T", "migrate", *args, **kwargs)
         return self.compose("exec", "-T", "api", *args, **kwargs)
 
+    def api_command(self, command, *args, **kwargs):
+        """Run one of the API's own console commands in the running API container.
+
+        A PHP release runs it with artisan; a Go release with the Go binary, which keeps
+        artisan's command names, options, lines and exit codes (spec 041, T083).
+        """
+        if self.api_build == "go":
+            return self.compose("exec", "-T", "api", "/app/api", command, *args, **kwargs)
+        return self.compose("exec", "-T", "api", "php", "artisan", command, *args, **kwargs)
+
+    @property
+    def api_private(self):
+        """The API container's path of STATE_DIR/app/app/private, where commands write private files."""
+        return ("/app/storage" if self.api_build == "go" else "/var/www/html/storage") + "/app/private/"
+
     @property
     def adapters_enabled(self):
         return self.env.get("IOT_ADAPTERS_ENABLED", "false").lower() == "true"
@@ -750,13 +765,13 @@ class Deployment:
             raise ValueError("Demo bootstrap is staging-only")
         private = self.state / "app/app/private"
         filename = "staging-accounts-"+str(int(time.time()))+".json"
-        self.php_tool("php", "artisan", "deployment:staging", "--output=/var/www/html/storage/app/private/"+filename, stdout=subprocess.DEVNULL)
+        self.api_command("deployment:staging", "--output="+self.api_private+filename, stdout=subprocess.DEVNULL)
         for name, flag in (("meter", []), ("gps", ["--gps"])):
-            self.php_tool("php", "artisan", "devices:prepare-simulator", *flag, "--broker=ssl://mqtt."+self.env["DOMAIN"]+":8883", "--ca=/etc/ssl/certs/ca-certificates.crt", "--output=/var/www/html/storage/app/private/"+name+".json", stdout=subprocess.DEVNULL)
+            self.api_command("devices:prepare-simulator", *flag, "--broker=ssl://mqtt."+self.env["DOMAIN"]+":8883", "--ca=/etc/ssl/certs/ca-certificates.crt", "--output="+self.api_private+name+".json", stdout=subprocess.DEVNULL)
             shutil.copy2(private / (name+".json"), self.state / "simulator-config" / (name+".json"))
         self.compose("--profile", "demo", "up", "-d", "simulator", "gps-simulator", stdout=subprocess.DEVNULL)
         time.sleep(10)
-        self.php_tool("php", "artisan", "deployment:activate-staging", stdout=subprocess.DEVNULL)
+        self.api_command("deployment:activate-staging", stdout=subprocess.DEVNULL)
         print("Staging fixtures prepared; new account credentials: "+str(private / filename))
 
     def metrics(self):
@@ -820,7 +835,7 @@ class Deployment:
             raise RuntimeError("Portal address smoke check failed: an unclaimed name did not reach the API as its own host")
         # A claimed name, when there is one: the proxy may get its certificate, serves one
         # that has not expired, and the portal starts there as that address.
-        line = self.php_tool("php", "artisan", "branding:serving-name", stdout=subprocess.PIPE, text=True).stdout.strip()
+        line = self.api_command("branding:serving-name", stdout=subprocess.PIPE, text=True).stdout.strip()
         if not line:
             print("No claimed name serves yet: its certificate and start-up were not checked.", file=sys.stderr)
             return

@@ -33,5 +33,12 @@ var All = []laravel.Command{
 	&ExportGateway{},
 	TimestampAudit{},
 
-	// Deployment and fixture commands (the branding session).
+	// The deployment and fixture commands the release tooling runs (T083).
+	&Administrator{},
+	&Staging{},
+	&ActivateStaging{},
+	&QuarantineRestore{},
+	&PrepareSimulator{},
+	NewPrepareWaterMeterProfile(),
+	NewPrepareEnvironmentSensorProfile(),
 }

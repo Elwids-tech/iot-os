@@ -93,10 +93,10 @@ brand, from the brand's name, as PHP's MailBrand does (`branding.MailBrand`).
 | `branding:serving-name` | release check | `branding:serving-name` |
 | `adapters:timestamp-audit` | operator | `adapters:timestamp-audit` (its table in this build's style, PHP's columns) |
 | `auth:reset-two-step` | operator | `auth:reset-two-step` (also ends the person's sessions on this build) |
-| `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | missing; the branding session ports these |
+| `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | the same names; `deployment:staging` expects the permissions already seeded (see below) |
 | `devices:export-gateway`, `devices:recover-workflow-checkpoint`, `devices:reprovision-broker` | operator | the same names |
 | `notifications:backfill` | operator | `notifications:backfill` |
-| `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | missing; the branding session ports these |
+| `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | the same names |
 | `contract:export`, `contract:check`, `contract:coverage` | CI tooling | stays with PHP: reads the PHP routes, requests and test run |
 | `agents:tools` | CI tooling | stays with PHP: exports the catalogue from the PHP tool classes; the Go build embeds the file |
 | `help:validate` | CI tooling | stays with PHP: the Go build checks the library when it is built |
@@ -106,6 +106,14 @@ brand, from the brand's name, as PHP's MailBrand does (`branding.MailBrand`).
 
 The tooling that stays with PHP reads the PHP application itself, so it runs from
 `apps/api` in CI and on a developer's machine whichever build serves the stack.
+
+The deployment and fixture commands keep PHP's options, lines, exit codes and the
+files they write, because `tooling/release` runs them and reads what they leave. One
+difference: PHP's `deployment:staging` runs `db:seed --class=PermissionSeeder` itself,
+and this build has no permission catalogue. The release seeds the permissions with
+PHP's `migrate` image at every deploy, on either build, so the Go command checks they are
+there and refuses otherwise. `deployment:quarantine-restore` runs in that same
+`migrate` service, which is PHP's image on both builds.
 
 ## Workers
 
