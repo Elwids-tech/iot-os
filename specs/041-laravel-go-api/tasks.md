@@ -1601,6 +1601,10 @@ Notes from building Phase 4:
   `deviceLink.history` stops the readings from before a move being shared with the
   organization the device moved to, once, recorded on both sides; the rules gained
   `declined`.
+  `telemetryCapture.diagnose` asks the assistant about up to five of a capture's samples,
+  their wire payloads left out, once, within the run's allowance, as
+  TelemetryDiagnosis::answer does, the cost (or, on a failure, the reservation) charged
+  to the day's budget.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
