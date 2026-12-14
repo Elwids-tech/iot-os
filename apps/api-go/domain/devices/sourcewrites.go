@@ -69,3 +69,33 @@ func ConfigureFromSource(ctx context.Context, device, actor int64, draft *php.Ob
 
 	return owed(ctx, warned)
 }
+
+// CarryConfiguration is how PointMaps::carryDevice reconfigures a collected device for
+// its data source's command points: DeviceConfigurationService::saveDraft at the device's
+// revision, then ::activate, each in its own transaction as PHP runs them, so a draft
+// saved stays saved when the activation is refused. A refusal comes back as one
+// input.AnswerOf reads.
+func CarryConfiguration(ctx context.Context, device, actor int64, draft *php.Object) error {
+	var revision int64
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		current, err := db.SelectOne[int64](ctx, `select draft_revision from public.devices where id = ?`, device)
+		if err != nil {
+			return err
+		}
+		revision = current
+
+		return saveDraft(ctx, device, current, actor, draft)
+	})
+	if err != nil {
+		return err
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		warned, err := activate(ctx, device, revision+1, actor, "")
+		if err != nil {
+			return err
+		}
+
+		return owed(ctx, warned)
+	})
+}

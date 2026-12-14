@@ -5,77 +5,129 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"strings"
+	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
 	"app/domain/authentication"
 	"app/domain/authorization"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
+	"app/support/settings"
 )
 
 // A connection's server certificate accepted, its write sign-in given or taken away, and
 // its writing switch (spec 038 FR-012, spec 040, ADR-056): AdapterConnectionController's
 // acceptCertificate, setWriteSignIn, clearWriteSignIn and writing, over Connections.
-//
-// Each may redeploy the OPC UA data sources reading through the connection, and this
-// build does not deploy OPC UA data sources yet (OPCUADeployments). Where PHP would
-// redeploy one, the request is refused before anything changes: connectionRedeploys
-// names that point, for the OPC UA deployments to replace with RedeployOnce.
+// Each redeploys, as they run, the data sources reading through the connection that the
+// change concerns.
 
-// connectionRedeploys refuses a change that would redeploy data sources, which are all
-// OPC UA ones on an adapter connection.
-func connectionRedeploys(uuids []string) *web.Response {
-	if len(uuids) == 0 {
-		return nil
-	}
-
-	return conformance.Refuse(OPCUADeployments, conformance.NotPorted)
+// connectionSource is a data source reading through a connection that runs a revision
+// and has not failed.
+type connectionSource struct {
+	ID      int64
+	UUID    string
+	Status  string
+	Applied string
 }
 
-// AcceptedRedeploys is what accepting a connection's server certificate redeploys, as
-// Connections::acceptCertificate picks it: the data sources reading through it that run
-// a revision and have not failed, by UUID.
-func AcceptedRedeploys(ctx context.Context, connection int64) ([]string, error) {
-	return db.Select[string](ctx, `select uuid::text from public.device_adapters
+func connectionSources(ctx context.Context, connection int64) ([]connectionSource, error) {
+	return db.Select[connectionSource](ctx, `select id, uuid::text as uuid, status, applied_revision_uuid::text as applied from public.device_adapters
 		where adapter_connection_id = ? and applied_revision_uuid is not null and status <> 'failed' order by id`, connection)
 }
 
-// WriteRedeploys is BuildingWrites::redeploy's choice: nothing for a paused connection,
-// otherwise the running data sources whose running point map has a command, by UUID.
-func WriteRedeploys(ctx context.Context, connection int64, state string) ([]string, error) {
+// writeSources is BuildingWrites::redeploy's choice: nothing for a paused connection,
+// otherwise the data sources whose running point map has a command.
+func writeSources(ctx context.Context, connection int64, state string) ([]connectionSource, error) {
 	if state == "paused" {
-		return []string{}, nil
+		return nil, nil
 	}
-	adapters, err := db.Select[struct {
-		ID      int64
-		UUID    string
-		Applied string
-	}](ctx, `select id, uuid::text as uuid, applied_revision_uuid::text as applied from public.device_adapters
-		where adapter_connection_id = ? and applied_revision_uuid is not null and status <> 'failed' order by id`, connection)
+	sources, err := connectionSources(ctx, connection)
 	if err != nil {
 		return nil, err
 	}
-	uuids := []string{}
-	for _, adapter := range adapters {
-		revision, err := db.Select[string](ctx, `select definition::text from public.device_adapter_revisions where uuid = ?::uuid limit 1`, adapter.Applied)
+	chosen := []connectionSource{}
+	for _, source := range sources {
+		revision, err := db.Select[string](ctx, `select definition::text from public.device_adapter_revisions where uuid = ?::uuid limit 1`, source.Applied)
 		if err != nil {
 			return nil, err
 		}
 		if len(revision) == 0 {
 			continue
 		}
-		definition := decoded(&revision[0])
-		if len(mapCommands(get(get(definition, "source"), "point_map"))) > 0 {
-			uuids = append(uuids, adapter.UUID)
+		if len(mapCommands(get(get(decoded(&revision[0]), "source"), "point_map"))) > 0 {
+			chosen = append(chosen, source)
+		}
+	}
+
+	return chosen, nil
+}
+
+// followAttempts is how often a data source still being deployed is waited for, ten
+// seconds apart.
+const followAttempts = 30
+
+// redeployWrites is BuildingWrites::redeploy: the data sources with command points
+// deployed again, as they run, after a switch was turned or the write sign-in changed,
+// so the adapter gains or loses the sign-in with it. One being deployed right now may
+// have read the connection before this change: FollowWriteSwitches deploys it again once
+// that deployment is over. It answers the data sources it concerns, by UUID.
+func redeployWrites(ctx context.Context, connection int64, state string, actor int64, attempt int) (php.List, error) {
+	sources, err := writeSources(ctx, connection, state)
+	if err != nil {
+		return nil, err
+	}
+	var free []int64
+	busy := false
+	uuids := php.List{}
+	for _, source := range sources {
+		uuids = append(uuids, source.UUID)
+		if source.Status == "pending" {
+			busy = true
+		} else {
+			free = append(free, source.ID)
+		}
+	}
+	if len(free) > 0 {
+		if err := RedeployOnce(ctx, free, actor); err != nil {
+			return nil, err
+		}
+	}
+	if busy && attempt < followAttempts {
+		if _, err := queue.OnConnection(settings.From(ctx).AdapterQueueConnection).Delay(10*time.Second).Dispatch(ctx,
+			FollowWriteSwitches{Connection: connection, Actor: actor, Attempt: attempt + 1}); err != nil {
+			return nil, err
 		}
 	}
 
 	return uuids, nil
+}
+
+// FollowWriteSwitches is the PHP job of that name on the device-adapters queue: the data
+// sources that were being deployed when a writing switch was turned or the write sign-in
+// changed, deployed again.
+type FollowWriteSwitches struct {
+	Connection int64 `json:"connectionId"`
+	Actor      int64 `json:"actorId"`
+	Attempt    int   `json:"attempt"`
+}
+
+func (FollowWriteSwitches) JobOptions() queue.Options {
+	return queue.Options{Queue: "device-adapters", Tries: 1}
+}
+
+func (j FollowWriteSwitches) Handle(ctx context.Context) error {
+	state, err := db.Select[string](ctx, `select state from public.adapter_connections where id = ?`, j.Connection)
+	if err != nil || len(state) == 0 {
+		return err
+	}
+	_, err = redeployWrites(ctx, j.Connection, state[0], j.Actor, j.Attempt)
+
+	return err
 }
 
 // AcceptServerCertificate answers POST .../adapter-connections/{connection}/server-certificate/accept:
@@ -113,28 +165,33 @@ func AcceptServerCertificate(r *web.Request) *web.Response {
 	if state == "awaiting_trust" || state == "stopped" {
 		state = "draft"
 	}
-	redeploy, err := AcceptedRedeploys(ctx, connection.ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if state != "paused" {
-		if refused := connectionRedeploys(redeploy); refused != nil {
-			return refused
-		}
-	}
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		if _, err := db.Exec(ctx, `update public.adapter_connections set server_certificate = ?, pending_server_certificate = null, state = ?,
 			updated_by = ?, updated_at = ? where id = ?`,
 			php.EncodeStored(php.Array(accepted), false), state, actor, wall(nowIn(ctx)), connection.ID); err != nil {
 			return err
 		}
+		// Data sources already collecting through it start again with the accepted
+		// certificate (FR-012, T078): their applied revisions are redeployed as they are.
+		redeploy, err := connectionSources(ctx, connection.ID)
+		if err != nil {
+			return err
+		}
 		redeployed := php.List{}
-		for _, uuid := range redeploy {
-			redeployed = append(redeployed, uuid)
+		ids := []int64{}
+		for _, source := range redeploy {
+			redeployed = append(redeployed, source.UUID)
+			ids = append(ids, source.ID)
+		}
+		if err := connectionAudit(ctx, "server_certificate_accepted", connection, actor, map[string]any{
+			"fingerprint": waiting, "subject": get(pending, "subject"), "redeployed": redeployed}); err != nil {
+			return err
+		}
+		if len(ids) > 0 && state != "paused" {
+			return RedeployOnce(ctx, ids, actor)
 		}
 
-		return connectionAudit(ctx, "server_certificate_accepted", connection, actor, map[string]any{
-			"fingerprint": waiting, "subject": get(pending, "subject"), "redeployed": redeployed})
+		return nil
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -218,13 +275,6 @@ func SetWriteSignIn(r *web.Request) *web.Response {
 			return api.Message(http.StatusUnprocessableEntity, "The certificate and key must be PEM.")
 		}
 	}
-	redeploy, err := WriteRedeploys(ctx, connection.ID, connection.State)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if refused := connectionRedeploys(redeploy); refused != nil {
-		return refused
-	}
 	actor := authentication.Current(r).ID
 	// Eloquent writes only what changed: the secrets compare as the JSON they hold.
 	was, err := openArray(ctx, connection.WriteSecrets)
@@ -245,7 +295,12 @@ func SetWriteSignIn(r *web.Request) *web.Response {
 			return err
 		}
 
-		return connectionAudit(ctx, "write_sign_in_changed", connection, actor, map[string]any{"identity": identity, "redeployed": listOf(redeploy)})
+		redeployed, err := redeployWrites(ctx, connection.ID, connection.State, actor, 0)
+		if err != nil {
+			return err
+		}
+
+		return connectionAudit(ctx, "write_sign_in_changed", connection, actor, map[string]any{"identity": identity, "redeployed": redeployed})
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -268,13 +323,6 @@ func ClearWriteSignIn(r *web.Request) *web.Response {
 	if connection.WriteIdentity == nil {
 		return connectionAnswer(ctx, connection.ID, http.StatusOK)
 	}
-	redeploy, err := WriteRedeploys(ctx, connection.ID, connection.State)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if refused := connectionRedeploys(redeploy); refused != nil {
-		return refused
-	}
 	// `unset($status['write'])`: the rest of what the runtime reported stays.
 	var status any
 	if connection.Status != nil {
@@ -294,7 +342,11 @@ func ClearWriteSignIn(r *web.Request) *web.Response {
 			status = ?, updated_by = ?, updated_at = ? where id = ?`, status, actor, wall(nowIn(ctx)), connection.ID); err != nil {
 			return err
 		}
-		if err := connectionAudit(ctx, "write_sign_in_removed", connection, actor, map[string]any{"redeployed": listOf(redeploy)}); err != nil {
+		redeployed, err := redeployWrites(ctx, connection.ID, connection.State, actor, 0)
+		if err != nil {
+			return err
+		}
+		if err := connectionAudit(ctx, "write_sign_in_removed", connection, actor, map[string]any{"redeployed": redeployed}); err != nil {
 			return err
 		}
 		if connection.WriteEnabled {
@@ -332,13 +384,6 @@ func SetWriting(r *web.Request) *web.Response {
 	if connection.WriteEnabled == enabled {
 		return connectionAnswer(ctx, connection.ID, http.StatusOK)
 	}
-	redeploy, err := WriteRedeploys(ctx, connection.ID, connection.State)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if refused := connectionRedeploys(redeploy); refused != nil {
-		return refused
-	}
 	actor := authentication.Current(r).ID
 	action := "writing_turned_off"
 	if enabled {
@@ -350,21 +395,16 @@ func SetWriting(r *web.Request) *web.Response {
 			return err
 		}
 
-		return connectionAudit(ctx, action, connection, actor, map[string]any{"redeployed": listOf(redeploy)})
+		redeployed, err := redeployWrites(ctx, connection.ID, connection.State, actor, 0)
+		if err != nil {
+			return err
+		}
+
+		return connectionAudit(ctx, action, connection, actor, map[string]any{"redeployed": redeployed})
 	})
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	return connectionAnswer(ctx, connection.ID, http.StatusOK)
-}
-
-// listOf is a list of UUIDs as the audit log keeps it: a JSON list, empty included.
-func listOf(uuids []string) php.List {
-	out := php.List{}
-	for _, uuid := range uuids {
-		out = append(out, uuid)
-	}
-
-	return out
 }

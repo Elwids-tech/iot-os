@@ -34,10 +34,6 @@ import (
 // AdapterService::operation, gateway and deploy, PollingService::firstDeployment, reset
 // and resume, and the DeployAdapter job on the device-adapters queue.
 
-// OPCUADeployments names what this build does not do yet: an OPC UA data source runs
-// with its connection's certificate, write sign-in and command points.
-const OPCUADeployments = "OPC UA data source deployments"
-
 // operationRow is a device_adapter_operations row.
 type operationRow struct {
 	ID              int64
@@ -150,8 +146,10 @@ func operation(ctx context.Context, adapterID int64, action string, actor int64,
 		if !revision.passed() {
 			return &answer{status: http.StatusUnprocessableEntity, message: "Test this exact revision before deployment."}
 		}
-		if text(get(get(decoded(&revision.Definition), "source"), "type")) == "opcua" {
-			return &notPorted{OPCUADeployments}
+		if text(get(get(decoded(&revision.Definition), "source"), "type")) == "opcua" && action != "pause" {
+			if err := opcuaRefusal(ctx, adapter, revision); err != nil {
+				return err
+			}
 		}
 		uuid := requestUUID
 		if uuid == "" {
@@ -617,9 +615,7 @@ func deploy(ctx context.Context, op *operationRow, a *adapterRow) error {
 		return &errDeploy{"This revision has not passed decoder tests."}
 	}
 	definition := stored(&revision.Definition)
-	if text(get(get(definition, "source"), "type")) == "opcua" {
-		return &notPorted{OPCUADeployments}
-	}
+	opcua := text(get(get(definition, "source"), "type")) == "opcua"
 	gateway, err := adapterGateway(ctx, a)
 	if err != nil {
 		return err
@@ -635,6 +631,11 @@ func deploy(ctx context.Context, op *operationRow, a *adapterRow) error {
 	source := spread(get(definition, "source"))
 	for _, key := range secrets.Keys {
 		source.Set(key, secrets.Values[key])
+	}
+	if opcua {
+		if source, err = opcuaSource(ctx, a, definition, secrets); err != nil {
+			return err
+		}
 	}
 	kind := text(get(source, "type"))
 	artifact, refusedArtifact, err := sourceArtifact(ctx, a.OrganizationID, text(get(definition, "artifact_uuid")))
@@ -774,6 +775,16 @@ func deploy(ctx context.Context, op *operationRow, a *adapterRow) error {
 	if err == nil && fresh != nil && fresh.IngestID != nil {
 		if _, err := syncWebhook(ctx, fresh); err != nil {
 			slog.WarnContext(ctx, "The webhook route was not synced after a deployment.", "adapter_uuid", a.UUID, "error", err)
+		}
+	}
+	// The devices already collected follow the revision's command points (spec 040); the
+	// deployment stands whatever happens here, and a device left behind is logged.
+	if opcua && op.Action == "deploy" {
+		if err == nil && fresh != nil {
+			err = carryCommands(ctx, fresh, definition, op.CreatedBy)
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "Command points were not carried to the collected devices.", "adapter_uuid", a.UUID, "reason", err.Error())
 		}
 	}
 

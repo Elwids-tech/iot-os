@@ -1016,7 +1016,7 @@ Notes from building Phase 4:
   DeployAdapter job gives the source its Edge Node and broker access, sends the
   revision to the tenant's runtime with its bindings and credentials, records it as
   applied, and tells the webhook receiver its route. An OPC UA source's deployment
-  waits for the point map slice (its certificate, write sign-in and command points).
+  follows in Part 16e.
   The adapter parts after 13j are numbered 16 (13j is also a point map part).
   Part 16a (#503) tests an OPC UA draft by its point map's review check
   (PointMaps::check): the adapter manager finds and reads every point once, and the
@@ -1034,8 +1034,7 @@ Notes from building Phase 4:
   `devices.ConfigureFromSource`, through the device configuration's own save and
   activation), then the data source redeployed. A batch of up to 200 is queued as the
   ActivateSources job, which redeploys once, and is kept in the cache the API and its
-  workers share for a day. An OPC UA data source's batch answers "not available in this
-  build" until OPC UA deployments, as its redeployment would.
+  workers share for a day. An OPC UA data source's batch is activated since Part 16e.
   Part 16d (#512) accepts a connection's server certificate and sets its write
   sign-in and writing switch (adapterConnection.acceptCertificate, setWriteSignIn,
   clearWriteSignIn and writing), on the connection's own columns, which the OPC UA
@@ -1043,6 +1042,17 @@ Notes from building Phase 4:
   the data sources PHP redeploys (AdapterService::redeployOnce, BuildingWrites::redeploy);
   until OPC UA deployments a change that would redeploy one answers "not available in
   this build" before it changes anything, and the FollowWriteSwitches job is not ported.
+  Part 16e deploys OPC UA data sources: the connection as the revision saved it, with
+  the certificate trusted since for the same address and the organization's private
+  ranges as they are now, and the write sign-in and write rate while every writing
+  switch is on and the map has a command point (BuildingWrites::deployment). A paused
+  connection and a new map over the point limit are refused when the deployment is
+  asked for. After a deployment the devices already collected follow the revision's
+  command points (PointMaps::carryCommands, through `devices.CarryConfiguration`, which
+  saves and activates in two transactions as PHP does). The connection changes of Part
+  16d now redeploy as PHP does, and a data source still being deployed is followed up
+  by the FollowWriteSwitches job. Moving a device an OPC UA adapter feeds, and a birth
+  reconfiguring a collected device (PointMaps::carryAfterBirth), are still refused.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification

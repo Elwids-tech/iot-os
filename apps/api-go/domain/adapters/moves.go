@@ -14,7 +14,7 @@ import (
 // adapters it touched are redeployed once after the commit.
 
 // RedeploysOPCUA is whether redeploying the adapter after a move would deploy an OPC UA
-// data source, which this build does not do yet (OPCUADeployments): AdapterService::
+// data source, which device moves do not do in this build yet: AdapterService::
 // redeployOnce leaves a failed or never deployed adapter alone, and redeploys the
 // running revision of any other.
 func RedeploysOPCUA(ctx context.Context, adapterID int64) (bool, error) {
