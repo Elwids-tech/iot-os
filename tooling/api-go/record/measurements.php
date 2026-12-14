@@ -43,7 +43,8 @@ $measurementsSetup = <<<'SQL'
                   'profile_canonical_json', case when v.text then to_jsonb(profile::text) else profile end), '2026-01-09 00:00:00+00'
             from (values ('00000000-0000-4000-8000-0000000ab6fa'::uuid, '00000000-0000-4000-8000-0000000ab6da', true),
                          ('00000000-0000-4000-8000-0000000ab6fc'::uuid, null, false)) as v(uuid, device, text)
-            join public.devices d on d.uuid::text = coalesce(v.device, (select uuid::text from public.devices where code = 'till-02' and organization_id = harbour));
+            join public.devices d on d.uuid::text = coalesce(v.device, (select uuid::text from public.devices where code = 'till-02' and organization_id = harbour))
+            order by v.uuid;
         -- The switch is mapped across both copies, as the counter is.
         update public.device_profile_copies set parameter_map = parameter_map || '{"00000000-0000-4000-8000-0000000ab6f5": "00000000-0000-4000-8000-0000000ab6f4"}'
          where created_at = '2026-01-08 00:00:00+00';

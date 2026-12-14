@@ -5435,6 +5435,9 @@ $dueSetup = <<<'SQL'
            '2026-01-10 09:00:00+00', '2026-01-10 10:00:00+00', '2026-01-10 09:00:00+00', '2026-01-10 09:00:00+00'
       from (values ('00000000-0000-4000-8000-0000000c1701', 'vav-33'), ('00000000-0000-4000-8000-0000000c1702', 'vav-34')) as v(uuid, code)
       join public.devices d on d.code = v.code and d.organization_id = (select id from public.organizations where slug = 'acme-manufacturing')
+     -- In the listed order: a join returns rows in the order the devices lie on disk, which
+     -- a vacuum can change, and the overrides' ids would follow.
+     order by v.uuid
     SQL;
 DB::unprepared($dueSetup);
 $examples['overrides.due.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $dueSetup, 'headers' => new stdClass],
@@ -7668,7 +7671,8 @@ $eventSetup = <<<'SQL'
                   ('8', pump1, '00000000-0000-4000-8000-0000000ab0a1', 'alert.cleared.v1')) as e (n, device, alert, type)
             join public.automation_alerts a on a.uuid = e.alert::uuid
             join public.automation_workflows w on w.id = a.automation_workflow_id
-            join public.automation_deployments dep on dep.id = a.automation_deployment_id;
+            join public.automation_deployments dep on dep.id = a.automation_deployment_id
+            order by e.n::int;
         insert into public.integration_events (uuid, organization_id, sequence, device_uuid, resource_uuid, type, snapshot, occurred_at, recorded_at)
           select ('00000000-0000-4000-8000-0000000ab5e' || e.n)::uuid, case when e.n = 'a' then harbour else acme end, case when e.n = 'a' then 1 else e.n::int end,
               e.device::uuid, e.resource::uuid, 'command.status.v1',
@@ -8222,7 +8226,8 @@ $geofenceSetup = <<<'SQL'
               '00000000-0000-4000-8000-0000000abaa1', '00000000-0000-4000-8000-0000000abaa2', case when v.n = 1 then '00000000-0000-4000-8000-0000000abaa3'::uuid end,
               600, 30, v.n <> 1, v.n, admin, '2026-01-09 08:00:00+00', '2026-01-09 08:00:00+00'
             from (values (1, 'pump-01'), (2, 'pump-02'), (3, 'meter-03')) as v(n, code)
-            join public.devices d on d.code = v.code and d.organization_id = acme;
+            join public.devices d on d.code = v.code and d.organization_id = acme
+            order by v.n;
         insert into public.automation_workflows (uuid, organization_id, name, draft_revision, workflow, definition, definition_hash, updated_by, created_at, updated_at,
             deployment_generation, deployment_status)
           values ('00000000-0000-4000-8000-0000000abaf1', acme, 'Dock — Meter 03', 1, '{"schema_version":"automation-workflow.v1","nodes":[],"edges":[]}', '{}', 'dock-hash',
