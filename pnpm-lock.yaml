@@ -156,6 +156,9 @@ importers:
       astro:
         specifier: 7.4.1
         version: 7.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)
+      astro-expressive-code:
+        specifier: 0.44.2
+        version: 0.44.2(astro@7.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
       lucide-static:
         specifier: 1.55.0
         version: 1.55.0

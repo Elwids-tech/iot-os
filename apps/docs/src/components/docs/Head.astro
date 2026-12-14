@@ -1,0 +1,22 @@
+---
+// Starlight's head, plus Expressive Code's stylesheet. Expressive Code links it beside a
+// page's first code block, deep in the body, so the browser found it only after the
+// head's stylesheets had loaded and held the block back until it arrived. On the API
+// reference the largest paint is a code block, which put that page over the 2-second
+// mobile budget (SC-004). Linked here it loads with the other stylesheets; the link
+// left in the body then finds it already loaded. The URL is the one Expressive Code
+// works out for its own <Code> component.
+import Default from '@astrojs/starlight/components/Head.astro'
+import { astroConfig, ecConfigFileOptions, ecIntegrationOptions } from 'virtual:astro-expressive-code/config'
+import { createAstroRenderer, mergeEcConfigOptions } from 'virtual:astro-expressive-code/api'
+import preprocessEcConfig from 'virtual:astro-expressive-code/preprocess-config'
+
+const merged = mergeEcConfigOptions(ecIntegrationOptions ?? {}, ecConfigFileOptions)
+const ecConfig = (await preprocessEcConfig({ ecConfig: merged, astroConfig })) || merged
+const { hashedStyles } = await createAstroRenderer({ astroConfig, ecConfig })
+const base = (astroConfig.base ?? '/').replace(/\/$/, '')
+const stylesheets: string[] = hashedStyles.map(([route]: [string, string]) => `${base}${route}`)
+---
+
+<Default />
+{stylesheets.map((href) => <link rel="stylesheet" href={href} />)}
