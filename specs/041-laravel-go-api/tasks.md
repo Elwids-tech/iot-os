@@ -584,6 +584,13 @@ Notes from building Phase 4:
   ported the page an invitation link opens and accepting it (a new account, an
   account signed in, a super administrator invitation), with the welcome mail; the
   mail renderer now writes `**strong**` as Laravel does.
+  Part 17b (#520) ported branded mail: an invitation or welcome about an organization
+  whose billing account has a brand in effect goes out in the brand's template
+  (`branding.MailBrand`, PHP's MailBrand::forOrganization), titled, headed and signed
+  by the brand, with its logo (the organization's own first), its support link and its
+  main portal address, and sent under the brand's name; the `branded mail` refusal is
+  gone. tooling/api-go/record/branded-mail.php keeps every mail PHP sent and
+  `Test_branded_mail` compares Go's with them (sender, subject, HTML, text).
   Part 5e ported the platform's invitations: the list of every invitation, an
   invitation into an organization for the platform, revoking any of them, and
   inviting a super administrator. In PHP the list now breaks ties by id, the routes
@@ -1658,8 +1665,13 @@ Notes from building Phase 4:
   `billing:draft-invoices` and `billing:payment-reminders`, each with `--now`. Card
   charges wait for the Stripe port: with payments on, a card due a charge fails the
   run once the reminders and past-due flags are done.
-- [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
-  assemble one while switch-record.md is incomplete (FR-006)
+- [x] T084 [US4] Release image and release tooling for a Go build, refusing to
+  assemble one while switch-record.md is incomplete (FR-006). `release.json` names
+  `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the
+  whole API family; `tooling/release/api_build.py` defines a complete switch record
+  (data-model) and refuses in the release workflow, in the manifest step and in
+  `manage.py validate`/`deploy`. PHP releases compose, deploy and write their manifest
+  as before
 
 ## Phase 14: Switch readiness — User Story 5 (P3)
 

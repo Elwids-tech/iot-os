@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-# The Laravel Go build of the API (spec 041, ADR-057). Not part of any release.
+# The Laravel Go build of the API (spec 041, ADR-057). A release carries it only when
+# release.json says "api_build": "go", refused until the switch record is complete
+# (tooling/release/api_build.py, deploy/release/compose.api-go.yml).
 # Build context: the repository root, so the pre-build step can read the public
 # contract and the PHP migrations.
 
