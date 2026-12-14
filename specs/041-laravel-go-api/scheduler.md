@@ -78,10 +78,10 @@ No PHP task uses `onOneServer`; the stack runs one scheduler.
 | `branding:serving-name` | release check | `branding:serving-name` |
 | `adapters:timestamp-audit` | operator | missing |
 | `auth:reset-two-step` | operator | missing |
-| `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | missing |
+| `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | the same names; `deployment:staging` expects the permissions already seeded (see below) |
 | `devices:export-gateway`, `devices:recover-workflow-checkpoint`, `devices:reprovision-broker` | operator | missing |
 | `notifications:backfill` | operator | missing |
-| `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | missing |
+| `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | the same names |
 | `contract:export`, `contract:check`, `contract:coverage` | CI tooling | stays with PHP: reads the PHP routes, requests and test run |
 | `agents:tools` | CI tooling | stays with PHP: exports the catalogue from the PHP tool classes; the Go build embeds the file |
 | `help:validate` | CI tooling | stays with PHP: the Go build checks the library when it is built |
@@ -91,6 +91,14 @@ No PHP task uses `onOneServer`; the stack runs one scheduler.
 
 The tooling that stays with PHP reads the PHP application itself, so it runs from
 `apps/api` in CI and on a developer's machine whichever build serves the stack.
+
+The deployment and fixture commands keep PHP's options, lines, exit codes and the
+files they write, because `tooling/release` runs them and reads what they leave. One
+difference: PHP's `deployment:staging` runs `db:seed --class=PermissionSeeder` itself,
+and this build has no permission catalogue. The release seeds the permissions with
+PHP's `migrate` image just before, on either build, so the Go command checks they are
+there and refuses otherwise. `deployment:quarantine-restore` runs in that same
+`migrate` service, which is PHP's image on both builds.
 
 ## Workers
 

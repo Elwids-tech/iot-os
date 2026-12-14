@@ -19,4 +19,12 @@ var All = []laravel.Command{
 	&CheckPortalAddresses{},
 	&PruneBrandAssets{},
 	&ServingName{},
+	// The deployment and fixture commands the release tooling runs (T083).
+	&Administrator{},
+	&Staging{},
+	&ActivateStaging{},
+	&QuarantineRestore{},
+	&PrepareSimulator{},
+	NewPrepareWaterMeterProfile(),
+	NewPrepareEnvironmentSensorProfile(),
 }

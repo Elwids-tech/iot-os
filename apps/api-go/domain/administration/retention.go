@@ -378,79 +378,8 @@ func UpdatePlatformRetention(r *web.Request) *web.Response {
 		return invalid.Response()
 	}
 
-	scope := scopeOf(organization)
 	err := db.Transaction(r, func(ctx context.Context) error {
-		now := date.Now(ctx).UTC().Truncate(time.Second)
-		var organizationID *int64
-		if organization != nil {
-			organizationID = &organization.ID
-		}
-		// Default changes serialize with overrides, so a reduction is judged against one default.
-		if _, err := db.Exec(ctx, `insert into public.telemetry_retention_settings (scope_key, revision, created_at, updated_at)
-			values ('platform', 0, ?, ?) on conflict do nothing`, now, now); err != nil {
-			return err
-		}
-		if _, err := db.Exec(ctx, `select id from public.telemetry_retention_settings where scope_key = 'platform' for update`); err != nil {
-			return err
-		}
-		if _, err := db.Exec(ctx, `insert into public.telemetry_retention_settings (scope_key, organization_id, revision, created_at, updated_at)
-			values (?, ?, 0, ?, ?) on conflict do nothing`, scope, organizationID, now, now); err != nil {
-			return err
-		}
-		current, err := db.SelectOne[int](ctx, `select revision from public.telemetry_retention_settings where scope_key = ? for update`, scope)
-		if err != nil {
-			return err
-		}
-		if current != revision {
-			return errRetentionStale
-		}
-		before, err := effectiveRetention(ctx, organization)
-		if err != nil {
-			return err
-		}
-		after := defaultRetentionDays
-		switch {
-		case days != nil:
-			after = *days
-		case organization != nil && before.BillingDays != nil:
-			after = *before.BillingDays
-		case organization != nil:
-			platform, err := effectiveRetention(ctx, nil)
-			if err != nil {
-				return err
-			}
-			after = platform.Days
-		}
-		if after < before.Days && !confirmed {
-			return errRetentionUnconfirm
-		}
-		if _, err := db.Exec(ctx, `update public.telemetry_retention_settings set days = ?, revision = ?, updated_by = ?, updated_at = ?
-			where scope_key = ?`, days, revision+1, user.ID, now, scope); err != nil {
-			return err
-		}
-		subject := ""
-		if organization != nil {
-			subject = organization.UUID
-			if after < before.Days {
-				if _, err := db.Exec(ctx, `delete from public.telemetry_retention_floors where organization_id = ?`, organization.ID); err != nil {
-					return err
-				}
-			}
-		}
-		if err := audit.Record(ctx, audit.Entry{
-			Action: "telemetry.retention.updated", Organization: organizationID, Actor: &user.ID, SubjectUUID: subject,
-			Details: map[string]any{"before_days": before.Days, "after_days": after, "override_days": days},
-		}); err != nil {
-			return err
-		}
-		payload, err := json.Marshal(map[string]any{"scope": scope, "revision": revision + 1})
-		if err != nil {
-			return err
-		}
-		_, err = db.Exec(ctx, `insert into public.device_outbox (uuid, type, payload, created_at)
-			values (gen_random_uuid(), 'settings.retention.changed.v1', ?::jsonb, ?)`, string(payload), now)
-
-		return err
+		return UpdateRetention(ctx, organization, days, revision, confirmed, user.ID)
 	})
 	switch {
 	case errors.Is(err, errRetentionStale):
@@ -500,4 +429,83 @@ func RetentionOrganizations(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(api.Paginate(r, rows, total, page, perPage))
+}
+
+// UpdateRetention is RetentionService::update, inside the caller's transaction: the
+// organization's (or, for nil, the platform's) retention override set to days (nil
+// to fall back), at the revision the caller read; a shortening needs confirmed. It
+// answers errRetentionStale and errRetentionUnconfirm as PHP's 409 and 422.
+func UpdateRetention(ctx context.Context, organization *organizations.Organization, days *int, revision int, confirmed bool, actor int64) error {
+	scope := scopeOf(organization)
+	now := date.Now(ctx).UTC().Truncate(time.Second)
+	var organizationID *int64
+	if organization != nil {
+		organizationID = &organization.ID
+	}
+	// Default changes serialize with overrides, so a reduction is judged against one default.
+	if _, err := db.Exec(ctx, `insert into public.telemetry_retention_settings (scope_key, revision, created_at, updated_at)
+		values ('platform', 0, ?, ?) on conflict do nothing`, now, now); err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `select id from public.telemetry_retention_settings where scope_key = 'platform' for update`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `insert into public.telemetry_retention_settings (scope_key, organization_id, revision, created_at, updated_at)
+		values (?, ?, 0, ?, ?) on conflict do nothing`, scope, organizationID, now, now); err != nil {
+		return err
+	}
+	current, err := db.SelectOne[int](ctx, `select revision from public.telemetry_retention_settings where scope_key = ? for update`, scope)
+	if err != nil {
+		return err
+	}
+	if current != revision {
+		return errRetentionStale
+	}
+	before, err := effectiveRetention(ctx, organization)
+	if err != nil {
+		return err
+	}
+	after := defaultRetentionDays
+	switch {
+	case days != nil:
+		after = *days
+	case organization != nil && before.BillingDays != nil:
+		after = *before.BillingDays
+	case organization != nil:
+		platform, err := effectiveRetention(ctx, nil)
+		if err != nil {
+			return err
+		}
+		after = platform.Days
+	}
+	if after < before.Days && !confirmed {
+		return errRetentionUnconfirm
+	}
+	if _, err := db.Exec(ctx, `update public.telemetry_retention_settings set days = ?, revision = ?, updated_by = ?, updated_at = ?
+		where scope_key = ?`, days, revision+1, actor, now, scope); err != nil {
+		return err
+	}
+	subject := ""
+	if organization != nil {
+		subject = organization.UUID
+		if after < before.Days {
+			if _, err := db.Exec(ctx, `delete from public.telemetry_retention_floors where organization_id = ?`, organization.ID); err != nil {
+				return err
+			}
+		}
+	}
+	if err := audit.Record(ctx, audit.Entry{
+		Action: "telemetry.retention.updated", Organization: organizationID, Actor: &actor, SubjectUUID: subject,
+		Details: map[string]any{"before_days": before.Days, "after_days": after, "override_days": days},
+	}); err != nil {
+		return err
+	}
+	payload, err := json.Marshal(map[string]any{"scope": scope, "revision": revision + 1})
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `insert into public.device_outbox (uuid, type, payload, created_at)
+		values (gen_random_uuid(), 'settings.retention.changed.v1', ?::jsonb, ?)`, string(payload), now)
+
+	return err
 }
