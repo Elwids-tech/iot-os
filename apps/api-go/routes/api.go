@@ -41,7 +41,11 @@ import (
 type Operation struct {
 	Method string
 	// Path is the contract's path, under /api.
-	Path    string
+	Path string
+	// Pattern, when set, is what the router matches in Path's place: a path the router
+	// cannot tell from another's (`candidates/activations/{batch}` beside
+	// `candidates/{candidate}/last-report`) is matched by a wider one its handler narrows.
+	Pattern string
 	Handler web.Handler
 	// SignedIn: only for a signed-in person (the contract's `session` security).
 	SignedIn bool
@@ -368,6 +372,10 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/point-map/device-type", Handler: adapters.PointMapDeviceType, SignedIn: true, Organization: true, Throttle: &adapters.DeviceTypeLimiter},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates", Handler: adapters.Candidates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/last-report", Handler: adapters.LastReport, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/activate", Handler: adapters.ActivateCandidates, SignedIn: true, Organization: true, Throttle: &personTenLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/activations/{batch}", Handler: adapters.Activation, SignedIn: true, Organization: true,
+		Pattern: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{list}/{activation}"},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/activate", Handler: adapters.ActivateCandidate, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/roles", Handler: administration.PlatformOrganizationRoles, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.PlatformCeiling, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/permissions", Handler: administration.UpdatePlatformCeiling, SignedIn: true},
@@ -730,6 +738,9 @@ func API(route *routing.Router, cfg *config.Config) {
 	registered := map[string]bool{}
 	for _, operation := range Operations {
 		handler, path := operation.Handler, operation.Path
+		if operation.Pattern != "" {
+			path = operation.Pattern
+		}
 		if bare, _, ending := suffixed(path); ending != "" {
 			// Registered with its bare route, or as one if there is none.
 			if registered[operation.Method+" "+bare] || bareOperation(operation.Method, bare) {

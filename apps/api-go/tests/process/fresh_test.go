@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"app/routes"
 	"app/tests"
 )
 
@@ -138,28 +139,49 @@ func TestTheRouteListIsRecordedForTheProgressCheck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("route:list: %v\n%s", err, out)
 	}
-	var routes []struct {
+	var registered []struct {
 		Methods []string `json:"methods"`
 		URI     string   `json:"uri"`
 	}
-	if err := json.Unmarshal([]byte(out), &routes); err != nil {
+	if err := json.Unmarshal([]byte(out), &registered); err != nil {
 		t.Fatalf("route:list --json did not print JSON: %v\n%s", err, out)
 	}
 	served := map[string]bool{}
-	for _, route := range routes {
+	for _, route := range registered {
 		served[route.URI] = true
 	}
 	for _, uri := range []string{"/up", "/health/build"} {
 		if !served[uri] {
-			t.Errorf("the application has no route %s (it has %v)", uri, routes)
+			t.Errorf("the application has no route %s (it has %v)", uri, registered)
 		}
+	}
+
+	// An operation the router matches by a wider pattern (routes.Operation.Pattern) is
+	// written down by the contract's path, which its handler narrows the pattern to.
+	var listed []map[string]any
+	if err := json.Unmarshal([]byte(out), &listed); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range routes.Operations {
+		if operation.Pattern == "" {
+			continue
+		}
+		for _, route := range listed {
+			if route["uri"] == "/api"+operation.Pattern {
+				route["uri"] = "/api" + operation.Path
+			}
+		}
+	}
+	written, err := json.Marshal(listed)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	directory := filepath.Join(tests.Root(), "apps", "api-go", "storage", "conformance")
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, "routes.json"), []byte(out), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, "routes.json"), written, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

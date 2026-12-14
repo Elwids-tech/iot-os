@@ -1028,6 +1028,14 @@ Notes from building Phase 4:
   revision whose parameters accept commands, a state's choices labelled with the
   server's names (PointMaps::deviceTypeFor, through `profiles.PublishCommands`). A
   revision carries the connection's settings and, sealed, its secrets.
+  Part 16c (#510) activates a data source's sources (adapter.activate, activateMany
+  and activation): the source's device, the one named or a new one, installed on it and
+  configured from the readings its birth named (`devices.SourceDevice` and
+  `devices.ConfigureFromSource`, through the device configuration's own save and
+  activation), then the data source redeployed. A batch of up to 200 is queued as the
+  ActivateSources job, which redeploys once, and is kept in the cache the API and its
+  workers share for a day. An OPC UA data source's batch answers "not available in this
+  build" until OPC UA deployments, as its redeployment would.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
