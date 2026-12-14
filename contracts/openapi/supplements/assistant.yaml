@@ -15,6 +15,18 @@ operations:
         $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/ServiceUnavailable'
+  # A proposal outside a profile conversation, for an archived profile or a section
+  # before the identity: a message only.
+  POST /v1/organizations/{organization}/assistant/conversations/{conversation}/proposals:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  # A proposal outside a profile conversation, or one with issues still to resolve: a
+  # message only.
+  POST /v1/organizations/{organization}/assistant/conversations/{conversation}/proposals/{proposal}/decision:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   # A source's content is read for the type its extension names (finfo, and pdfinfo for
   # a PDF's pages). Help and automation conversations take none: a message only.
   POST /v1/organizations/{organization}/assistant/conversations/{conversation}/sources:
@@ -92,8 +104,10 @@ operations:
                       type: [string, 'null']
       '409':
         $ref: '#/components/responses/Conflict'
+      # Fields the data source's save checks, or a change leaving more samples than a
+      # data source keeps: a message only.
       '422':
-        $ref: '#/components/responses/ValidationFailed'
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/renew:
     responses:
       '200':

@@ -101,10 +101,12 @@ func NewWithProviders(t testing.TB, env map[string]string, with ...laraveltest.O
 	return build(t, nil, variables, with...), runtime
 }
 
-// runtimeVariables point the device runtime and the adapter manager at the fake.
+// runtimeVariables point the device runtime, the adapter manager and broker-admin at the
+// fake.
 func runtimeVariables(runtime *Runtime) map[string]string {
 	return map[string]string{"DEVICE_RUNTIME_URL": runtime.URL, "DEVICE_RUNTIME_TOKEN": RuntimeToken,
-		"IOT_ADAPTER_MANAGER_URL": runtime.URL, "IOT_ADAPTER_MANAGER_TOKEN": ManagerToken}
+		"IOT_ADAPTER_MANAGER_URL": runtime.URL, "IOT_ADAPTER_MANAGER_TOKEN": ManagerToken,
+		"DEVICE_BROKER_ADMIN_URL": runtime.URL, "DEVICE_BROKER_ADMIN_TOKEN": BrokerAdminToken}
 }
 
 // Probe is an application changed for one test of the test tooling itself: routes

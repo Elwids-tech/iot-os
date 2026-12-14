@@ -108,6 +108,57 @@ func PlatformOrganizations(r *web.Request) *web.Response {
 // and underscores.
 var alphaDash = regexp.MustCompile(`^[\pL\pM\pN_-]+$`)
 
+// NameAndSlug is an organization's `name` (required, text, at most 255) and `slug`
+// (required, text, at most 255, alpha_dash, unique among every organization but
+// except, deleted ones included), as the platform's organization requests check them.
+func NameAndSlug(ctx context.Context, nameValue, slugValue any, except *int64, invalid *api.Invalid) error {
+	return nameAndSlug(ctx, nameValue, slugValue, except, true, invalid)
+}
+
+// NameAndNullableSlug is the same with the slug optional, as an owner's new organization
+// checks them: left out, a free one is made from the name.
+func NameAndNullableSlug(ctx context.Context, nameValue, slugValue any, invalid *api.Invalid) error {
+	return nameAndSlug(ctx, nameValue, slugValue, nil, false, invalid)
+}
+
+func nameAndSlug(ctx context.Context, nameValue, slugValue any, except *int64, slugRequired bool, invalid *api.Invalid) error {
+	name, isText := nameValue.(string)
+	switch {
+	case !authentication.Filled(nameValue):
+		invalid.Add("name", "The name field is required.")
+	case !isText:
+		invalid.Add("name", "The name field must be a string.")
+	case utf8.RuneCountInString(name) > 255:
+		invalid.Add("name", "The name field must not be greater than 255 characters.")
+	}
+	slug, isText := slugValue.(string)
+	switch {
+	case !authentication.Filled(slugValue):
+		if slugRequired {
+			invalid.Add("slug", "The slug field is required.")
+		}
+	case !isText:
+		invalid.Add("slug", "The slug field must be a string.")
+	default:
+		if utf8.RuneCountInString(slug) > 255 {
+			invalid.Add("slug", "The slug field must not be greater than 255 characters.")
+		}
+		if !alphaDash.MatchString(slug) {
+			invalid.Add("slug", "The slug field must only contain letters, numbers, dashes, and underscores.")
+		}
+		// Rule::unique counts deleted organizations too.
+		taken, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.organizations where slug = ? and id is distinct from ?)`, slug, except)
+		if err != nil {
+			return err
+		}
+		if taken {
+			invalid.Add("slug", "The slug has already been taken.")
+		}
+	}
+
+	return nil
+}
+
 // UpdatePlatformOrganization changes an organization's name and slug for the platform
 // (`v1.admin.organizations.update`).
 func UpdatePlatformOrganization(r *web.Request) *web.Response {
@@ -121,37 +172,11 @@ func UpdatePlatformOrganization(r *web.Request) *web.Response {
 	}
 	fields := authentication.Fields(r)
 	invalid := &api.Invalid{}
-	name, isText := fields["name"].(string)
-	switch {
-	case !authentication.Filled(fields["name"]):
-		invalid.Add("name", "The name field is required.")
-	case !isText:
-		invalid.Add("name", "The name field must be a string.")
-	case utf8.RuneCountInString(name) > 255:
-		invalid.Add("name", "The name field must not be greater than 255 characters.")
+	if err := NameAndSlug(r, fields["name"], fields["slug"], &organization.ID, invalid); err != nil {
+		return web.Fail(err)
 	}
-	slug, isText := fields["slug"].(string)
-	switch {
-	case !authentication.Filled(fields["slug"]):
-		invalid.Add("slug", "The slug field is required.")
-	case !isText:
-		invalid.Add("slug", "The slug field must be a string.")
-	default:
-		if utf8.RuneCountInString(slug) > 255 {
-			invalid.Add("slug", "The slug field must not be greater than 255 characters.")
-		}
-		if !alphaDash.MatchString(slug) {
-			invalid.Add("slug", "The slug field must only contain letters, numbers, dashes, and underscores.")
-		}
-		// Rule::unique counts deleted organizations too.
-		taken, err := db.SelectOne[bool](r, `select exists (select 1 from public.organizations where slug = ? and id <> ?)`, slug, organization.ID)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if taken {
-			invalid.Add("slug", "The slug has already been taken.")
-		}
-	}
+	name, _ := fields["name"].(string)
+	slug, _ := fields["slug"].(string)
 	if invalid.Any() {
 		return invalid.Response()
 	}

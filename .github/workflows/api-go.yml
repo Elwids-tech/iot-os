@@ -13,7 +13,7 @@ jobs:
   api-go:
     name: API (Go)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       timescaledb:
         image: timescale/timescaledb:2.29.2-pg17

@@ -22,6 +22,7 @@ import (
 	"app/domain/billing"
 	"app/domain/branding"
 	"app/domain/devices"
+	"app/domain/moves"
 	"app/domain/tickets"
 	"app/routes"
 	"app/services"
@@ -50,7 +51,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
-		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, tickets.DeliverTicketEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}},
+		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, tickets.DeliverTicketEmail{}, devices.DeliverNotificationEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}, adapters.DeployAdapter{}, adapters.ActivateSources{}, devices.OnboardDiscoveredSources{}, moves.ContinueDeviceMove{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 
@@ -65,7 +66,7 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 	// The mark goes on every response, so it is outermost; the default Cache-Control
 	// goes on whatever chose none. The gate sits inside the CORS middleware, so a
 	// browser can read the not-available response.
-	m.Global.Prepend(conformance.Mark{}, api.CacheControl{}, api.Errors{})
+	m.Global.Prepend(conformance.Mark{}, operations.RequestLog{}, api.CacheControl{}, api.Errors{})
 	replace(&m.Global, fw.HandleCORS{}, api.CORS{})
 	m.Global.Append(conformance.Gate{}, branding.RefuseAddresses{}, routes.WellFormed{})
 
@@ -90,6 +91,12 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 func configure(cfg *config.Config, env *config.Env) {
 	cfg.Database.Init = []string{"set search_path to api_go, public"}
 	cfg.Session.Cookie = env.String("SESSION_COOKIE", str.Slug(cfg.App.Name)+"-session")
+	// The PHP application serves no disk at /storage but the local one's signed URLs
+	// (`storage.local`, routes/storage.go): the public disk is not mounted there.
+	if public, isLocal := cfg.Filesystems.Disks["public"].(config.LocalDisk); isLocal {
+		public.Mount = ""
+		cfg.Filesystems.Disks["public"] = public
+	}
 }
 
 // replace puts a middleware of ours where one of the framework's stands.

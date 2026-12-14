@@ -21,6 +21,7 @@
     "@iot-os/ui": "workspace:*",
     "@tailwindcss/vite": "^4.1.17",
     "astro": "7.4.1",
+    "astro-expressive-code": "0.44.2",
     "lucide-static": "1.55.0",
     "starlight-links-validator": "^0.27.0",
     "starlight-openapi": "^0.27.0",

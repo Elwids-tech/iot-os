@@ -453,10 +453,17 @@ Notes from building Phase 4:
   in `api_go.jobs`, failures in `api_go.failed_jobs`. Added: the heartbeat
   (`support/operations`), a tick in every worker and long-running command under
   IOT_WORKER_NAME and a once-a-minute `scheduler` task, at most every 15 seconds, while
-  IOT_OPS_ENABLED is on, in the row PHP writes. Not yet: the metrics endpoint is not
-  ported, and PHP's reads `public.jobs` and `public.failed_jobs`; on a Go build its
-  queue depth and failures are the `api_go` tables, so the port must read those.
-  Each default-queue job is ported with its domain.
+  IOT_OPS_ENABLED is on, in the row PHP writes. Part 15a ports the metrics endpoint
+  (`/internal/ops/metrics`), which on a Go build reads the queue depth and failures of
+  the `api_go` tables, and the readiness probe (`/health/ready`). It also ports the
+  request log that fills the metrics' HTTP window, counted once per request in one
+  upsert. The framework already sends an `X-Request-Id` on every response, which PHP
+  sends only while operations are on; with operations on, a caller's ID is replaced as
+  PHP replaces it. It ports the monitoring ingest as well: Alertmanager's alerts and the
+  host watchdog's go into the event log, the alerts are emailed to the operator when
+  their settings ask (`DeliverNotificationEmail` on the alerts queue), and the watchdog
+  reads the operator's watchdog settings. Each default-queue job is ported with its
+  domain.
 - T044 so far: the challenge. A right password for a person with two-step on leaves a
   pending sign-in in the session (`two_step.pending`, five minutes, five attempts) and
   answers 202 with the methods; `v1.auth.two-step` takes an authenticator code
@@ -778,9 +785,55 @@ Notes from building Phase 4:
   preview shows them) and carries on in floats past the 64-bit range as PHP does. Part
   12l-3g ports the gateway health profile, made and published once from the SDK's
   health metrics; publishing is one function both use.
+  Part 12l-4 ports the profile assistant's proposals: one section of the draft
+  proposed, checked by a trial write in a savepoint that is then rolled back, and
+  superseding the section's earlier proposal; then a decision, either dismissed, or
+  approved and saved under the draft lock (or the profile made from an identity),
+  audited, and the assistant asked to continue. As on PHP, the assistant's write does
+  not record its identity change in the profile's activity.
 - [ ] T060 [P] [US4] Port Firmware by the recipe
 - [ ] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
+
+  Part 13h ports the reads of device moves (3 operations): where a person may move an
+  organization's devices (and whether they may make a new organization), the review
+  of a move with its hash, and a move's status as each side sees it. The review is
+  domain/devicemoves: blockers, free codes, places in the target, how each device
+  reports, the profile versions copied, what ends, history, and the dashboards and
+  automations that come along with each one's choices. It changes nothing. Shared
+  pieces the confirmation will reuse sit with their domains: the dashboard rewrite
+  (dashboards.Rewrite), profile copy codes (profiles.CopyCode), a move's pipes and
+  history (devices.MoveSources, ReachesEarlier, ReturnsTo) and grants
+  (integrations.GrantedDevices). The hash is the sha256 of PHP's CanonicalJson
+  (php.EncodeCanonical). PHP reads the devices without an order; this build reads them
+  by id, which only shows in the device names of a kept dashboard's outcome.
+  Confirming a move, its cutover and ContinueDeviceMove are still open.
+
+  Part 13h-2 ports confirming a move (1 operation) and everything after it. The
+  confirmation rebuilds the review under both organizations' locks, checks the hash
+  and the archives confirmed, and stops each running device with a deactivation that
+  keeps its device-limit place. A repeated request answers 200 with the same move. The
+  Go runtime-event handler takes the move on: a stop it asked for marks the device
+  stopped (or failed), and a successor's activation lets a moved automation start.
+  Both queue moves.ContinueDeviceMove (default queue, 3 tries, no backoff, on the
+  device queue connection) after the commit. The job runs the cutover
+  (domain/devicemoves: successors, links, places, alerts, geofences, the profile copy
+  in profiles.CopyInto, and the dashboards and automations moved, copied, archived or
+  turned on) or fails the move and resumes what it stopped. A device an adapter feeds
+  moves to the same adapter source: its installation ends as moved, the successor's
+  starts stamped with the adapter's running revision, and each adapter is redeployed
+  once after the commit (adapters.RedeployOnce, a paused one as a pause). A device an
+  OPC UA adapter feeds is not moved yet, as OPC UA deployments are not ported:
+  confirming its move answers 501, and such an installation that appears before the
+  cutover fails the move. The published-parameters cache PHP forgets has no Go counterpart. The recorded
+  moves (tooling/api-go/record/device-move-cutover.php) cover a move that waits for its
+  stop and completes from the job, a repeated and a reused confirmation, a move refused
+  at cutover that resumes one device and records why it could not resume the other, a
+  move of devices that never ran, and one whose successor arrives active and whose
+  moved automation is left needing attention once the runtime reports the successor
+  applied, a move of an adapter-fed device that redeploys its adapter, and one of an
+  OPC UA-fed device, refused here. Activating a device no longer touches an approved source's updated_at, as
+  Eloquent does not.
 
 ## Phase 8: Runtime — User Story 4 (P2)
 
@@ -936,6 +989,60 @@ Notes from building Phase 4:
   a minute per source, its outcome kept in the source's health; and the connection test.
   The contract lists the 503 each passes on when the manager cannot be reached. Reading
   an activation batch waits for activating sources (T066), which writes it.
+  Part 13f (#483) saves OPC UA connections (each with a platform certificate of its own,
+  self-signed RSA 2048 for five years with its application URI, made with `crypto/x509`),
+  deletes, pauses and resumes them, and asks the adapter manager what a server offers,
+  whether it can be reached (with what a write sign-in may do), and for its nodes, their
+  values and a search. The `opcua-browse` limiter keeps PHP's default of sixty a minute.
+  Accepting a server certificate, the write sign-in and the writing switch redeploy the
+  data sources, so they wait for T066.
+  Part 13g (#489) saves and deletes MQTT, webhook and polling data sources: the source
+  settings checked as SourceSettings checks them, the draft revision edited in place until
+  a deployment uses it (ADR-055), a repeated setup request answered with what it made, and
+  a deletion that lets the runtime and broker-admin go first. Saving an OPC UA data source
+  follows in Part 16b.
+  Part 13h (#494) decides the device onboarding assistant's proposals: a data source
+  reused, made or changed through the same save as the page, or the proposal rejected,
+  then the assistant asked to go on (a decision still counts when it cannot be); and an
+  outdated change made again against today's draft, keeping only the removals that draft
+  still needs. A proposal for an OPC UA data source follows with its save (Part 16b).
+  Part 13i (#498) tests a draft's decoder: the adapter manager runs it against the
+  draft's samples and the result is kept on that revision, refused when the draft moved
+  on, before or while the tests ran. A proposal is also decided from the data source's
+  page, through the same decision as the assistant's, with no reply asked for. An OPC UA
+  source is tested by its point map's check (Part 16a).
+  Part 13j (#501) deploys a data source: the deploy, cursor reset and resume requests
+  queue one operation per request uuid, and the `device-adapters` worker's
+  DeployAdapter job gives the source its Edge Node and broker access, sends the
+  revision to the tenant's runtime with its bindings and credentials, records it as
+  applied, and tells the webhook receiver its route. An OPC UA source's deployment
+  waits for the point map slice (its certificate, write sign-in and command points).
+  The adapter parts after 13j are numbered 16 (13j is also a point map part).
+  Part 16a (#503) tests an OPC UA draft by its point map's review check
+  (PointMaps::check): the adapter manager finds and reads every point once, and the
+  organization's point limit (`IOT_OPCUA_MAX_POINTS`) and a command on a connection
+  with no write sign-in add their problems.
+  Part 16b (#507) saves OPC UA data sources, and with them the proposals for one:
+  the point map held to the contract, the device type and the organization's point
+  limit (PointMaps::source), and a map with command points publishing a device type
+  revision whose parameters accept commands, a state's choices labelled with the
+  server's names (PointMaps::deviceTypeFor, through `profiles.PublishCommands`). A
+  revision carries the connection's settings and, sealed, its secrets.
+  Part 16c (#510) activates a data source's sources (adapter.activate, activateMany
+  and activation): the source's device, the one named or a new one, installed on it and
+  configured from the readings its birth named (`devices.SourceDevice` and
+  `devices.ConfigureFromSource`, through the device configuration's own save and
+  activation), then the data source redeployed. A batch of up to 200 is queued as the
+  ActivateSources job, which redeploys once, and is kept in the cache the API and its
+  workers share for a day. An OPC UA data source's batch answers "not available in this
+  build" until OPC UA deployments, as its redeployment would.
+  Part 16d (#512) accepts a connection's server certificate and sets its write
+  sign-in and writing switch (adapterConnection.acceptCertificate, setWriteSignIn,
+  clearWriteSignIn and writing), on the connection's own columns, which the OPC UA
+  deployments read. `adapters.AcceptedRedeploys` and `adapters.WriteRedeploys` name
+  the data sources PHP redeploys (AdapterService::redeployOnce, BuildingWrites::redeploy);
+  until OPC UA deployments a change that would redeploy one answers "not available in
+  this build" before it changes anything, and the FollowWriteSwitches job is not ported.
 - [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
 - [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
@@ -1376,6 +1483,37 @@ Notes from building Phase 4:
   permission (`can:` middleware) before the request's rules, so a person without it
   gets 403 even for a malformed body; these handlers, and creating and editing an
   account (13c), now do the same. `date_format` is ported for `Y-m` only.
+  Part 13e (#480) ports the platform's activity feed and creating and moving an
+  organization (3 operations). The feed is cursor-paginated as Laravel's
+  `cursorPaginate` writes it (`support/api.CursorPaginate`: an id cursor, links that
+  carry the rest of the query), names subjects by their current name, and words
+  actions from ActivityCatalogue's list (`domain/audit/catalogue_list.go`, kept in
+  step by hand). Creating an organization makes its billing account, plan or trial,
+  default roles and audit events in one transaction; moving one refuses with 409 while
+  devices cross organizations of its account or a move is stopping, guards a shorter
+  retention, and releases the old account's portal addresses when it has no
+  organization left.
+  Part 13f (#486) ports what owners see of their billing accounts and the platform's
+  invoice reads (11 operations): an owner's accounts (allowances without switches, and
+  without SMS where none is sent; this month's usage, prices, latest issued invoice and
+  saved card), a new organization under an owned account (the organization limit
+  checked under a lock, a free slug made from the name when none is given, the owner
+  its administrator), issued invoices and credit notes with their CSV, and for platform
+  staff the invoice list and its filters, the accounts whose invoice waits for final
+  usage, an invoice with its history, and its CSV. CSV is written as fputcsv writes it
+  (a field with a space is quoted). A path such as `{invoice}.csv` shares the route of
+  its bare wildcard (`routes.suffixed`), as http.ServeMux cannot match it. PDFs stay
+  with T079.
+  Part 13g (#491) ports platform staff's invoice writes (5 operations): drafting a
+  month before its usage is final, with a note (a month not begun, one without a plan
+  and one already invoiced refused; a trial past its end ended first), recalculating a
+  draft from the records while keeping its adjustments, adding and removing
+  adjustments, and recording a payment made another way, which settles the invoice,
+  brings the account's past-due flag up to date and mails its owners a receipt. Lines
+  are computed as InvoiceDrafter computes them: each run of days charged to the
+  assignment in force at 00:00, alert and data point overage per assignment, tax at
+  the account's rate and the account's credit as a last line. The rules gained
+  `not_in`. Issuing and credit notes attach the PDF, so they wait for T079.
 - [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one
 - [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
@@ -1427,6 +1565,75 @@ Notes from building Phase 4:
   administrator acting as someone else and leaving. While she acts as a person, what
   they do is recorded with `impersonated_by`, `v1.me` shows it, and the person's
   required second step is not asked of her.
+  Part 13f (#484) ports firmware starters (2 operations): the targets in
+  `firmware/starters/targets.json` whose sources are present, and a starter for a direct
+  device or a gateway built from published profiles, zipped with every entry dated a day
+  back, with a gateway's selection saved. The Go image carries the SDK, the starter
+  templates and the contracts as the PHP image does (IOT_FIRMWARE_PATH,
+  IOT_CONTRACTS_PATH). The replay test compares each zip's files with PHP's; the zips'
+  bytes differ.
+  Part 13f-2 (#487) ports firmware kits and connection settings (4 operations): a
+  direct device's settings with its connection kit, a gateway's after broker-admin gives
+  it its access (BrokerProvisioner), and either one inside a starter. A gateway kit
+  takes what the request leaves out from the gateway's saved selection, each profile at
+  its newest revision. The MQTT endpoint and CA are DEVICE_MQTT_PUBLIC_URL and
+  DEVICE_MQTT_CA_FILE; the replay test has broker-admin answered by the fake runtime.
+  Part 13g (#490) ports device onboarding (5 operations): a setup for a direct device
+  (its own Edge Node on the organization's connection for direct devices) or a source
+  behind a gateway, kept by its request UUID; a direct connection's broker access,
+  which leaves a diagnostic and answers 202 when broker-admin refuses; and its kit, as
+  JSON and as the zip. Broker-admin calls moved to domain/broker. Store, provision and
+  the zip declare the message-only 422 (Unprocessable) they answer; the replay compares
+  a zip download by its entries (`zipped`).
+  Part 13g-2 ports bulk onboarding (3 operations) and its job, OnboardDiscoveredSources:
+  a run over a gateway's discovered sources, kept by its operation UUID; each source
+  becomes a device with a name and code from the pattern, the mappings its birth
+  suggests (MappingSuggestions::forSource), a setup and an activation request. A source
+  that does not fit is skipped with the reason; one held at the device limit stays
+  registered and fails, so a retry activates it. Saving a draft and activating moved
+  out of their handlers (saveDraft, activate) for the job to share. Store declares the
+  message-only 422 it answers.
+  Part 13g-3 ports the proxy's question whether a host is in use
+  (`api.internal.portal-addresses.ask`): 200 for an address that serves or a renamed
+  name still sending its visitors on, 404 otherwise, 401 without the shared token
+  (PORTAL_ADDRESSES_TOKEN, 32 bytes at least). Recorded with the portal bootstrap.
+  Part 13g-4 ports the public site's access request form
+  (`api.site.access-requests.store`): validated, mailed to ACCESS_REQUEST_EMAIL with a
+  Reply-To of the person asking (not mailed when the hidden `website` field is filled),
+  404 with no address, five an hour from one address; a browser posting the form goes
+  back to ACCESS_REQUEST_RETURN_URL with `sent=1` or `error=1` (303). The Go API now reads
+  urlencoded forms as PHP parses them.
+  Part 13g-5 ports the last routes outside the contract: `GET /`, Laravel's welcome view
+  (kept as PHP renders it, with the app's name, locale and the Laravel version prebuild
+  reads from composer.lock), and the local disk's signed URLs (`storage.local`,
+  `storage.local.upload`), checked as `hasValidRelativeSignature()` checks them, with
+  Laravel's 403/404 error pages outside `api/`. The framework's own `/storage` mount of
+  the public disk is off: the PHP application serves no such route.
+  Part 13j starts on point maps: `pointMap.similar` (equipment like one mapped, asked of
+  the adapter manager) and `pointMap.suggest` (the ticked points read once and each
+  storable one suggested as a reading, keyed as Str::snake keys it, with what the
+  server lets be written of it). The rules gained `required_unless`.
+  `pointMap.commandPoints` follows: a point map held to its contract and its rules
+  (PointMaps::validate) and the server asked what each reading's point allows. The
+  contract check is `support/contracts`, which holds a value to a schema of contracts/ as
+  opis/json-schema's CompliantValidator does (its keyword groups, its error limit, PHP's
+  arrays), checked against PHP's answers for over ten thousand changed point maps; the
+  rules keep to `point-map.v1.rules.json`.
+  `pointMap.deviceType` ends point maps: a device type made from a map's readings, one
+  parameter a reading (a command's limits and states as its display, the server's state
+  names as its labels), published at once as PointMaps::deviceType publishes it.
+  `deviceLink.history` stops the readings from before a move being shared with the
+  organization the device moved to, once, recorded on both sides; the rules gained
+  `declined`.
+  `telemetryCapture.diagnose` asks the assistant about up to five of a capture's samples,
+  their wire payloads left out, once, within the run's allowance, as
+  TelemetryDiagnosis::answer does, the cost (or, on a failure, the reservation) charged
+  to the day's budget.
+  The discovery writes: `discovery.storeConnection` and `discovery.provisionConnection`
+  register a host application's connection and give it its broker access, a failure kept
+  as the connection's diagnostic and answered 202; `discovery.storeGateway` and
+  `discovery.provisionGateway` register an Edge Node on a ready connection of the
+  organization's own and give it its access, broker-admin's refusal a 503.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to

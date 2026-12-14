@@ -1127,3 +1127,62 @@ func stamp(at *time.Time) php.Value {
 
 	return api.Stamp(*at)
 }
+
+// RemoveDevice is GeofenceService::removeDevice: a moved device leaves every geofence
+// it is assigned to. Each geofence gets an activation that removes its assignments,
+// asked of the runtime once the caller's transaction commits.
+func RemoveDevice(ctx context.Context, organization, device int64, deviceUUID string, actor *int64) error {
+	bindings, err := db.Select[int64](ctx, `select id from public.device_location_bindings where organization_id = ? and device_id = ? order by id limit 1`, organization, device)
+	if err != nil || len(bindings) == 0 {
+		return err
+	}
+	assignments, err := db.Select[struct {
+		ID         int64
+		UUID       string
+		GeofenceID int64
+	}](ctx, `select id, uuid::text as uuid, geofence_id from public.geofence_assignments
+		where device_location_binding_id = ? and status != 'removing' order by id`, bindings[0])
+	if err != nil {
+		return err
+	}
+	var fences []int64
+	byFence := map[int64][]int{}
+	for i, assignment := range assignments {
+		if _, seen := byFence[assignment.GeofenceID]; !seen {
+			fences = append(fences, assignment.GeofenceID)
+		}
+		byFence[assignment.GeofenceID] = append(byFence[assignment.GeofenceID], i)
+	}
+	at := now(ctx)
+	for _, fenceID := range fences {
+		fence, err := db.SelectOne[struct {
+			UUID     string
+			Revision int64
+		}](ctx, `select uuid::text as uuid, revision from public.geofences where id = ? for update`, fenceID)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256([]byte("device-moved:" + deviceUUID + ":" + fence.UUID))
+		batch, err := db.SelectOne[int64](ctx, `insert into public.geofence_activation_batches
+			(uuid, organization_id, geofence_id, geofence_revision, status, request_hash, created_by, created_at, updated_at)
+			values (?, ?, ?, ?, 'pending', ?, ?, ?, ?) returning id`,
+			str.UUID(), organization, fenceID, fence.Revision, hex.EncodeToString(sum[:]), actor, at, at)
+		if err != nil {
+			return err
+		}
+		for _, i := range byFence[fenceID] {
+			assignment := assignments[i]
+			if _, err := db.Exec(ctx, `update public.geofence_assignments set status = 'removing', updated_at = ? where id = ?`, at, assignment.ID); err != nil {
+				return err
+			}
+			if err := addItem(ctx, batch, assignment.ID, assignment.UUID, deviceUUID, "inactive", at); err != nil {
+				return err
+			}
+		}
+		if err := db.AfterCommit(ctx, func(ctx context.Context) error { return dispatch(ctx, batch, 0) }); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

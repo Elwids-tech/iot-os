@@ -465,43 +465,61 @@ func devicesNamed(widgets php.Value) ([]string, error) {
 		if !ok {
 			return nil, errNotAnArray
 		}
-		config := php.NewObject()
-		if stored, _ := widget.Get("config"); stored != nil {
-			if config, ok = php.ObjectOf(stored); !ok {
-				return nil, errNotAnArray
+		panel, err := panelDevices(widget)
+		if err != nil {
+			return nil, err
+		}
+		for _, uuid := range panel {
+			if !slices.Contains(named, uuid) {
+				named = append(named, uuid)
 			}
 		}
-		var values []php.Value
-		for _, field := range []string{"sources", "devices"} {
-			rows, _ := config.Get(field)
-			if rows == nil {
-				continue
-			}
-			list, ok := php.ObjectOf(rows)
-			if !ok {
-				return nil, errNotAnArray
-			}
-			for _, at := range list.Keys {
-				if entry, ok := php.ObjectOf(list.Values[at]); ok {
-					if value, found := entry.Get("device_uuid"); found {
-						values = append(values, value)
-					}
+	}
+
+	return named, nil
+}
+
+// panelDevices is DashboardRewrite::named: the device UUIDs one panel names in its
+// sources, its devices and its map, each once, in order.
+func panelDevices(widget *php.Object) ([]string, error) {
+	config := php.NewObject()
+	if stored, _ := widget.Get("config"); stored != nil {
+		var ok bool
+		if config, ok = php.ObjectOf(stored); !ok {
+			return nil, errNotAnArray
+		}
+	}
+	var values []php.Value
+	for _, field := range []string{"sources", "devices"} {
+		rows, _ := config.Get(field)
+		if rows == nil {
+			continue
+		}
+		list, ok := php.ObjectOf(rows)
+		if !ok {
+			return nil, errNotAnArray
+		}
+		for _, at := range list.Keys {
+			if entry, ok := php.ObjectOf(list.Values[at]); ok {
+				if value, found := entry.Get("device_uuid"); found {
+					values = append(values, value)
 				}
 			}
 		}
-		if stored, _ := config.Get("location_device_uuids"); stored != nil {
-			list, ok := php.ObjectOf(stored)
-			if !ok {
-				return nil, errNotAnArray
-			}
-			for _, at := range list.Keys {
-				values = append(values, list.Values[at])
-			}
+	}
+	if stored, _ := config.Get("location_device_uuids"); stored != nil {
+		list, ok := php.ObjectOf(stored)
+		if !ok {
+			return nil, errNotAnArray
 		}
-		for _, value := range values {
-			if uuid, ok := value.(string); ok && !slices.Contains(named, uuid) {
-				named = append(named, uuid)
-			}
+		for _, at := range list.Keys {
+			values = append(values, list.Values[at])
+		}
+	}
+	var named []string
+	for _, value := range values {
+		if uuid, ok := value.(string); ok && !slices.Contains(named, uuid) {
+			named = append(named, uuid)
 		}
 	}
 

@@ -10,7 +10,8 @@
 //     contract with its own hash, which the gate answers for;
 //   - the Help library (apps/api/resources/help): its contexts and each article's
 //     source, which the build checks and renders as HelpCatalog does;
-//   - the unit catalogue (contracts/units/v1/units.json), as UnitCatalogue reads it.
+//   - the unit catalogue (contracts/units/v1/units.json), as UnitCatalogue reads it;
+//   - the Laravel version composer.lock holds, which the welcome page shows.
 //
 // ./taskw, the image and CI run it before `go build`; a build without it does not compile.
 //
@@ -70,7 +71,19 @@ export function buildInformation(repository = root) {
     },
     // As written: the build decodes it as UnitCatalogue does.
     units: readFileSync(join(repository, 'contracts/units/v1/units.json'), 'utf8'),
+    // `app()->version()`: laravel/framework's version without its `v`.
+    laravel: laravelVersion(repository),
   }
+}
+
+function laravelVersion(repository) {
+  const lock = JSON.parse(readFileSync(join(repository, 'apps/api/composer.lock'), 'utf8'))
+  const framework = lock.packages.find((found) => found.name === 'laravel/framework')
+  if (!framework) {
+    throw new Error('apps/api/composer.lock holds no laravel/framework')
+  }
+
+  return framework.version.replace(/^v/, '')
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

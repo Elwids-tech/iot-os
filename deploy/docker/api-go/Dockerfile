@@ -12,6 +12,7 @@ COPY tooling/api-go/prebuild.mjs tooling/api-go/operation-hash.mjs tooling/api-g
 COPY contracts contracts
 COPY apps/api/database/migrations apps/api/database/migrations
 COPY apps/api/resources/help apps/api/resources/help
+COPY apps/api/composer.lock apps/api/composer.lock
 RUN node tooling/api-go/prebuild.mjs
 
 FROM golang:1.27.5-bookworm AS build
@@ -36,6 +37,11 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /out/api /app/api
+# The firmware starters and kits read the SDK, the starter templates and the contracts
+# at run time, as the PHP image does (IOT_FIRMWARE_PATH, IOT_CONTRACTS_PATH).
+COPY contracts /var/contracts
+COPY firmware/sdk /var/firmware/sdk
+COPY firmware/starters /var/firmware/starters
 RUN mkdir -p storage/app storage/logs && chown -R app:app /app
 USER app
 

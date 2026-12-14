@@ -75,10 +75,13 @@ func TestARefusalNeedsNoSignInAndComesBeforeValidation(t *testing.T) {
 	tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)
 }
 
+// unknownInvoice names an invoice for the operations no build serves yet (its PDF).
+const unknownInvoice = "0b1a0000-0000-4000-8000-00000000dead"
+
 func TestAHeadRequestIsRefusedAsItsGetOperation(t *testing.T) {
 	client := tests.New(t)
 
-	client.Head("/api/v1/billing-accounts").AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
+	client.Head("/api/v1/admin/billing/invoices/"+unknownInvoice+".pdf").AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
 }
 
 func TestAnUnknownPathGetsTheOrdinary404(t *testing.T) {
@@ -151,12 +154,12 @@ func operation(t *testing.T, id string) buildinfo.Operation {
 }
 
 func TestAnOperationOnTheListWithTheCurrentHashIsOpen(t *testing.T) {
-	me := operation(t, "v1.billing-accounts.index")
+	me := operation(t, "v1.admin.billing.invoices.pdf")
 	listed(t, map[string]ported.Entry{me.ID: {Contract: me.Hash, PortedIn: "0"}})
 	client := tests.New(t)
 
 	// Nothing serves it in this test, so past the gate it is the router's 404.
-	res := client.GetJSON(me.Path)
+	res := client.GetJSON(strings.Replace(me.Path, "{invoice}", unknownInvoice, 1))
 
 	res.AssertStatus(http.StatusNotFound)
 	if conformance.StateOf(me.ID) != conformance.Open || conformance.OpenCount() != 1 {
@@ -195,38 +198,33 @@ func TestAnEntryForAnOperationTheContractNoLongerHasOpensNothing(t *testing.T) {
 	}
 }
 
-func TestARouteOutsideTheContractIsRefusedByItsName(t *testing.T) {
+// A route outside the contract is named on the gate list by its name, or by method and
+// path when it has none, as `GET /` does. Every one is ported (Part 13g-5), so each
+// resolves to its name and is let through.
+func TestARouteOutsideTheContractIsKnownByItsName(t *testing.T) {
 	client := tests.New(t)
 
-	for path, id := range map[string]string{
-		"/internal/ops/metrics": "GET /internal/ops/metrics",
-		"/health/ready":         "GET /health/ready",
-	} {
-		res := client.GetJSON(path)
-
-		res.AssertStatus(http.StatusNotImplemented).AssertHeader("X-Api-Build", "go")
-		tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)
-		var body conformance.NotAvailable
-		if err := json.Unmarshal([]byte(res.Body), &body); err != nil {
-			t.Fatal(err)
-		}
-		if *body.Operation != id || body.Reason != conformance.NotPorted {
-			t.Fatalf("%s is refused as %s: it is %s", path, res.Body, id)
+	for path, id := range map[string]string{"/": "GET /", "/api/internal/portal-addresses/ask": "api.internal.portal-addresses.ask"} {
+		if resolved, _ := conformance.Operation(http.MethodGet, path); resolved != id {
+			t.Errorf("GET %s resolved to %q, not %q", path, resolved, id)
 		}
 	}
+	client.Get("/").AssertStatus(http.StatusOK).AssertHeader("X-Api-Build", "go")
 }
 
-// The PHP application's `storage/{path}` takes the rest of the path. The framework
-// mounts its own disks under /storage, so without this a nested path would go round
-// the gate and be served.
-func TestAParameterThatTakesTheRestOfThePathIsRefusedAtAnyDepth(t *testing.T) {
+// The PHP application's `storage/{path}` takes the rest of the path, so a nested path
+// is the same route at any depth: the gate knows it, and the route answers it, not the
+// framework's mount of a disk at /storage.
+func TestAParameterThatTakesTheRestOfThePathIsKnownAtAnyDepth(t *testing.T) {
 	client := tests.New(t)
 
 	for _, path := range []string{"/storage/a.txt", "/storage/a/b/c.txt"} {
+		if id, _ := conformance.Operation(http.MethodGet, path); id != "storage.local" {
+			t.Errorf("GET %s resolved to %q", path, id)
+		}
+		// Unsigned: Laravel's refusal outside production, not the not-available answer.
 		res := client.GetJSON(path)
-
-		res.AssertStatus(http.StatusNotImplemented)
-		tests.AssertConforms(t, tests.InternalSchema(t, notAvailable), res.Body)
+		res.AssertStatus(http.StatusForbidden)
 	}
 	if id, _ := conformance.Operation(http.MethodPut, "/storage/a/b"); id != "storage.local.upload" {
 		t.Fatalf("PUT /storage/a/b resolved to %q", id)

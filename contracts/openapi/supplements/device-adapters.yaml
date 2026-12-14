@@ -175,10 +175,14 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   PUT /v1/organizations/{organization}/device-adapters/{adapter}:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   DELETE /v1/organizations/{organization}/device-adapters/{adapter}:
     responses:
       '409':
@@ -223,9 +227,17 @@ operations:
                             type: string
                             format: date-time
   POST /v1/organizations/{organization}/device-adapters/{adapter}/candidates/{candidate}/activate:
+    description: >-
+      The source's device, the one named or a new one, installed on the source and
+      configured with the readings its birth named, then the data source redeployed. A
+      source already installed is answered as it is. A source with no live birth, a data
+      source not running, a device that is not inactive or a birth that named none of the
+      device type's readings is refused with a message only (422).
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-adapters/{adapter}/candidates/activate:
     summary: Activate several sources
     description: >-
@@ -264,10 +276,22 @@ operations:
                   $ref: '#/components/schemas/AdapterActivationBatch'
       '404':
         $ref: '#/components/responses/NotFound'
-  POST /v1/organizations/{organization}/device-adapters/{adapter}/proposals/{proposal}/decision:
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/test:
+    description: The latest draft's decoder run by the adapter manager against its samples, the result kept on that revision. A draft that is not the latest, or one that changed while the tests ran, is refused (409); the manager's own refusal is passed on (422, a message only), and 503 when it cannot be reached.
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/proposals/{proposal}/decision:
+    description: The assistant's proposal applied to the data source's draft or rejected. A change that would leave more samples than a draft keeps is refused with a message only (422).
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-adapters/{adapter}/fetch-now:
     responses:
       '200':
@@ -399,12 +423,25 @@ operations:
         $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/ServiceUnavailable'
-  POST /v1/organizations/{organization}/device-adapters/{adapter}/cursor:
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/deploy:
+    description: The draft deployed, paused or rolled back to a tested revision by the device-adapters worker, once per request_uuid. A draft that is not the latest, a deployment still running, or a request_uuid used for another operation is refused (409); an untested revision, a rollback with no revision, or a polling start more than 30 days back (422, a message only).
     responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/device-adapters/{adapter}/cursor:
+    description: The polling cursor moved to a time in the last 30 days, by redeploying the applied revision with a new generation. Refused while a deployment is running (409).
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
       '422':
         $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/device-adapters/{adapter}/resume:
+    description: A stopped poller restarted from its last committed cursor by redeploying the applied revision. Refused while a deployment is running (409).
     responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
       '422':
         $ref: '#/components/responses/Unprocessable'
   GET /v1/organizations/{organization}/device-adapters/{adapter}/deliveries:

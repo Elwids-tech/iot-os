@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/db"
 
 	"app/domain/audit"
+	"app/support/php"
 )
 
 // device.connectivity.v1 (the PHP application's ConnectivityProjector and
@@ -409,12 +410,23 @@ func recordEpisode(ctx context.Context, alert episodeAlert, organization int64, 
 }
 
 // notice is one envelope of the event log (EventRecorder::record): its source, its
-// key and its incident's, as the recorder names them before hashing.
+// key and its incident's, as the recorder names them before hashing. An organization of
+// 0 is none (a service's own alert); labels, when given, are stored as JSON.
 type notice struct {
 	source, event, incident                string
 	organization                           int64
 	severity, status, title, summary, link string
+	service, environment                   *string
+	labels                                 php.Value
 	occurred                               string
+}
+
+// recorded is what recording an envelope did: the event's row, whether it is new, and
+// whether it is active (a firing envelope after its recovery is not).
+type recorded struct {
+	ID      int64
+	Created bool
+	Active  bool
 }
 
 // recordNotification is EventRecorder::record without its email, which neither the
@@ -422,38 +434,65 @@ type notice struct {
 // incident are serialized, also before a row exists, and a firing one that arrives
 // after its recovery never reopens the incident.
 func recordNotification(ctx context.Context, n notice, now time.Time) error {
+	_, err := recordEvent(ctx, n, now)
+
+	return err
+}
+
+// recordEvent records an envelope and says what it did, for the email monitoring
+// alerts ask for.
+func recordEvent(ctx context.Context, n notice, now time.Time) (recorded, error) {
 	eventKey := sha256Hex(n.source + ":" + n.event)
 	incidentKey := sha256Hex(n.source + ":" + n.incident)
 	lock, err := strconv.ParseInt(incidentKey[:15], 16, 64)
 	if err != nil {
-		return err
+		return recorded{}, err
 	}
 	if _, err := db.Exec(ctx, `select pg_advisory_xact_lock(?)`, lock); err != nil {
-		return err
+		return recorded{}, err
 	}
 	// The log keeps its times without a zone, in UTC.
 	clock := now.UTC().Format("2006-01-02 15:04:05")
-	seen, err := db.Exec(ctx, `update public.notification_events set last_seen_at = ?::timestamp, occurrences = occurrences + 1, updated_at = ?::timestamp where event_key = ?`,
-		clock, clock, eventKey)
-	if err != nil {
-		return err
+	seen, err := db.Select[recorded](ctx, `update public.notification_events set last_seen_at = ?::timestamp, occurrences = occurrences + 1, updated_at = ?::timestamp
+		where event_key = ? returning id, false as created, active`, clock, clock, eventKey)
+	if err != nil || len(seen) > 0 {
+		if len(seen) > 0 {
+			return seen[0], err
+		}
+
+		return recorded{}, err
 	}
-	if known, err := seen.RowsAffected(); err != nil || known > 0 {
-		return err
+	var organization, labels any
+	if n.organization != 0 {
+		organization = n.organization
+	}
+	if n.labels != nil {
+		labels = php.EncodeStored(n.labels, false)
 	}
 	// A delayed firing envelope must never reopen a recovered incident.
-	if _, err := db.Exec(ctx, `insert into public.notification_events (uuid, source, event_key, incident_key, organization_id, severity, status, active, title, summary, link,
-			occurred_at, last_seen_at, created_at, updated_at)
+	made, err := db.Select[recorded](ctx, `insert into public.notification_events (uuid, source, event_key, incident_key, organization_id, severity, status, active, title, summary,
+			service, environment, link, labels, occurred_at, last_seen_at, created_at, updated_at)
 		values (gen_random_uuid(), ?, ?, ?, ?, ?, ?,
 			?::boolean and not exists (select 1 from public.notification_events where incident_key = ? and status = 'resolved'),
-			?, ?, ?, ?::timestamp, ?::timestamp, ?::timestamp, ?::timestamp)`,
-		n.source, eventKey, incidentKey, n.organization, n.severity, n.status, n.status == "firing", incidentKey, n.title, n.summary,
-		n.link, n.occurred, clock, clock, clock); err != nil {
-		return err
+			?, ?, ?, ?, ?, ?::json, ?::timestamp, ?::timestamp, ?::timestamp, ?::timestamp)
+		returning id, true as created, active`,
+		n.source, eventKey, incidentKey, organization, n.severity, n.status, n.status == "firing", incidentKey, n.title, n.summary,
+		n.service, n.environment, nullable(n.link), labels, n.occurred, clock, clock, clock)
+	if err != nil {
+		return recorded{}, err
 	}
 	if n.status == "resolved" {
 		_, err = db.Exec(ctx, `update public.notification_events set active = false, updated_at = ?::timestamp where incident_key = ? and status = 'firing'`, clock, incidentKey)
 	}
 
-	return err
+	return made[0], err
+}
+
+// nullable is an empty text as null.
+func nullable(text string) any {
+	if text == "" {
+		return nil
+	}
+
+	return text
 }

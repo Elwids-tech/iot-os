@@ -539,6 +539,12 @@ Things that have cost time before. Add to this list when something surprises you
   notification that sets its own connection (the welcome mail goes on `alerts`) is
   queued even with `QUEUE_CONNECTION=sync`, and the claim tests then see PHP's
   unfinished work. A recorder section that sends one deletes the jobs it made.
+- **A recorder section's throttle counts outlive it.** Laravel keys `throttle:N,1` by the
+  person alone, so every limit shares one counter in the `cache` table, and a section
+  that moves `Carbon::setTestNow` leaves entries that a later section recording at an
+  earlier time still sees (its `X-RateLimit-Remaining` comes out one or more short). A
+  section that sends throttled requests deletes its people's `cache` rows when done,
+  as `record/firmware-starters.php` does.
 - **The recorder exits 0 when it throws.** Laravel's console exception handler takes
   an uncaught exception in `tooling/api-go/record-examples.php`, prints it and leaves
   the exit status at 0, so `prepare-test-db` only fails later with `schema
@@ -1499,6 +1505,13 @@ The portal is a progressive web app (spec 033,
   `astro preview` starts in the background and returns, so Playwright reports
   "Process from config.webServer exited early". Start the server first and run
   the tests without `CI`, which makes them reuse it.
+- **Expressive Code links its stylesheet beside a page's first code block**, in the
+  body, so the browser finds it late and holds that block back. On the API
+  reference a code block is the largest paint, and the late stylesheet alone put
+  it over the 2-second mobile budget. `src/components/docs/Head.astro` also links
+  it from the head. Don't set `emitExternalStylesheet: false` instead: on MDX pages
+  that import a component, the inlined styles come out as a literal `set:html`
+  attribute and code stops wrapping.
 - **`test.use({ reducedMotion })` does nothing in Playwright.** Use
   `test.use({ contextOptions: { reducedMotion: 'reduce' } })`.
 - **Starlight's `docsLoader` takes no pattern.** To leave a folder out of the

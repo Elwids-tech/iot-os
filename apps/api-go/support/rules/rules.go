@@ -262,6 +262,13 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if other, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); holds && !Required(value) {
 				message = "The " + f.display() + " field is required when " + ifNamed(rule.args[0], path, row) + " is " + other + "."
 			}
+		case "required_unless":
+			// Implicit: required unless the other field holds one of the values.
+			needed = true
+			path, row := f.resolve(rule.args[0])
+			if _, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); !holds && !Required(value) {
+				message = "The " + f.display() + " field is required unless " + ifNamed(rule.args[0], path, row) + " is in " + strings.Join(rule.args[1:], ", ") + "."
+			}
 		case "present_if":
 			needed = true
 			path, row := f.resolve(rule.args[0])
@@ -274,10 +281,30 @@ func judge(fields *php.Object, f field, invalid *api.Invalid) {
 			if Required(value) {
 				message = "The " + f.display() + " field is prohibited."
 			}
+		case "prohibited_if":
+			// Implicit: refused when sent and filled while the other field holds one of
+			// the values.
+			needed = true
+			path, row := f.resolve(rule.args[0])
+			if other, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); holds && Required(value) {
+				message = "The " + f.display() + " field is prohibited when " + ifNamed(rule.args[0], path, row) + " is " + other + "."
+			}
+		case "prohibited_unless":
+			// Refused when sent and filled unless the other field holds one of the values.
+			// Not implicit: the field's other rules are judged after it fails.
+			path, row := f.resolve(rule.args[0])
+			if _, holds := otherIs(fields, append([]string{path}, rule.args[1:]...)); !holds && Required(value) {
+				message = "The " + f.display() + " field is prohibited unless " + ifNamed(rule.args[0], path, row) + " is in " + strings.Join(rule.args[1:], ", ") + "."
+			}
 		case "accepted":
 			// Implicit, as `required` is: judged when the field is missing too.
 			if !accepted(value) {
 				message = "The " + f.display() + " field must be accepted."
+			}
+		case "declined":
+			// Implicit too: a missing field is not declined.
+			if !declined(value) {
+				message = "The " + f.display() + " field must be declined."
 			}
 		case "accepted_if":
 			// Implicit too: accepted when the other field holds one of the values.
@@ -406,6 +433,10 @@ func (f field) broken(fields *php.Object, rule rule, value php.Value) string {
 		}
 	case "in":
 		if IsArray(value) || !contains(rule.args, String(value)) {
+			return "The selected " + f.display() + " is invalid."
+		}
+	case "not_in":
+		if !IsArray(value) && contains(rule.args, String(value)) {
 			return "The selected " + f.display() + " is invalid."
 		}
 	case "string":
@@ -712,6 +743,20 @@ func accepted(value php.Value) bool {
 		return value == 1
 	case string:
 		return value == "yes" || value == "on" || value == "1" || value == "true"
+	}
+
+	return false
+}
+
+// declined is Laravel's validateDeclined: no, off, 0, false, as text or not.
+func declined(value php.Value) bool {
+	switch value := value.(type) {
+	case bool:
+		return !value
+	case php.Int:
+		return value == 0
+	case string:
+		return value == "no" || value == "off" || value == "0" || value == "false"
 	}
 
 	return false

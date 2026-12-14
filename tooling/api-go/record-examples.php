@@ -4009,12 +4009,10 @@ $eventEffects = strtr($eventEffects, [
     ':events' => (string) (int) DB::scalar('select coalesce(max(id), 0) from recorded_before.integration_events'),
     ':streams' => $streamsBefore !== '' ? $streamsBefore : 'select null::bigint as organization_id, 0::bigint as sequence where false',
 ]);
+// A failed deactivation: the device takes its place back.
+$report('failed.kept', 200, 'device.failed.v1', $device('5', ['generation' => 2, 'diagnostic' => 'The runtime could not stop it.']));
 $examples['events.effects'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $eventEffects, 'headers' => new stdClass],
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($eventEffects)->effects, false, 512, JSON_THROW_ON_ERROR)]];
-// A failed deactivation takes the device's place back, which this recording keeps for the
-// PHP application's answer only: a test of the Go build expects its refusal.
-$report('failed.kept', 200, 'device.failed.v1', $device('5', ['generation' => 2, 'diagnostic' => 'The runtime could not stop it.']));
-array_pop($eventOrder);
 // An account with an owner that reaches 80% of its allowance is written to, which this
 // recording keeps for the PHP application's answer only: the Go build refuses it.
 DB::table('billing_allowance_overrides')->insert(['billing_account_id' => $acme->billing_account_id, 'kind' => 'data_points', 'value' => 100, 'note' => 'Recorded.']);

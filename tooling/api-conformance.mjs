@@ -73,6 +73,15 @@ function shape(path) {
 }
 
 /**
+ * The route that serves a path: a last wildcard with an ending (`{invoice}.csv`) is
+ * served by the route of the bare wildcard, which http.ServeMux can match and which
+ * picks the operation by the ending (apps/api-go/routes, `suffixed`).
+ */
+function served(path) {
+  return shape(path).replace(/\{\}\.[^/]+$/, '{}')
+}
+
+/**
  * Every operation and route with its hash: `{ id, kind, method(s), path, ... }`.
  * `path` is the request path, with the contract's `/api` prefix.
  */
@@ -144,7 +153,7 @@ function judge(entry, { ported, records, routes, guards }) {
   }
   const routesFor = (method) =>
     (routes ?? []).filter(
-      (route) => shape(route.uri) === shape(entry.path) && (route.methods.length === 0 || route.methods.includes(method)),
+      (route) => shape(route.uri) === served(entry.path) && (route.methods.length === 0 || route.methods.includes(method)),
     )
 
   // 2. The Go application has a route for it, with the same method and path.

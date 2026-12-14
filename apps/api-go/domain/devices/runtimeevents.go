@@ -1170,7 +1170,9 @@ func deploymentAnswer(ctx context.Context, kind string, device reportedDevice, p
 		// gives its place up. A failed reconfiguration keeps it.
 		switch {
 		case operation.TargetState == "inactive" && !device.Placed:
-			return nil, &laterPart{"a device taking its place back"}
+			if err := RetakePlace(ctx, device.ID); err != nil {
+				return nil, err
+			}
 		case operation.TargetState != "inactive" && device.Lifecycle != "active" && device.Placed:
 			if err := releasePlace(ctx, device, now); err != nil {
 				return nil, err
@@ -1186,15 +1188,9 @@ func deploymentAnswer(ctx context.Context, kind string, device reportedDevice, p
 		status, now, diagnostic, operation.ID); err != nil {
 		return nil, err
 	}
-	// A device move waits for this answer (spec 031): moves are not ported.
-	moving, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.device_move_devices where stop_operation_uuid = ? and state = 'stopping' and ?)
-		or exists (select 1 from public.device_move_devices where successor_device_id = ? and ?)`,
-		operation.UUID, operation.TargetState == "inactive", device.ID, operation.TargetState == "active")
-	if err != nil {
+	// A stop a device move asked for, or a successor's activation (spec 031).
+	if err := moveAnswered(ctx, kind, operation.UUID, operation.TargetState, device.ID); err != nil {
 		return nil, err
-	}
-	if moving {
-		return nil, &laterPart{"a device move"}
 	}
 	if _, err := db.Exec(ctx, `update public.devices set state_revision = state_revision + 1, updated_at = ? where id = ?`, now, device.ID); err != nil {
 		return nil, err

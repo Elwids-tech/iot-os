@@ -759,6 +759,8 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        $ref: '#/components/responses/Unprocessable'
   PATCH /v1/organizations/{organization}/devices/{device}:
     responses:
       '409':
@@ -818,6 +820,12 @@ operations:
         $ref: '#/components/responses/Conflict'
       '422':
         $ref: '#/components/responses/Unprocessable'
+  GET /v1/organizations/{organization}/devices/{device}/connection-kit/archive:
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
   POST /v1/organizations/{organization}/devices/{device}/connection-kit:
     responses:
       '422':
@@ -891,6 +899,8 @@ operations:
         $ref: '#/components/responses/RangeTimeout'
   POST /v1/organizations/{organization}/devices/{device}/onboarding/provision:
     responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
       '202':
         description: Provisioning started but has not finished; the body shows the setup as it is now. Call again to continue.
         content:
@@ -936,10 +946,38 @@ operations:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
-  POST /v1/organizations/{organization}/gateways/{gateway}/provision:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/gateways:
+    description: Registers an Edge Node on one of the organization's ready connections, not the device adapters' own, with broker credentials of its own, and gives it its broker access. 404 when the connection is not the organization's; 422 for invalid input, a connection not yet provisioned or an Edge Node already registered on it; 503 when broker-admin is not configured or refuses, the gateway staying registered.
     responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
       '503':
         $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/gateways/{gateway}/provision:
+    description: Gives a gateway with platform-managed credentials its broker access again. 422 when the gateway has none.
+    responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/ServiceUnavailable'
+  POST /v1/organizations/{organization}/sparkplug-connections:
+    description: Registers a host application's Sparkplug connection for a group no connection has yet, then provisions it as `provision` does.
+    responses:
+      '202':
+        description: The connection is registered, but broker-admin did not give it its access; it is `failed`, with a diagnostic. Provision it again.
+        content:
+          application/json:
+            schema: {}
+  POST /v1/organizations/{organization}/sparkplug-connections/{connection}/provision:
+    description: Gives a connection its broker access again; 200 when it is `ready`. A failure is not refused.
+    responses:
+      '202':
+        description: Broker-admin did not give the connection its access; it is `failed`, with a diagnostic.
+        content:
+          application/json:
+            schema: {}
   POST /v1/organizations/{organization}/sites:
     description: Deprecated (spec 009). Creates a top-level entity of the Site type; use `POST entities`.
     responses:
@@ -986,6 +1024,17 @@ operations:
       '503':
         $ref: '#/components/responses/RuntimeUnavailable'
   POST /v1/organizations/{organization}/telemetry-captures/{capture}/diagnose:
+    description: The assistant's reading of up to five of a capture's samples, their wire payloads left out, as advice that changes nothing. Needs device viewing and management. 422 for invalid input, a sample no longer in the capture or samples too large to send; 429 when the day's assistant allowance is used up; 502 when the answer cites no selected sample; 503 when AI troubleshooting is off, the provider fails or the runtime is unavailable.
     responses:
+      '422':
+        $ref: '#/components/responses/Unprocessable'
+      '429':
+        $ref: '#/components/responses/TooManyRequests'
+      '502':
+        description: The assistant's answer cited none of the selected samples; what it cost is charged.
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ErrorMessage'
       '503':
         $ref: '#/components/responses/ServiceUnavailable'

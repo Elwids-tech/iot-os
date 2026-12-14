@@ -51,6 +51,11 @@ type BillingMail struct {
 	Charged  bool   `json:"charged,omitempty"`
 	NextPlan string `json:"next_plan,omitempty"`
 	Removed  bool   `json:"removed,omitempty"`
+	// A payment's receipt (PaymentMail): the invoice, its currency and the amount.
+	InvoiceUUID   string `json:"invoice_uuid,omitempty"`
+	InvoiceNumber string `json:"invoice_number,omitempty"`
+	Currency      string `json:"currency,omitempty"`
+	Amount        int64  `json:"amount,omitempty"`
 }
 
 // SendNotice is Notices::send for the other domains that mail an account's owners: the
@@ -161,6 +166,8 @@ func (m BillingMail) render(portal string) (string, string) {
 		return m.retentionReduced(link, owner)
 	case "trial_ended", "trial_reminder":
 		return m.trial(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID)
+	case "receipt":
+		return m.receipt(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID + "&invoice=" + m.InvoiceUUID)
 	default:
 		return m.usageThreshold(link, owner)
 	}
@@ -350,4 +357,13 @@ func cardText(ctx context.Context, account int64) (string, error) {
 	}
 
 	return card, nil
+}
+
+// receipt is PaymentMail::receipt: a payment the invoice received.
+func (m BillingMail) receipt(link string) (string, string) {
+	money := m.Currency + " " + moneyFormat(m.Amount)
+	subject := fmt.Sprintf("Payment received for invoice %s: %s", m.InvoiceNumber, m.AccountName)
+	lead := fmt.Sprintf("We received %s for invoice %s for the billing account %s. Thank you.", money, m.InvoiceNumber, m.AccountName)
+
+	return subject, strings.Join([]string{lead, "See the invoice: " + link, "You receive this as an owner of this billing account."}, "\n\n") + "\n"
 }

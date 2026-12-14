@@ -185,12 +185,42 @@ func DeviceLifecycle(r *web.Request) *web.Response {
 	target := phpStringOf(targetValue)
 	expectedValue, _ := fields.Get("expected_generation")
 	expected := rules.Whole(expectedValue)
-	active := target == "active"
 
 	var warned *deviceLimitCheck
 	err := db.Transaction(r.Context(), func(ctx context.Context) error {
+		var err error
+		warned, err = requestLifecycle(ctx, in.Device.ID, &in.User.ID, operationUUID, target, expected)
+
+		return err
+	})
+	if err == nil {
+		err = warned.afterCommit(r.Context())
+	}
+	if err != nil {
+		return configurationAnswer(r, "device.lifecycle", in, err, http.StatusAccepted)
+	}
+	operation, err := deviceOperationView(r.Context(), in.Device.ID, operationUUID)
+	if err != nil {
+		r.Report(err)
+
+		return api.ServerError()
+	}
+	if operation == nil {
+		return api.Message(http.StatusNotFound, "No query results for model ["+deviceOperationClass+"].")
+	}
+
+	return deviceDetailAnswer(r, in, in.Device.ID, http.StatusAccepted, operation)
+}
+
+// requestLifecycle is DeviceLifecycleService::request inside the caller's transaction:
+// a configured device resumed or stopped under the operation UUID, on behalf of actor
+// (nil for the system). The device limit's warnings are owed after the commit.
+func requestLifecycle(ctx context.Context, device int64, actor *int64, operationUUID, target string, expected int64) (*deviceLimitCheck, error) {
+	active := target == "active"
+	var warned *deviceLimitCheck
+	err := db.Transaction(ctx, func(ctx context.Context) error {
 		now := date.Now(ctx).UTC()
-		locked, err := readConfiguredDeviceForUpdate(ctx, in.Device.ID)
+		locked, err := readConfiguredDeviceForUpdate(ctx, device)
 		if err != nil {
 			return err
 		}
@@ -212,7 +242,7 @@ func DeviceLifecycle(r *web.Request) *web.Response {
 		}
 		if len(existing) > 0 {
 			same := existing[0]
-			if same.DeviceID != locked.ID || same.ActorID == nil || *same.ActorID != in.User.ID || same.TargetState != target || same.ExpectedGeneration != expected {
+			if same.DeviceID != locked.ID || !sameActor(same.ActorID, actor) || same.TargetState != target || same.ExpectedGeneration != expected {
 				return refuse(api.Message(http.StatusConflict, "Operation UUID was already used for a different request."))
 			}
 
@@ -265,8 +295,8 @@ func DeviceLifecycle(r *web.Request) *web.Response {
 		if active {
 			kind = "resume"
 		}
-		generation, operation, err := deploymentRequested(ctx, locked, configuration, kind, &in.User.ID, operationUUID, now,
-			`diagnostic = null, updated_by = ?`, in.User.ID)
+		generation, operation, err := deploymentRequested(ctx, locked, configuration, kind, actor, operationUUID, now,
+			`diagnostic = null, updated_by = ?`, actor)
 		if err != nil {
 			return err
 		}
@@ -300,26 +330,20 @@ func DeviceLifecycle(r *web.Request) *web.Response {
 		if configuration != nil {
 			details["configuration_uuid"] = *configuration
 		}
-		return audit.Record(ctx, audit.Entry{Action: "device." + kind + ".requested", Organization: &organization, Actor: &in.User.ID,
+		return audit.Record(ctx, audit.Entry{Action: "device." + kind + ".requested", Organization: &organization, Actor: actor,
 			SubjectUUID: locked.UUID, Details: details})
 	})
-	if err == nil {
-		err = warned.afterCommit(r.Context())
-	}
-	if err != nil {
-		return configurationAnswer(r, "device.lifecycle", in, err, http.StatusAccepted)
-	}
-	operation, err := deviceOperationView(r.Context(), in.Device.ID, operationUUID)
-	if err != nil {
-		r.Report(err)
 
-		return api.ServerError()
-	}
-	if operation == nil {
-		return api.Message(http.StatusNotFound, "No query results for model ["+deviceOperationClass+"].")
+	return warned, err
+}
+
+// sameActor is PHP's `$existing->actor_id === $actor`.
+func sameActor(stored, actor *int64) bool {
+	if stored == nil || actor == nil {
+		return stored == nil && actor == nil
 	}
 
-	return deviceDetailAnswer(r, in, in.Device.ID, http.StatusAccepted, operation)
+	return *stored == *actor
 }
 
 // readConfiguredDeviceForUpdate locks the device as DeviceLifecycleService::request does,

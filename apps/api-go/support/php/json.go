@@ -347,15 +347,31 @@ func EncodeFlags(value Value, keepSlashes, keepUnicode bool) string {
 	return out.String()
 }
 
+// EncodeKeepingZeros writes a value as `json_encode` does with
+// JSON_PRESERVE_ZERO_FRACTION (a whole float keeps its `.0`), and JSON_UNESCAPED_SLASHES
+// as asked: how the adapters' FixtureList cast stores samples.
+func EncodeKeepingZeros(value Value, keepSlashes bool) string {
+	var out bytes.Buffer
+	encodeStored(&out, value, flags{slashes: keepSlashes, zeros: true})
+
+	return out.String()
+}
+
 // flags are the `json_encode` flags a stored encoding honours.
 type flags struct {
-	slashes, unicode bool
+	slashes, unicode, zeros bool
 }
 
 func encodeStored(out *bytes.Buffer, value Value, with flags) {
 	switch value := value.(type) {
 	case string:
 		storedString(out, value, with)
+	case Float:
+		if with.zeros {
+			out.WriteString(canonicalFloat(float64(value)))
+		} else {
+			encode(out, value)
+		}
 	case List:
 		out.WriteByte('[')
 		for i, item := range value {

@@ -16628,6 +16628,9 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -16753,6 +16756,9 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -16876,6 +16882,9 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -17010,6 +17019,9 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -17765,6 +17777,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           }
@@ -17979,6 +17994,9 @@
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -21550,7 +21568,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -21940,26 +21958,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "description": "An error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string",
-                      "description": "Error overview.",
-                      "examples": [
-                        ""
-                      ]
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -22089,7 +22088,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -23885,7 +23884,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -24227,7 +24226,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -24654,7 +24653,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -24664,6 +24663,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The source's device, the one named or a new one, installed on the source and configured with the readings its birth named, then the data source redeployed. A source already installed is answered as it is. A source with no live birth, a data source not running, a device that is not inactive or a birth that named none of the device type's readings is refused with a message only (422).",
         "x-schema-status": "pending"
       }
     },
@@ -25369,6 +25369,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -25392,7 +25395,8 @@
             "per": "minute",
             "key": "user"
           }
-        ]
+        ],
+        "description": "The polling cursor moved to a time in the last 30 days, by redeploying the applied revision with a new generation. Refused while a deployment is running (409)."
       }
     },
     "/v1/organizations/{organization}/device-adapters/{adapter}/deliveries": {
@@ -25578,32 +25582,13 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "description": "An error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string",
-                      "description": "Error overview.",
-                      "examples": [
-                        "Review the latest draft before deployment."
-                      ]
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/Conflict"
           },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -25623,6 +25608,7 @@
             "key": "user"
           }
         ],
+        "description": "The draft deployed, paused or rolled back to a tested revision by the device-adapters worker, once per request_uuid. A draft that is not the latest, a deployment still running, or a request_uuid used for another operation is refused (409); an untested revision, a rollback with no revision, or a polling start more than 30 days back (422, a message only).",
         "x-schema-status": "pending"
       }
     },
@@ -25956,7 +25942,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           }
         },
         "security": [
@@ -25966,6 +25952,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "The assistant's proposal applied to the data source's draft or rejected. A change that would leave more samples than a draft keeps is refused with a message only (422).",
         "x-schema-status": "pending"
       }
     },
@@ -26067,6 +26054,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
@@ -26090,7 +26080,8 @@
             "per": "minute",
             "key": "user"
           }
-        ]
+        ],
+        "description": "A stopped poller restarted from its last committed cursor by redeploying the applied revision. Refused while a deployment is running (409)."
       }
     },
     "/v1/organizations/{organization}/device-adapters/{adapter}/test": {
@@ -26160,14 +26151,20 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
           "419": {
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -26184,6 +26181,7 @@
             "key": "user"
           }
         ],
+        "description": "The latest draft's decoder run by the adapter manager against its samples, the result kept on that revision. A draft that is not the latest, or one that changed while the tests ran, is refused (409); the manager's own refusal is passed on (422, a message only), and 503 when it cannot be reached.",
         "x-schema-status": "pending"
       }
     },
@@ -27538,7 +27536,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -31632,8 +31630,14 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -32884,45 +32888,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "description": "An error\n\nAn error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "message": {
-                          "type": "string",
-                          "description": "Error overview.",
-                          "examples": [
-                            "Archived devices are read-only."
-                          ]
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "message": {
-                          "type": "string",
-                          "description": "Error overview.",
-                          "examples": [
-                            "The existing gateway is managed separately."
-                          ]
-                        }
-                      },
-                      "required": [
-                        "message"
-                      ]
-                    }
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -37715,7 +37681,10 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -37725,6 +37694,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Registers an Edge Node on one of the organization's ready connections, not the device adapters' own, with broker credentials of its own, and gives it its broker access. 404 when the connection is not the organization's; 422 for invalid input, a connection not yet provisioned or an Edge Node already registered on it; 503 when broker-admin is not configured or refuses, the gateway staying registered.",
         "x-schema-status": "pending"
       }
     },
@@ -37801,7 +37771,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -38072,26 +38042,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "description": "An error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string",
-                      "description": "Error overview.",
-                      "examples": [
-                        "This source has no platform-managed gateway credentials."
-                      ]
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unprocessable"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -38104,6 +38055,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Gives a gateway with platform-managed credentials its broker access again. 422 when the gateway has none.",
         "x-schema-status": "pending"
       }
     },
@@ -41092,6 +41044,16 @@
               }
             }
           },
+          "202": {
+            "description": "The connection is registered, but broker-admin did not give it its access; it is `failed`, with a diagnostic. Provision it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
@@ -41115,6 +41077,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Registers a host application's Sparkplug connection for a group no connection has yet, then provisions it as `provision` does.",
         "x-schema-status": "pending"
       }
     },
@@ -41157,6 +41120,16 @@
               }
             }
           },
+          "202": {
+            "description": "Broker-admin did not give the connection its access; it is `failed`, with a diagnostic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
@@ -41177,6 +41150,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Gives a connection its broker access again; 200 when it is `ready`. A failure is not refused.",
         "x-schema-status": "pending"
       }
     },
@@ -41575,10 +41549,20 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
+          },
+          "502": {
+            "description": "The assistant's answer cited none of the selected samples; what it cost is charged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            }
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -41598,6 +41582,7 @@
             "key": "user"
           }
         ],
+        "description": "The assistant's reading of up to five of a capture's samples, their wire payloads left out, as advice that changes nothing. Needs device viewing and management. 422 for invalid input, a sample no longer in the capture or samples too large to send; 429 when the day's assistant allowance is used up; 502 when the answer cites no selected sample; 503 when AI troubleshooting is off, the provider fails or the runtime is unavailable.",
         "x-schema-status": "pending"
       }
     },

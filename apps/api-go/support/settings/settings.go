@@ -6,6 +6,8 @@ import (
 	"cmp"
 	"context"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -43,6 +45,9 @@ type Settings struct {
 	// AdapterQueueConnection is the queue connection adapter jobs go on
 	// (`adapters.queue_connection`).
 	AdapterQueueConnection string
+	// DeviceQueueConnection is the queue connection device jobs such as a bulk
+	// onboarding run go on (`devices.queue_connection`).
+	DeviceQueueConnection string
 	// Passkeys can be a second step only where a browser offers them.
 	PasskeyRelyingParty string
 	PasskeyOrigins      []string
@@ -52,6 +57,18 @@ type Settings struct {
 	// Portal addresses (spec 036): on only with a domain to claim names under.
 	AddressesEnabled bool
 	AddressesDomain  string
+	// AddressesAskToken is what the proxy asking whether a host is in use must send
+	// (`branding.ask_token`, PORTAL_ADDRESSES_TOKEN).
+	AddressesAskToken string
+	// Access requests from the public site (`access_requests`): the address each is
+	// mailed to (ACCESS_REQUEST_EMAIL; none, and the form is not there) and where a
+	// browser goes back to after posting it (ACCESS_REQUEST_RETURN_URL).
+	AccessRequestTo, AccessRequestReturn string
+	// SigningKeys sign and check signed URLs as Laravel's URL generator does: APP_KEY as
+	// it is written, then APP_PREVIOUS_KEYS.
+	SigningKeys []string
+	// Locale is `app.locale` (APP_LOCALE).
+	Locale string
 	// AddressesDNSCheck looks a custom domain's CNAME record up; off only in
 	// development, where a made-up domain has no DNS (PORTAL_ADDRESSES_DNS_CHECK).
 	AddressesDNSCheck bool
@@ -76,6 +93,12 @@ type Settings struct {
 	// WritesPerSecond and WriteBurst are how fast one OPC UA connection writes to its
 	// server (IOT_OPCUA_WRITES_PER_SECOND, IOT_OPCUA_WRITE_BURST, spec 040), as written.
 	WritesPerSecond, WriteBurst int
+	// OPCUAConnections is how many OPC UA connections an organization may save
+	// (IOT_OPCUA_MAX_CONNECTIONS, spec 038).
+	OPCUAConnections int
+	// OPCUAPoints is how many points an organization's running OPC UA data sources may
+	// read (IOT_OPCUA_MAX_POINTS, spec 038 FR-037).
+	OPCUAPoints int
 	// WebhookPublicURL is the public address of the webhook receiver
 	// (IOT_WEBHOOK_PUBLIC_URL, ADR-022); with none, adapters take no webhooks.
 	WebhookPublicURL string
@@ -96,6 +119,19 @@ type Settings struct {
 	StreamsMaxOpen, StreamsPerApplication, StreamsPerOrganization int
 	// BrokerURL is where the runtime reaches the MQTT broker (`devices.broker_url`).
 	BrokerURL string
+	// AdapterPrivateEndpoints lets data sources reach private addresses
+	// (IOT_ADAPTER_ALLOW_PRIVATE_BROKERS, `adapters.allow_private_endpoints`).
+	AdapterPrivateEndpoints bool
+	// FirmwarePath holds firmware/sdk and firmware/starters (IOT_FIRMWARE_PATH,
+	// `firmware.path`): the repository's checkout locally, /var/firmware in images.
+	// ContractsPath is the repository's contracts/ likewise (IOT_CONTRACTS_PATH,
+	// `devices.contracts_path`).
+	FirmwarePath, ContractsPath string
+	// BrokerAdminURL and BrokerAdminToken reach broker-admin, which gives a gateway its
+	// broker access (DEVICE_BROKER_ADMIN_URL, DEVICE_BROKER_ADMIN_TOKEN). BrokerPublicURL
+	// and CAFile are the MQTT TLS endpoint and CA devices connect with
+	// (DEVICE_MQTT_PUBLIC_URL, DEVICE_MQTT_CA_FILE).
+	BrokerAdminURL, BrokerAdminToken, BrokerPublicURL, CAFile string
 	// Portal is the platform's portal, links in mail start with it (FRONTEND_URL).
 	Portal string
 	// Admin is the platform team's admin app, as written (ADMIN_FRONTEND_URL,
@@ -119,6 +155,18 @@ type Settings struct {
 	// IOT_OPS_ENABLED is on and IOT_WORKER_NAME names it (the PHP Operations::heartbeat).
 	OpsEnabled bool
 	WorkerName string
+	// MetricsToken is the bearer the operations metrics ask for, 32 characters or more
+	// (IOT_METRICS_TOKEN); ExpectedWorkers are the workers whose heartbeats they report
+	// (IOT_OPS_WORKERS, among the known ones) and ExpectedSimulators the simulated
+	// devices the deployment runs (IOT_OPS_EXPECTED_SIMULATORS).
+	MetricsToken       string
+	ExpectedWorkers    []string
+	ExpectedSimulators int
+	// IngestToken is the bearer Alertmanager and the host watchdog send with what they
+	// report (NOTIFICATION_INGEST_TOKEN), and OperatorEmail the super administrator
+	// their emails go to (NOTIFICATION_OPERATOR_EMAIL, else ALERT_EMAIL).
+	IngestToken   string
+	OperatorEmail string
 	// PassportPublicKey checks the signature of a person's token that a partner
 	// application sends (PASSPORT_PUBLIC_KEY, ADR-033). Empty: no such token is valid.
 	PassportPublicKey string
@@ -263,6 +311,8 @@ func Read(env *config.Env) Settings {
 		WebhookPublicURL:       env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
 		WritesPerSecond:        phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),
 		WriteBurst:             phpInt(env.String("IOT_OPCUA_WRITE_BURST", "20")),
+		OPCUAConnections:       phpInt(env.String("IOT_OPCUA_MAX_CONNECTIONS", "10")),
+		OPCUAPoints:            phpInt(env.String("IOT_OPCUA_MAX_POINTS", "10000")),
 		Agents:                 truthy(env.String("IOT_AGENTS_ENABLED", "")),
 		Partners:               truthy(env.String("IOT_PARTNER_CONNECTIONS_ENABLED", "")),
 		BuildingWrites:         truthy(env.String("IOT_BUILDING_WRITES_ENABLED", "")),
@@ -272,6 +322,7 @@ func Read(env *config.Env) Settings {
 		AdapterManagerURL:      env.String("IOT_ADAPTER_MANAGER_URL", "http://adapter-manager:8090"),
 		AdapterManagerToken:    env.String("IOT_ADAPTER_MANAGER_TOKEN", ""),
 		AdapterQueueConnection: env.String("IOT_ADAPTER_QUEUE_CONNECTION", "database"),
+		DeviceQueueConnection:  env.String("IOT_DEVICE_QUEUE_CONNECTION", "database"),
 		PasskeyRelyingParty:    relyingParty,
 		PasskeyOrigins:         origins,
 		PasskeyUserHandleSecret: func() string {
@@ -282,16 +333,30 @@ func Read(env *config.Env) Settings {
 			return env.String("APP_KEY", "")
 		}(),
 		AddressesEnabled:  on(env.String("PORTAL_ADDRESSES", "off")) && domain != "",
-		AddressesDomain:   domain,
-		AddressesDNSCheck: !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
-		CertificateProbe:  env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),
-		SameOriginNames:   on(env.String("PORTAL_ADDRESSES_SAME_ORIGIN", "off")),
-		MapStyleURL:       phpEnv(env.String("PUBLIC_MAP_STYLE_URL", "")),
-		Environment:       phpEnv(env.String("DEPLOY_ENVIRONMENT", "local")),
-		RuntimeURL:        strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
-		RuntimeToken:      runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
-		ReceiverToken:     env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
-		WebhookHosts:      nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
+		AddressesAskToken: env.String("PORTAL_ADDRESSES_TOKEN", ""),
+		AccessRequestTo:   strings.TrimSpace(env.String("ACCESS_REQUEST_EMAIL", "")),
+		Locale:            env.String("APP_LOCALE", "en"),
+		SigningKeys: func() []string {
+			keys := []string{env.String("APP_KEY", "")}
+			for _, key := range strings.Split(env.String("APP_PREVIOUS_KEYS", ""), ",") {
+				if key != "" {
+					keys = append(keys, key)
+				}
+			}
+
+			return keys
+		}(),
+		AccessRequestReturn: strings.TrimSpace(env.String("ACCESS_REQUEST_RETURN_URL", "")),
+		AddressesDomain:     domain,
+		AddressesDNSCheck:   !slices.Contains([]string{"off", "false", "0"}, strings.ToLower(env.String("PORTAL_ADDRESSES_DNS_CHECK", "on"))),
+		CertificateProbe:    env.String("PORTAL_ADDRESSES_CERTIFICATE_PROBE", ""),
+		SameOriginNames:     on(env.String("PORTAL_ADDRESSES_SAME_ORIGIN", "off")),
+		MapStyleURL:         phpEnv(env.String("PUBLIC_MAP_STYLE_URL", "")),
+		Environment:         phpEnv(env.String("DEPLOY_ENVIRONMENT", "local")),
+		RuntimeURL:          strings.TrimRight(env.String("DEVICE_RUNTIME_URL", "http://runtime:8081"), "/"),
+		RuntimeToken:        runtimeToken(env.String("DEVICE_RUNTIME_TOKEN", "")),
+		ReceiverToken:       env.String("IOT_WEBHOOK_RECEIVER_TOKEN", ""),
+		WebhookHosts:        nonEmpty(trimmed(strings.Split(env.String("IOT_WEBHOOK_ALLOWED_HOSTS", ""), ","))),
 		WebhookLocalSink: truthy(env.String("IOT_WEBHOOK_LOCAL_SINK_ENABLED", "")) &&
 			slices.Contains([]string{"local", "testing"}, env.String("APP_ENV", "production")),
 		StreamLifetime:         time.Duration(phpInt(env.String("IOT_STREAM_LIFETIME_SECONDS", "3600"))) * time.Second,
@@ -299,8 +364,30 @@ func Read(env *config.Env) Settings {
 		StreamsPerApplication:  phpInt(env.String("IOT_STREAMS_PER_APPLICATION", "2")),
 		StreamsPerOrganization: phpInt(env.String("IOT_STREAMS_PER_ORGANIZATION", "10")),
 		BrokerURL:              env.String("DEVICE_MQTT_URL", "ssl://mqtt:8883"),
+		FirmwarePath:           checkoutOr(env.String("IOT_FIRMWARE_PATH", ""), "firmware", "/var/firmware"),
+		ContractsPath:          checkoutOr(env.String("IOT_CONTRACTS_PATH", ""), "contracts", "/var/contracts"),
+		BrokerAdminURL:         env.String("DEVICE_BROKER_ADMIN_URL", "http://broker-admin:8082"),
+		BrokerAdminToken:       env.String("DEVICE_BROKER_ADMIN_TOKEN", ""),
+		BrokerPublicURL:        env.String("DEVICE_MQTT_PUBLIC_URL", "ssl://localhost:8883"),
+		CAFile:                 env.String("DEVICE_MQTT_CA_FILE", "/certs/ca.crt"),
 		OpsEnabled:             truthy(env.String("IOT_OPS_ENABLED", "")),
 		WorkerName:             env.String("IOT_WORKER_NAME", ""),
+		MetricsToken:           env.String("IOT_METRICS_TOKEN", ""),
+		ExpectedWorkers: func() []string {
+			named := strings.Split(env.String("IOT_OPS_WORKERS", "default,alerts,assistant,webhooks,scheduler,automation"), ",")
+			var workers []string
+			for _, worker := range []string{"default", "alerts", "assistant", "webhooks", "scheduler", "automation"} {
+				if slices.Contains(named, worker) {
+					workers = append(workers, worker)
+				}
+			}
+
+			return workers
+		}(),
+		ExpectedSimulators:      phpInt(env.String("IOT_OPS_EXPECTED_SIMULATORS", "0")),
+		AdapterPrivateEndpoints: truthy(env.String("IOT_ADAPTER_ALLOW_PRIVATE_BROKERS", "")),
+		IngestToken:             env.String("NOTIFICATION_INGEST_TOKEN", ""),
+		OperatorEmail:           env.String("NOTIFICATION_OPERATOR_EMAIL", env.String("ALERT_EMAIL", "")),
 		// Passport reads a key written on one line with `\n` for its line breaks too.
 		PassportPublicKey:    strings.ReplaceAll(env.String("PASSPORT_PUBLIC_KEY", ""), `\n`, "\n"),
 		PassportPrivateKey:   strings.ReplaceAll(env.String("PASSPORT_PRIVATE_KEY", ""), `\n`, "\n"),
@@ -507,4 +594,21 @@ func orDefault(value, fallback string) string {
 	}
 
 	return value
+}
+
+// checkoutOr is `env(name, is_dir(base_path('../../<folder>')) ? ... : fallback)`: the
+// variable when set, else the repository's folder beside apps/ when the application
+// runs from a checkout, else the image's copy.
+func checkoutOr(set, folder, fallback string) string {
+	if set != "" {
+		return set
+	}
+	if working, err := os.Getwd(); err == nil {
+		inCheckout := filepath.Join(working, "..", "..", folder)
+		if info, err := os.Stat(inCheckout); err == nil && info.IsDir() {
+			return filepath.Clean(inCheckout)
+		}
+	}
+
+	return fallback
 }

@@ -741,6 +741,26 @@
       "contract": "sha256:23d864939ca311ce1dae7c1cea046b5ed404456983f14af8b6b8820da6eaefe3",
       "ported_in": "421"
     },
+    "api.internal.portal-addresses.ask": {
+      "contract": "sha256:9f45c7335e91fd84ad4e6aa86c533d29f2d82f06664cd202d98ca0aa4cde68b3",
+      "ported_in": "493"
+    },
+    "api.site.access-requests.store": {
+      "contract": "sha256:82b63c71bba5d0889e2b5732fab2b89a657f8a442d2f50b584ff27023c7f17df",
+      "ported_in": "495"
+    },
+    "GET /": {
+      "contract": "sha256:034e4c81bd3d6396fdd166de514ea983f13e6982958123f321044e519f9b56bc",
+      "ported_in": "497"
+    },
+    "storage.local": {
+      "contract": "sha256:9c48ca294f471f1888a121e39b49b31dddd7d31e2e3bb38b0c8f871d6ee1130a",
+      "ported_in": "497"
+    },
+    "storage.local.upload": {
+      "contract": "sha256:039f80d141242f629b9ac33180d7b251015535f4d95d84300b89ae0db14ae242",
+      "ported_in": "497"
+    },
     "mcp.oauth.register": {
       "contract": "sha256:beba92e1d6ec289a897f1e11cd2e0c1fd4b53b7b8c48222b7661178ff3ede4df",
       "ported_in": "421"
@@ -1621,6 +1641,10 @@
       "contract": "sha256:052d65f356408e86941b54b6a041632987e101c7224bb642e3263bfddafcdd15",
       "ported_in": "474"
     },
+    "telemetryCapture.diagnose": {
+      "contract": "sha256:c01c6c1c587b1231b3c8babfdf1d74f7d4b844c95f7b15aada813b95517602f9",
+      "ported_in": "508"
+    },
     "telemetryCapture.show": {
       "contract": "sha256:73a95adcefc78638aa342cf698b80cfc3ad093c353c2038d15882198e89d8d83",
       "ported_in": "474"
@@ -1649,6 +1673,22 @@
       "contract": "sha256:25810c58d91c4b6c4ef58e24d7dac992628d5b22c7046c8c2ce68863ff431ef3",
       "ported_in": "474"
     },
+    "discovery.storeConnection": {
+      "contract": "sha256:6cd67ed6e73536958e7e2cefb228e47f463211989da7d1170114cd7b21984411",
+      "ported_in": "509"
+    },
+    "discovery.provisionConnection": {
+      "contract": "sha256:52cdcf47bdb6e165b7d031774b7d0c7bbaf86d80bbea0bd6e06f2245badd2341",
+      "ported_in": "509"
+    },
+    "discovery.storeGateway": {
+      "contract": "sha256:61c879e497e7c6a4c19bb8f09fa8762bbdae8f331993cf025efc512b70fd72ce",
+      "ported_in": "509"
+    },
+    "discovery.provisionGateway": {
+      "contract": "sha256:fcc1053049989fbf1b844301b1dfead2a6507eadbd7abdd1ac0c7808f6d5a652",
+      "ported_in": "509"
+    },
     "adapter.credential": {
       "contract": "sha256:8e2cbb431d099b5bf504304327405c84d1bfc8efb4a36cda7bd9b2b7442d9f73",
       "ported_in": "476"
@@ -1672,6 +1712,62 @@
     "adapter.connectionTest": {
       "contract": "sha256:1ceb61a8bfedbc7eca9a02ac21673c23cee9072ca4b8cc061f95adf7e5b6bab3",
       "ported_in": "476"
+    },
+    "adapterConnection.store": {
+      "contract": "sha256:ede5550116b321b306623cbef0228b718cc995b22621bd7b754252aed2532c0c",
+      "ported_in": "483"
+    },
+    "adapterConnection.update": {
+      "contract": "sha256:148730a0e8b6b63c61334e2541b3c33191cf737a5df488e8f0b711558600d343",
+      "ported_in": "483"
+    },
+    "adapterConnection.destroy": {
+      "contract": "sha256:92f6b3957be6c5acb813cd663ba0c9258f3663d4cb7a1f0a93e5bdbd90df3ec1",
+      "ported_in": "483"
+    },
+    "adapterConnection.endpoints": {
+      "contract": "sha256:4e242917f32a2af9d47e33f5a7179451a4fa52a52497526071eed0582ececb9e",
+      "ported_in": "483"
+    },
+    "adapterConnection.test": {
+      "contract": "sha256:097650ae7b37725d60c7ec1f8110a1bbf851910ab9a2d549c4123480d77639ec",
+      "ported_in": "483"
+    },
+    "adapterConnection.pause": {
+      "contract": "sha256:1ea4fadc381a32ad56e2833ae962207aeae9e80e502f1427a8bd21220af7215d",
+      "ported_in": "483"
+    },
+    "adapterConnection.resume": {
+      "contract": "sha256:1313eabc7df6a8539516af21177035686e69889699151ecd91c4f0e54bf9237f",
+      "ported_in": "483"
+    },
+    "adapterConnection.acceptCertificate": {
+      "contract": "sha256:d0c71be42a10b4bfd21fb143029747784bba1f608180f215e1b5f6b79737df85",
+      "ported_in": "512"
+    },
+    "adapterConnection.setWriteSignIn": {
+      "contract": "sha256:852288ee85c1c5793456421d6cd4027d1a0c19cfc53befc6fee7db0dde8562db",
+      "ported_in": "512"
+    },
+    "adapterConnection.clearWriteSignIn": {
+      "contract": "sha256:9368ee352feafd7af9ea56241f309998d241897a460324652ce137ca9d6ddbfb",
+      "ported_in": "512"
+    },
+    "adapterConnection.writing": {
+      "contract": "sha256:64f44fb6dfb142f4891ee7350dee3319677ba46eeb7991116416be1f3758889b",
+      "ported_in": "512"
+    },
+    "adapterConnection.nodes": {
+      "contract": "sha256:9d46a157c7f6a252fcd7ae54be87f86c378e1eabf04a8cd38d10e23368534966",
+      "ported_in": "483"
+    },
+    "adapterConnection.read": {
+      "contract": "sha256:3c191179f4c3ae0efca0884afe9462360534e892d26c28d369ecf535e51c256c",
+      "ported_in": "483"
+    },
+    "adapterConnection.search": {
+      "contract": "sha256:e558884740dc5fa8bf59bdd937a741982c40ce6db72e12525249758fae0e3c0a",
+      "ported_in": "483"
     },
     "dag.index": {
       "contract": "sha256:417098239f4390cbe9e96be8d8eae6e4b8a1a8237b1f28445831fa8e053948d2",
@@ -1713,6 +1809,62 @@
       "contract": "sha256:9c9b896fd7e0c97e44694a59b455a563025ea1b7a508610a1f1e440615c8685d",
       "ported_in": "478"
     },
+    "firmwareTarget.index": {
+      "contract": "sha256:d5bad7bb3f92d7ca6c607834f1771d81443fc5c5e65841d25e5afa5b42089bbc",
+      "ported_in": "484"
+    },
+    "firmwareStarter.store": {
+      "contract": "sha256:746c53d0ef54cd7c70e636f15428670d7ddcd8c89f999e24a8e4042d9d6817b0",
+      "ported_in": "484"
+    },
+    "connectionSettings.device": {
+      "contract": "sha256:f897a45715bc7a1bb62a4b5cfa3634dfba5c888b3b28bbf7ff6a1acc30a44741",
+      "ported_in": "487"
+    },
+    "connectionSettings.gateway": {
+      "contract": "sha256:7d85dfb8ef98a12d21fa6fee1ef0e2270465eadafb767ac863b7beb95214017d",
+      "ported_in": "487"
+    },
+    "onboarding.archive": {
+      "contract": "sha256:c672cc2116ed6e5fda8e4da7321a65338bc973a78e813ccf3a502b067550ee1b",
+      "ported_in": "490"
+    },
+    "onboarding.kit": {
+      "contract": "sha256:e450c8fe3afcb00bd2e876c2a3cab00595c91d477bdaa972f84e07912240437f",
+      "ported_in": "490"
+    },
+    "onboarding.provision": {
+      "contract": "sha256:8b05cea73a53827c0f9a1c351f1175643f5d48fcfb8ee891dfa06863b639dc7e",
+      "ported_in": "490"
+    },
+    "onboarding.show": {
+      "contract": "sha256:6d46cfa748e0ae766baa36431a05c4c074b4251ef0445a526be09ac50b3f7e86",
+      "ported_in": "490"
+    },
+    "onboarding.store": {
+      "contract": "sha256:074590ed1b77321d78e76edc6f60f1b75c9a4d88da6a12d5eb397b739db74e0e",
+      "ported_in": "490"
+    },
+    "bulkOnboarding.store": {
+      "contract": "sha256:6c5d256d8354faa569ef74a66069dfcc166d7aa1d93c8034ee3c6e2883f70f69",
+      "ported_in": "492"
+    },
+    "bulkOnboarding.show": {
+      "contract": "sha256:d8b49ffbbba3960207a327e1f45bb9742e9668e3ef4888223bf2cd62fb741530",
+      "ported_in": "492"
+    },
+    "bulkOnboarding.retry": {
+      "contract": "sha256:b0145108573e7ec7170b6fac9f9fe9941786127c146cbd113ac6e1092450801a",
+      "ported_in": "492"
+    },
+    "firmwareKit.device": {
+      "contract": "sha256:8ef5190b8477711e14f97b1dddd187240a78a5a290a6542b6e26fdfe23474277",
+      "ported_in": "487"
+    },
+    "firmwareKit.gateway": {
+      "contract": "sha256:a444e5c9c5be28d403ef5678f73df222083adc0384a2f7143abb463e2875127b",
+      "ported_in": "487"
+    },
     "v1.organizations.device-profiles.calculations.store": {
       "contract": "sha256:a9a8b53075bef265fa2e37ada198a3dbf5df6c478753bf2e707702fd8ba760f6",
       "ported_in": "473"
@@ -1749,6 +1901,18 @@
       "contract": "sha256:5652418b037cfa210a29062affebe9c18678c0112326af16c47224448f871483",
       "ported_in": "473"
     },
+    "v1.admin.activity.index": {
+      "contract": "sha256:67f634df7d8cb65f93acffedebdb7da3cf0216b072a3998d6b8564619dab6900",
+      "ported_in": "480"
+    },
+    "v1.admin.organizations.store": {
+      "contract": "sha256:a7006c292d70223bbf5b339d35e078f738ed1512bab1ff3578baa709b8e201d1",
+      "ported_in": "480"
+    },
+    "v1.admin.organizations.billing-account.update": {
+      "contract": "sha256:f5ad7a9c0fe5d85205b613e14579deafd18b8e24f56859f4675d72adcb73b810",
+      "ported_in": "480"
+    },
     "deviceProfiles.profilePreview": {
       "contract": "sha256:5548128ac398bcb92b81580874e11f82f475ffbbf7a648bbe309f79cf5eddd8e",
       "ported_in": "479"
@@ -1772,6 +1936,22 @@
     "placement.devices": {
       "contract": "sha256:7bac9d3eb33da12b43ab313ac0bf14e02ad3d7a92af7568631fd20ee234a66ec",
       "ported_in": "482"
+    },
+    "pointMap.commandPoints": {
+      "contract": "sha256:d5b09c40e77ff27b22c55359281ff0fcada6537b849102dc952d58fbd3b624a0",
+      "ported_in": "502"
+    },
+    "pointMap.deviceType": {
+      "contract": "sha256:5e25e66b705e5a354eddb73123f08c93b0818ad8e08dec122c01037ef2725fde",
+      "ported_in": "504"
+    },
+    "pointMap.similar": {
+      "contract": "sha256:bee9336d6f7bdd9c2a9e8c5cda0fd5b298e7a6f26997705e4e36f1ddc970f817",
+      "ported_in": "499"
+    },
+    "pointMap.suggest": {
+      "contract": "sha256:a712844a094f07e275ac1d1d4e016c886c99d283272481fe75d9d338b2b92311",
+      "ported_in": "499"
     },
     "point.update": {
       "contract": "sha256:33c71ebfa0cf2d488768fae8e24f7628820302ca6e9d4189b0c31c76b57d1b23",
@@ -1824,6 +2004,170 @@
     "dag.reconcile": {
       "contract": "sha256:5476cf5c1416cb86181f6dec55c36a6be8464b6d301e9884c9047d2a2a25bf5b",
       "ported_in": "PENDING"
+    },
+    "adapter.store": {
+      "contract": "sha256:2441340be15f481c9cc9616ab6e81e2f27bb8f9ea09eb38962cee91ca5bb1ede",
+      "ported_in": "489"
+    },
+    "adapter.update": {
+      "contract": "sha256:c71e5a72c7554f82bd9921d5b3828e850bb966c17fb589bad873a80ecd13b583",
+      "ported_in": "489"
+    },
+    "adapter.destroy": {
+      "contract": "sha256:99d1cc8395a86135479e94289238cec5435d8f7a6c58d0ae2858a3ee9a81b241",
+      "ported_in": "489"
+    },
+    "assistant.preview": {
+      "contract": "sha256:b656ed1373371bfc610d63d12ebba548512c8cdc0d01ce1d035bd5fccea53825",
+      "ported_in": "485"
+    },
+    "assistant.decide": {
+      "contract": "sha256:2c2b66c902f6a406f3cc48e4bf56eed8ce56fed80735608c656ce881ea02dcc5",
+      "ported_in": "485"
+    },
+    "POST /api/internal/notifications/alertmanager": {
+      "contract": "sha256:0607d301c19e56e0277ba97eb116178282ca8c8ae8a7436dcfd43236dd0b9b42",
+      "ported_in": "488"
+    },
+    "POST /api/internal/notifications/watchdog": {
+      "contract": "sha256:4eed1ed839bc0da7bb918c0b34bb3e175f75438afc2398d2621f2fac33a4ae7e",
+      "ported_in": "488"
+    },
+    "GET /api/internal/notifications/watchdog-preferences": {
+      "contract": "sha256:bde5d1f0fbe1f244f2ecf4384f9c869b207c9233f25209fdf6e8d0481bfc6860",
+      "ported_in": "488"
+    },
+    "GET /health/ready": {
+      "contract": "sha256:7181eb1bdc30e356338ba8a459b0f77d692d1c18c32bb56d27c06372ced974e2",
+      "ported_in": "488"
+    },
+    "GET /internal/ops/metrics": {
+      "contract": "sha256:e3cd4ceefc76443ccdc170ae0a639dd4538faee58bd50a85081dd09b74f67db0",
+      "ported_in": "488"
+    },
+    "v1.billing-accounts.index": {
+      "contract": "sha256:fd05734dd53a212f2db4f2de794887601b546aeac77712403623a2ab8a7680a5",
+      "ported_in": "486"
+    },
+    "v1.billing-accounts.organizations.store": {
+      "contract": "sha256:90a3660a5f1966d0a9a0b9f37aeecbd0f0e6b8459aba204a2a00d624d1c02b04",
+      "ported_in": "486"
+    },
+    "v1.billing-accounts.invoices.index": {
+      "contract": "sha256:eb0bbc08591601b64955f936593d7e1e6064dd6e7d1b01818f951561b1c82806",
+      "ported_in": "486"
+    },
+    "v1.billing-accounts.invoices.show": {
+      "contract": "sha256:4cd13db0d372552a3fbd1f716578473688ee65d3936082bc2c39be876519de15",
+      "ported_in": "486"
+    },
+    "v1.billing-accounts.invoices.csv": {
+      "contract": "sha256:1779c33af762cecba6d47f2f9f164392d2cc003158f0cce6c8d08f2ba4c15259",
+      "ported_in": "486"
+    },
+    "v1.billing-accounts.credit-notes.csv": {
+      "contract": "sha256:d36d2cf971f5f747f819690c6e98413c43c0cba4a80655ee4bc629447bf978ec",
+      "ported_in": "486"
+    },
+    "v1.admin.billing.invoices.index": {
+      "contract": "sha256:b64f51dfb26c8c40f2ac3212fd1dacffb324934129c888a7631d20b2db6ceeec",
+      "ported_in": "486"
+    },
+    "v1.admin.billing.invoices.waiting": {
+      "contract": "sha256:3d65398ff7666c20b2676787e42af814a84255eae777989100129a89bd7f071b",
+      "ported_in": "486"
+    },
+    "v1.admin.billing.invoices.show": {
+      "contract": "sha256:9af464e115a98b3280b198c04a328e425813ffcd9678b6e512c79d03e2e96077",
+      "ported_in": "486"
+    },
+    "v1.admin.billing.invoices.csv": {
+      "contract": "sha256:361e489a6a61efa7aa11ba12129cd35d82caa610c0a834abe91208d29871ce74",
+      "ported_in": "486"
+    },
+    "v1.admin.billing.credit-notes.csv": {
+      "contract": "sha256:e80c98fb76d0b174ee80187c9ea5cbdccc29bfb341066a1f68a591642481d249",
+      "ported_in": "486"
+    },
+    "v1.admin.billing-accounts.invoices.store": {
+      "contract": "sha256:57b16dfc8d131be8f8286f2c89b93fce7b5aa82010cc639d04848a4735b78d69",
+      "ported_in": "491"
+    },
+    "v1.admin.billing.invoices.recalculate": {
+      "contract": "sha256:e0fa2cdcda1b0536e58a3801a2a8a6c29a524eabd9627d235c9bebc42b64df0d",
+      "ported_in": "491"
+    },
+    "v1.admin.billing.invoices.adjustments.store": {
+      "contract": "sha256:f808a33b453f735554431266c77f618744e91675c39ecc93507ad5b2478bb209",
+      "ported_in": "491"
+    },
+    "v1.admin.billing.invoices.adjustments.destroy": {
+      "contract": "sha256:e50ee2c476be5133564362e63d17daf25a5562e33ac42276990323dd1c167a14",
+      "ported_in": "491"
+    },
+    "v1.admin.billing.invoices.payments.store": {
+      "contract": "sha256:c691bdd3024e0808f0fd8e29d62f87294fee710dc2695e7d8cb48b8222fc1175",
+      "ported_in": "491"
+    },
+    "assistant.decideAdapterProposal": {
+      "contract": "sha256:7f50ee9718169780980ac048ff44e0b694fac5889dedcb23f2baa80815bd69b9",
+      "ported_in": "494"
+    },
+    "assistant.renewAdapterProposal": {
+      "contract": "sha256:a81d5c5bb5f77dcc6a0e638958a6bd96161934a0a9ac78600db78f642cdded7a",
+      "ported_in": "494"
+    },
+    "deviceLink.history": {
+      "contract": "sha256:4434bb411b04ac4f6e9b73a8d25ffd4e2435a81c892bde46890579b6a19bb493",
+      "ported_in": "505"
+    },
+    "deviceMove.targets": {
+      "contract": "sha256:9d407f138195b31a31f99ae8ca133c05087209b0f4f4b18d087e04b3715a2ace",
+      "ported_in": "496"
+    },
+    "deviceMove.preview": {
+      "contract": "sha256:fa83e78f3f460a8c6c7f7427f84fc5730f7c793c0426f66d3853208dad6c9945",
+      "ported_in": "496"
+    },
+    "deviceMove.show": {
+      "contract": "sha256:0c87af8cc1434c935c860bf5a3c2df23099fc5d0c20419b64f2bf5b0cc7b37d4",
+      "ported_in": "496"
+    },
+    "deviceMove.store": {
+      "contract": "sha256:bd50d3572159e745f51fd9705205ef49221b08e5bd04a5e080a4775925a85631",
+      "ported_in": "500"
+    },
+    "adapter.test": {
+      "contract": "sha256:b380bb2ca3c0a122f0ce514ac7466ef6ce147bcb7b9c8072fe9f93f275bb823d",
+      "ported_in": "498"
+    },
+    "adapter.activate": {
+      "contract": "sha256:14d95d6550bce928c880bb795107fcacc654450a950d49ebd680f1e7ff254cb1",
+      "ported_in": "510"
+    },
+    "adapter.activateMany": {
+      "contract": "sha256:664b593e5d55b654b26f2b6959121e3651471e3c8057538376880cd31afdcb84",
+      "ported_in": "510"
+    },
+    "adapter.activation": {
+      "contract": "sha256:e28ea02e6b9b9eae40a3ff5bac7f4b7ef03e5c799221e098abb1aa0ccea0860b",
+      "ported_in": "510"
+    },
+    "adapter.proposalDecision": {
+      "contract": "sha256:8a6f5e2b11379ddf856f726104cb5d222de3629228cb67748a6a5cdcaff583cb",
+      "ported_in": "498"
+    },
+    "adapter.deploy": {
+      "contract": "sha256:86dd13081be6a249a69f912c65d6b1c0dd0ef34fa8a2b1a80b9d56186d3c15c8",
+      "ported_in": "501"
+    },
+    "polling.cursor": {
+      "contract": "sha256:cad5c047e9bf36dec2c2d7aeecd47dd3b8dfdb477641acee4b319a3d650f1830",
+      "ported_in": "501"
+    },
+    "polling.resume": {
+      "contract": "sha256:9af21b5f5dc51cec0ca8f56d95f229f964280ecff0ab38fdc147a173721395ae",
+      "ported_in": "501"
     }
   }
 }
