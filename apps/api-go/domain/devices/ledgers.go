@@ -24,6 +24,9 @@ func PruneLedgers(ctx context.Context) error {
 	return err
 }
 
+// PruneLedgerRows is PruneLedgers with what it removed, for `devices:prune-ledgers`.
+func PruneLedgerRows(ctx context.Context) (outbox, inbox int64, err error) { return pruneLedgers(ctx) }
+
 func pruneLedgers(ctx context.Context) (outbox, inbox int64, err error) {
 	cutoff := date.Now(ctx).UTC().AddDate(0, 0, -ledgerKeepDays)
 	if outbox, err = deleteInBatches(ctx, `delete from public.device_outbox where id in (

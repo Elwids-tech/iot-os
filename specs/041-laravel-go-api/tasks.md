@@ -1627,6 +1627,17 @@ Notes from building Phase 4:
   organization's own and give it its access, broker-admin's refusal a 503.
 - [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
+
+  Part 17a: the inventory is [scheduler.md](scheduler.md). The parity test
+  (`tests/feature/scheduler_test.go`) reads the PHP schedule and command list the
+  recorder takes from the checkout and holds `commands.Tasks` to them: cadence, overlap
+  lock, background. It runs the schedule minute by minute over a day (each task once,
+  in its minutes only) and hangs each locked task's run to see it skipped until its
+  lock lapses. Ported: `assistant:recover`, `agents:prune`, `adapters:prune`,
+  `integrations:prune-stream-sessions`, `passport:purge`, `auth:prune-kept-sign-ins`,
+  `sign-ups:prune`, the HTTP bucket prune, and `devices:prune-ledgers` as a command.
+  Still listed as waiting: billing's and branding's tasks, the certificate check and
+  the operator and deployment commands.
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006)
 
