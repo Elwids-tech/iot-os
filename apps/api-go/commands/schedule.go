@@ -67,6 +67,7 @@ var Tasks = []Task{
 
 		return err
 	}},
+	{PHP: "adapters:check-certificates", Cron: "10 7 * * *", Overlap: 2 * time.Hour, Run: CheckCertificates().scheduled},
 	{PHP: "alerts:prune-notifications", Cron: "45 3 * * *", Overlap: 2 * time.Hour, Run: pruneAlertNotifications},
 	{PHP: "integrations:prune-stream-sessions", Cron: "50 3 * * *", Overlap: 2 * time.Hour, Run: func(ctx context.Context) error {
 		_, err := integrations.PruneStreamSessions(ctx)

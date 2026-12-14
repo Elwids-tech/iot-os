@@ -1666,7 +1666,18 @@ Notes from building Phase 4:
   charges wait for the Stripe port: with payments on, a card due a charge fails the
   run once the reminders and past-due flags are done.
 
-  Part 17d ports the deployment and fixture commands the release scripts call:
+  Part 17d ports `adapters:check-certificates`: the notices and the mail to the
+  organization's people with Device.manage, in the organization's brand when one is in
+  effect, as PHP sends it.
+
+  Part 17e ports the operator commands: `auth:reset-two-step` (which also ends the
+  person's sessions on this build), `devices:reprovision-broker`,
+  `notifications:backfill`, `devices:recover-workflow-checkpoint`,
+  `devices:export-gateway` and `adapters:timestamp-audit`. The replay fakes
+  broker-admin and the runtime with PHP's recorded exchanges and keeps a failing run's
+  exit status.
+
+  Part 17f ports the deployment and fixture commands the release scripts call:
   `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`,
   `deployment:quarantine-restore`, `devices:prepare-simulator` (with the GPS use-case
   fixture) and the two example profiles, each with artisan's options, lines and exit

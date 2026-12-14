@@ -25,6 +25,13 @@ var All = []laravel.Command{
 	RetentionWarnings(),
 	DraftInvoices(),
 	PaymentReminders(),
+	CheckCertificates(),
+	&ResetTwoStep{},
+	ReprovisionBroker{},
+	BackfillNotifications{},
+	&RecoverWorkflowCheckpoint{},
+	&ExportGateway{},
+	TimestampAudit{},
 
 	// The deployment and fixture commands the release tooling runs (T083).
 	&Administrator{},

@@ -79,7 +79,7 @@ type Operation struct {
 	// Uploads: the handler reads a form with files itself, as PHP does (support tickets).
 	Uploads bool
 	// LargeJSON: a JSON document of any number of fields, as PHP takes it (max_input_vars
-	// counts forms only); the body limit stays.
+	// counts forms only).
 	LargeJSON bool
 }
 

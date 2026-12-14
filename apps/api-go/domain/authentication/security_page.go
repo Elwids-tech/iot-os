@@ -112,8 +112,9 @@ func zuluOrNull(ctx context.Context, at *time.Time) any {
 }
 
 const (
-	resetByAdmin = "admin"
-	keptTwoStep  = "two_step_reset"
+	resetByAdmin   = "admin"
+	resetByConsole = "console"
+	keptTwoStep    = "two_step_reset"
 )
 
 // ResetTwoStep is an administrator's reset of someone else's two-step sign-in
@@ -158,7 +159,20 @@ func ResetTwoStep(r *web.Request) *web.Response {
 		return api.Message(http.StatusForbidden, "Only a super administrator can reset the two-step sign-in of a super administrator.")
 	}
 
-	err = db.Transaction(r, func(ctx context.Context) error {
+	if _, err := resetTwoStep(r, r, person, &actor.ID, reason, resetByAdmin); err != nil {
+		return web.Fail(err)
+	}
+
+	return web.NoContent()
+}
+
+// resetTwoStep is the PHP application's ResetTwoStep action once it is allowed: the
+// person's authenticator, recovery codes and passkeys go, every sign-in of theirs ends,
+// and the reset is recorded (no actor for the server operator) and mailed to them. r is
+// the administrator's request, or nil for the console. It returns the passkeys removed.
+func resetTwoStep(r *web.Request, ctx context.Context, person *User, actor *int64, reason, source string) (int, error) {
+	count := 0
+	err := db.Transaction(ctx, func(ctx context.Context) error {
 		if _, err := db.Exec(ctx, `update public.users set two_factor_secret = null, two_factor_recovery_codes = null,
 			two_factor_confirmed_at = null, updated_at = ? where id = ?
 			and (two_factor_secret is not null or two_factor_recovery_codes is not null or two_factor_confirmed_at is not null)`,
@@ -176,13 +190,16 @@ func ResetTwoStep(r *web.Request) *web.Response {
 		if err := endSignInsEverywhere(r, ctx, person, keptTwoStep); err != nil {
 			return err
 		}
-		count := int(passkeys)
+		count = int(passkeys)
 
-		return RecordSecurityChange(ctx, person, TwoStepReset, &actor.ID, SecurityDetails{Reason: reason, Source: resetByAdmin, PasskeysRemoved: &count})
+		return RecordSecurityChange(ctx, person, TwoStepReset, actor, SecurityDetails{Reason: reason, Source: source, PasskeysRemoved: &count})
 	})
-	if err != nil {
-		return web.Fail(err)
-	}
 
-	return web.NoContent()
+	return count, err
+}
+
+// ResetTwoStepFromConsole is the server operator's reset (`auth:reset-two-step`, spec
+// 034, FR-026), recorded with no actor and the source `console`.
+func ResetTwoStepFromConsole(ctx context.Context, person *User, reason string) (int, error) {
+	return resetTwoStep(nil, ctx, person, nil, reason, resetByConsole)
 }

@@ -58,7 +58,10 @@ $examples['scheduler.commands'] = ['request' => ['method' => 'COMMANDS', 'path' 
 // Runs `$line` on the rows `$setup` makes, records what it said and what `$left` reads,
 // then rolls it all back. `$env` is the deployment it runs in (`<key>.env` for the Go
 // test), and files go to an empty folder of their own, as the Go tests' disk does.
-$schedulerRun = static function (string $key, string $setup, string $line, string $left, array $env = []) use (&$examples, $boot): void {
+// $broker, when given, fakes broker-admin or the runtime with these answers in turn (the last one
+// again past them); what the command asked it is kept with its output, as is an exit
+// status other than 0.
+$schedulerRun = static function (string $key, string $setup, string $line, string $left, array $env = [], ?array $broker = null) use (&$examples, $boot): void {
     $schedulerEnv = ['PORTAL_ADDRESSES' => 'off', 'PORTAL_ADDRESSES_DOMAIN' => '', 'PORTAL_ADDRESSES_DNS_CHECK' => 'on', 'PORTAL_ADDRESSES_CERTIFICATE_PROBE' => ''];
     foreach ($env + $schedulerEnv as $variable => $value) {
         putenv("{$variable}={$value}");
@@ -75,9 +78,26 @@ $schedulerRun = static function (string $key, string $setup, string $line, strin
     DB::unprepared($setup);
     $examples[$key.'.setup'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $setup, 'headers' => new stdClass],
         'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
-    Artisan::call($line);
+    $asked = [];
+    $given = [];
+    if ($broker !== null) {
+        Illuminate\Support\Facades\Http::preventStrayRequests();
+        Illuminate\Support\Facades\Http::fake(static function (Illuminate\Http\Client\Request $request) use (&$asked, &$given, &$broker) {
+            $url = parse_url($request->url());
+            $asked[] = ['method' => $request->method(), 'path' => $url['path'] ?? '/', 'query' => new stdClass,
+                'headers' => ['Authorization' => $request->header('Authorization')[0] ?? null, 'Accept' => $request->header('Accept')[0] ?? null],
+                ...($request->method() === 'GET' ? [] : ['body' => json_decode($request->body(), false, 512, JSON_THROW_ON_ERROR)])];
+            $answer = count($broker) > 1 ? array_shift($broker) : $broker[0];
+            $given[] = $answer;
+
+            return Illuminate\Support\Facades\Http::response($answer['body'] ?? '', $answer['status'] ?? 200, ['Content-Type' => 'application/json']);
+        });
+    }
+    $exit = Artisan::call($line);
     $examples[$key.'.output'] = ['request' => ['method' => 'COMMAND', 'path' => $line, 'body' => null, 'headers' => new stdClass],
-        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => Artisan::output()]];
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => Artisan::output()],
+        ...($exit === 0 ? [] : ['exit' => $exit]),
+        ...($asked === [] ? [] : ['runtimes' => array_map(static fn (array $one, array $answered) => ['request' => $one, 'response' => $answered], $asked, $given)])];
     $examples[$key.'.left'] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $left, 'headers' => new stdClass],
         'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => json_decode((string) DB::selectOne($left)->left, false, 512, JSON_THROW_ON_ERROR)]];
     DB::rollBack();
@@ -386,3 +406,137 @@ $schedulerRun('scheduler.billing-payments', $schedulerBilling('989107, 989108').
         (select json_agg(right(key, 6) order by key) from public.billing_notices where billing_account_id in (989107, 989108)),
         (select json_agg(json_build_array(id, past_due_since is not null) order by id) from public.billing_accounts where id in (989107, 989108)))::text as left
     SQL);
+
+// A certificate made for this test (no key kept), for the platform's side of a connection.
+$schedulerPem = implode("\n", [
+    '-----BEGIN CERTIFICATE-----',
+    'MIIBlzCCAT2gAwIBAgIUcJP/EEhSY/C89HgWFomiqV6/hHEwCgYIKoZIzj0EAwIw',
+    'ITEfMB0GA1UEAwwWc2NoZWR1bGVyLmV4YW1wbGUudGVzdDAeFw0yNjEyMTQwNzQx',
+    'MzhaFw0zNjEyMTEwNzQxMzhaMCExHzAdBgNVBAMMFnNjaGVkdWxlci5leGFtcGxl',
+    'LnRlc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATNLXVDAY7vekHRmWFV+2oX',
+    'XweP1CPaH3Bn0H0fIpKXyE06YN9z53pOeGRUMLO0MO07DtE0nSfOAd0c+FEc8KIM',
+    'o1MwUTAdBgNVHQ4EFgQUmgzCFgMIDNnXmKiqDe83Ze6XEpMwHwYDVR0jBBgwFoAU',
+    'mgzCFgMIDNnXmKiqDe83Ze6XEpMwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQD',
+    'AgNIADBFAiBssS+fpsY5+JxY6zmegWRzYTJtFhSzS9AlKzxpytH1CAIhAIjfFNsG',
+    'd/Hc9bGkuLcyl9Af57E98opVXORXM6MzMMcX',
+    '-----END CERTIFICATE-----',
+]);
+// adapters:check-certificates: on Acme's connections, a server certificate and the
+// platform's expiring within 30 days are told about; one told about before is not told
+// again; a renewed one is told about though it expired; one 40 days out loses its
+// notice. Acme's brand is not in effect, so the mail is the platform's.
+$schedulerRun('scheduler.certificates', str_replace("'PEMTEXT'", "'".$schedulerPem."'", <<<'SQL'
+    delete from public.billing_allowance_overrides where kind = 'branding' and billing_account_id = (select billing_account_id from public.organizations where slug = 'acme-manufacturing');
+    insert into public.adapter_connections (uuid, organization_id, protocol, name, endpoint_url, runs_at, security_policy, security_mode, identity, secrets,
+        client_certificate, client_certificate_expires_at, server_certificate, certificate_notices, state, created_at, updated_at)
+    select ('00000000-0000-4000-8000-0000000e980' || n)::uuid, (select id from public.organizations where slug = 'acme-manufacturing'), 'opcua', 'Scheduler line ' || n,
+        'opc.tcp://plc-' || n || '.example.test:4840', 'cloud', 'Basic256Sha256', 'SignAndEncrypt', 'anonymous', 'not read',
+        'PEMTEXT',
+        (now() at time zone 'utc') + case when n = '1' then interval '5 days' else interval '1 year' end,
+        json_build_object('fingerprint', fingerprint, 'valid_to', to_char((now() + valid) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')),
+        earlier::json, 'connected', now(), now()
+      from (values ('1', 'aa11', interval '10 days', null),
+        ('2', 'bb22', interval '3 days', '{"server":{"certificate":"server","fingerprint":"bb22","expires_at":"2026-12-17T00:00:00+00:00","notified_at":"2026-12-01T00:00:00+00:00"}}'),
+        ('3', 'cc33', interval '-2 days', '{"server":{"certificate":"server","fingerprint":"old","expires_at":"2026-12-12T00:00:00+00:00","notified_at":"2026-11-12T00:00:00+00:00"}}'),
+        ('4', 'dd44', interval '40 days', '{"server":{"certificate":"server","fingerprint":"dd44","expires_at":"2027-01-23T00:00:00+00:00","notified_at":"2026-12-01T00:00:00+00:00"}}'))
+        as v(n, fingerprint, valid, earlier);
+    SQL), 'adapters:check-certificates', <<<'SQL'
+    select json_build_array(
+        (select json_agg(json_build_array(name, (select json_agg(json_build_array(e.key, e.value->>'fingerprint', e.value->>'notified_at' is not null,
+              e.value->>'notified_at' = '2026-12-01T00:00:00+00:00')) from json_each(certificate_notices) e)) order by name)
+           from public.adapter_connections where name like 'Scheduler line %'),
+        (select json_agg(json_build_array(subject_uuid, properties->>'certificate', properties->>'told') order by subject_uuid, properties->>'certificate')
+           from public.activity_log where event = 'device.adapter_connection.certificate_expiring'))::text as left
+    SQL);
+
+// auth:reset-two-step: the operator's reset, found by the address in any case: the
+// authenticator, recovery codes and passkeys go, kept sign-ins end, sessions end, and
+// the reset is logged with no causer and the source `console`.
+$schedulerRun('scheduler.reset-two-step', <<<'SQL'
+    insert into public.users (name, email, password, is_super_admin, two_factor_secret, two_factor_recovery_codes, two_factor_confirmed_at, created_at, updated_at)
+        values ('Locked Out', 'locked-out@example.test', 'hashed', false, 'secret', 'codes', now(), now(), now());
+    insert into public.passkeys (user_id, name, credential_id, credential, relying_party_id, created_at, updated_at)
+    select (select id from public.users where email = 'locked-out@example.test'), 'Key ' || n, 'credential-' || n, '{}', 'example.test', now(), now()
+      from (values ('1'), ('2')) as v(n);
+    insert into public.kept_sign_ins (uuid, user_id, secret_hash, label, created_at, expires_at)
+        values ('00000000-0000-4000-8000-0000000e9901', (select id from public.users where email = 'locked-out@example.test'), repeat('a', 64), 'Kept',
+            now(), now() + interval '30 days');
+    insert into public.sessions (id, user_id, payload, last_activity)
+        values ('scheduler-locked-out', (select id from public.users where email = 'locked-out@example.test'), 'e30=', extract(epoch from now())::int);
+    SQL, 'auth:reset-two-step Locked-Out@Example.test --reason="Checked by phone"', <<<'SQL'
+    select json_build_array(
+        (select json_build_array(two_factor_secret is null, two_factor_recovery_codes is null, two_factor_confirmed_at is null) from public.users where email = 'locked-out@example.test'),
+        (select count(*) from public.passkeys where user_id = (select id from public.users where email = 'locked-out@example.test')),
+        (select json_agg(json_build_array(ended_at is not null, end_reason)) from public.kept_sign_ins where uuid = '00000000-0000-4000-8000-0000000e9901'),
+        (select count(*) from public.sessions where id = 'scheduler-locked-out'),
+        (select json_agg(json_build_array(event, causer_id, properties->>'reason', properties->>'source', properties->>'passkeys_removed'))
+           from public.activity_log where subject_id = (select id from public.users where email = 'locked-out@example.test')))::text as left
+    SQL);
+
+// devices:reprovision-broker: every connection and every gateway with managed
+// credentials is given its access again; a connection is ready afterwards and its
+// change queued for the runtime; a gateway broker-admin refuses is listed and the run
+// fails, after the rest.
+$schedulerReprovision = str_replace([':connection', ':managed', ':refused'],
+    ["'".Illuminate\Support\Facades\Crypt::encryptString('connection-secret')."'", "'".Illuminate\Support\Facades\Crypt::encryptString('managed-secret')."'", "'".Illuminate\Support\Facades\Crypt::encryptString('refused-secret')."'"], <<<'SQL'
+    insert into public.sparkplug_connections (id, uuid, organization_id, name, group_id, host_id, username, password, status, diagnostic, created_at, updated_at)
+        values (989201, '00000000-0000-4000-8000-0000000e9201', (select id from public.organizations where slug = 'acme-manufacturing'), 'Reprovisioned',
+            'reprovision-group', 'reprovision-host', 'host-reprovision', :connection, 'failed', 'broker-admin was down', now() - interval '1 day', now() - interval '1 day');
+    insert into public.sparkplug_gateways (uuid, organization_id, sparkplug_connection_id, edge_node_id, name, username, password, presence, created_at, updated_at)
+    select ('00000000-0000-4000-8000-0000000e921' || n)::uuid, (select id from public.organizations where slug = 'acme-manufacturing'), 989201,
+        'edge-' || n, 'Gateway ' || n, username, password, 'offline', now(), now()
+      from (values ('1', 'edge-managed', :managed), ('2', null, null), ('3', 'edge-refused', :refused)) as v(n, username, password);
+    SQL);
+$schedulerRun('scheduler.reprovision-broker', $schedulerReprovision, 'devices:reprovision-broker', <<<'SQL'
+    select json_build_array(
+        (select json_agg(json_build_array(uuid, status, diagnostic, updated_at > created_at) order by id) from public.sparkplug_connections),
+        (select json_agg(payload->>'connection_uuid' order by payload->>'connection_uuid') from public.device_outbox where type = 'connection.changed.v1' and created_at >= date_trunc('second', now() at time zone 'utc')))::text as left
+    SQL, ['DEVICE_BROKER_ADMIN_URL' => 'http://broker-admin.test:8082', 'DEVICE_BROKER_ADMIN_TOKEN' => 'recorded-broker-token-0123456789'],
+    [['status' => 200, 'body' => '{"ok":true}'], ['status' => 200, 'body' => '{"ok":true}'], ['status' => 200, 'body' => '{"ok":true}'], ['status' => 200, 'body' => '{"ok":true}'],
+        ['status' => 200, 'body' => '{"ok":true}'], ['status' => 200, 'body' => '{"ok":true}'], ['status' => 500, 'body' => '{"error":"down"}']]);
+
+// notifications:backfill: a workflow alert's activation and clearing go into the
+// notification log unless it holds them already; an alert never activated has none, and
+// another kind of alert is left alone.
+$schedulerRun('scheduler.notifications-backfill', <<<'SQL'
+    insert into public.automation_workflows (id, uuid, organization_id, name, workflow, definition, definition_hash, created_at, updated_at)
+        values (989301, '00000000-0000-4000-8000-0000000e9301', (select id from public.organizations where slug = 'acme-manufacturing'), 'Pump pressure',
+            '{"schema_version":"automation-workflow.v1"}', '{}', repeat('a', 64), '2026-01-10 09:00:00', '2026-01-10 09:00:00');
+    insert into public.automation_deployments (id, uuid, automation_workflow_id, generation, draft_revision, target, status, created_at)
+        values (989302, '00000000-0000-4000-8000-0000000e9302', 989301, 1, 1, '{}', 'applied', '2026-01-10 09:00:00');
+    insert into public.automation_alerts (uuid, organization_id, automation_workflow_id, automation_deployment_id, episode, activated_at, cleared_at, kind, severity, created_at, updated_at)
+    select ('00000000-0000-4000-8000-0000000e931' || n)::uuid, (select id from public.organizations where slug = 'acme-manufacturing'), 989301, 989302, episode,
+        activated::timestamp, cleared::timestamp, 'workflow', 'warning', '2026-01-10 09:00:00', '2026-01-10 09:00:00'
+      from (values ('1', 1, '2026-01-11 08:00:00', '2026-01-11 09:30:00'), ('2', 2, '2026-01-12 08:00:00', null), ('3', 3, null, null)) as v(n, episode, activated, cleared);
+    insert into public.notification_events (uuid, source, event_key, incident_key, organization_id, severity, status, active, title, summary, occurred_at, last_seen_at, created_at, updated_at)
+        values ('00000000-0000-4000-8000-0000000e9320', 'workflow', encode(sha256('workflow:00000000-0000-4000-8000-0000000e9312:activated'), 'hex'),
+            encode(sha256('workflow:00000000-0000-4000-8000-0000000e9312'), 'hex'), (select id from public.organizations where slug = 'acme-manufacturing'),
+            'warning', 'firing', true, 'Pump pressure', 'Recorded before.', '2026-01-12 08:00:00', '2026-01-12 08:00:00', '2026-01-12 08:00:00', '2026-01-12 08:00:00');
+    SQL, 'notifications:backfill', <<<'SQL'
+    select coalesce(json_agg(json_build_array(e.uuid = '00000000-0000-4000-8000-0000000e9320', e.event_key = encode(sha256(('workflow:' || a.uuid || ':' || t.kind)::bytea), 'hex'),
+            e.incident_key = encode(sha256(('workflow:' || a.uuid)::bytea), 'hex'), e.severity, e.status, e.active, e.title, e.summary, e.link, e.occurred_at, e.occurrences)
+            order by a.uuid, t.kind), '[]')::text as left
+      from public.automation_alerts a cross join (values ('activated'), ('cleared')) as t(kind)
+      join public.notification_events e on e.event_key = encode(sha256(('workflow:' || a.uuid || ':' || t.kind)::bytea), 'hex')
+     where a.automation_workflow_id = 989301
+    SQL);
+
+// devices:recover-workflow-checkpoint: with nothing lost the runtime's state is said;
+// with a lost checkpoint and --force the runtime is asked to rebaseline, with the reason.
+$schedulerRuntime = ['DEVICE_RUNTIME_URL' => 'http://runtime.test:8090', 'DEVICE_RUNTIME_TOKEN' => 'recorded-runtime-token-0123456789'];
+$schedulerRun('scheduler.checkpoint-running', 'select 1;', 'devices:recover-workflow-checkpoint --force', "select '[]' as left", $schedulerRuntime,
+    [['status' => 200, 'body' => '{"workflows":{"state":"running","fault":null}}']]);
+$schedulerRun('scheduler.checkpoint-lost', 'select 1;', 'devices:recover-workflow-checkpoint --force --reason="  NATS volume replaced  "', "select '[]' as left", $schedulerRuntime,
+    [['status' => 200, 'body' => '{"workflows":{"state":"paused","fault":{"code":"checkpoint_continuity","since":"2026-12-01T10:00:00Z","message":"The stream was recreated."}}}'],
+        ['status' => 200, 'body' => '{"previous":{"sequence":41,"stream_created":"2026-11-01T00:00:00Z"},"current":{"sequence":1207}}']]);
+
+// adapters:timestamp-audit: an applied revision whose test outputs never name
+// observedAt is listed only when devices it installs have a location binding; the cast's
+// have none.
+$schedulerRun('scheduler.timestamp-audit', <<<'SQL'
+    insert into public.device_adapter_revisions (uuid, device_adapter_id, revision, content_hash, definition, secret_snapshot, test_result, created_by, created_at, updated_at)
+    select ('00000000-0000-4000-8000-0000000e950' || n)::uuid, (select id from public.device_adapters order by id limit 1), 9000 + n::int, repeat('e', 64), '{}', 'not read',
+        result::json, (select id from public.users where email = 'admin@example.test'), now(), now()
+      from (values ('1', '{"results":[{"output":{"temperature":1}},{"output":null}]}'), ('2', '{"results":[{"output":{"observedAt":"2026-01-01T00:00:00Z"}}]}')) as v(n, result);
+    update public.device_adapters set applied_revision_uuid = '00000000-0000-4000-8000-0000000e9501' where id = (select id from public.device_adapters order by id limit 1);
+    SQL, 'adapters:timestamp-audit', "select '[]' as left");

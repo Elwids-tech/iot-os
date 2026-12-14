@@ -68,6 +68,8 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 	// browser can read the not-available response.
 	m.Global.Prepend(conformance.Mark{}, operations.RequestLog{}, api.CacheControl{}, api.Errors{})
 	replace(&m.Global, fw.HandleCORS{}, api.CORS{})
+	// Laravel's ValidatePostSize comes right after its CORS middleware.
+	after(&m.Global, api.CORS{}, api.PostSize{})
 	m.Global.Append(conformance.Gate{}, branding.RefuseAddresses{}, routes.WellFormed{})
 
 	// Routes that always have a session sign the person in from it.
@@ -100,6 +102,15 @@ func configure(cfg *config.Config, env *config.Env) {
 }
 
 // replace puts a middleware of ours where one of the framework's stands.
+// after puts ours right after a middleware already in the stack.
+func after(stack *web.Stack, there, ours web.Middleware) {
+	position := slices.Index(stack.Names(), (&web.Stack{there}).Names()[0])
+	if position < 0 {
+		panic("the middleware stack has no " + (&web.Stack{there}).Names()[0])
+	}
+	*stack = slices.Insert(*stack, position+1, web.Middleware(ours))
+}
+
 func replace(stack *web.Stack, theirs, ours web.Middleware) {
 	position := slices.Index(stack.Names(), (&web.Stack{theirs}).Names()[0])
 	if position < 0 {

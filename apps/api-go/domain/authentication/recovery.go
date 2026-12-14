@@ -256,6 +256,10 @@ func endSignInsEverywhere(r *web.Request, ctx context.Context, user *User, reaso
 	if _, err := db.Exec(ctx, `delete from public.sessions where user_id = ?`, user.ID); err != nil {
 		return err
 	}
+	if r == nil {
+		// The console has no session of its own: every one of theirs on this build ends.
+		return endGoSessions(ctx, user.ID)
+	}
 	if current := Current(r); current != nil && current.ID == user.ID {
 		return auth.Logout(r)
 	}
@@ -267,6 +271,14 @@ func endSignInsEverywhere(r *web.Request, ctx context.Context, user *User, reaso
 	}
 
 	return nil
+}
+
+// endGoSessions deletes a person's sessions on this build, kept in its own schema
+// (database/migrations) when SESSION_DRIVER is database, as in a deployment.
+func endGoSessions(ctx context.Context, user int64) error {
+	_, err := db.Exec(ctx, `delete from api_go.sessions where user_id = ?`, user)
+
+	return err
 }
 
 // PasswordReset is the PHP application's PasswordResetNotification, for the platform's
