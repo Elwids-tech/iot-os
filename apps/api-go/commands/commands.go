@@ -8,4 +8,12 @@ var All = []laravel.Command{
 	&PruneAlertNotifications{},
 	&ReleaseOverrides{},
 	&WebhookWorker{},
+	&PruneLedgers{},
+	&RecoverAssistant{},
+	&PruneAgents{},
+	&PruneAdapterRecords{},
+	&PruneStreamSessions{},
+	&PruneKeptSignIns{},
+	&PruneSignUps{},
+	&PurgePassport{},
 }
