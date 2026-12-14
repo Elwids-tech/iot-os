@@ -283,7 +283,7 @@ class GoReleaseTests(unittest.TestCase):
         for line in ("listen 80;", "client_max_body_size 20m;", "large_client_header_buffers 4 64k;"):
             self.assertIn(line, conf)
 
-    def deploy_calls(self, deployment, previous=None):
+    def deploy_calls(self, deployment, previous=None, hook=None):
         if previous:
             deployment.config.mkdir(parents=True, exist_ok=True)
             (deployment.config / "current-release.json").write_text(json.dumps(previous))
@@ -291,6 +291,8 @@ class GoReleaseTests(unittest.TestCase):
 
         def compose(*args, **kwargs):
             calls.append(("compose",) + args)
+            if hook:
+                hook(*args)
 
         def database(*args, **kwargs):
             calls.append(("database",) + args + ((kwargs["input"].decode(),) if "input" in kwargs else ()))
@@ -320,6 +322,7 @@ class GoReleaseTests(unittest.TestCase):
             self.assertEqual([superuser + ("CREATE EXTENSION IF NOT EXISTS pg_trgm",), superuser + ("CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api",)], [call for call in calls if call[0] == "database"])
             self.assertLess(calls.index(superuser + ("CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api",)), calls.index(("compose", "run", "--rm", "migrate")))
             self.assertFalse(any("iot_api_go" in " ".join(map(str, call)) for call in calls))
+            self.assertFalse(any("/app/api" in call for call in calls))
 
     def test_a_new_database_gets_the_schema_with_its_roles(self):
         sql = (release.RELEASE / "init-db.sql").read_text()
@@ -335,13 +338,33 @@ class GoReleaseTests(unittest.TestCase):
             migrate = names.index("compose run --rm migrate")
             role = next(i for i, call in enumerate(names) if "iot_api_go LOGIN PASSWORD '" + "e" * 64 + "'" in call)
             claim = next(i for i, call in enumerate(names) if "/app/api api:claim --by=release --wait=60" in call)
+            go_migrate = names.index("compose run --rm --no-deps -T api /app/api migrate --force")
             start = next(i for i, call in enumerate(names) if call.startswith("compose up -d --force-recreate --no-deps"))
             self.assertLess(schema, migrate)
             self.assertLess(migrate, role)
             self.assertLess(role, claim)
-            self.assertLess(claim, start)
+            # The Go tables exist before the workers and scheduler start with the API.
+            self.assertLess(claim, go_migrate)
+            self.assertLess(go_migrate, start)
             # The password reaches psql on standard input, never in its arguments.
             self.assertFalse(any("e" * 64 in part for call in calls for part in call[:-1] if call[0] == "database"))
+
+    def test_a_failed_go_migrate_stops_the_deploy_before_anything_starts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp, "go")
+            deployment.env[release.API_GO_DB_PASSWORD] = "e" * 64
+            started = []
+
+            def hook(*args):
+                if args[-3:] == ("/app/api", "migrate", "--force"):
+                    raise RuntimeError("docker failed (exit 1)")
+                if args[:2] == ("up", "-d") and "--no-deps" in args:
+                    started.append(args)
+
+            with self.assertRaisesRegex(RuntimeError, "docker failed"):
+                self.deploy_calls(deployment, previous={"images": {}}, hook=hook)
+            self.assertEqual([], started)
+            self.assertTrue((deployment.config / "DEPLOYMENT_INCOMPLETE").exists())
 
     def test_the_way_back_claims_for_php(self):
         with tempfile.TemporaryDirectory() as temp:

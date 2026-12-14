@@ -566,6 +566,12 @@ class Deployment:
             sql = (RELEASE / "api-go-role.sql").read_text().replace("__"+API_GO_DB_PASSWORD+"__", password)
             self.database_command("psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-q", input=sql.encode(), stdout=subprocess.DEVNULL)
             self.compose("run", "--rm", "--no-deps", "-T", "api", "/app/api", "api:claim", "--by=release", "--wait=60", stdout=subprocess.DEVNULL)
+            # Its own tables in `api_go` (sessions, queue, cache locks) before anything
+            # starts: the workers and scheduler come up with the API, not after its start-up
+            # migrate, and would fail their first loop or skip a scheduled minute without them.
+            # A failure stops the deploy here. The API image still migrates on start, which
+            # then finds nothing to do.
+            self.compose("run", "--rm", "--no-deps", "-T", "api", "/app/api", "migrate", "--force", stdout=subprocess.DEVNULL)
         else:
             self.compose("run", "--rm", "--no-deps", "-T", "api", "php", "artisan", "api:claim", "--by=release", "--wait=60", stdout=subprocess.DEVNULL)
 
