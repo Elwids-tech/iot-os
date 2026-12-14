@@ -15,7 +15,9 @@ Things that have cost time before. Add to this list when something surprises you
   migration passes locally and in CI (superuser) and fails on a deployed host. Spec
   009's `pg_trgm` stopped the first deploy of its release this way. Add the
   extension to `deploy/release/init-db.sql` and to the superuser step in
-  `manage.py deploy`, which runs before the migrations.
+  `manage.py deploy`, which runs before the migrations. A schema is the same (spec
+  041's `api_go`), and `CREATE SCHEMA IF NOT EXISTS` still fails without the right
+  when the schema exists: check `pg_namespace` first in the migration.
 - **A rename breaks the deployment's own release checks.** `ship.py` counts key
   tables before and after, and a deployment's `checks.json` names tables and
   columns. When a migration renames one (spec 009: `sites` → `legacy_sites`,

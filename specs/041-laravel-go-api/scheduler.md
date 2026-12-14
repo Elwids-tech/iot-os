@@ -39,12 +39,12 @@ Go schedule is the table `commands.Tasks` in `apps/api-go/commands/schedule.go`.
 | `adapters:check-certificates` | 07:10 | withoutOverlapping(120) | missing |
 | `alerts:prune-notifications` | 03:45 | withoutOverlapping(120) | `devices.PruneAlertNotifications` |
 | `integrations:prune-stream-sessions` | 03:50 | withoutOverlapping(120) | `integrations.PruneStreamSessions` |
-| `billing:prune` | 03:30 | withoutOverlapping(120) | missing |
-| `billing:end-trials` | hourly at :05 | withoutOverlapping(30) | missing |
-| `billing:device-peaks` | 00:15 | withoutOverlapping(120) | missing |
-| `billing:retention-warnings` | 08:00 | withoutOverlapping(120) | missing |
-| `billing:draft-invoices` | 02:10 | withoutOverlapping(120) | missing |
-| `billing:payment-reminders` | 09:00 | withoutOverlapping(120) | missing |
+| `billing:prune` | 03:30 | withoutOverlapping(120) | `billing.Prune` |
+| `billing:end-trials` | hourly at :05 | withoutOverlapping(30) | `billing.EndTrials` |
+| `billing:device-peaks` | 00:15 | withoutOverlapping(120) | `billing.RecordDevicePeaks` |
+| `billing:retention-warnings` | 08:00 | withoutOverlapping(120) | `billing.RetentionWarnings` |
+| `billing:draft-invoices` | 02:10 | withoutOverlapping(120) | `billing.DraftDue` |
+| `billing:payment-reminders` | 09:00 | withoutOverlapping(120) | `billing.PaymentReminders` |
 | `passport:purge` (laravel/passport) | 03:35 | withoutOverlapping(120) | `agents.Purge` |
 | `auth:prune-kept-sign-ins` | 03:55 | withoutOverlapping(120) | `authentication.PruneKeptSignIns` |
 | `sign-ups:prune` | 04:10 | withoutOverlapping(120) | `signup.Prune` |
@@ -53,6 +53,18 @@ Go schedule is the table `commands.Tasks` in `apps/api-go/commands/schedule.go`.
 | closure `operations-prune-http-buckets` | every five minutes | | `operations.PruneHTTPBuckets` |
 
 No PHP task uses `onOneServer`; the stack runs one scheduler.
+
+### Blocked
+
+These wait for the owner's decisions on the Stripe port and the invoice PDFs:
+
+- The card charges of `billing:payment-reminders`: PHP queues `ChargeInvoice` on an
+  invoice's due date and 7 days after. The Go build sends the reminders and sets the
+  past-due flags as PHP does; with card payments on (both Stripe secrets set) and a
+  card due a charge, it then fails the run, naming the missing Stripe port. With
+  payments off, as on the pilot, it does all that PHP does.
+- No scheduled task issues invoices or mails a PDF: `billing:draft-invoices` only
+  drafts, which needs neither.
 
 ## Console commands
 
@@ -72,16 +84,16 @@ No PHP task uses `onOneServer`; the stack runs one scheduler.
 | `sign-ups:prune` | scheduled | `sign-ups:prune` |
 | `passport:purge` (laravel/passport) | scheduled | `passport:purge` |
 | `adapters:check-certificates` | scheduled | missing |
-| `billing:device-peaks`, `billing:draft-invoices`, `billing:end-trials`, `billing:payment-reminders`, `billing:prune`, `billing:retention-warnings` | scheduled | missing |
+| `billing:device-peaks`, `billing:draft-invoices`, `billing:end-trials`, `billing:payment-reminders`, `billing:prune`, `billing:retention-warnings` | scheduled | the same names; `billing:payment-reminders` card charges blocked (above) |
 | `branding:check-addresses` | scheduled | `branding:check-addresses` |
 | `branding:prune-assets` | scheduled | `branding:prune-assets` |
 | `branding:serving-name` | release check | `branding:serving-name` |
 | `adapters:timestamp-audit` | operator | missing |
 | `auth:reset-two-step` | operator | missing |
-| `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | missing |
+| `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | missing; the branding session ports these |
 | `devices:export-gateway`, `devices:recover-workflow-checkpoint`, `devices:reprovision-broker` | operator | missing |
 | `notifications:backfill` | operator | missing |
-| `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | missing |
+| `devices:prepare-simulator`, `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | local fixtures | missing; the branding session ports these |
 | `contract:export`, `contract:check`, `contract:coverage` | CI tooling | stays with PHP: reads the PHP routes, requests and test run |
 | `agents:tools` | CI tooling | stays with PHP: exports the catalogue from the PHP tool classes; the Go build embeds the file |
 | `help:validate` | CI tooling | stays with PHP: the Go build checks the library when it is built |
