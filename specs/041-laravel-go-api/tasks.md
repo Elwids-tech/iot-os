@@ -1638,6 +1638,11 @@ Notes from building Phase 4:
   `sign-ups:prune`, the HTTP bucket prune, and `devices:prune-ledgers` as a command.
   Still listed as waiting: billing's and branding's tasks, the certificate check and
   the operator and deployment commands.
+
+  Part 17b ports branding's: `branding:check-addresses` (the due custom domains checked,
+  then the allowance sweep that gives up an address 30 days without its allowance and
+  tells the owners), `branding:prune-assets` (with the folders no row names) and
+  `branding:serving-name` for the release check.
 - [ ] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006)
 

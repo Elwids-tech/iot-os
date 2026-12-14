@@ -86,6 +86,9 @@ var Tasks = []Task{
 
 		return err
 	}},
+	{PHP: "branding:prune-assets", Cron: "20 4 * * *", Overlap: 2 * time.Hour, Run: pruneBrandAssets},
+	// Custom domains (spec 036): waiting requests each run, serving ones every 15 minutes.
+	{PHP: "branding:check-addresses", Cron: "*/2 * * * *", Overlap: 10 * time.Minute, Run: checkPortalAddresses},
 	{PHP: "operations-prune-http-buckets", Cron: "*/5 * * * *", Run: operations.PruneHTTPBuckets},
 }
 
