@@ -22,16 +22,10 @@ import (
 	"app/domain/branding"
 	"app/domain/organizations"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/mailmessage"
 	"app/support/php"
 	"app/support/settings"
 )
-
-// BrandedMail names the part this build does not serve yet: mail about an organization
-// whose billing account has a brand in effect, which the PHP application writes in its
-// own template (spec 036, research R11).
-const BrandedMail = "branded mail"
 
 // invitationLifetime is how long a link works (OrganizationInvitationManager::LIFETIME_DAYS).
 const invitationLifetime = 7 * 24 * time.Hour
@@ -118,9 +112,6 @@ func invite(r *web.Request, organization organizations.Organization, user *authe
 	}
 	if err := ensureChosenRoles(r, actor, organization, roles, "role_ids"); err != nil {
 		return 0, answered(err)
-	}
-	if refused := refuseBranded(r, organization); refused != nil {
-		return 0, refused
 	}
 	token, err := authentication.RandomString(64)
 	if err != nil {
@@ -221,9 +212,6 @@ func ResendInvitation(r *web.Request) *web.Response {
 	if err := ensureChosenRoles(r, actor, *organization, roles, "invitation"); err != nil {
 		return answered(err)
 	}
-	if refused := refuseBranded(r, *organization); refused != nil {
-		return refused
-	}
 	token, err := authentication.RandomString(64)
 	if err != nil {
 		return web.Fail(err)
@@ -310,22 +298,6 @@ func ensureChosenRoles(ctx context.Context, actor organizations.Member, organiza
 	return nil
 }
 
-// refuseBranded answers for an organization whose mail would carry a brand.
-func refuseBranded(ctx context.Context, organization organizations.Organization) *web.Response {
-	if organization.BillingAccountID == nil {
-		return nil
-	}
-	brands, err := branding.InEffect(ctx, []int64{*organization.BillingAccountID})
-	if err != nil {
-		return web.Fail(err)
-	}
-	if _, branded := brands[*organization.BillingAccountID]; branded {
-		return conformance.Refuse(BrandedMail, conformance.NotPorted)
-	}
-
-	return nil
-}
-
 func tokenHash(token string) string {
 	sum := sha256.Sum256([]byte(token))
 
@@ -343,13 +315,19 @@ func sendInvitation(r *web.Request, organization organizations.Organization, ema
 	if portal != nil {
 		base = *portal
 	}
-	app := mailmessage.App{Name: deployment.AppName, URL: deployment.AppURL, Year: date.Now(r).Year()}
+	brand, err := branding.MailBrand(r, organization.ID)
+	if err != nil {
+		return err
+	}
+	app := mailmessage.App{Name: deployment.AppName, URL: deployment.AppURL, Year: date.Now(r).Year(), Brand: brand}
+	invitation := InvitationMail(base, app, organization.Name, token, expires)
+	invitation.From = branding.MailSender(r, brand)
 
-	return notification.Send(r, InvitationMail(base, app, organization.Name, token, expires), notification.Routes{"mail": mail.Address{Email: email}})
+	return notification.Send(r, invitation, notification.Routes{"mail": mail.Address{Email: email}})
 }
 
-// InvitationMail is OrganizationInvitationNotification for an organization without a
-// brand: the link to accept on the organization's portal and when it stops working.
+// InvitationMail is OrganizationInvitationNotification: the link to accept on the
+// organization's portal and when it stops working, in its brand when app has one.
 func InvitationMail(portal string, app mailmessage.App, organization, token string, expires time.Time) Invitation {
 	return Invitation{
 		URL:          portal + "/accept-invitation?token=" + url.QueryEscape(token),
@@ -359,20 +337,22 @@ func InvitationMail(portal string, app mailmessage.App, organization, token stri
 	}
 }
 
-// Invitation is the invitation mail.
+// Invitation is the invitation mail; From carries a brand's name.
 type Invitation struct {
 	URL          string
 	App          mailmessage.App
 	Organization string
 	Expires      time.Time
+	From         mail.Address
 }
 
 // Messages renders the mail.
 func (n Invitation) Messages(notification.Routes) (notification.Messages, error) {
-	subject := "Join " + n.Organization + " on IoT OS"
+	product := branding.MailProduct(n.App.Brand, "IoT OS")
+	subject := "Join " + n.Organization + " on " + product
 	message := mailmessage.Message{
 		Subject:    subject,
-		Greeting:   "You have been invited to IoT OS",
+		Greeting:   "You have been invited to " + product,
 		Intro:      []string{"Join " + n.Organization + " to access its IoT workspace."},
 		ActionText: "Accept invitation",
 		ActionURL:  n.URL,
@@ -384,5 +364,5 @@ func (n Invitation) Messages(notification.Routes) (notification.Messages, error)
 		return notification.Messages{}, err
 	}
 
-	return notification.Messages{Mail: mail.Message{Subject: subject, HTML: html, Text: text}}, nil
+	return notification.Messages{Mail: mail.Message{From: n.From, Subject: subject, HTML: html, Text: text}}, nil
 }
