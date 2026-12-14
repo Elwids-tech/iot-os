@@ -19,4 +19,10 @@ var All = []laravel.Command{
 	&CheckPortalAddresses{},
 	&PruneBrandAssets{},
 	&ServingName{},
+	PruneBilling(),
+	EndTrials(),
+	RecordDevicePeaks(),
+	RetentionWarnings(),
+	DraftInvoices(),
+	PaymentReminders(),
 }

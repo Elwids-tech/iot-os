@@ -56,6 +56,8 @@ type BillingMail struct {
 	InvoiceNumber string `json:"invoice_number,omitempty"`
 	Currency      string `json:"currency,omitempty"`
 	Amount        int64  `json:"amount,omitempty"`
+	// A reminder's due day ("8 December 2026"; PaymentMail::reminder).
+	DueAt string `json:"due_at,omitempty"`
 }
 
 // SendNotice is Notices::send for the other domains that mail an account's owners: the
@@ -166,6 +168,8 @@ func (m BillingMail) render(portal string) (string, string) {
 		return m.retentionReduced(link, owner)
 	case "trial_ended", "trial_reminder":
 		return m.trial(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID)
+	case "payment_reminder":
+		return m.paymentReminder(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID + "&invoice=" + m.InvoiceUUID)
 	case "receipt":
 		return m.receipt(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID + "&invoice=" + m.InvoiceUUID)
 	default:
@@ -366,4 +370,18 @@ func (m BillingMail) receipt(link string) (string, string) {
 	lead := fmt.Sprintf("We received %s for invoice %s for the billing account %s. Thank you.", money, m.InvoiceNumber, m.AccountName)
 
 	return subject, strings.Join([]string{lead, "See the invoice: " + link, "You receive this as an owner of this billing account."}, "\n\n") + "\n"
+}
+
+// paymentReminder is PaymentMail::reminder: an issued invoice still to pay, on its due
+// date and 7 days after.
+func (m BillingMail) paymentReminder(link string) (string, string) {
+	money := m.Currency + " " + moneyFormat(m.Amount)
+	subject := fmt.Sprintf("Invoice %s is due: %s", m.InvoiceNumber, m.AccountName)
+	due := ""
+	if m.DueAt != "" {
+		due = ", due " + m.DueAt
+	}
+	lead := fmt.Sprintf("Invoice %s for the billing account %s has %s to pay%s.", m.InvoiceNumber, m.AccountName, money, due)
+
+	return subject, strings.Join([]string{lead, "Pay the invoice or update the card: " + link, "You receive this as an owner of this billing account."}, "\n\n") + "\n"
 }

@@ -285,3 +285,104 @@ $schedulerRun('scheduler.serving-name', <<<'SQL'
     SQL, 'branding:serving-name', <<<'SQL'
     select '[]' as left
     SQL, $schedulerAddresses);
+
+// Billing (spec 029). Accounts 989101 to 989108, owned by the platform administrator,
+// on a plan of their own priced from 2020.
+$schedulerBilling = static fn (string $accounts): string => <<<SQL
+    insert into public.billing_plans (id, uuid, name, created_at, updated_at) values (989101, '00000000-0000-4000-8000-0000000e9201', 'Scheduler Plan', now(), now());
+    insert into public.billing_plan_prices (billing_plan_id, effective_from, base_price, alert_overage_price, data_point_overage_price, data_point_block_size, created_at)
+        values (989101, '2020-01-01', 5000, 0, 0, 1000, now());
+    insert into public.billing_accounts (id, uuid, name, created_at, updated_at)
+    select id, ('00000000-0000-4000-8000-000000' || id)::uuid, 'Scheduler Account ' || id, now(), now() from unnest(array[{$accounts}]) as id;
+    insert into public.billing_account_owners (billing_account_id, user_id, created_at)
+    select id, (select id from public.users where email = 'admin@example.test'), now() from unnest(array[{$accounts}]) as id;
+    SQL;
+
+// billing:prune: notices and buckets older than 13 months, Stripe events older than 30
+// days, floors that ended.
+$schedulerRun('scheduler.billing-prune', $schedulerBilling('989101').<<<'SQL'
+    insert into public.billing_notices (billing_account_id, kind, key, sent_at) values
+        (989101, 'usage_threshold', 'old', now() - interval '14 months'), (989101, 'usage_threshold', 'kept', now() - interval '12 months');
+    insert into public.billing_data_point_buckets (organization_uuid, hour, count, billing_account_id) values
+        ('00000000-0000-4000-8000-0000000e9301', date_trunc('hour', now()) - interval '14 months', 5, 989101),
+        ('00000000-0000-4000-8000-0000000e9301', date_trunc('hour', now()) - interval '12 months', 7, 989101);
+    insert into public.billing_provider_events (provider_event_id, type, received_at) values
+        ('evt_scheduler_old', 'invoice.paid', now() - interval '31 days'), ('evt_scheduler_kept', 'invoice.paid', now() - interval '29 days');
+    insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at)
+    select (select id from public.organizations where slug = 'acme-manufacturing'), days, now() + offset_by, 'scheduler', now()
+      from (values (400, interval '-1 hour'), (401, interval '1 day')) as v(days, offset_by);
+    SQL, 'billing:prune', <<<'SQL'
+    select json_build_array(
+        (select json_agg(key order by key) from public.billing_notices where billing_account_id = 989101),
+        (select json_agg(count order by count) from public.billing_data_point_buckets where organization_uuid = '00000000-0000-4000-8000-0000000e9301'),
+        (select json_agg(provider_event_id order by provider_event_id) from public.billing_provider_events where provider_event_id like 'evt_scheduler_%'),
+        (select json_agg(days order by days) from public.telemetry_retention_floors where reason = 'scheduler'))::text as left
+    SQL);
+
+// billing:end-trials: a trial past its end ends from it; one ending within a day and one
+// within 7 days are reminded once; one 10 days out is not.
+$schedulerRun('scheduler.billing-trials', $schedulerBilling('989102, 989103, 989104, 989105').<<<'SQL'
+    insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at, trial_ends_at)
+    select ('00000000-0000-4000-8000-0000000e94' || right(id::text, 2))::uuid, id, 989101, 'trial', date_trunc('second', now()) - interval '20 days', date_trunc('second', now()) + ends
+      from (values (989102, interval '-1 hour'), (989103, interval '12 hours'), (989104, interval '5 days'), (989105, interval '10 days')) as v(id, ends);
+    SQL, 'billing:end-trials', <<<'SQL'
+    select json_build_array(
+        (select json_agg(json_build_array(billing_account_id, kind, end_reason, ended_at is null, trial_ends_at is null) order by billing_account_id, started_at, id)
+           from public.billing_plan_assignments where billing_account_id between 989102 and 989105),
+        (select json_agg(json_build_array(billing_account_id, kind, right(key, 2)) order by billing_account_id, kind, key)
+           from public.billing_notices where billing_account_id between 989102 and 989105))::text as left
+    SQL);
+
+// billing:device-peaks: Acme's devices holding a place, as this month's peak.
+$schedulerRun('scheduler.billing-peaks', <<<'SQL'
+    update public.devices set limit_place_at = now() where organization_id = (select id from public.organizations where slug = 'acme-manufacturing');
+    SQL, 'billing:device-peaks', <<<'SQL'
+    select coalesce(json_agg(json_build_array(billing_account_id, peak) order by billing_account_id), '[]')::text as left from public.billing_device_peaks
+     where month = date_trunc('month', now() at time zone 'utc')::date
+    SQL);
+
+// billing:retention-warnings: retention kept at 3651 days until 3 days from now, then
+// at 3650 until 10 days from now: the first step is warned, the second not yet.
+$schedulerRun('scheduler.billing-retention', <<<'SQL'
+    insert into public.billing_account_owners (billing_account_id, user_id, created_at)
+    select billing_account_id, (select id from public.users where email = 'admin@example.test'), now() from public.organizations where slug = 'acme-manufacturing'
+    on conflict do nothing;
+    insert into public.telemetry_retention_floors (organization_id, days, until, reason, created_at)
+    select (select id from public.organizations where slug = 'acme-manufacturing'), days, date_trunc('second', now()) + offset_by, 'scheduler', now()
+      from (values (3651, interval '3 days'), (3650, interval '10 days')) as v(days, offset_by);
+    SQL, 'billing:retention-warnings', <<<'SQL'
+    select json_build_array(
+        (select json_agg(json_build_array(days, warned_at is not null) order by days) from public.telemetry_retention_floors where reason = 'scheduler'),
+        (select json_agg(kind order by kind) from public.billing_notices where billing_account_id = (select billing_account_id from public.organizations where slug = 'acme-manufacturing')))::text as left
+    SQL);
+
+// billing:draft-invoices: an account on the plan for two ended months waits while usage
+// is not final, and is drafted for both once it is.
+$schedulerInvoiced = $schedulerBilling('989106').<<<'SQL'
+    insert into public.billing_plan_assignments (uuid, billing_account_id, billing_plan_id, kind, started_at)
+        values ('00000000-0000-4000-8000-0000000e9506', 989106, 989101, 'paid', (date_trunc('month', now() at time zone 'utc') - interval '2 months') at time zone 'utc');
+    SQL;
+$schedulerDrafted = <<<'SQL'
+    select coalesce(json_agg(json_build_array(status, usage_incomplete, subtotal, total, (select count(*) from public.billing_invoice_lines line where line.invoice_id = invoice.id)) order by month), '[]')::text as left
+      from public.billing_invoices invoice where billing_account_id = 989106
+    SQL;
+$schedulerRun('scheduler.billing-waiting', $schedulerInvoiced."\ndelete from public.billing_usage_watermarks;", 'billing:draft-invoices', $schedulerDrafted);
+$schedulerRun('scheduler.billing-drafts', $schedulerInvoiced.<<<'SQL'
+
+    delete from public.billing_usage_watermarks;
+    insert into public.billing_usage_watermarks (source, final_through, reported_at) values ('runtime', date_trunc('month', now() at time zone 'utc') at time zone 'utc', now());
+    SQL, 'billing:draft-invoices', $schedulerDrafted);
+
+// billing:payment-reminders: an invoice due today and one due 8 days ago are reminded,
+// one 40 days overdue only flags the account; a paid account loses its flag.
+$schedulerRun('scheduler.billing-payments', $schedulerBilling('989107, 989108').<<<'SQL'
+    update public.billing_accounts set past_due_since = now() - interval '3 days' where id = 989108;
+    insert into public.billing_invoices (uuid, billing_account_id, month, status, number, currency, amount_due, due_at, payment_status, drafted_at, issued_at, created_at, updated_at)
+    select ('00000000-0000-4000-8000-0000000e96' || n)::uuid, account, ('2026-' || n || '-01')::date, 'issued', 'SCH-' || n, 'USD', 12345, now() - due, paid, now(), now(), now(), now()
+      from (values ('01', 989107, interval '1 hour', 'pending'), ('02', 989107, interval '8 days', 'failed'), ('03', 989107, interval '40 days', 'pending'),
+        ('04', 989108, interval '9 days', 'paid')) as v(n, account, due, paid);
+    SQL, 'billing:payment-reminders', <<<'SQL'
+    select json_build_array(
+        (select json_agg(right(key, 6) order by key) from public.billing_notices where billing_account_id in (989107, 989108)),
+        (select json_agg(json_build_array(id, past_due_since is not null) order by id) from public.billing_accounts where id in (989107, 989108)))::text as left
+    SQL);
