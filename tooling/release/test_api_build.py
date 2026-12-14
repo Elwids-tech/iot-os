@@ -1,0 +1,346 @@
+"""A release runs one build of the API, and no Go release before the switch (spec 041, T084)."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import api_build  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("release_for_api_build", HERE / "manage.py")
+release = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(release)
+spec = importlib.util.spec_from_file_location("ship_for_api_build", HERE / "ship.py")
+ship = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ship)
+
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+DIGEST = "@sha256:" + "f" * 64
+
+COMPLETE = """# Switch record: the Go build of the API
+
+## Every operation correct
+Evidence: [conformance report](https://example.test/report)
+Met: 2027-01-10
+
+## Verification scripts and end-to-end suites on a Go build
+Evidence: [CI run](https://example.test/run/1)
+Met: 2027-01-11
+
+## Cross-organization leak test
+Evidence: [leak test](https://example.test/run/2)
+Met: 2027-01-11
+
+## Rehearsal of the switch and the way back
+Evidence: [rehearsal summary](#rehearsal)
+Met: 2027-01-12
+
+## Seven-day soak
+Evidence: [soak comparison](https://example.test/soak)
+Met: 2027-01-20
+
+## Decision
+Decision: switch to the Go build
+Decided by: The owner
+Date: 2027-01-21
+ADR: [ADR-099](../../docs/adr/ADR-099-switch.md)
+"""
+
+
+class SwitchRecordTests(unittest.TestCase):
+    def tree(self, root, record=COMPLETE, status="Accepted"):
+        root = Path(root)
+        path = root / "specs/041-laravel-go-api/switch-record.md"
+        path.parent.mkdir(parents=True)
+        (root / "docs/adr").mkdir(parents=True)
+        (root / "docs/adr/ADR-099-switch.md").write_text(f"# ADR-099: Switch\n\n**Status:** {status}\n")
+        if record is not None:
+            path.write_text(record)
+        return path
+
+    def test_a_complete_record_has_no_problems(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.tree(temp)
+            self.assertEqual([], api_build.switch_record_problems(path))
+            api_build.refuse_incomplete_switch("go", path)
+
+    def test_the_repository_has_no_complete_record_yet(self):
+        # The switch has not been decided: the real tree must refuse a Go release.
+        self.assertTrue(api_build.switch_record_problems())
+        with self.assertRaisesRegex(ValueError, "Refusing a Go release"):
+            api_build.refuse_incomplete_switch("go")
+
+    def test_a_missing_record_refuses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.tree(temp, record=None)
+            with self.assertRaisesRegex(ValueError, "does not exist"):
+                api_build.refuse_incomplete_switch("go", path)
+
+    def test_php_never_needs_the_record(self):
+        with tempfile.TemporaryDirectory() as temp:
+            api_build.refuse_incomplete_switch("php", self.tree(temp, record=None))
+        with self.assertRaisesRegex(ValueError, "php or go"):
+            api_build.refuse_incomplete_switch("rust")
+
+    def assertRefused(self, record, message, status="Accepted"):
+        with tempfile.TemporaryDirectory() as temp:
+            problems = api_build.switch_record_problems(self.tree(temp, record, status))
+            self.assertTrue(any(message in problem for problem in problems), problems)
+
+    def test_each_condition_needs_its_section(self):
+        for heading in api_build.CONDITIONS:
+            start = COMPLETE.index("## " + heading)
+            end = COMPLETE.index("## ", start + 3)
+            self.assertRefused(COMPLETE[:start] + COMPLETE[end:], f"no section '## {heading}'")
+
+    def test_each_condition_needs_evidence_and_a_date(self):
+        self.assertRefused(COMPLETE.replace("Evidence: [leak test](https://example.test/run/2)", "Evidence: ran it"), "'Cross-organization leak test' has no Evidence")
+        self.assertRefused(COMPLETE.replace("Met: 2027-01-20", "Met: soon"), "'Seven-day soak' has no Met")
+        self.assertRefused(COMPLETE.replace("Met: 2027-01-20", "Met: 2027-02-30"), "'Seven-day soak' has no Met")
+
+    def test_placeholders_refuse(self):
+        for placeholder in ("TODO", "TBD", "<link>", "YYYY-MM-DD", "...", "…", "- [ ] signed"):
+            self.assertRefused(COMPLETE + "\n" + placeholder + "\n", "placeholder")
+
+    def test_the_owners_decision_is_required(self):
+        self.assertRefused(COMPLETE[:COMPLETE.index("## Decision")], "decision is not recorded")
+        self.assertRefused(COMPLETE.replace("Decision: switch to the Go build", "Decision: stay on PHP"), "does not read")
+        self.assertRefused(COMPLETE.replace("Decided by: The owner", "Decided by:"), "names no one")
+        self.assertRefused(COMPLETE.replace("Date: 2027-01-21", "Date: 2027-01-19"), "dated before")
+        self.assertRefused(COMPLETE.replace("ADR: [ADR-099](../../docs/adr/ADR-099-switch.md)", "ADR: none"), "links no ADR")
+        self.assertRefused(COMPLETE.replace("ADR-099-switch.md", "ADR-098-other.md"), "not in this tree")
+        self.assertRefused(COMPLETE.replace("../../docs/adr/ADR-099-switch.md", "../../README.md"), "docs/adr")
+
+    def test_the_adr_must_be_accepted(self):
+        self.assertRefused(COMPLETE, "is not Accepted", status="Proposed")
+
+
+class ManifestTests(unittest.TestCase):
+    def images(self, root, build, drop=(), extra=()):
+        keys = (set(api_build.expected_images(build)) | set(api_build.ADAPTER_IMAGES) | set(extra)) - set(drop)
+        for key in sorted(keys):
+            folder = Path(root) / ("image-" + key.lower())
+            folder.mkdir()
+            (folder / "image.json").write_text(json.dumps({key: "ghcr.io/example/" + key.lower() + DIGEST}))
+        return root
+
+    def test_a_php_manifest_is_written_as_before(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = self.images(temp, "php")
+            # The workflow's former inline step, byte for byte.
+            images = {}
+            for path in Path(directory).glob("*/image.json"):
+                images.update(json.loads(path.read_text()))
+            before = json.dumps({"format": 1, "commit": COMMIT, "images": images}, indent=2)
+            self.assertEqual(before, api_build.manifest("php", directory, COMMIT, Path(temp) / "absent.md"))
+            self.assertEqual("php", api_build.build_of(json.loads(before)))
+
+    def test_a_php_manifest_refuses_the_go_image_or_a_missing_one(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "unexpected \\['API_GO_IMAGE'\\]"):
+                api_build.manifest("php", self.images(temp, "php", extra=["API_GO_IMAGE"]), COMMIT)
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "missing \\['RUNTIME_IMAGE'\\]"):
+                api_build.manifest("php", self.images(temp, "php", drop=["RUNTIME_IMAGE"]), COMMIT)
+
+    def test_a_go_manifest_is_refused_while_the_record_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, "Refusing a Go release"):
+                api_build.manifest("go", self.images(temp, "go"), COMMIT, Path(temp) / "absent.md")
+
+    def test_a_go_manifest_names_its_build_and_the_go_image(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(api_build, "switch_record_problems", return_value=[]):
+            content = json.loads(api_build.manifest("go", self.images(temp, "go"), COMMIT))
+            self.assertEqual("go", content["api_build"])
+            self.assertIn("API_GO_IMAGE", content["images"])
+            self.assertEqual("go", api_build.build_of(content))
+        with tempfile.TemporaryDirectory() as temp, patch.object(api_build, "switch_record_problems", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "missing \\['API_GO_IMAGE'\\]"):
+                api_build.manifest("go", self.images(temp, "php"), COMMIT)
+
+    def test_an_unknown_build_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "php or go"):
+            api_build.build_of({"api_build": "both"})
+
+    def test_the_command_line_refuses_a_go_release_in_this_tree(self):
+        result = subprocess.run([sys.executable, str(HERE / "api_build.py"), "check", "--api-build", "go"], capture_output=True, text=True)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("Refusing a Go release", result.stderr)
+        result = subprocess.run([sys.executable, str(HERE / "api_build.py"), "check", "--api-build", "php"], capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+
+
+class GoReleaseTests(unittest.TestCase):
+    def deployment(self, root, build=None, adapters=False):
+        root = Path(root)
+        values = release.read_env(release.RELEASE / "environment.example")
+        values.update({key: "a" * 64 for key in release.SECRET_KEYS})
+        values.update(DEVICE_BROKER_ADMIN_TOKEN="b" * 64, MOSQUITTO_ADMIN_PASSWORD="c" * 64, PASSKEYS_USER_HANDLE_SECRET=release.passkeys_secret(), APP_KEY="base64:" + "a" * 44)
+        values.update(STATE_DIR=str(root / "state"), CONFIG_DIR=str(root / "private"), DOMAIN="staging.example.test", ACME_EMAIL="operator@example.test", MAIL_FROM_ADDRESS="app@example.test", MAIL_USERNAME="application", MAIL_PASSWORD="application-password", ALERT_EMAIL="operator@example.test")
+        if adapters:
+            values.update(IOT_ADAPTERS_ENABLED="true", IOT_ADAPTER_MANAGER_TOKEN="d" * 64)
+        path = root / "environment"
+        release.private_write(path, "".join(k + "=" + v + "\n" for k, v in values.items()))
+        images = {key: "ghcr.io/example/" + key.lower() + DIGEST for key in api_build.expected_images(build or "php") | (set(api_build.ADAPTER_IMAGES) if adapters else set())}
+        manifest = {"format": 1, "commit": COMMIT, "images": images}
+        if build:
+            manifest["api_build"] = build
+        (root / "release.json").write_text(json.dumps(manifest))
+        return release.Deployment(path, root / "release.json")
+
+    def files(self, run):
+        args = [str(arg) for arg in run.call_args.args[0]]
+        return [Path(args[i + 1]).name for i, arg in enumerate(args) if arg == "-f"]
+
+    def test_a_manifest_without_a_build_is_php_and_composes_as_before(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp, adapters=True)
+            self.assertEqual("php", deployment.api_build)
+            with patch.object(release, "run") as run:
+                deployment.validate()
+            self.assertEqual(["compose.yml", "compose.adapters.yml"], self.files(run))
+            with patch.object(release, "run") as run:
+                deployment.php_tool("php", "artisan", "about")
+            self.assertEqual(["exec", "-T", "api", "php", "artisan", "about"], [str(arg) for arg in run.call_args.args[0][-6:]])
+
+    def test_a_go_release_is_refused_while_the_switch_record_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp, "go")
+            deployment.env[release.API_GO_DB_PASSWORD] = "e" * 64
+            with patch.object(release, "run") as run, self.assertRaisesRegex(ValueError, "Refusing a Go release"):
+                deployment.validate()
+            run.assert_not_called()
+
+    def test_a_go_deploy_changes_nothing_while_the_record_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp, "go")
+            with patch.object(release, "run") as run, self.assertRaisesRegex(ValueError, "Refusing a Go release"):
+                deployment.deploy("backup-env")
+            run.assert_not_called()
+            self.assertFalse((deployment.config / "DEPLOYMENT_INCOMPLETE").exists())
+
+    def test_a_go_release_needs_its_image_and_database_password(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(api_build, "switch_record_problems", return_value=[]):
+            deployment = self.deployment(temp, "go", adapters=True)
+            with patch.object(release, "run"), self.assertRaisesRegex(ValueError, "API_GO_DB_PASSWORD"):
+                deployment.validate()
+            deployment.env[release.API_GO_DB_PASSWORD] = "e" * 64
+            with patch.object(release, "run") as run:
+                deployment.validate()
+            self.assertEqual(["compose.yml", "compose.adapters.yml", "compose.api-go.yml", "compose.adapters.api-go.yml"], self.files(run))
+            del deployment.images["images"]["API_GO_IMAGE"]
+            with patch.object(release, "run"), self.assertRaisesRegex(ValueError, "API_GO_IMAGE"):
+                deployment.validate()
+
+    def test_a_php_release_refuses_the_go_image(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp)
+            deployment.images["images"]["API_GO_IMAGE"] = "ghcr.io/example/api-go" + DIGEST
+            with patch.object(release, "run"), self.assertRaisesRegex(ValueError, "six application images"):
+                deployment.validate()
+
+    def test_php_one_shots_run_in_the_migrate_tool_of_a_go_release(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp, "go")
+            with patch.object(release, "run") as run:
+                deployment.php_tool("php", "artisan", "about")
+            self.assertEqual(["run", "--rm", "--no-deps", "-T", "migrate", "php", "artisan", "about"], [str(arg) for arg in run.call_args.args[0][-8:]])
+            with patch.object(deployment, "compose") as compose:
+                compose.return_value.stdout = ship.PROBE_PREFIX + "{}\n"
+                ship.probe(deployment, {})
+            self.assertEqual(("run", "--rm", "--no-deps", "-T", "migrate", "php"), compose.call_args.args)
+
+    def test_the_overlay_moves_the_whole_api_family_and_nothing_else(self):
+        base = yaml.safe_load((release.RELEASE / "compose.yml").read_text())["services"]
+        overlay = yaml.safe_load((release.RELEASE / "compose.api-go.yml").read_text())["services"]
+        family = {name for name in release.WRITERS if name != "runtime"}
+        go = {name for name, service in overlay.items() if service.get("image") == "${API_GO_IMAGE:?}"}
+        self.assertEqual(family, go)
+        self.assertEqual(family | {"api-web"}, set(overlay))
+        self.assertNotIn("migrate", overlay)
+        self.assertEqual("${API_IMAGE:?}", base["migrate"]["image"])
+        for name in family:
+            for key in ("ports", "networks", "depends_on", "healthcheck", "mem_limit"):
+                self.assertNotIn(key, overlay[name], f"{name} {key}")
+            self.assertEqual("33:33", overlay[name]["user"])
+            self.assertTrue(overlay[name]["environment"]["DATABASE_URL"].startswith("postgres://iot_api_go:${API_GO_DB_PASSWORD:?}@"))
+        self.assertEqual(["./api-web.go.conf:/etc/nginx/conf.d/default.conf:ro"], overlay["api-web"]["volumes"])
+        adapters = yaml.safe_load((release.RELEASE / "compose.adapters.api-go.yml").read_text())["services"]
+        self.assertEqual({"adapter-worker"}, set(adapters))
+        self.assertEqual("${API_GO_IMAGE:?}", adapters["adapter-worker"]["image"])
+
+    def test_api_web_proxies_to_the_go_server(self):
+        conf = (release.RELEASE / "api-web.go.conf").read_text()
+        self.assertIn("set $go_backend api:8000;", conf)
+        self.assertNotIn("fastcgi", conf)
+        for line in ("listen 80;", "client_max_body_size 20m;", "large_client_header_buffers 4 64k;"):
+            self.assertIn(line, conf)
+
+    def deploy_calls(self, deployment, previous=None):
+        if previous:
+            deployment.config.mkdir(parents=True, exist_ok=True)
+            (deployment.config / "current-release.json").write_text(json.dumps(previous))
+        calls = []
+
+        def compose(*args, **kwargs):
+            calls.append(("compose",) + args)
+
+        def database(*args, **kwargs):
+            calls.append(("database",) + args + ((kwargs["input"].decode(),) if "input" in kwargs else ()))
+
+        current = type("Current", (), {"backup": lambda self, env: None})
+        with patch.object(deployment, "validate"), patch.object(deployment, "render"), patch.object(deployment, "layout"), \
+                patch.object(deployment, "restic"), patch.object(deployment, "broker_init"), patch.object(deployment, "wait"), \
+                patch.object(deployment, "smoke"), patch.object(deployment, "compose", side_effect=compose), \
+                patch.object(deployment, "database_command", side_effect=database), patch.object(release, "Deployment", return_value=current()), \
+                patch.object(release, "add_passkeys_secret", return_value=False):
+            (deployment.state / "mqtt-certs").mkdir(parents=True, exist_ok=True)
+            (deployment.state / "mqtt-certs/fullchain.pem").write_text("")
+            deployment.deploy("backup-env")
+        return calls
+
+    def claims(self, calls):
+        return [call for call in calls if "api:claim" in call]
+
+    def test_php_to_php_deploys_exactly_as_before(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp)
+            calls = self.deploy_calls(deployment, previous={"images": {}})
+            self.assertEqual([], self.claims(calls))
+            self.assertFalse(any("api_go" in " ".join(map(str, call)) for call in calls))
+            self.assertEqual([("database", "psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c", "CREATE EXTENSION IF NOT EXISTS pg_trgm")], [call for call in calls if call[0] == "database"])
+
+    def test_a_go_deploy_prepares_its_role_and_claims_before_starting_the_family(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp, "go")
+            deployment.env[release.API_GO_DB_PASSWORD] = "e" * 64
+            calls = self.deploy_calls(deployment, previous={"images": {}})
+            names = [" ".join(map(str, call)) for call in calls]
+            schema = next(i for i, call in enumerate(names) if "CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api" in call)
+            migrate = names.index("compose run --rm migrate")
+            role = next(i for i, call in enumerate(names) if "iot_api_go LOGIN PASSWORD '" + "e" * 64 + "'" in call)
+            claim = next(i for i, call in enumerate(names) if "/app/api api:claim --by=release --wait=60" in call)
+            start = next(i for i, call in enumerate(names) if call.startswith("compose up -d --force-recreate --no-deps"))
+            self.assertLess(schema, migrate)
+            self.assertLess(migrate, role)
+            self.assertLess(role, claim)
+            self.assertLess(claim, start)
+            # The password reaches psql on standard input, never in its arguments.
+            self.assertFalse(any("e" * 64 in part for call in calls for part in call[:-1] if call[0] == "database"))
+
+    def test_the_way_back_claims_for_php(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp)
+            calls = self.deploy_calls(deployment, previous={"images": {}, "api_build": "go"})
+            self.assertEqual([("compose", "run", "--rm", "--no-deps", "-T", "api", "php", "artisan", "api:claim", "--by=release", "--wait=60")], self.claims(calls))
+
+
+if __name__ == "__main__":
+    unittest.main()
