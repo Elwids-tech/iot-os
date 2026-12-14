@@ -1568,6 +1568,9 @@ Notes from building Phase 4:
   `pointMap.deviceType` ends point maps: a device type made from a map's readings, one
   parameter a reading (a command's limits and states as its display, the server's state
   names as its labels), published at once as PointMaps::deviceType publishes it.
+  `deviceLink.history` stops the readings from before a move being shared with the
+  organization the device moved to, once, recorded on both sides; the rules gained
+  `declined`.
   `telemetryCapture.diagnose` asks the assistant about up to five of a capture's samples,
   their wire payloads left out, once, within the run's allowance, as
   TelemetryDiagnosis::answer does, the cost (or, on a failure, the reservation) charged
