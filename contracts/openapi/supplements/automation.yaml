@@ -274,17 +274,56 @@ operations:
         $ref: '#/components/responses/Conflict'
       '422':
         $ref: '#/components/responses/Unprocessable'
+  GET /v1/organizations/{organization}/workflows/{workflow}/scenarios:
+    responses:
+      '422':
+        # Not a v2 automation (a message only).
+        $ref: '#/components/responses/Unprocessable'
+  GET /v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}/runs:
+    responses:
+      '422':
+        # Not a v2 automation (a message only).
+        $ref: '#/components/responses/Unprocessable'
   POST /v1/organizations/{organization}/workflows/{workflow}/scenarios:
     responses:
+      # Inferred from the save shared with PUT: a new scenario is always 201.
+      '200': null
       '201':
         description: The scenario was created.
         content:
           application/json:
             schema: {}
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '422':
+        # A field that fails validation, or a message only: not a v2 automation, too
+        # large, or the workflow's 50 scenarios reached.
+        $ref: '#/components/responses/Unprocessable'
   PUT /v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}:
     responses:
       '409':
         $ref: '#/components/responses/Conflict'
+      '422':
+        # A field that fails validation, or a message only (not a v2 automation, too large).
+        $ref: '#/components/responses/Unprocessable'
+  DELETE /v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}:
+    responses:
+      '422':
+        # A field that fails validation, or not a v2 automation (a message only).
+        $ref: '#/components/responses/Unprocessable'
+  POST /v1/organizations/{organization}/workflows/{workflow}/scenarios/{scenario}/runs:
+    responses:
+      '422':
+        # A field that fails validation, or a message only (not a v2 automation).
+        $ref: '#/components/responses/Unprocessable'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
+  POST /v1/organizations/{organization}/workflows/dag/commands/{command}/reconcile:
+    responses:
+      '409':
+        $ref: '#/components/responses/Conflict'
+      '503':
+        $ref: '#/components/responses/RuntimeUnavailable'
   POST /v1/organizations/{organization}/workflows/{workflow}/archive:
     description: >-
       Turns the automation off, by requesting a disable deployment when it runs, and

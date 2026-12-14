@@ -120,7 +120,8 @@ final class SupplementTransformer
 
     /**
      * Summary and description replace the generated text, each response replaces the
-     * response for its status, and each `x-` field replaces the generated value.
+     * response for its status (a null one removes a status inference gave but the route
+     * never answers), and each `x-` field replaces the generated value.
      *
      * @param  array<string, mixed>  $operation
      * @param  array<string, mixed>  $patch
@@ -131,7 +132,11 @@ final class SupplementTransformer
         foreach ($patch as $field => $value) {
             if ($field === 'responses') {
                 foreach ($value as $status => $response) {
-                    $operation['responses'][$status] = $response;
+                    if ($response === null) {
+                        unset($operation['responses'][$status]);
+                    } else {
+                        $operation['responses'][$status] = $response;
+                    }
                 }
             } else {
                 $operation[$field] = $value;

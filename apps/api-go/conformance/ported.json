@@ -1977,6 +1977,34 @@
       "contract": "sha256:a8586bf3f6e230ac47b91b225ab8be0718835c43db4d4c00ed7ca6cc8409d900",
       "ported_in": "482"
     },
+    "scenario.index": {
+      "contract": "sha256:2fb4d4e141adfa9d43961a6d054cb185c0b46c44c2b62251f9e45f039d20fb7b",
+      "ported_in": "518"
+    },
+    "domain.automation.scenario.save_219": {
+      "contract": "sha256:4d58126465c308eb027c152f28decc8d17efb41e032bbebd25b7bb76084f16d0",
+      "ported_in": "518"
+    },
+    "domain.automation.scenario.save_220": {
+      "contract": "sha256:9f14cd71f86f8c59284b9dbb13df975e3bd9e9bca541d02721a028488467da56",
+      "ported_in": "518"
+    },
+    "scenario.destroy": {
+      "contract": "sha256:f85b961b688fbf592f5720c78236ab5c962d4882f25766f93771ecbf39cf970c",
+      "ported_in": "518"
+    },
+    "scenario.history": {
+      "contract": "sha256:791ecf294262ee41ea559b26d0cbae5b586079dc0666a3e22a470df329229bd0",
+      "ported_in": "518"
+    },
+    "scenario.run": {
+      "contract": "sha256:ef4958734ec943bf16f6fa210f5c724ab2f2ccbd1983ac9927cb4d6537fadf6f",
+      "ported_in": "518"
+    },
+    "dag.reconcile": {
+      "contract": "sha256:5476cf5c1416cb86181f6dec55c36a6be8464b6d301e9884c9047d2a2a25bf5b",
+      "ported_in": "518"
+    },
     "adapter.store": {
       "contract": "sha256:2441340be15f481c9cc9616ab6e81e2f27bb8f9ea09eb38962cee91ca5bb1ede",
       "ported_in": "489"
