@@ -108,7 +108,7 @@ The deployment and fixture commands keep PHP's options, lines, exit codes and th
 files they write, because `tooling/release` runs them and reads what they leave. One
 difference: PHP's `deployment:staging` runs `db:seed --class=PermissionSeeder` itself,
 and this build has no permission catalogue. The release seeds the permissions with
-PHP's `migrate` image just before, on either build, so the Go command checks they are
+PHP's `migrate` image at every deploy, on either build, so the Go command checks they are
 there and refuses otherwise. `deployment:quarantine-restore` runs in that same
 `migrate` service, which is PHP's image on both builds.
 
