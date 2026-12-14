@@ -48,8 +48,8 @@ Go schedule is the table `commands.Tasks` in `apps/api-go/commands/schedule.go`.
 | `passport:purge` (laravel/passport) | 03:35 | withoutOverlapping(120) | `agents.Purge` |
 | `auth:prune-kept-sign-ins` | 03:55 | withoutOverlapping(120) | `authentication.PruneKeptSignIns` |
 | `sign-ups:prune` | 04:10 | withoutOverlapping(120) | `signup.Prune` |
-| `branding:prune-assets` | 04:20 | withoutOverlapping(120) | missing |
-| `branding:check-addresses` | every two minutes | withoutOverlapping(10) | missing |
+| `branding:prune-assets` | 04:20 | withoutOverlapping(120) | `branding.PruneImages` |
+| `branding:check-addresses` | every two minutes | withoutOverlapping(10) | `brands.CheckDue` |
 | closure `operations-prune-http-buckets` | every five minutes | | `operations.PruneHTTPBuckets` |
 
 No PHP task uses `onOneServer`; the stack runs one scheduler.
@@ -73,8 +73,9 @@ No PHP task uses `onOneServer`; the stack runs one scheduler.
 | `passport:purge` (laravel/passport) | scheduled | `passport:purge` |
 | `adapters:check-certificates` | scheduled | missing |
 | `billing:device-peaks`, `billing:draft-invoices`, `billing:end-trials`, `billing:payment-reminders`, `billing:prune`, `billing:retention-warnings` | scheduled | missing |
-| `branding:check-addresses`, `branding:prune-assets` | scheduled | missing |
-| `branding:serving-name` | release check | missing |
+| `branding:check-addresses` | scheduled | `branding:check-addresses` |
+| `branding:prune-assets` | scheduled | `branding:prune-assets` |
+| `branding:serving-name` | release check | `branding:serving-name` |
 | `adapters:timestamp-audit` | operator | missing |
 | `auth:reset-two-step` | operator | missing |
 | `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`, `deployment:quarantine-restore` | deployment | missing |

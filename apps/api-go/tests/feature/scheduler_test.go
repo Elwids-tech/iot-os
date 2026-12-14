@@ -13,6 +13,7 @@ import (
 
 	"go.laravel.com/cache"
 	"go.laravel.com/schedule"
+	"go.laravel.com/storage"
 
 	"app/commands"
 	"app/tests"
@@ -75,9 +76,6 @@ var waiting = map[string]string{
 	"billing:payment-reminders":                  "billing's scheduled tasks",
 	"billing:prune":                              "billing's scheduled tasks",
 	"billing:retention-warnings":                 "billing's scheduled tasks",
-	"branding:check-addresses":                   "the custom domain checks",
-	"branding:prune-assets":                      "branding's scheduled tasks",
-	"branding:serving-name":                      "the release check's command",
 	"deployment:activate-staging":                "a deployment command",
 	"deployment:administrator":                   "a deployment command",
 	"deployment:quarantine-restore":              "a deployment command",
@@ -411,9 +409,16 @@ func Test_scheduled_commands_do_what_PHP_does(t *testing.T) {
 		{"scheduler.agents", "agents:prune"},
 		{"scheduler.passport", "passport:purge"},
 		{"scheduler.assistant-recover", "assistant:recover"},
+		{"scheduler.brand-assets", "branding:prune-assets"},
+		{"scheduler.addresses", "branding:check-addresses"},
+		{"scheduler.serving-name", "branding:serving-name"},
 	} {
 		t.Run(run.line, func(t *testing.T) {
-			client := tests.New(t)
+			var env map[string]string
+			if err := json.Unmarshal(tests.Recorded(t, run.key+".env").Request.Body, &env); err != nil {
+				t.Fatal(err)
+			}
+			client := tests.NewWithEnv(t, env)
 			var setup, left, line string
 			for into, name := range map[*string]string{&setup: run.key + ".setup", &left: run.key + ".left"} {
 				if err := json.Unmarshal(tests.Recorded(t, name).Request.Body, into); err != nil {
@@ -456,5 +461,35 @@ func Test_passport_purge_names_the_time_as_Carbon_does(t *testing.T) {
 	}
 	if result := client.Command("passport:purge --revoked").AssertSuccessful(); !strings.Contains(result.Stdout+result.Stderr, "Purged revoked items.") {
 		t.Errorf("%s%s", result.Stdout, result.Stderr)
+	}
+}
+
+// branding:prune-assets also deletes a folder of images no row names once all its files
+// are older than a day, as an upload that never wrote its row leaves; one a row names,
+// or with a recent file, stays.
+func Test_branding_prune_assets_deletes_orphaned_folders(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	disk := storage.Use("local")
+	kept := "00000000-0000-4000-8000-0000000e8101"
+	exec(t, client, `insert into public.brand_assets (uuid, billing_account_id, role, content_hash, variants, created_at, updated_at)
+		values (?, (select id from public.billing_accounts where name = 'Acme Group'), 'logo', repeat('c', 64), '{}', now(), now())`, kept)
+	for _, path := range []string{"branding/" + kept + "/logo.png", "branding/00000000-0000-4000-8000-0000000e8102/logo.png"} {
+		if err := disk.Put(ctx, path, []byte("png")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The files were written just now: nothing is old enough yet.
+	if result := client.Command("branding:prune-assets").AssertSuccessful(); !strings.Contains(result.Stdout+result.Stderr, "Deleted 0 replaced or orphaned brand images.") {
+		t.Fatalf("%s%s", result.Stdout, result.Stderr)
+	}
+	later := client.Now().Add(49 * time.Hour).UTC().Format(time.RFC3339)
+	if result := client.Command("branding:prune-assets --now=" + later).AssertSuccessful(); !strings.Contains(result.Stdout+result.Stderr, "Deleted 1 replaced or orphaned brand images.") {
+		t.Fatalf("%s%s", result.Stdout, result.Stderr)
+	}
+	for path, want := range map[string]bool{"branding/" + kept: true, "branding/00000000-0000-4000-8000-0000000e8102": false} {
+		if got, err := disk.DirectoryExists(ctx, path); err != nil || got != want {
+			t.Errorf("%s is there: %v (%v)", path, got, err)
+		}
 	}
 }

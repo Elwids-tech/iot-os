@@ -16,4 +16,7 @@ var All = []laravel.Command{
 	&PruneKeptSignIns{},
 	&PruneSignUps{},
 	&PurgePassport{},
+	&CheckPortalAddresses{},
+	&PruneBrandAssets{},
+	&ServingName{},
 }
