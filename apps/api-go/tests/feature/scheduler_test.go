@@ -65,17 +65,13 @@ var describedOtherwise = map[string]string{
 	"api:claim": "each build claims the database for itself",
 }
 
-// waiting are the PHP application's tasks and commands a later part of T083 ports.
+// waiting are the PHP application's tasks and commands a later part of T083 ports. Two
+// sessions port them, each deleting lines in its own block only.
 var waiting = map[string]string{
+	// Operator commands (the scheduler session).
 	"adapters:check-certificates":         "the OPC UA certificate check and its mail",
 	"adapters:timestamp-audit":            "an operator's report",
 	"auth:reset-two-step":                 "an operator's command",
-	"billing:device-peaks":                "billing's scheduled tasks",
-	"billing:draft-invoices":              "billing's scheduled tasks",
-	"billing:end-trials":                  "billing's scheduled tasks",
-	"billing:payment-reminders":           "billing's scheduled tasks",
-	"billing:prune":                       "billing's scheduled tasks",
-	"billing:retention-warnings":          "billing's scheduled tasks",
 	"devices:export-gateway":              "an operator's command",
 	"devices:recover-workflow-checkpoint": "an operator's command",
 	"devices:reprovision-broker":          "an operator's command",
@@ -405,6 +401,13 @@ func Test_scheduled_commands_do_what_PHP_does(t *testing.T) {
 		{"scheduler.brand-assets", "branding:prune-assets"},
 		{"scheduler.addresses", "branding:check-addresses"},
 		{"scheduler.serving-name", "branding:serving-name"},
+		{"scheduler.billing-prune", "billing:prune"},
+		{"scheduler.billing-trials", "billing:end-trials"},
+		{"scheduler.billing-peaks", "billing:device-peaks"},
+		{"scheduler.billing-retention", "billing:retention-warnings"},
+		{"scheduler.billing-waiting", "billing:draft-invoices"},
+		{"scheduler.billing-drafts", "billing:draft-invoices"},
+		{"scheduler.billing-payments", "billing:payment-reminders"},
 	} {
 		t.Run(run.line, func(t *testing.T) {
 			var env map[string]string
@@ -484,5 +487,25 @@ func Test_branding_prune_assets_deletes_orphaned_folders(t *testing.T) {
 		if got, err := disk.DirectoryExists(ctx, path); err != nil || got != want {
 			t.Errorf("%s is there: %v (%v)", path, got, err)
 		}
+	}
+}
+
+// With card payments on, billing:payment-reminders sends its reminders and flags, then
+// stops at a saved card due a charge: charging needs the Stripe port, which this build
+// does not have yet.
+func Test_billing_payment_reminders_stop_at_a_card_charge(t *testing.T) {
+	client := tests.NewWithEnv(t, map[string]string{"STRIPE_SECRET": "sk_test_scheduler", "STRIPE_WEBHOOK_SECRET": "whsec_scheduler"})
+	exec(t, client, `insert into public.billing_accounts (id, uuid, name, pm_type, pm_last_four, created_at, updated_at)
+		values (989109, '00000000-0000-4000-8000-000000989109', 'Scheduler Card', 'visa', '4242', now(), now())`)
+	exec(t, client, `insert into public.billing_account_owners (billing_account_id, user_id, created_at)
+		values (989109, (select id from public.users where email = 'admin@example.test'), now())`)
+	exec(t, client, `insert into public.billing_invoices (uuid, billing_account_id, month, status, number, currency, amount_due, due_at, payment_status, drafted_at, issued_at, created_at, updated_at)
+		values ('00000000-0000-4000-8000-0000000e9701', 989109, '2026-01-01', 'issued', 'SCH-CARD', 'USD', 500, now() - interval '1 hour', 'pending', now(), now(), now(), now())`)
+	result := client.Command("billing:payment-reminders").AssertFailed()
+	if text := result.Stdout + result.Stderr; !strings.Contains(text, "Stripe port") {
+		t.Errorf("the command said %s", text)
+	}
+	if sent := value[int64](t, client, `select count(*) from public.billing_notices where billing_account_id = 989109 and key like '%:due'`); sent != 1 {
+		t.Errorf("%d reminders", sent)
 	}
 }

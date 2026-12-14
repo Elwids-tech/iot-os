@@ -536,9 +536,9 @@ class Deployment:
         # Extensions the migrations use need the superuser: the application role may not create
         # them (spec 009's pg_trgm stopped the first deploy of its release on the pilot).
         self.database_command("psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c", "CREATE EXTENSION IF NOT EXISTS pg_trgm", stdout=subprocess.DEVNULL)
-        if self.api_build == "go":
-            # The PHP migration that creates `api_go` needs a right iot_api lacks.
-            self.database_command("psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c", "CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api", stdout=subprocess.DEVNULL)
+        # So do schemas: spec 041's migration leaves `api_go` alone when it exists, and
+        # iot_api may not create it. Every build needs it, PHP's included.
+        self.database_command("psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c", "CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api", stdout=subprocess.DEVNULL)
         # Generated files are atomically replaced. Recreate their bind mounts so
         # Docker cannot retain the previous config inode after a release.
         self.compose("up", "-d", "--force-recreate", "--wait", "nats", BROKER, stdout=subprocess.DEVNULL)

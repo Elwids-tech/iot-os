@@ -89,6 +89,13 @@ var Tasks = []Task{
 	{PHP: "branding:prune-assets", Cron: "20 4 * * *", Overlap: 2 * time.Hour, Run: pruneBrandAssets},
 	// Custom domains (spec 036): waiting requests each run, serving ones every 15 minutes.
 	{PHP: "branding:check-addresses", Cron: "*/2 * * * *", Overlap: 10 * time.Minute, Run: checkPortalAddresses},
+	// Billing (spec 029).
+	{PHP: "billing:prune", Cron: "30 3 * * *", Overlap: 2 * time.Hour, Run: PruneBilling().scheduled},
+	{PHP: "billing:end-trials", Cron: "5 * * * *", Overlap: 30 * time.Minute, Run: EndTrials().scheduled},
+	{PHP: "billing:device-peaks", Cron: "15 0 * * *", Overlap: 2 * time.Hour, Run: RecordDevicePeaks().scheduled},
+	{PHP: "billing:retention-warnings", Cron: "0 8 * * *", Overlap: 2 * time.Hour, Run: RetentionWarnings().scheduled},
+	{PHP: "billing:draft-invoices", Cron: "10 2 * * *", Overlap: 2 * time.Hour, Run: DraftInvoices().scheduled},
+	{PHP: "billing:payment-reminders", Cron: "0 9 * * *", Overlap: 2 * time.Hour, Run: PaymentReminders().scheduled},
 	{PHP: "operations-prune-http-buckets", Cron: "*/5 * * * *", Run: operations.PruneHTTPBuckets},
 }
 

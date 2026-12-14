@@ -1660,6 +1660,12 @@ Notes from building Phase 4:
   tells the owners), `branding:prune-assets` (with the folders no row names) and
   `branding:serving-name` for the release check.
 
+  Part 17c ports billing's six: `billing:prune`, `billing:end-trials` (with the 7-day
+  and 1-day reminders), `billing:device-peaks`, `billing:retention-warnings`,
+  `billing:draft-invoices` and `billing:payment-reminders`, each with `--now`. Card
+  charges wait for the Stripe port: with payments on, a card due a charge fails the
+  run once the reminders and past-due flags are done.
+
   Part 17d ports the deployment and fixture commands the release scripts call:
   `deployment:administrator`, `deployment:staging`, `deployment:activate-staging`,
   `deployment:quarantine-restore`, `devices:prepare-simulator` (with the GPS use-case

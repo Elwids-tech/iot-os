@@ -19,6 +19,13 @@ var All = []laravel.Command{
 	&CheckPortalAddresses{},
 	&PruneBrandAssets{},
 	&ServingName{},
+	PruneBilling(),
+	EndTrials(),
+	RecordDevicePeaks(),
+	RetentionWarnings(),
+	DraftInvoices(),
+	PaymentReminders(),
+
 	// The deployment and fixture commands the release tooling runs (T083).
 	&Administrator{},
 	&Staging{},

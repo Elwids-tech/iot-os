@@ -65,9 +65,23 @@ run in the Go `api` container as `/app/api <command>`, with the same options, li
 exit codes as artisan's; their private files go to `/app/storage/app/private`, the
 same host folder PHP writes as `/var/www/html/storage/app/private`.
 
+Every release, PHP's too, has the superuser create the schema `api_go` (owned by
+`iot_api`) before the migrations, as it does `pg_trgm`: spec 041's migration creates
+`api_go` only when it is missing, and `iot_api` may not create schemas. A new database
+gets it from `init-db.sql`. A deploy of a release with spec 041 from tooling older than
+this step stops in `migrate` with `permission denied for database iot`; on that host,
+once, run as the superuser in the database `iot`:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api;
+```
+
+then reconcile and remove `DEPLOYMENT_INCOMPLETE` as for any stopped deploy, and deploy
+again.
+
 A Go release needs `API_GO_DB_PASSWORD` in the environment file: 64 hex characters
 (`openssl rand -hex 32`), kept with the other generated secrets. `deploy` creates the
-schema `api_go` as the superuser before the migrations, then the role `iot_api_go`
+role `iot_api_go` after the migrations
 ([`api-go-role.sql`](../../deploy/release/api-go-role.sql)), then runs the Go
 `api:claim` before it starts the API family. Deploying a PHP release over a Go one runs
 PHP's `api:claim` the same way (the way back). A deploy from PHP to PHP claims
