@@ -309,13 +309,21 @@ class GoReleaseTests(unittest.TestCase):
     def claims(self, calls):
         return [call for call in calls if "api:claim" in call]
 
-    def test_php_to_php_deploys_exactly_as_before(self):
+    def test_php_to_php_claims_nothing_and_prepares_the_schema_as_the_superuser(self):
+        # spec 041's migration may not create `api_go` as iot_api, so every build has the
+        # superuser create it before the migrations; PHP to PHP still claims nothing.
         with tempfile.TemporaryDirectory() as temp:
             deployment = self.deployment(temp)
             calls = self.deploy_calls(deployment, previous={"images": {}})
             self.assertEqual([], self.claims(calls))
-            self.assertFalse(any("api_go" in " ".join(map(str, call)) for call in calls))
-            self.assertEqual([("database", "psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c", "CREATE EXTENSION IF NOT EXISTS pg_trgm")], [call for call in calls if call[0] == "database"])
+            superuser = ("database", "psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c")
+            self.assertEqual([superuser + ("CREATE EXTENSION IF NOT EXISTS pg_trgm",), superuser + ("CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api",)], [call for call in calls if call[0] == "database"])
+            self.assertLess(calls.index(superuser + ("CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api",)), calls.index(("compose", "run", "--rm", "migrate")))
+            self.assertFalse(any("iot_api_go" in " ".join(map(str, call)) for call in calls))
+
+    def test_a_new_database_gets_the_schema_with_its_roles(self):
+        sql = (release.RELEASE / "init-db.sql").read_text()
+        self.assertLess(sql.index("CREATE ROLE iot_api "), sql.index("CREATE SCHEMA api_go AUTHORIZATION iot_api;"))
 
     def test_a_go_deploy_prepares_its_role_and_claims_before_starting_the_family(self):
         with tempfile.TemporaryDirectory() as temp:
