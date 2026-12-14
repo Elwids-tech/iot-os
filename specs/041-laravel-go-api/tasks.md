@@ -584,7 +584,7 @@ Notes from building Phase 4:
   ported the page an invitation link opens and accepting it (a new account, an
   account signed in, a super administrator invitation), with the welcome mail; the
   mail renderer now writes `**strong**` as Laravel does.
-  Part 17b (#PR) ported branded mail: an invitation or welcome about an organization
+  Part 17b (#520) ported branded mail: an invitation or welcome about an organization
   whose billing account has a brand in effect goes out in the brand's template
   (`branding.MailBrand`, PHP's MailBrand::forOrganization), titled, headed and signed
   by the brand, with its logo (the organization's own first), its support link and its
