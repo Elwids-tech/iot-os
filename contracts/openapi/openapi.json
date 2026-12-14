@@ -37680,7 +37680,10 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "$ref": "#/components/responses/ValidationFailed"
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
         "security": [
@@ -37690,6 +37693,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Registers an Edge Node on one of the organization's ready connections, not the device adapters' own, with broker credentials of its own, and gives it its broker access. 404 when the connection is not the organization's; 422 for invalid input, a connection not yet provisioned or an Edge Node already registered on it; 503 when broker-admin is not configured or refuses, the gateway staying registered.",
         "x-schema-status": "pending"
       }
     },
@@ -38037,26 +38041,7 @@
             "$ref": "#/components/responses/CsrfExpired"
           },
           "422": {
-            "description": "An error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "message": {
-                      "type": "string",
-                      "description": "Error overview.",
-                      "examples": [
-                        "This source has no platform-managed gateway credentials."
-                      ]
-                    }
-                  },
-                  "required": [
-                    "message"
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/Unprocessable"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -38069,6 +38054,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Gives a gateway with platform-managed credentials its broker access again. 422 when the gateway has none.",
         "x-schema-status": "pending"
       }
     },
@@ -41057,6 +41043,16 @@
               }
             }
           },
+          "202": {
+            "description": "The connection is registered, but broker-admin did not give it its access; it is `failed`, with a diagnostic. Provision it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
@@ -41080,6 +41076,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Registers a host application's Sparkplug connection for a group no connection has yet, then provisions it as `provision` does.",
         "x-schema-status": "pending"
       }
     },
@@ -41122,6 +41119,16 @@
               }
             }
           },
+          "202": {
+            "description": "Broker-admin did not give the connection its access; it is `failed`, with a diagnostic.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthenticated"
           },
@@ -41142,6 +41149,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
+        "description": "Gives a connection its broker access again; 200 when it is `ready`. A failure is not refused.",
         "x-schema-status": "pending"
       }
     },
