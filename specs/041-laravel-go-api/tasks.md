@@ -1641,7 +1641,7 @@ Notes from building Phase 4:
   as the connection's diagnostic and answered 202; `discovery.storeGateway` and
   `discovery.provisionGateway` register an Edge Node on a ready connection of the
   organization's own and give it its access, broker-admin's refusal a 503.
-- [ ] T083 [US4] The scheduler: every scheduled task and console command of the PHP
+- [x] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 
   Part 17a: the inventory is [scheduler.md](scheduler.md). The parity test
@@ -1685,6 +1685,11 @@ Notes from building Phase 4:
   A Go release's `manage.py staging` and its serving-name check run them in the Go
   `api` container; the seeders, `devices:reprovision-broker` and the quarantine restore
   stay in the PHP `migrate` tool.
+
+  Done: the parity test's waiting list is empty. Every task and command PHP defines has
+  its Go counterpart, the schedule is held to PHP's cadence and overlap locks, and the
+  card charges of `billing:payment-reminders` stay blocked on the Stripe port
+  ([scheduler.md](scheduler.md#blocked)).
 - [x] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006). `release.json` names
   `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the
