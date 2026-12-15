@@ -473,6 +473,11 @@ Things that have cost time before. Add to this list when something surprises you
   container sets and the worker containers do not, so the keys differ. State a request
   and a job share (a batch of activations, spec 038) goes in a table, or in
   `Cache::build([... 'driver' => 'database', 'prefix' => '<its own>'])`.
+  The Go build keeps one cache table for every container, so it sets one prefix for all
+  of them (`configure` in `apps/api-go/bootstrap/app.go`). With the framework's default,
+  a batch of activations stayed "queued" for ever: the worker kept its results under
+  another key than the API read (12-15). A test that runs a job and reads its answer in
+  one process never sees it.
 - **The building simulator keeps its sign-in and certificates in a bind mount.**
   `compose.bms-simulator.yml` mounts `../../.local/devices`, relative to the compose
   files the stack was started with. Started from a worktree, its state lives in that
@@ -498,10 +503,14 @@ Things that have cost time before. Add to this list when something surprises you
   tag of their own (`<project>-api-go`), so building them never replaces the PHP
   services' images.
 - **A Go build refuses what it has not ported, routes outside the contract included.**
-  `/sanctum/csrf-cookie`, `/api/internal/devices/*` (the runtime's calls) and
-  `/health/ready` answer `501 not_available_in_this_build` like any closed operation.
-  `devices:up` skips `devices:reprovision-broker`. Do not leave a stack with devices
-  on the Go build.
+  Such an operation answers `501 not_available_in_this_build`. Since 12-15 none is left:
+  the Go build serves every operation and runs a stack with devices, so a 501 there means
+  an operation whose contract moved (the next point).
+- **Go cancels a request when its sender leaves; PHP finishes it.** A page reloaded while
+  a save was running stopped the save between its steps (12-15). `api.FinishWrites` takes
+  the sender's cancellation off every request that is not a read, so a handler may do
+  several steps in a row. Work a read starts and must finish needs
+  `context.WithoutCancel` itself.
 - **An operation is open on a Go build only while its hash matches.**
   `apps/api-go/conformance/ported.json` records each ported operation's contract hash;
   the pre-build step computes it again from `contracts/openapi/openapi.json` (and the

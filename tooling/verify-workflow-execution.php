@@ -2,6 +2,7 @@
 
 // Local-only integration fixture. Run in the rebuilt API container:
 // rtk proxy docker exec -i iot-os-dev-api-1 php < tooling/verify-workflow-execution.php
+// Add -e VERIFY_API_URL=http://api:8000 to check the API that serves the stack.
 // Creates a temporary organization and synthetic device; never controls hardware.
 declare(strict_types=1);
 
@@ -29,13 +30,46 @@ if (! $app->environment('local', 'testing')) { throw new RuntimeException('Local
 $check = static function (bool $condition, string $message): void {
     if (! $condition) { throw new RuntimeException($message); }
 };
+// VERIFY_API_URL sends every request over HTTP to the API at that address, signed in by
+// session as a temporary person, so the build that serves the stack is what is checked
+// (the Laravel Go build included, spec 041). Without it the requests run in this process.
+$apiUrl = rtrim((string) getenv('VERIFY_API_URL'), '/');
+$overHttp = static function (string $email, string $password) use ($apiUrl, $check): Closure {
+    $jar = tempnam(sys_get_temp_dir(), 'verify');
+    $send = static function (string $method, string $path, ?array $body) use ($apiUrl, $jar): array {
+        $token = preg_match('/\tXSRF-TOKEN\t(\S+)/', (string) file_get_contents($jar), $found) ? rawurldecode($found[1]) : '';
+        $curl = curl_init($apiUrl.$path);
+        curl_setopt_array($curl, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEFILE => $jar, CURLOPT_COOKIEJAR => $jar, CURLOPT_TIMEOUT => 60,
+            CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json', 'Origin: http://localhost:5173', 'Referer: http://localhost:5173/', 'X-XSRF-TOKEN: '.$token]]);
+        if ($body !== null && $method !== 'GET') {
+            curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($body, JSON_THROW_ON_ERROR));
+        }
+        $content = curl_exec($curl);
+        $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        unset($curl);
+
+        return [$status, (string) $content];
+    };
+    $send('GET', '/sanctum/csrf-cookie', null);
+    [$status, $content] = $send('POST', '/api/v1/auth/login', ['email' => $email, 'password' => $password]);
+    $check($status === 200, 'The temporary person could not sign in: '.$status.' '.$content);
+
+    return $send;
+};
 $actor = User::where('is_super_admin', true)->firstOrFail();
 $org = Organization::create(['name' => 'Temporary workflow execution check', 'slug' => 'workflow-check-'.Str::uuid()]);
 $eventIds = [];
 $recipient = null;
+$verifier = null;
 // The portal API signs people in by session (Sanctum's web guard); a createToken()
 // token is Passport, for /mcp only. In-process, act as the person on the web guard.
-$call = static function (string $method, string $url, array $body = [], int $status = 200) use ($app, $actor, $check): array {
+$send = null;
+$call = static function (string $method, string $url, array $body = [], int $status = 200) use ($app, $actor, $check, &$send): array {
+    if ($send) {
+        [$answered, $content] = $send($method, $url, $body);
+        $check($answered === $status, $method.' '.$url.' returned '.$answered.': '.$content);
+        return json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+    }
     Auth::forgetGuards();
     Auth::guard('web')->setUser($actor);
     $request = Request::create($url, $method, [], [], [], ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR));
@@ -63,6 +97,24 @@ try {
     $registrar->setPermissionsTeamId($org->id);
     $recipient->givePermissionTo('Device.view');
     $registrar->setPermissionsTeamId($previousTeam);
+    // A person of the temporary organization who may do everything in it.
+    $member = static function (Organization $org, string $password): User {
+        $person = User::create(['name' => 'Temporary workflow verifier', 'email' => 'verifier-'.Str::uuid().'@example.test', 'password' => $password]);
+        $person->forceFill(['email_verified_at' => now()])->save();
+        $person->organizations()->attach($org->id);
+        $registrar = app(Spatie\Permission\PermissionRegistrar::class);
+        $previous = $registrar->getPermissionsTeamId();
+        $registrar->setPermissionsTeamId($org->id);
+        $person->givePermissionTo(Spatie\Permission\Models\Permission::where('guard_name', 'web')->get());
+        $registrar->setPermissionsTeamId($previous);
+
+        return $person;
+    };
+    if ($apiUrl !== '') {
+        $password = Str::random(40);
+        $verifier = $member($org, $password);
+        $send = $overHttp($verifier->email, $password);
+    }
     $graph = json_decode(file_get_contents('/var/contracts/rules/v1/workflow.fixture.json'), true, 512, JSON_THROW_ON_ERROR);
     $binding = $graph['nodes'][0]['config']['binding'];
     $parameters = [];
@@ -147,7 +199,7 @@ try {
 } finally {
     // Only UUIDs belonging to the temporary organization are removed. Keep the
     // global stream checkpoint: it must never be reset for a verification run.
-    DB::transaction(function () use ($org, $eventIds, $recipient): void {
+    DB::transaction(function () use ($org, $eventIds, $recipient, $verifier): void {
         $workflows = DB::table('automation_workflows')->where('organization_id', $org->id)->pluck('id');
         $deployments = Deployment::whereIn('automation_workflow_id', $workflows)->pluck('id');
         $operations = Deployment::whereIn('id', $deployments)->pluck('uuid');
@@ -182,9 +234,9 @@ try {
         DB::table('device_profile_artifacts')->whereIn('device_profile_id', $profiles)->delete();
         DB::table('device_profiles')->whereIn('id', $profiles)->delete();
         DB::table('organization_user')->where('organization_id', $org->id)->delete();
-        if ($recipient) {
-            DB::table('model_has_permissions')->where('model_id', $recipient->id)->where('model_type', User::class)->delete();
-            DB::table('users')->where('id', $recipient->id)->delete();
+        foreach (array_filter([$recipient, $verifier]) as $person) {
+            DB::table('model_has_permissions')->where('model_id', $person->id)->where('model_type', User::class)->delete();
+            DB::table('users')->where('id', $person->id)->delete();
         }
         DB::table('organizations')->where('id', $org->id)->delete();
     });

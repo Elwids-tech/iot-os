@@ -177,5 +177,4 @@ tasks:
       - tooling/api-build {{.API_BUILD}} --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml {{.API_BUILD_COMPOSE}}
       - docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml {{.API_BUILD_COMPOSE}} up -d --build --wait
       # Reapply every connection's credentials and ACLs; a new or reset broker volume has none.
-      # Not ported to the Go build yet (spec 041): there the broker keeps what it has.
-      - '{{if eq .API_BUILD "go"}}echo "Skipping devices:reprovision-broker: not ported to the Go build of the API yet."{{else}}docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml exec -T api php artisan devices:reprovision-broker{{end}}'
+      - docker compose --env-file .env --env-file .local/devices/devices.env -f {{.COMPOSE_FILE}} -f {{.APP_COMPOSE_FILE}} -f deploy/compose/compose.devices.yml {{.API_BUILD_COMPOSE}} exec -T api {{if eq .API_BUILD "go"}}/app/api{{else}}php artisan{{end}} devices:reprovision-broker

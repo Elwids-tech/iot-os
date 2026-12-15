@@ -1738,9 +1738,21 @@ Notes from building Phase 4:
   crosses every row both ways without a stack, the PHP side through its own models and
   packages (tooling/api-go/carry-over.php), and fails on a row of the table it has no
   check for or an encrypted column it does not list.
-- [ ] T086 [US5] The report shows every operation `correct`; every verification script,
+- [x] T086 [US5] The report shows every operation `correct`; every verification script,
   `./taskw devices:test`, both end-to-end suites and the isolation check pass on a
   Go build (FR-025)
+  Run 2026-12-15 on main 410aad06 with the fixes below. The report: 554 correct, none
+  wrong, behind or not ported. `--stack` on the development stack: 521 of 521 operations
+  open. The isolation check: none of 10,000 requests answered across organizations.
+  Invoices, their PDF and mail, and card payments with Stripe's test keys: a saved card,
+  a charge, a declined one, a payment from the pay link, a replayed event.
+  Two faults were found in this build and fixed, each with a test: the API and the
+  adapter worker kept their cache under different keys, so a batch of activations never
+  finished; and a write stopped when its sender left. The rest was in the checks, which
+  had fallen behind the portal or never prepared what they need.
+  `verify-integration-event-order.php` and `verify-entity-batch.php` run the PHP
+  application in their own process, so they say nothing of this build; the recorded
+  examples and `Test_` suites cover those rules here.
 - [ ] T087 [US5] Rehearse on a copy of the pilot's database: claim for Go, use it,
   claim back; evidence stays in the private operations folder and a summary goes in
   switch-record.md (SC-008, SC-009, FR-027)

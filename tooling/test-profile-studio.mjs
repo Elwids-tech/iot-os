@@ -17,15 +17,20 @@ if (
   )
 )
   throw new Error("Studio tests only run on local test servers.")
+// IOT_API_BUILD=go runs the suite on the Laravel Go build (spec 041). It needs
+// PostgreSQL: STUDIO_DATABASE_URL names an empty database on a throwaway server with
+// TimescaleDB, as its superuser. The PHP migrations and seeders still fill it.
+const go = process.env.IOT_API_BUILD === "go"
+const postgres = process.env.STUDIO_DATABASE_URL
+if (go && !["127.0.0.1", "localhost"].includes(postgres ? new URL(postgres).hostname : ""))
+  throw new Error("Set STUDIO_DATABASE_URL to an empty local PostgreSQL database for the Go build; its name ends in studio_test.")
 const environment = {
   ...process.env,
   APP_ENV: "testing",
   APP_CONFIG_CACHE: join(directory, "config.php"),
   APP_ROUTES_CACHE: join(directory, "routes.php"),
   APP_KEY: "base64:" + randomBytes(32).toString("base64"),
-  DB_CONNECTION: "sqlite",
-  DB_DATABASE: database,
-  DB_URL: "",
+  ...(go ? { DB_CONNECTION: "pgsql", DB_URL: postgres } : { DB_CONNECTION: "sqlite", DB_DATABASE: database, DB_URL: "" }),
   CACHE_STORE: "array",
   SESSION_DRIVER: "database",
   SESSION_COOKIE: "iot_studio_e2e_session",
@@ -39,12 +44,13 @@ const environment = {
   STUDIO_ARTIFACTS: join(directory, "artifacts"),
 }
 const processes = []
-function launch(command, args, cwd = root) {
+const binary = join(directory, "api-go")
+function launch(command, args, cwd = root, env = environment) {
   const log =
-    command === "php" ? openSync(join(directory, "api.log"), "a") : null
+    command === "php" || command === binary ? openSync(join(directory, "api.log"), "a") : null
   const child = spawn(command, args, {
     cwd,
-    env: environment,
+    env,
     stdio: log === null ? "inherit" : ["ignore", log, log],
     detached: process.platform !== "win32",
   })
@@ -83,6 +89,33 @@ function cleanup() {
     }
   }
 }
+/** Builds the Go API, gives it the database as a stack's switch does, and serves it. */
+async function startGo() {
+  const cwd = join(root, "apps/api-go")
+  const password = randomBytes(18).toString("hex")
+  await finish(launch("sh", ["tooling/api-go/ensure-db-role"], root, { ...environment, DATABASE_URL: postgres, API_GO_DB_PASSWORD: password }))
+  await finish(launch(process.execPath, ["tooling/api-go/prebuild.mjs"]))
+  await finish(launch("go", ["build", "-o", binary, "."], cwd, { ...environment, GOWORK: "off" }))
+  const role = new URL(postgres)
+  role.username = "iot_api_go"
+  role.password = password
+  const env = {
+    ...environment,
+    DATABASE_URL: role.href,
+    DB_CONNECTION: "",
+    DB_URL: "",
+    // Keeps nothing between requests, as PHP's array store does here: every test signs in
+    // as the same person, more often than the sign-in limit allows.
+    CACHE_STORE: "discard",
+    QUEUE_CONNECTION: "sync",
+    MAIL_MAILER: "log",
+    SERVER_HOST: new URL(apiURL).hostname,
+    SERVER_PORT: new URL(apiURL).port,
+  }
+  await finish(launch(binary, ["api:claim", "--by=studio-test", "--wait=60"], cwd, env))
+  await finish(launch(binary, ["migrate", "--force"], cwd, env))
+  launch(binary, ["serve"], cwd, env)
+}
 process.on("SIGINT", () => {
   cleanup()
   process.exit(130)
@@ -119,17 +152,19 @@ try {
       join(root, "apps/api"),
     ),
   )
-  launch(
-    "php",
-    [
-      "artisan",
-      "serve",
-      "--host=" + new URL(apiURL).hostname,
-      "--port=" + new URL(apiURL).port,
-      "--no-reload",
-    ],
-    join(root, "apps/api"),
-  )
+  if (go) await startGo()
+  else
+    launch(
+      "php",
+      [
+        "artisan",
+        "serve",
+        "--host=" + new URL(apiURL).hostname,
+        "--port=" + new URL(apiURL).port,
+        "--no-reload",
+      ],
+      join(root, "apps/api"),
+    )
   launch("pnpm", [
     "--filter",
     "@iot-os/portal",

@@ -5,6 +5,7 @@ import { createRequire } from "node:module"
 import { resolve, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { randomUUID } from "node:crypto"
+import { signInSuperAdmin } from "./lib/two-step.mjs"
 import { verifyLifecycle } from "./verify-device-lifecycle.mjs"
 const root = resolve(dirname(fileURLToPath(import.meta.url)), ".."),
   require = createRequire(join(root, "apps/portal/package.json"))
@@ -56,6 +57,14 @@ async function shot(name) {
     fullPage: true,
   })
 }
+/** The theme control lives in the user menu; the checks only need the theme itself. */
+async function theme(value) {
+  await page.evaluate((newValue) => {
+    localStorage.setItem("theme", newValue)
+    window.dispatchEvent(new StorageEvent("storage", { key: "theme", newValue }))
+  }, value)
+  await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${value}\\b`))
+}
 async function healthy() {
   assert.deepEqual(errors, [], "No unhandled browser errors")
   assert.ok(
@@ -63,6 +72,12 @@ async function healthy() {
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     ),
     "No page overflow",
+  )
+  // Colours mid-fade fail the contrast rule; wait for the page to settle.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished),
+    ),
   )
   const audit = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -85,6 +100,7 @@ try {
   await expect(
     page.getByRole("heading", { name: "Devices", exact: true }),
   ).toBeVisible()
+  await theme("light")
   // Release only the simulator test record from the preceding isolated integration run.
   const bound = (await api("GET", apiPath + "?per_page=100")).data.find(
     (d) =>
@@ -119,7 +135,7 @@ try {
   }
   await page
     .getByRole("navigation", { name: "Workspace" })
-    .getByRole("link", { name: "Discovery", exact: true })
+    .getByRole("link", { name: /^Discovery\b/ })
     .click()
   await page
     .getByRole("row")
@@ -157,23 +173,25 @@ try {
     timeout: 20000,
   })
   const deviceUUID = new URL(page.url()).pathname.split("/")[4]
-  await verifyLifecycle({ page, context, expect, api, apiPath, deviceUUID, shot, healthy })
+  await verifyLifecycle({ page, expect, api, apiPath, deviceUUID, shot, healthy, theme })
   resources.meter.device = (await api("GET", apiPath + "/" + deviceUUID)).data
   writeFileSync(
     join(env.directory, "verified-resources.json"),
     JSON.stringify(resources, null, 2),
     { mode: 0o600 },
   )
-  await page.getByRole("tab", { name: "Measurements", exact: true }).click()
+  await page.getByRole("tab", { name: "Data", exact: true }).click()
   await expect(
-    page.getByRole("cell", { name: /^Average voltage/ }),
+    page.getByRole("cell", { name: /^Average voltage/ }).first(),
   ).toBeVisible()
   await shot("devices-measurements-desktop-light")
   await healthy()
-  await page.getByRole("tab", { name: "History", exact: true }).click()
-  await expect(page.locator(".recharts-wrapper")).toBeVisible()
+  await expect(
+    page.locator("#device-history").getByRole("img", { name: /over time$/ }),
+  ).toBeVisible()
   await shot("devices-history-desktop-light")
-  await page.getByRole("tab", { name: "Overview", exact: true }).click()
+  await page.getByRole("button", { name: "Device actions", exact: true }).click()
+  await page.getByRole("menuitem", { name: "Edit details", exact: true }).click()
   await page
     .getByLabel("Description", { exact: true })
     .fill("Keep this unsaved device note")
@@ -186,10 +204,12 @@ try {
   await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
     "Keep this unsaved device note",
   )
-  await page.getByRole("button", { name: "Save changes", exact: true }).click()
-  await expect(
-    page.getByText("No unsaved changes", { exact: true }),
-  ).toBeVisible()
+  await page.getByRole("button", { name: "Save details", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "Edit details" })).toHaveCount(0)
+  assert.equal(
+    (await api("GET", apiPath + "/" + deviceUUID)).data.description,
+    "Keep this unsaved device note",
+  )
   await page.goto(
     portal + basePath + `/devices/${resources.light.device.uuid}/commands`,
   )
@@ -218,25 +238,25 @@ try {
     page
       .getByRole("row")
       .nth(1)
-      .getByText("Target state observed", { exact: true }),
+      .getByText("Confirmed", { exact: true }),
   ).toBeVisible({ timeout: 20000 })
-  await page.getByRole("tab", { name: "Commands", exact: true }).focus()
+  await page.getByRole("tab", { name: "Control", exact: true }).focus()
   await page.keyboard.press("Home")
   await expect(
     page.getByRole("tab", { name: "Overview", exact: true }),
   ).toHaveAttribute("aria-selected", "true")
   await page.keyboard.press("End")
   await expect(
-    page.getByRole("tab", { name: "Commands", exact: true }),
+    page.getByRole("tab", { name: "Connectivity", exact: true }),
   ).toHaveAttribute("aria-selected", "true")
+  await page.getByRole("tab", { name: "Control", exact: true }).click()
   await shot("devices-commands-desktop-light")
   await healthy()
-  await page.getByRole("button", { name: /theme/i }).click()
-  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click()
+  await theme("dark")
   await page.setViewportSize({ width: 390, height: 844 })
   await shot("devices-commands-mobile-dark")
   await healthy()
-  const historyScroll = page.locator('[data-slot="table-container"]')
+  const historyScroll = page.locator('#device-commands [data-slot="table-container"]')
   await historyScroll.focus()
   await page.keyboard.press("ArrowRight")
   await expect
@@ -249,26 +269,30 @@ try {
       viewport: { width: 1440, height: 1000 },
     }),
     adminPage = await adminContext.newPage()
+  await signInSuperAdmin(adminContext.request, {
+    api: apiURL,
+    origin: admin,
+    state: join(env.directory, "super-admin.json"),
+  })
   await adminPage.goto(admin + "/settings/retention")
-  await adminPage
-    .getByLabel("Email", { exact: true })
-    .fill("super-admin@example.test")
-  await adminPage.getByLabel("Password", { exact: true }).fill("password")
-  await adminPage.getByRole("button", { name: "Sign in", exact: true }).click()
   await expect(
     adminPage.getByRole("heading", {
-      name: "Measurement retention",
+      name: "Retention",
       exact: true,
     }),
   ).toBeVisible()
   await adminPage
-    .getByRole("switch", { name: "Use the 90-day fallback" })
+    .getByRole("switch", { name: "Use the 400-day fallback" })
     .click()
   await adminPage.getByLabel("Retention in days").fill("120")
   await adminPage
     .getByRole("button", { name: "Save retention", exact: true })
     .click()
-  await expect(adminPage.getByText("Retention settings saved.")).toBeVisible()
+  await adminPage
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Confirm reduction", exact: true })
+    .click()
+  await expect(adminPage.getByText("Retention settings saved")).toBeVisible()
   await adminPage.getByRole("combobox", { name: "Settings for" }).click()
   await adminPage
     .getByRole("option", { name: "Acme Manufacturing", exact: true })

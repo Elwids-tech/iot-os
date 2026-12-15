@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSy
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { signInSuperAdmin } from "./lib/two-step.mjs"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const require = createRequire(join(root, "apps/portal/package.json"))
@@ -118,13 +119,17 @@ try {
   for (const tool of ["cc", "cmake", "unzip"])
     assert.equal(spawnSync("sh", ["-c", `command -v ${tool}`]).status, 0, `${tool} is needed on the PATH.`)
   mkdirSync(join(work, "state"), { recursive: true, mode: 0o700 })
-  await context.get("/sanctum/csrf-cookie")
-  const user = (
+  // On the disposable harness the seeded super administrator has two-step sign-in from an
+  // earlier check; on a stack name a person with EMBEDDED_EMAIL and EMBEDDED_PASSWORD.
+  if (env && !process.env.EMBEDDED_EMAIL) await signInSuperAdmin(context, { api: base, origin, state: join(env.directory, "super-admin.json") })
+  else {
+    await context.get("/sanctum/csrf-cookie")
     await api("POST", "/api/v1/auth/login", {
       email: process.env.EMBEDDED_EMAIL ?? "super-admin@example.test",
       password: process.env.EMBEDDED_PASSWORD ?? "password",
     })
-  ).data
+  }
+  const user = (await api("GET", "/api/v1/me")).data
   const organization = user.organizations.find((o) => o.slug === (process.env.EMBEDDED_ORGANIZATION ?? "acme-manufacturing"))
   assert.ok(organization, "The acme-manufacturing demo organization is required.")
   const path = `/api/v1/organizations/${organization.uuid}`
