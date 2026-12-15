@@ -64,7 +64,8 @@ final class InvoiceDocumentMail extends Mailable
                 ? sprintf('Invoice %s for the billing account %s, for %s, is attached.', $this->number, $this->accountName, $this->month)
                 : sprintf('Credit note %s on invoice %s for the billing account %s is attached.', $this->number, $this->invoiceNumber, $this->accountName),
             'amountLabel' => $this->document === 'invoice' ? 'Total' : 'Credit',
-            'amount' => $money($this->amount),
+            // Not 'amount': the public property of that name would replace it in the view.
+            'money' => $money($this->amount),
             'due' => $this->amountDue > 0 ? $money($this->amountDue).($this->dueAt === null ? '' : ', due '.$this->dueAt) : 'Nothing',
             'link' => app(PortalLinks::class)->platform('billing').'?account='.$this->accountUuid
                 .($this->document === 'invoice' ? '&invoice='.$this->documentUuid : ''),

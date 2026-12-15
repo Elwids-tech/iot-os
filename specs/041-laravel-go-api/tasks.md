@@ -1530,7 +1530,7 @@ Notes from building Phase 4:
   are computed as InvoiceDrafter computes them: each run of days charged to the
   assignment in force at 00:00, alert and data point overage per assignment, tax at
   the account's rate and the account's credit as a last line. The rules gained
-  `not_in`. Issuing and credit notes attach the PDF, so they wait for T079.
+  `not_in`. Issuing and credit notes attach the PDF, so they came with T079.
   Part 13k (#531) ports card payments through Stripe (6 operations): the Checkout page
   where an owner saves a card, forgetting it, the page that pays an issued invoice, the
   owner's return from it, Stripe's signed webhook, and staff checking pending payments
@@ -1546,7 +1546,12 @@ Notes from building Phase 4:
 - [x] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one. Invoices and credit notes as PDF for platform staff (drafts too) and for
   an account's owner (4 operations), typeset in Go (`support/pdf`), their text compared
-  with PHP's. The samples were sent to the owner on 2026-12-14
+  with PHP's. The owner approved the layout on 2026-12-14.
+  Issuing and credit notes (2 operations) follow it: numbers without gaps, the account's
+  credit taken off or added to, the PDF mailed to the billing contact and each owner, and
+  card charge attempt 1 queued. The recording found that PHP's email gave the total in
+  minor units with no currency; both builds now write it as money. With these, every
+  operation of the contract is ported
 - [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
   form and its checks (a hidden field, a token sealed when the form was shown, three
   seconds to two hours), the limits per address, per email and per browser, the daily

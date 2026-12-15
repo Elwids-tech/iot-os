@@ -58,6 +58,11 @@ type BillingMail struct {
 	Amount        int64  `json:"amount,omitempty"`
 	// A reminder's due day ("8 December 2026"; PaymentMail::reminder).
 	DueAt string `json:"due_at,omitempty"`
+	// A credit note's number and UUID (InvoiceDocumentMail), whose PDF is attached when
+	// the email is sent; what is still to pay on the invoice.
+	CreditNoteUUID   string `json:"credit_note_uuid,omitempty"`
+	CreditNoteNumber string `json:"credit_note_number,omitempty"`
+	AmountDue        int64  `json:"amount_due,omitempty"`
 	// Why a payment failed (nil: no reason was given), and how it was made: "card" or
 	// "checkout" (PaymentMail::failed).
 	Reason *string `json:"reason,omitempty"`
@@ -73,10 +78,39 @@ func SendNotice(ctx context.Context, account int64, kind, key string, message Bi
 // sendNotice is Notices::send: the account's owners get the email once for this kind
 // and key. It reports whether the notice was new.
 func sendNotice(ctx context.Context, account int64, kind, key string, message BillingMail) (bool, error) {
-	owners, err := db.Select[int64](ctx, `select owner.user_id from public.billing_account_owners owner
+	return deliverNotice(ctx, account, kind, key, message, false)
+}
+
+// sendNoticeWithContact is Notices::sendWithContact: the same, to the account's billing
+// contact as well, once per address.
+func sendNoticeWithContact(ctx context.Context, account int64, kind, key string, message BillingMail) (bool, error) {
+	return deliverNotice(ctx, account, kind, key, message, true)
+}
+
+func deliverNotice(ctx context.Context, account int64, kind, key string, message BillingMail, contact bool) (bool, error) {
+	owners, err := db.Select[struct {
+		UserID int64
+		Email  string
+	}](ctx, `select owner.user_id, users.email from public.billing_account_owners owner
 		join public.users on users.id = owner.user_id where owner.billing_account_id = ? order by owner.user_id`, account)
-	if err != nil || len(owners) == 0 {
+	if err != nil {
 		return false, err
+	}
+	address := ""
+	if contact {
+		found, err := db.SelectOne[*string](ctx, `select contact_email from public.billing_accounts where id = ?`, account)
+		if err != nil {
+			return false, err
+		}
+		address = phpText(found)
+		for _, owner := range owners {
+			if strings.ToLower(owner.Email) == strings.ToLower(address) {
+				address = ""
+			}
+		}
+	}
+	if len(owners) == 0 && address == "" {
+		return false, nil
 	}
 	sent := false
 	err = db.Transaction(ctx, func(ctx context.Context) error {
@@ -89,7 +123,12 @@ func sendNotice(ctx context.Context, account int64, kind, key string, message Bi
 			return err
 		}
 		for _, owner := range owners {
-			if _, err := queue.Dispatch(ctx, DeliverBillingEmail{User: owner, Account: account, Mail: message}); err != nil {
+			if _, err := queue.Dispatch(ctx, DeliverBillingEmail{User: owner.UserID, Account: account, Mail: message}); err != nil {
+				return err
+			}
+		}
+		if address != "" {
+			if _, err := queue.Dispatch(ctx, DeliverBillingEmail{Account: account, Mail: message, Address: address}); err != nil {
 				return err
 			}
 		}
@@ -131,12 +170,14 @@ func CheckThresholds(ctx context.Context, account int64, kind, month string, cou
 }
 
 // DeliverBillingEmail is the PHP job of that name: one billing email to one owner of the
-// account. Ownership and a verified address are checked again when it runs, so someone
-// no longer an owner gets nothing.
+// account, or to its billing contact. Ownership and a verified address are checked again
+// when it runs, so someone no longer an owner gets nothing, nor a contact since changed.
 type DeliverBillingEmail struct {
 	User    int64       `json:"user_id"`
 	Account int64       `json:"billing_account_id"`
 	Mail    BillingMail `json:"mail"`
+	// Address is the billing contact's, when the email is for them and not an owner.
+	Address string `json:"address,omitempty"`
 }
 
 func (DeliverBillingEmail) JobOptions() queue.Options {
@@ -149,16 +190,24 @@ func (DeliverBillingEmail) JobOptions() queue.Options {
 }
 
 func (j DeliverBillingEmail) Handle(ctx context.Context) error {
-	found, err := db.Select[string](ctx, `select users.email from public.users
+	query, args := `select users.email from public.users
 		join public.billing_account_owners owner on owner.user_id = users.id and owner.billing_account_id = ?
-		join public.billing_accounts account on account.id = owner.billing_account_id
-		where users.id = ? and users.email_verified_at is not null`, j.Account, j.User)
+		join public.billing_accounts account on account.id = owner.billing_account_id and account.deleted_at is null
+		where users.id = ? and users.email_verified_at is not null`, []any{j.Account, j.User}
+	if j.Address != "" {
+		query, args = `select contact_email from public.billing_accounts where id = ? and contact_email = ? and deleted_at is null`, []any{j.Account, j.Address}
+	}
+	found, err := db.Select[string](ctx, query, args...)
 	if err != nil || len(found) == 0 {
 		return err
 	}
 	subject, text := j.Mail.render(settings.From(ctx).Portal)
+	attachments, err := j.Mail.attachments(ctx)
+	if err != nil {
+		return err
+	}
 
-	return mail.Send(ctx, mail.Message{To: []mail.Address{{Email: found[0]}}, Subject: subject, Text: text})
+	return mail.Send(ctx, mail.Message{To: []mail.Address{{Email: found[0]}}, Subject: subject, Text: text, Attachments: attachments})
 }
 
 // render is the mailable's subject and its plain-text view.
@@ -174,6 +223,8 @@ func (m BillingMail) render(portal string) (string, string) {
 		return m.trial(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID)
 	case "payment_reminder":
 		return m.paymentReminder(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID + "&invoice=" + m.InvoiceUUID)
+	case "invoice", "credit_note":
+		return m.document(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID)
 	case "payment_failed":
 		return m.paymentFailed(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID + "&invoice=" + m.InvoiceUUID)
 	case "receipt":

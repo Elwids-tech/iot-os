@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mailtest"
@@ -43,7 +44,13 @@ func (b billingBrowsers) of(name string) *tests.Browser {
 // billingGroup replays a recorded group and compares its effects.
 func billingGroup(t *testing.T, group string, setup bool, before ...func(*laraveltest.Client)) (*laraveltest.Client, billingBrowsers) {
 	t.Helper()
-	client := tests.New(t)
+
+	return billingGroupOn(t, tests.New(t), group, setup, before...)
+}
+
+// billingGroupOn is billingGroup on an application the test made itself.
+func billingGroupOn(t *testing.T, client *laraveltest.Client, group string, setup bool, before ...func(*laraveltest.Client)) (*laraveltest.Client, billingBrowsers) {
+	t.Helper()
 	for _, prepare := range before {
 		prepare(client)
 	}
@@ -54,6 +61,7 @@ func billingGroup(t *testing.T, group string, setup bool, before ...func(*larave
 		mona: tests.NewBrowser(t, client.Client), rewrite: map[string]string{}}
 	for _, browser := range []*tests.Browser{people.guest, people.asha, people.mona} {
 		browser.Rewrite = people.rewrite
+		browser.Clock = func(at time.Time) { client.TravelTo(at) }
 	}
 	people.asha.Replay(group + ".login.admin.csrf-cookie")
 	people.asha.Replay(group + ".login.admin")
@@ -146,6 +154,11 @@ func sendBillingEmails(t *testing.T, client *laraveltest.Client, jobs *queuetest
 		To      []struct{ Email, Name string }
 		Subject string
 		Text    string
+		// Attachments are the files PHP attached, in base64.
+		Attachments []struct {
+			Name, Type string
+			Content    []byte
+		}
 	}
 	if err := json.Unmarshal([]byte(tests.Recorded(t, recorded).Response.Body), &want); err != nil {
 		t.Fatal(err)
@@ -178,6 +191,22 @@ func sendBillingEmails(t *testing.T, client *laraveltest.Client, jobs *queuetest
 		}
 		if email.From.Email != w.From[0].Email || email.From.Name != w.From[0].Name {
 			t.Errorf("email %d from %+v, PHP %+v", i, email.From, w.From[0])
+		}
+		if len(email.Attachments) != len(w.Attachments) {
+			t.Fatalf("email %d has %d attachments, PHP %d", i, len(email.Attachments), len(w.Attachments))
+		}
+		for n, file := range w.Attachments {
+			attached := email.Attachments[n]
+			content, err := attached.Read(client.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if attached.Name() != file.Name || !strings.HasPrefix(attached.ContentType(), file.Type) {
+				t.Errorf("email %d attaches %s (%s), PHP %s (%s)", i, attached.Name(), attached.ContentType(), file.Name, file.Type)
+			}
+			if problem := tests.SamePDF(t, strings.ReplaceAll(recorded+"."+file.Name, "/", "-"), content, file.Content); problem != "" {
+				t.Errorf("email %d: %s differs: %s", i, file.Name, problem)
+			}
 		}
 	}
 }

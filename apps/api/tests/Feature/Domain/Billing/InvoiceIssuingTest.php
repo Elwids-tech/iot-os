@@ -18,6 +18,7 @@ use App\Domain\Billing\Services\InvoicePdf;
 use App\Domain\Billing\Services\PlanAssignments;
 use App\Domain\Billing\Services\Prices;
 use App\Domain\Billing\Services\Usage;
+use App\Domain\Billing\Support\Money;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Carbon\CarbonImmutable;
@@ -358,6 +359,7 @@ final class InvoiceIssuingTest extends TestCase
         $mail = InvoiceDocumentMail::forInvoice($invoice->refresh(), $this->account);
         $this->assertSame('Invoice INV-0001 for October 2026: Example Account', $mail->envelope()->subject);
         $this->assertSame('INV-0001.pdf', $mail->attachments()[0]->as);
+        $mail->assertSeeInText('Total: '.$invoice->currency.' '.Money::format($invoice->total));
     }
 
     public function test_owners_see_their_issued_invoices_and_prices_only(): void

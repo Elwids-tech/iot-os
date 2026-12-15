@@ -235,6 +235,8 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/recalculate", Handler: billing.RecalculateInvoice, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/adjustments", Handler: billing.AddAdjustment, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/billing/invoices/{invoice}/adjustments/{line}", Handler: billing.RemoveAdjustment, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/issue", Handler: billing.IssueInvoice, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/credit-notes", Handler: billing.StoreCreditNote, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/payments", Handler: billing.RecordPayment, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/billing/credit-notes/{creditNote}.pdf", Handler: billing.PlatformCreditNotePDF, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/reconcile", Handler: billing.ReconcileInvoice, SignedIn: true},
