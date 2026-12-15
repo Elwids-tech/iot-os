@@ -10,13 +10,23 @@ use App\Domain\DeviceProfiles\Models\DeviceProfile;
 use App\Domain\Shared\Models\Organization;
 use App\Domain\Shared\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 final class StudioBrowserSeeder extends Seeder
 {
     public function run(): void
     {
-        if (config('database.default') !== 'sqlite' || ! str_contains((string) config('database.connections.sqlite.database'), 'iot-studio-e2e-')) {
+        // tooling/test-profile-studio.mjs: a SQLite file of its own, or for the Go build of
+        // the API a local PostgreSQL database named for it.
+        $connection = DB::connection();
+        $disposable = match ($connection->getDriverName()) {
+            'sqlite' => str_contains($connection->getDatabaseName(), 'iot-studio-e2e-'),
+            'pgsql' => app()->environment('testing') && str_ends_with($connection->getDatabaseName(), 'studio_test')
+                && in_array($connection->getConfig('host'), ['127.0.0.1', 'localhost'], true),
+            default => false,
+        };
+        if (! $disposable) {
             throw new \LogicException('Browser fixtures may only be seeded into the disposable Studio test database.');
         }
         $organization = Organization::where('slug', 'acme-manufacturing')->firstOrFail();

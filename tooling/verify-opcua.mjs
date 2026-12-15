@@ -180,12 +180,25 @@ passed(`E1 ${equipment.length} sources reported, ${waiting.length} waiting to be
 // E2. Activate the waiting ones at once: each gets a device with its readings.
 const devices = Object.fromEntries(sources.data.filter((c) => c.device).map((c) => [c.source_device_id, c.device.uuid]))
 if (waiting.length) {
-  const started = (await api("POST", `${adapter}/candidates/activate`, { sources: waiting.map((c) => ({ candidate_uuid: c.uuid })) }, 202)).data
-  const batch = await until("batch activation", () => api("GET", `${adapter}/candidates/activations/${started.uuid}`), (r) => r.data.status === "done" || r.data.status === "failed", 180)
-  const failures = batch.data.results.filter((r) => r.outcome === "failed")
-  assert.equal(failures.length, 0, JSON.stringify(failures))
-  assert.equal(batch.data.results.length, waiting.length)
-  for (const c of waiting) devices[c.source_device_id] = batch.data.results.find((r) => r.candidate_uuid === c.uuid).device.uuid
+  // A source is listed a second or two before its birth message reaches the API, and one
+  // activated in between is told to wait for it, so those are asked for again.
+  let left = waiting
+  for (let attempt = 1; left.length; attempt++) {
+    const started = (await api("POST", `${adapter}/candidates/activate`, { sources: left.map((c) => ({ candidate_uuid: c.uuid })) }, 202)).data
+    const batch = await until("batch activation", () => api("GET", `${adapter}/candidates/activations/${started.uuid}`), (r) => r.data.status === "done" || r.data.status === "failed", 180)
+    assert.equal(batch.data.status, "done", JSON.stringify(batch.data))
+    assert.equal(batch.data.results.length, left.length)
+    const early = batch.data.results.filter((r) => r.outcome === "failed" && r.message.startsWith("Wait for a live Sparkplug birth message"))
+    const failures = batch.data.results.filter((r) => r.outcome === "failed" && !early.includes(r))
+    assert.equal(failures.length, 0, JSON.stringify(failures))
+    assert.ok(attempt < 5 || !early.length, "No birth message for " + early.length + " sources")
+    for (const c of left) {
+      const result = batch.data.results.find((r) => r.candidate_uuid === c.uuid)
+      if (result.device) devices[c.source_device_id] = result.device.uuid
+    }
+    left = left.filter((c) => early.some((r) => r.candidate_uuid === c.uuid))
+    if (left.length) await delay(5000)
+  }
 }
 const latest = async (sourceId) => (await api("GET", `${path}/devices/${devices[sourceId]}/measurements/latest`)).data
 const reading = (rows, key) => rows.find((r) => r.key === key)
@@ -241,8 +254,9 @@ try {
   passed("clock_wrong: a time 10 minutes ahead is stored at receipt and labelled so")
 
   // Refused points and the connection's counts reach the connection.
-  const status = (await api("GET", conn)).data
-  assert.ok(status.status.points_read >= readings.length * equipment.length - equipment.reduce((n, e) => n + (e.missing?.length ?? 0), 0))
+  // Each data source reports about once a minute, and reported 0 as it reconnected.
+  const expected = readings.length * equipment.length - equipment.reduce((n, e) => n + (e.missing?.length ?? 0), 0)
+  const status = (await until("the counts after the restart", () => api("GET", conn), (r) => r.data.status.points_read >= expected, 150)).data
   passed(`connection status: ${status.status.points_read} points read, ${status.status.values_last_minute} values in the last minute`)
 } finally {
   for (const [name] of scenarios) await scenario(name, false).catch(() => {})

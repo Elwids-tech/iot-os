@@ -18,13 +18,17 @@
 // Options: [--state .local/api-carry-over.json] [--api http://localhost:8001]
 //   [--origin http://localhost:5173] [--mailpit http://127.0.0.1:8025]
 //   [--person acme.member@example.test] [--manager shared.operator@example.test]
-//   [--admin super-admin@example.test] [--organization acme-manufacturing] [--finish]
+//   [--admin super-admin@example.test] [--admin-state .local/api-carry-over-admin.json]
+//   [--organization acme-manufacturing] [--finish]
 //
 // The people are seeded (apps/api/database/seeders); their password is
 // API_CARRY_OVER_PASSWORD, or the seeded one. The person's password is replaced by a
 // random one each run and set back with --finish, along with their two-step sign-in,
 // the passkeys, applications and agent connection the runs made. A passkey needs PHP on
-// this machine (tooling/api-go/passkey-authenticator.php). It exits 1 when a check
+// this machine (tooling/api-go/passkey-authenticator.php). The administrator must have
+// two-step sign-in: --admin-state is a JSON file with recovery codes for the run,
+// {"codes": ["…"]}, and API_CARRY_OVER_ADMIN_PASSWORD their password when it is not the
+// seeded one. Turn agent access on for the organization to check that row. It exits 1 when a check
 // fails, and 2 when it cannot run (a build that does not own its database, a run on the
 // build that wrote, a missing person).
 
@@ -43,6 +47,7 @@ const options = {
   person: "acme.member@example.test",
   manager: "shared.operator@example.test",
   admin: "super-admin@example.test",
+  "admin-state": join(root, ".local", "api-carry-over-admin.json"),
   organization: "acme-manufacturing",
   finish: false,
 }
@@ -77,6 +82,13 @@ const ROWS = {
 // A browser on the portal's page: cookies kept, the anti-forgery token sent back.
 function browser(jar = new Map()) {
   const send = async (method, path, body, headers = {}) => {
+    const answer = await once(method, path, body, headers)
+    // The run signs one person in more often than the sign-in limit allows.
+    if (answer.status !== 429) return answer
+    await new Promise((resolve) => setTimeout(resolve, (Number(answer.retryAfter) || 60) * 1000 + 1000))
+    return once(method, path, body, headers)
+  }
+  const once = async (method, path, body, headers) => {
     const sent = { Accept: "application/json", Origin: options.origin, Referer: `${options.origin}/`, ...headers }
     const token = jar.get("XSRF-TOKEN")
     if (token) sent["X-XSRF-TOKEN"] = decodeURIComponent(token)
@@ -99,7 +111,7 @@ function browser(jar = new Map()) {
     try {
       json = JSON.parse(text)
     } catch {}
-    return { status: response.status, text, json, location: response.headers.get("location") }
+    return { status: response.status, text, json, location: response.headers.get("location"), retryAfter: response.headers.get("retry-after") }
   }
   return { send, jar }
 }
@@ -126,8 +138,10 @@ function totp(secret, at = Date.now()) {
 async function signIn(email, password, secondStep) {
   const person = browser()
   await person.send("GET", "/sanctum/csrf-cookie")
-  expect(await person.send("POST", "/api/v1/auth/login", { email, password }), 200, `${email}'s password`)
-  if ((await person.send("GET", "/api/v1/me")).status === 401) {
+  const answered = await person.send("POST", "/api/v1/auth/login", { email, password })
+  // 202: the password is right and the second step is owed.
+  expect(answered, answered.status === 202 ? 202 : 200, `${email}'s password`)
+  if (answered.status === 202) {
     if (!secondStep) throw new Error(`${email} has two-step sign-in, and this run has no code for it`)
     expect(await person.send("POST", "/api/v1/auth/two-step", secondStep), 200, `${email}'s second step`)
   }
@@ -139,18 +153,21 @@ async function confirmPassword(person, password) {
   expect(await person.send("POST", "/api/v1/auth/confirm-password", { password }), 204, "confirming the password")
 }
 
-// The newest mail to someone, as the stack's Mailpit holds it.
-async function newestMail(to, after) {
+// The token of the reset mail just sent to someone, as the stack's Mailpit holds it. Other
+// mail may arrive after it: turning two-step sign-in off sends a notice.
+async function resetToken(to, after) {
   for (let tries = 0; tries < 20; tries++) {
-    const search = await fetch(`${options.mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}&limit=1`)
+    const search = await fetch(`${options.mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}&limit=5`)
     if (!search.ok) throw new Error(`Mailpit answered ${search.status} at ${options.mailpit}`)
-    const [message] = (await search.json()).messages ?? []
-    if (message && Date.parse(message.Created) >= after) {
-      return (await (await fetch(`${options.mailpit}/api/v1/message/${message.ID}`)).json()).Text
+    for (const message of (await search.json()).messages ?? []) {
+      if (Date.parse(message.Created) < after) continue
+      const { Text } = await (await fetch(`${options.mailpit}/api/v1/message/${message.ID}`)).json()
+      const token = Text.match(/token=([A-Za-z0-9]+)/)?.[1]
+      if (token) return token
     }
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
-  throw new Error(`no mail to ${to} reached Mailpit`)
+  throw new Error(`no reset mail to ${to} reached Mailpit`)
 }
 
 // Sets a person's password through the reset mail, as a person who forgot it does.
@@ -159,9 +176,7 @@ async function resetPassword(email, password) {
   await guest.send("GET", "/sanctum/csrf-cookie")
   const asked = Date.now() - 1000
   expect(await guest.send("POST", "/api/v1/auth/forgot-password", { email }), 200, "asking for a reset mail")
-  const text = await newestMail(email, asked)
-  const token = text.match(/token=([A-Za-z0-9]+)/)?.[1]
-  if (!token) throw new Error("the reset mail holds no token")
+  const token = await resetToken(email, asked)
   expect(await guest.send("POST", "/api/v1/auth/reset-password", { token, email, password, password_confirmation: password }), 200, "resetting the password")
 }
 
@@ -266,11 +281,10 @@ async function write(build, state) {
     })
     await person.send("GET", `/oauth/authorize?${query}`, undefined, { Accept: "text/html" })
     const waiting = expect(await person.send("GET", "/api/v1/agent-authorizations/current"), 200, "the waiting authorization").json.data
-    const approved = expect(
-      await person.send("POST", "/api/v1/agent-authorizations/approve", { auth_token: waiting.auth_token, organization_uuid: organization, access_level: "read" }),
-      200,
-      "approving the agent",
-    ).json
+    const answer = await person.send("POST", "/api/v1/agent-authorizations/approve", { auth_token: waiting.auth_token, organization_uuid: organization, access_level: "read" })
+    // The organization does not let agents connect: the row is reported as not checked.
+    if (answer.status === 403) return written
+    const approved = expect(answer, 200, "approving the agent").json
     const code = new URL(approved.data.redirect_to).searchParams.get("code")
     const tokens = expect(
       await browser().send(
@@ -317,7 +331,7 @@ async function check(written) {
   await run(ROWS.password, written.rows.password, async () => {
     person = browser()
     await person.send("GET", "/sanctum/csrf-cookie")
-    expect(await person.send("POST", "/api/v1/auth/login", { email: options.person, password: written.password }), 200, "the password")
+    expect(await person.send("POST", "/api/v1/auth/login", { email: options.person, password: written.password }), 202, "the password")
   })
   await run(ROWS.twoStep, `${written.rows.twoStep}: a code`, async () => {
     if (!person) throw new Error("the password did not sign in")
@@ -327,7 +341,7 @@ async function check(written) {
   await run(ROWS.twoStep, `${written.rows.twoStep}: a recovery code`, async () => {
     const other = browser()
     await other.send("GET", "/sanctum/csrf-cookie")
-    expect(await other.send("POST", "/api/v1/auth/login", { email: options.person, password: written.password }), 200, "the password")
+    expect(await other.send("POST", "/api/v1/auth/login", { email: options.person, password: written.password }), 202, "the password")
     expect(await other.send("POST", "/api/v1/auth/two-step", { recovery_code: written.twoStep.codes[0] }), 200, "a recovery code")
   })
   await run(ROWS.roles, written.rows.roles, async () => {
@@ -346,7 +360,7 @@ async function check(written) {
   if (written.token) {
     await run(ROWS.tokens, written.rows.tokens, async () => {
       expect(
-        await browser().send("GET", `/integration/v1/organizations/${written.token.organization}/devices`, undefined, { Authorization: `Bearer ${written.token.token}` }),
+        await browser().send("GET", `/api/integration/v1/organizations/${written.token.organization}/devices`, undefined, { Authorization: `Bearer ${written.token.token}` }),
         200,
         "reading devices with the token",
       )
@@ -371,7 +385,10 @@ async function check(written) {
     })
   }
   await run(ROWS.activity, "the other build's log entries for the person", async () => {
-    const admin = await signIn(options.admin, seeded)
+    const saved = existsSync(options["admin-state"]) ? JSON.parse(readFileSync(options["admin-state"], "utf8")) : { codes: [] }
+    const code = saved.codes.shift()
+    const admin = await signIn(options.admin, process.env.API_CARRY_OVER_ADMIN_PASSWORD ?? seeded, code && { recovery_code: code })
+    if (code) writeFileSync(options["admin-state"], JSON.stringify(saved), { mode: 0o600 })
     const res = expect(await admin.send("GET", "/api/v1/admin/activity"), 200, "the platform's activity")
     const entries = res.json.data ?? []
     const theirs = entries.filter((e) => JSON.stringify(e).includes(options.person) && Date.parse(e.created_at ?? e.at ?? 0) >= Date.parse(written.at) - 1000)
@@ -387,7 +404,7 @@ async function tidy(written) {
   await confirmPassword(person, written.password)
   await person.send("DELETE", "/api/v1/me/two-step")
   const security = await person.send("GET", "/api/v1/me/security")
-  for (const key of security.json?.data?.passkeys ?? security.json?.passkeys ?? []) {
+  for (const key of security.json?.data?.passkeys?.items ?? []) {
     if (String(key.name ?? "").startsWith("Carried over")) await person.send("DELETE", `/api/v1/me/passkeys/${key.id}`)
   }
   const connections = await person.send("GET", "/api/v1/me/agent-connections")
@@ -400,7 +417,12 @@ async function tidy(written) {
   for (const app of (await manager.send("GET", apps)).json?.data ?? []) {
     if (String(app.name).startsWith("Carried over") && !app.revoked_at) await manager.send("POST", `${apps}/${app.uuid}/revoke`, { revision: app.revision })
   }
-  await resetPassword(options.person, seeded)
+  try {
+    await resetPassword(options.person, seeded)
+  } catch (error) {
+    // A seeded password may be shorter than the reset page accepts.
+    console.log(`${options.person} keeps this run's password, set their own in the database: ${error.message}`)
+  }
 }
 
 const health = await fetch(`${options.api}/health/build`).then((r) => r.json())
@@ -419,16 +441,19 @@ let results = []
 if (state.written) {
   results = await check(state.written)
 }
-if (options.finish) {
-  if (state.written) await tidy(state.written)
-  rmSync(options.state, { force: true })
-} else {
-  // The check used the authenticator's code of this half-minute and the first recovery
-  // code; a used code does not sign in twice.
-  const secondStep = state.written ? { recovery_code: state.written.twoStep.codes[1] } : undefined
-  const written = await write(build, { secondStep })
-  mkdirSync(dirname(options.state), { recursive: true })
-  writeFileSync(options.state, JSON.stringify({ written }, null, 2), { mode: 0o600 })
+// What comes after the report: tidying up, or this build's own writes for the other one.
+async function settle() {
+  if (options.finish) {
+    if (state.written) await tidy(state.written)
+    rmSync(options.state, { force: true })
+  } else {
+    // The check used the authenticator's code of this half-minute and the first recovery
+    // code; a used code does not sign in twice.
+    const secondStep = state.written ? { recovery_code: state.written.twoStep.codes[1] } : undefined
+    const written = await write(build, { secondStep })
+    mkdirSync(dirname(options.state), { recursive: true })
+    writeFileSync(options.state, JSON.stringify({ written }, null, 2), { mode: 0o600 })
+  }
 }
 
 // The report: every row, checked or named.
@@ -438,6 +463,7 @@ const notChecked = {
   [ROWS.billing]: "development stacks have no Stripe account; CI reads the billing tables both ways (Test_carry_over)",
 }
 if (!state.written) {
+  await settle()
   console.log(`${build} wrote the carried-over values (${options.state}). Claim the database for the other build and run this again.`)
   process.exit(0)
 }
@@ -455,4 +481,5 @@ for (const row of Object.values(ROWS)) {
     console.log(`  ${r.ok ? "ok          " : "FAILED      "} ${row}: ${r.what}${r.ok ? "" : ` — ${r.error}`}`)
   }
 }
+await settle()
 process.exit(failed ? 1 : 0)

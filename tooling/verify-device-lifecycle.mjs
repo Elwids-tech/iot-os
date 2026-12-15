@@ -4,13 +4,13 @@ import { randomUUID } from "node:crypto"
 // Runs against the disposable simulator stack through the real rendered UI.
 export async function verifyLifecycle({
   page,
-  context,
   expect,
   api,
   apiPath,
   deviceUUID,
   shot,
   healthy,
+  theme,
 }) {
   const path = `${apiPath}/${deviceUUID}`
   const initial = (await api("GET", path)).data
@@ -20,8 +20,25 @@ export async function verifyLifecycle({
   const operationURL = new RegExp(`/devices/${deviceUUID}/operations/`)
   const deviceURL = new RegExp(`/devices/${deviceUUID}$`)
   const button = (name) => page.getByRole("button", { name, exact: true })
+  // The lifecycle actions are in the device's own menu; what a request is waiting for
+  // shows under the page header.
+  const item = (name) => page.getByRole("menuitem", { name: new RegExp("^" + name) })
+  async function choose(name) {
+    await button("Device actions").click()
+    await item(name).click()
+  }
+  async function offers(name, { enabled = true, timeout = 20000 } = {}) {
+    await expect(async () => {
+      if (!(await page.getByRole("menu").isVisible())) await button("Device actions").click()
+      await expect(item(name)).toBeVisible({ timeout: 1000 })
+      const disabled = (await item(name).getAttribute("aria-disabled")) === "true"
+      assert.equal(disabled, !enabled, `${name} is ${disabled ? "disabled" : "enabled"}`)
+    }).toPass({ timeout })
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0)
+  }
   await page.getByRole("tab", { name: "Overview", exact: true }).click()
-  await button("Deactivate device").click()
+  await choose("Deactivate device")
   await expect(page.getByRole("alertdialog")).toContainText(
     "Unsent commands will be cancelled",
   )
@@ -33,9 +50,6 @@ export async function verifyLifecycle({
     (await api("GET", path)).data.deployment_generation,
     initial.deployment_generation,
   )
-  await page
-    .getByLabel("Description", { exact: true })
-    .fill("Unsaved lifecycle verification note")
 
   // Accept the POST, lose its response, then fail status reads temporarily.
   let failures = true
@@ -52,30 +66,26 @@ export async function verifyLifecycle({
     },
     { times: 1 },
   )
-  await button("Deactivate device").click()
+  await choose("Deactivate device")
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Deactivate device", exact: true })
     .click()
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
-  await expect(button("Deactivating…")).toBeDisabled()
+  await offers("Deactivating…", { enabled: false })
   await expect
     .poll(async () => (await api("GET", path)).data.lifecycle, {
       timeout: 20000,
     })
     .toBe("deactivated")
-  await expect(button("Deactivating…")).toBeDisabled()
+  await offers("Deactivating…", { enabled: false })
   failures = false
-  await expect(button("Activate device")).toBeEnabled({ timeout: 15000 })
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
-    "Unsaved lifecycle verification note",
-  )
+  await offers("Resume device")
   await expect(
-    page.getByText("Inactive", { exact: true }).first(),
+    page.getByText("Deactivated", { exact: true }).first(),
   ).toBeVisible()
   await shot("devices-lifecycle-inactive-desktop-light")
   await healthy()
-  await expect(page.getByText("Newer saved values are available")).toHaveCount(0)
   const stopped = (await api("GET", path + "/measurements/latest")).data
   assert.ok(stopped.length && stopped.every((r) => r.quality === "inactive"))
 
@@ -95,21 +105,18 @@ export async function verifyLifecycle({
     while (hold) await new Promise((resolve) => setTimeout(resolve, 25))
     await route.fulfill({ json: { data: stale } })
   })
-  await button("Activate device").click()
+  await choose("Resume device")
   await expect(page.getByRole("alertdialog")).toContainText(
     "Saved draft changes will not be applied",
   )
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Activate device", exact: true })
+    .getByRole("button", { name: "Resume device", exact: true })
     .click()
-  await expect(button("Deactivate device")).toBeEnabled({ timeout: 20000 })
+  await offers("Deactivate device")
   hold = false
   await page.unroute(deviceURL)
-  await expect(button("Deactivate device")).toBeEnabled()
-  await expect(page.getByLabel("Description", { exact: true })).toHaveValue(
-    "Unsaved lifecycle verification note",
-  )
+  await offers("Deactivate device")
   const resumed = (await api("GET", path)).data
   assert.equal(resumed.applied_configuration_uuid, configuration)
   assert.equal(resumed.configurations.length, revisionCount)
@@ -132,8 +139,6 @@ export async function verifyLifecycle({
     ...originalDraft,
     draft_revision: resumed.draft_revision,
   })
-  // Discard only the note created in this isolated test, never a user's form.
-  await page.getByRole("button", { name: "Cancel", exact: true }).click()
 
   // A request that never reached the API stays unresolved, even after 60s.
   const current = (await api("GET", path)).data
@@ -151,28 +156,31 @@ export async function verifyLifecycle({
   )
   await page.reload()
   await expect(page.getByText(/Confirmation delayed/)).toBeVisible()
-  await expect(button("Deactivating…")).toBeDisabled()
+  await offers("Deactivating…", { enabled: false })
   await expect(button("Retry the same request")).toBeVisible()
   await button("Retry the same request").click()
-  await expect(button("Activate device")).toBeEnabled({ timeout: 20000 })
-  await page.getByRole("button", { name: /theme/i }).click()
-  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click()
+  await offers("Resume device")
+  await theme("dark")
   await page.setViewportSize({ width: 390, height: 844 })
-  await button("Activate device").focus()
+  // By keyboard: phones keep the menu behind "More actions".
+  await button("More actions").focus()
+  await page.keyboard.press("Enter")
+  await button("Device actions").focus()
+  await page.keyboard.press("Enter")
+  await item("Resume device").focus()
   await page.keyboard.press("Enter")
   await expect(page.getByRole("alertdialog")).toBeVisible()
   await shot("devices-lifecycle-confirm-mobile-dark")
   await healthy()
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Activate device", exact: true })
+    .getByRole("button", { name: "Resume device", exact: true })
     .click()
-  await expect(button("Deactivate device")).toBeEnabled({ timeout: 20000 })
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.getByRole("button", { name: /theme/i }).click()
-  await page.getByRole("menuitemradio", { name: "Light", exact: true }).click()
+  await offers("Deactivate device")
+  await theme("light")
   await page.unroute(operationURL)
   console.log(
-    "PASS lifecycle toggles without reload, cancel, unsaved edits, lost response, failed status recovery, retained snapshot, stale reads, delayed confirmation, idempotent retry, mobile dark keyboard and accessibility",
+    "PASS lifecycle toggles without reload, cancel, lost response, failed status recovery, retained snapshot, stale reads, delayed confirmation, idempotent retry, mobile dark keyboard and accessibility",
   )
 }

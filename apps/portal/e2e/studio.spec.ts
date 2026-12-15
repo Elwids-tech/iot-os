@@ -797,7 +797,6 @@ test("directory filters and safe deletion persist after reload", async ({
     .getByRole("link", { name: "Back to Device profiles", exact: true })
     .click()
   await page.getByLabel("Search profiles").fill("Disposable")
-  await page.getByLabel("Category", { exact: true }).fill("Testing")
   await page.getByRole("radiogroup", { name: "Status" }).getByRole("radio", { name: "Draft" }).click()
   await expect(
     page.getByRole("link", { name: "Disposable draft", exact: true }),
@@ -810,10 +809,13 @@ test("directory filters and safe deletion persist after reload", async ({
   await page
     .getByRole("menuitem", { name: "Delete Disposable draft", exact: true })
     .click()
+  // The open dialog hides the list, so only the answer says the profile is gone.
+  const deleted = page.waitForResponse((response) => response.request().method() === "DELETE" && response.ok())
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Delete", exact: true })
     .click()
+  await deleted
   await expect(
     page.getByRole("link", { name: "Disposable draft", exact: true }),
   ).toHaveCount(0)

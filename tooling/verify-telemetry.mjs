@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { resolve, join } from "node:path"
+import { signInSuperAdmin } from "./lib/two-step.mjs"
 const require = createRequire(resolve("apps/portal/package.json"))
 const { request } = require("@playwright/test")
 const env = JSON.parse(readFileSync(process.argv[2], "utf8"))
@@ -51,9 +52,10 @@ let capture
 const base = `/api/v1/organizations/${resources.org}`,
   path = base + "/telemetry-captures"
 try {
-  await api("POST", "/api/v1/auth/login", {
-    email: "super-admin@example.test",
-    password: "password",
+  await signInSuperAdmin(context, {
+    api: "http://127.0.0.1:8016",
+    origin: "http://127.0.0.1:4176",
+    state: join(env.directory, "super-admin.json"),
   })
   let meter = (
     await api("GET", base + "/devices/" + resources.meter.device.uuid)

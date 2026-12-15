@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict"
-import { readFileSync, writeFileSync, openSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync, openSync } from "node:fs"
 import { createRequire } from "node:module"
 import { spawn } from "node:child_process"
 import { resolve, dirname, join } from "node:path"
@@ -28,7 +28,6 @@ const context = await request.newContext({
       Referer: origin + "/",
     },
   }),
-  replacements = [],
   checks = []
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until(name, action, predicate, seconds = 30) {
@@ -113,8 +112,11 @@ async function restart(name, options = {}) {
     cwd: spec.cwd,
     env: spec.env,
     stdio: ["ignore", log, log],
+    // It outlives this check: the checks after it need the service, and the harness
+    // stops whatever its process file names.
+    detached: true,
   })
-  replacements.push(child)
+  child.unref()
   writeFileSync(file, JSON.stringify({ ...spec, pid: child.pid, args }), {
     mode: 0o600,
   })
@@ -347,17 +349,17 @@ try {
   await live()
   passed("JetStream interruption is exposed and durable consumers recover")
   await docker("stop", "-t", "2", "timescaledb")
+  // The runtime exits when it loses its lock in the database, so that only the holder
+  // acts; a supervisor restarts it, and this harness is the supervisor.
   await until(
-    "Database health failure",
-    async () => (await fetch(runtime + "/health/ready")).status,
-    (s) => s === 503,
+    "Runtime stop without its database",
+    () => fetch(runtime + "/health/ready").then((r) => r.status, () => "stopped"),
+    (s) => s === "stopped",
   )
-  await docker("start", "timescaledb")
-  await until(
-    "Database health recovery",
-    async () => (await fetch(runtime + "/health/ready")).status,
-    (s) => s === 200,
-  )
+  await docker("up", "-d", "--wait", "--no-deps", "timescaledb")
+  await restart("runtime")
+  // A queue worker may have stopped with the database; the bulk onboarding after this needs it.
+  if (existsSync(join(env.directory, "default-worker-process.json"))) await restart("default-worker")
   await live()
   passed("Database interruption and durable latest-state recovery")
   await restart("simulator")
@@ -372,6 +374,5 @@ try {
     JSON.stringify(checks, null, 2),
   )
 } finally {
-  for (const child of replacements) child.kill("SIGTERM")
   await context.dispose()
 }

@@ -63,10 +63,10 @@ func Options() laravel.Options {
 }
 
 func middleware(m *laravel.Middleware, cfg *config.Config) {
-	// The mark goes on every response, so it is outermost; the default Cache-Control
-	// goes on whatever chose none. The gate sits inside the CORS middleware, so a
-	// browser can read the not-available response.
-	m.Global.Prepend(conformance.Mark{}, operations.RequestLog{}, api.CacheControl{}, api.Errors{})
+	// A write is finished even when its sender left, so that is outermost. The mark goes
+	// on every response; the default Cache-Control goes on whatever chose none. The gate
+	// sits inside the CORS middleware, so a browser can read the not-available response.
+	m.Global.Prepend(api.FinishWrites{}, conformance.Mark{}, operations.RequestLog{}, api.CacheControl{}, api.Errors{})
 	replace(&m.Global, fw.HandleCORS{}, api.CORS{})
 	// Laravel's ValidatePostSize comes right after its CORS middleware.
 	after(&m.Global, api.CORS{}, api.PostSize{})
@@ -93,6 +93,11 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 func configure(cfg *config.Config, env *config.Env) {
 	cfg.Database.Init = []string{"set search_path to api_go, public"}
 	cfg.Session.Cookie = env.String("SESSION_COOKIE", str.Slug(cfg.App.Name)+"-session")
+	// Every container of this build reads and writes the same cache table, `api_go.cache`,
+	// which is this application's alone. The framework's default prefix follows `APP_NAME`,
+	// which the workers' containers do not set, so a lock or a batch's results kept by a
+	// worker would be under a key the API never reads.
+	cfg.Cache.Prefix = env.String("CACHE_PREFIX", "api_")
 	// The PHP application serves no disk at /storage but the local one's signed URLs
 	// (`storage.local`, routes/storage.go): the public disk is not mounted there.
 	if public, isLocal := cfg.Filesystems.Disks["public"].(config.LocalDisk); isLocal {

@@ -292,7 +292,10 @@ node tooling/test-profile-studio.mjs
 Creates a disposable SQLite database with isolated accounts, invitations and a
 500-parameter profile, starts an API on `127.0.0.1:8013` and a portal on
 `127.0.0.1:4173`, and runs the Studio Playwright suite. It refuses occupied
-ports and non-loopback hosts.
+ports and non-loopback hosts. Name `e2e/studio.spec.ts` to run only the suite that needs
+the live API. On the Go build of the API, set `IOT_API_BUILD=go` and
+`STUDIO_DATABASE_URL` to an empty database on a throwaway TimescaleDB server, with a
+name that ends in `studio_test`.
 
 ## Verification scripts
 
@@ -306,7 +309,8 @@ stack. Each refuses non-local targets and cleans up its own fixtures.
 | `verify-embedded-sdk.mjs` | A gateway full kit's desktop simulator with 500 devices: discovery, restart, bulk onboarding and its rebirth count, the gateway's own source, a command, offline ([embedded SDK](../features/embedded-sdk.md)). Needs `cc`, `cmake` and `unzip`; the devices harness runs it when they are present |
 | `verify-integration-sdk.php` + `verify-integration-sdk.mjs`, `verify-telemetry-sdk.mjs`, `verify-vertical-demo.mjs`, `verify-workflow-dashboard.mjs`, `verify-integration-ui.mjs` | Application access, SDK and dashboard panels. The PHP script runs in the API container, writes a private fixture to `/tmp/iot-sdk-fixture.json`, waits, and cleans up when you `touch /tmp/iot-sdk-release` in the container. `IOT_VERIFY_TELEMETRY=1` and `IOT_VERIFY_DASHBOARD=1` add fixtures. The fixture includes a temporary organization administrator with a random password; the Node scripts sign in as that person by session (`tooling/lib/portal-session.mjs`), because the portal API takes no personal bearer tokens. Run them from the repository root, `verify-integration-sdk.mjs` first (the others acknowledge the fixture's alert). `verify-integration-ui.mjs` needs `compose.webhook-verification.yml` for its webhook steps, and `verify-vertical-demo.mjs` needs a locally built `iot-os-vertical-demo` image. On the Go build of the API, run the PHP script in a one-off container of the PHP migration image, which the switch keeps: `docker compose <stack> run -d --no-deps --entrypoint sleep api-migrate 900` |
 | `verify-webhooks.mjs` | Webhook retries and signatures, with the `compose.webhook-verification.yml` sink. Uses the fixture of `verify-integration-sdk.php` |
-| `verify-workflow-execution.php` | Geofence workflow activation, alerts and email into Mailpit |
+| `verify-workflow-drafts.php`, `verify-workflow-execution.php` | Workflow drafts, simulation and tenant isolation; geofence workflow activation, alerts and email into Mailpit. They call the PHP application in their own process. `-e VERIFY_API_URL=http://api:8000` sends the requests over HTTP to the API that serves the stack instead, signed in as a temporary person, so use it to check the Go build (from the one-off container above) |
+| `verify-http-adapters.mjs`, `verify-opcua.mjs` | Data sources: a webhook and a polled tracker service; the building simulator from browsing to readings, a batch of activations, its failures and recovery. On a stack seeded with other passwords set `SEED_PASSWORD` and `--email` |
 | `verify-integration-event-order.php` | Alert-event journal ordering under real Postgres concurrency |
 | `verify-workflow-components.mjs` | The data-injected workflow overview components render in a standalone host |
 

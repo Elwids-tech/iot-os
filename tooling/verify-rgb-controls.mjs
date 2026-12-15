@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import { randomUUID } from "node:crypto"
-import { writeFileSync } from "node:fs"
+import { mkdirSync, writeFileSync } from "node:fs"
 const require = createRequire(
   new URL("../apps/portal/package.json", import.meta.url),
 )
@@ -74,7 +74,7 @@ try {
   const candidates = (
     await until(
       "RGB discovery",
-      () => api("GET", path + "/discovery-candidates?per_page=100"),
+      () => api("GET", path + "/discovery-candidates?per_page=100&search=rgb-light"),
       (r) =>
         r.data.some(
           (c) =>
@@ -253,6 +253,7 @@ try {
     simulator,
     verified_at: new Date().toISOString(),
   }
+  mkdirSync(new URL("../.local/devices/", import.meta.url), { recursive: true })
   writeFileSync(
     new URL("../.local/devices/rgb-controls-evidence.json", import.meta.url),
     JSON.stringify(evidence, null, 2) + "\n",

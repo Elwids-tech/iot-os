@@ -119,6 +119,12 @@ async function cleanup() {
       process.kill(-child.pid, "SIGTERM")
     } catch {}
   }
+  // The recovery check restarts services itself and writes their new ids here.
+  for (const name of named.keys()) {
+    try {
+      process.kill(-JSON.parse(readFileSync(join(directory, `${name}-process.json`), "utf8")).pid, "SIGTERM")
+    } catch {}
+  }
   if (dockerStarted)
     await run("docker", [
       ...compose,
@@ -188,6 +194,7 @@ async function startGoApi(apiEnv, secrets) {
   await waitFor(`http://127.0.0.1:${ports.api}/up`)
   background("automation-worker", binary, ["automation:work"], { cwd: goDirectory, env: goEnv })
   background("alerts-worker", binary, ["queue:work", "--queue=alerts", "--sleep=1", "--max-time=3600"], { cwd: goDirectory, env: goEnv })
+  background("default-worker", binary, ["queue:work", "--queue=default", "--sleep=1", "--max-time=3600"], { cwd: goDirectory, env: goEnv })
 }
 process.on("SIGINT", () => cleanup().then(() => process.exit(0)))
 process.on("SIGTERM", () => cleanup().then(() => process.exit(0)))
@@ -304,6 +311,8 @@ try {
     ],
     { cwd: apiDirectory, env: apiEnv },
   )
+  // The embedded SDK check puts its meters on this profile.
+  await run("php", ["artisan", "devices:prepare-water-meter-profile"], { cwd: apiDirectory, env: apiEnv })
   if (apiBuild === "go") await startGoApi(apiEnv, secrets)
   else {
     background(
@@ -321,6 +330,7 @@ try {
     await waitFor(`http://127.0.0.1:${ports.api}/up`)
     background("automation-worker", "php", ["artisan", "automation:work", "--max-time=3600"], { cwd: apiDirectory, env: apiEnv })
     background("alerts-worker", "php", ["artisan", "queue:work", "alerts", "--queue=alerts", "--sleep=1", "--timeout=30", "--max-time=3600"], { cwd: apiDirectory, env: apiEnv })
+    background("default-worker", "php", ["artisan", "queue:work", "database", "--queue=default", "--sleep=1", "--timeout=60", "--max-time=3600"], { cwd: apiDirectory, env: apiEnv })
   }
   console.log("Checking protocol, storage, retention, and recovery contracts…")
   const runtimeTest = await run("go", ["test", "-race", "-p", "1", "./..."], {
@@ -420,7 +430,7 @@ try {
     )
     if (switchToGo) {
       console.log("Switching the API to the Go build…")
-      await stopBackground("api", "automation-worker", "alerts-worker")
+      await stopBackground("api", "automation-worker", "alerts-worker", "default-worker")
       await startGoApi(environment.apiEnv, secrets)
     }
     await run(process.execPath, ["tooling/verify-automation.mjs", join(directory, "environment.json")], { stdio: "inherit" })

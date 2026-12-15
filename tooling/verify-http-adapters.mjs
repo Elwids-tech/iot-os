@@ -41,7 +41,7 @@ async function client(email) {
     else assert.ok(response.ok(), `${method} ${path}: ${response.status()} ${JSON.stringify(body).slice(0, 800)}`)
     return body
   }
-  const user = (await api("POST", "/api/v1/auth/login", { email, password: "password" })).data
+  const user = (await api("POST", "/api/v1/auth/login", { email, password: process.env.SEED_PASSWORD || "password" })).data
   return { api, user, context }
 }
 
