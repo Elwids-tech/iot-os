@@ -18,6 +18,16 @@ Things that have cost time before. Add to this list when something surprises you
   `manage.py deploy`, which runs before the migrations. A schema is the same (spec
   041's `api_go`), and `CREATE SCHEMA IF NOT EXISTS` still fails without the right
   when the schema exists: check `pg_namespace` first in the migration.
+- **A development stack hides what a release forbids.** Two faults of the Go build
+  showed only with a deployment's settings (12-15). The framework answers 400 to any host
+  but `APP_URL`'s once `APP_ENV` is not local, while the runtime calls the API by its
+  service name. And PHP's claim of the database reads tables the Go role owns: PHP is a
+  superuser in development and is not in a release, so the way back failed there only.
+  Try such changes with `APP_ENV=staging` and the roles of `deploy/release`.
+- **PHP's mail escapes a link's `"` and `|` by its libxml's version.** The shipped image
+  writes `%22` and `%7C`, CI's PHP leaves them, as the Go build does. So
+  `TestNotificationMailsRenderAsInPHP` fails on a machine with an older libxml. No link
+  the platform sends has either.
 - **A rename breaks the deployment's own release checks.** `ship.py` counts key
   tables before and after, and a deployment's `checks.json` names tables and
   columns. When a migration renames one (spec 009: `sites` → `legacy_sites`,
