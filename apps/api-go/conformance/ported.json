@@ -2083,19 +2083,19 @@
     },
     "v1.admin.billing.invoices.pdf": {
       "contract": "sha256:76706423d55042f6a5db803378a1809b9274fe93bede59b7338042ff091b2579",
-      "ported_in": "000"
+      "ported_in": "532"
     },
     "v1.admin.billing.credit-notes.pdf": {
       "contract": "sha256:934471e32f1501560f73f36971cef1f13256bb195f07f6d2358e171aeaa44963",
-      "ported_in": "000"
+      "ported_in": "532"
     },
     "v1.billing-accounts.invoices.pdf": {
       "contract": "sha256:a935b818f11feda17317578ea796ae4819473ad89f891e9e358dd4e941587648",
-      "ported_in": "000"
+      "ported_in": "532"
     },
     "v1.billing-accounts.credit-notes.pdf": {
       "contract": "sha256:7c65803e29720dc8258353376519780ea965323df9255a6ca9c7801238e95494",
-      "ported_in": "000"
+      "ported_in": "532"
     },
     "v1.admin.billing.invoices.csv": {
       "contract": "sha256:361e489a6a61efa7aa11ba12129cd35d82caa610c0a834abe91208d29871ce74",
