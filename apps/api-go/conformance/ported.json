@@ -2184,6 +2184,30 @@
     "polling.resume": {
       "contract": "sha256:9af21b5f5dc51cec0ca8f56d95f229f964280ecff0ab38fdc147a173721395ae",
       "ported_in": "501"
+    },
+    "v1.billing-accounts.payment-method.checkout": {
+      "contract": "sha256:c78cc759786567e180f30230c2177f468ba62e13e620a258ef881c168dc65ec0",
+      "ported_in": "531"
+    },
+    "v1.billing-accounts.payment-method.destroy": {
+      "contract": "sha256:a6fca84d479f2e31a0d05b9fa500ef52cfa2a14a0faec3da6b5614ec60b61402",
+      "ported_in": "531"
+    },
+    "v1.billing-accounts.invoices.checkout": {
+      "contract": "sha256:2a0e1c06c9036ac36841346bc3445c3984aa1e3f357e20f6ae3b52f11b3138e3",
+      "ported_in": "531"
+    },
+    "v1.billing-accounts.invoices.checkout.returned": {
+      "contract": "sha256:9a179ce3c938273f47aac94e9e3c92a6ae2da92d71750ddff3f1e5a28de4aaa6",
+      "ported_in": "531"
+    },
+    "stripe.webhook": {
+      "contract": "sha256:2317472111b1c7cd1d6b5567449bd08c780235325408021cfa5e23b1f9ad9317",
+      "ported_in": "531"
+    },
+    "v1.admin.billing.invoices.reconcile": {
+      "contract": "sha256:448e17f43bfae37064f1e09e8f4c74502c876a0815d200df0495b39de41eeac8",
+      "ported_in": "531"
     }
   }
 }

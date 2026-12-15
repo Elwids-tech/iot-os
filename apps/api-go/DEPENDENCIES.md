@@ -43,3 +43,9 @@ runtime also uses, and `toolchain go1.27.5` is what builds this application, bec
 | `golang.org/x/image` | v0.49.0 | The Go authors (BSD-3-Clause) | Decodes WebP uploads and resamples brand images into their stored sizes. Stores and sends nothing: the application stores the PNGs it encodes with the standard library | No | 2026-12-13, pull request 471: `webp` (decoder only) and `draw` (`CatmullRom.Scale`) read; pure Go | Adopted. The PHP application uses GD; the two builds' pixels differ slightly, the sizes do not |
 | `golang.org/x/net` | v0.64.0 | The Go authors (BSD-3-Clause) | `idna` turns a custom domain written in another script into the ASCII host it is stored as, as PHP's `idn_to_ascii` does. Sends nothing | No | 2026-12-13, Part 13d: only `idna` (UTS #46, transitional) read; pure Go; already in the module graph through other dependencies | Adopted |
 | `codeberg.org/go-pdf/fpdf` | v0.12.0 | The Go-PDF authors (MIT) | Writes invoices and credit notes as PDF (`support/pdf`): pages, text, rules and the part of each font used. Stores and sends nothing | No | 2026-12-14, T079: the paths used were read (TrueType fonts from memory, text output and measuring); pure Go, no cgo, and only its root package is built, so its barcode and PDF import modules are not. A character past U+FFFE would index outside its width table, so `pdf.Clean` replaces those first | Adopted (research R17). DejaVu Sans 2.37, the fonts dompdf uses, is embedded with its licence ([`support/pdf/fonts`](support/pdf/fonts/LICENSE)) |
+
+Not adopted for card payments (pull request 531, T078): stripe-go. This build asks Stripe
+a dozen things, form-encoded over HTTPS, and checks one HMAC-SHA256 signature, which the
+standard library does ([`support/stripe`](support/stripe/stripe.go)). It sends the API
+version the PHP application's stripe-php pins, so both builds read the same answers;
+stripe-go pins its own. Tests hold each request to the one stripe-php sends.

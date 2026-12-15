@@ -67,6 +67,12 @@ type Example struct {
 	Runtime *RuntimeExchange `json:"runtime"`
 	// Runtimes are the requests, in order, when it asked the runtime more than once.
 	Runtimes []RuntimeExchange `json:"runtimes"`
+	// Stripe is what the PHP application asked Stripe, in order, and what the fake
+	// Stripe answered (tests/feature/stripe_payments_test.go).
+	Stripe []StripeExchange `json:"stripe"`
+	// Signed is how many seconds before it was sent a Stripe event was signed, when its
+	// signature is a real one: the test signs the bytes it sends itself.
+	Signed *int64 `json:"signed"`
 	// Moments are the places in the body (dotted paths) that hold the time the request
 	// was answered: they must hold a time in either answer, not the same one.
 	Moments []string `json:"moments"`
@@ -84,6 +90,17 @@ type Example struct {
 	// Patterned are the places in the body (dotted paths) that hold a secret made while
 	// answering, each with the pattern it must match in either answer.
 	Patterned map[string]string `json:"patterned"`
+}
+
+// StripeExchange is one request to Stripe, its parameters form-encoded as stripe-php
+// writes them, and its answer; a status of 0 is no answer at all.
+type StripeExchange struct {
+	Method string  `json:"method"`
+	Path   string  `json:"path"`
+	Params string  `json:"params"`
+	Key    *string `json:"key"`
+	Status int     `json:"status"`
+	Body   string  `json:"body"`
 }
 
 // RuntimeExchange is one request to the device runtime and its answer.

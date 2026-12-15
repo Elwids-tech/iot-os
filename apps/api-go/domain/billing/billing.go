@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"app/domain/authentication"
@@ -189,4 +190,18 @@ func later(ctx context.Context, call func(context.Context) error) error {
 	}
 
 	return call(ctx)
+}
+
+// changed runs a change in a transaction, and what it registered with `later` once the
+// outermost transaction has committed.
+func changed(ctx context.Context, change func(ctx context.Context) error) error {
+	if _, waits := ctx.Value(afterCommitKey{}).(*afterCommit); waits {
+		return db.Transaction(ctx, change)
+	}
+	committed := &afterCommit{}
+	if err := db.Transaction(ctx, func(ctx context.Context) error { return change(committed.collect(ctx)) }); err != nil {
+		return err
+	}
+
+	return committed.run(ctx)
 }

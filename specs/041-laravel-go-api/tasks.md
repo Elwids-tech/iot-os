@@ -1531,6 +1531,18 @@ Notes from building Phase 4:
   assignment in force at 00:00, alert and data point overage per assignment, tax at
   the account's rate and the account's credit as a last line. The rules gained
   `not_in`. Issuing and credit notes attach the PDF, so they wait for T079.
+  Part 13k (#531) ports card payments through Stripe (6 operations): the Checkout page
+  where an owner saves a card, forgetting it, the page that pays an issued invoice, the
+  owner's return from it, Stripe's signed webhook, and staff checking pending payments
+  with Stripe. `support/stripe` is the client, on the standard library: form-encoded
+  requests in stripe-php's order with its pinned API version, its errors, and webhook
+  signatures with their tolerance. `ChargeInvoice` is a job of the Go worker and
+  `billing:payment-reminders` queues it. The replay gives both builds a fake Stripe and
+  compares every request: method, path, parameters and idempotency key, then the rows,
+  audit events, notices and emails. Deliberately different: a signature header with a
+  part that has no `=` answers 403 (PHP fails with 500), and an event whose metadata
+  names something that is not a UUID is ignored (PHP asks PostgreSQL and fails). Issuing
+  an invoice queues attempt 1, with T079.
 - [x] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
   the PHP one. Invoices and credit notes as PDF for platform staff (drafts too) and for
   an account's owner (4 operations), typeset in Go (`support/pdf`), their text compared
@@ -1675,8 +1687,7 @@ Notes from building Phase 4:
   Part 17c ports billing's six: `billing:prune`, `billing:end-trials` (with the 7-day
   and 1-day reminders), `billing:device-peaks`, `billing:retention-warnings`,
   `billing:draft-invoices` and `billing:payment-reminders`, each with `--now`. Card
-  charges wait for the Stripe port: with payments on, a card due a charge fails the
-  run once the reminders and past-due flags are done.
+  charges waited for the Stripe port, which queues them now (T078, Part 13k).
 
   Part 17d ports `adapters:check-certificates`: the notices and the mail to the
   organization's people with Device.manage, in the organization's brand when one is in
@@ -1699,9 +1710,9 @@ Notes from building Phase 4:
   stay in the PHP `migrate` tool.
 
   Done: the parity test's waiting list is empty. Every task and command PHP defines has
-  its Go counterpart, the schedule is held to PHP's cadence and overlap locks, and the
-  card charges of `billing:payment-reminders` stay blocked on the Stripe port
-  ([scheduler.md](scheduler.md#blocked)).
+  its Go counterpart, the schedule is held to PHP's cadence and overlap locks, and
+  `billing:payment-reminders` charges saved cards since the Stripe port (T078, Part 13k;
+  [scheduler.md](scheduler.md#card-charges)).
 - [x] T084 [US4] Release image and release tooling for a Go build, refusing to
   assemble one while switch-record.md is incomplete (FR-006). `release.json` names
   `"api_build": "go"` and `API_GO_IMAGE`; `deploy/release/compose.api-go.yml` moves the
