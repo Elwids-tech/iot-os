@@ -58,6 +58,10 @@ type BillingMail struct {
 	Amount        int64  `json:"amount,omitempty"`
 	// A reminder's due day ("8 December 2026"; PaymentMail::reminder).
 	DueAt string `json:"due_at,omitempty"`
+	// Why a payment failed (nil: no reason was given), and how it was made: "card" or
+	// "checkout" (PaymentMail::failed).
+	Reason *string `json:"reason,omitempty"`
+	Method string  `json:"method,omitempty"`
 }
 
 // SendNotice is Notices::send for the other domains that mail an account's owners: the
@@ -170,6 +174,8 @@ func (m BillingMail) render(portal string) (string, string) {
 		return m.trial(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID)
 	case "payment_reminder":
 		return m.paymentReminder(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID + "&invoice=" + m.InvoiceUUID)
+	case "payment_failed":
+		return m.paymentFailed(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID + "&invoice=" + m.InvoiceUUID)
 	case "receipt":
 		return m.receipt(strings.TrimRight(portal, "/") + "/billing?account=" + m.AccountUUID + "&invoice=" + m.InvoiceUUID)
 	default:
@@ -370,6 +376,27 @@ func (m BillingMail) receipt(link string) (string, string) {
 	lead := fmt.Sprintf("We received %s for invoice %s for the billing account %s. Thank you.", money, m.InvoiceNumber, m.AccountName)
 
 	return subject, strings.Join([]string{lead, "See the invoice: " + link, "You receive this as an owner of this billing account."}, "\n\n") + "\n"
+}
+
+// paymentFailed is PaymentMail::failed: a charge to the saved card, or a payment on
+// Stripe's page, that did not go through, with the card issuer's reason.
+func (m BillingMail) paymentFailed(link string) (string, string) {
+	money := m.Currency + " " + moneyFormat(m.Amount)
+	subject := fmt.Sprintf("Payment failed for invoice %s: %s", m.InvoiceNumber, m.AccountName)
+	lead := fmt.Sprintf("Charging %s to the saved card for invoice %s, for the billing account %s, failed.", money, m.InvoiceNumber, m.AccountName)
+	action := "Pay the invoice or update the card"
+	if m.Method == checkoutPayment {
+		lead = fmt.Sprintf("Paying %s for invoice %s, for the billing account %s, on Stripe's page did not go through.", money, m.InvoiceNumber, m.AccountName)
+		action = "Pay the invoice"
+	}
+	parts := []string{lead}
+	// PHP means to say that the card issuer gave no reason, but its mail's own null reason
+	// hides those words from the view.
+	if m.Reason != nil && *m.Reason != "" {
+		parts = append(parts, "Reason: "+*m.Reason)
+	}
+
+	return subject, strings.Join(append(parts, action+": "+link, "You receive this as an owner of this billing account."), "\n\n") + "\n"
 }
 
 // paymentReminder is PaymentMail::reminder: an issued invoice still to pay, on its due

@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/config"
 
 	"app/support/passport"
+	"app/support/stripe"
 	"app/support/webpush"
 )
 
@@ -231,6 +232,11 @@ type Billing struct {
 	Currency string
 	// StripeSecret and StripeWebhookSecret: card payments are on when both are set.
 	StripeSecret, StripeWebhookSecret string
+	// StripeWebhookTolerance is how many seconds old an event's signature may be
+	// (STRIPE_WEBHOOK_TOLERANCE), and StripeURL is Stripe's API: another address only
+	// where a test stands in for it (STRIPE_API_URL, which PHP has not).
+	StripeWebhookTolerance int
+	StripeURL              string
 	// RetentionGraceDays is how long cleanup keeps the previous period after a billing
 	// change shortens an organization's retention (BILLING_RETENTION_GRACE_DAYS).
 	RetentionGraceDays int
@@ -406,17 +412,19 @@ func Read(env *config.Env) Settings {
 		AppKey:               passport.Key(env.String("APP_KEY", "")),
 		AgentRedirectDomains: compact(strings.Split(env.String("IOT_AGENTS_REDIRECT_DOMAINS", "*"), ",")),
 		Billing: Billing{
-			Currency:            strings.ToUpper(env.String("BILLING_CURRENCY", "USD")),
-			StripeSecret:        env.String("STRIPE_SECRET", ""),
-			StripeWebhookSecret: env.String("STRIPE_WEBHOOK_SECRET", ""),
-			RetentionGraceDays:  phpInt(env.String("BILLING_RETENTION_GRACE_DAYS", "30")),
-			DefaultSMS:          phpInt(env.String("BILLING_DEFAULT_SMS_ALLOWANCE", "0")),
-			UsageStaleSeconds:   phpInt(env.String("BILLING_USAGE_REPORT_STALE_SECONDS", "300")),
-			InvoiceDueDays:      phpInt(env.String("BILLING_INVOICE_DUE_DAYS", "14")),
-			InvoiceWaitDays:     phpInt(env.String("BILLING_INVOICE_WAIT_DAYS", "3")),
-			CardMinimum:         phpInt(env.String("BILLING_CARD_MINIMUM", "50")),
-			TwilioAccountSID:    env.String("TWILIO_ACCOUNT_SID", ""),
-			TwilioFrom:          env.String("TWILIO_FROM", ""),
+			Currency:               strings.ToUpper(env.String("BILLING_CURRENCY", "USD")),
+			StripeSecret:           env.String("STRIPE_SECRET", ""),
+			StripeWebhookSecret:    env.String("STRIPE_WEBHOOK_SECRET", ""),
+			StripeWebhookTolerance: phpInt(env.String("STRIPE_WEBHOOK_TOLERANCE", "300")),
+			StripeURL:              env.String("STRIPE_API_URL", stripe.DefaultURL),
+			RetentionGraceDays:     phpInt(env.String("BILLING_RETENTION_GRACE_DAYS", "30")),
+			DefaultSMS:             phpInt(env.String("BILLING_DEFAULT_SMS_ALLOWANCE", "0")),
+			UsageStaleSeconds:      phpInt(env.String("BILLING_USAGE_REPORT_STALE_SECONDS", "300")),
+			InvoiceDueDays:         phpInt(env.String("BILLING_INVOICE_DUE_DAYS", "14")),
+			InvoiceWaitDays:        phpInt(env.String("BILLING_INVOICE_WAIT_DAYS", "3")),
+			CardMinimum:            phpInt(env.String("BILLING_CARD_MINIMUM", "50")),
+			TwilioAccountSID:       env.String("TWILIO_ACCOUNT_SID", ""),
+			TwilioFrom:             env.String("TWILIO_FROM", ""),
 		},
 		Assistant: Assistant{
 			Enabled:     truthy(env.String("IOT_ASSISTANT_ENABLED", "")),

@@ -235,6 +235,7 @@ var Operations = []Operation{
 	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/adjustments", Handler: billing.AddAdjustment, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/billing/invoices/{invoice}/adjustments/{line}", Handler: billing.RemoveAdjustment, SignedIn: true},
 	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/payments", Handler: billing.RecordPayment, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/admin/billing/invoices/{invoice}/reconcile", Handler: billing.ReconcileInvoice, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/billing/credit-notes/{creditNote}.csv", Handler: billing.PlatformCreditNoteCSV, SignedIn: true},
 	{Method: http.MethodPut, Path: "/v1/admin/organizations/{organization}/billing-account", Handler: billing.MoveOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/building-writes", Handler: administration.PlatformBuildingWrites, SignedIn: true},
@@ -307,6 +308,13 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/invoices/{invoice}", Handler: billing.OwnedInvoice, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/invoices/{invoice}.csv", Handler: billing.OwnedInvoiceCSV, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/billing-accounts/{billingAccount}/credit-notes/{creditNote}.csv", Handler: billing.OwnedCreditNoteCSV, SignedIn: true},
+	// Cards and online payments on Stripe's pages; 404 while payments are off.
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/payment-method/checkout", Handler: billing.PaymentMethodCheckout, SignedIn: true},
+	{Method: http.MethodDelete, Path: "/v1/billing-accounts/{billingAccount}/payment-method", Handler: billing.RemovePaymentMethod, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/invoices/{invoice}/checkout", Handler: billing.InvoiceCheckout, SignedIn: true},
+	{Method: http.MethodPost, Path: "/v1/billing-accounts/{billingAccount}/invoices/{invoice}/checkout/returned", Handler: billing.InvoiceCheckoutReturned, SignedIn: true},
+	// Stripe's signed events, outside the contract.
+	{Method: http.MethodPost, Path: "/stripe/webhook", Handler: billing.StripeWebhook, LargeJSON: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/usage", Handler: billing.OrganizationUsage, SignedIn: true, Organization: true},
 	// The device runtime's own routes, outside the public contract.
 	{Method: http.MethodGet, Path: "/internal/devices/state", Handler: devices.RuntimeState, Runtime: true},

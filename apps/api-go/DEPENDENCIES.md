@@ -42,3 +42,9 @@ runtime also uses, and `toolchain go1.27.5` is what builds this application, bec
 | `github.com/yuin/goldmark` | v1.8.7 | Yusuke Inuzuka (MIT) | Renders the Help library's Markdown as HTML, as the PHP application does with League CommonMark (`html_input: strip`, no unsafe links). Stores and sends nothing | No | 2026-12-09, pull request 13h: the parser, the HTML renderer and its raw HTML and dangerous address handling read; pure Go, no cgo. Its output equalled League CommonMark 2.10's on all 213 sections of the library; raw HTML is left out by a renderer of our own, as `strip` does | Adopted |
 | `golang.org/x/image` | v0.49.0 | The Go authors (BSD-3-Clause) | Decodes WebP uploads and resamples brand images into their stored sizes. Stores and sends nothing: the application stores the PNGs it encodes with the standard library | No | 2026-12-13, pull request 471: `webp` (decoder only) and `draw` (`CatmullRom.Scale`) read; pure Go | Adopted. The PHP application uses GD; the two builds' pixels differ slightly, the sizes do not |
 | `golang.org/x/net` | v0.64.0 | The Go authors (BSD-3-Clause) | `idna` turns a custom domain written in another script into the ASCII host it is stored as, as PHP's `idn_to_ascii` does. Sends nothing | No | 2026-12-13, Part 13d: only `idna` (UTS #46, transitional) read; pure Go; already in the module graph through other dependencies | Adopted |
+
+Not adopted for card payments (pull request 531, T078): stripe-go. This build asks Stripe
+a dozen things, form-encoded over HTTPS, and checks one HMAC-SHA256 signature, which the
+standard library does ([`support/stripe`](support/stripe/stripe.go)). It sends the API
+version the PHP application's stripe-php pins, so both builds read the same answers;
+stripe-go pins its own. Tests hold each request to the one stripe-php sends.

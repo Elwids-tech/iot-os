@@ -13,10 +13,12 @@ import (
 
 	"go.laravel.com/cache"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/queuetest"
 	"go.laravel.com/schedule"
 	"go.laravel.com/storage"
 
 	"app/commands"
+	"app/domain/billing"
 	"app/tests"
 )
 
@@ -404,6 +406,7 @@ func Test_scheduled_commands_do_what_PHP_does(t *testing.T) {
 		{"scheduler.billing-waiting", "billing:draft-invoices"},
 		{"scheduler.billing-drafts", "billing:draft-invoices"},
 		{"scheduler.billing-payments", "billing:payment-reminders"},
+		{"scheduler.billing-charges", "billing:payment-reminders"},
 		{"scheduler.certificates", "adapters:check-certificates"},
 		{"scheduler.reset-two-step", `auth:reset-two-step Locked-Out@Example.test --reason="Checked by phone"`},
 		{"scheduler.reprovision-broker", "devices:reprovision-broker"},
@@ -429,6 +432,10 @@ func Test_scheduled_commands_do_what_PHP_does(t *testing.T) {
 				client, runtime = tests.NewWithRuntimeEnv(t, env)
 				runtime.Expect(run.key, output.Runtimes)
 				defer runtime.Done()
+			}
+			if env["STRIPE_SECRET"] != "" {
+				// The charges wait in the queue, as PHP's did: nothing asks Stripe here.
+				queuetest.New(client)
 			}
 			var setup, left, line string
 			for into, name := range map[*string]string{&setup: run.key + ".setup", &left: run.key + ".left"} {
@@ -515,22 +522,26 @@ func Test_branding_prune_assets_deletes_orphaned_folders(t *testing.T) {
 	}
 }
 
-// With card payments on, billing:payment-reminders sends its reminders and flags, then
-// stops at a saved card due a charge: charging needs the Stripe port, which this build
-// does not have yet.
-func Test_billing_payment_reminders_stop_at_a_card_charge(t *testing.T) {
-	client := tests.NewWithEnv(t, map[string]string{"STRIPE_SECRET": "sk_test_scheduler", "STRIPE_WEBHOOK_SECRET": "whsec_scheduler"})
-	exec(t, client, `insert into public.billing_accounts (id, uuid, name, pm_type, pm_last_four, created_at, updated_at)
-		values (989109, '00000000-0000-4000-8000-000000989109', 'Scheduler Card', 'visa', '4242', now(), now())`)
-	exec(t, client, `insert into public.billing_account_owners (billing_account_id, user_id, created_at)
-		values (989109, (select id from public.users where email = 'admin@example.test'), now())`)
-	exec(t, client, `insert into public.billing_invoices (uuid, billing_account_id, month, status, number, currency, amount_due, due_at, payment_status, drafted_at, issued_at, created_at, updated_at)
-		values ('00000000-0000-4000-8000-0000000e9701', 989109, '2026-01-01', 'issued', 'SCH-CARD', 'USD', 500, now() - interval '1 hour', 'pending', now(), now(), now(), now())`)
-	result := client.Command("billing:payment-reminders").AssertFailed()
-	if text := result.Stdout + result.Stderr; !strings.Contains(text, "Stripe port") {
-		t.Errorf("the command said %s", text)
+// With card payments on, billing:payment-reminders queues a charge for each saved card due
+// one: attempt 2 on the due date and 3 seven days after, unless it was made already or a
+// payment is still processing (what it says and leaves is compared with PHP's above).
+func Test_billing_payment_reminders_queue_card_charges(t *testing.T) {
+	var setup string
+	if err := json.Unmarshal(tests.Recorded(t, "scheduler.billing-charges.setup").Request.Body, &setup); err != nil {
+		t.Fatal(err)
 	}
-	if sent := value[int64](t, client, `select count(*) from public.billing_notices where billing_account_id = 989109 and key like '%:due'`); sent != 1 {
-		t.Errorf("%d reminders", sent)
+	client := tests.NewWithEnv(t, map[string]string{"STRIPE_SECRET": "sk_test_scheduler", "STRIPE_WEBHOOK_SECRET": "whsec_scheduler"})
+	jobs := queuetest.New(client)
+	exec(t, client, setup)
+	client.Command("billing:payment-reminders").AssertSuccessful()
+	charges := map[int64]int{}
+	for _, queued := range jobs.Pushed[billing.ChargeInvoice]() {
+		if queued.Queue != "default" {
+			t.Errorf("a charge is queued on %q", queued.Queue)
+		}
+		charges[queued.Job.Invoice] = queued.Job.Attempt
+	}
+	if len(charges) != 2 || charges[989701] != 2 || charges[989702] != 3 {
+		t.Errorf("queued the charges %v", charges)
 	}
 }
