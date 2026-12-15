@@ -1746,6 +1746,8 @@ Notes from building Phase 4:
   open. The isolation check: none of 10,000 requests answered across organizations.
   Invoices, their PDF and mail, and card payments with Stripe's test keys: a saved card,
   a charge, a declined one, a payment from the pay link, a replayed event.
+  `verify-api-carry-over.mjs` from PHP to Go and back: passwords, two-step sign-in,
+  passkeys, tokens, roles and the activity log all carry over.
   Two faults were found in this build and fixed, each with a test: the API and the
   adapter worker kept their cache under different keys, so a batch of activations never
   finished; and a write stopped when its sender left. The rest was in the checks, which
