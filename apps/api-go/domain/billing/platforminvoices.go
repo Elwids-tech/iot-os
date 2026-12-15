@@ -197,21 +197,32 @@ func PlatformInvoiceCSV(r *web.Request) *web.Response {
 	return download(body, invoice.filename()+".csv", "text/csv; charset=utf-8")
 }
 
-// PlatformCreditNoteCSV downloads a credit note as CSV (`v1.admin.billing.credit-notes.csv`).
-func PlatformCreditNoteCSV(r *web.Request) *web.Response {
+// platformCreditNote is the credit note the path names; route binding answers before the
+// permission is checked.
+func platformCreditNote(r *web.Request) (*creditNoteRow, *web.Response) {
 	uuid := r.PathValue("creditNote")
 	rows, err := db.Select[creditNoteRow](r, `select `+creditNoteColumns+` where note.uuid = ?::uuid`, uuid)
 	if err != nil {
-		return web.Fail(err)
+		return nil, web.Fail(err)
 	}
 	if len(rows) == 0 {
-		return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+creditNoteClass+"] "+uuid))
+		return nil, api.Early(api.Message(http.StatusNotFound, "No query results for model ["+creditNoteClass+"] "+uuid))
 	}
 	if _, refused := billingStaff(r); refused != nil {
+		return nil, refused
+	}
+
+	return &rows[0], nil
+}
+
+// PlatformCreditNoteCSV downloads a credit note as CSV (`v1.admin.billing.credit-notes.csv`).
+func PlatformCreditNoteCSV(r *web.Request) *web.Response {
+	note, refused := platformCreditNote(r)
+	if refused != nil {
 		return refused
 	}
 
-	return download(creditNoteCSV(rows[0]), rows[0].Number+".csv", "text/csv; charset=utf-8")
+	return download(creditNoteCSV(*note), note.Number+".csv", "text/csv; charset=utf-8")
 }
 
 // InvoiceEvent is one entry of an invoice's history.

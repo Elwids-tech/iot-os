@@ -417,6 +417,10 @@ func matches(t testing.TB, name string, res *webtest.Response, rewrite map[strin
 			if problem := sameZip([]byte(res.Body), content); problem != "" {
 				differs("the archives differ: %s", problem)
 			}
+		} else if res.Body != string(content) && bytes.HasPrefix(content, []byte("%PDF")) {
+			if problem := SamePDF(t, name, []byte(res.Body), content); problem != "" {
+				differs("the documents differ: %s", problem)
+			}
 		} else if res.Body != string(content) {
 			differs("the bytes differ: %d of them, the PHP application sends %d", len(res.Body), len(content))
 		}

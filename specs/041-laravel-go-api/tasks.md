@@ -1519,7 +1519,7 @@ Notes from building Phase 4:
   staff the invoice list and its filters, the accounts whose invoice waits for final
   usage, an invoice with its history, and its CSV. CSV is written as fputcsv writes it
   (a field with a space is quoted). A path such as `{invoice}.csv` shares the route of
-  its bare wildcard (`routes.suffixed`), as http.ServeMux cannot match it. PDFs stay
+  its bare wildcard (`routes.suffixed`), as http.ServeMux cannot match it. PDFs came
   with T079.
   Part 13g (#491) ports platform staff's invoice writes (5 operations): drafting a
   month before its usage is final, with a note (a month not begun, one without a plan
@@ -1543,8 +1543,10 @@ Notes from building Phase 4:
   part that has no `=` answers 403 (PHP fails with 500), and an event whose metadata
   names something that is not a UUID is ignored (PHP asks PostgreSQL and fails). Issuing
   an invoice queues attempt 1, with T079.
-- [ ] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
-  the PHP one
+- [x] T079 [US4] Invoices as PDF (research R17); the owner approves the layout beside
+  the PHP one. Invoices and credit notes as PDF for platform staff (drafts too) and for
+  an account's owner (4 operations), typeset in Go (`support/pdf`), their text compared
+  with PHP's. The samples were sent to the owner on 2026-12-14
 - [x] T080 [P] [US4] Port SignUp by the recipe. Part 13a ports its eight operations: the
   form and its checks (a hidden field, a token sealed when the form was shown, three
   seconds to two hours), the limits per address, per email and per browser, the daily

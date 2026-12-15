@@ -315,6 +315,21 @@ development database), and this repository.
   maintainers of a PDF package published a Go port on 2026-12-02 that renders HTML
   through Chrome, WeasyPrint or a rendering service; its dompdf driver still needs
   PHP.
-- **Decision**: deferred to Phase 13, where the choice (that port with one of those
-  renderers, or a typesetting library) is made with the owner looking at the result.
-  The requirement is the same content and an approved layout, not identical bytes.
+- **Requirement**: the same content and a layout the owner approves, not identical
+  bytes.
+- **Decision** (T079, 2026-12-14): typeset in Go with `codeberg.org/go-pdf/fpdf`, a
+  pure Go PDF writer, behind a small package of our own (`apps/api-go/support/pdf`)
+  that knows paragraphs, two columns and tables. It embeds DejaVu Sans, the fonts
+  dompdf uses, and measures as dompdf does (line height, cell padding, column widths by
+  content), so the page looks the same.
+- **Rationale**: one template with two tables does not need an HTML engine. Nothing is
+  added to the image (Chrome, or Python and Pango for WeasyPrint), there is
+  no process to start or sandbox, and a document takes about 10 ms. The cost is that
+  the layout lives in Go code: a change to PHP's `billing/invoice` view is made in
+  `domain/billing/invoicepdf.go` by hand.
+- **Alternatives**: the HTML port with Chrome, WeasyPrint or a service (above);
+  `signintech/gopdf`, also pure Go, which would have done as well.
+- **Proof**: the recorder keeps PHP's PDFs of seven documents (every part shown, nearly
+  empty, a draft, several pages, escaped and non-Latin text, two credit notes), and the
+  tests compare the text poppler reads from both. One difference on purpose: a table's
+  heading stays with its first row, where dompdf can leave it alone at a page's end.

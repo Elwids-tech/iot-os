@@ -5,6 +5,7 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
+	codeberg.org/go-pdf/fpdf v0.12.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.12.0

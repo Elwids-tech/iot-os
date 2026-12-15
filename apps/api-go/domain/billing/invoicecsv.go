@@ -124,11 +124,7 @@ func invoiceCSV(ctx context.Context, invoice invoiceRow) (string, error) {
 		if line.Kind == "adjustment" {
 			note = nil
 		}
-		quantity := line.Quantity
-		if strings.Contains(quantity, ".") {
-			quantity = strings.TrimRight(strings.TrimRight(quantity, "0"), ".")
-		}
-		w.row(line.Position, line.Kind, plainText(line.Description), quantity, decimal(line.UnitPrice), decimalOf(line.Amount), spreadsheetText(note))
+		w.row(line.Position, line.Kind, plainText(line.Description), trimmedQuantity(line.Quantity), decimal(line.UnitPrice), decimalOf(line.Amount), spreadsheetText(note))
 	}
 	w.row()
 	w.row("subtotal", decimalOf(invoice.Subtotal))
