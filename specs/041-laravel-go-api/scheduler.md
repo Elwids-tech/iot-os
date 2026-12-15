@@ -61,8 +61,8 @@ No PHP task uses `onOneServer`; the stack runs one scheduler.
 the `default` queue, attempt 2 on the due date and 3 seven days after, and the worker
 charges it with the attempt's idempotency key. PHP queues one job per invoice and attempt
 (`ShouldBeUnique`); here a second one finds the attempt made, or waits while the first
-runs. Attempt 1 is queued when an invoice is issued, which waits for the invoice PDFs
-(T079).
+runs. Attempt 1 is queued when an invoice is issued (`billing.IssueInvoice`), if its
+account has a card and something is owed.
 
 No scheduled task issues invoices or mails a PDF: `billing:draft-invoices` only drafts.
 
