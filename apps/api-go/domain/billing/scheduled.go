@@ -2,13 +2,13 @@ package billing
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/queue"
 	"go.laravel.com/str"
 
 	"app/domain/administration"
@@ -27,11 +27,6 @@ const (
 	providerEventDays  = 30
 	paymentFollowUpDay = 30
 )
-
-// ErrChargesNeedStripe stops billing:payment-reminders when payments are on and a saved
-// card is due a charge: charging it needs the Stripe port (spec 041), which the Go
-// build does not have yet. The reminders and the past-due flags are done by then.
-var ErrChargesNeedStripe = errors.New("card charges are due, and charging a card needs the Stripe port")
 
 // Pruned is what billing:prune deleted.
 type Pruned struct{ Notices, Buckets, Events, Floors int64 }
@@ -405,8 +400,8 @@ type Reminded struct{ Reminders, Charges, PastDue int }
 
 // PaymentReminders is `billing:payment-reminders`: owners hear on an unpaid invoice's
 // due date and 7 days after, saved cards are charged again, and accounts with an
-// overdue invoice are flagged past due. With payments on, a card due a charge stops it
-// with ErrChargesNeedStripe once the rest is done.
+// overdue invoice are flagged past due. Each charge is queued (ChargeInvoice), attempt 2
+// on the due date and 3 seven days after, unless one as late was already made.
 func PaymentReminders(ctx context.Context, now time.Time) (Reminded, error) {
 	var done Reminded
 	today := dateText(now.UTC())
@@ -444,6 +439,9 @@ func PaymentReminders(ctx context.Context, now time.Time) (Reminded, error) {
 				return done, err
 			}
 			if !tried {
+				if _, err := queue.Dispatch(ctx, ChargeInvoice{Invoice: invoice.ID, Attempt: attempt}); err != nil {
+					return done, err
+				}
 				done.Charges++
 			}
 		}
@@ -468,9 +466,5 @@ func PaymentReminders(ctx context.Context, now time.Time) (Reminded, error) {
 			done.PastDue++
 		}
 	}
-	if done.Charges > 0 {
-		return done, fmt.Errorf("%w: %d invoices", ErrChargesNeedStripe, done.Charges)
-	}
-
 	return done, nil
 }

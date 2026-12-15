@@ -407,6 +407,31 @@ $schedulerRun('scheduler.billing-payments', $schedulerBilling('989107, 989108').
         (select json_agg(json_build_array(id, past_due_since is not null) order by id) from public.billing_accounts where id in (989107, 989108)))::text as left
     SQL);
 
+// With card payments on, a saved card is charged again: attempt 2 on the due date, 3 seven
+// days after, unless that attempt was made; an invoice whose payment is processing waits,
+// and an account with no card is only reminded. The charges are queued, not made.
+$schedulerStripeBefore = ['STRIPE_SECRET' => getenv('STRIPE_SECRET'), 'STRIPE_WEBHOOK_SECRET' => getenv('STRIPE_WEBHOOK_SECRET')];
+$schedulerRun('scheduler.billing-charges', $schedulerBilling('989109, 989110').<<<'SQL'
+    update public.billing_accounts set stripe_id = 'cus_scheduler', pm_type = 'visa', pm_last_four = '4242' where id = 989109;
+    insert into public.billing_invoices (id, uuid, billing_account_id, month, status, number, currency, amount_due, due_at, payment_status, drafted_at, issued_at, created_at, updated_at)
+    select 989700 + n, ('00000000-0000-4000-8000-0000000e970' || n)::uuid, account, make_date(2026, n, 1), 'issued', 'SCH-CARD-' || n, 'USD', 500, now() - due, 'pending', now(), now(), now(), now()
+      from (values (1, 989109, interval '1 hour'), (2, 989109, interval '8 days'), (3, 989109, interval '8 days'), (4, 989109, interval '1 hour'), (5, 989110, interval '1 hour')) as v(n, account, due);
+    insert into public.billing_payments (uuid, invoice_id, amount, method, attempt, status, status_at, created_at, updated_at) values
+        ('00000000-0000-4000-8000-0000000e9711', 989703, 500, 'card', 3, 'failed', now(), now(), now()),
+        ('00000000-0000-4000-8000-0000000e9712', 989704, 500, 'card', 1, 'pending', now(), now(), now());
+    SQL, 'billing:payment-reminders', <<<'SQL'
+    select json_build_array(
+        (select json_agg(right(key, 7) order by key) from public.billing_notices where billing_account_id in (989109, 989110)),
+        (select json_agg(json_build_array(id, past_due_since is not null) order by id) from public.billing_accounts where id in (989109, 989110)))::text as left
+    SQL, ['STRIPE_SECRET' => 'sk_test_scheduler', 'STRIPE_WEBHOOK_SECRET' => 'whsec_scheduler']);
+foreach ($schedulerStripeBefore as $variable => $value) {
+    putenv($value === false ? $variable : "{$variable}={$value}");
+    unset($_ENV[$variable], $_SERVER[$variable]);
+    if ($value !== false) {
+        $_ENV[$variable] = $_SERVER[$variable] = $value;
+    }
+}
+
 // A certificate made for this test (no key kept), for the platform's side of a connection.
 $schedulerPem = implode("\n", [
     '-----BEGIN CERTIFICATE-----',

@@ -54,17 +54,17 @@ Go schedule is the table `commands.Tasks` in `apps/api-go/commands/schedule.go`.
 
 No PHP task uses `onOneServer`; the stack runs one scheduler.
 
-### Blocked
+### Card charges
 
-These wait for the owner's decisions on the Stripe port and the invoice PDFs:
+`billing:payment-reminders` charges a saved card again as PHP does, with card payments on
+(both Stripe secrets set): it queues `billing.ChargeInvoice` (PHP's job of that name) on
+the `default` queue, attempt 2 on the due date and 3 seven days after, and the worker
+charges it with the attempt's idempotency key. PHP queues one job per invoice and attempt
+(`ShouldBeUnique`); here a second one finds the attempt made, or waits while the first
+runs. Attempt 1 is queued when an invoice is issued, which waits for the invoice PDFs
+(T079).
 
-- The card charges of `billing:payment-reminders`: PHP queues `ChargeInvoice` on an
-  invoice's due date and 7 days after. The Go build sends the reminders and sets the
-  past-due flags as PHP does; with card payments on (both Stripe secrets set) and a
-  card due a charge, it then fails the run, naming the missing Stripe port. With
-  payments off, as on the pilot, it does all that PHP does.
-- No scheduled task issues invoices or mails a PDF: `billing:draft-invoices` only
-  drafts, which needs neither.
+No scheduled task issues invoices or mails a PDF: `billing:draft-invoices` only drafts.
 
 `adapters:check-certificates` mails an organization with a brand in effect in that
 brand, from the brand's name, as PHP's MailBrand does (`branding.MailBrand`).
@@ -87,7 +87,7 @@ brand, from the brand's name, as PHP's MailBrand does (`branding.MailBrand`).
 | `sign-ups:prune` | scheduled | `sign-ups:prune` |
 | `passport:purge` (laravel/passport) | scheduled | `passport:purge` |
 | `adapters:check-certificates` | scheduled | `adapters:check-certificates` |
-| `billing:device-peaks`, `billing:draft-invoices`, `billing:end-trials`, `billing:payment-reminders`, `billing:prune`, `billing:retention-warnings` | scheduled | the same names; `billing:payment-reminders` card charges blocked (above) |
+| `billing:device-peaks`, `billing:draft-invoices`, `billing:end-trials`, `billing:payment-reminders`, `billing:prune`, `billing:retention-warnings` | scheduled | the same names |
 | `branding:check-addresses` | scheduled | `branding:check-addresses` |
 | `branding:prune-assets` | scheduled | `branding:prune-assets` |
 | `branding:serving-name` | release check | `branding:serving-name` |

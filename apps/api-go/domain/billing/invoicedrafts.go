@@ -392,7 +392,7 @@ func reloaded(ctx context.Context, id int64) (invoiceRow, error) {
 // with the refusal the change returned.
 func writeInvoice(r *web.Request, status int, change func(ctx context.Context) (int64, error)) *web.Response {
 	var id int64
-	err := db.Transaction(r, func(ctx context.Context) error {
+	err := changed(r, func(ctx context.Context) error {
 		var err error
 		id, err = change(ctx)
 		return err
@@ -674,9 +674,9 @@ func RecordPayment(r *web.Request) *web.Response {
 }
 
 // settle is Payments::settle: an invoice paid in full is marked paid (paid_outside when
-// the last payment was), and the account's past-due flag is brought up to date. Open
-// Checkout pages are expired only while payments are on, which this build has not
-// ported, so there are none.
+// the last payment was), its Checkout pages still open are closed once the change
+// commits, and the account's past-due flag is brought up to date. One already settled,
+// credited included, keeps its status.
 func settle(ctx context.Context, invoice int64) error {
 	locked, err := reloaded(ctx, invoice)
 	if err != nil {
@@ -695,6 +695,14 @@ func settle(ctx context.Context, invoice int64) error {
 				updated_at = ? where id = ?`, invoice, laravelNow(ctx), invoice); err != nil {
 				return err
 			}
+			if locked, err = reloaded(ctx, invoice); err != nil {
+				return err
+			}
+		}
+	}
+	if locked.Outstanding <= 0 {
+		if err := later(ctx, func(ctx context.Context) error { return ExpireCheckouts(ctx, invoice) }); err != nil {
+			return err
 		}
 	}
 

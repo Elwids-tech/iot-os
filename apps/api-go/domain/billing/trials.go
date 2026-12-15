@@ -342,3 +342,24 @@ func ConvertTrial(r *web.Request) *web.Response {
 		return trialEnded(ctx, account, open, next, at, "trial_converted", &user.ID, true)
 	}, nil)
 }
+
+// paymentMethodAdded is Trials::paymentMethodAdded: a card saved on an account whose
+// trial ended without one starts the paid plan at once, charged from the next day
+// (FR-050). During a trial a card changes nothing until the trial ends.
+func paymentMethodAdded(ctx context.Context, account *accountRow) error {
+	open, err := currentAssignment(ctx, account.ID)
+	if err != nil || open == nil || open.Kind != "trial_unpaid" {
+		return err
+	}
+	plan, err := assignmentPlan(ctx, open)
+	if err != nil {
+		return err
+	}
+	at := stampNow(ctx)
+	next, err := replaceAssignment(ctx, open, account.ID, plan, "paid", nil, "payment_method_added", nil, at)
+	if err != nil {
+		return err
+	}
+
+	return trialEnded(ctx, account, open, next, at, "payment_method_added", nil, true)
+}
