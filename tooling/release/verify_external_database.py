@@ -17,7 +17,7 @@ import tempfile
 import uuid
 
 import yaml
-from manage import ROOT, RELEASE, SECRET_KEYS, IMAGES, read_env, private_write
+from manage import ROOT, RELEASE, SECRET_KEYS, IMAGES, passkeys_secret, read_env, private_write
 
 
 def execute(args, *, check=True, **kwargs):
@@ -45,9 +45,10 @@ def main():
         env = read_env(RELEASE/'environment.example')
         env.update({key: secrets.token_hex(32) for key in SECRET_KEYS})
         env.update({key: 'unused-local-fixture:check' for key in IMAGES})
-        env.update(DATABASE_HOST=address, STATE_DIR=str(root/'state'), CONFIG_DIR=str(root/'private'),
+        # manage.py names the services to expect from its inventory.
+        env.update(DATABASE_HOST=address, EXPECTED_SERVICES='api', STATE_DIR=str(root/'state'), CONFIG_DIR=str(root/'private'),
                    APP_KEY='base64:'+base64.b64encode(secrets.token_bytes(32)).decode(),
-                   DEVICE_BROKER_ADMIN_TOKEN=secrets.token_hex(32), MOSQUITTO_ADMIN_PASSWORD=secrets.token_hex(32), MAIL_USERNAME='fixture', MAIL_PASSWORD='fixture',
+                   DEVICE_BROKER_ADMIN_TOKEN=secrets.token_hex(32), API_GO_DB_PASSWORD=secrets.token_hex(32), PASSKEYS_USER_HANDLE_SECRET=passkeys_secret(), MOSQUITTO_ADMIN_PASSWORD=secrets.token_hex(32), MAIL_USERNAME='fixture', MAIL_PASSWORD='fixture',
                    MAIL_FROM_ADDRESS='fixture@example.test', ALERT_EMAIL='fixture@example.test',
                    ACME_EMAIL='fixture@example.test', COMPOSE_PROJECT_NAME=name)
         private_write(root/'environment', ''.join(f'{k}={json.dumps(v)}\n' for k,v in env.items()))
@@ -70,7 +71,6 @@ def main():
         for service in ('runtime', 'runtime-migrate'):
             assert '@'+address+':5432/' in app['services'][service]['environment']['DEVICE_DATABASE_URL'], service
         assert app['services']['timescaledb']['profiles'] == ['local-database']
-        assert 'timescaledb' not in app['services']['container-metrics']['environment']['EXPECTED_SERVICES'].split(',')
         server = copy.deepcopy(database['services']['timescaledb'])
         assert server['ports'][0]['host_ip'] == address
         server['ports'] = []  # Fixture publishes no host ports.
@@ -91,6 +91,9 @@ def main():
             client_run('psql', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE TABLE public.recovery_fixture (id integer primary key, payload text); INSERT INTO public.recovery_fixture VALUES (1, $$pilot-data$$)')
             compose('run', '--rm', '--no-deps', '-T', '-e', 'PGPASSWORD='+env['API_DB_PASSWORD'], 'db-client', 'psql', '-U', 'iot_api', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE TABLE public.api_fixture (id integer)')
             compose('run', '--rm', '--no-deps', '-T', '-e', 'PGPASSWORD='+env['RUNTIME_DB_PASSWORD'], 'db-client', 'psql', '-U', 'iot_runtime', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE TABLE device_runtime.runtime_fixture (id integer)')
+            # The Go build's own role (spec 041), created as a Go release creates it.
+            client_run('psql', '-v', 'ON_ERROR_STOP=1', '-q', input=(RELEASE/'api-go-role.sql').read_text().replace('__API_GO_DB_PASSWORD__', env['API_GO_DB_PASSWORD']).encode())
+            compose('run', '--rm', '--no-deps', '-T', '-e', 'PGPASSWORD='+env['API_GO_DB_PASSWORD'], 'db-client', 'psql', '-U', 'iot_api_go', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE TABLE api_go.go_fixture (id integer)')
             rejected = compose('run', '--rm', '--no-deps', '-T', '-e', 'PGPASSWORD=wrong-password', 'db-client', 'psql', '-U', 'iot_api', '-c', 'SELECT 1', check=False)
             assert rejected.returncode != 0, 'Invalid password accepted'
             dump = client_run('pg_dump', '-Fc').stdout

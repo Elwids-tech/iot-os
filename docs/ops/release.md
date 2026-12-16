@@ -87,7 +87,11 @@ then reconcile and remove `DEPLOYMENT_INCOMPLETE` as for any stopped deploy, and
 again.
 
 A Go release needs `API_GO_DB_PASSWORD` in the environment file: 64 hex characters
-(`openssl rand -hex 32`), kept with the other generated secrets. `deploy` creates the
+(`openssl rand -hex 32`), kept with the other generated secrets. An external database
+must also admit the role: add the `iot_api_go` line of
+[`pg_hba.pilot.conf`](../../deploy/release/pg_hba.pilot.conf) to the database host's
+`pg_hba.conf` and run `SELECT pg_reload_conf()`. `deploy` refuses before anything stops
+when it is missing. `deploy` creates the
 role `iot_api_go` after the migrations
 ([`api-go-role.sql`](../../deploy/release/api-go-role.sql)), then runs the Go
 `api:claim` and the Go application's own `migrate` (its sessions, queue and cache
