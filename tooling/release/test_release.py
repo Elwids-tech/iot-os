@@ -202,13 +202,21 @@ class ReleaseTests(unittest.TestCase):
             deployment = self.deployment(temp)
             deployment.env.update(PORTAL_ADDRESSES='on', PORTAL_ADDRESSES_TOKEN='ab'*32)
             answers = {'caddy': '  HTTP/1.1 404 Not Found\n', 'portal': 'window.__IOT_CONFIG__ = {"address":{"state":"not_in_use"}};\n', 'api': ''}
+            answers['me'] = '  HTTP/1.1 421 Misdirected Request\n'
             def compose(*args, **kwargs):
-                return subprocess.CompletedProcess(args, 0, stdout=answers[args[2]])
+                return subprocess.CompletedProcess(args, 0, stdout=answers['me' if '/api/v1/me' in str(args[-1]) else args[2]])
             with patch.object(deployment, 'compose', side_effect=compose) as called:
                 deployment.smoke_portal_addresses()
                 self.assertIn('domain=unclaimed-smoke-check.' + deployment.env['DOMAIN'], called.call_args_list[0].args[-1])
                 self.assertNotIn('ab'*32, ' '.join(map(str, called.call_args_list[0].args)))
                 self.assertIn('Host: unclaimed-smoke-check.' + deployment.env['DOMAIN'], called.call_args_list[1].args)
+                # The API is asked as the page of an unclaimed name asks it, and a build that
+                # does not serve portal addresses fails the check.
+                self.assertIn('Origin: https://unclaimed-smoke-check.' + deployment.env['DOMAIN'], called.call_args_list[2].args[-1])
+                answers['me'] = '  HTTP/1.1 501 Not Implemented\n'
+                with self.assertRaisesRegex(RuntimeError, 'did not answer the page of an unclaimed name with 421'):
+                    deployment.smoke_portal_addresses()
+                answers['me'] = '  HTTP/1.1 421 Misdirected Request\n'
                 answers['caddy'] = '  HTTP/1.1 200 OK\n'
                 with self.assertRaisesRegex(RuntimeError, 'certificate question'):
                     deployment.smoke_portal_addresses()
@@ -227,6 +235,8 @@ class ReleaseTests(unittest.TestCase):
                 text = ' '.join(map(str, args))
                 if args[2] == 'api':
                     return subprocess.CompletedProcess(args, 0, stdout=json.dumps(served) + '\n')
+                if '/api/v1/me' in text:
+                    return subprocess.CompletedProcess(args, 0, stdout='  HTTP/1.1 421 Misdirected Request\n')
                 if 'unclaimed-smoke-check' in text:
                     return subprocess.CompletedProcess(args, 0, stdout='  HTTP/1.1 404 Not Found\n' if args[2] == 'caddy' else '{"address":{"state":"not_in_use"}}')
                 return subprocess.CompletedProcess(args, 0, stdout=state['asked'] if args[2] == 'caddy' else state['config'])

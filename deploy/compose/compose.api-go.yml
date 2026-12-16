@@ -38,9 +38,11 @@ services:
     image: *api-go-image
     build: *api-go-build
     environment: *api-go-environment
-    # The assistant's sources, shared with the PHP build: what one kept, the other reads.
+    # The assistant's sources and the brands' images, shared with the PHP build: what
+    # one kept, the other reads.
     volumes:
       - assistant-private:/app/storage/app/private/assistant
+      - branding-private:/app/storage/app/private/branding
     depends_on:
       api-go-role:
         condition: service_completed_successfully
@@ -76,7 +78,8 @@ services:
     user: "0"
     volumes:
       - assistant-private:/app/storage/app/private/assistant
-    entrypoint: ["chown", "-R", "app:app", "/app/storage/app/private/assistant"]
+      - branding-private:/app/storage/app/private/branding
+    entrypoint: ["chown", "-R", "app:app", "/app/storage/app/private/assistant", "/app/storage/app/private/branding"]
     restart: "no"
     network_mode: none
 

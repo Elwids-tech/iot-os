@@ -1750,6 +1750,25 @@ The portal is a progressive web app (spec 033,
   reset configuration and the cookie jar between requests, and its pull request has to
   test this. Tests that send several requests through one application call
   `PortalAddressFixtures::newRequest()` between them for the same reason.
+- **Every operation open on the Go build did not mean a portal address was served.**
+  The gate list counts operations. A request that came to or from a billing account's
+  address was refused by a middleware of its own, so the report said `correct` 554
+  times while a custom domain answered every call with `not_available_in_this_build`
+  (found on the first day of the Go trial, 12-16; fixed in spec 041's Part 18). The
+  release's smoke check passed, because it only asked for `runtime-config.js` there. It
+  now asks the API as the page of an unclaimed name does and expects `421`. Before a
+  build goes to a deployment with `PORTAL_ADDRESSES=on`, open an address, not only the
+  platform's own portal.
+- **The Go framework puts the session's domain on every cookie that names none.** A
+  custom domain's cookies must be the host's alone, and a response cannot ask for "no
+  domain" once `SESSION_DOMAIN` is set. So `bootstrap/app.go` gives the framework no
+  session domain, and `branding.ApplyAddress` adds `SESSION_DOMAIN` to each cookie
+  except at an address that is a site of its own. A middleware that sets a cookie must
+  run inside it.
+- **An uncaught exception in `tooling/api-go/record-examples.php` exits 0.** Laravel's
+  handler prints it and the script ends without writing the examples, so
+  `prepare-test-db` goes on and fails later with `schema "api_go_test" does not exist`.
+  Run the recorder by hand on a scratch database to see what it threw.
 - **Passkey settings are read from `passkeys.*`, not `fortify.passkeys.*`.** Fortify
   copies its `passkeys` block into `passkeys.*` once, when it registers. Changing
   `fortify.passkeys.allowed_origins` at run time does nothing.
