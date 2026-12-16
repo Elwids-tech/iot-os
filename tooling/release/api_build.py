@@ -22,6 +22,10 @@ specs/041-laravel-go-api/switch-record.md is missing or incomplete. Complete mea
 - no placeholder anywhere: TODO, TBD, FIXME, XXX, YYYY, `<...>`, `...`, `…` or an
   unticked `- [ ]`.
 
+One exception, for the soak itself (ADR-059): a `## Trial` section the owner approved lets
+a Go release be assembled until its `Until:` date, once every other condition is met. Only
+a deployment that says `API_GO_TRIAL=true` in its environment file takes such a release.
+
     api_build.py check   --api-build go                 refuse unless a Go release may be assembled
     api_build.py manifest --api-build php --images DIR --commit SHA --output release.json
 """
@@ -49,6 +53,9 @@ CONDITIONS = (
     "Rehearsal of the switch and the way back",
     "Seven-day soak",
 )
+SOAK = "Seven-day soak"
+TRIAL = "Trial"
+TRIALLED = "run the Go build for the seven-day soak"
 DECISION = "Decision"
 DECIDED = "switch to the Go build"
 PLACEHOLDER = re.compile(r"\b(TODO|TBD|FIXME|XXX|YYYY)\b|<[^>\n]*>|\.\.\.|…|^\s*[-*] \[ \]", re.IGNORECASE | re.MULTILINE)
@@ -107,19 +114,15 @@ def adr_status(path):
     return ""
 
 
-def switch_record_problems(path=SWITCH_RECORD):
-    """What keeps the switch record from being complete; empty when it is."""
-    path = Path(path)
-    if not path.is_file():
-        return [f"{path.name} does not exist: the switch has not been decided (spec 041, T089, FR-026)"]
-    text = path.read_text()
+def condition_problems(text, conditions):
+    """Placeholders and unmet conditions in a record, and the dates the conditions were met."""
     problems = []
     for match in PLACEHOLDER.finditer(text):
         line = text.count("\n", 0, match.start()) + 1
         problems.append(f"line {line} holds a placeholder: {match.group(0).strip()}")
     found = sections(text)
     met = []
-    for heading in CONDITIONS:
+    for heading in conditions:
         if heading not in found:
             problems.append(f"no section '## {heading}'")
             continue
@@ -131,6 +134,46 @@ def switch_record_problems(path=SWITCH_RECORD):
             problems.append(f"'{heading}' has no Met: date (YYYY-MM-DD)")
         else:
             met.append(when)
+    return problems, met
+
+
+def trial_problems(path=SWITCH_RECORD, today=None):
+    """What keeps the soak's trial (ADR-059) from being allowed; empty when it is.
+
+    `today` also refuses a trial that is over. Deploying passes none: a release assembled
+    in time can still be deployed again or restored from a checkpoint.
+    """
+    path = Path(path)
+    if not path.is_file():
+        return [f"{path.name} does not exist"]
+    text = path.read_text()
+    problems, met = condition_problems(text, [heading for heading in CONDITIONS if heading != SOAK])
+    lines = sections(text).get(TRIAL)
+    if lines is None:
+        return [*problems, f"no section '## {TRIAL}': the owner approved no trial"]
+    if field(lines, "Trial").rstrip(".").lower() != TRIALLED.lower():
+        problems.append(f"the trial does not read 'Trial: {TRIALLED}'")
+    if not field(lines, "Approved by"):
+        problems.append("the trial names no one under 'Approved by:'")
+    approved, until = parse_date(field(lines, "Date")), parse_date(field(lines, "Until"))
+    if approved is None or until is None or until <= approved:
+        problems.append("the trial needs a Date: and a later Until: (YYYY-MM-DD)")
+    else:
+        if met and approved < max(met):
+            problems.append("the trial was approved before a condition was met")
+        if today is not None and today > until:
+            problems.append(f"the trial ended on {until}")
+    return problems
+
+
+def switch_record_problems(path=SWITCH_RECORD):
+    """What keeps the switch record from being complete; empty when it is."""
+    path = Path(path)
+    if not path.is_file():
+        return [f"{path.name} does not exist: the switch has not been decided (spec 041, T089, FR-026)"]
+    text = path.read_text()
+    problems, met = condition_problems(text, CONDITIONS)
+    found = sections(text)
     if DECISION not in found:
         problems.append(f"no section '## {DECISION}': the owner's decision is not recorded")
         return problems
@@ -159,20 +202,29 @@ def switch_record_problems(path=SWITCH_RECORD):
     return problems
 
 
-def refuse_incomplete_switch(build, path=SWITCH_RECORD):
-    """Raise unless a release of this build may be assembled or deployed (FR-006)."""
+def refuse_incomplete_switch(build, path=SWITCH_RECORD, trial=False, today=None):
+    """Raise unless a release of this build may be assembled or deployed (FR-006).
+
+    `trial` accepts the soak's trial (ADR-059) where the switch is not decided yet.
+    """
     if build not in BUILDS:
         raise ValueError("The API build must be php or go")
     if build == "php":
         return
     problems = switch_record_problems(path)
-    if problems:
-        raise ValueError("Refusing a Go release: the switch record is incomplete (spec 041, FR-006, FR-025, FR-026):\n  - " + "\n  - ".join(problems))
+    if not problems:
+        return
+    if trial:
+        refused = trial_problems(path, today)
+        if not refused:
+            return
+        problems += [f"trial: {problem}" for problem in refused]
+    raise ValueError("Refusing a Go release: the switch record is incomplete (spec 041, FR-006, FR-025, FR-026):\n  - " + "\n  - ".join(problems))
 
 
 def manifest(build, images_dir, commit, path=SWITCH_RECORD):
     """release.json text from the image digests the workflow recorded, one image.json each."""
-    refuse_incomplete_switch(build, path)
+    refuse_incomplete_switch(build, path, trial=True, today=date.today())
     images = {}
     for image in Path(images_dir).glob("*/image.json"):
         images.update(json.loads(image.read_text()))
@@ -196,7 +248,7 @@ def main(argv=None):
     parser.add_argument("--output", default="release.json")
     args = parser.parse_args(argv)
     if args.command == "check":
-        refuse_incomplete_switch(args.api_build)
+        refuse_incomplete_switch(args.api_build, trial=True, today=date.today())
         print(f"A {args.api_build} release may be assembled.")
         return
     if not args.images or not re.fullmatch(r"[0-9a-f]{40}", args.commit):

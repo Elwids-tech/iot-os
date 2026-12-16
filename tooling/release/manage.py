@@ -359,8 +359,9 @@ class Deployment:
         expected = set(IMAGES)
         actual = set(self.images["images"])
         if self.api_build == "go":
-            # Refused before anything else about the build: no Go release before the switch.
-            api_build.refuse_incomplete_switch("go")
+            # Refused before anything else about the build: no Go release before the switch,
+            # but for the soak's trial where this deployment asks for it (ADR-059).
+            api_build.refuse_incomplete_switch("go", trial=self.env.get("API_GO_TRIAL") == "true")
             expected |= {api_build.GO_IMAGE}
             if actual not in (expected, expected | set(ADAPTER_IMAGES)):
                 raise ValueError("A Go release manifest must contain six application images, API_GO_IMAGE and optionally both adapter images")

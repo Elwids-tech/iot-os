@@ -49,6 +49,13 @@ any image is built and again when the manifest is assembled, while
 is missing or incomplete. `manage.py validate` and `deploy` refuse a Go manifest the
 same way, before anything changes on the host.
 
+One exception is the soak's trial
+([ADR-059](../adr/ADR-059-go-build-trial-on-a-deployment.md)): while the record holds an
+approved `## Trial`, a dispatch can assemble a Go release, and a deployment with
+`API_GO_TRIAL=true` in its environment file takes it. Deploy the PHP release of the same
+commit first: it is the way back. Its manifest is the Go one without `api_build` and
+`API_GO_IMAGE`.
+
 A Go release's `release.json` says `"api_build": "go"` and carries one more image,
 `API_GO_IMAGE` (from `deploy/docker/api-go/Dockerfile`). A manifest without
 `api_build` is a PHP release, so every earlier manifest stays what it was.
