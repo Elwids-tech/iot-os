@@ -19,6 +19,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/authentication"
+	"app/domain/branding"
 	"app/support/api"
 	"app/support/input"
 	"app/support/php"
@@ -117,6 +118,10 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	// Nobody signs up on a billing account's address (spec 036, FR-024).
+	if branding.AddressOf(r.Context()) != nil {
+		current.Open = false
+	}
 	var token *string
 	if current.Open {
 		issued, err := crypt.EncryptString(r, "sign-up|"+strconv.FormatInt(date.Now(r).Unix(), 10))
@@ -176,8 +181,9 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	// A closed sign-up refuses before anything is checked (FR-025).
-	if !current.Open {
+	// A closed sign-up refuses before anything is checked (FR-025), and nobody signs up
+	// on a billing account's address (spec 036, FR-024).
+	if !current.Open || branding.AddressOf(r.Context()) != nil {
 		return web.JSON(map[string]string{"code": "sign_up_closed", "message": "Sign-up is closed."}).WithStatus(http.StatusForbidden)
 	}
 	fields := input.JSON(r)

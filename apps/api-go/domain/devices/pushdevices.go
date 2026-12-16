@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/authentication"
+	"app/domain/branding"
 	"app/support/api"
 	"app/support/php"
 	"app/support/rules"
@@ -46,9 +47,18 @@ func endpointHash(endpoint string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// pushLinks is what a device is tied to: this browser's session and the kept sign-in
-// it came from. The address push was turned on at is always the platform's here: this
-// build refuses requests for a portal address.
+// pushAddress is the portal address push was turned on at, or nil for the platform's
+// own; a later sync from the same browser is the same address (spec 036, FR-032).
+func pushAddress(r *web.Request) *int64 {
+	if address := branding.AddressOf(r.Context()); address != nil {
+		return &address.ID
+	}
+
+	return nil
+}
+
+// pushLinks is what a device is tied to besides its address: this browser's session
+// and the kept sign-in it came from.
 func pushLinks(ctx context.Context, r *web.Request) (session *string, kept *int64, err error) {
 	if id := r.Session().ID(); id != "" {
 		sealed, err := crypt.EncryptString(ctx, id)
@@ -153,13 +163,13 @@ func StorePushDevice(r *web.Request) *web.Response {
 		if len(existing) > 0 {
 			uuid = existing[0].UUID
 			_, err = db.Exec(ctx, `update public.push_devices set endpoint = ?, endpoint_hash = ?, public_key = ?, auth_token = ?, content_encoding = ?, label = ?,
-				session_id = ?, kept_sign_in_id = ?, portal_address_id = null, last_synced_at = ? where id = ?`,
-				sealed[0], endpointHash(endpoint), sealed[1], sealed[2], encoding, label, session, kept, now, existing[0].ID)
+				session_id = ?, kept_sign_in_id = ?, portal_address_id = ?, last_synced_at = ? where id = ?`,
+				sealed[0], endpointHash(endpoint), sealed[1], sealed[2], encoding, label, session, kept, pushAddress(r), now, existing[0].ID)
 		} else {
 			uuid, created = str.UUID(), true
 			_, err = db.Exec(ctx, `insert into public.push_devices (uuid, user_id, created_at, endpoint, endpoint_hash, public_key, auth_token, content_encoding, label,
-				session_id, kept_sign_in_id, portal_address_id, last_synced_at) values (?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, ?)`,
-				uuid, user.ID, now, sealed[0], endpointHash(endpoint), sealed[1], sealed[2], encoding, label, session, kept, now)
+				session_id, kept_sign_in_id, portal_address_id, last_synced_at) values (?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				uuid, user.ID, now, sealed[0], endpointHash(endpoint), sealed[1], sealed[2], encoding, label, session, kept, pushAddress(r), now)
 		}
 		if err != nil {
 			return err
@@ -222,8 +232,8 @@ func SyncPushDevice(r *web.Request) *web.Response {
 			return err
 		}
 		answer["status"], answer["uuid"] = "mine", device.UUID
-		_, err = db.Exec(ctx, `update public.push_devices set session_id = ?, kept_sign_in_id = ?, portal_address_id = null, last_synced_at = ? where id = ?`,
-			session, kept, utcNow(ctx), device.ID)
+		_, err = db.Exec(ctx, `update public.push_devices set session_id = ?, kept_sign_in_id = ?, portal_address_id = ?, last_synced_at = ? where id = ?`,
+			session, kept, pushAddress(r), utcNow(ctx), device.ID)
 
 		return err
 	})

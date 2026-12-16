@@ -24,7 +24,57 @@ func MailBrand(ctx context.Context, organization int64) (*mailmessage.Brand, err
 	if err != nil || len(found) == 0 || found[0].BillingAccountID == nil {
 		return nil, err
 	}
-	account := *found[0].BillingAccountID
+	main, err := MainAddress(ctx, found[0].BillingAccountID)
+	if err != nil {
+		return nil, err
+	}
+	deployment := settings.From(ctx)
+	home, images := strings.TrimRight(deployment.Portal, "/"), strings.TrimRight(deployment.AppURL, "/")
+	if main != nil {
+		home = main.URL
+		// PortalLinks::apiBase: a custom domain serves the API on its own host, and so
+		// does a name where names call it on themselves; else the platform's API host.
+		if main.Kind == "domain" || deployment.SameOriginNames {
+			images = main.URL
+		}
+	}
+
+	return mailBrand(ctx, *found[0].BillingAccountID, found[0].LogoAssetID, home, images)
+}
+
+// MailBrandAt is the brand a mail with no organization carries: that of the portal
+// address the request that caused it came from, while it is in effect, and nil on the
+// platform's own hosts (MailBrand::forHost with PortalLinks::origin, FR-029).
+func MailBrandAt(ctx context.Context) (*mailmessage.Brand, error) {
+	address := AddressOf(ctx)
+	if address == nil || address.BillingAccountID == nil {
+		return nil, nil
+	}
+	deployment := settings.From(ctx)
+	home := PortalURL(deployment, address.Host)
+	images := strings.TrimRight(deployment.AppURL, "/")
+	if address.Kind == "domain" || deployment.SameOriginNames {
+		images = home
+	}
+
+	return mailBrand(ctx, *address.BillingAccountID, nil, home, images)
+}
+
+// PortalAt is the portal a link opens for the request that caused it: its portal
+// address, else the platform's portal (PortalLinks::forRequest).
+func PortalAt(ctx context.Context) string {
+	deployment := settings.From(ctx)
+	if address := AddressOf(ctx); address != nil {
+		return PortalURL(deployment, address.Host)
+	}
+
+	return strings.TrimRight(deployment.Portal, "/")
+}
+
+// mailBrand is the account's brand while it is in effect, headed by the logo given,
+// else the brand's own; home is where its header links and images where its logo is
+// read from.
+func mailBrand(ctx context.Context, account int64, logo *int64, home, images string) (*mailmessage.Brand, error) {
 	brands, err := InEffect(ctx, []int64{account})
 	if err != nil {
 		return nil, err
@@ -37,35 +87,20 @@ func MailBrand(ctx context.Context, organization int64) (*mailmessage.Brand, err
 	if err != nil {
 		return nil, err
 	}
-	main, err := MainAddress(ctx, &account)
-	if err != nil {
-		return nil, err
-	}
 
-	deployment := settings.From(ctx)
-	mailed := &mailmessage.Brand{Name: brand.ProductName, Home: strings.TrimRight(deployment.Portal, "/")}
-	if main != nil {
-		mailed.Home = main.URL
-	}
+	mailed := &mailmessage.Brand{Name: brand.ProductName, Home: home}
 	if len(support) > 0 && support[0] != nil {
 		mailed.SupportURL = *support[0]
 	}
-	logo := brand.LogoAssetID
-	if found[0].LogoAssetID != nil {
-		logo = found[0].LogoAssetID
+	if logo == nil {
+		logo = brand.LogoAssetID
 	}
 	if logo != nil {
-		// PortalLinks::apiBase: a custom domain serves the API on its own host, and so
-		// does a name where names call it on themselves; else the platform's API host.
-		root := strings.TrimRight(deployment.AppURL, "/")
-		if main != nil && (main.Kind == "domain" || deployment.SameOriginNames) {
-			root = main.URL
-		}
-		images, err := Images(ctx, root, []int64{*logo})
+		found, err := Images(ctx, images, []int64{*logo})
 		if err != nil {
 			return nil, err
 		}
-		if image := images[*logo]; image != nil {
+		if image := found[*logo]; image != nil {
 			mailed.Logo = image.URL
 		}
 	}

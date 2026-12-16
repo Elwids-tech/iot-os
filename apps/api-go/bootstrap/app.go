@@ -92,7 +92,9 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 	replace(&m.Global, fw.TrustHosts{}, fw.TrustHosts{Hosts: []string{"*"}})
 	// Laravel's ValidatePostSize comes right after its CORS middleware.
 	after(&m.Global, api.CORS{}, api.PostSize{})
-	m.Global.Append(conformance.Gate{}, branding.RefuseAddresses{}, routes.WellFormed{})
+	// The address a request came from is found before anything reads it, and every
+	// cookie leaves through it (the PHP application's ApplyPortalAddress).
+	m.Global.Append(conformance.Gate{}, branding.ApplyAddress{}, routes.WellFormed{})
 
 	// Routes that always have a session sign the person in from it.
 	m.Web.Append(auth.Session[authentication.User]{})
@@ -101,7 +103,8 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 	// An API request has a session only when it comes from one of the application's own
 	// pages; then it runs the session stack too, and a signed-in person's answers are
 	// kept out of the browser's cache. A browser kept signed in is signed back in first.
-	session := append(slices.Clone(m.Web), authentication.ResumeKept{}, api.NoStore{SignedIn: authentication.SignedIn})
+	// A session works only at the address it was started at.
+	session := append(slices.Clone(m.Web), authentication.ResumeKept{}, authentication.SessionBelongs{}, api.NoStore{SignedIn: authentication.SignedIn})
 	m.API.Append(input.UnreadUploads{}, api.BrokenJSON{}, stateful.Frontend{Stack: session})
 }
 
@@ -115,6 +118,10 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 func configure(cfg *config.Config, env *config.Env) {
 	cfg.Database.Init = []string{"set search_path to api_go, public"}
 	cfg.Session.Cookie = env.String("SESSION_COOKIE", str.Slug(cfg.App.Name)+"-session")
+	// The framework puts the session's domain on every cookie that names none, and a
+	// custom domain's cookies must name none (spec 036, research R6). So it is given no
+	// domain, and branding.ApplyAddress adds SESSION_DOMAIN wherever it belongs.
+	cfg.Session.Domain = ""
 	// Every container of this build reads and writes the same cache table, `api_go.cache`,
 	// which is this application's alone. The framework's default prefix follows `APP_NAME`,
 	// which the workers' containers do not set, so a lock or a batch's results kept by a

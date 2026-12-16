@@ -18,6 +18,8 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
+
+	"app/domain/branding"
 )
 
 // Keeping a browser signed in for 30 days when it asked to be (spec 033, ADR-047), as
@@ -28,7 +30,8 @@ import (
 // Sessions are not shared between the builds (spec 041, FR-006), and neither are kept
 // sign-ins: a row this build issues carries keptMark as its portal address, which no
 // address of the PHP application has, so each build resumes only its own. A cookie of
-// the other build's is forgotten, as a copied one is there.
+// the other build's is forgotten, as a copied one is there. One kept at a custom domain
+// carries that domain's mark after it (keptMarkAt), as PHP's carries the mark alone.
 const (
 	keptCookie     = "iot_kept"
 	keptSessionKey = "kept_sign_in_id"
@@ -137,6 +140,22 @@ func forgetKept() *http.Cookie {
 // password alone and after the password and a second step. It signs the person in,
 // ends whatever this browser kept before and keeps the browser when asked to.
 func completeSignIn(r *web.Request, user *User, remember bool, res func() *web.Response) *web.Response {
+	// On a billing account's address only its people get in (spec 036, FR-020). The
+	// refusal comes here, after the password and any second step, so it tells nobody
+	// who has an account (FR-022).
+	admitted, err := admits(r, user)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !admitted {
+		if current := Current(r); current != nil && current.ID == user.ID {
+			if err := auth.Logout(r); err != nil {
+				return web.Fail(err)
+			}
+		}
+
+		return branding.Refused()
+	}
 	if current := Current(r); current == nil || current.ID != user.ID {
 		if err := auth.Login(r, user, false); err != nil {
 			return web.Fail(err)
@@ -156,6 +175,8 @@ func completeSignIn(r *web.Request, user *User, remember bool, res func() *web.R
 	session := r.Session()
 	session.Forget(keptSessionKey)
 	session.Regenerate()
+	// A session started on a custom domain works only there (spec 036, research R6).
+	bind(r)
 
 	var kept *http.Cookie
 	switch {
@@ -192,7 +213,7 @@ func issueKept(r *web.Request, user *User) (int64, string, error) {
 		UUID string
 	}](r, `insert into public.kept_sign_ins (uuid, user_id, secret_hash, label, created_at, expires_at, portal_address)
 		values (gen_random_uuid(), ?, ?, ?, ?, ?, ?) returning id, uuid::text as uuid`,
-		user.ID, hex.EncodeToString(sum[:]), keptLabel(r.Header.Get("User-Agent")), now, now.AddDate(0, 0, keptDays), keptMark)
+		user.ID, hex.EncodeToString(sum[:]), keptLabel(r.Header.Get("User-Agent")), now, now.AddDate(0, 0, keptDays), keptMarkAt(r))
 	if err != nil {
 		return 0, "", err
 	}
@@ -273,14 +294,26 @@ func (ResumeKept) Handle(r *web.Request, next web.Next) *web.Response {
 		}
 	}
 	// A stale or forged cookie, or one the other build issued: the browser stops
-	// sending it.
-	if person == nil || record.PortalAddress == nil || *record.PortalAddress != keptMark {
+	// sending it. So does one from a custom domain anywhere else, or after the domain
+	// was removed and claimed again (spec 036, research R6): browsers never send the
+	// cookie to another host, and this refuses a copied one.
+	if person == nil || record.PortalAddress == nil || *record.PortalAddress != keptMarkAt(r) {
 		return next(r).WithCookie(forgetKept())
+	}
+	// A kept sign-in does not open an address its person may not use (spec 036,
+	// FR-020). The cookie stays: on the platform's domain it is theirs elsewhere.
+	admitted, err := admits(r, person)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !admitted {
+		return next(r)
 	}
 
 	if err := auth.Login(r, person, false); err != nil {
 		return web.Fail(err)
 	}
+	bind(r)
 	session.Put(keptSessionKey, record.ID)
 	if err := touchKept(r, record); err != nil {
 		return web.Fail(err)

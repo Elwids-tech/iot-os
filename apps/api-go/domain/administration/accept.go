@@ -3,6 +3,7 @@ package administration
 import (
 	"context"
 	"errors"
+	"net/http"
 	"reflect"
 	"slices"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 	"app/support/mailmessage"
 	"app/support/php"
 	"app/support/settings"
+	"app/support/stateful"
 )
 
 // AcceptInvitation accepts an invitation from its link (`v1.invitations.accept`) and
@@ -55,6 +57,25 @@ func AcceptInvitation(r *web.Request) *web.Response {
 		active, err := stillActive(ctx, rows)
 		if err != nil {
 			return err
+		}
+		// On a billing account's address an invitation is accepted only into that
+		// account's organizations (spec 036, FR-020); it stays pending for the right
+		// address. Elsewhere nothing more is looked up, so every answer is as before.
+		if branding.AddressOf(ctx) != nil {
+			if active == nil {
+				return refusal{api.Message(http.StatusNotFound, "Invitation not found or no longer active.")}
+			}
+			reached := false
+			if active.OrganizationID != nil {
+				account, err := db.Select[*int64](ctx, `select billing_account_id from public.organizations where id = ? and deleted_at is null`, *active.OrganizationID)
+				if err != nil {
+					return err
+				}
+				reached = len(account) > 0 && branding.Reaches(ctx, account[0])
+			}
+			if !reached {
+				return refusal{branding.Refused()}
+			}
 		}
 		if active == nil {
 			return refuse("token", "This invitation is not active.")
@@ -129,6 +150,10 @@ func AcceptInvitation(r *web.Request) *web.Response {
 
 	if err := authentication.SignInAs(r, person); err != nil {
 		return web.Fail(err)
+	}
+	// As any sign-in: a session started on a custom domain works only there.
+	if stateful.Is(r.Context()) {
+		authentication.BindSession(r)
 	}
 	if person, err = (authentication.Users{}).FindForLogin(r, person.Email); err != nil {
 		return web.Fail(err)

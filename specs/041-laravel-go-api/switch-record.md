@@ -70,3 +70,9 @@ Until: 2026-12-31
 
 On one deployment, compared with its seven days on PHP before
 ([ADR-059](../../docs/adr/ADR-059-go-build-trial-on-a-deployment.md), SC-007).
+
+Found on the first day: the Go build did not serve billing accounts' portal addresses,
+so a custom domain showed "not available in this build" while the platform's own
+address worked. Neither the rehearsal nor the checks at the start opened an address.
+Part 18 of T082 ports it, and a release's smoke check asks the API by address from
+#541 on.

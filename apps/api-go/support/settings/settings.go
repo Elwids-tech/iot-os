@@ -49,6 +49,10 @@ type Settings struct {
 	// DeviceQueueConnection is the queue connection device jobs such as a bulk
 	// onboarding run go on (`devices.queue_connection`).
 	DeviceQueueConnection string
+	// SessionDomain is the domain the session's cookies are for (SESSION_DOMAIN), or
+	// none for the host alone. The framework is given none: branding.ApplyAddress puts
+	// it on each cookie, except at an address that is a site of its own.
+	SessionDomain string
 	// Passkeys can be a second step only where a browser offers them.
 	PasskeyRelyingParty string
 	PasskeyOrigins      []string
@@ -269,9 +273,26 @@ type Source interface{ ApplicationSettings() *Settings }
 
 func (s *Settings) ApplicationSettings() *Settings { return s }
 
-// From returns the running application's settings.
+// From returns the running application's settings, or the request's own where one
+// set them with For.
 func From(ctx context.Context) *Settings {
+	if own, set := ctx.Value(forRequest{}).(*Settings); set {
+		return own
+	}
+
 	return laravel.ServicesOf[Source](ctx).ApplicationSettings()
+}
+
+type forRequest struct{}
+
+// For gives one request settings of its own, as the PHP application's `config([...])`
+// does for the rest of a request: a portal address changes whose pages are the
+// application's own and where passkeys belong (spec 036, research R6).
+func For(ctx context.Context, change func(*Settings)) context.Context {
+	own := *From(ctx)
+	change(&own)
+
+	return context.WithValue(ctx, forRequest{}, &own)
 }
 
 // Read builds the settings from the environment.
@@ -321,6 +342,7 @@ func Read(env *config.Env) Settings {
 		AllowedOrigins:         allowed,
 		AllowedOriginPatterns:  allowedPatterns,
 		Stateful:               stateful(env),
+		SessionDomain:          env.String("SESSION_DOMAIN", ""),
 		Adapters:               truthy(env.String("IOT_ADAPTERS_ENABLED", "")),
 		WebhookPublicURL:       env.String("IOT_WEBHOOK_PUBLIC_URL", ""),
 		WritesPerSecond:        phpInt(env.String("IOT_OPCUA_WRITES_PER_SECOND", "10")),

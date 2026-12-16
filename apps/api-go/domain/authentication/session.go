@@ -174,6 +174,9 @@ func (Required) Handle(r *web.Request, next web.Next) *web.Response {
 	if user == nil {
 		return api.Unauthenticated()
 	}
+	if refused := notHere(r, user); refused != nil {
+		return refused
+	}
 
 	return next(actingAs(r, user))
 }

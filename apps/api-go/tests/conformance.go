@@ -43,8 +43,9 @@ type Record struct {
 	// Result is "validated", "violation", or "unchecked" for a route outside the
 	// contract; "refused" for the not-available response from an open operation that
 	// met a part it cannot serve yet; "matched" for an answer equal to a recorded PHP
-	// example, named in Detail; "server_error" for a 500 the test expected. A line without an operation closes a test: Failed says
-	// how it ended.
+	// example, named in Detail; "server_error" for a 500 the test expected; "address"
+	// for the answer of a portal address that serves nothing or lacks the page. A line
+	// without an operation closes a test: Failed says how it ended.
 	Result string `json:"result,omitempty"`
 	Detail string `json:"detail,omitempty"`
 	Failed *bool  `json:"failed,omitempty"`
@@ -148,6 +149,10 @@ func (c *checker) Handle(r *web.Request, next web.Next) *web.Response {
 		if !inContract {
 			record.Kind = "unlisted"
 		}
+	case addressed(r, res):
+		// The answer of the address the request came from (spec 036), given before any
+		// operation is reached: no operation's contract lists it.
+		record.Kind, record.Result = "contract", "address"
 	default:
 		record.Kind = "contract"
 		if r.Method == http.MethodHead {
@@ -175,6 +180,20 @@ func (c *checker) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	return res
+}
+
+// addressed reports whether the response is a portal address's own: a host that
+// serves nothing (421), or a page the address does not have, which the PHP application
+// answers with a bare 404.
+func addressed(r *web.Request, res *web.Response) bool {
+	switch res.Status {
+	case http.StatusMisdirectedRequest:
+		return true
+	case http.StatusNotFound:
+		return (r.Header.Get("X-Portal-Address") != "" || r.Header.Get("Origin") != "") && strings.TrimSpace(string(res.Body)) == `{"message":""}`
+	}
+
+	return false
 }
 
 func (c *checker) expectsFailure() bool {
