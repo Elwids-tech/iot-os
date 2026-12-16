@@ -1,6 +1,10 @@
-// The landing hero: data particles converge into the company name, each letter then
-// pours out into its word of the tagline (E → Empowering, L → Life, …), and the
-// particles settle into a slowly drifting constellation of connected nodes.
+// The landing hero: data points fly in and build the company's wordmark as a solid
+// that turns to face the reader and lands exactly on the page's own wordmark. Each
+// letter then pours out into its word of the tagline (E → Empowering, L → Life, …),
+// and the scene settles into a slowly drifting constellation of connected nodes.
+//
+// The solid and the particles are both made from one picture of the wordmark as the
+// page shows it (./mark), so they line up with it without knowing its letter shapes.
 //
 // The DOM text is always the real content (selectable, read by screen readers, the
 // page's largest paint); the canvas only decorates it. Reduced motion, no WebGL or a
@@ -10,35 +14,43 @@ import {
   AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
   ColorManagement,
+  Group,
+  LinearFilter,
   LinearSRGBColorSpace,
   LineBasicMaterial,
   LineSegments,
+  Mesh,
   NormalBlending,
-  OrthographicCamera,
+  PerspectiveCamera,
   Points,
   Scene,
   ShaderMaterial,
   WebGLRenderer,
 } from 'three'
-import { gradient, readPalette, type Palette, type RGB } from './colors'
-import { pick, sampleElement, type Point } from './sample'
+import { readPalette, type Palette, type RGB } from './colors'
+import { buildMark, sampleMark } from './mark'
+import { pick, sampleElement } from './sample'
 
 // Colours come straight from CSS in sRGB; draw them as they are.
 ColorManagement.enabled = false
 
+// Points keep their size on the page's plane (z = 0) and shrink with distance behind it.
 const VERTEX = /* glsl */ `
   attribute vec3 tint;
   attribute float size;
   attribute float alpha;
   uniform float pixelRatio;
+  uniform float distance;
   varying vec3 vTint;
   varying float vAlpha;
   void main() {
     vTint = tint;
     vAlpha = alpha;
-    gl_PointSize = size * pixelRatio;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = size * pixelRatio * clamp(distance / -viewPosition.z, 0.3, 2.5);
+    gl_Position = projectionMatrix * viewPosition;
   }
 `
 const FRAGMENT = /* glsl */ `
@@ -52,9 +64,51 @@ const FRAGMENT = /* glsl */ `
   }
 `
 
+// The solid wordmark: the picture stacked in layers from back (layer 0) to front (1).
+// The front layer is the picture itself; the ones behind are shaded to read as its sides.
+const SOLID_VERTEX = /* glsl */ `
+  attribute float layer;
+  varying vec2 vUv;
+  varying float vLayer;
+  void main() {
+    vUv = uv;
+    vLayer = layer;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+const SOLID_FRAGMENT = /* glsl */ `
+  uniform sampler2D map;
+  uniform float opacity;
+  uniform float sweep;
+  uniform float glint;
+  varying vec2 vUv;
+  varying float vLayer;
+  void main() {
+    vec4 picture = texture2D(map, vUv);
+    float front = step(0.999, vLayer);
+    float cover = mix(smoothstep(0.35, 0.6, picture.a), picture.a, front);
+    vec3 color = mix(picture.rgb * mix(0.3, 0.66, vLayer), picture.rgb, front);
+    // A band of light that crosses the face once as it lands.
+    float band = 1.0 - smoothstep(0.0, 0.07, abs(vUv.x + (vUv.y - 0.5) * 0.1 - sweep));
+    color += front * band * glint;
+    if (cover * opacity < 0.01) discard;
+    gl_FragColor = vec4(color, cover * opacity);
+  }
+`
+const LAYERS = 26
+
 // Timeline, in milliseconds from the start of the intro.
-const CONVERGE = 1300
-const HOLD = 450
+const BUILD = 800
+const BUILD_SPREAD = 450
+const SOLID_IN = 500
+const SOLID_FADE = 650
+const TURN_START = 150
+const TURN = 2000
+const FLATTEN = 550
+const HAND_OVER = 750
+const SOLID_OUT = 350
+const SWEEP_START = 1500
+const SWEEP = 1000
 const POUR = 1250
 const STAGGER = 120
 const SETTLE = 900
@@ -63,15 +117,22 @@ const easeOutCubic = (t: number) => 1 - (1 - t) ** 3
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t))
 
+// Positions are relative to the centre of the wordmark, y up, z towards the reader.
 interface Particle {
-  start: Point
-  letter: Point
-  word: Point
-  bend: Point
+  x: number
+  y: number
+  offsetX: number
+  offsetY: number
+  offsetZ: number
+  swirl: number
+  wordX: number
+  wordY: number
+  bendX: number
+  bendY: number
   delay: number
   pourDelay: number
   group: number
-  position: number
+  color: RGB
 }
 
 interface Node {
@@ -88,12 +149,34 @@ function pointsMaterial(dark: boolean) {
   return new ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    uniforms: { pixelRatio: { value: 1 } },
+    uniforms: { pixelRatio: { value: 1 }, distance: { value: 1 } },
     transparent: true,
     depthWrite: false,
     depthTest: false,
     blending: dark ? AdditiveBlending : NormalBlending,
   })
+}
+
+function solidGeometry(width: number, height: number, depth: number) {
+  const positions = new Float32Array(LAYERS * 4 * 3)
+  const uvs = new Float32Array(LAYERS * 4 * 2)
+  const layers = new Float32Array(LAYERS * 4)
+  const indices: number[] = []
+  for (let layer = 0; layer < LAYERS; layer += 1) {
+    const level = layer / (LAYERS - 1)
+    const z = -depth * (1 - level)
+    const corner = layer * 4
+    positions.set([-width / 2, -height / 2, z, width / 2, -height / 2, z, width / 2, height / 2, z, -width / 2, height / 2, z], corner * 3)
+    uvs.set([0, 0, 1, 0, 1, 1, 0, 1], corner * 2)
+    layers.fill(level, corner, corner + 4)
+    indices.push(corner, corner + 1, corner + 2, corner, corner + 2, corner + 3)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
+  geometry.setAttribute('layer', new BufferAttribute(layers, 1))
+  geometry.setIndex(indices)
+  return geometry
 }
 
 export async function playHero(hero: HTMLElement): Promise<void> {
@@ -111,6 +194,7 @@ export async function playHero(hero: HTMLElement): Promise<void> {
   const intro = hero.dataset.animate === 'pending'
   if (intro) hero.dataset.animate = 'playing'
   await document.fonts.ready
+  await wordmark.querySelector<HTMLImageElement>('[data-logo]')?.decode().catch(() => undefined)
 
   let renderer: WebGLRenderer
   try {
@@ -122,11 +206,14 @@ export async function playHero(hero: HTMLElement): Promise<void> {
   renderer.setClearColor(0x000000, 0)
 
   const scene = new Scene()
-  const camera = new OrthographicCamera(0, 1, 0, -1, -10, 10)
+  // A perspective camera placed so that the plane z = 0 is the page: one unit there
+  // is one CSS pixel, with y pointing up from the hero's top edge.
+  const camera = new PerspectiveCamera()
   let palette: Palette = readPalette(hero)
   let width = 0
   let height = 0
   let pixelRatio = 1
+  let distance = 1
 
   const measure = () => {
     const rect = hero.getBoundingClientRect()
@@ -135,67 +222,91 @@ export async function playHero(hero: HTMLElement): Promise<void> {
     pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(width, height, false)
-    camera.right = width
-    camera.bottom = -height
+    distance = Math.max(width, height) * 1.5
+    camera.fov = (Math.atan(height / 2 / distance) * 360) / Math.PI
+    camera.aspect = width / Math.max(1, height)
+    camera.near = distance / 20
+    camera.far = distance * 4
+    camera.position.set(width / 2, -height / 2, distance)
     camera.updateProjectionMatrix()
   }
   measure()
 
-  // ---------- Intro: the name forms, then pours into the tagline ----------
+  // ---------- Intro: the wordmark is built and turned, then pours into the tagline ----------
   const random = Math.random
-  const acronym = hero.dataset.acronym === 'true' && letters.length > 0 && letters.length === words.length
   const origin = hero.getBoundingClientRect()
-  const markSize = parseFloat(getComputedStyle(wordmark).fontSize) || 120
+  const mark = intro ? buildMark(wordmark, letters, origin, palette, pixelRatio) : null
+  const acronym = hero.dataset.acronym === 'true' && !!mark && mark.spans.length > 1 && mark.spans.length === words.length
   const sloganSize = slogan ? parseFloat(getComputedStyle(slogan).fontSize) || 24 : 24
-  const markStep = Math.max(2, Math.round(markSize / 38))
   const wordStep = Math.max(1, Math.round(sloganSize / 13))
-  const groups = acronym
-    ? letters.map((letter, index) => ({ from: [letter], to: [words[index]], position: index / Math.max(1, letters.length - 1) }))
-    : [{ from: letters.length ? letters : [wordmark], to: words.length ? words : slogan ? [slogan] : [], position: 0.5 }]
-  const fromPoints = groups.map((group) => group.from.flatMap((element) => sampleElement(element, origin, markStep)))
-  const toPoints = groups.map((group) => group.to.flatMap((element) => sampleElement(element, origin, wordStep)))
+  const targets = acronym ? words.map((word) => [word]) : [words.length ? words : slogan ? [slogan] : []]
+  const fromPoints = mark ? sampleMark(mark, Math.max(2, Math.round(mark.height / 40)), acronym) : []
+  const toPoints = targets.map((group) => group.flatMap((element) => sampleElement(element, origin, wordStep)))
+  const centerX = mark ? mark.left + mark.width / 2 : 0
+  const centerY = mark ? mark.top + mark.height / 2 : 0
 
-  const budget = width < 640 ? 1300 : 2400
+  const budget = width < 640 ? 1500 : 2800
   const totalTo = toPoints.reduce((sum, points) => sum + points.length, 0) || 1
   const particles: Particle[] = []
   let lastPour = 0
-  groups.forEach((group, index) => {
-    if (!fromPoints[index].length) return
-    const targets = toPoints[index].length ? toPoints[index] : fromPoints[index]
-    const count = Math.round((budget / groups.length) * 0.45 + budget * 0.55 * (targets.length / totalTo))
-    const sources = pick(fromPoints[index], count, random)
-    const destinations = pick(targets, count, random)
+  fromPoints.forEach((points, index) => {
+    if (!mark || !points.length) return
+    const landing = toPoints[index] ?? []
+    const count = Math.round((budget / fromPoints.length) * 0.45 + budget * 0.55 * ((landing.length || 1) / totalTo))
+    const sources = pick(points, count, random)
+    const destinations = pick(landing, count, random)
     for (let item = 0; item < count; item += 1) {
-      const letter = sources[item]
+      const source = sources[item]
+      const x = source.x - mark.width / 2
+      const y = mark.height / 2 - source.y
       const word = destinations[item]
+      const wordX = word ? word.x - centerX : x
+      const wordY = word ? centerY - word.y : y
       const pourDelay = index * STAGGER + random() * 180
       lastPour = Math.max(lastPour, pourDelay)
+      // Each point starts somewhere in a wide shell around the wordmark, mostly behind it.
+      const angle = random() * Math.PI * 2
+      const reach = mark.width * (0.35 + random() * 0.55)
       particles.push({
-        start: { x: random() * width, y: random() * height },
-        letter,
-        word,
+        x,
+        y,
+        offsetX: Math.cos(angle) * reach,
+        offsetY: Math.sin(angle) * reach * 0.55,
+        offsetZ: -mark.width * (0.15 + random() * 0.9),
+        swirl: (random() - 0.5) * 2.4,
+        wordX,
+        wordY,
         // A control point at the word's height, just under the letter, so particles
         // drop out of the letter and run along into their word.
-        bend: { x: letter.x + (word.x - letter.x) * 0.18, y: word.y + 14 + random() * 10 },
-        delay: random() * 320,
+        bendX: x + (wordX - x) * 0.18,
+        bendY: wordY - 14 - random() * 10,
+        // The wordmark builds from its first letter to its last.
+        delay: (source.x / mark.width) * BUILD_SPREAD + random() * 200,
         pourDelay,
         group: index,
-        position: clamp01(group.position + (random() - 0.5) * 0.12),
+        color: source.color,
       })
     }
   })
 
   const introStart = performance.now()
-  const pourStart = CONVERGE + HOLD + 320
+  const pourStart = TURN + 450
   const settleStart = pourStart + lastPour + POUR
   const introEnd = settleStart + SETTLE
   const revealed = new Set<number>()
+
+  const stage = new Group()
+  stage.position.set(centerX, -centerY, 0)
 
   const introGeometry = new BufferGeometry()
   const introPositions = new Float32Array(particles.length * 3)
   const introTints = new Float32Array(particles.length * 3)
   const introSizes = new Float32Array(particles.length)
   const introAlphas = new Float32Array(particles.length)
+  particles.forEach((particle, index) => {
+    introTints.set(particle.color, index * 3)
+    introSizes[index] = (palette.dark ? 1.7 : 1.5) + random() * (palette.dark ? 1.3 : 1)
+  })
   introGeometry.setAttribute('position', new BufferAttribute(introPositions, 3))
   introGeometry.setAttribute('tint', new BufferAttribute(introTints, 3))
   introGeometry.setAttribute('size', new BufferAttribute(introSizes, 1))
@@ -203,65 +314,95 @@ export async function playHero(hero: HTMLElement): Promise<void> {
   const introMaterial = pointsMaterial(palette.dark)
   const introPoints = new Points(introGeometry, introMaterial)
   introPoints.frustumCulled = false
+  introPoints.renderOrder = 2
 
-  const tintIntro = () => {
-    particles.forEach((particle, index) => {
-      const color = gradient(palette, particle.position)
-      introTints.set(color, index * 3)
-      introSizes[index] = (palette.dark ? 1.7 : 1.5) + random() * (palette.dark ? 1.3 : 1)
-    })
-    introGeometry.attributes.tint.needsUpdate = true
-    introGeometry.attributes.size.needsUpdate = true
+  const solidTexture = mark ? new CanvasTexture(mark.canvas) : null
+  if (solidTexture) {
+    solidTexture.minFilter = LinearFilter
+    solidTexture.magFilter = LinearFilter
+    solidTexture.generateMipmaps = false
   }
-  tintIntro()
+  const solidMaterial = new ShaderMaterial({
+    vertexShader: SOLID_VERTEX,
+    fragmentShader: SOLID_FRAGMENT,
+    uniforms: { map: { value: solidTexture }, opacity: { value: 0 }, sweep: { value: -1 }, glint: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+  })
+  const solidShape = mark ? solidGeometry(mark.width, mark.height, mark.height * 0.24) : new BufferGeometry()
+  const solid = new Mesh(solidShape, solidMaterial)
+  solid.frustumCulled = false
+  solid.renderOrder = 1
+  stage.add(solid, introPoints)
 
   let introRunning = intro && particles.length > 0
-  if (introRunning) scene.add(introPoints)
+  if (introRunning) scene.add(stage)
   else finish()
 
   const endIntro = () => {
     if (!introRunning) return
     introRunning = false
-    scene.remove(introPoints)
+    scene.remove(stage)
     introGeometry.dispose()
     introMaterial.dispose()
+    solidShape.dispose()
+    solidMaterial.dispose()
+    solidTexture?.dispose()
     finish()
   }
 
   const updateIntro = (now: number) => {
     const elapsed = now - introStart
-    if (elapsed >= CONVERGE && hero.dataset.stage !== 'formed') hero.dataset.stage = 'formed'
+    if (elapsed >= TURN && hero.dataset.stage !== 'formed') hero.dataset.stage = 'formed'
+
+    // The wordmark starts turned away and comes round to face the reader. Just before
+    // it lands, its depth closes up, so what is left is the flat mark on the page.
+    const turn = 1 - easeInOutCubic(clamp01((elapsed - TURN_START) / (TURN - TURN_START)))
+    stage.rotation.set(0.3 * turn, -1.15 * turn, 0)
+    const size = 1 - 0.16 * turn
+    const depth = 1 - easeInOutCubic(clamp01((elapsed - (TURN - FLATTEN)) / FLATTEN))
+    stage.scale.set(size, size, Math.max(0.0001, size * depth))
+    const solidIn = clamp01((elapsed - SOLID_IN) / SOLID_FADE)
+    const solidOut = clamp01((elapsed - TURN - HAND_OVER) / SOLID_OUT)
+    solidMaterial.uniforms.opacity.value = easeInOutCubic(solidIn) * (1 - solidOut)
+    const sweep = clamp01((elapsed - SWEEP_START) / SWEEP)
+    solidMaterial.uniforms.sweep.value = -0.15 + 1.3 * easeInOutCubic(sweep)
+    solidMaterial.uniforms.glint.value = (palette.dark ? 0.55 : 0.4) * Math.sin(Math.PI * sweep)
+
     for (let index = 0; index < particles.length; index += 1) {
       const particle = particles[index]
       let x: number
       let y: number
+      let z = 0
       let alpha: number
-      const converge = clamp01((elapsed - particle.delay) / CONVERGE)
       if (elapsed < pourStart + particle.pourDelay) {
-        const eased = easeOutCubic(converge)
-        x = particle.start.x + (particle.letter.x - particle.start.x) * eased
-        y = particle.start.y + (particle.letter.y - particle.start.y) * eased
-        // A faint shimmer while the name holds.
-        if (converge >= 1) {
-          x += Math.sin(elapsed * 0.006 + index) * 0.6
-          y += Math.cos(elapsed * 0.005 + index * 1.3) * 0.6
-        }
-        alpha = 0.15 + 0.8 * eased
+        const away = 1 - easeOutCubic(clamp01((elapsed - particle.delay) / BUILD))
+        const spin = particle.swirl * away
+        const cos = Math.cos(spin)
+        const sin = Math.sin(spin)
+        x = particle.x + (particle.offsetX * cos - particle.offsetY * sin) * away
+        y = particle.y + (particle.offsetX * sin + particle.offsetY * cos) * away
+        z = particle.offsetZ * away
+        // The points give way to the solid as it fills in, and come back to pour.
+        const ready = clamp01((elapsed - pourStart - particle.pourDelay + 260) / 260)
+        alpha = Math.max((0.3 + 0.65 * (1 - away)) * (1 - 0.92 * solidIn), 0.95 * ready)
       } else {
         const progress = clamp01((elapsed - pourStart - particle.pourDelay) / POUR)
         const t = easeInOutCubic(progress)
         const inverse = 1 - t
-        x = inverse * inverse * particle.letter.x + 2 * inverse * t * particle.bend.x + t * t * particle.word.x
-        y = inverse * inverse * particle.letter.y + 2 * inverse * t * particle.bend.y + t * t * particle.word.y
+        x = inverse * inverse * particle.x + 2 * inverse * t * particle.bendX + t * t * particle.wordX
+        y = inverse * inverse * particle.y + 2 * inverse * t * particle.bendY + t * t * particle.wordY
         alpha = 0.95
         if (progress >= 1 && !revealed.has(particle.group)) {
           revealed.add(particle.group)
-          for (const word of groups[particle.group].to) word.dataset.revealed = ''
+          for (const word of targets[particle.group] ?? []) word.dataset.revealed = ''
         }
       }
       if (elapsed > settleStart) alpha *= 1 - clamp01((elapsed - settleStart) / SETTLE)
       introPositions[index * 3] = x
-      introPositions[index * 3 + 1] = -y
+      introPositions[index * 3 + 1] = y
+      introPositions[index * 3 + 2] = z
       introAlphas[index] = alpha
     }
     introGeometry.attributes.position.needsUpdate = true
@@ -392,7 +533,6 @@ export async function playHero(hero: HTMLElement): Promise<void> {
     introMaterial.needsUpdate = true
     nodeMaterial.needsUpdate = true
     lineMaterial.needsUpdate = true
-    if (introRunning) tintIntro()
     nodes.forEach((node, index) => nodeTints.set(nodeColor(node.hue), index * 3))
     if (nodeGeometry.attributes.tint) nodeGeometry.attributes.tint.needsUpdate = true
   }
@@ -418,8 +558,10 @@ export async function playHero(hero: HTMLElement): Promise<void> {
     if (introRunning || now - lastAmbientFrame > 32) {
       lastAmbientFrame = now
       updateAmbient(now)
-      introMaterial.uniforms.pixelRatio.value = pixelRatio
-      nodeMaterial.uniforms.pixelRatio.value = pixelRatio
+      for (const material of [introMaterial, nodeMaterial]) {
+        material.uniforms.pixelRatio.value = pixelRatio
+        material.uniforms.distance.value = distance
+      }
       renderer.render(scene, camera)
     }
     frame = requestAnimationFrame(loop)
