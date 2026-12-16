@@ -23,6 +23,19 @@ class NotificationsTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 notification_reconcile.reconcile(deployment)
         deployment.compose.assert_not_called()
+        deployment.php_tool.assert_not_called()
+
+    def test_reconcile_runs_php_where_the_release_keeps_it(self):
+        # A Go release's API container has no PHP, so the minute timer failed there.
+        from manage import Deployment
+        for build, where in (("php", ("exec", "-T", "api")), ("go", ("run", "--rm", "--no-deps", "-T", "migrate"))):
+            deployment = MagicMock(api_build=build)
+            deployment.php_tool = lambda *args, **kwargs: Deployment.php_tool(deployment, *args, **kwargs)
+            deployment.compose.return_value.stdout = '{"reconciled":0}'
+            with self.subTest(build), patch.object(notification_reconcile, "active_keys", return_value=["a" * 64]):
+                notification_reconcile.reconcile(deployment)
+                self.assertEqual((*where, "php"), deployment.compose.call_args.args)
+                self.assertIn("a" * 64, deployment.compose.call_args.kwargs["input"])
 
     def test_watchdog_probes_the_configured_domain(self):
         opened, dialed = [], []

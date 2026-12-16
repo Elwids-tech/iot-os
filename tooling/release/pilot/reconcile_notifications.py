@@ -55,7 +55,8 @@ $closed=Illuminate\\Support\\Facades\\DB::transaction(function()use($keys){
 });
 echo json_encode(['reconciled'=>$closed]);
 """.replace('KEYS', literal)
-    result = deployment.compose('exec', '-T', 'api', 'php', input=php, text=True, stdout=subprocess.PIPE)
+    # The Go API's container has no PHP; `php_tool` knows where the release keeps it.
+    result = deployment.php_tool('php', input=php, text=True, stdout=subprocess.PIPE)
     print(result.stdout)
 
 
