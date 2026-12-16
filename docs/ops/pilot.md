@@ -88,7 +88,8 @@ there is no cache), persists events locally and replays them to the API after
 recovery. `WATCHDOG_PRIVATE_IP` and `notifications_private_host` route those calls
 over WireGuard; TLS still verifies the API hostname.
 `reconcile_notifications.py` runs every minute on the application host to close
-service events orphaned by a monitoring restart.
+service events orphaned by a monitoring restart. It is PHP: on a Go release it runs in
+the release's one-shot PHP container (`migrate`), because the API's has none.
 
 Grafana is reached through an SSH tunnel to container addresses, which change after
 redeploys and reboots:
