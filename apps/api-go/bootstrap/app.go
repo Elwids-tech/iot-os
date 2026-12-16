@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"app/domain/adapters"
 	"slices"
+	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -36,15 +37,26 @@ import (
 )
 
 func Options() laravel.Options {
+	// The proxies whose X-Forwarded-* headers are believed, as the PHP application's
+	// TrustDeploymentProxies. The framework reads no setting for them. Without it every
+	// caller of a deployment has the proxy's address, so all share one sign-in limit.
+	var proxies []string
+
 	return laravel.Options{
-		Configure: configure,
+		Configure: func(cfg *config.Config, env *config.Env) {
+			configure(cfg, env)
+			proxies = trustedProxies(env.String("TRUSTED_PROXIES", ""))
+		},
 		Routes: laravel.Routes{
 			Web:  routes.Web,
 			API:  routes.API,
 			Bare: routes.Bare,
 		},
-		Middleware: middleware,
-		Users:      []laravel.UserProvider{laravel.Users[authentication.User](authentication.Users{})},
+		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			middleware(m, cfg)
+			m.Proxies = proxies
+		},
+		Users: []laravel.UserProvider{laravel.Users[authentication.User](authentication.Users{})},
 
 		Drivers:    []db.Driver{postgres.Driver},
 		Migrations: migrations.All,
@@ -60,6 +72,11 @@ func Options() laravel.Options {
 		// The PHP application's `smtp` mailer, with its settings (research R14).
 		Mailers: map[string]mail.Transport{"smtp": &smtp.Transport{}},
 	}
+}
+
+// trustedProxies are the addresses and networks of TRUSTED_PROXIES, separated by commas.
+func trustedProxies(listed string) []string {
+	return strings.FieldsFunc(listed, func(r rune) bool { return r == ',' || r == ' ' })
 }
 
 func middleware(m *laravel.Middleware, cfg *config.Config) {
