@@ -516,6 +516,7 @@ class Deployment:
             self.restic(backup_env, "snapshots", "--json", stdout=subprocess.DEVNULL)
         else:
             raise ValueError("Configure off-host backup access before deployment")
+        self.require_go_database_access()
         self.compose("pull", stdout=subprocess.DEVNULL)
         self.broker_init()
         old_manifest = self.config / "current-release.json"
@@ -565,6 +566,19 @@ class Deployment:
         self.smoke()
         private_write(old_manifest, self.release_text)
         (self.config / "DEPLOYMENT_INCOMPLETE").unlink()
+
+    def require_go_database_access(self):
+        """An external database admits only the roles its pg_hba.conf names (pg_hba.pilot.conf).
+
+        Without a rule for iot_api_go a Go release would stop at its claim, with the
+        platform already down, so refuse before anything stops.
+        """
+        if self.api_build != "go" or not self.external_database:
+            return
+        rule = "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NULL AND auth_method <> 'reject' AND type LIKE 'host%' AND user_name && ARRAY['iot_api_go', 'all']"
+        found = self.database_command("psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-At", "-c", rule, stdout=subprocess.PIPE, text=True).stdout.strip()
+        if found == "0":
+            raise ValueError("The external database's pg_hba.conf admits no iot_api_go: add its line from deploy/release/pg_hba.pilot.conf on the database host and reload PostgreSQL")
 
     def claim(self):
         """Make the database this release's build's (spec 041, FR-005, FR-027).

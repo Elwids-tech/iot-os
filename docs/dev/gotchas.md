@@ -26,6 +26,8 @@ Things that have cost time before. Add to this list when something surprises you
   A third: `TRUSTED_PROXIES` is set only in a release and the Go build did not read it,
   so every caller had the proxy's address: one sign-in limit for everybody, and `http`
   links. Compare the settings of `deploy/release/compose.yml` with what is read.
+  A fourth: an external database's `pg_hba.conf` names each role, so it refused
+  `iot_api_go`; a database on the same host accepts any role and hides it.
   Try such changes with `APP_ENV=staging` and the roles of `deploy/release`.
 - **PHP's mail escapes a link's `"` and `|` by its libxml's version.** The shipped image
   writes `%22` and `%7C`, CI's PHP leaves them, as the Go build does. So

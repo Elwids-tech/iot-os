@@ -445,6 +445,31 @@ class GoReleaseTests(unittest.TestCase):
             self.assertEqual([], started)
             self.assertTrue((deployment.config / "DEPLOYMENT_INCOMPLETE").exists())
 
+    def test_an_external_database_must_admit_the_go_role_before_anything_stops(self):
+        with tempfile.TemporaryDirectory() as temp:
+            deployment = self.deployment(temp, "go")
+            deployment.env[release.API_GO_DB_PASSWORD] = "e" * 64
+            deployment.env["DATABASE_HOST"] = "192.0.2.10"
+            for found, admitted in (("0\n", False), ("1\n", True)):
+                answer = type("Answer", (), {"stdout": found})
+                with patch.object(deployment, "database_command", return_value=answer):
+                    if admitted:
+                        deployment.require_go_database_access()
+                    else:
+                        with self.assertRaisesRegex(ValueError, "pg_hba.conf admits no iot_api_go"):
+                            deployment.require_go_database_access()
+            # A refusal stops the deploy before it pulls, stops or marks anything.
+            calls = []
+            with patch.object(deployment, "require_go_database_access", side_effect=ValueError("no rule")), self.assertRaises(ValueError):
+                calls = self.deploy_calls(deployment, previous={"images": {}})
+            self.assertEqual([], calls)
+            self.assertFalse((deployment.config / "DEPLOYMENT_INCOMPLETE").exists())
+
+    def test_the_release_rules_admit_each_role_a_release_uses(self):
+        rules = (release.RELEASE / "pg_hba.pilot.conf").read_text()
+        for role in ("iot_api", "iot_api_go", "iot_runtime"):
+            self.assertIn(f"host iot {role} __APP_TUNNEL_ADDRESS__/32 scram-sha-256", rules)
+
     def test_the_way_back_claims_for_php(self):
         with tempfile.TemporaryDirectory() as temp:
             deployment = self.deployment(temp)
