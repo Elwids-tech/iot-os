@@ -68,6 +68,11 @@ func middleware(m *laravel.Middleware, cfg *config.Config) {
 	// sits inside the CORS middleware, so a browser can read the not-available response.
 	m.Global.Prepend(api.FinishWrites{}, conformance.Mark{}, operations.RequestLog{}, api.CacheControl{}, api.Errors{})
 	replace(&m.Global, fw.HandleCORS{}, api.CORS{})
+	// Any host is answered, as on PHP. The proxy in front decides which names reach the
+	// API: its own, portal addresses and customers' domains. The runtime, adapters and
+	// health checks call it by its name on the private network. The framework checks only
+	// outside development, so a development stack never showed the difference.
+	replace(&m.Global, fw.TrustHosts{}, fw.TrustHosts{Hosts: []string{"*"}})
 	// Laravel's ValidatePostSize comes right after its CORS middleware.
 	after(&m.Global, api.CORS{}, api.PostSize{})
 	m.Global.Append(conformance.Gate{}, branding.RefuseAddresses{}, routes.WellFormed{})

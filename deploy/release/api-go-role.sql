@@ -8,6 +8,9 @@
 --   api_go          create and change its own tables (sessions, queue, cache, migrations)
 --   public          read and write rows; nothing on structure
 --   device_runtime  read and write rows; nothing on structure
+--
+-- And the way back (FR-027): PHP's claim, as iot_api, reads this build's queue and
+-- heartbeats and deletes its sessions, in tables iot_api_go owns.
 
 DO $$
 BEGIN
@@ -21,6 +24,8 @@ ALTER ROLE iot_api_go IN DATABASE iot SET search_path = api_go, public;
 GRANT CONNECT ON DATABASE iot TO iot_api_go;
 
 GRANT USAGE, CREATE ON SCHEMA api_go TO iot_api_go;
+GRANT SELECT, DELETE ON ALL TABLES IN SCHEMA api_go TO iot_api;
+ALTER DEFAULT PRIVILEGES FOR ROLE iot_api_go IN SCHEMA api_go GRANT SELECT, DELETE ON TABLES TO iot_api;
 
 GRANT USAGE ON SCHEMA public TO iot_api_go;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO iot_api_go;

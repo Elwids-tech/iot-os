@@ -1755,9 +1755,13 @@ Notes from building Phase 4:
   `verify-integration-event-order.php` and `verify-entity-batch.php` run the PHP
   application in their own process, so they say nothing of this build; the recorded
   examples and `Test_` suites cover those rules here.
-- [ ] T087 [US5] Rehearse on a copy of the pilot's database: claim for Go, use it,
+- [x] T087 [US5] Rehearse on a copy of the pilot's database: claim for Go, use it,
   claim back; evidence stays in the private operations folder and a summary goes in
   switch-record.md (SC-008, SC-009, FR-027)
+  Run 2026-12-15; the summary is in [switch-record.md](switch-record.md). Two faults
+  were found and fixed, each with a test: outside development this build refused every
+  host but APP_URL's, the runtime's calls among them; and a release's PHP role could not
+  read this build's queue, so the way back failed.
 - [ ] T088 [US5] Seven days on a Go build with live devices, compared with the PHP
   build's seven days before (SC-007)
 - [ ] T089 [US5] Write specs/041-laravel-go-api/switch-record.md and the operations
