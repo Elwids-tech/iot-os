@@ -2,21 +2,19 @@ package branding
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"app/support/conformance"
+	"app/support/api"
 	"app/support/settings"
 )
-
-// PortalAddresses names the part of the API this build does not serve yet: a request
-// that came to, or from a page at, a billing account's portal address (spec 036).
-const PortalAddresses = "portal addresses"
 
 // The names under the platform's domain nobody can claim, and the prefix of a custom
 // domain's CNAME target (`branding.reserved_names`, `branding.claim_prefix`).
@@ -27,28 +25,204 @@ const claimPrefix = "c-"
 // proxied is the header the portal's proxy passes an address's host on in.
 const proxied = "X-Portal-Address"
 
-// RefuseAddresses answers a request for a portal address with the not-available
-// response. At an address the PHP application shows only the account's organizations,
-// admits only its people and keeps the session to the address; until that is ported,
-// answering as if the request were for the platform's own address would show too
-// much. With portal addresses off, as in development, nothing is refused.
-type RefuseAddresses struct{}
+// NotAvailableHere is the code of every refusal an address gives a person or an
+// organization that is not its account's (PortalAccess::CODE).
+const NotAvailableHere = "not_available_here"
 
-func (RefuseAddresses) Handle(r *web.Request, next web.Next) *web.Response {
-	deployment := settings.From(r)
-	// The bootstrap answers for a host that is not in use itself (ApplyPortalAddress).
-	if !deployment.AddressesEnabled || r.Is("api/internal/*", "internal/*", "up", "health/*", "api/v1/portal/*") {
-		return next(r)
+// SessionKey is the session key naming the custom domain a session was started on
+// (PortalAccess::SESSION_KEY).
+const SessionKey = "portal_address"
+
+// platformOnly is what a custom domain never serves: the admin app, agents and
+// applications stay on the platform's domain (research R6).
+var platformOnly = []string{"api/v1/admin", "api/v1/admin/*", "api/v1/agent-authorizations", "api/v1/agent-authorizations/*",
+	"mcp", "mcp/*", "oauth/*", ".well-known/*", "api/stripe/*"}
+
+// came is the address a request came from, and whether the address is the request's
+// own host.
+type came struct {
+	address *Address
+	host    bool
+}
+
+type cameKey struct{}
+
+// AddressOf is the portal address the request came from, or nil on the platform's own
+// hosts (PortalAccess::address).
+func AddressOf(ctx context.Context) *Address {
+	found, _ := ctx.Value(cameKey{}).(came)
+
+	return found.address
+}
+
+// OwnsSession reports whether the address is the request's own host, so its session
+// belongs to that host alone. A name under the platform's domain shares the platform's
+// session instead (PortalAccess::ownsSession).
+func OwnsSession(ctx context.Context) bool {
+	found, _ := ctx.Value(cameKey{}).(came)
+
+	return found.address != nil && found.host
+}
+
+// SessionMark is what a session started at the request's address carries: the custom
+// domain and its activation, so the session works nowhere else and ends when the domain
+// is removed, suspended or claimed again (research R6). Empty on the platform's hosts
+// and on a name under the platform's domain, whose session is the platform's
+// (PortalAccess::sessionMark).
+func SessionMark(ctx context.Context) string {
+	address := AddressOf(ctx)
+	if address == nil || address.Kind != "domain" {
+		return ""
+	}
+	var activated int64
+	if at := address.ActivatedAt; at != nil {
+		activated = at.Unix()
 	}
 
-	host := Host(r.Host)
-	if own, _ := url.Parse(config.From(r).App.URL); own == nil || host != own.Hostname() {
-		claimed, err := db.Select[int](r, `select 1 from public.portal_addresses where host = ? limit 1`, host)
-		if err != nil {
-			return web.Fail(err)
+	return strconv.FormatInt(address.ID, 10) + ":" + strconv.FormatInt(activated, 10)
+}
+
+// Reaches reports whether an organization of the billing account can be reached at the
+// request's address (PortalAccess::reaches, FR-021): anywhere on the platform's hosts,
+// and at an address only its own account's.
+func Reaches(ctx context.Context, account *int64) bool {
+	address := AddressOf(ctx)
+	if address == nil {
+		return true
+	}
+	var of, at int64
+	if account != nil {
+		of = *account
+	}
+	if address.BillingAccountID != nil {
+		at = *address.BillingAccountID
+	}
+
+	return of == at
+}
+
+// BelongsHere reports whether the person belongs to an organization of the request's
+// address's account, which is what lets anyone but platform staff sign in there
+// (PortalAccess::admits, FR-020).
+func BelongsHere(ctx context.Context, user int64) (bool, error) {
+	address := AddressOf(ctx)
+	if address == nil {
+		return true, nil
+	}
+	if address.BillingAccountID == nil {
+		return false, nil
+	}
+	found, err := db.Select[int](ctx, `select 1
+		from public.organizations organization
+		join public.organization_user membership on membership.organization_id = organization.id
+		where membership.user_id = ? and organization.deleted_at is null and organization.billing_account_id = ?
+		limit 1`, user, *address.BillingAccountID)
+
+	return len(found) > 0, err
+}
+
+// Refused answers a sign-in at an address the person cannot use (PortalAccess::refuse,
+// FR-022: only after their credentials).
+func Refused() *web.Response {
+	return Refusal(http.StatusForbidden, NotAvailableHere, "This account cannot sign in at this address.", "")
+}
+
+// ApplyAddress works out which portal address a request came from, before anything
+// else reads it (the PHP application's ApplyPortalAddress, spec 036, research R4):
+//
+//   - the request's own host, when the portal's proxy passed an address's host on: a
+//     custom domain, whose portal calls the API on its own host (research R6);
+//   - else the host of Origin, or of Referer, for a name under the platform's domain,
+//     whose portal calls the platform's API host across origins;
+//   - else none: the platform's own hosts, where nothing changes.
+//
+// A host under the platform's domain that is neither one of the platform's own nor an
+// address that serves, and any other host the proxy passed on that is not an address
+// that serves, gets `421 address_not_in_use`, so a suspended or released address stops
+// working for pages already open (FR-017). With addresses off this finds none.
+//
+// It is also where every cookie gets its domain: the session's (SESSION_DOMAIN) on the
+// platform's hosts, and none at an address that is a site of its own, whose cookies
+// are the host's alone. The framework has no domain of its own to add (bootstrap).
+type ApplyAddress struct{}
+
+func (ApplyAddress) Handle(r *web.Request, next web.Next) *web.Response {
+	deployment := settings.From(r)
+	at, hostOnly, res := locate(r, deployment)
+	if res == nil {
+		res = next(at)
+	}
+	if domain := deployment.SessionDomain; domain != "" && !hostOnly {
+		cookies := res.Cookies()
+		for i, sent := range cookies {
+			if sent.Domain == "" {
+				shared := *sent
+				shared.Domain = domain
+				cookies[i] = &shared
+			}
 		}
-		if len(claimed) > 0 || nameIn(host, deployment.AddressesDomain) || r.Header.Get(proxied) != "" {
-			return conformance.Refuse(PortalAddresses, conformance.NotPorted)
+	}
+
+	return res
+}
+
+// locate gives the request as the rest of the application reads it, whether its
+// cookies belong to its host alone, or the answer for a host that serves nothing.
+func locate(r *web.Request, deployment *settings.Settings) (*web.Request, bool, *web.Response) {
+	// Internal callers use service names, and the proxy's `ask` answers for itself.
+	if !deployment.AddressesEnabled || r.Is("api/internal/*", "internal/*", "up") {
+		return r, false, nil
+	}
+
+	bootstrap := r.Is("api/v1/portal/*")
+	host := Host(r.Host)
+	// The platform's API host is never an address; nearly every request stops here.
+	own, _ := url.Parse(config.From(r).App.URL)
+	if own == nil || host != own.Hostname() {
+		address, err := served(r, deployment, host)
+		if err != nil {
+			return r, false, web.Fail(err)
+		}
+		// A name under the platform's domain, a custom domain that serves, or any other
+		// host the portal's proxy passed on as an address.
+		if address != nil || nameIn(host, deployment.AddressesDomain) || r.Header.Get(proxied) != "" {
+			// The bootstrap answers for a host that is not in use itself.
+			if bootstrap {
+				return mark(r, address, true), false, nil
+			}
+			if address == nil {
+				return r, false, notInUse()
+			}
+			httpHost := strings.ToLower(r.Host)
+			origin := "http://" + httpHost
+			if r.IsSecure() {
+				origin = "https://" + httpHost
+			}
+			if address.Kind == "domain" {
+				if r.Is(platformOnly...) {
+					return r, false, api.Message(http.StatusNotFound, "")
+				}
+				// A custom domain is its own site (research R6): only it is a first-party
+				// page, and passkeys made there belong to it (FR-026).
+				here := settings.For(r.Context(), func(own *settings.Settings) {
+					own.Stateful = []string{httpHost}
+					own.PasskeyRelyingParty = host
+					own.PasskeyOrigins = []string{origin}
+				})
+
+				return mark(r.WithContext(here), address, true), true, nil
+			}
+			// A name's portal calls the platform's API host. Only development serves the
+			// API on the name itself, where no shared cookie exists to clash with.
+			if !deployment.SameOriginNames {
+				return r, false, api.Message(http.StatusNotFound, "")
+			}
+			here := settings.For(r.Context(), func(own *settings.Settings) {
+				own.Stateful = with(own.Stateful, httpHost)
+				own.PasskeyOrigins = with(own.PasskeyOrigins, origin)
+			})
+
+			return mark(r.WithContext(here), address, true), true, nil
 		}
 	}
 
@@ -57,14 +231,57 @@ func (RefuseAddresses) Handle(r *web.Request, next web.Next) *web.Response {
 		if err != nil || page.Hostname() == "" {
 			continue
 		}
-		if nameIn(Host(page.Hostname()), deployment.AddressesDomain) {
-			return conformance.Refuse(PortalAddresses, conformance.NotPorted)
+		if !nameIn(Host(page.Hostname()), deployment.AddressesDomain) {
+			break
 		}
+		address, err := served(r, deployment, page.Hostname())
+		if err != nil {
+			return r, false, web.Fail(err)
+		}
+		if address == nil {
+			if bootstrap {
+				return r, false, nil
+			}
 
-		break
+			return r, false, notInUse()
+		}
+		// The name's portal is a first-party page for this request: its session is the
+		// platform's (research R5), and passkeys made on the platform's domain work
+		// there (FR-026). Only an address that serves gets this, never the whole domain.
+		portal := PortalURL(deployment, address.Host)
+		here := settings.For(r.Context(), func(own *settings.Settings) {
+			own.Stateful = with(own.Stateful, strings.TrimPrefix(strings.TrimPrefix(portal, "https://"), "http://"))
+			own.PasskeyOrigins = with(own.PasskeyOrigins, portal)
+		})
+
+		return mark(r.WithContext(here), address, false), false, nil
 	}
 
-	return next(r)
+	return r, false, nil
+}
+
+func mark(r *web.Request, address *Address, host bool) *web.Request {
+	if address == nil {
+		return r
+	}
+
+	return r.WithContext(context.WithValue(r.Context(), cameKey{}, came{address: address, host: host}))
+}
+
+// with is the list with one more value, each once.
+func with(list []string, value string) []string {
+	if slices.Contains(list, value) {
+		return list
+	}
+
+	return append(slices.Clone(list), value)
+}
+
+func notInUse() *web.Response {
+	return web.JSON(struct {
+		Message string `json:"message"`
+		Code    string `json:"code"`
+	}{"This address is not in use.", "address_not_in_use"}).WithStatus(http.StatusMisdirectedRequest)
 }
 
 // Host is a host as an address stores it: lower case, without a port or a trailing

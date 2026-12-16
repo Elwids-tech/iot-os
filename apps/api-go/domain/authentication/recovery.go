@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/notification"
 	"go.laravel.com/web"
 
+	"app/domain/branding"
 	"app/support/api"
 	"app/support/mailmessage"
 	"app/support/settings"
@@ -126,10 +127,17 @@ func sendResetLink(r *web.Request, user *User) error {
 		return err
 	}
 
+	// A reset asked for at a portal address links there, in its brand (spec 036, FR-029).
 	deployment := settings.From(r)
-	app := mailmessage.App{Name: deployment.AppName, URL: deployment.AppURL, Year: date.Now(r).Year()}
+	brand, err := branding.MailBrandAt(r.Context())
+	if err != nil {
+		return err
+	}
+	app := mailmessage.App{Name: deployment.AppName, URL: deployment.AppURL, Year: date.Now(r).Year(), Brand: brand}
+	reset := ResetMail(branding.PortalAt(r.Context()), app, token, user)
+	reset.From = branding.MailSender(r, brand)
 
-	return notification.OnQueue("alerts").Queue(r, ResetMail(deployment.Portal, app, token, user), user)
+	return notification.OnQueue("alerts").Queue(r, reset, user)
 }
 
 // ResetMail is the mail with the person's reset link on the portal.
@@ -281,19 +289,20 @@ func endGoSessions(ctx context.Context, user int64) error {
 	return err
 }
 
-// PasswordReset is the PHP application's PasswordResetNotification, for the platform's
-// portal: a reset asked for at a portal address links there, which comes with the port
-// of portal addresses (this build refuses those until then).
+// PasswordReset is the PHP application's PasswordResetNotification: the reset page on
+// the platform's portal, or on the portal address the reset was asked for at, in that
+// address's brand (App.Brand, and From for who it is from).
 type PasswordReset struct {
 	// URL is the reset page, the token and address in its fragment, so they stay out of
 	// the access logs of anything in between.
-	URL string
-	App mailmessage.App
+	URL  string
+	App  mailmessage.App
+	From mail.Address
 }
 
 // Messages renders the mail.
 func (n PasswordReset) Messages(*User) (notification.Messages, error) {
-	subject := "Reset your ELWIDS password"
+	subject := "Reset your " + branding.MailProduct(n.App.Brand, "ELWIDS") + " password"
 	message := mailmessage.Message{
 		Subject:    subject,
 		Intro:      []string{"We received a request to reset your account password."},
@@ -309,7 +318,7 @@ func (n PasswordReset) Messages(*User) (notification.Messages, error) {
 		return notification.Messages{}, err
 	}
 
-	return notification.Messages{Mail: mail.Message{Subject: subject, HTML: html, Text: text}}, nil
+	return notification.Messages{Mail: mail.Message{From: n.From, Subject: subject, HTML: html, Text: text}}, nil
 }
 
 // boxed waits out the rest of the timebox that started at started.

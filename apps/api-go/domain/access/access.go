@@ -14,6 +14,7 @@ import (
 
 	"app/domain/authentication"
 	"app/domain/authorization"
+	"app/domain/branding"
 	"app/support/api"
 	"app/support/php"
 )
@@ -222,10 +223,11 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 	named := r.PathValue("organization")
 
 	found, err := db.Select[struct {
-		ID   int64
-		UUID string
-		Name string
-	}](r.Context(), `select id, uuid::text as uuid, name from public.organizations where uuid = ? and deleted_at is null limit 1`, named)
+		ID               int64
+		UUID             string
+		Name             string
+		BillingAccountID *int64
+	}](r.Context(), `select id, uuid::text as uuid, name, billing_account_id from public.organizations where uuid = ? and deleted_at is null limit 1`, named)
 	if err != nil {
 		r.Report(err)
 
@@ -396,6 +398,12 @@ func (Organization) Handle(r *web.Request, next web.Next) *web.Response {
 			return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+php.User+"] "+named))
 		}
 		person = &people[0]
+	}
+
+	// On a billing account's address only its organizations exist (spec 036, FR-021),
+	// for members of others and for super administrators alike.
+	if !branding.Reaches(r.Context(), organization.BillingAccountID) {
+		return branding.Refusal(http.StatusNotFound, branding.NotAvailableHere, "This organization is not available at this address.", "")
 	}
 
 	if !user.IsSuperAdmin {

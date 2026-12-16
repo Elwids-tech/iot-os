@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/authentication"
+	"app/domain/branding"
 	"app/support/api"
 	"app/support/php"
 	"app/support/settings"
@@ -292,7 +293,8 @@ func (SetUpFirst) Handle(r *web.Request, next web.Next) *web.Response {
 		return web.Fail(err)
 	}
 	if owed {
-		return redirectPage(portalPage(r, "/account/security/setup")+"?"+buildQuery(ordered("return", fullURL(r)), false), true)
+		// The set-up page of the portal the request came from (PortalLinks::forRequest).
+		return redirectPage(branding.PortalAt(r.Context())+"/account/security/setup?"+buildQuery(ordered("return", fullURL(r)), false), true)
 	}
 
 	return next(r)

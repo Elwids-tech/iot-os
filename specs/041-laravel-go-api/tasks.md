@@ -1572,7 +1572,7 @@ Notes from building Phase 4:
   administrators only, path models bound before the 403; team replies and internal
   notes with a status change under the revision, team edits, deletion with its
   `support.ticket_deleted` audit entry, and the people's emails about team activity.
-- [ ] T082 [P] [US4] Port Branding by the recipe, with its address checks
+- [x] T082 [P] [US4] Port Branding by the recipe, with its address checks
   Part 13b ports an organization's settings (10 operations): its required two-step
   sign-in (only someone with their own second step set up may change it; a change is
   audited), its own logos for light and dark appearance, the public brand-image route,
@@ -1670,6 +1670,25 @@ Notes from building Phase 4:
   as the connection's diagnostic and answered 202; `discovery.storeGateway` and
   `discovery.provisionGateway` register an Edge Node on a ready connection of the
   organization's own and give it its access, broker-admin's refusal a 503.
+  Part 18 serves the portal at a billing account's address. Until it, a Go build
+  answered every request that came to or from an address with the not-available
+  response (`portal addresses`, T031), whatever the gate list said of the operation: on
+  the first day of the T088 trial a custom domain showed "not available in this build"
+  while the platform's own address worked. `branding.ApplyAddress` is
+  ApplyPortalAddress: the address by the request's host or its page's, `421
+  address_not_in_use` for a host that serves nothing, no admin or agent API on a custom
+  domain, and for that one request whose pages are the application's own and where
+  passkeys belong (`settings.For`). At an address only the account's people sign in
+  (after the password and any second step), `v1.me` lists only its organizations, an
+  organization of another account is not found, an invitation is accepted only into
+  the account, nobody signs up, a push device keeps its address, and a reset or a
+  security change is mailed with a link there in the address's brand. A session or a
+  kept sign-in started on a custom domain works only there. The framework put
+  `SESSION_DOMAIN` on every cookie that names no domain, which a browser refuses on a
+  custom domain, so it is given no domain and `ApplyAddress` adds it everywhere else.
+  The contract check takes an address's own answers (421, and the bare 404 of a page
+  the address lacks) as no operation's. A release's smoke check asks the API as the
+  page of an unclaimed name does from #541 on.
 - [x] T083 [US4] The scheduler: every scheduled task and console command of the PHP
   application accounted for in a parity test, each running once and on time
 

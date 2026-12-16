@@ -4,8 +4,10 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 	"maps"
+	"slices"
 
 	"app/domain/authorization"
+	"app/domain/branding"
 	"app/domain/organizations"
 	"app/support/api"
 )
@@ -20,15 +22,19 @@ type account struct {
 	TwoStepSetupRequired bool                     `json:"two_step_setup_required"`
 	Capabilities         platformCapabilities     `json:"capabilities"`
 	Organizations        []organizations.Resource `json:"organizations"`
-	// Address is the portal address the request came from. A request for one is refused
-	// before it gets here, so it is always the platform's own: null.
-	Address *struct{} `json:"address"`
+	// Address is the portal address the request came from, or null on the platform's own.
+	Address *addressView `json:"address"`
 	// PushDevicesElsewhere counts the browsers the person has push on in at portal
 	// addresses, where it must be turned on again (spec 036, FR-032).
 	PushDevicesElsewhere int `json:"push_devices_elsewhere"`
 	// Impersonation is the super administrator acting as this person, or null. The apps
 	// show it and offer to leave.
 	Impersonation *impersonationView `json:"impersonation"`
+}
+
+type addressView struct {
+	Kind string `json:"kind"`
+	Host string `json:"host"`
 }
 
 type platformCapabilities struct {
@@ -99,6 +105,14 @@ func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response
 	if err != nil {
 		return web.Fail(err)
 	}
+	// On a billing account's address, only its organizations (spec 036, FR-021).
+	address := branding.AddressOf(r.Context())
+	if address != nil {
+		body.Address = &addressView{Kind: address.Kind, Host: address.Host}
+		list = slices.DeleteFunc(list, func(organization organizations.Organization) bool {
+			return !branding.Reaches(r.Context(), organization.BillingAccountID)
+		})
+	}
 	held, err := authorization.HeldBy(r, user.ID)
 	if err != nil {
 		return web.Fail(err)
@@ -112,8 +126,13 @@ func accountOf(r *web.Request, user *User, more ...map[string]any) *web.Response
 		return web.Fail(err)
 	}
 
+	// Push belongs to the address it was turned on at (PushDevice::elsewhere).
 	elsewhere, err := db.Select[int](r, `select count(*) from public.push_devices
 		where user_id = ? and portal_address_id is not null`, user.ID)
+	if address != nil {
+		elsewhere, err = db.Select[int](r, `select count(*) from public.push_devices
+			where user_id = ? and (portal_address_id is null or portal_address_id != ?)`, user.ID, address.ID)
+	}
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -1325,6 +1325,145 @@ $beacon->refresh()->forceFill(['name' => 'Beacon Labs'])->save();
 DB::table('activity_log')->where('event', 'organization.updated')->delete();
 DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $strict->getKey(), $manager->getKey()])->delete();
 
+/* --------------------------------------- at a billing account's portal address */
+
+// What the portal is answered at a billing account's address (spec 036, US4): a custom
+// domain, which is a site of its own, and a name under the platform's domain, whose
+// portal calls the platform's API host. The Go tests put the same rows in first.
+$addressSetup = <<<'SQL'
+    insert into public.billing_allowance_overrides (billing_account_id, kind, value, note, set_by, created_at, updated_at)
+      select id, 'custom_domain', 1, 'recorded example', (select id from public.users where email = 'super@example.test'), now(), now()
+        from public.billing_accounts where name = 'Acme Group';
+    insert into public.portal_addresses (id, uuid, billing_account_id, kind, host, state, activated_at, created_at, updated_at)
+      select 9601, '00000000-0000-4000-8000-000000009601', id, 'domain', 'monitor.example.test', 'active', '2026-03-01 09:00:00', now(), now()
+        from public.billing_accounts where name = 'Acme Group';
+    insert into public.portal_addresses (id, uuid, billing_account_id, kind, host, state, suspended_at, created_at, updated_at)
+      select 9602, '00000000-0000-4000-8000-000000009602', id, 'name', 'paused.portal.example.test', 'suspended', now(), now(), now()
+        from public.billing_accounts where name = 'Beacon Holdings';
+    SQL;
+$addressSQL = static function (string $name, string $sql) use (&$examples): void {
+    DB::unprepared($sql);
+    $examples[$name] = ['request' => ['method' => 'SQL', 'path' => '', 'body' => $sql, 'headers' => new stdClass],
+        'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
+};
+$addressSQL('address.setup', $addressSetup);
+$addresses('on', 'portal.example.test');
+$keptBefore = (int) DB::table('kept_sign_ins')->max('id');
+$onDomain = ['Host' => 'monitor.example.test', 'Origin' => 'http://monitor.example.test', 'X-Portal-Address' => 'monitor.example.test'];
+$onName = ['Origin' => 'http://acme.portal.example.test:5173'];
+$me = '/api/v1/me';
+$signInAt = static function (object $session, string $name, string $email, array $headers, array $more = []) use ($login): int {
+    $session->send($name.'.csrf-cookie', 'GET', '/sanctum/csrf-cookie', null, $headers);
+
+    return $session->send($name, 'POST', $login, ['email' => $email, 'password' => PASSWORD, ...$more], $headers);
+};
+
+// A custom domain: only the account's organizations, nothing of the platform's own.
+$session = $browser();
+$session->send('address.domain.csrf-cookie', 'GET', '/sanctum/csrf-cookie', null, $onDomain);
+$expect($session->send('address.domain.guest', 'GET', $me, null, $onDomain), 401, 'me for a guest on a custom domain');
+$expect($session->send('address.domain.login', 'POST', $login, ['email' => $admin->email, 'password' => PASSWORD], $onDomain), 200, 'a sign-in on a custom domain');
+$expect($session->send('address.domain.me', 'GET', $me, null, $onDomain), 200, 'me on a custom domain');
+$expect($session->send('address.domain.context', 'GET', $organizationPath($acme, 'context'), null, $onDomain), 200, 'the context on a custom domain');
+$expect($session->send('address.domain.administration', 'GET', '/api/v1/admin/organizations', null, $onDomain), 404, 'the admin API on a custom domain');
+// Its session is its own: used anywhere else it ends.
+$expect($session->send('address.domain.elsewhere', 'GET', $me), 401, "a custom domain's session on the platform");
+$expect($session->send('address.domain.ended', 'GET', $me, null, $onDomain), 401, 'the session that was used elsewhere');
+// And the platform's session is not the domain's.
+$session = $browser();
+$expect($session->signIn('address.platform.login', $admin->email), 200, 'a sign-in on the platform');
+$expect($session->send('address.platform.on-domain', 'GET', $me, null, $onDomain), 401, "the platform's session on a custom domain");
+
+// A super administrator sees only the account's organizations there, and platform staff
+// reach no other account's, after their second step.
+$session = $browser();
+$expect($signInAt($session, 'address.super.login', $super->email, $onDomain), 200, 'a super administrator on a custom domain');
+$expect($session->send('address.super.logout', 'POST', '/api/v1/auth/logout', null, $onDomain), 200, 'a sign-out on a custom domain');
+$codesUsed();
+$session = $browser();
+$expect($signInAt($session, 'address.manager.login', $manager->email, $onDomain), 202, 'the platform manager on a custom domain');
+$expect($session->send('address.manager.two-step', 'POST', $twoStepPath, ['code' => $authenticator->getCurrentOtp($managerSecret)], $onDomain), 200, 'her second step there');
+$expect($session->send('address.manager.administration', 'GET', $organizationPath($acme, 'administration'), null, $onDomain), 200, "the account's organization for the platform");
+// The overview is the platform's own page of any organization; whatever goes through an
+// organization's context finds only the account's.
+$expect($session->send('address.manager.overview', 'GET', $organizationPath($beacon, 'administration'), null, $onDomain), 200, "the platform's overview of another account's organization");
+$expect($session->send('address.manager.context', 'GET', $organizationPath($acme, 'context'), null, $onDomain), 403, "the account's organization for someone who is not a member");
+$expect($session->send('address.manager.other', 'GET', $organizationPath($beacon, 'context'), null, $onDomain), 404, "another account's organization on a custom domain");
+// Platform staff get in; someone of no organization of the account does not.
+$session = $browser();
+$expect($signInAt($session, 'address.staff.login', $staff->email, $onDomain), 200, 'platform staff on a custom domain');
+$session = $browser();
+$expect($signInAt($session, 'address.outsider.login', $keptPerson->email, $onDomain), 403, 'someone of another account on a custom domain');
+$expect($session->send('address.outsider.me', 'GET', $me, null, $onDomain), 401, 'me after being turned away');
+$expect($session->send('address.outsider.wrong', 'POST', $login, ['email' => $keptPerson->email, 'password' => 'not-the-password'], $onDomain), 422, 'a wrong password on a custom domain');
+
+// Someone who loses their last organization of the account while signed in is turned
+// away on their next request, and the domain's own session ends.
+$session = $browser();
+$expect($signInAt($session, 'address.member.login', $viewer->email, $onDomain), 200, 'a member on a custom domain');
+$addressSQL('address.member.leaves', "update public.organizations set billing_account_id = (select id from public.billing_accounts where name = 'Beacon Holdings') where slug = 'acme-manufacturing'");
+$expect($session->send('address.member.left', 'GET', $me, null, $onDomain), 403, 'me for someone the address no longer admits');
+$expect($session->send('address.member.ended', 'GET', $me, null, $onDomain), 401, 'the session the address ended');
+$addressSQL('address.member.returns', "update public.organizations set billing_account_id = (select id from public.billing_accounts where name = 'Acme Group') where slug = 'acme-manufacturing'");
+
+// A sign-in kept on a custom domain resumes only there, and the platform's not there.
+$session = $browser();
+$expect($signInAt($session, 'address.kept.login', $admin->email, $onDomain, ['remember' => true]), 200, 'a sign-in kept on a custom domain');
+$keptOnDomain = $examples['address.kept.login']['response']['kept_sign_in'];
+$session = $browser();
+$session->cookies['iot_kept'] = $keptOnDomain;
+$expect($session->send('address.kept.resume', 'GET', $me, null, $onDomain), 200, 'a browser brought back on a custom domain');
+$session = $browser();
+$session->cookies['iot_kept'] = $keptOnDomain;
+$expect($session->send('address.kept.elsewhere', 'GET', $me), 401, "a custom domain's kept sign-in on the platform");
+$session = $browser();
+$expect($session->signIn('address.kept.platform', $admin->email, ['remember' => true]), 200, 'a sign-in kept on the platform');
+$keptOnPlatform = $examples['address.kept.platform']['response']['kept_sign_in'];
+$session = $browser();
+$session->cookies['iot_kept'] = $keptOnPlatform;
+$expect($session->send('address.kept.on-domain', 'GET', $me, null, $onDomain), 401, "the platform's kept sign-in on a custom domain");
+
+// A name under the platform's domain: its portal calls the platform's API host, and
+// shares the platform's session.
+$session = $browser();
+$expect($signInAt($session, 'address.name.login', $admin->email, $onName), 200, 'a sign-in at a name');
+$expect($session->send('address.name.me', 'GET', $me, null, $onName), 200, 'me at a name');
+$expect($session->send('address.name.platform', 'GET', $me), 200, "the same session on the platform's portal");
+$expect($session->send('address.name.other', 'GET', $organizationPath($beacon, 'context'), null, $onName), 404, "another account's organization at a name");
+// Opening someone else's portal turns a person away without signing them out of their own.
+$session = $browser();
+$expect($session->signIn('address.visitor.login', $keptPerson->email), 200, 'a sign-in on the platform by someone of no account');
+$expect($session->send('address.visitor.name', 'GET', $me, null, $onName), 403, 'me at a name the person is not of');
+$expect($session->send('address.visitor.platform', 'GET', $me), 200, 'their own session afterwards');
+$session = $browser();
+$expect($signInAt($session, 'address.stranger.login', $keptPerson->email, $onName), 403, 'a sign-in at a name the person is not of');
+$expect($session->send('address.stranger.me', 'GET', $me), 401, 'me after being turned away at a name');
+
+// A host that serves nothing.
+$expect($browser()->send('address.unused.origin', 'GET', $me, null, ['Origin' => 'http://nobody.portal.example.test:5173']), 421, 'a name nobody claimed');
+$expect($browser()->send('address.unused.suspended', 'GET', $me, null, ['Origin' => 'http://paused.portal.example.test:5173']), 421, 'a suspended name');
+$expect($browser()->send('address.unused.referer', 'GET', $me, null, ['Referer' => 'http://nobody.portal.example.test:5173/devices']), 421, 'a name nobody claimed, by its page');
+$expect($browser()->send('address.unused.host', 'GET', $me, null, ['Host' => 'elsewhere.example.test', 'Origin' => 'http://elsewhere.example.test', 'X-Portal-Address' => 'elsewhere.example.test']), 421, 'a host the proxy passed on that is no address');
+$expect($browser()->send('address.unused.name-host', 'GET', $me, null, ['Host' => 'acme.portal.example.test', 'Origin' => 'http://acme.portal.example.test']), 404, "a name's own host, where names call the platform's");
+
+// Development serves the API on the name itself.
+putenv('PORTAL_ADDRESSES_SAME_ORIGIN=on');
+$_ENV['PORTAL_ADDRESSES_SAME_ORIGIN'] = $_SERVER['PORTAL_ADDRESSES_SAME_ORIGIN'] = 'on';
+$onOwnName = ['Host' => 'acme.portal.example.test', 'Origin' => 'http://acme.portal.example.test', 'X-Portal-Address' => 'acme.portal.example.test'];
+$session = $browser();
+$expect($signInAt($session, 'address.own-name.login', $admin->email, $onOwnName), 200, 'a sign-in at a name that serves the API itself');
+$expect($session->send('address.own-name.me', 'GET', $me, null, $onOwnName), 200, 'me at a name that serves the API itself');
+putenv('PORTAL_ADDRESSES_SAME_ORIGIN=off');
+$_ENV['PORTAL_ADDRESSES_SAME_ORIGIN'] = $_SERVER['PORTAL_ADDRESSES_SAME_ORIGIN'] = 'off';
+
+// Back as they were.
+$addresses('off', '');
+DB::table('portal_addresses')->whereIn('id', [9601, 9602])->delete();
+DB::table('billing_allowance_overrides')->where('billing_account_id', $branded->getKey())->where('kind', 'custom_domain')->delete();
+// Only this section's kept sign-ins: the cast keeps the ones made before it.
+DB::table('kept_sign_ins')->where('id', '>', $keptBefore)->delete();
+DB::table('sessions')->whereIn('user_id', [$admin->getKey(), $viewer->getKey(), $super->getKey(), $staff->getKey(), $keptPerson->getKey(), $manager->getKey()])->delete();
+
 /* ------------------------------------------- an organization's members and roles */
 
 // Who belongs, the roles to choose from, and what roles may grant. Zenith Depot gets a

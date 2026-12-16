@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/notification"
 
 	"app/domain/audit"
+	"app/domain/branding"
 	"app/support/mailmessage"
 	"app/support/php"
 	"app/support/settings"
@@ -75,25 +76,34 @@ func RecordSecurityChange(ctx context.Context, person *User, event string, actor
 		return err
 	}
 
+	// A change made at a portal address is told in its brand, with a link there (spec
+	// 036, FR-029); one the server made has no address, and is the platform's.
 	deployment := settings.From(ctx)
+	brand, err := branding.MailBrandAt(ctx)
+	if err != nil {
+		return err
+	}
 	changed := SecurityChanged{
 		Event:   event,
 		Details: details,
-		App:     mailmessage.App{Name: deployment.AppName, URL: deployment.AppURL, Year: date.Now(ctx).Year()},
-		Portal:  deployment.Portal,
+		App:     mailmessage.App{Name: deployment.AppName, URL: deployment.AppURL, Year: date.Now(ctx).Year(), Brand: brand},
+		Portal:  branding.PortalAt(ctx),
+		From:    branding.MailSender(ctx, brand),
 	}
 
 	return notification.OnQueue("alerts").Queue(ctx, changed, person)
 }
 
-// SecurityChanged is the PHP application's mail of the same name. Mail on this build is
-// the platform's: a portal address's brand comes with the port of portal addresses.
+// SecurityChanged is the PHP application's mail of the same name, in the brand of the
+// portal address the change was made at (App.Brand, and From for who it is from).
 type SecurityChanged struct {
 	Event   string
 	Details SecurityDetails
 	App     mailmessage.App
-	// Portal is the platform's portal; the mail links to its security settings.
+	// Portal is the portal the mail links to the security settings of: the address the
+	// change was made at, else the platform's.
 	Portal string
+	From   mail.Address
 }
 
 // MailAddress is where a person's mail goes: their address alone, as the PHP
@@ -118,7 +128,7 @@ func (n SecurityChanged) Messages(person *User) (notification.Messages, error) {
 		return notification.Messages{}, err
 	}
 
-	return notification.Messages{Mail: mail.Message{Subject: subject, HTML: html, Text: text}}, nil
+	return notification.Messages{Mail: mail.Message{From: n.From, Subject: subject, HTML: html, Text: text}}, nil
 }
 
 // words are the subject and the lines for the event, word for word the PHP

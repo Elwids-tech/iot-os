@@ -11,7 +11,6 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
-	"app/domain/branding"
 	"app/support/conformance"
 	"app/tests"
 )
@@ -324,31 +323,16 @@ func Test_v1_me_IgnoresACookieItDidNotSet(t *testing.T) {
 	}
 }
 
-// At a billing account's portal address the PHP application shows and admits less
-// (spec 036). Until that is ported, a request for one is refused by name.
-func Test_v1_me_RefusesAPortalAddress(t *testing.T) {
-	schema := tests.InternalSchema(t, notAvailable)
+// The platform's own names under its domain are not portal addresses (spec 036): a
+// request from one is the platform's, where an unclaimed name's is answered 421
+// (address_test.go).
+func Test_v1_me_TakesThePlatformsOwnNamesAsThePlatform(t *testing.T) {
 	client := tests.New(t, laraveltest.Env(map[string]string{
 		"PORTAL_ADDRESSES":        "on",
 		"PORTAL_ADDRESSES_DOMAIN": "portal.example.test",
 	}))
 	browser := tests.NewBrowser(t, client.Client)
 
-	at := func(host string, headers map[string]string) *webtest.Response {
-		browser.Host = host
-
-		return browser.Send(http.MethodGet, "/api/v1/me", nil, headers)
-	}
-	refusedAs(t, schema, at("localhost", map[string]string{"Origin": "https://acme.portal.example.test"}), branding.PortalAddresses)
-	refusedAs(t, schema, at("localhost", map[string]string{"Referer": "https://acme.portal.example.test/devices"}), branding.PortalAddresses)
-	// The request came to an address: a name, a claimed domain, or a host the portal's
-	// proxy passed on as one.
-	refusedAs(t, schema, at("acme.portal.example.test", map[string]string{}), branding.PortalAddresses)
-	refusedAs(t, schema, at("ACME.portal.example.test:8443", map[string]string{}), branding.PortalAddresses)
-	refusedAs(t, schema, at("monitor.example.com", map[string]string{"X-Portal-Address": "monitor.example.com"}), branding.PortalAddresses)
-	browser.Host = "localhost"
-
-	// The platform's own names are not addresses.
 	for _, origin := range []string{tests.Origin, "https://app.portal.example.test", "https://c-1.portal.example.test", "https://a.b.portal.example.test"} {
 		if res := browser.Send(http.MethodGet, "/api/v1/me", nil, map[string]string{"Origin": origin}); res.Status != http.StatusUnauthorized {
 			t.Fatalf("a request from %s answered %d: %s", origin, res.Status, res.Body)

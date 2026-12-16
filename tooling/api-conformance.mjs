@@ -239,8 +239,9 @@ function judge(entry, { ported, records, routes, guards }) {
       } else if (record.result === 'validated' && evidence.statuses[status] !== 'violation') {
         evidence.statuses[status] = 'validated'
       }
-      // `refused` (a part not ported yet), `server_error` (a failure the test expected)
-      // and `matched` (below) are no statuses of the contract's.
+      // `refused` (a part not ported yet), `server_error` (a failure the test expected),
+      // `address` (a portal address's own answer) and `matched` (below) are no statuses
+      // of the contract's.
     }
     // A part of an open operation this build does not serve yet is named on the gate
     // list (`not_yet`: status, and the part). It is refused with the not-available
