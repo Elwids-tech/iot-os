@@ -2,7 +2,31 @@
 
 What must be true before a release may run the Go build (FR-025), and the owner's
 decision. Its form is fixed: see [data-model.md](data-model.md#switch-record-switch-recordmd-phase-14).
-It is not complete yet (T088 and T089), so the release tooling refuses a Go release.
+It is not complete yet (T088 and T089), so the release tooling refuses a Go release, but
+for the trial at the end.
+
+## Every operation correct
+
+Evidence: [the report's run in T086](https://github.com/Elwids-tech/iot-os/pull/534)
+Met: 2026-12-15
+
+554 operations correct, none wrong, behind or not ported.
+
+## Verification scripts and end-to-end suites on a Go build
+
+Evidence: [T086](https://github.com/Elwids-tech/iot-os/pull/534)
+Met: 2026-12-15
+
+Every verification script, the device tests and both end-to-end suites, on a development
+stack running the Go build.
+
+## Cross-organization leak test
+
+Evidence: [T086](https://github.com/Elwids-tech/iot-os/pull/534), and again on real data
+in the rehearsal below
+Met: 2026-12-15
+
+None of 10,000 requests was answered, either time.
 
 ## Rehearsal of the switch and the way back
 
@@ -36,3 +60,13 @@ the claim back failed.
 
 Not covered: webhooks and push, which the copy could not send, and card payments, which
 T086 checked with test keys.
+
+## Trial
+
+Trial: run the Go build for the seven-day soak
+Approved by: the owner
+Date: 2026-12-16
+Until: 2026-12-31
+
+On one deployment, compared with its seven days on PHP before
+([ADR-059](../../docs/adr/ADR-059-go-build-trial-on-a-deployment.md), SC-007).

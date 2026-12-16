@@ -9,7 +9,7 @@ on:
         required: false
         type: string
       api_build:
-        description: Build of the API (spec 041). go is refused until specs/041-laravel-go-api/switch-record.md is complete
+        description: Build of the API (spec 041). go is refused until specs/041-laravel-go-api/switch-record.md is complete or holds an approved trial
         required: false
         type: choice
         options: [php, go]

@@ -141,3 +141,8 @@ Complete means every section is there; each condition has an `Evidence:` link an
 no earlier than any condition, and links an ADR in `docs/adr` whose status is
 Accepted (FR-026); and nothing is a placeholder (`TODO`, `TBD`, `FIXME`, `XXX`,
 `YYYY`, `<...>`, `...`, `…`, an unticked `- [ ]`). The example above is not complete.
+
+Before the soak, a `## Trial` section lets a deployment run the Go build for it
+([ADR-059](../../docs/adr/ADR-059-go-build-trial-on-a-deployment.md)): `Trial: run the Go
+build for the seven-day soak`, `Approved by:`, `Date:` and `Until:`. Every condition but
+the soak must be met, and the deployment must set `API_GO_TRIAL=true`.

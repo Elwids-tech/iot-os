@@ -289,7 +289,8 @@ lost or unreadable.
 - **FR-005**: The stack MUST refuse to start a second API, worker or scheduler of the
   other kind against a database another kind is using.
 - **FR-006**: Releases MUST contain the PHP API only until the switch is decided
-  (FR-026).
+  (FR-026), except on a deployment that runs the owner's approved trial for SC-007
+  ([ADR-059](../../docs/adr/ADR-059-go-build-trial-on-a-deployment.md)).
 
 **Same behaviour**
 

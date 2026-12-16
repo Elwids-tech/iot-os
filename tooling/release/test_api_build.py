@@ -1,5 +1,6 @@
 """A release runs one build of the API, and no Go release before the switch (spec 041, T084)."""
 import importlib.util
+from datetime import date
 import json
 from pathlib import Path
 import subprocess
@@ -122,6 +123,47 @@ class SwitchRecordTests(unittest.TestCase):
         self.assertRefused(COMPLETE, "is not Accepted", status="Proposed")
 
 
+TRIAL = COMPLETE[:COMPLETE.index("## Seven-day soak")] + """## Trial
+Trial: run the Go build for the seven-day soak
+Approved by: The owner
+Date: 2027-01-13
+Until: 2027-01-27
+"""
+
+
+class TrialTests(unittest.TestCase):
+    """The soak needs a Go release before the switch is decided (ADR-059)."""
+
+    tree = SwitchRecordTests.tree
+
+    def refused(self, record, message, today=date(2027, 1, 14)):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.tree(temp, record)
+            with self.assertRaisesRegex(ValueError, message):
+                api_build.refuse_incomplete_switch("go", path, trial=True, today=today)
+
+    def test_an_approved_trial_allows_a_go_release_only_where_it_is_asked_for(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.tree(temp, TRIAL)
+            api_build.refuse_incomplete_switch("go", path, trial=True, today=date(2027, 1, 27))
+            with self.assertRaisesRegex(ValueError, "Refusing a Go release"):
+                api_build.refuse_incomplete_switch("go", path)
+
+    def test_a_trial_ends_for_new_releases_but_not_for_one_already_made(self):
+        self.refused(TRIAL, "ended on 2027-01-27", today=date(2027, 1, 28))
+        with tempfile.TemporaryDirectory() as temp:
+            api_build.refuse_incomplete_switch("go", self.tree(temp, TRIAL), trial=True)
+
+    def test_a_trial_needs_every_other_condition_and_the_owners_approval(self):
+        self.refused(TRIAL[:TRIAL.index("## Trial")], "approved no trial")
+        self.refused(TRIAL.replace("Met: 2027-01-12", "Met: soon"), "trial: 'Rehearsal of the switch and the way back' has no Met")
+        self.refused(TRIAL.replace("Approved by: The owner", "Approved by:"), "names no one")
+        self.refused(TRIAL.replace("Date: 2027-01-13", "Date: 2027-01-11"), "before a condition was met")
+        self.refused(TRIAL.replace("Until: 2027-01-27", "Until: later"), "later Until")
+        self.refused(TRIAL.replace("Trial: run", "Trial: maybe run"), "does not read")
+        self.refused(TRIAL + "\nTODO\n", "placeholder")
+
+
 class ManifestTests(unittest.TestCase):
     def images(self, root, build, drop=(), extra=()):
         keys = (set(api_build.expected_images(build)) | set(api_build.ADAPTER_IMAGES) | set(extra)) - set(drop)
@@ -169,10 +211,13 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "php or go"):
             api_build.build_of({"api_build": "both"})
 
-    def test_the_command_line_refuses_a_go_release_in_this_tree(self):
+    def test_the_command_line_allows_a_go_release_in_this_tree_only_while_a_trial_runs(self):
         result = subprocess.run([sys.executable, str(HERE / "api_build.py"), "check", "--api-build", "go"], capture_output=True, text=True)
-        self.assertEqual(1, result.returncode)
-        self.assertIn("Refusing a Go release", result.stderr)
+        if api_build.switch_record_problems() and api_build.trial_problems(today=date.today()):
+            self.assertEqual(1, result.returncode)
+            self.assertIn("Refusing a Go release", result.stderr)
+        else:
+            self.assertEqual(0, result.returncode, result.stderr)
         result = subprocess.run([sys.executable, str(HERE / "api_build.py"), "check", "--api-build", "php"], capture_output=True, text=True)
         self.assertEqual(0, result.returncode, result.stderr)
 
@@ -225,6 +270,18 @@ class GoReleaseTests(unittest.TestCase):
                 deployment.deploy("backup-env")
             run.assert_not_called()
             self.assertFalse((deployment.config / "DEPLOYMENT_INCOMPLETE").exists())
+
+    def test_a_trial_deploys_only_where_the_environment_asks_for_it(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(api_build, "trial_problems", return_value=[]):
+            deployment = self.deployment(temp, "go")
+            deployment.env[release.API_GO_DB_PASSWORD] = "e" * 64
+            with patch.object(release, "run") as run, self.assertRaisesRegex(ValueError, "Refusing a Go release"):
+                deployment.validate()
+            run.assert_not_called()
+            deployment.env["API_GO_TRIAL"] = "true"
+            with patch.object(release, "run") as run:
+                deployment.validate()
+            run.assert_called()
 
     def test_a_go_release_needs_its_image_and_database_password(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(api_build, "switch_record_problems", return_value=[]):
