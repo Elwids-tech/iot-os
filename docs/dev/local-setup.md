@@ -68,10 +68,10 @@ The stack runs one build of the API: the PHP application (`apps/api`, the defaul
 the Laravel Go application (`apps/api-go`, an experiment under
 [spec 041](../../specs/041-laravel-go-api/spec.md) and
 [ADR-057](../adr/ADR-057-laravel-go-api-build.md)). Never both. The Go build serves
-sign-in, sign-out and the person's own account and nothing else: every other operation
-of the contract answers `501` with `not_available_in_this_build`, so the portal signs
-in on it and then shows errors. An account with two-step sign-in, or "Keep me signed
-in", is refused the same way until that is ported.
+the operations on its gate list
+([`ported.json`](../../apps/api-go/conformance/ported.json)); any other answers `501`
+with `not_available_in_this_build`, which the portal shows as "This operation is not
+available in this build of the API."
 
 ```sh
 IOT_API_BUILD=go ./taskw devices:up     # or stack:up

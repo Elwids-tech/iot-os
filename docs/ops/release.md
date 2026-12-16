@@ -171,8 +171,10 @@ What to know:
 - **Turning it off** stops every address at the next deploy. Names stay claimed.
 - Addresses are allowed per billing account by the **Branding** allowance, which is
   off for every account until staff turn it on.
-- `smoke` checks, from inside, that a name nobody claimed is refused a certificate and
-  reaches the API as its own host. When a claimed name serves, it also checks that one:
+- `smoke` checks, from inside, that a name nobody claimed is refused a certificate,
+  reaches the API as its own host, and that the API answers its page `421`, which a
+  build that does not serve addresses would not. When a claimed name serves, it also
+  checks that one:
   the proxy may get its certificate, serves one that has not expired (the first check
   makes the proxy issue it), and the portal starts there as that address. With no
   claimed name it says so and passes.

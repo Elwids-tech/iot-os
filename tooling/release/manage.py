@@ -839,8 +839,8 @@ class Deployment:
     def smoke_portal_addresses(self):
         """A name nobody claimed gets no certificate and no brand (spec 036, FR-014), and a
         claimed one gets both, checked from inside: the proxy's own question to the API,
-        the certificate the proxy serves, and the host the portal's nginx passes on
-        reaching Laravel."""
+        the certificate the proxy serves, the host the portal's nginx passes on reaching
+        the API, and the API answering a request by the address it came from."""
         unclaimed = "unclaimed-smoke-check." + self.env["DOMAIN"]
         asked = self.compose("exec", "-T", "caddy", "sh", "-c", 'wget -q -S -O /dev/null "http://api-web:80/api/internal/portal-addresses/ask?token=$PORTAL_ADDRESSES_TOKEN&domain=' + unclaimed + '" 2>&1 | head -n 1', stdout=subprocess.PIPE, text=True).stdout
         if " 404 " not in asked:
@@ -848,6 +848,12 @@ class Deployment:
         config = self.compose("exec", "-T", "portal", "wget", "-q", "-O", "-", "--header", "Host: " + unclaimed, "http://127.0.0.1/runtime-config.js", stdout=subprocess.PIPE, text=True).stdout
         if '"not_in_use"' not in config:
             raise RuntimeError("Portal address smoke check failed: an unclaimed name did not reach the API as its own host")
+        # The API itself tells one address from another, on either build of it: the page of
+        # an unclaimed name is told the address is not in use. A build that does not serve
+        # portal addresses answers something else, and every address would be down.
+        answered = self.compose("exec", "-T", "caddy", "sh", "-c", 'wget -q -S -O /dev/null --header "Origin: https://' + unclaimed + '" http://api-web:80/api/v1/me 2>&1 || true', stdout=subprocess.PIPE, text=True).stdout
+        if " 421 " not in answered:
+            raise RuntimeError("Portal address smoke check failed: the API did not answer the page of an unclaimed name with 421")
         # A claimed name, when there is one: the proxy may get its certificate, serves one
         # that has not expired, and the portal starts there as that address.
         line = self.api_command("branding:serving-name", stdout=subprocess.PIPE, text=True).stdout.strip()
