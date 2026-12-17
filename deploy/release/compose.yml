@@ -12,6 +12,8 @@ x-api-env: &api-env
   # The deployment's name for the platform: its wordmark on the sign-in pages and the
   # **Powered by** line under an account's brand. Empty keeps the built-in name.
   PLATFORM_NAME: ${PLATFORM_NAME:-}
+  # The platform's own site, which that line links to. Empty leaves it plain text.
+  PLATFORM_URL: ${PLATFORM_URL:-}
   APP_ENV: ${DEPLOY_ENVIRONMENT:?}
   APP_DEBUG: "false"
   APP_KEY: ${APP_KEY:?}

@@ -192,7 +192,7 @@ export function BrandEditor({
                 aria-describedby={`${idPrefix}-support-url-help`}
                 onChange={(event) => setValues((current) => ({ ...current, support_url: event.target.value }))}
               />
-              <FieldDescription id={`${idPrefix}-support-url-help`}>Where people get help: an https:// address or a mailto: link.</FieldDescription>
+              <FieldDescription id={`${idPrefix}-support-url-help`}>Shown as Support at the foot of mail sent in this brand: an https:// address or a mailto: link.</FieldDescription>
               <FieldError errors={errors("support_url")} />
             </Field>
             {failure && (failure.conflict || !failure.fields) ? (

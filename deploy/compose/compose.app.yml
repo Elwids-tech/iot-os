@@ -7,6 +7,8 @@ services:
       APP_NAME: IoT OS API
       # The deployment's name for the platform (sign-in wordmark, Powered by); empty keeps the built-in one.
       PLATFORM_NAME: ${PLATFORM_NAME:-}
+      # The platform's site, which Powered by links to; empty leaves it plain text.
+      PLATFORM_URL: ${PLATFORM_URL:-}
       APP_ENV: local
       APP_DEBUG: "true"
       APP_KEY: ${IOT_API_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}

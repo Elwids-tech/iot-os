@@ -188,8 +188,12 @@ A small inline script
 tab, sets the tab icon and draws the brand's logo or name while the app loads.
 
 - The sign-in, two-step, forced two-step setup, password reset and invitation pages
-  show the brand's logo or name, its support link as **Help**, and a small **Powered by** line naming the
-  platform. The `hide_powered_by` allowance removes the line.
+  show the brand's logo or name and a small **Powered by** line naming the platform,
+  which links to the platform's site where the deployment sets `PLATFORM_URL`. The
+  `hide_powered_by` allowance removes the line. The brand's support link is not on
+  these pages: it is in the footer of its [mail](#mail).
+- A deployment's **Staging environment** tag shows only after sign-in, so the pages
+  before it are the account's own face.
 - Inside the portal, tab titles end with the brand's product name.
 - An address whose brand has no product name yet shows the platform's name. The
   portal asks for the product name before it lets an owner claim a name.
@@ -405,6 +409,7 @@ Brands and logos need no setting. Portal addresses read, in `config/branding.php
 | `PORTAL_ADDRESSES_CERTIFICATE_PROBE` | The proxy to read custom domains' certificates from, as `host:port`: `caddy:443` in a release. Empty reads nothing |
 | `PORTAL_ADDRESSES_SAME_ORIGIN` | Development only: a name's portal calls the API on its own host ([local setup](../dev/local-setup.md#portal-addresses)) |
 | `PLATFORM_NAME` | The platform's name in its sign-in wordmark and the **Powered by** line. Set on the API and on the web images, which write it into `runtime-config.js`. `IoT OS` by default |
+| `PLATFORM_URL` | The platform's own site, which the **Powered by** line links to, opened in a new tab: an `https://` address, set on the API. Empty, or anything that is not a web address, leaves the line as plain text |
 
 The portal image reads `PORTAL_ADDRESSES`, `PORTAL_ADDRESSES_DOMAIN` and
 `API_UPSTREAM` to decide which hosts are addresses and where their requests go.

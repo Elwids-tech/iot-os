@@ -9,7 +9,8 @@ declare(strict_types=1);
  * with its token before it gets the host a certificate (Part 13g-3). Run by
  * record-examples.php, in its scope.
  *
- * Portal addresses are on for this section only, under `portal.example.test`. The
+ * Portal addresses are on for this section only, under `portal.example.test`, and the
+ * platform names its site (`PLATFORM_URL`), which the **Powered by** line links to. The
  * fixtures are SQL a test runs again (`bootstrap.setup`), with the brand's icon files
  * kept on the disk as `bootstrap.file.*`:
  * - Oak (986001) has branding and a custom domain, a brand whose name needs escaping in
@@ -31,7 +32,8 @@ $bootstrapEnv = static function (array $values): void {
         $_ENV[$variable] = $_SERVER[$variable] = $value;
     }
 };
-$bootstrapEnv(['PORTAL_ADDRESSES' => 'on', 'PORTAL_ADDRESSES_DOMAIN' => 'portal.example.test', 'PORTAL_ADDRESSES_TOKEN' => 'recorded-ask-token-0123456789abcdef']);
+$bootstrapEnv(['PORTAL_ADDRESSES' => 'on', 'PORTAL_ADDRESSES_DOMAIN' => 'portal.example.test', 'PORTAL_ADDRESSES_TOKEN' => 'recorded-ask-token-0123456789abcdef',
+    'PLATFORM_URL' => 'https://platform.example.test']);
 $app = $boot();
 $bootstrapStart = Carbon\Carbon::parse('2026-03-09 09:00:00', 'UTC');
 $bootstrapClock = 0;
@@ -166,7 +168,7 @@ $examples['bootstrap.order'] = ['request' => ['method' => 'ORDER', 'path' => '',
     'response' => ['status' => 200, 'headers' => new stdClass, 'cookies' => [], 'body' => null]];
 
 // Put back what was there.
-$bootstrapEnv(['PORTAL_ADDRESSES' => 'off', 'PORTAL_ADDRESSES_DOMAIN' => '', 'PORTAL_ADDRESSES_TOKEN' => '']);
+$bootstrapEnv(['PORTAL_ADDRESSES' => 'off', 'PORTAL_ADDRESSES_DOMAIN' => '', 'PORTAL_ADDRESSES_TOKEN' => '', 'PLATFORM_URL' => '']);
 $app = $boot();
 DB::unprepared(<<<'SQL'
     delete from public.portal_addresses where id between 986000 and 986999;

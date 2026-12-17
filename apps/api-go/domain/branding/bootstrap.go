@@ -304,10 +304,16 @@ func runtimeConfigOf(r *web.Request) (*php.Object, error) {
 		shownBrand.Set("logo_dark", image(brand.LogoDark, ""))
 		shownBrand.Set("icon", image(brand.Icon, "192"))
 		shownBrand.Set("touch_icon", image(brand.Icon, "180"))
-		if hidden {
+		switch {
+		case hidden:
 			shownBrand.Set("powered_by", nil)
-		} else {
+			shownBrand.Set("powered_by_url", nil)
+		case deployment.PlatformSite == "":
 			shownBrand.Set("powered_by", deployment.PlatformName)
+			shownBrand.Set("powered_by_url", nil)
+		default:
+			shownBrand.Set("powered_by", deployment.PlatformName)
+			shownBrand.Set("powered_by_url", deployment.PlatformSite)
 		}
 		config.Set("brand", shownBrand)
 	}

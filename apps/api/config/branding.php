@@ -51,6 +51,9 @@ return [
     // The platform's own product name: the **Powered by** line on a branded sign-in page.
     'platform_name' => env('PLATFORM_NAME') ?: 'IoT OS',
 
+    // The platform's own site, which that line links to. Empty leaves the line as plain text.
+    'platform_url' => env('PLATFORM_URL') ?: null,
+
     // What the portal's runtime-config.js carries besides the brand (the web images' own values).
     'portal' => [
         'map_style_url' => (string) env('PUBLIC_MAP_STYLE_URL', ''),

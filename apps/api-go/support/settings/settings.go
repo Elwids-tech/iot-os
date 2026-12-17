@@ -155,6 +155,10 @@ type Settings struct {
 	// PlatformName is what the product is called where no brand is in effect
 	// (PLATFORM_NAME, config/branding.php's platform_name).
 	PlatformName string
+	// PlatformSite is the platform's own site, which the Powered by line links to
+	// (PLATFORM_URL, config/branding.php's platform_url): a web address, or empty
+	// where the deployment names none.
+	PlatformSite string
 	// Push is on while the deployment has its VAPID key pair (WEBPUSH_VAPID_PUBLIC_KEY
 	// and WEBPUSH_VAPID_PRIVATE_KEY, the PHP WebPush::enabled).
 	Push bool
@@ -333,6 +337,7 @@ func Read(env *config.Env) Settings {
 		MailFrom: env.String("MAIL_FROM_ADDRESS", "hello@example.com"),
 		// `env('PLATFORM_NAME') ?: 'IoT OS'`: an empty or "0" name is no name.
 		PlatformName: orDefault(phpEnv(env.String("PLATFORM_NAME", "")), "IoT OS"),
+		PlatformSite: webAddress(phpEnv(env.String("PLATFORM_URL", ""))),
 		Push:         env.String("WEBPUSH_VAPID_PUBLIC_KEY", "") != "" && env.String("WEBPUSH_VAPID_PRIVATE_KEY", "") != "",
 		VAPID: webpush.VAPID{
 			Public:  env.String("WEBPUSH_VAPID_PUBLIC_KEY", ""),
@@ -630,6 +635,20 @@ func phpInt(text string) int {
 }
 
 // orDefault is PHP's `?:`: text that is empty or "0" gives way to the fallback.
+// aWebAddress is what PortalBootstrap::platformSite takes for a site.
+var aWebAddress = regexp.MustCompile(`(?i)^https?://[^ \t\n\r\f\v/][^ \t\n\r\f\v]*\z`)
+
+// webAddress is PortalBootstrap::platformSite: the value when it is an http or https
+// address, else nothing.
+func webAddress(value string) string {
+	value = strings.Trim(value, " \t\n\r\f\v\x00")
+	if !aWebAddress.MatchString(value) {
+		return ""
+	}
+
+	return value
+}
+
 func orDefault(value, fallback string) string {
 	if value == "" || value == "0" {
 		return fallback

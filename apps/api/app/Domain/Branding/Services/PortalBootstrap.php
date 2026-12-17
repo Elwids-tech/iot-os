@@ -66,6 +66,8 @@ final class PortalBootstrap
             ? null
             : $api.route('api.v1.brand-assets.show', ['asset' => $asset->publicKey(), 'variant' => $variant ?? $asset->mainVariant()], false);
 
+        $poweredBy = $account !== null && ! $this->allowances->allows($account, AllowanceKind::HidePoweredBy);
+
         return [
             'VITE_API_URL' => $api,
             'VITE_PORTAL_URL' => $this->addresses->url($address),
@@ -82,12 +84,24 @@ final class PortalBootstrap
                 'logo_dark' => $image($brand->logoDark),
                 'icon' => $image($brand->icon, '192'),
                 'touch_icon' => $image($brand->icon, '180'),
-                'powered_by' => $this->allowances->allows($account, AllowanceKind::HidePoweredBy) ? null : (string) config('branding.platform_name'),
+                'powered_by' => $poweredBy ? (string) config('branding.platform_name') : null,
+                'powered_by_url' => $poweredBy ? self::platformSite() : null,
             ],
             // The platform's wordmark stands in for an account with no brand in effect.
             'platform_name' => (string) config('branding.platform_name'),
             'sign_up' => false,
         ];
+    }
+
+    /**
+     * The platform's own site (`PLATFORM_URL`), which the **Powered by** line links to:
+     * a web address, or null where the deployment names none.
+     */
+    private static function platformSite(): ?string
+    {
+        $site = trim((string) config('branding.platform_url'), " \t\n\r\f\v\0");
+
+        return preg_match('#^https?://[^ \t\n\r\f\v/][^ \t\n\r\f\v]*\z#i', $site) === 1 ? $site : null;
     }
 
     /**

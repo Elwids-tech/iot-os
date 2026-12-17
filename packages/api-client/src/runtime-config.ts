@@ -11,6 +11,8 @@ export type RuntimeBrand = {
   touch_icon: string | null
   /** The platform's name for the **Powered by** line, or null when the account's plan hides it. */
   powered_by: string | null
+  /** The platform's site, which the line links to (`PLATFORM_URL`); null or absent leaves it plain text. */
+  powered_by_url?: string | null
 }
 /** The portal address the page was opened on. Absent on the platform's own address. */
 export type RuntimeAddress =

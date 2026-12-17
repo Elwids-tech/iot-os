@@ -82,10 +82,13 @@ test("the sign-in page carries the account's brand from the first paint", async 
   expect(await page.evaluate(() => (window as unknown as { __titles: string[] }).__titles)).toEqual(["Acme Monitor"])
   await expect(page.locator("[data-slot=brand-mark]").first()).toContainText("Acme Monitor")
 
-  // The platform is named once, in the Powered by line; the support link is the account's.
+  // The platform is named once, in the Powered by line, which links to the platform's site.
+  // The account's support link is for its mail, not this page.
   const footer = page.locator("[data-slot=sign-in-footer]")
   await expect(footer).toContainText("Powered by IoT OS")
-  await expect(footer.getByRole("link", { name: "Help" })).toHaveAttribute("href", "https://support.example.org/help")
+  await expect(footer.getByRole("link", { name: "Powered by IoT OS" })).toHaveAttribute("href", "https://platform.example.com")
+  await expect(footer.getByRole("link", { name: "Powered by IoT OS" })).toHaveAttribute("target", "_blank")
+  await expect(page.getByRole("link", { name: "Help" })).toHaveCount(0)
   const text = await page.locator("body").innerText()
   expect(text.replace("Powered by IoT OS", "")).not.toContain("IoT OS")
   // The installed app is the address's own (its manifest is answered per host); nothing offers signing up.
@@ -110,6 +113,23 @@ test("the Powered by line is gone when the plan removes it, and the logo replace
   expect(await page.locator("body").innerText()).not.toContain("IoT OS")
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", pixel)
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", pixel)
+  expect(errors).toEqual([])
+})
+
+test("a staging deployment's tag is not on the pages before sign-in, and is there after it", async ({ page }) => {
+  const { errors } = await open(page, { ...fixture, VITE_API_URL: "", environment: "staging", brand: { ...fixture.brand, logo: null, icon: null, touch_icon: null } })
+  await page.goto(`${address}/`)
+
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
+  await expect(page.getByText("Staging environment")).toHaveCount(0)
+  await page.getByRole("link", { name: "Forgot password?" }).click()
+  await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible()
+  await expect(page.getByText("Staging environment")).toHaveCount(0)
+
+  await page.goto(`${address}/`)
+  await signIn(page, "cy@example.test")
+  await expect(page.getByText("A One").first()).toBeVisible()
+  await expect(page.getByText("Staging environment")).toBeVisible()
   expect(errors).toEqual([])
 })
 
