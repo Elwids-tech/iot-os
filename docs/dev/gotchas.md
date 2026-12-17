@@ -511,6 +511,12 @@ Things that have cost time before. Add to this list when something surprises you
   The check costs each long-running process one read every few seconds and one row in
   `operation_heartbeats` named `build:php:<role>@<host>`; `migrate` and every other
   one-off command run on any database.
+- **Each build has its own queue.** PHP's jobs are in `public.jobs`, the Go build's in
+  `api_go.jobs` (its search path puts `api_go` first, so its `jobs` is that table).
+  Anything that empties or reads "the queue" has to name both: until 12-17,
+  `deployment:quarantine-restore` deleted `public.jobs` only, so a checkpoint taken under
+  Go kept its invoice charges and mail for the workers to send after a restore.
+  `api_go.jobs` exists only once a Go build has migrated: check `to_regclass` first.
 - **Change the build with `IOT_API_BUILD`, not by adding the overlay to `up` by hand.**
   `tooling/api-build` stops the other build and runs the claim first. A Go container
   started on a database PHP owns exits with the same line, and the other way round;

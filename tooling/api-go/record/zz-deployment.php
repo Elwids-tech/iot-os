@@ -146,6 +146,19 @@ $deploymentRun('quarantine', ['IOT_RECOVERY_MODE' => 'true'], <<<'SQL'
                 expires_at timestamptz not null, diagnostic text, updated_at timestamptz not null default now());
         end if;
     end $made$;
+    -- The Go build's queue: its migration (queue.CreateTables) makes it only on a database a Go
+    -- build has run on, so for the recording only. A job ready, one delayed, one reserved.
+    do $made$ begin
+        if to_regclass('api_go.jobs') is null then
+            create table api_go.jobs (id bigserial primary key, queue varchar(255) not null, payload text not null,
+                attempts integer not null default 0, reserved_at timestamp(0) without time zone, available_at timestamp(0) without time zone not null,
+                created_at timestamp(0) without time zone not null);
+        end if;
+    end $made$;
+    insert into api_go.jobs (queue, payload, reserved_at, available_at, created_at) values
+        ('default', '{}', null, '2026-01-01 00:00:00', '2026-01-01 00:00:00'),
+        ('mail', '{}', null, '2030-01-01 00:00:00', '2026-01-01 00:00:00'),
+        ('default', '{}', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '2026-01-01 00:00:00');
     insert into device_runtime.commands (command_uuid, organization_uuid, device_uuid, parameter_uuid, configuration_uuid, request, status, expires_at, updated_at)
         values ('00000000-0000-4000-8000-0000000d0e0f', '00000000-0000-4000-8000-0000000d0e10', '00000000-0000-4000-8000-0000000d0e11', '00000000-0000-4000-8000-0000000d0e12',
                 '00000000-0000-4000-8000-0000000d0e13', '{}', 'sent', '2030-01-01 00:00:00+00', '2026-01-01 00:00:00+00'),
@@ -154,6 +167,7 @@ $deploymentRun('quarantine', ['IOT_RECOVERY_MODE' => 'true'], <<<'SQL'
     SQL, 'deployment:quarantine-restore', <<<'SQL'
     select json_build_object(
         'jobs', (select count(*) from public.jobs),
+        'go_jobs', (select count(*) from api_go.jobs),
         'commands', (select json_agg(json_build_array(uuid, status, outstanding_key, diagnostic, completed_at is not null, expires_at < '2030-01-01') order by uuid)
             from public.device_commands where uuid::text like '00000000-0000-4000-8000-0000000d0e%'),
         'outbox', (select json_agg(json_build_array(uuid, published_at is not null) order by uuid) from public.device_outbox where uuid::text like '00000000-0000-4000-8000-0000000d0e%'),

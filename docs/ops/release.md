@@ -480,6 +480,10 @@ Restore, never into the live state directory:
    `RESTORE_QUARANTINE`, which blocks deploys. Before it loads the dump it creates
    every database role a checkpoint can name, the Go build's `iot_api_go` included,
    without a way to sign in; a Go release's next deploy gives that role its password.
+   The queued jobs it deletes are both builds': PHP's `public.jobs` and, on a
+   checkpoint taken under the Go build, its `api_go.jobs` (invoice charges, mail,
+   adapter deploys; delayed and reserved jobs too). Failed jobs, job batches and the
+   cache are kept: nothing runs them unless someone retries them.
 3. Check tenants, decryption, profiles, history, dashboards, stream checkpoints and
    broker identities. Review cancelled jobs and commands; never resend them
    automatically.
