@@ -73,7 +73,8 @@ func phpJSON(value any, pretty bool) ([]byte, error) {
 
 // QuarantineRestore is `deployment:quarantine-restore`: on a database restored from a
 // backup, it cancels the work that would reach the outside world before the copy is
-// resumed: queued jobs, commands in flight, pending mail and pushes, and webhooks.
+// resumed: queued jobs (PHP's and this build's), commands in flight, pending mail and
+// pushes, and webhooks.
 type QuarantineRestore struct{}
 
 func (*QuarantineRestore) Name() string { return "deployment:quarantine-restore" }
@@ -87,6 +88,18 @@ func (*QuarantineRestore) Run(ctx context.Context, c *console.Console) error {
 	}
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		now := date.Now(ctx).UTC().Truncate(time.Second)
+		// This build's own queue, delayed and reserved jobs included. The command runs on
+		// databases no Go build has migrated (PHP's does it the same way), where the
+		// schema api_go is empty.
+		ours, err := db.SelectOne[bool](ctx, `select to_regclass('api_go.jobs') is not null`)
+		if err != nil {
+			return err
+		}
+		if ours {
+			if _, err := db.Exec(ctx, `delete from api_go.jobs`); err != nil {
+				return err
+			}
+		}
 		for _, step := range []struct {
 			sql  string
 			args []any

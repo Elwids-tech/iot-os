@@ -113,7 +113,9 @@ difference: PHP's `deployment:staging` runs `db:seed --class=PermissionSeeder` i
 and this build has no permission catalogue. The release seeds the permissions with
 PHP's `migrate` image at every deploy, on either build, so the Go command checks they are
 there and refuses otherwise. `deployment:quarantine-restore` runs in that same
-`migrate` service, which is PHP's image on both builds.
+`migrate` service, which is PHP's image on both builds, so PHP's command deletes this
+build's queue too: `api_go.jobs`, when a Go build has made it. The Go command does the
+same.
 
 ## Workers
 
