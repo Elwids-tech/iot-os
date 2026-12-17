@@ -42,6 +42,10 @@ BROKER_UID = 1883
 BROKER_KEYS = ("DEVICE_BROKER_ADMIN_TOKEN", "MOSQUITTO_ADMIN_PASSWORD")
 # The Go build of the API's database password (spec 041); only a Go release needs it.
 API_GO_DB_PASSWORD = "API_GO_DB_PASSWORD"
+# Every role a checkpoint's database dump can name as an owner or in a grant. pg_restore
+# stops at the first one its target lacks. iot_api_go is in every dump taken since a Go
+# build first claimed the database, the dumps taken after the way back to PHP included.
+DATABASE_ROLES = ("iot_api", "iot_runtime", "iot_api_go")
 
 
 def read_env(path):
@@ -137,6 +141,15 @@ def add_passkeys_secret(path):
     lines = [line for line in path.read_text().splitlines() if line.split("=", 1)[0] != PASSKEYS_SECRET]
     private_write(path, "".join(line+"\n" for line in lines) + PASSKEYS_SECRET+"="+json.dumps(passkeys_secret())+"\n")
     return True
+
+
+def restore_roles_sql():
+    """Create whichever of DATABASE_ROLES a restore target lacks, before pg_restore.
+
+    A role made here cannot sign in: it only lets the dump's owners and grants apply.
+    A Go release's deploy gives iot_api_go its password at its claim (api-go-role.sql).
+    """
+    return "".join(f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}') THEN CREATE ROLE {role}; END IF; END $$;\n" for role in DATABASE_ROLES)
 
 
 def docker_run_environment(values):
@@ -703,6 +716,8 @@ class Deployment:
             archive.extractall(self.state, filter="data")
         self.layout()
         self.compose("up", "-d", "--wait", "timescaledb", stdout=subprocess.DEVNULL)
+        # A new host's database has only init-db.sql's roles; the dump may also name the Go build's.
+        self.compose("exec", "-T", "timescaledb", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-c", restore_roles_sql(), stdout=subprocess.DEVNULL)
         for sql in ["DROP DATABASE iot WITH (FORCE)", "CREATE DATABASE iot"]:
             self.compose("exec", "-T", "timescaledb", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql, stdout=subprocess.DEVNULL)
         self.compose("exec", "-T", "timescaledb", "psql", "-U", "postgres", "-d", "iot", "-v", "ON_ERROR_STOP=1", "-c", "CREATE EXTENSION IF NOT EXISTS timescaledb; SELECT timescaledb_pre_restore();", stdout=subprocess.DEVNULL)

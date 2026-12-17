@@ -19,7 +19,7 @@ import tempfile
 import time
 
 import yaml
-from manage import ROOT, RELEASE, SECRET_KEYS, private_write
+from manage import ROOT, RELEASE, SECRET_KEYS, private_write, restore_roles_sql
 
 
 def main():
@@ -158,6 +158,7 @@ def main():
             result = subprocess.run(command+['exec','-T','timescaledb','pg_dump','-U','postgres','-d','iot','-Fc'], stdout=stream, stderr=subprocess.PIPE)
             if result.returncode: raise RuntimeError('Isolated backup dump failed')
         call('up','-d','--wait','restore-db')
+        call('exec','-T','restore-db','psql','-U','postgres','-v','ON_ERROR_STOP=1','-c',restore_roles_sql())
         for sql in ['DROP DATABASE iot WITH (FORCE)', 'CREATE DATABASE iot']:
             call('exec','-T','restore-db','psql','-U','postgres','-v','ON_ERROR_STOP=1','-c',sql)
         call('exec','-T','restore-db','psql','-U','postgres','-d','iot','-v','ON_ERROR_STOP=1','-c','CREATE EXTENSION IF NOT EXISTS timescaledb; SELECT timescaledb_pre_restore();')

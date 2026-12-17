@@ -877,6 +877,15 @@ Things that have cost time before. Add to this list when something surprises you
   and only `docker rm -v` removes it. The pilot restore drill left 2-3 GB per run
   until it passed `-v`. Before removing dangling volumes on a server, check that
   each one is a drill leftover (`PG_VERSION` in a volume no container uses).
+- **A database dump names roles it does not create.** `pg_dump` writes owners and
+  grants but no roles, and `pg_restore --exit-on-error` stops at the first one its
+  target lacks. The first checkpoint taken after a Go build claimed the pilot's
+  database failed its restore drill at `GRANT USAGE ON SCHEMA public TO iot_api_go`,
+  and `manage.py restore` would have stopped at the same place on a new host, whose
+  database has only the two roles of `init-db.sql`. The role stays in the dumps after
+  the way back to PHP. Every restore now creates the roles of `DATABASE_ROLES` first
+  (`restore_roles_sql` in [`manage.py`](../../tooling/release/manage.py)); a release
+  that adds a database role adds it there, and a test compares the two.
 - **A deploy recreates services in parallel unless `depends_on` orders them.**
   `Deployment.deploy` recreates every application in one
   `up -d --force-recreate --no-deps`. Compose still orders the services named in
