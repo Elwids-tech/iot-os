@@ -88,7 +88,7 @@ export function LoginPage({
             Use your platform administration account to manage organizations, users, and roles.
           </CardDescription>
         </CardHeader>
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className="contents">
           <CardContent>
             <FieldGroup>
               <Field data-invalid={Boolean(errors.email?.length)}>

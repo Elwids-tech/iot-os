@@ -253,6 +253,7 @@ export function AcceptInvitationPage({
           </CardDescription>
         </CardHeader>
         <form
+          className="contents"
           onSubmit={
             isExistingAccount ? submitExistingAccount : submitRegistration
           }

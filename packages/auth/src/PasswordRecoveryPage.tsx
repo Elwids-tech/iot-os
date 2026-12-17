@@ -74,7 +74,7 @@ export function PasswordRecoveryPage({ apiClient, mode }: { apiClient: ApiClient
             <Button asChild variant="outline"><a href="/">Back to sign in</a></Button>
           </CardFooter>
         ) : (
-          <form onSubmit={submit}>
+          <form onSubmit={submit} className="contents">
             <CardContent>
               <FieldGroup>
                 <Field data-invalid={Boolean(errors.email?.length)}>

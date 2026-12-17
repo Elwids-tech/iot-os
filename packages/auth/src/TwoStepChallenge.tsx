@@ -202,7 +202,8 @@ export function TwoStepChallenge({
         <Title>{variant === "card" ? <h1>{title}</h1> : title}</Title>
         <Description>{mode === "code" ? description : recoveryDescription}</Description>
       </Header>
-      <form onSubmit={submit} noValidate>
+      {/* In a card, `contents` leaves the card to space the body and footer: a form in between would swallow that gap. */}
+      <form onSubmit={submit} noValidate className={variant === "card" ? "contents" : undefined}>
         <Body>
           <FieldGroup>
             {mode === "code" ? (

@@ -73,6 +73,13 @@ const signIn = async (page: Page, email: string, password = "password") => {
   await page.getByRole("button", { name: "Sign in", exact: true }).click()
 }
 
+// A card keeps its fields clear of its button area; the form wrapped around both must not swallow that space.
+const spaceAboveButtons = (page: Page) =>
+  page.evaluate(() => {
+    const fields = document.querySelector("[data-slot=card-content]")!.getBoundingClientRect()
+    return document.querySelector("[data-slot=card-footer]")!.getBoundingClientRect().top - fields.bottom
+  })
+
 test("the sign-in page carries the account's brand from the first paint", async ({ page }) => {
   const { errors } = await open(page)
   await page.goto(`${address}/`)
@@ -89,6 +96,7 @@ test("the sign-in page carries the account's brand from the first paint", async 
   await expect(footer.getByRole("link", { name: "Powered by IoT OS" })).toHaveAttribute("href", "https://platform.example.com")
   await expect(footer.getByRole("link", { name: "Powered by IoT OS" })).toHaveAttribute("target", "_blank")
   await expect(page.getByRole("link", { name: "Help" })).toHaveCount(0)
+  expect(await spaceAboveButtons(page)).toBeGreaterThanOrEqual(12)
   const text = await page.locator("body").innerText()
   expect(text.replace("Powered by IoT OS", "")).not.toContain("IoT OS")
   // The installed app is the address's own (its manifest is answered per host); nothing offers signing up.
@@ -100,6 +108,7 @@ test("the sign-in page carries the account's brand from the first paint", async 
   await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible()
   await expect(page.locator("[data-slot=brand-mark]").first()).toContainText("Acme Monitor")
   await expect(page.locator("[data-slot=sign-in-footer]")).toContainText("Powered by IoT OS")
+  expect(await spaceAboveButtons(page)).toBeGreaterThanOrEqual(12)
   expect(errors).toEqual([])
 })
 

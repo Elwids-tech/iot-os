@@ -252,7 +252,9 @@ function Login({ recovered = false, notAvailableHere = false }: { recovered?: bo
               : "Sign in to monitor devices, dashboards and alerts."}
           </CardDescription>
         </CardHeader>
+        {/* `contents`: the card spaces its content and footer itself; a form in between would swallow that gap. */}
         <form
+          className="contents"
           onSubmit={form.handleSubmit(async (values) => {
             setError(null)
             try {
