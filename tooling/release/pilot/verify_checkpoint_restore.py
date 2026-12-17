@@ -7,7 +7,7 @@ from pathlib import Path
 
 # The release tooling next to this script, so a staged release can check the checkpoint before it is installed.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from manage import Deployment, docker_run_environment, read_env, private_write
+from manage import Deployment, docker_run_environment, read_env, private_write, restore_roles_sql
 
 d = Deployment(
     "/srv/elwids/private/application.env", "/srv/elwids/private/current-release.json"
@@ -90,6 +90,7 @@ try:
             text=True,
         )
 
+    # Every role the dump can name, the Go build's included, or pg_restore stops at its grants.
     subprocess.run(
         [
             "docker",
@@ -101,7 +102,7 @@ try:
             "-v",
             "ON_ERROR_STOP=1",
             "-c",
-            "CREATE ROLE iot_api; CREATE ROLE iot_runtime;",
+            restore_roles_sql(),
         ],
         check=True,
         stdout=subprocess.DEVNULL,

@@ -3,8 +3,10 @@ import importlib.util
 from datetime import date
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -469,6 +471,61 @@ class GoReleaseTests(unittest.TestCase):
         rules = (release.RELEASE / "pg_hba.pilot.conf").read_text()
         for role in ("iot_api", "iot_api_go", "iot_runtime"):
             self.assertIn(f"host iot {role} __APP_TUNNEL_ADDRESS__/32 scram-sha-256", rules)
+
+    def restore_calls(self, deployment, temp):
+        """Restore a checkpoint with Docker and Restic replaced, and return what was run."""
+        calls = []
+
+        def restic(_backup_env, *args, **_kwargs):
+            checkpoint = Path(args[args.index("--target") + 1]) / "checkpoint"
+            checkpoint.mkdir()
+            (checkpoint / "checkpoint.json").write_text('{"quiesced": true}')
+            (checkpoint / "release.json").write_text(deployment.release_text)
+            (checkpoint / "environment").write_text(Path(deployment.env_path).read_text())
+            (checkpoint / "database.dump").write_bytes(b"")
+            with tarfile.open(checkpoint / "state.tar.gz", "w:gz") as archive:
+                for name in ("app", "mosquitto", "mqtt-certs"):
+                    entry = tarfile.TarInfo(name)
+                    entry.type = tarfile.DIRTYPE
+                    archive.addfile(entry)
+
+        with patch.object(deployment, "validate"), patch.object(deployment, "render"), patch.object(deployment, "layout"), \
+                patch.object(deployment, "restic", side_effect=restic), patch.object(release.os, "chown"), \
+                patch.object(deployment, "compose", side_effect=lambda *args, **_kwargs: calls.append(args)):
+            deployment.config.mkdir(parents=True, exist_ok=True)
+            deployment.restore("backup-env", "snapshot", Path(temp) / "restored")
+        return calls
+
+    def test_a_restore_creates_every_role_a_dump_can_name_before_loading_it(self):
+        # A checkpoint taken since a Go build claimed the database grants to iot_api_go,
+        # whichever build took it; a new host's database has only init-db.sql's roles.
+        for build in (None, "go"):
+            with self.subTest(build=build or "php"), tempfile.TemporaryDirectory() as temp:
+                deployment = self.deployment(temp, build)
+                calls = self.restore_calls(deployment, temp)
+                roles = calls.index(("exec", "-T", "timescaledb", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-c", release.restore_roles_sql()))
+                load = next(i for i, call in enumerate(calls) if "pg_restore" in call)
+                self.assertLess(roles, load)
+                self.assertTrue((deployment.config / "RESTORE_QUARANTINE").exists())
+
+    def test_the_restore_roles_are_every_role_the_release_creates(self):
+        created = set()
+        for name in ("init-db.sql", "api-go-role.sql"):
+            created |= set(re.findall(r"CREATE ROLE (\w+)", (release.RELEASE / name).read_text()))
+        self.assertEqual(created, set(release.DATABASE_ROLES))
+        sql = release.restore_roles_sql()
+        for role in release.DATABASE_ROLES:
+            # Only when missing, and never with a way to sign in.
+            self.assertIn(f"IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}') THEN CREATE ROLE {role};", sql)
+        self.assertNotIn("LOGIN", sql)
+        self.assertNotIn("PASSWORD", sql)
+
+    def test_the_restore_drill_and_the_rehearsal_create_the_same_roles(self):
+        for name in ("pilot/verify_checkpoint_restore.py", "verify_local.py"):
+            source = (Path(release.__file__).parent / name).read_text()
+            self.assertIn("restore_roles_sql()", source, name)
+            self.assertNotIn("CREATE ROLE", source, name)
+            self.assertLess(source.index("restore_roles_sql()"), source.index('"pg_restore"' if "pilot" in name else "'pg_restore'"), name)
 
     def test_the_way_back_claims_for_php(self):
         with tempfile.TemporaryDirectory() as temp:

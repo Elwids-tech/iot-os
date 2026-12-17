@@ -219,7 +219,8 @@ Before installing a release, run the drill from the staged source instead
 uses the release tooling next to it.
 
 The restore drill restores the latest checkpoint into a disposable internal
-TimescaleDB network (no ports, no outbound network), runs
+TimescaleDB network (no ports, no outbound network), with the database roles a
+checkpoint can name created first, whichever build of the API took it. It runs
 `deployment:quarantine-restore`, verifies tables and migrations, and updates
 `iot_restore_verified_timestamp_seconds` only on success. Disaster recovery follows
 [release](release.md#backups-and-restore); `manage.py` refuses to restore against a
