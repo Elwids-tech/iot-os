@@ -18,7 +18,7 @@ import (
 // is in use (Part 13g-3).
 func Test_v1_portal_bootstrap(t *testing.T) {
 	client := tests.NewWithEnv(t, map[string]string{"PORTAL_ADDRESSES": "on", "PORTAL_ADDRESSES_DOMAIN": "portal.example.test",
-		"PORTAL_ADDRESSES_TOKEN": "recorded-ask-token-0123456789abcdef"})
+		"PORTAL_ADDRESSES_TOKEN": "recorded-ask-token-0123456789abcdef", "PLATFORM_URL": "https://platform.example.test"})
 	exec(t, client, recordedSQL(t, "bootstrap.setup"))
 	// The brand's icon files the PHP application keeps on its disk, kept on this one.
 	for _, name := range []string{"bootstrap.file.0", "bootstrap.file.1"} {

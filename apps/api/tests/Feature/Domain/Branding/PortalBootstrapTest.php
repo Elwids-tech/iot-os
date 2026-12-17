@@ -66,7 +66,28 @@ final class PortalBootstrapTest extends TestCase
             'icon' => 'https://api.example.com/api/v1/brand-assets/'.$brand->icon->publicKey().'/192',
             'touch_icon' => 'https://api.example.com/api/v1/brand-assets/'.$brand->icon->publicKey().'/180',
             'powered_by' => 'IoT OS',
+            'powered_by_url' => null,
         ], $config['brand']);
+    }
+
+    public function test_powered_by_links_to_the_platforms_site_only_where_it_is_a_web_address(): void
+    {
+        $link = function (?string $site): ?string {
+            config(['branding.platform_url' => $site]);
+
+            return $this->config($this->bootstrap('acme.example.com'))['brand']['powered_by_url'];
+        };
+
+        $this->assertSame('https://platform.example.com', $link('https://platform.example.com'));
+        $this->assertSame('https://platform.example.com/home', $link(' https://platform.example.com/home '));
+        foreach ([null, '', 'platform.example.com', 'javascript:alert(1)', 'mailto:hello@example.com', 'https://', 'https:///path', 'https://platform.example.com/a b', "https://platform.example.com\nx"] as $site) {
+            $this->assertNull($link($site), var_export($site, true));
+        }
+
+        // Hidden with the line.
+        config(['branding.platform_url' => 'https://platform.example.com']);
+        $this->allow($this->account, AllowanceKind::HidePoweredBy);
+        $this->assertNull($this->config($this->bootstrap('acme.example.com'))['brand']['powered_by_url']);
     }
 
     public function test_powered_by_is_gone_only_with_its_allowance_and_a_long_name_is_cut_for_the_short_one(): void

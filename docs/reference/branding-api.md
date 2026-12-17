@@ -175,7 +175,8 @@ window.__IOT_CONFIG__ = {
     "logo_dark": null,
     "icon": "/api/v1/brand-assets/…/192",   // the tab icon, or null
     "touch_icon": "/api/v1/brand-assets/…/180",
-    "powered_by": "IoT OS"                  // the platform's name, or null when the line is hidden
+    "powered_by": "IoT OS",                 // the platform's name, or null when the line is hidden
+    "powered_by_url": "https://platform.example.com" // the platform's site (PLATFORM_URL) the line links to; null when hidden or not set
   },
   "platform_name": "IoT OS",                // the platform's name (PLATFORM_NAME): its wordmark where `brand` is null
   "sign_up": false

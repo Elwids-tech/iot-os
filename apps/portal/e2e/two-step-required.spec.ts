@@ -220,7 +220,8 @@ test("on a billing account's address the setup page carries its brand, not the p
 
   await expect(page.getByRole("heading", { name: "Set up two-step sign-in" })).toBeVisible()
   await expect(page.getByRole("main").getByText("Acme Monitor", { exact: true })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Help" })).toHaveAttribute("href", brand.support_url)
+  // No site is named for the platform here, so the line is plain text; the support link is for mail.
   await expect(page.getByText("Powered by IoT OS")).toBeVisible()
+  await expect(page.getByRole("link", { name: /Help|Powered by/ })).toHaveCount(0)
   expect(errors).toEqual([])
 })

@@ -26,29 +26,31 @@ export function SignInMark({ className }: { className?: string } = {}) {
 }
 
 /**
- * Under a sign-in card on a billing account's address: its support link, and the small
- * line naming the platform unless the account's plan removes it (FR-008). Nothing on
- * the platform's own address. `className` widens it under a card wider than the sign-in
- * card.
+ * Under a sign-in card on a billing account's address: the small line naming the
+ * platform, unless the account's plan removes it (FR-008). It links to the platform's
+ * site where the deployment names one (`PLATFORM_URL`). Nothing on the platform's own
+ * address. `className` widens it under a card wider than the sign-in card.
  */
 export function SignInFooter({ className }: { className?: string } = {}) {
   const brand = runtimeBrand()
-  if (!brand || (!brand.support_url && !brand.powered_by)) return null
+  if (!brand?.powered_by) return null
+  // Only a web address becomes a link, whatever the page was given.
+  const site = brand.powered_by_url && /^https?:\/\//i.test(brand.powered_by_url) ? brand.powered_by_url : null
   return (
-    <footer data-slot="sign-in-footer" className={cn("flex w-full max-w-md flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-meta text-muted-foreground", className)}>
-      {brand.support_url ? (
+    <footer data-slot="sign-in-footer" className={cn("flex w-full max-w-md justify-center px-1 text-meta text-muted-foreground", className)}>
+      {site ? (
         <a
-          href={brand.support_url}
-          target={brand.support_url.startsWith("mailto:") ? undefined : "_blank"}
+          href={site}
+          target="_blank"
           rel="noreferrer"
-          className="underline underline-offset-4 hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
+          className="hover:text-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:gap-1"
         >
-          Help
+          {/* The whole line is the link, for a finger; the name alone is underlined. */}
+          Powered by <span className="underline underline-offset-4">{brand.powered_by}</span>
         </a>
       ) : (
-        <span />
+        <span>Powered by {brand.powered_by}</span>
       )}
-      {brand.powered_by ? <span>Powered by {brand.powered_by}</span> : null}
     </footer>
   )
 }

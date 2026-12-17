@@ -5,6 +5,7 @@ import {
   TWO_STEP_SETUP_REQUIRED_EVENT,
   TwoStepRequiredError,
   isNotAvailableHere,
+  runtimeConfig,
   type AdministrationCapabilities,
   type AuthenticatedUser,
   type Organization,
@@ -27,6 +28,7 @@ import { PasswordRecoveryPage } from "@iot-os/auth/PasswordRecoveryPage"
 import { PasskeySignInButton } from "@iot-os/auth/PasskeySignInButton"
 import { SignInFooter, SignInMark, signInHeader } from "@iot-os/auth/SignInBrand"
 import { TwoStepChallenge } from "@iot-os/auth/TwoStepChallenge"
+import { Badge } from "@iot-os/ui/components/badge"
 import { Button } from "@iot-os/ui/components/button"
 import { ErrorBoundary } from "@iot-os/ui/components/error-boundary"
 import {
@@ -407,6 +409,8 @@ function Session() {
     return <Navigate to={`${SETUP_PATH}?${new URLSearchParams({ return: location.pathname + location.search + location.hash })}`} replace />
   return (
     <>
+      {/* Not on the pages before sign-in: those are a billing account's own face on its address. */}
+      {runtimeConfig("environment") === "staging" ? <Badge variant="warning" className="fixed bottom-2 left-2 pointer-events-none">Staging environment</Badge> : null}
       {/* This browser is the super administrator's: it never takes the person's pushes. */}
       {!user.impersonation && <PushSync user={user.id} elsewhere={user.push_devices_elsewhere} />}
       <Routes>
