@@ -257,13 +257,13 @@ func Compile(w Workflow) (*Plan, []Diagnostic) {
 			root = n.ID
 		}
 		roots[n.ID] = root
-		if n.Type == "convert.v1" && inputUnits["in"] != str(n.Config, "from") {
+		if n.Type == "convert.v1" && !sameUnit(inputUnits["in"], str(n.Config, "from")) {
 			fail(n.ID, "config.from", "unit", "Conversion source unit does not match the connected parameter")
 		}
 		if n.Type == "geofence.v1" && (inputUnits["latitude"] != "deg" || inputUnits["longitude"] != "deg") {
 			fail(n.ID, "inputs", "unit", "Geofence coordinates must be in degrees")
 		}
-		if n.Type == "math.v1" && (str(n.Config, "operator") == "add" || str(n.Config, "operator") == "subtract") && inputUnits["a"] != inputUnits["b"] {
+		if n.Type == "math.v1" && (str(n.Config, "operator") == "add" || str(n.Config, "operator") == "subtract") && !sameUnit(inputUnits["a"], inputUnits["b"]) {
 			fail(n.ID, "inputs", "unit", "Addition and subtraction require matching units")
 		}
 		if n.Type == "math.v1" {
@@ -273,7 +273,7 @@ func Compile(w Workflow) (*Plan, []Diagnostic) {
 					fail(n.ID, "inputs", "unit", "Multiplication requires at least one dimensionless input; compound units are unsupported")
 				}
 			case "divide":
-				if inputUnits["b"] != "" && inputUnits["a"] != inputUnits["b"] {
+				if inputUnits["b"] != "" && !sameUnit(inputUnits["a"], inputUnits["b"]) {
 					fail(n.ID, "inputs", "unit", "Division requires a dimensionless divisor or matching units")
 				}
 			}
@@ -307,7 +307,7 @@ func Compile(w Workflow) (*Plan, []Diagnostic) {
 				if str(n.Config, "operator") == "multiply" && unit == "" {
 					unit = inputUnits["b"]
 				}
-				if str(n.Config, "operator") == "divide" && inputUnits["a"] == inputUnits["b"] {
+				if str(n.Config, "operator") == "divide" && sameUnit(inputUnits["a"], inputUnits["b"]) {
 					unit = ""
 				}
 			}

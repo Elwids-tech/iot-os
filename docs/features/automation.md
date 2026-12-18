@@ -68,6 +68,12 @@ another node, click it.
 | Timing & correlation | `window.v1`, `join.v1`, `sustained.v1`, `cooldown.v1` |
 | Actions | `action.alert.v1`, `action.event.v1` (integration event), `action.command.v1` (Set device state) |
 
+A unit conversion (`convert.v1`) converts between `C`, `F`, `K`, `Pa`, `kPa`, `bar`, `m`
+and `cm`. Its source unit must be the connected parameter's unit, in any spelling the
+[unit catalogue](../../contracts/units/v1/units.json) knows: a parameter stored in `°C`
+(or `degC`, `℃`) feeds a conversion from `C`. Unit checks on math inputs compare
+spellings the same way.
+
 Graph limits: 2–100 nodes, 200 edges, 32 device bindings, at least one action and
 at most one alert action ([`compiler.go`](../../services/runtime/internal/dag/compiler.go)).
 Validation is side-effect free (`POST workflows/dag/validate`). Layout (positions)

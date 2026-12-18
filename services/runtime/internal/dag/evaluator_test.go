@@ -3,6 +3,7 @@ package dag
 import (
 	"encoding/json"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/devices"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -274,5 +275,52 @@ func TestPolledReadingOlderThanFreshnessIsStaleOnArrival(t *testing.T) {
 		if !tc.known && (source.Reason != "stale" || r.Trace[0].EventNote != "Incoming reading accepted.") {
 			t.Fatalf("fresh_seconds %d: want an accepted but stale reading, got %+v", tc.fresh, r.Trace[0])
 		}
+	}
+}
+
+func TestConversionAcceptsTheCatalogueSpellingOfItsUnit(t *testing.T) {
+	for _, tc := range []struct {
+		name, stored, from string
+		valid              bool
+	}{
+		{"catalogue symbol", "°C", "C", true},
+		{"alias", "degC", "C", true},
+		{"word in any case", "Celsius", "C", true},
+		{"fahrenheit symbol", "°F", "F", true},
+		{"conversion code", "C", "C", true},
+		{"other unit", "°F", "C", false},
+		{"custom unit", "furlongs", "C", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := fixture()
+			w.Bindings[0].Unit = tc.stored
+			w.Nodes = append(w.Nodes, Node{"to_f", "convert.v1", map[string]any{"from": tc.from, "to": "F"}})
+			w.Edges = []Edge{{"source", "out", "to_f", "in"}, {"to_f", "out", "threshold", "in"}, {"threshold", "out", "alert", "in"}}
+			_, diagnostics := Compile(w)
+			if (len(diagnostics) == 0) != tc.valid {
+				t.Fatalf("valid=%v diagnostics=%+v", tc.valid, diagnostics)
+			}
+		})
+	}
+}
+
+func TestUnitSpellingsMatchAcrossMathInputs(t *testing.T) {
+	w := fixture()
+	w.Bindings[0].Unit = "°C"
+	w.Nodes = append(w.Nodes, Node{"to_c", "convert.v1", map[string]any{"from": "C", "to": "C"}}, Node{"math", "math.v1", map[string]any{"operator": "subtract"}})
+	w.Edges = []Edge{{"source", "out", "to_c", "in"}, {"source", "out", "math", "a"}, {"to_c", "out", "math", "b"}, {"math", "out", "threshold", "in"}, {"threshold", "out", "alert", "in"}}
+	if _, diagnostics := Compile(w); slices.ContainsFunc(diagnostics, func(d Diagnostic) bool { return d.Code == "unit" }) {
+		t.Fatalf("°C and C should subtract: %+v", diagnostics)
+	}
+}
+
+func TestUnitCodeKeepsSymbolsExact(t *testing.T) {
+	for in, want := range map[string]string{"°C": "C", " °F ": "F", "FAHRENHEIT": "F", "Metres": "m", "mW": "mW", "MW": "MW", "K": "K", "kelvin": "K", "": ""} {
+		if got := unitCode(in); got != want {
+			t.Errorf("unitCode(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if y, ok := convert(-10, "°C", "°F"); !ok || math.Abs(y-14) > 1e-9 {
+		t.Fatalf("convert(-10 °C → °F) = %v, %v", y, ok)
 	}
 }
