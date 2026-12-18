@@ -17,7 +17,11 @@ import {
   MapPinIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { Workflow, WorkflowNode } from "./types";
+import type { Workflow, WorkflowEdge, WorkflowNode } from "./types";
+
+/** A connection named by its ends, which stay put when other connections are added or removed. */
+export const edgeKey = (e: WorkflowEdge) =>
+  `${e.source}:${e.source_port}->${e.target}:${e.target_port}`;
 
 /** Rendered node size at zoom 1; arranged layouts space nodes by it. */
 export type NodeSize = { width: number; height: number };

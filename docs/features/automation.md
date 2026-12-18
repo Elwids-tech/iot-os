@@ -60,6 +60,10 @@ up to 80 characters), so renaming never changes the definition or needs
 activation. Clicking empty canvas or pressing Escape closes the panel; to edit
 another node, click it.
 
+Clicking a connection selects it. Delete or Backspace (the Mac delete key) removes
+the selected node or connection while the canvas has focus, never while a field or
+menu has it.
+
 | Group | Nodes |
 | --- | --- |
 | Inputs | `source.parameter.v1` (an applied device parameter), `constant.v1` |
