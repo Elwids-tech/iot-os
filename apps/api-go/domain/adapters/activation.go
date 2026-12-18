@@ -37,6 +37,14 @@ func activationKey(batch string) string {
 	return "adapter-activation-batches:adapter-activation:" + batch
 }
 
+// activationCache is the database store whatever CACHE_STORE names, as
+// ActivateSources::cache builds it: the API answers a batch the adapter worker runs, and
+// a worker whose container sets no CACHE_STORE would otherwise keep its progress in its
+// own memory, so the batch read back stayed "queued" for ever.
+func activationCache() *cache.Cache {
+	return cache.Use("database")
+}
+
 // sourceRow is a row of `device_adapter_candidates` with the installation it has now.
 type sourceRow struct {
 	ID                int64
@@ -463,11 +471,11 @@ func batchShown(state *php.Object) *php.Object {
 }
 
 func keepBatch(ctx context.Context, batch string, state *php.Object) error {
-	return cache.Put(ctx, activationKey(batch), string(php.Encode(state)), activationKeep)
+	return activationCache().Put(ctx, activationKey(batch), string(php.Encode(state)), activationKeep)
 }
 
 func keptBatch(ctx context.Context, batch string) (*php.Object, error) {
-	kept, found, err := cache.Get[string](ctx, activationKey(batch))
+	kept, found, err := activationCache().Get[string](ctx, activationKey(batch))
 	if err != nil || !found {
 		return nil, err
 	}
