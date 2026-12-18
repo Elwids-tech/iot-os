@@ -236,6 +236,7 @@ They use only the Python standard library (Python 3.12 or newer).
 | Script | Vendor | Key options |
 | --- | --- | --- |
 | [`vendor_tracker_api.py`](../../tooling/simulators/vendor_tracker_api.py) | Cellular asset-tracker history REST API ("Example Tracker Cloud"): trackers record every 5 minutes, upload every 15 and sometimes come back from a coverage gap with a backlog, so records are minutes to hours old | `--api-key` (required), `--port 8096`, `--host 0.0.0.0` for containers, `--account A1`, `--trackers 3`, `--reading-every`, `--upload-every`, `--offline-max`, `--days 3`, `--seed 7` |
+| [`power_monitor_cloud.py`](../../tooling/simulators/power_monitor_cloud.py) | Cellular power-monitor history API in the record shape of BeWhere's `streams/history`: refrigeration units (walk-in coolers and freezers, reach-in refrigerators, display cases) with power on `aux1`, supply millivolts on `aux3`, a door contact on `aux5` and a cabinet probe in `aux1_json`; defrosts, door openings, power cuts and weak compressors | `--api-key` (required), `--key-header token`, `--port 8097`, `--host 0.0.0.0` for containers, `--account A1`, `--units 100` (up to 1000), `--reading-every 900`, `--upload-every 120`, `--days 3`, `--area LAT,LON,RADIUS_KM`, `--seed 11` |
 | [`vendor_webhook_cloud.py`](../../tooling/simulators/vendor_webhook_cloud.py) | Sensor cloud that POSTs a JSON array of messages (`messageId`, `deviceId`, `ts`, temperature, humidity, battery, rssi) | `--url` and `--secret` (required), `--auth hmac\|header\|url`, `--timestamp-header`, `--prefix`, `--encoding hex\|base64`, `--devices`, `--interval`, `--count`, `--batch` |
 
 ```bash
@@ -255,6 +256,19 @@ key: `POST /_control` with `{"fault": "none|429|500|401|slow", "count": n,
 id answered with `200` (for exactly-once checks) and `POST /_served/reset` clears it. The
 vendor's own documentation, which the onboarding assistant can read, is
 [`vendor_tracker_api.md`](../../tooling/simulators/vendor_tracker_api.md).
+
+The power-monitor API serves the same path with the key in the `token` header and
+answers `{"total", "maxDate", "stream"}` with epoch-millisecond times. `start` and `end`
+filter by receipt time; `maxDate` is the last record's receipt time when the page is full
+and otherwise the end of the window asked for, so even an empty page moves the cursor, as
+the vendor's API does. Each unit reports an `UPDATE` reading every `--reading-every`
+seconds plus door and power events as they happen (event names and `tidEvent` numbers are
+approximations). Its controls answer only clients on loopback, so run them inside the
+container: `GET /_devices` lists each unit's id, kind, site and set point, and
+`POST /_events` with `{"device": "<id>", "power": "off|on"}` or `{"device": "<id>",
+"door": "open|closed"}` cuts the power or holds a door open from now on (kept in memory
+only), which warms the cabinet probe as a real cut would. `POST /_control` takes the same
+faults as the tracker API.
 
 The webhook sender retries network errors, `408`, `429` and `5xx` with backoff (1, 2, 4
 … 60 s, six attempts, honouring `Retry-After`) and never other `4xx`. It prints one line
