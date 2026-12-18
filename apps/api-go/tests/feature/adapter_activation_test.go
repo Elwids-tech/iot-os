@@ -90,4 +90,10 @@ func Test_domain_deviceAdapters_activation(t *testing.T) {
 	if got := value[int](t, client, `select count(*)::int from api_go.jobs where queue = 'device-adapters'`); got != queued {
 		t.Errorf("%d jobs were queued, PHP queued %d", got, queued)
 	}
+	// The batches are kept in the cache table the API and the adapter worker share, as
+	// ActivateSources::cache keeps them, though this client's CACHE_STORE is `memory`:
+	// a worker whose container set none kept its progress where the API never read it.
+	if got := value[int](t, client, `select count(*)::int from api_go.cache where key like '%adapter-activation-batches:adapter-activation:%'`); got == 0 {
+		t.Error("no batch is in the shared cache table")
+	}
 }

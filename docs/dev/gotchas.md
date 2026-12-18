@@ -492,7 +492,12 @@ Things that have cost time before. Add to this list when something surprises you
   of them (`configure` in `apps/api-go/bootstrap/app.go`). With the framework's default,
   a batch of activations stayed "queued" for ever: the worker kept its results under
   another key than the API read (12-15). A test that runs a job and reads its answer in
-  one process never sees it.
+  one process never sees it. The store is the other half: Laravel Go's default
+  `CACHE_STORE` is `memory`, not Laravel's `database`. On the pilot (12-18) the release
+  adapter worker set no `CACHE_STORE`, so under the Go build it kept a batch's progress
+  in its own memory and the batch stayed "queued" again. The Go port now pins the
+  database store as PHP's `ActivateSources` does, and every API worker in
+  `deploy/release` names the API's store (`test_release.py` checks it).
 - **The building simulator keeps its sign-in and certificates in a bind mount.**
   `compose.bms-simulator.yml` mounts `../../.local/devices`, relative to the compose
   files the stack was started with. Started from a worktree, its state lives in that

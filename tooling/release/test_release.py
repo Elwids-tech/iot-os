@@ -64,6 +64,28 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(api['DEVICE_MQTT_CA_FILE'], worker['environment']['DEVICE_MQTT_CA_FILE'])
         self.assertFalse(any('mqtt-certs' in volume for volume in worker.get('volumes', [])))
 
+    def test_every_api_worker_shares_the_api_cache_store_in_either_build(self):
+        # The API answers what its workers keep in the cache (an activation batch's
+        # progress, queue:restart, locks). The Go build's default store is `memory`, so a
+        # worker without CACHE_STORE kept them where the API never reads (pilot, 12-18).
+        def services(*names):
+            merged = {}
+            for name in names:
+                for service, settings in yaml.safe_load((release.RELEASE/name).read_text())['services'].items():
+                    merged.setdefault(service, {}).update({key: value for key, value in settings.items() if key != 'environment'})
+                    merged[service].setdefault('environment', {}).update(settings.get('environment') or {})
+            return merged
+
+        for build in (('compose.yml', 'compose.adapters.yml'),
+                      ('compose.yml', 'compose.api-go.yml', 'compose.adapters.yml', 'compose.adapters.api-go.yml')):
+            merged = services(*build)
+            store = merged['api']['environment'].get('CACHE_STORE')
+            self.assertEqual('database', store, build)
+            workers = [name for name, service in merged.items() if service.get('image') == merged['api'].get('image')]
+            self.assertIn('adapter-worker', workers, build)
+            for name in workers:
+                self.assertEqual(store, merged[name]['environment'].get('CACHE_STORE'), f'{build[-1]} {name}')
+
     def test_mosquitto_is_the_broker_and_admin_has_no_public_port(self):
         services = yaml.safe_load((release.RELEASE/'compose.yml').read_text())['services']
         self.assertNotIn('emqx', services)
