@@ -85,6 +85,10 @@ final class ContractCoverage extends Command
             if (! $isIntegration && ($operation['x-schema-status'] ?? null) === 'pending') {
                 continue;
             }
+            // Served only by the Go build (ADR-060), whose own tests cover it.
+            if (($operation['x-build'] ?? null) === 'go') {
+                continue;
+            }
 
             $required++;
             if (array_filter(array_keys($statuses), static fn (int $status): bool => $status >= 200 && $status < 300) === []) {

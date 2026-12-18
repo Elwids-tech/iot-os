@@ -109,6 +109,21 @@ final class ContractCoverageTest extends TestCase
      * Takes an operation off the pending list in a copy of the contract, as a domain pull
      * request does (the coverage command reads only openapi.json).
      */
+    public function test_an_operation_only_the_go_build_serves_is_left_to_its_tests(): void
+    {
+        $this->onlyIntegrationDescribed();
+        config(['scramble.contract.require_integration_coverage' => false]);
+        $this->describe('GET /v1/me');
+        $path = $this->copiedDocument();
+        $document = ContractJson::decode((string) file_get_contents($path));
+        $document['paths']['/v1/me']['get']['x-build'] = 'go';
+        file_put_contents($path, ContractJson::encode($document));
+
+        $this->artisan('contract:coverage', ['--file' => $this->record([])])
+            ->expectsOutputToContain('0 required pairs, all checked.')
+            ->assertExitCode(0);
+    }
+
     private function describe(string $operation): void
     {
         $path = $this->copiedDocument();

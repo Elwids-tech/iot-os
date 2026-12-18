@@ -70,6 +70,18 @@ committed (constitution principle V).
 - Q: When the operator turns agent access on, what is each organization's starting
   state? → A: Off. An organization administrator switches it on.
 
+### Session 2026-12-18
+
+- Q: Which build of the API serves dashboard drafting? → A: The Go build only
+  ([ADR-060](../../docs/adr/ADR-060-new-work-in-the-go-build.md)). A deployment that
+  runs PHP does not offer the draft tools or the review page.
+- Q: How does an agent prepare the same dashboard for many devices of one type, such as
+  100 power monitors? → A: One call copies an existing dashboard onto up to 100
+  devices. Each copy is its own proposal, all in one group, and the member applies
+  them together from the review page. It does not wait for profile dashboard templates
+  ([spec 025](../025-profile-dashboard-templates/spec.md)); when those exist, a
+  template can be the source too.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Connect an agent from the portal in a minute, and disconnect it (Priority: P1)
@@ -296,6 +308,12 @@ identical to one built by hand with the same panels.
 4. **Given** a saved dashboard prepared by an agent, **When** anyone views it, **Then**
    it behaves like any other dashboard, including its access and sharing settings,
    which the agent cannot set.
+5. **Given** a dashboard the member may view that shows one device, and up to 100
+   devices the member may view, **When** the agent asks for a copy of it for each
+   device, **Then** each copy shows its device in place of the original one and is
+   checked as a dashboard saved in the portal; the agent learns, per device, whether
+   its copy is valid and which panels were left out because the device lacks what
+   they show; and the member applies all the copies at once from one review link.
 
 ---
 
@@ -334,6 +352,10 @@ identical to one built by hand with the same panels.
   wait. Portal use by the same person is unaffected.
 - **Stale or unused proposals.** Proposals expire when their base changes, when they
   are superseded, or after seven days. Expired proposals cannot be applied.
+- **Many copies at once.** A group holds at most 100 open proposals. A copy for a
+  device that already has one open in the group replaces it. Applying the group stops
+  at the first copy that fails and reports which were saved, and applying again
+  continues from there, because saved copies are not saved twice.
 - **Same proposal applied twice.** Applying is idempotent: the second attempt reports
   that it was already applied.
 - **Operator switches agent access off for the deployment.** Every connection is
@@ -438,6 +460,10 @@ identical to one built by hand with the same panels.
   parameters, groups, calculations), device registrations with source and mapping,
   decoder revisions, and new or changed dashboards. The platform MUST validate each
   one as it validates the same change made in the portal and return the result.
+- **FR-026a**: Agents MUST be able to prepare copies of a dashboard that shows one
+  device, one for each of up to 100 devices, in one call. Each copy MUST be its own
+  proposal in one group, rewritten onto its device, validated like any dashboard
+  proposal, and MUST report the panels left out for that device.
 - **FR-027**: Agents MUST be able to test a decoder revision against a sample payload
   without storing or deploying anything.
 - **FR-028**: Prepared changes MUST become proposals and MUST NOT change any record

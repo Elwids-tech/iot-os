@@ -125,6 +125,13 @@ live data. Save it, and it matches a hand-built equivalent. Change the dashboard
 the portal, then try to apply a second proposal against the old revision: it is
 refused as stale.
 
+Run it on the Go build (`IOT_API_BUILD=go`; ADR-060). Then copies: build a dashboard
+for one simulated device, and ask the agent to copy it for ten more devices of the
+same profile. The review link lists ten copies, the preview of any one shows its own
+device's live data, and **Apply all** saves ten dashboards. Ask again for the same
+devices in the same group: the new copies replace the open ones, and an applied copy
+is not saved twice.
+
 ### B8. Nothing else changed (SC-009, FR-037 to FR-041)
 
 With `IOT_AGENTS_ENABLED=false`:

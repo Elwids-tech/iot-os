@@ -66,6 +66,17 @@ final class SupplementTransformer
                 }
             }
 
+            // Operations only the Go build serves (ADR-060): written whole, never over one
+            // the PHP application serves, and marked so the PHP gates leave them to Go.
+            foreach ($supplement['go_operations'] ?? [] as $key => $operation) {
+                [$method, $path] = explode(' ', (string) $key, 2);
+                $method = strtolower($method);
+                if (isset($document['paths'][$path][$method])) {
+                    throw new ContractException("{$name}: \"{$key}\" is already an operation; go_operations adds only operations the PHP application does not serve.");
+                }
+                $document['paths'][$path][$method] = [...(is_array($operation) ? $operation : []), 'x-build' => 'go'];
+            }
+
             foreach ($supplement['operations'] ?? [] as $key => $patch) {
                 [$method, $path] = explode(' ', (string) $key, 2);
                 $method = strtolower($method);

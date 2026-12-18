@@ -52,6 +52,57 @@ final class ExportContractTest extends TestCase
         app(ContractExporter::class)->export();
     }
 
+    public function test_a_go_operation_is_added_whole_and_marked_for_the_go_build(): void
+    {
+        $copy = $this->useContractCopy();
+        file_put_contents($copy.'/supplements/zz-go.yaml', <<<'YAML'
+            go_operations:
+              GET /v1/organizations/{organization}/only-in-go:
+                operationId: onlyInGo.show
+                tags: [Agents]
+                parameters:
+                  - name: organization
+                    in: path
+                    required: true
+                    schema: { type: string, format: uuid }
+                responses:
+                  '200':
+                    description: An operation only the Go build serves.
+                    content:
+                      application/json:
+                        schema: { type: object, properties: { ok: { type: boolean } }, required: [ok], additionalProperties: false }
+                  '401': { $ref: '#/components/responses/Unauthenticated' }
+                security: [{ session: [] }]
+                x-audience: organization
+                x-organization-scoped: true
+            YAML);
+
+        $operation = app(ContractExporter::class)->export()['paths']['/v1/organizations/{organization}/only-in-go']['get'];
+
+        $this->assertSame('onlyInGo.show', $operation['operationId']);
+        $this->assertSame('go', $operation['x-build']);
+    }
+
+    public function test_a_go_operation_cannot_stand_over_one_the_php_application_serves(): void
+    {
+        $copy = $this->useContractCopy();
+        file_put_contents($copy.'/supplements/zz-go-twice.yaml', <<<'YAML'
+            go_operations:
+              GET /v1/me/agent-connections:
+                operationId: agentConnections.again
+                tags: [Agents]
+                responses:
+                  '200': { description: Twice. }
+                security: [{ session: [] }]
+                x-audience: organization
+            YAML);
+
+        $this->expectException(ContractException::class);
+        $this->expectExceptionMessage('"GET /v1/me/agent-connections" is already an operation; go_operations adds only operations the PHP application does not serve.');
+
+        app(ContractExporter::class)->export();
+    }
+
     public function test_a_supplement_cannot_replace_an_inferred_request_body(): void
     {
         $copy = $this->useContractCopy();

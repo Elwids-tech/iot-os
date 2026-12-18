@@ -30,7 +30,9 @@ final class RouteInventoryTest extends TestCase
 
     public function test_every_operation_has_a_route(): void
     {
-        $orphaned = array_keys(array_diff_key($this->operations(), $this->routes()));
+        // An operation only the Go build serves has no PHP route (ADR-060).
+        $php = array_filter($this->operations(), static fn (array $operation): bool => ($operation['x-build'] ?? null) !== 'go');
+        $orphaned = array_keys(array_diff_key($php, $this->routes()));
 
         $this->assertNoFailures(array_map(static fn (string $key): string => "{$key}: operation has no route", $orphaned));
     }

@@ -151,7 +151,7 @@ Results and arguments are not stored, only target references. Rows are deleted a
 | `profile_section` | `{section: identity|parameters|groups|calculations, changes[]}` (the in-app assistant's shape) | The FormRequest rules and validators used by `ProfileProposalService::preview` | `ProfileSectionWriter` (extracted) via `DeviceProfileAuthoring::mutate`, or `CreateDeviceProfile` |
 | `decoder_revision` | `{adapter_uuid or new {name, artifact_uuid}, code, fixtures[]}` | `AdapterService::fields`; optional decoder test result attached | `AdapterService::save` |
 | `device_registration` | `{name, code, site_uuid?, tags[], attributes{}, source: {candidate_uuid} or {gateway_uuid, device_id} or {direct: true}, profile_uuid, profile_revision, mappings[]}` | `RegisterDevice::rules` (extracted) and `DeviceConfigurationService::compile` in a rolled-back transaction | `RegisterDevice` then `DeviceConfigurationService::saveDraft`; the device stays `registered` (not activated) |
-| `dashboard` | The full dashboard document (`schema_version` 2) and `name`; for changes, the dashboard uuid and revision | `DashboardDefinition` (array entry point) plus `Device.view` on every referenced device | `SaveDashboard` (extracted) |
+| `dashboard` | `{name, widgets, layouts, defaults?, tags?, folder?}` (panels at `schema_version` 2); for changes, the dashboard uuid is `target_uuid` and its `revision` is `base_revision`; a copy adds `copy_of {dashboard_uuid, revision, device_uuid}` and `omitted_panels[]` | The dashboard document check of a portal save (Go `dashboards` package) plus `Device.view` on every referenced device | The dashboard save of the Go build, recording the version's origin as `agent` |
 
 **States**:
 
@@ -163,6 +163,13 @@ open ──newer proposal for the same target in the group──> superseded
 ```
 
 Apply is idempotent: applying an applied proposal returns its `result`.
+
+A group holds at most 100 open proposals. For a new
+dashboard, "the same target" is the same copied device (`copy_of.device_uuid`) or, for a
+dashboard prepared from scratch, the same name. Expiry is decided when a proposal is
+read or applied: past `expires_at`, or a base revision the dashboard has moved past,
+turns an open proposal `expired`. The Go build reads and writes these tables; the PHP
+application does not use them for dashboards ([ADR-060](../../docs/adr/ADR-060-new-work-in-the-go-build.md)).
 
 ## 8. Configuration (`config/agents.php`)
 
