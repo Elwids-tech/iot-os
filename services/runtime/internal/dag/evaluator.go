@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/devices"
@@ -537,14 +538,42 @@ func (p *Plan) intent(n Node, v Value, at time.Time, trigger string) Intent {
 	}
 	return Intent{ID: Hash([]string{p.Workflow.Version, n.ID, "default", trigger}), Workflow: p.Workflow.UUID, Version: p.Workflow.Version, Organization: p.Workflow.Organization, Node: n.ID, Correlation: "default", Kind: n.Type, Trigger: trigger, At: at, Expires: expires, Config: n.Config}
 }
+
+// unitSpellings maps the unit catalogue's symbols and aliases (contracts/units/v1/units.json)
+// onto the codes convert.v1 takes: a profile stores "°C", the conversion node offers "C".
+var unitSpellings = map[string]string{
+	"°C": "C", "degC": "C", "℃": "C", "celsius": "C",
+	"°F": "F", "degF": "F", "℉": "F", "fahrenheit": "F",
+	"kelvin": "K", "pascal": "Pa",
+	"metre": "m", "meter": "m", "metres": "m", "meters": "m",
+}
+
+// unitCode is a unit's conversion code when it is a spelling the catalogue knows, and the
+// unit itself otherwise. Words match in any case; symbols only exactly, so mW never reads as MW.
+func unitCode(unit string) string {
+	unit = strings.TrimSpace(unit)
+	if code, ok := unitSpellings[unit]; ok {
+		return code
+	}
+	if code, ok := unitSpellings[strings.ToLower(unit)]; ok && len(unit) > 4 {
+		return code
+	}
+	return unit
+}
+
+// sameUnit says whether two units are the same unit, however each is spelled.
+func sameUnit(a, b string) bool {
+	return unitCode(a) == unitCode(b)
+}
+
 func convert(x float64, from, to string) (float64, bool) {
 	type unit struct {
 		family        string
 		scale, offset float64
 	}
 	units := map[string]unit{"C": {"temperature", 1, 273.15}, "F": {"temperature", 5.0 / 9, 255.3722222222222}, "K": {"temperature", 1, 0}, "Pa": {"pressure", 1, 0}, "kPa": {"pressure", 1000, 0}, "bar": {"pressure", 100000, 0}, "m": {"length", 1, 0}, "cm": {"length", .01, 0}}
-	a, aok := units[from]
-	b, bok := units[to]
+	a, aok := units[unitCode(from)]
+	b, bok := units[unitCode(to)]
 	if !aok || !bok || a.family != b.family {
 		return 0, false
 	}
