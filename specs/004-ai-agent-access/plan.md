@@ -206,7 +206,7 @@ only) merges before PR 1.
 | 4 | **Read tools.** `DeviceHealth`, `IngestionDiagnostics`, `AlertQuery` (site filter), `DashboardQuery`, with controllers moved onto them and responses unchanged; tools for health, measurements, diagnostics, alerts, sites, profiles, adapters and dashboards, plus `get_authoring_guide`; the five fault scenarios; isolation entries. | US2; FR-019 to FR-025, FR-033 | 3 | L: ~1,300 lines, 4 days |
 | 5 | **Proposals and the review page.** Groups and proposals; `ProposalService` (prepare, supersede, expire, apply in order, idempotency); `ProfileSectionWriter` extracted and used by `ProfileProposalService` (its tests unchanged); `prepare_profile_section`, `get_review_status`; review endpoints and page with the comparison view and a sticky bar. | US4 (profiles); FR-026, FR-028 to FR-030 | 3 | L: ~1,400 lines, 4 days |
 | 6 | **Devices and decoders.** `RegisterDevice` extracted (`DeviceController::store` and `OnboardingController::store` call it); `prepare_device_registration` with `waiting_for` and the kit link; `test_decoder` (no persistence); `prepare_decoder_revision`. | US4 (devices, decoders); FR-026, FR-027, FR-032 | 5 | M: ~1,100 lines, 3 days |
-| 7 | **Dashboards.** `DashboardDefinition` array entry point; `SaveDashboard` extracted; `prepare_dashboard` with `Device.view` on references; read-only preview on the review page with live data. | US5; FR-026 | 5 | M: ~800 lines, 2–3 days |
+| 7 | **Dashboards, in the Go build only** (amended 2026-12-18, ADR-060). Split in three pull requests, each from main after the one before merges: **7a** documents (this amendment, ADR-060, `go_operations` in the contract export); **7b** the Go build's proposal store (prepare, supersede, expire, apply one and the group, discard; `dashboard` the only kind so far), the review endpoints with the preview, `prepare_dashboard`, `prepare_dashboard_copies`, `get_review_status`, `list_dashboards`, `get_dashboard` and `contracts/agents/go-tools.json`; **7c** the portal review page with the read-only preview and **Apply all**, its e2e test and the docs. It takes from PR 5 only the store and the review page; profile sections, PR 6 and the profile parts of PR 5 come later, in Go. | US5; FR-026, FR-026a, FR-028 to FR-030 | 4 | 7a S; 7b L: ~1,600 lines; 7c M: ~700 lines |
 | 8 | **Close-out.** `docs/features/agents.md`; access, assistant and integrations cross-links; `docs/reference/api.md` route groups; operations notes (enabling, public reachability, egress range, pilot); roadmap and gotchas; the four-client release check and the onboarding timing recorded in the pull request; spec frozen. | SC-001, SC-002, SC-010 | 4–7 | S: ~400 lines, 1–2 days |
 
 Pull requests 4, 5 and 7 can proceed in parallel after their dependencies. Pull
@@ -232,6 +232,14 @@ with the adapter overlay (PR 6).
 | Hosted Claude cannot reach on-premise deployments | US1 is unavailable to them | Documented: desktop and command-line agents on the same network still work. |
 | Activity rows grow | Table bloat | Daily pruning (90 days default) and indexes on organization, connection and time. |
 | Claude changes client behaviour | Connections break | Standards-only implementation; the four-client release check runs on every release that touches `Domain/Agents`. |
+
+## Owner decisions (2026-12-18)
+
+7. **Build.** New work, starting with dashboard drafting, goes into the Go build only
+   ([ADR-060](../../docs/adr/ADR-060-new-work-in-the-go-build.md)). The proposal tables
+   from PR 1 are used as they are; the Go build reads and writes them.
+8. **Many devices.** `prepare_dashboard_copies` copies one dashboard onto up to 100
+   devices in one group, rather than waiting for spec 025's profile templates.
 
 ## Owner decisions (settled 2026-10-13)
 

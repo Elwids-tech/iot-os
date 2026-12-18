@@ -10,7 +10,7 @@ disagrees with it, fix the doc. New features follow Spec Kit
 ## Repository map
 
 - `apps/api` Laravel API and workers (`app/Domain/<Domain>`); `apps/portal`, `apps/admin` React apps
-- `apps/api-go` the Laravel Go build of the API, an experiment: PHP stays the default (spec 041, ADR-057; [its rules](apps/api-go/AGENTS.md))
+- `apps/api-go` the Laravel Go build of the API: PHP stays the default build, but new features and operations are built here only (spec 041, ADR-057, ADR-060; [its rules](apps/api-go/AGENTS.md))
 - `apps/docs` the platform's public landing page and developer docs (Astro, Starlight, GitHub Pages; ADR-021)
 - `services/runtime` Go runtime (Sparkplug, storage, rules, DAGs, commands); `services/adapters` adapter manager
 - `packages/ui` design-system kit; `packages/charts`, `api-client`, `workflow-editor`, `integration-sdk`

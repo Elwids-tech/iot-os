@@ -3,9 +3,10 @@
 The Laravel Go build of the control-plane API: an experiment that can become the
 switch ([spec 041](../../specs/041-laravel-go-api/spec.md),
 [ADR-057](../../docs/adr/ADR-057-laravel-go-api-build.md)). The PHP application in
-`apps/api` is the default and the source of truth for behaviour; this application
-catches up with it one operation at a time. Read the root [AGENTS.md](../../AGENTS.md)
-first.
+`apps/api` is the default and the source of truth for the operations it serves; this
+application caught up with it one operation at a time. New features are built here
+only ([ADR-060](../../docs/adr/ADR-060-new-work-in-the-go-build.md)). Read the root
+[AGENTS.md](../../AGENTS.md) first.
 
 ## Layout
 
@@ -77,6 +78,22 @@ Run it in the stack with `IOT_API_BUILD=go ./taskw devices:up`
 When the PHP application changes an operation's contract, its hash changes and the
 next Go build closes it (`behind`) until someone ports the change and refreshes the
 hash.
+
+## Building a new operation (ADR-060)
+
+New features are built here only. An operation the PHP application does not serve:
+
+1. Describe it whole under `go_operations` in its domain's supplement in
+   `contracts/openapi/supplements/`, and run `php artisan contract:export` in `apps/api`:
+   the export marks it `x-build: go`, and the PHP gates leave it to this application.
+2. Write the handler and its route, and tests that receive every status the contract
+   documents. There is no PHP answer to replay, so the tests assert the bodies
+   themselves; the test client still validates each response against the contract.
+3. Add it to `conformance/ported.json` with its hash, as for a ported operation.
+4. A new agent tool goes in `contracts/agents/go-tools.json`, in the shape of
+   `tools.json`; this application lists both.
+5. A new table or column is still a PHP migration (the rule below); add no PHP model or
+   route for it.
 
 ## Rules
 

@@ -408,26 +408,52 @@ the agent.
 **Goal**: The agent prepares dashboards that the person previews with live data and
 saves.
 
-**Requirements**: FR-026; US5 acceptance 1 to 4.
+**Requirements**: FR-026, FR-026a; US5 acceptance 1 to 5.
 
 **Independent Test**: Quickstart B7.
 
 - [x] T075 [US5] Add an array entry point `validateDocument(array, Organization, bool $updating)` to apps/api/app/Domain/Dashboards/Services/DashboardDefinition.php, and make `validate(Request, …)` call it with unchanged behaviour (delivered by spec 019, [T003](../019-dashboard-assistant/tasks.md))
 - [x] T076 [US5] Extract apps/api/app/Domain/Dashboards/Actions/SaveDashboard.php (create, and update with revision lock and snapshot) from `DashboardController::store` and `update`, and move the controller onto it with identical responses (delivered by spec 019, [T005](../019-dashboard-assistant/tasks.md); versions also record an `origin`, `agent` reserved for this spec)
-- [ ] T077 [US5] Implement `DashboardApplier` and `prepare_dashboard`:
+Amended 2026-12-18: Phase 7 is built in the Go build only
+([ADR-060](../../docs/adr/ADR-060-new-work-in-the-go-build.md)). T075 and T076 stand
+as the PHP application's half and are not used by it. The Go build's dashboard save
+and check (`apps/api-go/domain/dashboards`) and its rewrite onto other devices
+(`rewrite.go`, spec 031) take their place.
+
+**PR 7a (documents)**
+
+- [x] T087 [US5] Write ADR-060 and amend spec, plan, data model, contracts and tasks for dashboard drafting in the Go build (FR-026a, copies)
+- [x] T088 [US5] Let a contract supplement add operations only the Go build serves (`go_operations`, marked `x-build: go`), refused over a PHP route, and left out of gates G2 and G4, with tests in apps/api/tests/Feature/Contract/
+
+**PR 7b (the Go build)**
+
+- [ ] T089 [US5] Implement the proposal store in apps/api-go/domain/agents/proposals.go over `agent_proposal_groups` and `agent_proposals`:
+  - prepare with `content_hash` (SHA-256 of the canonical JSON of kind, target, base revision and payload), at most 100 open proposals a group;
+  - supersede the open proposal for the same target (for new dashboards the same copied device, or the same name);
+  - expire after 7 days or when the base revision has moved, decided when read or applied;
+  - apply one (lock, hash 409, status, permission re-check, base revision 409, blocking 422, idempotent), apply the group (in order, stopping at the first failure, reporting applied and failed), discard one and the group; a group is `done` when nothing in it is open.
+- [ ] T077 [US5] Implement the `dashboard` applier and `prepare_dashboard` in the Go build:
   - `Dashboard.create` for new dashboards, the edit ability for existing ones;
   - `Device.view` on every referenced device;
-  - `base_revision` from the dashboard's `revision`.
-- [ ] T078 [US5] Implement `GET …/agent-reviews/{group}/proposals/{proposal}/preview`, and render the document read-only with live data on apps/portal/src/agents/ReviewPage.tsx using the dashboard panels' existing components. Describe it in agents.yaml, export, and add it to the client
-- [ ] T079 [P] [US5] Write tests:
-  - validation parity with the portal for each panel type;
+  - `base_revision` from the dashboard's `revision`;
+  - validation through the Go dashboard check, with its messages as diagnostics;
+  - apply through the Go dashboard save, recording origin `agent`.
+- [ ] T090 [US5] Implement `prepare_dashboard_copies` (contracts/mcp-tools.md): a source showing one device, 1–100 devices, each copy rewritten with `dashboards.Rewrite`, checked, and prepared as one proposal; omitted panels reported per copy
+- [ ] T091 [US5] Implement `get_review_status`, `list_dashboards` and `get_dashboard` (the latter two from T057), and list the Go build's tools from `contracts/agents/go-tools.json` after those of `tools.json`
+- [ ] T092 [US5] Implement the review endpoints of contracts/portal-api.md in the Go build under the organization middleware, the preview included (T078's endpoint): only the group's person may use them, others get not found. Describe them under `go_operations` in contracts/openapi/supplements/agents.yaml, run `contract:export`, add them to `conformance/ported.json`, and add them to packages/api-client/src/agents.ts
+- [ ] T079 [P] [US5] Write Go tests (apps/api-go/tests/feature):
+  - validation parity with a portal save for each panel type;
   - unviewable device refused;
-  - stale revision 409;
+  - stale revision 409, hash mismatch 409, idempotent apply, supersede, expiry, group stopping at the first failure;
+  - another person and another organization get not found; a read connection gets `access_level`;
+  - 100 copies prepared and applied, each equal to the source rewritten by hand;
   - a saved result equal to a hand-built dashboard.
-  
-  Add the tool to the isolation dataset and run `agents:tools --export`.
-- [ ] T080 [US5] Extend docs/features/agents.md with dashboards, then rebuild `api` and `portal` and run quickstart B7
 
+**PR 7c (the portal)**
+
+- [ ] T078 [US5] Build apps/portal/src/agents/ReviewPage.tsx at `organizations/:organizationUuid/agent-reviews/:groupUuid` for `dashboard` proposals: a `Panel` per proposal (summary, agent and time, diagnostics, omitted panels, **Apply** and **Discard**), a read-only preview with live data using the dashboard panels' existing components, a compact table when a group holds many copies, and a sticky "Apply all (n)" bar with `ref={keepToastsAbove}`; stale, expired and applied states shown
+- [ ] T093 [P] [US5] Extend apps/portal/e2e/agents.spec.ts for the review page (preview, apply one, apply all, stale) with an axe scan
+- [ ] T080 [US5] Extend docs/features/agents.md with dashboards and copies, then rebuild the Go API family and `portal` (`IOT_API_BUILD=go`) and run quickstart B7
 ---
 
 ## Phase 8: Polish and cross-cutting concerns (PR 8)

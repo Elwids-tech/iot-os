@@ -3,7 +3,10 @@
 Endpoint: `POST {api}/mcp` (Streamable HTTP, stateless). Server name `iot-os`;
 protocol versions 2026-07-28, 2025-11-25 and 2025-06-18. The generated catalogue
 `contracts/agents/tools.json` is the source of truth once PR 3 lands. This document
-fixes the names, levels, permissions, limits and output shapes it must hold.
+fixes the names, levels, permissions, limits and output shapes it must hold. The draft
+tools for dashboards, `get_review_status`, `list_dashboards` and `get_dashboard` are
+served by the Go build only and listed in `contracts/agents/go-tools.json`
+([ADR-060](../../../docs/adr/ADR-060-new-work-in-the-go-build.md)).
 
 ## Server instructions (sent to every client)
 
@@ -84,12 +87,41 @@ by the required `task_title` (≤ 160). It returns:
 | `prepare_decoder_revision` | `Device.manage`; adapters enabled | `adapter_uuid?` or `new{name, profile_uuid}`, `code`, `fixtures[]` (≤ 10), `summary` |
 | `prepare_device_registration` | `Device.manage` | `name`, `code`, `site_uuid?`, `tags[]`, `attributes{}`, `profile_uuid`, `profile_revision?`, `source` (`{candidate_uuid}`, `{gateway_uuid, device_id}` or `{direct: true}`), `mappings[]`, `summary` |
 | `prepare_dashboard` | `Dashboard.create` (new) or the edit ability (existing), plus `Device.view` on every referenced device | `dashboard_uuid?` and `revision?`, `name`, `document` (schema version 2), `summary` |
+| `prepare_dashboard_copies` | `Dashboard.view` on the source, `Dashboard.create`, and `Device.view` on every device | `source_dashboard_uuid`, `devices[]` (1–100 distinct, each `{device_uuid, name?}`), `name_template?` (≤ 120, `{device}` stands for the device's name; default `"<source name> – {device}"`), `summary` |
 | `get_review_status` | Same person | `group_id` |
 
 `test_decoder` returns `{results[{sample, values[], errors[], duration_ms}]}`. It
 stores and deploys nothing. `get_review_status` returns each proposal's status and
 `result` (for example the registered device's uuid), so the agent can continue once
 the person has applied or published something.
+
+`prepare_dashboard_copies` needs a source dashboard whose panels show exactly one
+device; any other source is refused with `invalid_input`. Each copy is the source's
+panels and layouts rewritten onto its device (the rewrite a device move uses, spec
+031): the device's sources, health entry and map entry take the new device, and
+automation and geofence references stay. A panel left with nothing to show is left
+out. Folder and tags come from the source; sharing does not, so each copy is shared
+as a new dashboard is. Each copy is one `dashboard` proposal in the group; a copy for a
+device that already has an open copy in the group supersedes it. It returns:
+
+```json
+{
+  "data": {
+    "group_id": "…",
+    "review_url": "…",
+    "source": {"uuid": "…", "name": "…", "revision": 4, "device_uuid": "…"},
+    "copies": [
+      {"device_uuid": "…", "name": "…", "proposal_uuid": "…", "blocking": false,
+       "diagnostics": [], "omitted_panels": [{"id": "…", "title": "…"}]}
+    ],
+    "prepared": 100,
+    "blocking": 0
+  }
+}
+```
+
+Devices the person may not view, or that are not in the organization, are refused as
+`not_found` for the whole call, before anything is prepared.
 
 `prepare_device_registration` with `{direct: true}` adds a `next_steps` entry linking
 to the device's connection kit page. The kit itself is never returned (FR-032).

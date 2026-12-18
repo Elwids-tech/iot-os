@@ -85,9 +85,13 @@ means the organization's switch is off.
 
 | Method and path | Who | Body | Response |
 | --- | --- | --- | --- |
-| `GET organizations/{organization}/agent-reviews/{group}` | The group's person | — | The group, its proposals (`kind`, `summary`, `status`, `before`, `payload`, `diagnostics`, `blocking`, `waiting_for`, `content_hash`, `expires_at`, `result`) and the preparing agent's name |
+| `GET organizations/{organization}/agent-reviews/{group}` | The group's person | — | The group, its proposals (`kind`, `summary`, `status`, `before`, `diagnostics`, `blocking`, `waiting_for`, `content_hash`, `expires_at`, `result`, and for `dashboard` proposals `dashboard {uuid or null, name, panels, devices[]}` instead of the document) and the preparing agent's name |
 | `POST …/agent-reviews/{group}/proposals/{proposal}/apply` | The group's person, with the kind's permission | `{content_hash}` | `{result}`; `409` stale or hash mismatch; `422` blocking; idempotent |
 | `POST …/agent-reviews/{group}/apply` | Same | `{proposals: [{uuid, content_hash}]}` | `{applied[], failed: {uuid, status, message} or null}`, in dependency order, stopping at the first failure |
 | `POST …/agent-reviews/{group}/proposals/{proposal}/discard` | Same | — | `204` |
 | `POST …/agent-reviews/{group}/discard` | Same | — | `204` |
-| `GET …/agent-reviews/{group}/proposals/{proposal}/preview` | Same; `dashboard` kind only | — | A dashboard document the portal renders read-only with live data |
+| `GET …/agent-reviews/{group}/proposals/{proposal}/preview` | Same; `dashboard` kind only | — | `{name, widgets, layouts, defaults, tags}`: the dashboard document the portal renders read-only with live data. The group read leaves documents out, so a group of 100 copies stays small |
+
+These operations are served by the Go build only and are described under
+`go_operations` in `contracts/openapi/supplements/agents.yaml`
+([ADR-060](../../../docs/adr/ADR-060-new-work-in-the-go-build.md)).

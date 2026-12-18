@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/openapi/supplement.schema.json",
   "title": "Contract supplement",
-  "description": "Hand-written additions merged into the generated contract by the export. A supplement may describe responses, request bodies the export could not infer, components, examples, webhooks and x- fields; it may not add or remove operations (an operation key that matches no route fails the export).",
+  "description": "Hand-written additions merged into the generated contract by the export. A supplement may describe responses, request bodies the export could not infer, components, examples, webhooks and x- fields; it may not add or remove operations of the PHP application (an operation key that matches no route fails the export). Operations only the Go build serves are written whole under go_operations (ADR-060).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -30,9 +30,37 @@
     "webhooks": {
       "description": "OpenAPI 3.1 webhooks (integration only); each operation must carry x-audience: integration.",
       "type": "object"
+    },
+    "go_operations": {
+      "description": "Whole operations that only the Go build serves (ADR-060). The export adds each with x-build: go; a key the PHP application serves fails the export.",
+      "type": "object",
+      "propertyNames": { "pattern": "^(GET|POST|PUT|PATCH|DELETE) /(v1|integration/v1)/\\S*$" },
+      "additionalProperties": { "$ref": "#/$defs/goOperation" }
     }
   },
   "$defs": {
+    "goOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operationId", "tags", "responses", "security", "x-audience"],
+      "properties": {
+        "operationId": { "type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9]*(\\.[a-zA-Z][a-zA-Z0-9]*)+$" },
+        "tags": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "summary": { "type": "string" },
+        "description": { "type": "string" },
+        "parameters": { "type": "array", "items": { "type": "object" } },
+        "requestBody": { "type": "object" },
+        "responses": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[1-5][0-9]{2}$" },
+          "additionalProperties": { "type": "object" }
+        },
+        "security": { "type": "array", "items": { "type": "object" } }
+      },
+      "patternProperties": {
+        "^x-": {}
+      }
+    },
     "operationPatch": {
       "type": "object",
       "additionalProperties": false,
