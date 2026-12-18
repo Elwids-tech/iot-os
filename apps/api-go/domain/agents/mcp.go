@@ -33,8 +33,16 @@ import (
 //go:embed tools.json
 var catalogueJSON []byte
 
-// toolOrder is PlatformServer::TOOLS, the order tools are listed in.
-var toolOrder = []string{"get_overview", "find_devices", "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts", "list_sites"}
+// goCatalogueJSON is contracts/agents/go-tools.json, the tools only this build runs
+// (ADR-060), which a test keeps equal to it too.
+//
+//go:embed go-tools.json
+var goCatalogueJSON []byte
+
+// toolOrder is PlatformServer::TOOLS, the order tools are listed in, then this build's
+// own tools.
+var toolOrder = []string{"get_overview", "find_devices", "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts", "list_sites",
+	"list_dashboards", "get_dashboard", "prepare_dashboard", "prepare_dashboard_copies", "get_review_status"}
 
 // agentTool is one tool as tools/list shows it, and the access level it needs.
 type agentTool struct {
@@ -43,17 +51,19 @@ type agentTool struct {
 }
 
 var agentTools = func() []agentTool {
-	decoded, ok := php.Decode(catalogueJSON)
-	catalogue, isObject := php.ObjectOf(decoded)
-	if !ok || !isObject {
-		panic("domain/agents/tools.json is no catalogue")
-	}
-	listed, _ := catalogue.Get("tools")
 	byName := map[string]*php.Object{}
-	for _, each := range listed.(php.List) {
-		tool := each.(*php.Object)
-		name, _ := tool.Get("name")
-		byName[name.(string)] = tool
+	for _, file := range [][]byte{catalogueJSON, goCatalogueJSON} {
+		decoded, ok := php.Decode(file)
+		catalogue, isObject := php.ObjectOf(decoded)
+		if !ok || !isObject {
+			panic("domain/agents holds a tool catalogue that is no catalogue")
+		}
+		listed, _ := catalogue.Get("tools")
+		for _, each := range listed.(php.List) {
+			tool := each.(*php.Object)
+			name, _ := tool.Get("name")
+			byName[name.(string)] = tool
+		}
 	}
 	tools := make([]agentTool, 0, len(toolOrder))
 	for _, name := range toolOrder {

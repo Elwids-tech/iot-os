@@ -91,7 +91,9 @@ New features are built here only. An operation the PHP application does not serv
    themselves; the test client still validates each response against the contract.
 3. Add it to `conformance/ported.json` with its hash, as for a ported operation.
 4. A new agent tool goes in `contracts/agents/go-tools.json`, in the shape of
-   `tools.json`; this application lists both.
+   `tools.json`, copied to `domain/agents/go-tools.json` and named in `toolOrder`; this
+   application lists both, its own after PHP's. The MCP replay adds them to the recorded
+   tool lists (`withGoTools` in `tests/feature/mcp_test.go`, by `Browser.Amend`).
 5. A new table or column is still a PHP migration (the rule below); add no PHP model or
    route for it.
 

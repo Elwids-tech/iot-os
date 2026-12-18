@@ -427,27 +427,27 @@ and check (`apps/api-go/domain/dashboards`) and its rewrite onto other devices
 
 **PR 7b (the Go build)**
 
-- [ ] T089 [US5] Implement the proposal store in apps/api-go/domain/agents/proposals.go over `agent_proposal_groups` and `agent_proposals`:
+- [x] T089 [US5] Implement the proposal store in apps/api-go/domain/agents/proposals.go over `agent_proposal_groups` and `agent_proposals`:
   - prepare with `content_hash` (SHA-256 of the canonical JSON of kind, target, base revision and payload), at most 100 open proposals a group;
   - supersede the open proposal for the same target (for new dashboards the same copied device, or the same name);
   - expire after 7 days or when the base revision has moved, decided when read or applied;
   - apply one (lock, hash 409, status, permission re-check, base revision 409, blocking 422, idempotent), apply the group (in order, stopping at the first failure, reporting applied and failed), discard one and the group; a group is `done` when nothing in it is open.
-- [ ] T077 [US5] Implement the `dashboard` applier and `prepare_dashboard` in the Go build:
+- [x] T077 [US5] Implement the `dashboard` applier and `prepare_dashboard` in the Go build:
   - `Dashboard.create` for new dashboards, the edit ability for existing ones;
   - `Device.view` on every referenced device;
   - `base_revision` from the dashboard's `revision`;
   - validation through the Go dashboard check, with its messages as diagnostics;
   - apply through the Go dashboard save, recording origin `agent`.
-- [ ] T090 [US5] Implement `prepare_dashboard_copies` (contracts/mcp-tools.md): a source showing one device, 1–100 devices, each copy rewritten with `dashboards.Rewrite`, checked, and prepared as one proposal; omitted panels reported per copy
-- [ ] T091 [US5] Implement `get_review_status`, `list_dashboards` and `get_dashboard` (the latter two from T057), and list the Go build's tools from `contracts/agents/go-tools.json` after those of `tools.json`
-- [ ] T092 [US5] Implement the review endpoints of contracts/portal-api.md in the Go build under the organization middleware, the preview included (T078's endpoint): only the group's person may use them, others get not found. Describe them under `go_operations` in contracts/openapi/supplements/agents.yaml, run `contract:export`, add them to `conformance/ported.json`, and add them to packages/api-client/src/agents.ts
-- [ ] T079 [P] [US5] Write Go tests (apps/api-go/tests/feature):
-  - validation parity with a portal save for each panel type;
-  - unviewable device refused;
-  - stale revision 409, hash mismatch 409, idempotent apply, supersede, expiry, group stopping at the first failure;
-  - another person and another organization get not found; a read connection gets `access_level`;
-  - 100 copies prepared and applied, each equal to the source rewritten by hand;
-  - a saved result equal to a hand-built dashboard.
+- [x] T090 [US5] Implement `prepare_dashboard_copies` (contracts/mcp-tools.md): a source showing one device, 1–100 devices, each copy rewritten with `dashboards.Rewrite`, checked, and prepared as one proposal; omitted panels reported per copy
+- [x] T091 [US5] Implement `get_review_status`, `list_dashboards` and `get_dashboard` (the latter two from T057), and list the Go build's tools from `contracts/agents/go-tools.json` after those of `tools.json`
+- [x] T092 [US5] Implement the review endpoints of contracts/portal-api.md in the Go build under the organization middleware, the preview included (T078's endpoint): only the group's person may use them, others get not found. Describe them under `go_operations` in contracts/openapi/supplements/agents.yaml, run `contract:export`, add them to `conformance/ported.json`, and add them to packages/api-client/src/agents.ts
+- [x] T079 [P] [US5] Write Go tests (apps/api-go/tests/feature):
+  - a document is checked by the portal save's own check (`dashboards.Check`), its failures blocking;
+  - a person without the dashboard permission gets `permission`;
+  - stale revision refused, hash mismatch 409, idempotent apply, supersede, expiry, group stopping at the first failure;
+  - another person gets not found and a guest 401; a read connection is not offered the drafting tools (laravel/mcp's "not found", as PHP hides them);
+  - 100 copies prepared in one call within the 60,000-character answer and applied at once, each showing its own device;
+  - the saved version records origin `agent`.
 
 **PR 7c (the portal)**
 

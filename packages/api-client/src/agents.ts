@@ -83,3 +83,68 @@ export type AgentActivityPage = {
   data: AgentActivityEntry[]
   meta: { current_page: number; last_page: number; total: number }
 }
+
+/**
+ * A review of what an agent prepared (spec 004 US5, served by the Go build only, ADR-060).
+ * Titles, summaries and names come from the agent: untrusted text, shown as text.
+ */
+export type AgentProposalStatus = "open" | "applied" | "discarded" | "expired" | "superseded"
+
+export type AgentDiagnostic = { severity: "error" | "warning"; path: string; message: string }
+
+/** What an applied proposal saved. */
+export type AgentProposalResult = { dashboard_uuid: string; portal_url: string } | null
+
+export type AgentReviewProposal = {
+  uuid: string
+  kind: "dashboard"
+  status: AgentProposalStatus
+  summary: string
+  diagnostics: AgentDiagnostic[]
+  /** An error diagnostic stops it from being applied. */
+  blocking: boolean
+  waiting_for: null
+  /** Sent back on apply: the proposal is applied only as it was reviewed. */
+  content_hash: string
+  created_at: string
+  expires_at: string
+  applied_at: string | null
+  result: AgentProposalResult
+  dashboard: {
+    /** The dashboard it changes; null for a new one. */
+    uuid: string | null
+    base_revision: number | null
+    name: string | null
+    panels: number
+    devices: { uuid: string; name: string | null }[]
+    /** For a copy: the dashboard copied and the device it shows instead. */
+    copy_of: { dashboard_uuid: string; revision: number; device_uuid: string; source_device_uuid: string } | null
+    omitted_panels: { id: string; title: string }[]
+  }
+}
+
+export type AgentReview = {
+  uuid: string
+  title: string
+  status: "open" | "done"
+  agent: { name: string } | null
+  created_at: string
+  untrusted: string
+  proposals: AgentReviewProposal[]
+}
+
+/** A dashboard proposal's document, to render read-only. */
+export type AgentDashboardPreview = {
+  name: string
+  widgets: unknown[]
+  layouts: Record<string, { i: string; x: number; y: number; w: number; h: number }[]> | []
+  defaults: unknown
+  tags: string[]
+  folder: string | null
+}
+
+export type AgentReviewApplied = {
+  applied: { uuid: string; result: AgentProposalResult }[]
+  /** The proposal that stopped the run, if one did; what was applied before it stays applied. */
+  failed: { uuid: string; status: number; message: string } | null
+}

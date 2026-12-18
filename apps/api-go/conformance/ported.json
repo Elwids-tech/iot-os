@@ -2216,6 +2216,30 @@
     "v1.admin.billing.invoices.reconcile": {
       "contract": "sha256:448e17f43bfae37064f1e09e8f4c74502c876a0815d200df0495b39de41eeac8",
       "ported_in": "531"
+    },
+    "agentReview.show": {
+      "contract": "sha256:589065c53fbda88623c7c23a64deaedba46e1a7c533fa7ea22322185b5beef4c",
+      "ported_in": "7b"
+    },
+    "agentReview.apply": {
+      "contract": "sha256:4dac908e4bf8b8d581652ed41dcf412d1ea3a01de479d2847be6af64e6a026ae",
+      "ported_in": "7b"
+    },
+    "agentReview.discard": {
+      "contract": "sha256:9ee65e9706d3be61af087ecebed4c8d4b8dc6f318e1ba7618e738c4680fb3b0b",
+      "ported_in": "7b"
+    },
+    "agentProposal.preview": {
+      "contract": "sha256:00492af401adcc5e76c092fc517f5afe605348ce70f461e352fb21d11d2af2f5",
+      "ported_in": "7b"
+    },
+    "agentProposal.apply": {
+      "contract": "sha256:3d35c919535a29cedfd7c3d34c77a7b2d8e06e72cacba57ab1c56dea5f22ad35",
+      "ported_in": "7b"
+    },
+    "agentProposal.discard": {
+      "contract": "sha256:54aa3f64b9e24af143aed3c66da0ebd9813d4dcf4c44da8a2a6f843f88f0dd64",
+      "ported_in": "7b"
     }
   }
 }

@@ -216,6 +216,10 @@ type Browser struct {
 	Learn bool
 	// Clock sets this application's clock to an example's time before it is sent.
 	Clock func(at time.Time)
+	// Amend, when set, changes a recorded answer's body before it is compared: where
+	// this build answers more than the PHP application on purpose (ADR-060), such as
+	// the agent tools only it runs.
+	Amend func(name string, body []byte) []byte
 	token string
 }
 
@@ -356,7 +360,7 @@ func (b *Browser) Replay(name string) *webtest.Response {
 		}
 	}
 
-	matches(b.t, name, res, b.Rewrite)
+	matchesAmended(b.t, name, res, b.Rewrite, b.Amend)
 
 	return res
 }
@@ -398,8 +402,17 @@ func Matches(t testing.TB, name string, res *webtest.Response) {
 // application made in their place.
 func matches(t testing.TB, name string, res *webtest.Response, rewrite map[string]string) {
 	t.Helper()
+	matchesAmended(t, name, res, rewrite, nil)
+}
+
+// matchesAmended is matches with the recorded body changed by amend first, when given.
+func matchesAmended(t testing.TB, name string, res *webtest.Response, rewrite map[string]string, amend func(string, []byte) []byte) {
+	t.Helper()
 	example := Recorded(t, name)
 	want := example.Response
+	if amend != nil {
+		want.Body = amend(name, want.Body)
+	}
 	failed := false
 	differs := func(format string, args ...any) {
 		t.Helper()

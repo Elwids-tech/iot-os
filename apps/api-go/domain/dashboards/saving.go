@@ -47,7 +47,7 @@ func Store(r *web.Request) *web.Response {
 	var made int64
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		var err error
-		made, err = create(ctx, in, document)
+		made, err = create(ctx, in, document, nil)
 
 		return err
 	})
@@ -74,7 +74,7 @@ func Update(r *web.Request) *web.Response {
 		return refusal
 	}
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		return update(ctx, in, dashboard.ID, document, rules.Whole(get(document, "revision")), "dashboard.updated", nil)
+		return update(ctx, in, dashboard.ID, document, rules.Whole(get(document, "revision")), "dashboard.updated", nil, nil)
 	})
 	if answer := input.AnswerOf(err); answer != nil {
 		return answer
@@ -221,7 +221,7 @@ func Restore(r *web.Request) *web.Response {
 			return input.Refuse(refusal)
 		}
 
-		return update(ctx, in, dashboard.ID, values, expected, "dashboard.restored", map[string]any{"restored_revision": number})
+		return update(ctx, in, dashboard.ID, values, expected, "dashboard.restored", map[string]any{"restored_revision": number}, nil)
 	})
 	if answer := input.AnswerOf(err); answer != nil {
 		return answer
@@ -252,8 +252,10 @@ func saved(r *web.Request, in *access.Context, id int64, can *abilities) *web.Re
 	return personal(r, in, dashboard, *can)
 }
 
-// create is SaveDashboard::create: the dashboard, its first version and the event.
-func create(ctx context.Context, in *access.Context, document *php.Object) (int64, error) {
+// create is SaveDashboard::create: the dashboard, its first version and the event. An
+// origin (`agent`) is recorded on the version and the event when the save was not the
+// person's own.
+func create(ctx context.Context, in *access.Context, document *php.Object, origin *string) (int64, error) {
 	tags := php.Value(php.List{})
 	if value, found := document.Get("tags"); found {
 		tags = value
@@ -267,15 +269,19 @@ func create(ctx context.Context, in *access.Context, document *php.Object) (int6
 	if err != nil {
 		return 0, err
 	}
-	if err := snapshot(ctx, made.ID, nil); err != nil {
+	if err := snapshot(ctx, made.ID, origin); err != nil {
 		return 0, err
 	}
 	dashboard, _, err := load(ctx, made.ID)
 	if err != nil {
 		return 0, err
 	}
+	var details map[string]any
+	if origin != nil {
+		details = map[string]any{"origin": *origin}
+	}
 
-	return made.ID, record(ctx, in, dashboard, "dashboard.created", nil, nil, nil)
+	return made.ID, record(ctx, in, dashboard, "dashboard.created", details, nil, nil)
 }
 
 // before is what a save compares: the fields it records, as stored.
@@ -290,7 +296,7 @@ type before struct {
 // update is SaveDashboard::update: the document saved over the dashboard when it is still
 // at the version given, a new version kept and the event, with the names, folders and
 // tags it changed and which of the rest changed.
-func update(ctx context.Context, in *access.Context, id int64, document *php.Object, revision int64, action string, details map[string]any) error {
+func update(ctx context.Context, in *access.Context, id int64, document *php.Object, revision int64, action string, details map[string]any, origin *string) error {
 	if err := lock(ctx, id, revision); err != nil {
 		return err
 	}
@@ -328,7 +334,7 @@ func update(ctx context.Context, in *access.Context, id int64, document *php.Obj
 	if _, err := db.Exec(ctx, `update public.dashboards set `+sets+` where id = ?`, append(args, id)...); err != nil {
 		return err
 	}
-	if err := snapshot(ctx, id, nil); err != nil {
+	if err := snapshot(ctx, id, origin); err != nil {
 		return err
 	}
 	var changed []any
@@ -342,6 +348,9 @@ func update(ctx context.Context, in *access.Context, id int64, document *php.Obj
 		recorded[key] = value
 	}
 	recorded["revision"] = was.Revision + 1
+	if origin != nil {
+		recorded["origin"] = *origin
+	}
 	if len(changed) > 0 {
 		recorded["changed"] = changed
 	}

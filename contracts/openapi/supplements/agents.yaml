@@ -29,3 +29,387 @@ operations:
         $ref: '#/components/responses/NotFound'
       '409':
         $ref: '#/components/responses/Conflict'
+
+# The review page of what agents prepare (spec 004 US5, contracts/portal-api.md). Only
+# the Go build serves these (ADR-060); the export marks them `x-build: go`.
+go_operations:
+  GET /v1/organizations/{organization}/agent-reviews/{group}:
+    operationId: agentReview.show
+    summary: Read a review of what an agent prepared, with each proposal's state and checks
+    tags: [AgentReview]
+    parameters:
+      - $ref: '#/components/parameters/AgentOrganization'
+      - $ref: '#/components/parameters/AgentReviewGroup'
+    responses:
+      '200':
+        description: The review and its proposals. Dashboard proposals carry their name, panel count and devices, not their document (see the preview).
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data: { $ref: '#/components/schemas/AgentReview' }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+  POST /v1/organizations/{organization}/agent-reviews/{group}/apply:
+    operationId: agentReview.apply
+    summary: Apply the proposals named, in order, stopping at the first that fails
+    tags: [AgentReview]
+    parameters:
+      - $ref: '#/components/parameters/AgentOrganization'
+      - $ref: '#/components/parameters/AgentReviewGroup'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [proposals]
+            properties:
+              proposals:
+                type: array
+                minItems: 1
+                maxItems: 100
+                items:
+                  type: object
+                  required: [uuid, content_hash]
+                  properties:
+                    uuid: { type: string, format: uuid }
+                    content_hash: { type: string, minLength: 64, maxLength: 64 }
+    responses:
+      '200':
+        description: What was applied, and the proposal that stopped the run, if one did. Applied proposals stay applied.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  additionalProperties: false
+                  required: [applied, failed]
+                  properties:
+                    applied:
+                      type: array
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [uuid, result]
+                        properties:
+                          uuid: { type: string, format: uuid }
+                          result: { $ref: '#/components/schemas/AgentProposalResult' }
+                    failed:
+                      oneOf:
+                        - type: 'null'
+                        - type: object
+                          additionalProperties: false
+                          required: [uuid, status, message]
+                          properties:
+                            uuid: { type: string }
+                            status: { type: integer }
+                            message: { type: string }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '419': { $ref: '#/components/responses/CsrfExpired' }
+      '422': { $ref: '#/components/responses/ValidationFailed' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+  POST /v1/organizations/{organization}/agent-reviews/{group}/discard:
+    operationId: agentReview.discard
+    summary: Discard every open proposal of a review
+    tags: [AgentReview]
+    parameters:
+      - $ref: '#/components/parameters/AgentOrganization'
+      - $ref: '#/components/parameters/AgentReviewGroup'
+    responses:
+      '204': { description: No content }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '419': { $ref: '#/components/responses/CsrfExpired' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+  GET /v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/preview:
+    operationId: agentProposal.preview
+    summary: Read a dashboard proposal's document, to render it read-only with live data
+    tags: [AgentReview]
+    parameters:
+      - $ref: '#/components/parameters/AgentOrganization'
+      - $ref: '#/components/parameters/AgentReviewGroup'
+      - $ref: '#/components/parameters/AgentReviewProposal'
+    responses:
+      '200':
+        description: The dashboard document the proposal would save.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  additionalProperties: false
+                  required: [name, widgets, layouts, defaults, tags, folder]
+                  properties:
+                    name: { type: string }
+                    widgets:
+                      type: array
+                      items: { $ref: '#/components/schemas/AgentDashboardPanel' }
+                    layouts: { $ref: '#/components/schemas/AgentDashboardLayouts' }
+                    defaults:
+                      oneOf:
+                        - type: 'null'
+                        - $ref: '#/components/schemas/AgentDashboardDefaults'
+                    tags: { type: array, items: { type: string } }
+                    folder: { type: [string, 'null'] }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+  POST /v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/apply:
+    operationId: agentProposal.apply
+    summary: Apply one proposal, given the content hash that was reviewed; applying it again answers the same result
+    tags: [AgentReview]
+    parameters:
+      - $ref: '#/components/parameters/AgentOrganization'
+      - $ref: '#/components/parameters/AgentReviewGroup'
+      - $ref: '#/components/parameters/AgentReviewProposal'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [content_hash]
+            properties:
+              content_hash: { type: string, minLength: 64, maxLength: 64 }
+    responses:
+      '200':
+        description: The proposal applied, and what it saved.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  additionalProperties: false
+                  required: [uuid, status, result]
+                  properties:
+                    uuid: { type: string, format: uuid }
+                    status: { type: string, enum: [applied] }
+                    result: { $ref: '#/components/schemas/AgentProposalResult' }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '409': { $ref: '#/components/responses/Conflict' }
+      '419': { $ref: '#/components/responses/CsrfExpired' }
+      '422': { $ref: '#/components/responses/Unprocessable' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+  POST /v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/discard:
+    operationId: agentProposal.discard
+    summary: Discard one proposal
+    tags: [AgentReview]
+    parameters:
+      - $ref: '#/components/parameters/AgentOrganization'
+      - $ref: '#/components/parameters/AgentReviewGroup'
+      - $ref: '#/components/parameters/AgentReviewProposal'
+    responses:
+      '204': { description: No content }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '419': { $ref: '#/components/responses/CsrfExpired' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+
+components:
+  parameters:
+    AgentOrganization:
+      name: organization
+      in: path
+      required: true
+      description: The organization UUID. A value that does not match returns 404.
+      schema: { type: string, format: uuid }
+    AgentReviewGroup:
+      name: group
+      in: path
+      required: true
+      description: The review (its group_id). Only the person the agent acted for may open it; anyone else gets 404.
+      schema: { type: string, format: uuid }
+    AgentReviewProposal:
+      name: proposal
+      in: path
+      required: true
+      description: A proposal of the review. A value that does not match returns 404.
+      schema: { type: string, format: uuid }
+  schemas:
+    AgentDashboardPanel:
+      type: object
+      description: A panel as a dashboard save takes it (schema_version 2).
+      required: [id, type, config]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [status, timeseries, controls, state_history, color_history, location, alerts, gauge, table, text, device_health, consumption] }
+        title: { type: [string, 'null'] }
+        schema_version: { type: integer }
+        config:
+          type: object
+          description: The panel's settings, which differ by type; the dashboard save checks them.
+          additionalProperties: {}
+    AgentDashboardLayouts:
+      description: Panel positions by breakpoint; an empty list when there are none.
+      oneOf:
+        - type: array
+          maxItems: 0
+          items: false
+        - type: object
+          additionalProperties: false
+          properties:
+            lg: { $ref: '#/components/schemas/AgentDashboardLayout' }
+            md: { $ref: '#/components/schemas/AgentDashboardLayout' }
+            sm: { $ref: '#/components/schemas/AgentDashboardLayout' }
+            xs: { $ref: '#/components/schemas/AgentDashboardLayout' }
+            xxs: { $ref: '#/components/schemas/AgentDashboardLayout' }
+    AgentDashboardLayout:
+      type: array
+      items:
+        type: object
+        required: [i, x, y, w, h]
+        properties:
+          i: { type: string }
+          x: { type: integer }
+          y: { type: integer }
+          w: { type: integer }
+          h: { type: integer }
+    AgentDashboardDefaults:
+      type: object
+      required: [range, timezone, refresh]
+      properties:
+        timezone: { type: string, enum: [browser, utc] }
+        refresh: { type: integer }
+        range:
+          type: object
+          required: [mode]
+          properties:
+            mode: { type: string, enum: [relative, absolute] }
+            preset: { type: [string, 'null'] }
+            from: { type: [string, 'null'] }
+            to: { type: [string, 'null'] }
+    AgentProposalResult:
+      description: What an applied proposal saved; null until it is applied.
+      oneOf:
+        - type: 'null'
+        - type: object
+          additionalProperties: false
+          required: [dashboard_uuid, portal_url]
+          properties:
+            dashboard_uuid: { type: string, format: uuid }
+            portal_url: { type: string }
+    AgentDiagnostic:
+      type: object
+      additionalProperties: false
+      required: [severity, path, message]
+      properties:
+        severity: { type: string, enum: [error, warning] }
+        path: { type: string }
+        message: { type: string }
+    AgentReview:
+      type: object
+      additionalProperties: false
+      required: [uuid, title, status, agent, created_at, untrusted, proposals]
+      properties:
+        uuid: { type: string, format: uuid }
+        title: { type: string, description: 'From the agent: untrusted text.' }
+        status: { type: string, enum: [open, done] }
+        agent:
+          description: The agent that prepared it, by its self-declared name; null once its connection is gone.
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string }
+        created_at: { type: string, format: date-time }
+        untrusted: { type: string }
+        proposals:
+          type: array
+          items: { $ref: '#/components/schemas/AgentReviewProposal' }
+    AgentReviewProposal:
+      type: object
+      additionalProperties: false
+      required: [uuid, kind, status, summary, diagnostics, blocking, waiting_for, content_hash, created_at, expires_at, applied_at, result, dashboard]
+      properties:
+        uuid: { type: string, format: uuid }
+        kind: { type: string, enum: [dashboard] }
+        status: { type: string, enum: [open, applied, discarded, expired, superseded] }
+        summary: { type: string, description: 'From the agent: untrusted text.' }
+        diagnostics:
+          type: array
+          items: { $ref: '#/components/schemas/AgentDiagnostic' }
+        blocking: { type: boolean, description: An error diagnostic stops it from being applied. }
+        waiting_for: { type: 'null' }
+        content_hash: { type: string, minLength: 64, maxLength: 64 }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        applied_at: { type: [string, 'null'], format: date-time }
+        result: { $ref: '#/components/schemas/AgentProposalResult' }
+        dashboard:
+          type: object
+          additionalProperties: false
+          required: [uuid, base_revision, name, panels, devices, copy_of, omitted_panels]
+          properties:
+            uuid: { type: [string, 'null'], description: The dashboard it changes; null for a new one. }
+            base_revision: { type: [integer, 'null'] }
+            name: { type: [string, 'null'] }
+            panels: { type: integer }
+            devices:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [uuid, name]
+                properties:
+                  uuid: { type: string }
+                  name: { type: [string, 'null'] }
+            copy_of:
+              description: For a copy, the dashboard it copies and the device it shows instead.
+              oneOf:
+                - type: 'null'
+                - type: object
+                  additionalProperties: false
+                  required: [dashboard_uuid, revision, device_uuid, source_device_uuid]
+                  properties:
+                    dashboard_uuid: { type: string, format: uuid }
+                    revision: { type: integer }
+                    device_uuid: { type: string, format: uuid }
+                    source_device_uuid: { type: string, format: uuid }
+            omitted_panels:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, title]
+                properties:
+                  id: { type: string }
+                  title: { type: string }
