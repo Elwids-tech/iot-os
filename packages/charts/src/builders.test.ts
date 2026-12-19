@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
 import { init } from "./core"
-import { GAUGE_ASPECT, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"
+import { GAUGE_ASPECT, gaugeAspect, gaugeCentre, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"
 import type { ChartTheme } from "./theme"
 import { timelineOption } from "./timeline"
-import { timeSeriesOption, type TimeLine } from "./timeSeries"
+import { mergeAreas, timeSeriesOption, type TimeLine } from "./timeSeries"
 
 // Colours resolve to themselves so assertions read the tokens back.
 const theme: ChartTheme = {
@@ -16,6 +16,7 @@ const theme: ChartTheme = {
   fontFamily: "sans-serif",
   monoFamily: "monospace",
   radius: 4,
+  widget: { glow: 6, area: 0.3, bar: 0.5 },
   reducedMotion: false,
   color: (value) => value,
 }
@@ -198,11 +199,112 @@ describe("gaugeOption", () => {
     expect(series.progress.width).toBe(20)
   })
 
+  it("draws the widget look: bands as a ring, a round-capped arc, limit ticks and a glow", () => {
+    const option = gaugeOption(theme, {
+      look: "widget",
+      min: 0,
+      max: 100,
+      value: 50,
+      color: "rgb(1, 1, 1)",
+      thickness: 10,
+      bands: [
+        { to: 0.8, color: "rgb(0, 200, 0)" },
+        { to: 1, color: "rgb(200, 0, 0)" },
+      ],
+      limits: [0.8],
+      limitColor: "rgb(250, 180, 0)",
+    }) as any
+    const [ring, arc, ticks] = option.series
+    expect(ring.axisLine.lineStyle.color).toEqual([
+      [0.8, "rgba(0, 200, 0, 0.85)"],
+      [1, "rgba(200, 0, 0, 0.85)"],
+    ])
+    expect(ring.progress.show).toBe(false)
+    expect(arc.progress).toMatchObject({ show: true, roundCap: true, width: 10 })
+    expect(arc.progress.itemStyle).toMatchObject({ color: "rgb(1, 1, 1)", opacity: 1, shadowBlur: 9 })
+    expect(Number.parseFloat(arc.radius)).toBeLessThan(Number.parseFloat(ring.radius))
+    expect(ticks.axisLine.lineStyle.color).toEqual([
+      [0.794, "rgba(0, 0, 0, 0)"],
+      [0.806, "rgb(250, 180, 0)"],
+      [1, "rgba(0, 0, 0, 0)"],
+    ])
+    // Light themes draw no glow.
+    const flat = gaugeOption({ ...theme, widget: { ...theme.widget, glow: 0 } }, { look: "widget", min: 0, max: 1, value: 1, color: "x", bands: [] }) as any
+    expect(flat.series[1].progress.itemStyle.shadowBlur).toBeUndefined()
+    // A stale reading keeps its range's colour, faded and without a glow.
+    const stale = (gaugeOption(theme, { look: "widget", min: 0, max: 1, value: 1, color: "rgb(250, 180, 0)", bands: [], faded: true }) as any).series[1].progress.itemStyle
+    expect(stale).toMatchObject({ color: "rgb(250, 180, 0)", opacity: 0.45 })
+    expect(stale.shadowBlur).toBeUndefined()
+    // Each labelled limit gets a label at its tick.
+    const labelled = (gaugeOption(theme, { look: "widget", min: 0, max: 20, value: 9, color: "x", bands: [], limits: [0.7, 0.85], limitLabels: ["14", "17"] }) as any).series.slice(3)
+    expect(labelled).toHaveLength(2)
+    expect(labelled[0].startAngle).toBeCloseTo(225 - 270 * 0.7)
+    expect(labelled[0].axisLabel.formatter(0)).toBe("14")
+    expect(labelled[0].axisLabel.formatter(1)).toBe("")
+  })
+
+  it("fills a box of gaugeAspect('widget') with the widget look", () => {
+    const series = (gaugeOption(theme, { look: "widget", min: 0, max: 1, value: 0.5, color: "x", bands: [] }) as any).series[0]
+    const height = 200
+    const width = gaugeAspect("widget") * height
+    const radius = (Number.parseFloat(series.radius) / 100) * (height / 2)
+    const centre = (Number.parseFloat(series.center[1]) / 100) * height
+    expect(centre / height).toBeCloseTo(gaugeCentre("widget"))
+    expect(centre - radius).toBeGreaterThanOrEqual(0)
+    expect(centre + radius * Math.sin((45 * Math.PI) / 180)).toBeLessThanOrEqual(height)
+    expect(2 * radius).toBeLessThanOrEqual(width)
+  })
+
   it("thickens the arc in steps with the gauge's width", () => {
     expect(gaugeThickness(60)).toBe(8)
     expect(gaugeThickness(180)).toBe(10)
     expect(gaugeThickness(185)).toBe(10)
     expect(gaugeThickness(450)).toBe(25)
     expect(gaugeThickness(2000)).toBe(32)
+  })
+})
+
+describe("timeSeriesOption widget look", () => {
+  it("draws 2 px lines, a gradient under the first line only and mono axis labels", () => {
+    const option = timeSeriesOption(theme, {
+      ...format,
+      look: "widget",
+      lines: [line("first"), line("second"), line("previous", { ghost: true })],
+    }) as any
+    const [first, second, ghost] = option.series
+    expect(first.lineStyle).toMatchObject({ width: 2, shadowBlur: 6 })
+    expect(first.areaStyle.color.colorStops).toEqual([
+      { offset: 0, color: "rgba(1, 2, 3, 0.3)" },
+      { offset: 1, color: "rgba(1, 2, 3, 0)" },
+    ])
+    expect(second.areaStyle).toBeUndefined()
+    expect(ghost.lineStyle).toMatchObject({ width: 1.25 })
+    expect(ghost.lineStyle.shadowBlur).toBeUndefined()
+    expect(option.yAxis.axisLabel.fontFamily).toBe("monospace")
+  })
+
+  it("leaves the plain look as it was", () => {
+    const option = timeSeriesOption(theme, { ...format, lines: [line("first")] }) as any
+    expect(option.series[0].lineStyle.width).toBe(1.75)
+    expect(option.series[0].areaStyle).toBeUndefined()
+    expect(option.yAxis.axisLabel.fontFamily).toBe("sans-serif")
+  })
+})
+
+describe("mergeAreas", () => {
+  it("joins overlapping ranges of one colour and keeps other colours apart", () => {
+    expect(
+      mergeAreas([
+        { from: 30, to: 50, color: "a" },
+        { from: 0, to: 10, color: "a" },
+        { from: 5, to: 20, color: "a" },
+        { from: 8, to: 12, color: "b" },
+        { from: 20, to: 25, color: "a" },
+      ]),
+    ).toEqual([
+      { from: 0, to: 25, color: "a" },
+      { from: 8, to: 12, color: "b" },
+      { from: 30, to: 50, color: "a" },
+    ])
   })
 })

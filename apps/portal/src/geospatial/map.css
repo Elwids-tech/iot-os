@@ -7,3 +7,4 @@
 .geofence-vertex:hover::before,.geofence-vertex[data-selected="true"]::before{opacity:1}
 .geofence-vertex[data-selected="true"]{z-index:1;background:var(--ring);outline:2px solid white;outline-offset:1px}
 @media (pointer:coarse){.geofence-vertex{width:1.5rem;height:1.5rem}.geofence-vertex::before{width:2.4rem;height:2.4rem}}
+.location-map-fence-label{pointer-events:none;font-size:.75rem;font-weight:600;text-shadow:0 1px 2px rgb(0 0 0/55%)}

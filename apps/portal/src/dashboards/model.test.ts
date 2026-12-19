@@ -34,6 +34,7 @@ import {
   valueBands,
   widgetError,
   writeView,
+  fillSize,
 } from "./model";
 import { TONE_COLOR } from "./profileDisplay";
 import { createRequestQueue } from "./requests";
@@ -424,8 +425,8 @@ describe("new panel types", () => {
 });
 describe("chart helpers", () => {
   it("maps default colours to skin variables and keeps custom ones", () => {
-    expect(seriesColor("#3987E5")).toBe("var(--series-1)");
-    expect(seriesColor("#16a34a")).toBe("var(--series-2)");
+    expect(seriesColor("#3987E5")).toBe("var(--widget-series-1)");
+    expect(seriesColor("#16a34a")).toBe("var(--widget-series-2)");
     expect(seriesColor("#123456")).toBe("#123456");
   });
   it("sizes axis ticks to the range", () => {
@@ -509,3 +510,15 @@ describe("historyRefresh", () => {
     expect(historyRefresh({ ...DEFAULT_VIEW, range: { mode: "absolute", from: "2026-10-01T00:00:00Z", to: "2026-10-02T00:00:00Z" }, refresh: 5 })).toBe(false);
   });
 });
+
+describe("fillSize", () => {
+  it("lets a short value grow with the panel's height", () => {
+    expect(fillSize("97", "kWh", false)).toBe("clamp(1.25rem, min(34cqh, 42.0cqw), 7rem)")
+    expect(fillSize("97", "kWh", false, 40)).toContain("min(40cqh,")
+  })
+
+  it("narrows a long value so it fits the panel's width", () => {
+    const width = (value: string) => Number.parseFloat(fillSize(value, "L", false).split("min(34cqh, ")[1])
+    expect(width("1,034,567.89")).toBeLessThan(width("1,034") / 2)
+  })
+})

@@ -206,6 +206,22 @@
   background: transparent;
 }
 
+/* Dashboard widgets: a soft glow around marks, arcs and bars, in dark themes only (--widget-glow is 0 in light). */
+.widget-glow {
+  filter: drop-shadow(0 0 var(--widget-glow) currentColor);
+}
+
+/* A widget past a critical limit: a red edge and a wash that rises from the foot of the card. */
+[data-slot="widget-card"][data-alarm="true"] {
+  /* Mixed in sRGB: oklch swings the hue from red through violet on blue-grey cards. */
+  border-color: color-mix(in srgb, var(--widget-critical) 45%, transparent);
+  background-image: linear-gradient(
+    180deg,
+    var(--card) 35%,
+    color-mix(in srgb, var(--widget-critical) var(--widget-wash), var(--card))
+  );
+}
+
 .device-controls-container {
   container-type: inline-size;
 }

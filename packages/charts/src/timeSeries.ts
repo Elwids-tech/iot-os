@@ -18,6 +18,24 @@ export type TimeLine = {
 
 /** A shaded time range, such as an alert episode. */
 export type TimeArea = { from: number; to: number; color: string }
+/**
+ * Joins overlapping ranges of one colour, so that many overlapping alert episodes shade
+ * the plot once instead of stacking their transparency into a solid block.
+ */
+export function mergeAreas(areas: TimeArea[]): TimeArea[] {
+  const merged: TimeArea[] = []
+  const latest = new Map<string, TimeArea>()
+  for (const area of [...areas].sort((a, b) => a.from - b.from)) {
+    const last = latest.get(area.color)
+    if (last && area.from <= last.to) last.to = Math.max(last.to, area.to)
+    else {
+      const next = { ...area }
+      merged.push(next)
+      latest.set(area.color, next)
+    }
+  }
+  return merged
+}
 /** A vertical mark at one moment, such as a command. */
 export type TimeMarker = { at: number; color: string }
 /** A dashed horizontal line, such as a threshold. */
@@ -47,6 +65,11 @@ export type TimeSeriesInput = {
   bands?: ValueBand[]
   /** Draws the brush used to drag-select a time range (see EChart onSelectRange). */
   selectable?: boolean
+  /**
+   * "widget": the dashboard look. 2 px lines with a glow in dark themes, a gradient
+   * under the first line, quieter grid lines and mono axis labels.
+   */
+  look?: "plain" | "widget"
 }
 
 const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 2 })
@@ -59,7 +82,16 @@ type AxisParam = { seriesIndex: number; axisValue?: number; value?: [number, num
  * episodes and command marks. Overlays never stretch the value axis.
  */
 export function timeSeriesOption(theme: ChartTheme, input: TimeSeriesInput): ChartOption {
-  const axis = axisStyle(theme)
+  const widget = input.look === "widget"
+  const plainAxis = axisStyle(theme)
+  const axis = widget
+    ? {
+        ...plainAxis,
+        axisLine: { lineStyle: { color: withAlpha(theme.foreground, 0.12) } },
+        axisLabel: { ...plainAxis.axisLabel, fontFamily: theme.monoFamily },
+        splitLine: { lineStyle: { color: withAlpha(theme.foreground, 0.07), width: 1 } },
+      }
+    : plainAxis
   const colors = input.lines.map((line) => theme.color(line.color))
   const primary = theme.color("var(--primary)")
 
@@ -72,7 +104,7 @@ export function timeSeriesOption(theme: ChartTheme, input: TimeSeriesInput): Cha
         { yAxis: band.from ?? -Infinity, itemStyle: { color: withAlpha(theme.color(band.color), 0.08) } },
         { yAxis: band.to ?? Infinity },
       ]),
-      ...(input.areas ?? []).map((area) => [
+      ...mergeAreas(input.areas ?? []).map((area) => [
         { xAxis: area.from, itemStyle: { color: withAlpha(theme.color(area.color), 0.12) } },
         { xAxis: area.to },
       ]),
@@ -197,11 +229,33 @@ export function timeSeriesOption(theme: ChartTheme, input: TimeSeriesInput): Cha
       connectNulls: line.connectNulls ?? false,
       lineStyle: {
         color: colors[index],
-        width: line.ghost ? 1.25 : 1.75,
+        width: line.ghost ? 1.25 : widget ? 2 : 1.75,
         type: line.ghost ? [4, 3] : "solid",
         opacity: line.ghost ? 0.55 : 1,
+        ...(widget && !line.ghost && theme.widget.glow > 0
+          ? { shadowBlur: theme.widget.glow, shadowColor: withAlpha(colors[index], 0.5) }
+          : {}),
       },
       itemStyle: { color: colors[index], opacity: line.ghost ? 0.55 : 1 },
+      // Widgets fill under the first line, fading to nothing at the foot of the plot.
+      ...(widget && index === 0 && !line.ghost && theme.widget.area > 0
+        ? {
+            areaStyle: {
+              origin: "start",
+              color: {
+                type: "linear",
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: withAlpha(colors[index], theme.widget.area) },
+                  { offset: 1, color: withAlpha(colors[index], 0) },
+                ],
+              },
+            },
+          }
+        : {}),
       emphasis: { disabled: true },
       ...(index === 0 ? { markArea, markLine } : {}),
     })),

@@ -305,6 +305,14 @@ const domains = {
     inactive: { tone: "muted", label: "Inactive" },
     failed: { tone: "critical", label: "Activation failed" },
   },
+  /** Where a GPS device is against its geofence, on the dashboard map (spec 037). */
+  geofence: {
+    inside: { tone: "good", label: "Inside" },
+    outside: { tone: "critical", label: "Outside" },
+    wandering: { tone: "warning", label: "Wandering" },
+    stale: { tone: "muted", label: "Stale" },
+    unknown: { tone: "muted", label: "Unknown" },
+  },
   priority: {
     low: { tone: "muted", label: "Low" },
     normal: { tone: "muted", label: "Normal" },

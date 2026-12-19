@@ -39,6 +39,15 @@
   --color-series-4: var(--series-4);
   --color-series-5: var(--series-5);
   --color-series-6: var(--series-6);
+  --color-widget-ok: var(--widget-ok);
+  --color-widget-limit: var(--widget-limit);
+  --color-widget-critical: var(--widget-critical);
+  --color-widget-info: var(--widget-info);
+  --color-widget-track: var(--widget-track);
+  --color-widget-series-1: var(--widget-series-1);
+  --color-widget-series-2: var(--widget-series-2);
+  --color-widget-series-3: var(--widget-series-3);
+  --radius-widget: var(--widget-radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -186,9 +195,40 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /*
+   * Dashboard widgets (instrument style). Every widget colour and shape reads these, so a
+   * later palette, brand colour or corner setting only re-values them. The first series
+   * is the brand (primary), the second teal, the third a quiet grey; normal, limit,
+   * critical and information follow the status tones.
+   */
+  --widget-radius: 10px;
+  --widget-ok: var(--success);
+  --widget-limit: var(--warning);
+  --widget-critical: var(--destructive);
+  --widget-info: var(--info);
+  --widget-teal: #0d8a7b;
+  --widget-series-1: var(--primary);
+  --widget-series-2: var(--widget-teal);
+  --widget-series-3: var(--muted-foreground);
+  --widget-series-4: var(--series-4);
+  --widget-series-5: var(--series-5);
+  --widget-series-6: var(--series-6);
+  --widget-track: color-mix(in oklch, var(--foreground) 9%, transparent);
+  /* Glow is a dark-theme effect; light themes draw flat marks. */
+  --widget-glow: 0px;
+  /* Opacity at the top of an area fill and at the foot of a bar. */
+  --widget-area: 0.16;
+  --widget-bar: 0.7;
+  /* How much of the critical colour washes a card past a critical limit. */
+  --widget-wash: 8%;
 }
 
 .dark {
+  --widget-teal: #2dd4bf;
+  --widget-glow: 6px;
+  --widget-area: 0.3;
+  --widget-bar: 0.5;
+  --widget-wash: 13%;
   color-scheme: dark;
   --wordmark-from: #2f8fe0;
   --wordmark-mid: #1fb2e6;
@@ -280,6 +320,8 @@
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --radius: 0px;
   --panel-gap: 0px;
+  /* Panels touch here, so widget cards stay square. */
+  --widget-radius: 0px;
   --row-h: 32px;
   --label-transform: uppercase;
   --label-tracking: 0.06em;
@@ -290,6 +332,7 @@
   --font-mono: "B612 Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --radius: 0px;
   --panel-gap: 0px;
+  --widget-radius: 0px;
   --row-h: 34px;
   --label-transform: uppercase;
   --label-tracking: 0.12em;

@@ -9,7 +9,8 @@ import type {
 /** The first time series chart, found by its accessible name. */
 const timeChart = (page: Page) => page.getByRole("img", { name: / over time$/ }).first()
 /** A drawn data line inside the first time series chart (axis lines are thinner). */
-const plotted = (page: Page) => timeChart(page).locator('svg path[stroke-width="1.75"]').first()
+// Dashboard widgets draw their series 2 px wide (alert limits are 1.75).
+const plotted = (page: Page) => timeChart(page).locator('svg path[stroke-width="2"]').first()
 
 const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a"
 const basePath = `/organizations/${org}/dashboards`
@@ -491,6 +492,8 @@ test("the GPS map editor sets up a location for a tracker that has none", async 
   const sheet = page.getByRole("dialog", { name: "Set up location" })
   await expect(sheet.getByRole("combobox", { name: "Longitude" })).toHaveText("Longitude · location.longitude (deg)")
   await expect(sheet.getByText("Suggested values, not saved yet")).toBeVisible()
+  // The sheet fades in; axe samples colours mid-fade unless it waits (docs/dev/gotchas.md).
+  await page.waitForFunction(() => document.getAnimations().length === 0)
   expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([])
   await sheet.getByRole("button", { name: "Save location" }).click()
   await expect(sheet).toHaveCount(0)
@@ -561,7 +564,8 @@ test("time travel changes chart queries, never latest values or saved defaults",
   await expect(plotted(page)).toBeVisible()
   await expect(page.getByText("Latest", { exact: true })).toHaveCount(0)
   await expect(page.getByText("Time range", { exact: true })).toHaveCount(0)
-  await expect(page.getByText(/last valid value received/)).toBeVisible()
+  // Why a reading is stale sits behind the footer's warning icon.
+  await expect(page.getByRole("button", { name: /Showing the last valid value/ })).toBeVisible()
   const defaults = structuredClone(dashboards[0].defaults),
     latest = calls.latest
   await timeRange(page)
@@ -578,7 +582,10 @@ test("time travel changes chart queries, never latest values or saved defaults",
   expect(calls.writes).toBe(0)
   expect(dashboards[0].defaults).toEqual(defaults)
   await expect(
-    page.getByText(/last valid value received/).locator("time"),
+    page
+      .locator('[data-slot="widget-footer"]')
+      .filter({ has: page.getByRole("button", { name: /Showing the last valid value/ }) })
+      .locator("time"),
   ).toHaveAttribute("title", /12:00/)
   await page.goBack()
   await expect(page.getByRole("button", { name: "Time range: Last 6 hours" })).toBeVisible()
@@ -1151,8 +1158,8 @@ test("time charts on a dashboard share a crosshair by time, whatever their size"
   await page.goto(basePath + "/first")
   const history = page.getByRole("img", { name: /^Temperature history/ })
   const trend = page.getByRole("img", { name: /^Temperature trend/ })
-  await expect(history.locator('svg path[stroke-width="1.75"]').first()).toBeVisible()
-  await expect(trend.locator('svg path[stroke-width="1.75"]').first()).toBeVisible()
+  await expect(history.locator('svg path[stroke-width="2"]').first()).toBeVisible()
+  await expect(trend.locator('svg path[stroke-width="2"]').first()).toBeVisible()
   const box = (await history.boundingBox())!
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2)
   const tip = history.locator(".chart-tooltip")
@@ -2096,9 +2103,38 @@ test("GPS map loads its worker, colours membership, and queries selectable dashe
   const workerResponse = page.waitForResponse(response => /maplibre-gl-worker.*\.js/.test(response.url()))
   await page.goto(basePath + "/first")
   expect((await workerResponse).ok()).toBe(true)
-  await expect(page.getByRole("button", { name: "Tracker 1: inside", exact: true })).toHaveCSS("background-color", "rgb(22, 163, 74)")
-  await expect(page.getByRole("button", { name: "Tracker 2: outside", exact: true })).toHaveCSS("background-color", "rgb(220, 38, 38)")
-  await expect(page.getByRole("button", { name: "Tracker 3: unknown", exact: true })).toHaveCSS("background-color", "rgb(100, 116, 139)")
+  // Markers take the theme's status colours, the same as the counts above the map.
+  const rgbOf = (token: string) => page.evaluate((token) => {
+    const probe = document.createElement("span")
+    probe.style.color = `var(${token})`
+    document.body.append(probe)
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+    context.fillStyle = getComputedStyle(probe).color
+    context.fillRect(0, 0, 1, 1)
+    const [r, g, b] = context.getImageData(0, 0, 1, 1).data
+    probe.remove()
+    return `rgb(${r}, ${g}, ${b})`
+  }, token)
+  await expect(page.getByRole("button", { name: "Tracker 1: inside", exact: true })).toHaveCSS("background-color", await rgbOf("--success"))
+  await expect(page.getByRole("button", { name: "Tracker 2: outside", exact: true })).toHaveCSS("background-color", await rgbOf("--destructive"))
+  await expect(page.getByRole("button", { name: "Tracker 3: unknown", exact: true })).toHaveCSS("background-color", await rgbOf("--muted-foreground"))
+  const counts = page.getByRole("list", { name: "Devices by geofence state" })
+  await expect(counts).toContainText("1 inside")
+  await expect(counts).toContainText("1 outside")
+  await expect(counts).toContainText("1 stale")
+  await expect(counts).toContainText("None wandering or unknown")
+  // The whole panel is map until a device is chosen; its details open in a card.
+  const card = page.getByRole("region", { name: "Tracker 1 details", exact: true })
+  await expect(card).toHaveCount(0)
+  await page.getByRole("button", { name: "Tracker 1: inside", exact: true }).click()
+  await expect(card).toContainText("Inside")
+  await card.getByRole("button", { name: "All details" }).click()
+  await expect(card).toContainText("Inside Demo boundary")
+  await expect(card).toContainText("Geofence applied")
+  await page.screenshot({ path: info.outputPath("gps-card-desktop.png") })
+  await card.getByRole("button", { name: "Close details" }).click()
+  await expect(card).toHaveCount(0)
+  await expect(page.getByText("OpenStreetMap contributors")).toBeVisible()
   await page.getByRole("radio", { name: "Last 1h of movement", exact: true }).click()
   await expect.poll(() => requests.at(-1)?.trail_window).toBe("1h")
   await page.getByRole("switch", { name: "Movement trails", exact: true }).click()

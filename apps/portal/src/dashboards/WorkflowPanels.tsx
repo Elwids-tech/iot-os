@@ -7,6 +7,8 @@ import {
 } from "@iot-os/ui/components/workflow-overview";
 import { Button } from "@iot-os/ui/components/button";
 import { Skeleton } from "@iot-os/ui/components/skeleton";
+import { useWidgetSignal } from "@iot-os/ui/components/widget-card";
+import { statusOf } from "@iot-os/ui/lib/status";
 import { api } from "../lib/api";
 import { RequestError } from "../components/forms";
 import type { PanelProps } from "./registry";
@@ -73,6 +75,10 @@ export function AlertsPanel({ org, widget, view }: PanelProps) {
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   });
+  // An active alert is the alert tone, as everywhere else; none active is quiet.
+  useWidgetSignal(
+    query.data ? { tone: statusOf(query.data.active ? "active" : "cleared", "alert").tone } : null,
+  );
   if (!id)
     return (
       <p className="text-sm text-muted-foreground">

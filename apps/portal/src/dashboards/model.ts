@@ -34,8 +34,9 @@ export const PRESET_LABELS = {
   "7d": "Last 7 days",
   "30d": "Last 30 days",
 }
-// Saved colours must be hex. The defaults match Console's --series-1..6 and
-// render through those variables, so panels follow the skin.
+// Saved colours must be hex. The defaults are palette slots: they render through the
+// widget series variables (--widget-series-1..6: brand, teal, grey, then the skin's
+// series 4..6), so panels follow the theme and a later brand colour.
 export const COLORS = [
   "#3987e5",
   "#d95926",
@@ -52,11 +53,11 @@ const LEGACY_COLORS = [
   "#dc2626",
   "#0891b2",
 ]
-/** A default palette colour as its skin variable; a custom colour stays as chosen. */
+/** A default palette colour as its widget series variable; a custom colour stays as chosen. */
 export function seriesColor(color: string) {
   const value = color.toLowerCase()
   const index = Math.max(COLORS.indexOf(value), LEGACY_COLORS.indexOf(value))
-  return index < 0 ? color : `var(--series-${index + 1})`
+  return index < 0 ? color : `var(--widget-series-${index + 1})`
 }
 export const NEUTRAL: DashboardBand = { label: "Current", color: "#64748b" }
 /** State history: the most values one parameter can colour (the API accepts the same). */
@@ -588,4 +589,12 @@ export function appendLayout(
       return [key, existing]
     }),
   )
+}
+/**
+ * Font size for a value that fills its container (a panel or a tile): `height` percent of
+ * the container's height, capped so the value and its unit (drawn at 0.4em) fit its width.
+ */
+export function fillSize(value: string, unit: string, tone: boolean, height = 34) {
+  const ems = 0.62 * value.length + 0.25 * unit.length + (tone ? 0.8 : 0) + 0.2
+  return `clamp(1.25rem, min(${height}cqh, ${(92 / ems).toFixed(1)}cqw), 7rem)`
 }
