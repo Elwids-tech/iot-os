@@ -139,6 +139,13 @@ Grouped by area. Links point at the decision or doc that explains the item.
   publishing, one confirmed action moves the devices on older versions to the new one,
   carrying their automations along. Drafted; deferred until the Go build of the API is
   the switch (spec 041).
+- **Correct a parameter's unit, and display units**
+  ([spec 043](../specs/043-correct-parameter-units/spec.md),
+  [ADR-061](adr/ADR-061-correct-a-published-unit.md), proposed): fix a published unit
+  that was set wrongly as a relabel (numbers never change), with devices, history,
+  dashboards and automations following; and let a dashboard panel show another unit of
+  the same quantity. Builds on spec 042's migration run; both are planned together
+  in [one plan](../specs/043-correct-parameter-units/plan.md) (9 pull requests).
 - **Move devices within a billing account** ([spec 031](../specs/031-move-devices-within-account/spec.md),
   [ADR-039](adr/ADR-039-hosted-devices-and-moves.md)): move devices to another
   organization of the same account as an archived predecessor and a linked successor,
