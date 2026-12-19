@@ -2479,6 +2479,33 @@ export class ApiClient {
   agentActivity(org: string, connection: string, page = 1) {
     return this.request<import("./agents").AgentActivityPage>(`/api/v1/organizations/${encodeURIComponent(org)}/agent-connections/${encodeURIComponent(connection)}/activity?page=${page}`)
   }
+  /** A review of what an agent prepared; only the person it acted for may open it (Go build). */
+  agentReview(org: string, group: string) {
+    return this.data<import("./agents").AgentReview>(this.agentReviewPath(org, group))
+  }
+  agentProposalPreview(org: string, group: string, proposal: string) {
+    return this.data<import("./agents").AgentDashboardPreview>(`${this.agentReviewPath(org, group)}/proposals/${encodeURIComponent(proposal)}/preview`)
+  }
+  applyAgentProposal(org: string, group: string, proposal: string, contentHash: string) {
+    return this.data<{ uuid: string; status: "applied"; result: import("./agents").AgentProposalResult }>(
+      `${this.agentReviewPath(org, group)}/proposals/${encodeURIComponent(proposal)}/apply`,
+      "POST",
+      { content_hash: contentHash },
+    )
+  }
+  /** Applies the proposals in the order given, stopping at the first that fails. */
+  applyAgentReview(org: string, group: string, proposals: { uuid: string; content_hash: string }[]) {
+    return this.data<import("./agents").AgentReviewApplied>(`${this.agentReviewPath(org, group)}/apply`, "POST", { proposals })
+  }
+  discardAgentProposal(org: string, group: string, proposal: string) {
+    return this.request<null>(`${this.agentReviewPath(org, group)}/proposals/${encodeURIComponent(proposal)}/discard`, { method: "POST" })
+  }
+  discardAgentReview(org: string, group: string) {
+    return this.request<null>(`${this.agentReviewPath(org, group)}/discard`, { method: "POST" })
+  }
+  private agentReviewPath(org: string, group: string) {
+    return `/api/v1/organizations/${encodeURIComponent(org)}/agent-reviews/${encodeURIComponent(group)}`
+  }
   denyAgentAuthorization(authToken: string) {
     return this.data<import("./agents").AgentAuthorizationDecision>("/api/v1/agent-authorizations/deny", "POST", { auth_token: authToken })
   }

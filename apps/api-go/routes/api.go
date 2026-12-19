@@ -714,6 +714,13 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-connections/{connection}/activity", Handler: agents.ConnectionActivity, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodGet, Path: "/v1/me/agent-connections", Handler: agents.ConnectionMine, SignedIn: true, Agents: true},
 	{Method: http.MethodDelete, Path: "/v1/me/agent-connections/{connection}", Handler: agents.ConnectionDisconnectMine, SignedIn: true, Agents: true},
+	// The review page of what agents prepared: the Go build's alone (ADR-060).
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-reviews/{group}", Handler: agents.ReviewShow, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/agent-reviews/{group}/apply", Handler: agents.ReviewApply, SignedIn: true, Organization: true, Agents: true, LargeJSON: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/agent-reviews/{group}/discard", Handler: agents.ReviewDiscard, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/preview", Handler: agents.ProposalPreview, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/apply", Handler: agents.ProposalApply, SignedIn: true, Organization: true, Agents: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/discard", Handler: agents.ProposalDiscard, SignedIn: true, Organization: true, Agents: true},
 }
 
 // suffixed splits a path whose last segment is a wildcard with an ending, such as

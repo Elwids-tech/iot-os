@@ -24,6 +24,8 @@ func Test_mcp(t *testing.T) {
 	// The agent's calls are checked against what the PHP application asked the runtime:
 	// nothing, but for get_device_health.
 	agent.Runtime = runtime
+	// This build lists its own tools after the PHP application's (ADR-060).
+	agent.Amend = withGoTools(t)
 	order := recordedOrder(t, "mcp.order")
 	if len(order) == 0 {
 		t.Fatal("no recorded request to replay")
@@ -164,18 +166,69 @@ func Test_mcp_switched_off(t *testing.T) {
 	}
 }
 
-// The Go build lists the tools of contracts/agents/tools.json, its own copy of which
-// must not drift from it.
+// The Go build lists the tools of contracts/agents/tools.json and of
+// contracts/agents/go-tools.json, its own copies of which must not drift from them.
 func Test_mcp_tool_catalogue(t *testing.T) {
-	contract, err := os.ReadFile("../../../../contracts/agents/tools.json")
+	for _, file := range []string{"tools.json", "go-tools.json"} {
+		contract, err := os.ReadFile("../../../../contracts/agents/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		copied, err := os.ReadFile("../../domain/agents/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(contract, copied) {
+			t.Fatalf("domain/agents/%s differs from contracts/agents/%s: copy it again", file, file)
+		}
+	}
+}
+
+// withGoTools changes the PHP application's recorded tool lists to this build's: its
+// own tools (contracts/agents/go-tools.json) follow the PHP application's, those a read
+// connection may use for one, all of them for a connection that also prepares drafts.
+// A page that stops before the PHP tools end is unchanged.
+func withGoTools(t *testing.T) func(name string, body []byte) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../contracts/agents/go-tools.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	copied, err := os.ReadFile("../../domain/agents/tools.json")
-	if err != nil {
+	var catalogue struct {
+		Tools []map[string]any `json:"tools"`
+	}
+	if err := json.Unmarshal(raw, &catalogue); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(contract, copied) {
-		t.Fatal("domain/agents/tools.json differs from contracts/agents/tools.json: copy it again")
+	var read, all []any
+	for _, tool := range catalogue.Tools {
+		level := tool["access_level"]
+		delete(tool, "access_level")
+		delete(tool, "permission")
+		if level == "read" {
+			read = append(read, tool)
+		}
+		all = append(all, tool)
+	}
+	extra := map[string][]any{"mcp.tools": read, "mcp.tools.many": read, "mcp.tools.last": read, "mcp.tools.bad-cursor": read, "mcp.latest.tools": read, "mcp.tools.drafts": all}
+
+	return func(name string, body []byte) []byte {
+		more, listed := extra[name]
+		if !listed {
+			return body
+		}
+		var answer map[string]any
+		if err := json.Unmarshal(body, &answer); err != nil {
+			t.Fatal(err)
+		}
+		result, _ := answer["result"].(map[string]any)
+		tools, _ := result["tools"].([]any)
+		result["tools"] = append(tools, more...)
+		changed, err := json.Marshal(answer)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return changed
 	}
 }

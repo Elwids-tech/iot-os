@@ -1,0 +1,242 @@
+{
+    "catalogue_version": 1,
+    "server": "iot-os",
+    "build": "go",
+    "tools": [
+        {
+            "name": "list_dashboards",
+            "title": "List Dashboards",
+            "description": "The organization's dashboards the person may open, newest first: name, folder, tags, revision, how many devices each shows and whether the person may edit it.",
+            "inputSchema": {
+                "properties": {
+                    "search": {
+                        "description": "Part of the dashboard name.",
+                        "maxLength": 120,
+                        "type": "string"
+                    },
+                    "limit": {
+                        "default": 20,
+                        "minimum": 1,
+                        "maximum": 50,
+                        "type": "integer"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {
+                "title": "List Dashboards",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Dashboard.view"
+        },
+        {
+            "name": "get_dashboard",
+            "title": "Get Dashboard",
+            "description": "One dashboard's document: its panels (widgets), layouts, defaults, tags, folder, revision and the devices it shows. Read it before preparing a change to it, and pass its revision to prepare_dashboard.",
+            "inputSchema": {
+                "properties": {
+                    "dashboard_uuid": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "dashboard_uuid"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Get Dashboard",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Dashboard.view"
+        },
+        {
+            "name": "prepare_dashboard",
+            "title": "Prepare Dashboard",
+            "description": "Prepare a new dashboard, or a change to one, as a proposal the person reviews and saves in the portal; nothing is saved here. The document is checked as a portal save checks it, and the answer lists what fails. Panels are schema_version 2 with id, type, title and config; each source names a device_uuid and a parameter_uuid the device reports (see get_device_health). To change a dashboard, give dashboard_uuid and the revision get_dashboard returned. Give the person the review_url.",
+            "inputSchema": {
+                "properties": {
+                    "dashboard_uuid": {
+                        "description": "The dashboard to change; leave out for a new one.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "revision": {
+                        "description": "The changed dashboard's revision, from get_dashboard. Required with dashboard_uuid.",
+                        "minimum": 1,
+                        "type": "integer"
+                    },
+                    "name": {
+                        "maxLength": 120,
+                        "type": "string"
+                    },
+                    "document": {
+                        "description": "The dashboard: widgets (the panels, at most 100), layouts (by breakpoint: lg, md, sm, xs, xxs; items i, x, y, w, h), and optionally defaults, tags and folder.",
+                        "properties": {
+                            "widgets": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object"
+                                }
+                            },
+                            "layouts": {
+                                "type": "object"
+                            },
+                            "defaults": {
+                                "type": "object"
+                            },
+                            "tags": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            },
+                            "folder": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "widgets"
+                        ],
+                        "type": "object"
+                    },
+                    "group_id": {
+                        "description": "Add to the review of an earlier prepare call (its group_id). Leave out to start a new review.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "task_title": {
+                        "description": "What the person asked for, in a few words; titles a new review. Required without group_id.",
+                        "maxLength": 160,
+                        "type": "string"
+                    },
+                    "summary": {
+                        "description": "One sentence for the person on what this proposal does.",
+                        "maxLength": 240,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "document",
+                    "summary"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Prepare Dashboard",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "access_level": "draft",
+            "permission": "Dashboard.create"
+        },
+        {
+            "name": "prepare_dashboard_copies",
+            "title": "Prepare Dashboard Copies",
+            "description": "Prepare copies of a dashboard that shows one device, one copy for each of up to 100 other devices, usually devices of the same profile. Each copy shows its device in place of the original, is checked as a portal save checks it, and is its own proposal in one review; the person applies them all at once in the portal. Panels showing something a device does not report are left out of its copy, and the answer says which. Copying again for a device in the same review replaces its open copy. Give the person the review_url.",
+            "inputSchema": {
+                "properties": {
+                    "source_dashboard_uuid": {
+                        "description": "The dashboard to copy; it must show exactly one device.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "devices": {
+                        "description": "The devices to copy it for (1 to 100, each once).",
+                        "minItems": 1,
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                            "properties": {
+                                "device_uuid": {
+                                    "format": "uuid",
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "description": "The name {device} stands for; the device's own name when left out.",
+                                    "maxLength": 120,
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "device_uuid"
+                            ],
+                            "type": "object"
+                        }
+                    },
+                    "name_template": {
+                        "description": "Each copy's name, where {device} stands for the device's name. Default: the source's name, a dash and {device}.",
+                        "maxLength": 120,
+                        "type": "string"
+                    },
+                    "group_id": {
+                        "description": "Add to the review of an earlier prepare call (its group_id). Leave out to start a new review.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "task_title": {
+                        "description": "What the person asked for, in a few words; titles a new review. Required without group_id.",
+                        "maxLength": 160,
+                        "type": "string"
+                    },
+                    "summary": {
+                        "description": "One sentence for the person on what this proposal does.",
+                        "maxLength": 240,
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "source_dashboard_uuid",
+                    "devices",
+                    "summary"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Prepare Dashboard Copies",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "access_level": "draft",
+            "permission": "Dashboard.create"
+        },
+        {
+            "name": "get_review_status",
+            "title": "Get Review Status",
+            "description": "Where a review stands: each proposal's status (open, applied, discarded, expired or superseded) and, once applied, what it made, such as the saved dashboard's uuid and portal_url.",
+            "inputSchema": {
+                "properties": {
+                    "group_id": {
+                        "description": "The group_id a prepare tool returned.",
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "group_id"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Get Review Status",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "draft",
+            "permission": null
+        }
+    ]
+}
