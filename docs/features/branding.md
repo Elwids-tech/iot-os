@@ -192,8 +192,8 @@ tab, sets the tab icon and draws the brand's logo or name while the app loads.
   which links to the platform's site where the deployment sets `PLATFORM_URL`. The
   `hide_powered_by` allowance removes the line. The brand's support link is not on
   these pages: it is in the footer of its [mail](#mail).
-- A deployment's **Staging environment** tag shows only after sign-in, so the pages
-  before it are the account's own face.
+- No page shows which environment it runs in (the pilot used to carry a "Staging
+  environment" tag after sign-in), so every page is the account's own face.
 - Inside the portal, tab titles end with the brand's product name.
 - An address whose brand has no product name yet shows the platform's name. The
   portal asks for the product name before it lets an owner claim a name.
