@@ -8,7 +8,9 @@
 Go build of the API becomes the switch ([spec 041](../041-laravel-go-api/spec.md),
 [ADR-057](../../docs/adr/ADR-057-laravel-go-api-build.md)), so it is built once, not
 in PHP and then ported. The [open questions](#open-questions) wait until then; no plan
-or tasks yet.
+or tasks yet. **Planned together with
+[spec 043](../043-correct-parameter-units/spec.md)** (owner, 2026-12-19), whose
+correction reuses this migration run: see [its plan](../043-correct-parameter-units/plan.md).
 
 **Input**: Owner request, after rehearsing a demo: "you should also have the option to
 update the existing device profile without always having to publish but should ask for

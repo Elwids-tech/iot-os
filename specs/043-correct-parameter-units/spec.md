@@ -344,8 +344,10 @@ parameter starts with display unit °F; an existing panel is unchanged.
 
 ## Open Questions
 
-1. Should spec 042 and this spec be planned together, since the correction depends on
-   the migration run?
+1. ~~Should spec 042 and this spec be planned together?~~ **Yes** (owner,
+   2026-12-19): one plan covers both, in [plan.md](plan.md).
 2. Should old readings also be rewritten later (for example, for exports to systems
-   that read stored rows directly), or is the read-time correction enough?
+   that read stored rows directly), or is the read-time correction enough? The plan
+   assumes read-time only.
 3. Should preferred units (User Story 4) belong to the organization or to each person?
+   The plan assumes the organization.
