@@ -2240,6 +2240,22 @@
     "agentProposal.discard": {
       "contract": "sha256:54aa3f64b9e24af143aed3c66da0ebd9813d4dcf4c44da8a2a6f843f88f0dd64",
       "ported_in": "552"
+    },
+    "deviceProfileMigration.preview": {
+      "contract": "sha256:b4d9981d74ac9d8ef50fb7ff78837d74af55920a8d4081564ecf2e905f5998f0",
+      "ported_in": "555"
+    },
+    "deviceProfileMigration.store": {
+      "contract": "sha256:ce6f1320e36c5f4e629282cb63823c70a4c6d9d09c0b276c2576afddd3858dfc",
+      "ported_in": "555"
+    },
+    "deviceProfileMigration.show": {
+      "contract": "sha256:707599f9f8bb5b5143550778b2f593297f0725f891e8d76d6c47a24e1efafecd",
+      "ported_in": "555"
+    },
+    "deviceProfileMigration.retry": {
+      "contract": "sha256:5cef3393fc24533ccc5dc0b4c24ed43e8a9ae4af084bc027fd8981a5922589d4",
+      "ported_in": "555"
     }
   }
 }

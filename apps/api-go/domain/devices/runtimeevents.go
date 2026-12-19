@@ -1192,6 +1192,10 @@ func deploymentAnswer(ctx context.Context, kind string, device reportedDevice, p
 	if err := moveAnswered(ctx, kind, operation.UUID, operation.TargetState, device.ID); err != nil {
 		return nil, err
 	}
+	// A device a profile migration moved (spec 042).
+	if err := profileMigrationAnswered(ctx, kind, operation.UUID, device.ID, now); err != nil {
+		return nil, err
+	}
 	if _, err := db.Exec(ctx, `update public.devices set state_revision = state_revision + 1, updated_at = ? where id = ?`, now, device.ID); err != nil {
 		return nil, err
 	}

@@ -552,6 +552,11 @@ var Operations = []Operation{
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/device-profiles/{profile}", Handler: profiles.Update, SignedIn: true, Organization: true, LargeJSON: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/device-profiles/{profile}", Handler: profiles.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/archive", Handler: profiles.Archive, SignedIn: true, Organization: true},
+	// Moving a profile's devices to its latest version (spec 042, Go only).
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/migrations/preview", Handler: devices.PreviewProfileMigration, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/migrations", Handler: devices.StoreProfileMigration, SignedIn: true, Organization: true, Throttle: &personFiveLimit},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/device-profiles/{profile}/migrations/{migration}", Handler: devices.ShowProfileMigration, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/migrations/{migration}/retry", Handler: devices.RetryProfileMigration, SignedIn: true, Organization: true, Throttle: &personFiveLimit},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/restore", Handler: profiles.Restore, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameter-groups", Handler: profiles.GroupStore, SignedIn: true, Organization: true},
 	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/device-profiles/{profile}/parameter-groups/{group}", Handler: profiles.GroupUpdate, SignedIn: true, Organization: true},

@@ -5,7 +5,36 @@
 # Success bodies stay pending until the domain is described.
 # Format: ../meta/supplement.schema.json.
 components:
+  parameters:
+    MigrationOrganization:
+      name: organization
+      in: path
+      required: true
+      description: The organization UUID. A value that does not match returns 404.
+      schema: { type: string, format: uuid }
+    MigrationProfile:
+      name: profile
+      in: path
+      required: true
+      description: The device profile UUID.
+      schema: { type: string, format: uuid }
+    MigrationRun:
+      name: migration
+      in: path
+      required: true
+      description: The run's UUID, its `operation_uuid`. A run of another profile returns 404.
+      schema: { type: string, format: uuid }
   responses:
+    ProfileMigrationRun:
+      description: The run.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: { $ref: '#/components/schemas/ProfileMigrationRun' }
     ProfileNotValid:
       description: >-
         The input failed validation (`errors` names the fields), the request cannot be
@@ -19,6 +48,130 @@ components:
               - $ref: '#/components/schemas/ValidationError'
               - $ref: '#/components/schemas/ErrorMessage'
   schemas:
+    ProfileMigrationScope:
+      type: object
+      properties:
+        target_revision:
+          type: integer
+          minimum: 1
+          description: The profile's latest published revision; devices move only to it.
+        from_revisions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: integer, minimum: 1 }
+          description: The older revisions whose devices move; all older revisions in use when left out.
+    ProfileMigrationRule:
+      type: object
+      additionalProperties: false
+      required: [uuid, name, reason]
+      properties:
+        uuid: { type: string, format: uuid }
+        name: { type: string }
+        reason:
+          type: string
+          description: Why it stops when its devices move. `not_carried` until automations are rebound (spec 042 US3).
+    ProfileMigrationRules:
+      type: object
+      additionalProperties: false
+      required: [continue, stop]
+      properties:
+        continue: { type: integer }
+        stop:
+          type: array
+          items: { $ref: '#/components/schemas/ProfileMigrationRule' }
+    ProfileMigrationPreview:
+      type: object
+      additionalProperties: false
+      required: [preview_hash, can_confirm, target_revision, versions, ready, this_run, skipped, devices, automations, geofences]
+      properties:
+        preview_hash: { type: string, minLength: 64, maxLength: 64 }
+        can_confirm: { type: boolean }
+        target_revision: { type: integer }
+        versions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [revision, devices, changes]
+            properties:
+              revision: { type: integer }
+              devices: { type: integer }
+              changes:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [parameter_uuid, key, change, fields]
+                  properties:
+                    parameter_uuid: { type: string }
+                    key: { type: string }
+                    change: { type: string, enum: [added, changed, removed] }
+                    fields: { type: array, items: { type: string } }
+        ready: { type: integer, description: 'Devices that can move now.' }
+        this_run: { type: integer, description: 'Devices a run moves, at most 500.' }
+        skipped:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [reason, message, devices]
+            properties:
+              reason: { type: string, enum: [moving, pending_deployment, outstanding_command, needs_review, draft_differs, does_not_fit] }
+              message: { type: string }
+              devices: { type: integer }
+        devices:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [uuid, name, revision, reason]
+            properties:
+              uuid: { type: string, format: uuid }
+              name: { type: string }
+              revision: { type: integer }
+              reason: { type: [string, 'null'] }
+        automations: { $ref: '#/components/schemas/ProfileMigrationRules' }
+        geofences: { $ref: '#/components/schemas/ProfileMigrationRules' }
+    ProfileMigrationRun:
+      type: object
+      additionalProperties: false
+      required: [uuid, kind, status, profile_uuid, target_revision, from_revisions, counts, created_by, created_at, started_at, finished_at, items, next_cursor]
+      properties:
+        uuid: { type: string, format: uuid }
+        kind: { type: string, enum: [migration, correction] }
+        status: { type: string, enum: [queued, running, succeeded, partial_failure, failed] }
+        profile_uuid: { type: string, format: uuid }
+        target_revision: { type: integer }
+        from_revisions: { type: array, items: { type: integer } }
+        counts:
+          type: object
+          additionalProperties: false
+          required: [pending, requested, applied, failed, skipped]
+          properties:
+            pending: { type: integer }
+            requested: { type: integer }
+            applied: { type: integer }
+            failed: { type: integer }
+            skipped: { type: integer }
+        created_by: { type: integer, description: 'The integer user id of the person who confirmed it (ADR-013).' }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, 'null'], format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [device_uuid, device_name, from_revision, status, reason, attempts]
+            properties:
+              device_uuid: { type: string, format: uuid }
+              device_name: { type: string }
+              from_revision: { type: [integer, 'null'] }
+              status: { type: string, enum: [pending, requested, applied, failed, skipped] }
+              reason: { type: [string, 'null'] }
+              attempts: { type: integer }
+        next_cursor: { type: [string, 'null'] }
     ProfileDiagnostic:
       type: object
       description: One thing that keeps a draft from being published; `pointer` is a JSON Pointer into the draft.
@@ -287,3 +440,130 @@ operations:
       # The input failed validation, or a conversion was refused (on `ingress_conversion` or `value`).
       '422':
         $ref: '#/components/responses/Unprocessable'
+
+# Moving a profile's devices to its latest version (spec 042; plan in
+# specs/043-correct-parameter-units). Only the Go build serves these (ADR-060).
+go_operations:
+  POST /v1/organizations/{organization}/device-profiles/{profile}/migrations/preview:
+    operationId: deviceProfileMigration.preview
+    summary: Preview moving the profile's active devices on older versions to the latest; changes nothing
+    tags: [DeviceProfileMigration]
+    parameters:
+      - $ref: '#/components/parameters/MigrationOrganization'
+      - $ref: '#/components/parameters/MigrationProfile'
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ProfileMigrationScope' }
+    responses:
+      '200':
+        description: What a run would do now. Confirm with the same scope plus `preview_hash`.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data: { $ref: '#/components/schemas/ProfileMigrationPreview' }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '419': { $ref: '#/components/responses/CsrfExpired' }
+      '422': { $ref: '#/components/responses/ProfileNotValid' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+  POST /v1/organizations/{organization}/device-profiles/{profile}/migrations:
+    operationId: deviceProfileMigration.store
+    summary: Move the profile's active devices on older versions to the latest, each by an ordinary activation
+    description: >-
+      Needs `DeviceProfile.view` and `Device.activate`. The body is the preview's scope plus
+      `operation_uuid` and the preview's `preview_hash`; when what would move has changed,
+      409 carries a fresh preview. At most 500 devices move in one run. Repeating the
+      request with the same `operation_uuid` returns the same run with 200.
+    tags: [DeviceProfileMigration]
+    parameters:
+      - $ref: '#/components/parameters/MigrationOrganization'
+      - $ref: '#/components/parameters/MigrationProfile'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ProfileMigrationScope'
+              - type: object
+                required: [operation_uuid, preview_hash]
+                properties:
+                  operation_uuid: { type: string, format: uuid }
+                  preview_hash: { type: string, minLength: 64, maxLength: 64 }
+    responses:
+      '200': { $ref: '#/components/responses/ProfileMigrationRun' }
+      '202': { $ref: '#/components/responses/ProfileMigrationRun' }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '409':
+        description: Another run of this profile is open, the operation UUID was used for another request, or what would move has changed (then with a fresh preview).
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string }
+                preview: { $ref: '#/components/schemas/ProfileMigrationPreview' }
+      '419': { $ref: '#/components/responses/CsrfExpired' }
+      '422': { $ref: '#/components/responses/ProfileNotValid' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+    x-rate-limits:
+      - { limit: 5, per: minute, key: user }
+  GET /v1/organizations/{organization}/device-profiles/{profile}/migrations/{migration}:
+    operationId: deviceProfileMigration.show
+    summary: Read a run, its counts and a page of its devices
+    tags: [DeviceProfileMigration]
+    parameters:
+      - $ref: '#/components/parameters/MigrationOrganization'
+      - $ref: '#/components/parameters/MigrationProfile'
+      - $ref: '#/components/parameters/MigrationRun'
+      - name: status
+        in: query
+        required: false
+        schema: { type: string, enum: [pending, requested, applied, failed, skipped] }
+      - name: cursor
+        in: query
+        required: false
+        schema: { type: string, maxLength: 512 }
+    responses:
+      '200': { $ref: '#/components/responses/ProfileMigrationRun' }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '422': { $ref: '#/components/responses/ValidationFailed' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+  POST /v1/organizations/{organization}/device-profiles/{profile}/migrations/{migration}/retry:
+    operationId: deviceProfileMigration.retry
+    summary: Move a finished run's failed devices again
+    tags: [DeviceProfileMigration]
+    parameters:
+      - $ref: '#/components/parameters/MigrationOrganization'
+      - $ref: '#/components/parameters/MigrationProfile'
+      - $ref: '#/components/parameters/MigrationRun'
+    responses:
+      '202': { $ref: '#/components/responses/ProfileMigrationRun' }
+      '401': { $ref: '#/components/responses/Unauthenticated' }
+      '403': { $ref: '#/components/responses/Forbidden' }
+      '404': { $ref: '#/components/responses/NotFound' }
+      '409': { $ref: '#/components/responses/Conflict' }
+      '419': { $ref: '#/components/responses/CsrfExpired' }
+    security: [{ session: [] }]
+    x-audience: organization
+    x-organization-scoped: true
+    x-rate-limits:
+      - { limit: 5, per: minute, key: user }

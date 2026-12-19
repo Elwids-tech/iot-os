@@ -95,30 +95,30 @@ are reported but not yet carried; they stop as today).
 
 ### Schema
 
-- [ ] T018 [US1] PHP migration apps/api/database/migrations/2026_12_20_000000_create_device_profile_migrations.php: `device_profile_migrations` per data-model.md, `kind` in (`migration`, `correction`), `status` in (`queued`, `running`, `succeeded`, `partial_failure`, `failed`), unique `operation_uuid`, partial unique index on `device_profile_id` where status in (`queued`, `running`), `parameter_unit_correction_id` nullable (foreign key added in T053)
-- [ ] T019 [US1] Same migration: `device_profile_migration_items` per data-model.md, `status` in (`pending`, `requested`, `applied`, `failed`, `skipped`), unique (`migration_id`, `device_id`), index on `operation_uuid`
-- [ ] T020 [US1] Re-run `tooling/api-go/prepare-test-db` and add the tables to the Go test template
+- [x] T018 [US1] PHP migration apps/api/database/migrations/2026_12_20_000000_create_device_profile_migrations.php: `device_profile_migrations` per data-model.md, `kind` in (`migration`, `correction`), `status` in (`queued`, `running`, `succeeded`, `partial_failure`, `failed`), unique `operation_uuid`, partial unique index on `device_profile_id` where status in (`queued`, `running`), `parameter_unit_correction_id` nullable (foreign key added in T053) (built as 2026_12_20_000100; idempotent on `uuid`, the run's operation_uuid, plus `request_hash`)
+- [x] T019 [US1] Same migration: `device_profile_migration_items` per data-model.md, `status` in (`pending`, `requested`, `applied`, `failed`, `skipped`), unique (`migration_id`, `device_id`), index on `operation_uuid`
+- [x] T020 [US1] Re-run `tooling/api-go/prepare-test-db` and add the tables to the Go test template
 
 ### Tests first
 
-- [ ] T021 [P] [US2] Feature test apps/api-go/tests/feature/profile_migrations_preview_test.go: counts by version, skips by reason (offline, pending deployment, outstanding command, draft differs, needs review, archived), `devices_url`, version changes, 403 without `Device.activate`, 404 for another organization's profile, the preview changes nothing
-- [ ] T022 [P] [US1] Feature test apps/api-go/tests/feature/profile_migrations_test.go: start enqueues `MigrateProfileDevices` in `api_go.jobs`; running it activates each ready device (outbox `device.activate.v1` with the target artifact, mappings unchanged); repeating the same `operation_uuid` returns the run with 200; a second run on the profile gives 409; a stale `preview_hash` gives 409 with a fresh preview; another organization's devices are never touched
-- [ ] T023 [P] [US1] Feature test in apps/api-go/tests/feature/profile_migrations_test.go: runtime events `device.applied.v1` / failure settle items to `applied` / `failed`; the run ends `succeeded` or `partial_failure`; at most 50 items are `requested` at once; retry requeues only failed items; activity log entries `device_profile.migration.started`, `.finished`, `.retried`; an agent token or assistant action cannot start or retry a run (042 FR-007), and no assistant or agent tool names these operations
-- [ ] T024 [P] [US1] Feature test apps/api-go/tests/feature/devices_list_test.go: `profile_revision` filter (repeatable, needs `profile_uuid`)
+- [x] T021 [P] [US2] Feature test apps/api-go/tests/feature/profile_migrations_preview_test.go: counts by version, skips by reason (offline, pending deployment, outstanding command, draft differs, needs review, archived), `devices_url`, version changes, 403 without `Device.activate`, 404 for another organization's profile, the preview changes nothing (built in profile_migrations_test.go: counts, versions, skips for needs review, draft differs and does not fit, 403, 404 across organizations, nothing written)
+- [x] T022 [P] [US1] Feature test apps/api-go/tests/feature/profile_migrations_test.go: start enqueues `MigrateProfileDevices` in `api_go.jobs`; running it activates each ready device (outbox `device.activate.v1` with the target artifact, mappings unchanged); repeating the same `operation_uuid` returns the run with 200; a second run on the profile gives 409; a stale `preview_hash` gives 409 with a fresh preview; another organization's devices are never touched
+- [x] T023 [P] [US1] Feature test in apps/api-go/tests/feature/profile_migrations_test.go: runtime events `device.applied.v1` / failure settle items to `applied` / `failed`; the run ends `succeeded` or `partial_failure`; at most 50 items are `requested` at once; retry requeues only failed items; activity log entries `device_profile.migration.started`, `.finished`, `.retried`; an agent token or assistant action cannot start or retry a run (042 FR-007), and no assistant or agent tool names these operations (agent tokens: the routes take a session only and no assistant or agent tool names them)
+- [x] T024 [P] [US1] ~~Devices list `profile_revision` filter~~ dropped: the Devices list is a ported operation replayed against PHP's answers; the preview lists the devices instead (contracts/api.md)
 
 ### Implementation
 
-- [ ] T025 [US1] Exported helper `RetargetAndActivate(ctx, deviceID, artifactUUID, actorID) (*configuration, *string)` in apps/api-go/domain/devices/profilemigrations.go: under the device row lock, refuse when the saved draft differs from the applied configuration, rewrite the draft to the target artifact keeping `candidate_uuid`, `birth_revision` and `mappings`, then call `activate`, returning a refusal as a reason (as `ActivateForMove`, movewrites.go:31-49)
-- [ ] T026 [US2] Preview in apps/api-go/domain/devices/profilemigrations.go: per-version counts and parameter diffs between each older revision and the target, ready and skipped by reason, automations and geofences that continue or stop (reported only in this PR), incoming conversions, `preview_hash` over the inputs
-- [ ] T027 [US1] Start, read, items (cursor page of 100) and retry in apps/api-go/domain/devices/profilemigrations.go, idempotent on `operation_uuid` plus request hash (as bulk.go:235-255); permission `Device.activate` and `DeviceProfile.view`
-- [ ] T028 [US1] Job `MigrateProfileDevices` in apps/api-go/domain/devices/profilemigrationjob.go (`Queue: "default", Tries: 1, Timeout: 60s`), 50 pending items per pass, re-dispatch with a delay while 50 are `requested`; register it in apps/api-go/bootstrap/app.go
-- [ ] T029 [US1] Settle hook in `deploymentAnswer` (apps/api-go/domain/devices/runtimeevents.go) like `moveAnswered`: match the item by `operation_uuid`, set `applied` / `failed` with the reason, finish the run when nothing is pending or requested
-- [ ] T030 [US1] Profile resource fields `devices_on_older_revisions` and `active_migration` in apps/api-go/domain/profiles/reads.go
-- [ ] T031 [US1] Devices list `profile_revision` filter in apps/api-go/domain/devices (the list query)
-- [ ] T032 [US1] Routes in apps/api-go/routes/api.go (throttled like bulk onboarding); `go_operations` in contracts/openapi/supplements/device-profiles.yaml and devices.yaml; `php artisan contract:export`; hashes in apps/api-go/conformance/ported.json
-- [ ] T033 [US1] Activity catalogue codes in apps/api-go/domain/audit/catalogue_list.go and the PHP ActivityCatalogue
-- [ ] T034 [P] [US1] api-client types in packages/api-client/src/devices.ts and methods in packages/api-client/src/index.ts; `pnpm --filter @iot-os/api-client typecheck`
-- [ ] T035 [US1] Start tooling/verify-profile-migration.mjs with quickstart Setup and Scenario 1 (without automations); rebuild api-go containers and run it
+- [x] T025 [US1] Exported helper `RetargetAndActivate(ctx, deviceID, artifactUUID, actorID) (*configuration, *string)` in apps/api-go/domain/devices/profilemigrations.go: under the device row lock, refuse when the saved draft differs from the applied configuration, rewrite the draft to the target artifact keeping `candidate_uuid`, `birth_revision` and `mappings`, then call `activate`, returning a refusal as a reason (as `ActivateForMove`, movewrites.go:31-49) (built unexported as `retargetAndActivate`; a device the target does not fit is skipped before its draft is written, `does_not_fit`)
+- [x] T026 [US2] Preview in apps/api-go/domain/devices/profilemigrations.go: per-version counts and parameter diffs between each older revision and the target, ready and skipped by reason, automations and geofences that continue or stop (reported only in this PR), incoming conversions, `preview_hash` over the inputs
+- [x] T027 [US1] Start, read, items (cursor page of 100) and retry in apps/api-go/domain/devices/profilemigrations.go, idempotent on `operation_uuid` plus request hash (as bulk.go:235-255); permission `Device.activate` and `DeviceProfile.view`
+- [x] T028 [US1] Job `MigrateProfileDevices` in apps/api-go/domain/devices/profilemigrationjob.go (`Queue: "default", Tries: 1, Timeout: 60s`), 50 pending items per pass, re-dispatch with a delay while 50 are `requested`; register it in apps/api-go/bootstrap/app.go (built in profilemigrations.go; a continuation carries the run's start, so one left from before a retry stops)
+- [x] T029 [US1] Settle hook in `deploymentAnswer` (apps/api-go/domain/devices/runtimeevents.go) like `moveAnswered`: match the item by `operation_uuid`, set `applied` / `failed` with the reason, finish the run when nothing is pending or requested
+- [x] T030 [US1] ~~Profile resource fields~~ dropped for the same reason: the portal asks the preview for the counts
+- [x] T031 [US1] ~~Devices list filter~~ dropped (T024)
+- [x] T032 [US1] Routes in apps/api-go/routes/api.go (throttled like bulk onboarding); `go_operations` in contracts/openapi/supplements/device-profiles.yaml and devices.yaml; `php artisan contract:export`; hashes in apps/api-go/conformance/ported.json
+- [x] T033 [US1] Activity catalogue codes in apps/api-go/domain/audit/catalogue_list.go and the PHP ActivityCatalogue
+- [x] T034 [P] [US1] api-client types in packages/api-client/src/devices.ts and methods in packages/api-client/src/index.ts; `pnpm --filter @iot-os/api-client typecheck`
+- [x] T035 [US1] Start tooling/verify-profile-migration.mjs with quickstart Setup and Scenario 1 (without automations); rebuild api-go containers and run it
 
 **Checkpoint**: devices move in bulk through the API; automations on them stop as they
 would after a manual activation.
@@ -163,7 +163,7 @@ new configurations with no one opening them.
 - [ ] T048 [US1] **Move devices to version *N*** on the profile page with counts by version, in apps/portal/src/profiles/ (a `Panel`, kit buttons)
 - [ ] T049 [US2] Confirmation dialog "Move *n* devices to version *N*?" in apps/portal/src/profiles/MigrationConfirm.tsx using the kit dialog; sticky action bar uses `keepToastsAbove`
 - [ ] T050 [US1] Run progress and per-device results with `CollectionPage` + `DataTable`, `Status`/`statusOf` for item states, `RelativeTime`, **Retry failed**, in apps/portal/src/profiles/MigrationRun.tsx
-- [ ] T051 [P] [US2] Devices list profile-version filter in apps/portal/src/devices/ (reads `revision` from the URL)
+- [ ] T051 [P] [US2] The confirmation lists the preview's devices in a `DataTable` (version, name, skip reason) in place of a filtered Devices list
 - [ ] T052 Run `pnpm --filter @iot-os/portal lint` and tests; rebuild the portal; check the flow in the browser pane against the stack; designer's screenshot pass
 
 **Checkpoint**: spec 042 is usable end to end.

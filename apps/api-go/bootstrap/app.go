@@ -63,7 +63,7 @@ func Options() laravel.Options {
 		Schema:     schema.Dumps,
 
 		Commands: commands.All,
-		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, billing.ChargeInvoice{}, tickets.DeliverTicketEmail{}, devices.DeliverNotificationEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}, adapters.DeployAdapter{}, adapters.ActivateSources{}, adapters.FollowWriteSwitches{}, devices.OnboardDiscoveredSources{}, moves.ContinueDeviceMove{}},
+		Jobs:     []any{devices.DeliverAlertEmail{}, devices.DeliverAlertPush{}, devices.DeliverPushSummary{}, billing.DeliverBillingEmail{}, billing.ChargeInvoice{}, tickets.DeliverTicketEmail{}, devices.DeliverNotificationEmail{}, assistant.RunAssistant{}, adapters.SyncWebhookRoute{}, adapters.DeployAdapter{}, adapters.ActivateSources{}, adapters.FollowWriteSwitches{}, devices.OnboardDiscoveredSources{}, devices.MigrateProfileDevices{}, moves.ContinueDeviceMove{}},
 		Schedule: commands.Schedule,
 		Ticks:    []laravel.Tick{build.Tick, operations.Tick},
 
