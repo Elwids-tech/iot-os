@@ -14,44 +14,39 @@ Repeating a confirmation with the same `operation_uuid` returns the same run wit
 
 ## Migrations (`device-profiles.yaml`)
 
+Built in PR 3; the schemas are in `contracts/openapi/supplements/device-profiles.yaml`
+(`ProfileMigrationPreview`, `ProfileMigrationRun`).
+
 | Operation | Method and path | Permission |
 | --- | --- | --- |
 | Preview a migration | `POST /device-profiles/{profile}/migrations/preview` | `DeviceProfile.view`, `Device.activate` |
 | Start a migration | `POST /device-profiles/{profile}/migrations` | same |
-| Read a migration | `GET /device-profiles/{profile}/migrations/{migration}` | `DeviceProfile.view` |
-| List a migration's devices | `GET /device-profiles/{profile}/migrations/{migration}/items?status=&cursor=` | `DeviceProfile.view` |
+| Read a migration and a page of its devices | `GET /device-profiles/{profile}/migrations/{migration}?status=&cursor=` | `DeviceProfile.view` |
 | Retry failed devices | `POST /device-profiles/{profile}/migrations/{migration}/retry` | `DeviceProfile.view`, `Device.activate` |
 
-**Preview request**: `{ "target_revision": 3, "from_revisions": [1, 2] }`
-(`from_revisions` optional: all older revisions in use).
+**Scope** (preview and start): `{ "target_revision": 3, "from_revisions": [1, 2] }`, both
+optional. The target is always the profile's latest revision; `from_revisions` defaults
+to every older revision in use.
 
-**Preview response** (`data`):
+**Preview** (`data`): `preview_hash`, `can_confirm`, `target_revision`, `versions`
+(each older revision in use with its device count and its parameter changes: `added`,
+`changed` with the fields, `removed`), `ready`, `this_run` (at most 500), `skipped` (by
+reason: `moving`, `pending_deployment`, `outstanding_command`, `needs_review`,
+`draft_differs`, `does_not_fit`, with the words shown; a device does not fit when its
+draft for the target, compiled as an activation would compile it, is refused), `devices` (every device in scope with its
+revision and skip reason), `automations` and `geofences` (`continue` and `stop` with
+reasons).
 
-```json
-{
-  "preview_hash": "…",
-  "target_revision": 3,
-  "versions": [{ "revision": 1, "devices": 40, "changes": [{ "parameter": "temperature", "field": "display_config", "from": null, "to": {"min": -30, "max": 10} }] }],
-  "ready": 70,
-  "skipped": [{ "reason": "offline", "devices": 3 }],
-  "devices_url": "/devices?profile=<uuid>&revision=1&revision=2",
-  "automations": { "continue": 12, "stop": [{ "uuid": "…", "name": "…", "reason": "parameter_removed" }] },
-  "geofences": { "continue": 2, "stop": [] },
-  "incoming_conversions": 0
-}
-```
+The preview lists the devices itself. The profile read and the Devices list are
+operations ported from PHP and replayed against its answers, so neither gains fields
+here; the portal shows the preview's list instead of linking to a filtered Devices list.
 
-**Run** (`data` of start, read and retry): `uuid`, `kind`, `status`, `target_revision`,
-`from_revisions`, `counts` (`moved`, `requested`, `skipped`, `failed`, by reason),
-`automations` and `geofences` outcomes, `started_at`, `finished_at`, `actor`.
-
-A profile resource gains `devices_on_older_revisions` (count) and
-`active_migration` (`uuid` and `status`, or null).
-
-## Devices list (`devices.yaml`)
-
-`GET /devices` gains `profile_revision` (repeatable, with `profile_uuid`). Unchanged
-otherwise.
+**Run** (`data` of start, read and retry): `uuid`, `kind`, `status`, `profile_uuid`,
+`target_revision`, `from_revisions`, `counts` (`pending`, `requested`, `applied`,
+`failed`, `skipped`), `created_by`, `created_at`, `started_at`, `finished_at`, `items`
+(100 a page: device, the revision it was on, status, reason, attempts), `next_cursor`.
+Devices skipped for a reason the preview showed are reported, not failures: a run with
+no failed device is `succeeded`.
 
 ## Corrections (`device-profiles.yaml`)
 

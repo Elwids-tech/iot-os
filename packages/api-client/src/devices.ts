@@ -516,6 +516,70 @@ export type GatewayHealthProfile = {
   created: boolean
 }
 
+/** Moving a profile's active devices on older versions to its latest (spec 042). */
+export type ProfileMigrationScope = {
+  /** The profile's latest revision; devices move only to it. */
+  target_revision?: number
+  /** Older revisions whose devices move; all older revisions in use when left out. */
+  from_revisions?: number[]
+}
+export type ProfileMigrationSkip =
+  | "moving"
+  | "pending_deployment"
+  | "outstanding_command"
+  | "needs_review"
+  | "draft_differs"
+  | "does_not_fit"
+export type ProfileMigrationRule = { uuid: string; name: string; reason: string }
+export type ProfileMigrationRules = { continue: number; stop: ProfileMigrationRule[] }
+export type ProfileMigrationPreview = {
+  /** Send back with the start request; a changed situation answers 409 with a fresh preview. */
+  preview_hash: string
+  can_confirm: boolean
+  target_revision: number
+  versions: {
+    revision: number
+    devices: number
+    changes: { parameter_uuid: string; key: string; change: "added" | "changed" | "removed"; fields: string[] }[]
+  }[]
+  ready: number
+  /** At most 500 devices move in one run. */
+  this_run: number
+  skipped: { reason: ProfileMigrationSkip; message: string; devices: number }[]
+  devices: { uuid: string; name: string; revision: number; reason: ProfileMigrationSkip | null }[]
+  automations: ProfileMigrationRules
+  geofences: ProfileMigrationRules
+}
+export type ProfileMigrationInput = ProfileMigrationScope & {
+  /** Client-generated; keep it across retries of the same confirm. */
+  operation_uuid: string
+  preview_hash: string
+}
+export type ProfileMigrationItemStatus = "pending" | "requested" | "applied" | "failed" | "skipped"
+export type ProfileMigrationRun = {
+  uuid: string
+  kind: "migration" | "correction"
+  status: "queued" | "running" | "succeeded" | "partial_failure" | "failed"
+  profile_uuid: string
+  target_revision: number
+  from_revisions: number[]
+  counts: Record<ProfileMigrationItemStatus, number>
+  created_by: number
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+  /** 100 per page; pass `next_cursor` for the next page. */
+  items: {
+    device_uuid: string
+    device_name: string
+    from_revision: number | null
+    status: ProfileMigrationItemStatus
+    reason: string | null
+    attempts: number
+  }[]
+  next_cursor: string | null
+}
+
 /** Bulk onboarding of a gateway's discovered sources with one published profile (spec 026). */
 export type BulkOnboardingInput = {
   /** Client-generated; keep it across retries of the same submit. */

@@ -2892,6 +2892,41 @@ export class ApiClient {
         (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
     )
   }
+  previewProfileMigration(org: string, profile: string, scope: import("./devices").ProfileMigrationScope = {}) {
+    return this.data<import("./devices").ProfileMigrationPreview>(
+      `/api/v1/organizations/${encodeURIComponent(org)}/device-profiles/${encodeURIComponent(profile)}/migrations/preview`,
+      "POST",
+      scope,
+    )
+  }
+  startProfileMigration(org: string, profile: string, values: import("./devices").ProfileMigrationInput) {
+    return this.data<import("./devices").ProfileMigrationRun>(
+      `/api/v1/organizations/${encodeURIComponent(org)}/device-profiles/${encodeURIComponent(profile)}/migrations`,
+      "POST",
+      values,
+    )
+  }
+  profileMigration(
+    org: string,
+    profile: string,
+    run: string,
+    query: { status?: import("./devices").ProfileMigrationItemStatus; cursor?: string } = {},
+  ) {
+    const search = new URLSearchParams()
+    if (query.status) search.set("status", query.status)
+    if (query.cursor) search.set("cursor", query.cursor)
+    const suffix = search.size > 0 ? `?${search}` : ""
+    return this.data<import("./devices").ProfileMigrationRun>(
+      `/api/v1/organizations/${encodeURIComponent(org)}/device-profiles/${encodeURIComponent(profile)}/migrations/${encodeURIComponent(run)}${suffix}`,
+    )
+  }
+  retryProfileMigration(org: string, profile: string, run: string) {
+    return this.data<import("./devices").ProfileMigrationRun>(
+      `/api/v1/organizations/${encodeURIComponent(org)}/device-profiles/${encodeURIComponent(profile)}/migrations/${encodeURIComponent(run)}/retry`,
+      "POST",
+      {},
+    )
+  }
   retryBulkOnboarding(org: string, run: string) {
     return this.data<import("./devices").BulkOnboardingRun>(
       `/api/v1/organizations/${encodeURIComponent(org)}/bulk-onboardings/${encodeURIComponent(run)}/retry`,
