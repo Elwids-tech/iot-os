@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   arrangeNodes,
   duration,
+  edgeKey,
   estimatedSize,
   nodeSummary,
   NODE_SIZE,
@@ -158,5 +159,13 @@ describe("arrange", () => {
   it("estimates taller cards for labelled port rows only", () => {
     expect(estimatedSize(1, 1)).toEqual(NODE_SIZE);
     expect(estimatedSize(2, 1).height).toBeGreaterThan(NODE_SIZE.height);
+  });
+});
+
+describe("edgeKey", () => {
+  it("names a connection by both ends and their ports", () => {
+    const edge = { source: "a", source_port: "out", target: "b", target_port: "in" };
+    expect(edgeKey(edge)).toBe("a:out->b:in");
+    expect(edgeKey({ ...edge, target_port: "a" })).not.toBe(edgeKey(edge));
   });
 });

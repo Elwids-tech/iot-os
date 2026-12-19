@@ -77,6 +77,7 @@ import {
 } from "@iot-os/ui/components/tooltip";
 import {
   arrangeNodes,
+  edgeKey,
   estimatedSize,
   nodeSummary,
   nodeAppearance,
@@ -325,6 +326,8 @@ export function WorkflowEditor({
   palette?: boolean;
 }) {
   const [selected, setSelected] = useState("");
+  // The selected connection, by its ends: edge ids are array positions and shift when edges change.
+  const [selectedEdge, setSelectedEdge] = useState("");
   const canvasRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const panelHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -412,11 +415,13 @@ export function WorkflowEditor({
       panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [panelOpen, selected]);
   const select = (id: string) => {
+    if (id) setSelectedEdge("");
     setSelected(id);
     onSelectionChange?.(id);
   };
   /** Clicking empty canvas or pressing Escape ends editing, as in Node-RED: one node at a time, chosen on the canvas. */
   const deselect = () => {
+    setSelectedEdge("");
     select("");
     if (!panel) setPanelOpen(false);
   };
@@ -519,6 +524,7 @@ export function WorkflowEditor({
     () =>
       workflow.edges.map((e, i) => {
         const connected = selected === e.source || selected === e.target;
+        const chosen = selectedEdge === edgeKey(e);
         const active = flowing.has(outcomes?.[e.source]?.status ?? "");
         return {
           id: String(i),
@@ -532,7 +538,7 @@ export function WorkflowEditor({
             type: MarkerType.ArrowClosed,
             width: 18,
             height: 18,
-            color: connected
+            color: connected || chosen
               ? "var(--primary)"
               : active
                 ? "var(--success)"
@@ -543,9 +549,11 @@ export function WorkflowEditor({
               .filter(Boolean)
               .join(" ") || undefined,
           interactionWidth: 24,
+          selected: chosen,
+          ariaLabel: `Connection from ${e.source} to ${e.target}`,
         };
       }),
-    [workflow.edges, selected, outcomes],
+    [workflow.edges, selected, selectedEdge, outcomes],
   );
   const node = workflow.nodes.find((n) => n.id === selected);
   const definition = node && lookup.get(node.type);
@@ -580,25 +588,36 @@ export function WorkflowEditor({
     if (!panel) setPanelOpen(false);
     requestAnimationFrame(() => canvasRef.current?.focus());
   };
-  // Delete acts on the canvas only, never on a focused field or control in a panel.
+  const deleteSelectedEdge = () => {
+    onChange({
+      ...workflow,
+      edges: workflow.edges.filter((e) => edgeKey(e) !== selectedEdge),
+    });
+    setSelectedEdge("");
+    requestAnimationFrame(() => canvasRef.current?.focus());
+  };
+  // Delete (or Backspace, the Mac delete key) acts on the canvas only, never on a focused field or control in a panel.
   const handleDeleteKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
-      event.key !== "Delete" ||
+      (event.key !== "Delete" && event.key !== "Backspace") ||
       event.defaultPrevented ||
       event.repeat ||
       event.nativeEvent.isComposing ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-      !(event.target instanceof HTMLElement) ||
+      // A focused connection is an SVG element, so accept any element, not only HTML ones.
+      !(event.target instanceof Element) ||
       !canvasRef.current?.contains(event.target) ||
-      event.target.isContentEditable ||
+      (event.target instanceof HTMLElement && event.target.isContentEditable) ||
       event.target.closest(
         'input, textarea, select, [role="textbox"], [role="listbox"], [role="option"], [role="menu"], [role="slider"], [role="spinbutton"]',
       )
     ) return;
-    if (!node) return;
+    const edge = selectedEdge && workflow.edges.some((e) => edgeKey(e) === selectedEdge);
+    if (!node && !edge) return;
     event.preventDefault();
     event.stopPropagation();
-    deleteSelectedNode();
+    if (edge) deleteSelectedEdge();
+    else deleteSelectedNode();
   };
   // Escape closes the node's settings and returns focus to the node, unless a menu or list inside them is open.
   const handleEscapeKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -1112,6 +1131,24 @@ export function WorkflowEditor({
                 setPanelOpen(true);
               }}
               onConnect={connect}
+              onEdgeClick={(_, e) => {
+                const picked = workflow.edges[Number(e.id)];
+                if (!picked) return;
+                select("");
+                if (!panel) setPanelOpen(false);
+                setSelectedEdge(edgeKey(picked));
+              }}
+              // Keyboard selection (Enter/Space on a focused connection) arrives here.
+              onEdgesChange={(changes) => {
+                for (const c of changes) {
+                  if (c.type !== "select") continue;
+                  const picked = workflow.edges[Number(c.id)];
+                  if (c.selected && picked) {
+                    select("");
+                    setSelectedEdge(edgeKey(picked));
+                  } else if (!c.selected && picked && edgeKey(picked) === selectedEdge) setSelectedEdge("");
+                }
+              }}
               // React Flow's defaults (drag after 1px, click within 0px) make a click that drifts
               // a pixel a drag, which moves the node and leaves unsaved layout changes behind.
               nodeDragThreshold={NODE_DRAG_THRESHOLD}
@@ -1165,8 +1202,8 @@ export function WorkflowEditor({
             />
             <span>
               Drag the canvas to pan · Scroll to zoom · Select a node to
-              configure · Delete removes the selected node while the canvas
-              has focus
+              configure · Delete removes the selected node or connection while
+              the canvas has focus
             </span>
             <span className="ml-auto hidden sm:inline">Left → right</span>
           </div>
