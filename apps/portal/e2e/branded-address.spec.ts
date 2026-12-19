@@ -125,7 +125,7 @@ test("the Powered by line is gone when the plan removes it, and the logo replace
   expect(errors).toEqual([])
 })
 
-test("a staging deployment's tag is not on the pages before sign-in, and is there after it", async ({ page }) => {
+test("a staging deployment shows no environment tag, before or after sign-in", async ({ page }) => {
   const { errors } = await open(page, { ...fixture, VITE_API_URL: "", environment: "staging", brand: { ...fixture.brand, logo: null, icon: null, touch_icon: null } })
   await page.goto(`${address}/`)
 
@@ -138,7 +138,7 @@ test("a staging deployment's tag is not on the pages before sign-in, and is ther
   await page.goto(`${address}/`)
   await signIn(page, "cy@example.test")
   await expect(page.getByText("A One").first()).toBeVisible()
-  await expect(page.getByText("Staging environment")).toBeVisible()
+  await expect(page.getByText("Staging environment")).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
