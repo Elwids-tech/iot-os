@@ -17,14 +17,39 @@ on:
 permissions:
   contents: read
 jobs:
+  # What main's CI already checked on this commit (tooling/release/ci_reuse.py): a
+  # commit whose push to main passed CI is not checked again, which saves about 18
+  # minutes; one whose Go suite main's path filter skipped runs that suite alone; any
+  # other commit, or any doubt, runs all of CI as before.
+  ci-reuse:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.reuse.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tooling/release/ci_reuse.py --repository "$GITHUB_REPOSITORY" --commit "$GITHUB_SHA" --output "$GITHUB_OUTPUT"
   # The pull request checks, so a release runs the API suite on PostgreSQL too.
   verify:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '' }}
+    needs: ci-reuse
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '') && needs.ci-reuse.outputs.run == 'full' }}
     uses: ./.github/workflows/ci.yml
     # The docs job reads the published contract at DOCS_HOSTED_REF, as on main. Without it the
     # release read the working tree, so any contract change since the hosted commit failed the
     # changelog check, which is refreshed only after the hosted deploy (docs/ops/docs-site.md).
     secrets: inherit
+  # The Go build's suite alone, when main's CI passed without it.
+  verify-go:
+    needs: ci-reuse
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '') && needs.ci-reuse.outputs.run == 'go' }}
+    uses: ./.github/workflows/api-go.yml
   release-checks:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '' }}
     runs-on: ubuntu-latest
@@ -62,9 +87,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: python3 tooling/release/api_build.py check --api-build "${{ inputs.api_build || 'php' }}"
+  # Built once whichever check ran has passed; a skipped check is one ci-reuse left out.
   images:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '' }}
-    needs: [verify, release-checks, api-build]
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '') && needs.ci-reuse.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped' && needs.ci-reuse.outputs.run != 'full') && (needs.verify-go.result == 'success' || needs.verify-go.result == 'skipped' && needs.ci-reuse.outputs.run != 'go') && needs.release-checks.result == 'success' && needs.api-build.result == 'success' }}
+    needs: [ci-reuse, verify, verify-go, release-checks, api-build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -115,8 +141,8 @@ jobs:
           path: image.json
   # The Go build of the API, workers and scheduler (spec 041), only for a Go release.
   api-go-image:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.export_existing_run == '' && inputs.api_build == 'go' }}
-    needs: [verify, release-checks, api-build]
+    if: ${{ !cancelled() && (github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '') && needs.ci-reuse.result == 'success' && (needs.verify.result == 'success' || needs.verify.result == 'skipped' && needs.ci-reuse.outputs.run != 'full') && (needs.verify-go.result == 'success' || needs.verify-go.result == 'skipped' && needs.ci-reuse.outputs.run != 'go') && needs.release-checks.result == 'success' && needs.api-build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.api_build == 'go' }}
+    needs: [ci-reuse, verify, verify-go, release-checks, api-build]
     runs-on: ubuntu-latest
     permissions:
       contents: read

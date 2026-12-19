@@ -109,11 +109,12 @@ jobs:
       - run: php artisan test --compact
       - run: php artisan contract:coverage
 
-  # The Laravel Go build of the API (spec 041) is checked when a change touches the Go
-  # application, its tooling, its image or the claim both applications share, and every
-  # night (api-go.yml). A release checks it always. A change to the PHP application
-  # alone does not run it and cannot fail it: a contract or schema that moved shows in
-  # the nightly run, where an operation that fell behind is closed, not wrong.
+  # The Laravel Go build of the API (spec 041) is checked on a pull request when the
+  # change touches the Go application, its tooling, its image or the claim both
+  # applications share; on every push to main, so a release can reuse main's run
+  # (tooling/release/ci_reuse.py); and every night (api-go.yml). A pull request that
+  # changes the PHP application alone does not run it: a contract or schema that moved
+  # shows on main, where an operation that fell behind is closed, not wrong.
   api-go-changes:
     name: API (Go) changes
     runs-on: ubuntu-latest
@@ -129,10 +130,9 @@ jobs:
       - id: changed
         env:
           EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
         run: |
           run=true
-          if [ "$EVENT" = pull_request ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; }; then
+          if [ "$EVENT" = pull_request ]; then
             paths='^(apps/api-go/|tooling/api-go/|tooling/api-conformance|deploy/docker/api-go/|apps/api/app/Support/Build/|contracts/internal/build/|deploy/release/api-go-role\.sql$|\.github/workflows/(ci|api-go)\.yml$)'
             if ! git diff --name-only HEAD^1 HEAD | grep -Eq "$paths"; then
               run=false
