@@ -15,6 +15,13 @@ import type {
 import { usePanelGap } from "@iot-os/ui/components/skin"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
+import {
+  WidgetBody,
+  WidgetCard,
+  WidgetHeader,
+  WidgetSubtitle,
+  WidgetTitle,
+} from "@iot-os/ui/components/widget-card"
 import { cn } from "@iot-os/ui/lib/utils"
 import { GRID_COLUMNS, resolveRange, responsiveLayouts, rowHeight } from "./model"
 import { PanelBody } from "./registry"
@@ -159,76 +166,61 @@ export function DashboardGrid({
               ),
             ),
           ]
-          const meta =
-            widget.type === "controls"
-              ? disconnected
-                ? "Not updating"
-                : "Live · 1 s"
-              : devices.length > 2
-                ? `${devices.length} devices`
-                : devices.join(", ")
+          // Controls say whether they are live; that is state, so it stays in view.
+          const live = widget.type === "controls" ? (disconnected ? "Not updating" : "Live · 1 s") : ""
+          // The subtitle is the panel's own description: leave it empty for a title alone.
+          // The devices a panel reads are named when the title is hovered.
+          const subtitle = [widget.description, live].filter(Boolean).join(" · ")
+          const titleHint = [widget.title, devices.length > 2 ? `${devices.length} devices: ${devices.join(", ")}` : devices.join(", ")]
+            .filter(Boolean)
+            .join(" · ")
           const note = badge?.(widget)
           const movedTo = movedNote(widget, moved)
           return (
             // Chart dimensions must settle with the grid, not animate through
             // intermediate sizes that trigger synchronous measurement updates.
             <div key={widget.id} style={{ transition: "none" }}>
-              <div
+              <WidgetCard
                 id={`panel-${widget.id}`}
                 className={cn(
-                  "flex h-full flex-col overflow-hidden bg-card text-card-foreground",
-                  gap ? "border" : "border-r border-b",
+                  "h-full",
+                  // Skins without a gap tile the panels edge to edge, square.
+                  !gap && "rounded-none border-0 border-r border-b",
                   invalid === widget.id && "ring-2 ring-destructive ring-inset",
                 )}
               >
-                <div className="flex items-start gap-2 border-b py-1.5 pr-1.5 pl-3">
+                <WidgetHeader>
                   {handle?.(widget)}
-                  <div className="min-w-0 flex-1 py-0.5">
-                    <h2
-                      id={`panel-title-${widget.id}`}
-                      className="skin-label truncate text-sm font-medium"
-                      title={widget.title}
-                    >
+                  <div className="min-w-0 flex-1">
+                    <WidgetTitle id={`panel-title-${widget.id}`} title={titleHint}>
                       {widget.title}
-                    </h2>
-                    {widget.description && (
-                      <p
-                        className="truncate text-xs text-muted-foreground"
-                        title={widget.description}
-                      >
-                        {widget.description}
-                      </p>
-                    )}
+                    </WidgetTitle>
+                    {subtitle && <WidgetSubtitle title={subtitle}>{subtitle}</WidgetSubtitle>}
                   </div>
-                  {note && <div className="shrink-0 py-0.5">{note}</div>}
+                  {note && <div className="shrink-0">{note}</div>}
                   {movedTo && (
-                    <StatusMark tone="muted" className="shrink-0 py-0.5 text-xs" title="Readings up to the move">
+                    <StatusMark tone="muted" className="shrink-0 text-meta" title="Readings up to the move">
                       {movedTo}
                     </StatusMark>
                   )}
-                  {meta && (
-                    <span className="hidden max-w-[40%] truncate py-0.5 text-xs text-muted-foreground sm:block">
-                      {meta}
-                    </span>
-                  )}
                   {menu?.(widget)}
-                </div>
-                <div
+                </WidgetHeader>
+                <WidgetBody
                   ref={panelRef && ((node) => panelRef(widget.id, node))}
                   // Focusable so keyboard users can scroll a panel whose
                   // content is taller than its grid cell.
                   role="group"
                   tabIndex={0}
                   aria-labelledby={`panel-title-${widget.id}`}
-                  className="min-h-0 flex-1 overflow-auto p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  className="overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   <PanelBody
                     {...bodyProps}
                     widget={widget}
                     display={display?.(widget)}
                   />
-                </div>
-              </div>
+                </WidgetBody>
+              </WidgetCard>
             </div>
           )
         })}

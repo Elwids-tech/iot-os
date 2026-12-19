@@ -19,6 +19,7 @@ import {
   EmptyTitle,
 } from "@iot-os/ui/components/empty"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
+import { useWidgetSignal, WidgetValue } from "@iot-os/ui/components/widget-card"
 import { formatNumber } from "@iot-os/ui/lib/format"
 import { errorMessage } from "../components/forms"
 import { PERIOD_LABELS } from "./calendar"
@@ -87,6 +88,7 @@ export default function ConsumptionPanel({ org, widget, view, window, onZoom, pr
         type: "category",
         data: model.categories.map((c) => c.label),
         ...axis,
+        axisLine: { lineStyle: { color: withAlpha(theme.foreground, 0.12) } },
         splitLine: { show: false },
       },
       yAxis: {
@@ -97,7 +99,8 @@ export default function ConsumptionPanel({ org, widget, view, window, onZoom, pr
         ...axis,
         nameTextStyle: { ...axis.nameTextStyle, align: "left" },
         axisLine: { show: false },
-        axisLabel: { ...axis.axisLabel, formatter: (value: number) => compact.format(value) },
+        axisLabel: { ...axis.axisLabel, fontFamily: theme.monoFamily, formatter: (value: number) => compact.format(value) },
+        splitLine: { lineStyle: { color: withAlpha(theme.foreground, 0.07), width: 1 } },
       },
       tooltip: {
         trigger: "axis",
@@ -132,26 +135,39 @@ export default function ConsumptionPanel({ org, widget, view, window, onZoom, pr
       series: sources.map((source, index) => ({
         type: "bar" as const,
         name: name(index),
-        barMaxWidth: 32,
+        barMaxWidth: 36,
         barGap: "8%",
         barCategoryGap: "28%",
-        itemStyle: { color: colors[index], borderRadius: [radius, radius, 0, 0] },
+        // Full colour at the top, fading toward the axis; a glow in dark themes.
+        itemStyle: {
+          color: {
+            type: "linear",
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: colors[index] },
+              { offset: 1, color: withAlpha(colors[index], theme.widget.bar) },
+            ],
+          },
+          borderRadius: [radius, radius, 0, 0],
+          ...(theme.widget.glow > 0 ? { shadowBlur: theme.widget.glow, shadowColor: withAlpha(colors[index], 0.45) } : {}),
+        },
         emphasis: { disabled: true },
         data: (model.series[index]?.values ?? []).map((value) =>
           value === null
             ? null
             : {
                 value: value.value,
+                // The period still counting: a dashed outline with a faint fill.
                 itemStyle: value.partial
                   ? {
-                      color: withAlpha(colors[index], 0.6),
-                      decal: {
-                        symbol: "rect",
-                        dashArrayX: [1, 0],
-                        dashArrayY: [2, 3],
-                        rotation: -Math.PI / 4,
-                        color: withAlpha(theme.surface, 0.55),
-                      },
+                      color: withAlpha(colors[index], 0.14),
+                      borderColor: colors[index],
+                      borderWidth: 1,
+                      borderType: [3, 3],
+                      shadowBlur: 0,
                     }
                   : undefined,
               },
@@ -170,6 +186,10 @@ export default function ConsumptionPanel({ org, widget, view, window, onZoom, pr
     }
   }, [onZoom, preview, period, model])
 
+  const pending = queries.every((q) => q.isPending)
+  useWidgetSignal(
+    !sources.length || pending ? null : model?.hasData ? { color: seriesColor(sources[0].color) } : { tone: "muted" },
+  )
   if (!sources.length)
     return (
       <Empty>
@@ -189,19 +209,20 @@ export default function ConsumptionPanel({ org, widget, view, window, onZoom, pr
     <div className={`@container flex h-full flex-col gap-2 ${preview ? "" : "min-h-56"}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         {single && (
-          <p className="font-mono text-2xl tabular-nums in-data-kiosk:text-4xl">
-            {formatNumber(single.total, precision(0))}
-            {unit && <span className="ml-1 text-sm text-muted-foreground">{unit}</span>}
-          </p>
+          <WidgetValue
+            className="in-data-kiosk:text-4xl"
+            value={formatNumber(single.total, precision(0))}
+            unit={unit || undefined}
+          />
         )}
-        <p className="text-xs text-muted-foreground">
+        <p className="text-meta text-muted-foreground">
           {period === "dashboard" ? "Total for the time range" : PERIOD_LABELS[period]}
           {partialNow && (period === "dashboard" ? "" : " so far")}
           {model && ` · per ${BUCKET_NAMES[model.bucket]}`}
         </p>
       </div>
       {(model?.coarsened || note || resets > 0 || earlier.length > 0) && (
-        <p role="note" className="text-xs text-muted-foreground">
+        <p role="note" className="text-meta text-muted-foreground">
           {model?.coarsened && "Too many bars for this range, so bar size is automatic. "}
           {resets > 0 && (resets === 1 ? "1 meter reset or rollover handled. " : `${resets} meter resets or rollovers handled. `)}
           {earlier.length > 0 && `Includes readings recorded in ${earlier.join(", ")} before the move. `}

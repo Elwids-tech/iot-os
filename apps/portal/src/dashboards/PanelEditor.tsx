@@ -1,4 +1,10 @@
 import { useEffect, useState } from "react"
+import {
+  WidgetBody,
+  WidgetCard,
+  WidgetHeader,
+  WidgetSubtitle,
+} from "@iot-os/ui/components/widget-card"
 import { useQuery } from "@tanstack/react-query"
 import type {
   ConsumptionBucket,
@@ -224,18 +230,18 @@ export function PanelEditor({
               </span>
             }
           >
-            <div className="flex h-96 flex-col border bg-card">
-              <div className="border-b px-3 py-2">
-                <p className="truncate text-sm font-medium">
-                  {widget.title || "Untitled panel"}
-                </p>
-                {widget.description && (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {widget.description}
+            <WidgetCard className="h-96">
+              <WidgetHeader>
+                <div className="min-w-0 flex-1">
+                  <p data-slot="widget-title" className="skin-label truncate text-heading">
+                    {widget.title || "Untitled panel"}
                   </p>
-                )}
-              </div>
-              <div className="min-h-0 flex-1 overflow-auto p-3">
+                  {widget.description && (
+                    <WidgetSubtitle>{widget.description}</WidgetSubtitle>
+                  )}
+                </div>
+              </WidgetHeader>
+              <WidgetBody className="overflow-auto">
                 <PanelBody
                   preview
                   org={org}
@@ -248,8 +254,8 @@ export function PanelEditor({
                       : undefined
                   }
                 />
-              </div>
-            </div>
+              </WidgetBody>
+            </WidgetCard>
             {widget.type === "status" && source && numeric(source) && (
               <FieldGroup>
                 <Field orientation="horizontal">

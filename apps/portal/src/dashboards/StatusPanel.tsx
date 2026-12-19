@@ -1,10 +1,20 @@
 import { ColorMark } from "@iot-os/ui/components/color-mark"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
+import { CircleAlert } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import type { Measurement } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
+import {
+  useWidgetSignal,
+  WidgetFooter,
+  WidgetTile,
+  WidgetValue,
+} from "@iot-os/ui/components/widget-card"
+import { cn } from "@iot-os/ui/lib/utils"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@iot-os/ui/components/tooltip"
+import { fillSize } from "./model"
 import {
   Table,
   TableBody,
@@ -32,8 +42,10 @@ import { displayStates, stateFor, TONE_COLOR, type StateTone } from "./profileDi
 import { useDevices, useHistory, useLatest, useNow } from "./panelData"
 import {
   BandMark,
+  bandTone,
   formatReading,
   presenceLabel,
+  readingsSignal,
   readingTime,
   showBand,
 } from "./ReadoutPanels"
@@ -62,7 +74,7 @@ export function StatusPanel({
   // With no per-viewer choice, show cells unless they would scroll inside
   // the panel; then fall back to the denser table.
   const root = useRef<HTMLDivElement>(null)
-  const cells = useRef<HTMLUListElement>(null)
+  const cells = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState<"cells" | "table">("cells")
   const table = (display ?? fit) === "table"
   const overflowing = () =>
@@ -91,6 +103,23 @@ export function StatusPanel({
   })
   // Table rows show a trend over the dashboard range; shares the time series cache.
   const history = useHistory(org, sources, view, window, { enabled: table })
+  const signal = sources.map((source) => {
+    const query = latest(source.device_uuid)
+    const measurement = query?.data?.data.find((m) => m.parameter_uuid === source.parameter_uuid)
+    const simulated = simulation?.source === sourceKey(source)
+    const live =
+      simulated ||
+      Boolean(measurement && measurement.quality === "good" && measurement.value !== null && measurement.value !== undefined)
+    const parameter = appliedParameters(devices(source.device_uuid)?.data).find((p) => p.uuid === source.parameter_uuid)
+    const state = live && measurement ? stateFor(displayStates(parameter), measurement.value) : undefined
+    const band = simulated
+      ? bandFor(source, { quality: "good", value: simulation.value } as Measurement)
+      : query?.error
+        ? { ...NEUTRAL, label: "Unavailable" }
+        : bandFor(source, measurement)
+    return { source, band, live, tone: state?.tone }
+  })
+  useWidgetSignal(readingsSignal(signal))
   if (!sources.length)
     return (
       <Empty>
@@ -159,14 +188,20 @@ export function StatusPanel({
   // shrink their values on short panels and overflow can be measured.
   const frame = (children: ReactNode) => (
     <div ref={root} className="h-full min-h-24 [container-type:size]">
-      {children}
+      <div ref={cells} className="flex min-h-full flex-col gap-2">
+        {children}
+        <Freshness rows={rows} now={now} timezone={view.timezone} />
+      </div>
     </div>
   )
+  const several = rows.length > 1
+  // When every reading has the same quality the footer says it once; a cell repeats a
+  // stale or invalid state only when its neighbours differ.
+  const mixedQuality = new Set(rows.map((row) => row.simulated || row.measurement?.quality === "good")).size > 1
   if (table)
     return frame(
       // Narrow panels drop Trend, then Age; fullscreen shows every column.
       <div className="@container">
-      <Freshness rows={rows} now={now} timezone={view.timezone} />
       <Table>
         <TableHeader>
           <TableRow>
@@ -221,23 +256,23 @@ export function StatusPanel({
   // One notice per panel for a runtime outage instead of one per parameter cell.
   const outage = rows.find((row) => isRuntimeUnavailable(row.query?.error))?.query?.error
   return frame(
-    <div className="overflow-hidden">
+    <>
       {outage ? (
-        <div className="border-b px-2.5 py-2">
-          <RequestError error={outage}>
-            <Button variant="outline" size="sm" onClick={() => rows.forEach((row) => row.query?.refetch())}>
-              Retry
-            </Button>
-          </RequestError>
-        </div>
+        <RequestError error={outage}>
+          <Button variant="outline" size="sm" onClick={() => rows.forEach((row) => row.query?.refetch())}>
+            Retry
+          </Button>
+        </RequestError>
       ) : null}
-      <Freshness rows={rows} now={now} timezone={view.timezone} />
       <ul
-        ref={cells}
-        className="-mr-px -mb-px grid"
+        // The values share the panel's free space, so they read from across a room: one
+        // value sits in the middle of it, several split it into equal tiles. While the
+        // panel's height is being fitted to its content (data-fitting) nothing stretches.
+        className={cn("grid flex-1 gap-2 in-data-fitting:flex-none", !several && "content-center")}
         style={{
           gridTemplateColumns:
-            "repeat(auto-fit, minmax(min(100%, 8rem), 1fr))",
+            "repeat(auto-fit, minmax(min(100%, 9rem), 1fr))",
+          gridAutoRows: several ? "minmax(6rem, 1fr)" : undefined,
         }}
       >
         {rows.map((row) => {
@@ -247,74 +282,88 @@ export function StatusPanel({
               measurement.value !== null &&
               measurement.value !== undefined,
           )
+          const live = signal.find((entry) => entry.source === source)
+          const critical = Boolean(live?.live && (live.tone ?? bandTone(row.state)) === "critical")
+          const quiet = !simulated && (!measurement || measurement.quality !== "good")
+          const Cell = several ? WidgetTile : "div"
           return (
-            <li
-              key={sourceKey(source)}
-              aria-label={source.label}
-              className="flex min-w-0 flex-col gap-0.5 border-r border-b p-2.5"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-x-2 text-sm">
-                <span className="min-w-0 break-words">
-                  {source.label || measurement?.label || "Parameter"}
-                </span>
-                {showBand(source, row.state) && <BandMark band={row.state} />}
-              </div>
-              {source.device_name && !oneDevice && (
-                <p className="truncate text-xs text-muted-foreground">
-                  {source.device_name}
-                </p>
-              )}
-              {query?.isPending && !simulated ? (
-                <Skeleton className="h-8 w-24" />
-              ) : (
-                <p className="font-mono text-2xl break-words tabular-nums in-data-kiosk:text-4xl [@container(max-height:11rem)]:text-lg">
-                  <ToneSquare tone={row.tone} />
-                  {row.value}
-                  {row.unit && !row.tone ? (
-                    <span className="ml-1 text-sm text-muted-foreground">
-                      {row.unit}
-                    </span>
-                  ) : null}
-                </p>
-              )}
-              {query?.error && !isRuntimeUnavailable(query.error) && (
-                <RequestError error={query.error}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => query.refetch()}
+            <li key={sourceKey(source)} aria-label={source.label} className="flex min-w-0">
+              {/* A tile is a size container, so its value scales to the tile. */}
+              <Cell className={cn("flex min-w-0 flex-1 flex-col gap-0.5", several && "[container-type:size]")}>
+                <div className="flex flex-wrap items-start justify-between gap-x-2 text-meta text-muted-foreground">
+                  <span className="min-w-0 break-words">
+                    {source.label || measurement?.label || "Parameter"}
+                  </span>
+                  {showBand(source, row.state) && !(quiet && !mixedQuality) && <BandMark band={row.state} />}
+                </div>
+                {source.device_name && !oneDevice && (
+                  <p className="truncate text-meta text-muted-foreground">
+                    {source.device_name}
+                  </p>
+                )}
+                {query?.isPending && !simulated ? (
+                  <Skeleton className="h-8 w-24" />
+                ) : (
+                  <WidgetValue
+                    className={cn(
+                      "my-auto leading-none",
+                      critical && "text-widget-critical",
+                      quiet && "text-muted-foreground",
+                    )}
+                    // The value scales with its container: the panel for one value, its tile
+                    // for several. As tall as the space allows, narrow enough for its characters.
+                    style={{ fontSize: fillSize(String(row.value), row.unit && !row.tone ? row.unit : "", Boolean(row.tone), several ? 40 : 34) }}
+                    value={
+                      <>
+                        <ToneSquare tone={row.tone} />
+                        {row.value}
+                        {row.unit && !row.tone && (
+                          <span className="ml-[0.15em] font-sans text-[0.4em] font-normal text-muted-foreground">{row.unit}</span>
+                        )}
+                      </>
+                    }
+                  />
+                )}
+                {query?.error && !isRuntimeUnavailable(query.error) && (
+                  <RequestError error={query.error}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => query.refetch()}
+                    >
+                      Retry latest reading
+                    </Button>
+                  </RequestError>
+                )}
+                {simulated ? (
+                  <p className="text-meta text-muted-foreground">
+                    Simulation, not telemetry
+                  </p>
+                ) : measurement && !several ? null : measurement ? (
+                  // One value's age is in the footer; tiles each say their own.
+                  // Freshness is summarized once per panel; details stay on hover.
+                  <p
+                    className="text-meta text-muted-foreground"
+                    title={[
+                      retained ? "Last valid value retained." : null,
+                      measurement.diagnostic,
+                      row.presence && row.presence !== "online" ? `Device ${presenceLabel(row.presence).toLowerCase()}.` : null,
+                    ].filter(Boolean).join(" ") || undefined}
                   >
-                    Retry latest reading
-                  </Button>
-                </RequestError>
-              )}
-              {simulated ? (
-                <p className="text-xs text-muted-foreground">
-                  Simulation, not telemetry
-                </p>
-              ) : measurement ? (
-                // Freshness is summarized once per panel; details stay on hover.
-                <p
-                  className="text-xs text-muted-foreground"
-                  title={[
-                    retained ? "Last valid value retained." : null,
-                    measurement.diagnostic,
-                    row.presence && row.presence !== "online" ? `Device ${presenceLabel(row.presence).toLowerCase()}.` : null,
-                  ].filter(Boolean).join(" ") || undefined}
-                >
-                  <RelativeTime bare className="font-mono" at={readingTime(measurement)} now={now} timezone={view.timezone} />
-                  {" ago"}
-                </p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {isRuntimeUnavailable(query?.error) ? "No live value" : "Waiting for a reading"}
-                </p>
-              )}
+                    <RelativeTime bare className="font-mono" at={readingTime(measurement)} now={now} timezone={view.timezone} />
+                    {" ago"}
+                  </p>
+                ) : (
+                  <p className="text-meta text-muted-foreground">
+                    {isRuntimeUnavailable(query?.error) ? "No live value" : "Waiting for a reading"}
+                  </p>
+                )}
+              </Cell>
             </li>
           )
         })}
       </ul>
-    </div>,
+    </>,
   )
 }
 
@@ -385,8 +434,14 @@ function Freshness({
   const retained =
     stale.length > 0 &&
     stale.every(({ measurement: m }) => m!.last_valid_received_at && m!.value !== null && m!.value !== undefined)
+  // The footer stays one short line; why a reading is stale is one hover or focus away.
+  const details = [
+    retained ? "Showing the last valid value." : null,
+    offline ? "Device offline." : null,
+    ...diagnostics.map((diagnostic) => (diagnostic!.endsWith(".") ? diagnostic! : `${diagnostic}.`)),
+  ].filter((detail): detail is string => Boolean(detail))
   return (
-    <p className="flex flex-wrap items-center gap-x-2 border-b px-2.5 py-1.5 text-xs text-muted-foreground">
+    <WidgetFooter className="justify-start">
       <StatusMark tone={healthy ? "good" : "muted"}>
         {disconnected
           ? "Not updating"
@@ -397,13 +452,32 @@ function Freshness({
               : `${stale.length} of ${live.length} stale`}
       </StatusMark>
       <span>
-        {healthy ? "updated " : retained ? "last valid value received " : "last reading "}
+        {healthy && "updated "}
         <RelativeTime bare className="font-mono" at={newest} now={now} timezone={timezone} />
         {" ago"}
       </span>
-      {offline && <span>· Device offline</span>}
-      {diagnostics.length === 1 && <span>· {diagnostics[0]}</span>}
-    </p>
+      {details.length > 0 && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={`Why: ${details.join(" ")}`}
+              className="inline-flex rounded-sm text-widget-limit outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {/* Blinks three times when it appears, then stays lit: noticed, never left flashing. */}
+              <CircleAlert aria-hidden className="size-3.5 motion-safe:animate-[pulse_1s_ease-in-out_3]" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-64">
+            <div className="flex flex-col gap-0.5">
+              {details.map((detail) => (
+                <p key={detail}>{detail}</p>
+              ))}
+            </div>
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </WidgetFooter>
   )
 }
 

@@ -18,7 +18,8 @@ portal or admin images.
   `WorkspacePage`, settings `SettingsPage`. Routes set no page widths, padding or
   gaps of their own.
 - **Content sits in a `Panel`.** Only page headers, toolbars and section titles sit
-  on the canvas.
+  on the canvas. Dashboard widgets are the exception: they sit in a `WidgetCard`
+  (`@iot-os/ui/components/widget-card`).
 - **Status comes from the kit.** Use `statusOf(value, domain?)` from
   `@iot-os/ui/lib/status` and the `Status` component from
   `@iot-os/ui/components/status-mark`. Add new values to `lib/status.ts`, never to a
@@ -105,7 +106,7 @@ it runs in every app's lint.
 | --- | --- | --- |
 | Tokens | Surfaces (`background` canvas, `card` panel, `popover` raised, `sunken` inside a panel), elevation (`shadow-panel`, `shadow-raised`, `shadow-overlay`), type scale, layout widths (`max-w-reading`, `max-w-form`), motion durations, skins and palettes | [`src/styles/globals.css`](../../packages/ui/src/styles/globals.css) |
 | Primitives | shadcn/ui on Radix, style `radix-nova` | [`components.json`](../../packages/ui/components.json), `src/components` |
-| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `SegmentedControl`, `DurationPicker`, `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
+| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `SegmentedControl`, `DurationPicker`, `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
 | Templates | `CollectionPage`, `EntityPage`, `InboxPage`, `WorkspacePage`, `SettingsPage`; `useUrlState` keeps search, filters, view and page in the URL | `src/templates`, `src/hooks` |
 
 `DataTable` (TanStack Table) gives pages, from column descriptions: saved views with
@@ -223,6 +224,13 @@ keep their layouts: change nothing at `md` and up for a phone fix.
 - **Navigation**: grouped sidebar (Monitor, Fleet, Build, Connect), a search button
   that opens the ⌘K command palette, and Tools and Settings in the footer. Page
   titles, actions and filter rows go in `PageHeader`.
+- **Dashboard widgets** take their colours, corners and glow from the `--widget-*`
+  variables in `tokens.css` (`--widget-ok`, `--widget-limit`, `--widget-critical`,
+  `--widget-series-1..6`, `--widget-radius`, `--widget-glow`...), so a later palette,
+  brand colour or corner setting re-values them without touching widgets. A widget
+  reports its state with `useWidgetSignal`; only a critical reading is drawn, as a red
+  frame and wash. Widget words stay short: a stale reading says "Stale" once, and the
+  reason sits behind a warning icon's tooltip.
 - **Motion**: 100–200 ms, respects `prefers-reduced-motion`, never animates geometry
   that charts measure. Dashboard grid geometry stays instant.
 
@@ -231,7 +239,9 @@ keep their layouts: change nothing at `md` and up for a phone fix.
 All charts render through `EChart` in `@iot-os/charts` with the SVG renderer and a
 theme bridge that resolves design tokens for each skin and theme. Build options
 with the shared builders (`timeSeriesOption`, `timelineOption`, `gaugeOption`)
-so dashboards and device pages behave the same. Charts animate only their first
+so dashboards and device pages behave the same. Dashboard widgets pass
+`look: "widget"` (a band ring with limit ticks and labels on gauges, glowing lines
+and a gradient under the first series on time series). Charts animate only their first
 render. Storybook shows each builder under Components/Charts. Recharts is not a
 dependency anywhere.
 

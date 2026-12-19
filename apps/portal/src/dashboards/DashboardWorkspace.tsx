@@ -605,6 +605,9 @@ export function DashboardWorkspace({
     const content = panelContent.current.get(widgetId)
     if (!content) return
     const header = content.previousElementSibling as HTMLElement | null
+    // Content that stretches to fill the panel (a Stat's values) stops stretching while
+    // it is measured, so the panel shrinks to what it needs.
+    content.dataset.fitting = ""
     const contentTop = content.getBoundingClientRect().top
     const contentStyle = getComputedStyle(content)
     const visibleLeaves = Array.from(content.querySelectorAll<HTMLElement>("*"))
@@ -623,10 +626,23 @@ export function DashboardWorkspace({
       contentTop + Number.parseFloat(contentStyle.paddingTop || "0"),
       ...visibleLeaves.map((rect) => rect.bottom),
     )
+    // A widget footer sits at the foot of the card (margin-top: auto); the space that
+    // opens above it is not content, so the panel may shrink by it.
+    const slack = Math.max(
+      0,
+      ...Array.from(content.querySelectorAll<HTMLElement>('[data-slot="widget-footer"]')).map((footer) => {
+        const before = footer.previousElementSibling?.getBoundingClientRect().bottom
+        if (before === undefined) return 0
+        const gap = Number.parseFloat(getComputedStyle(footer.parentElement!).rowGap) || 0
+        return footer.getBoundingClientRect().top - before - gap
+      }),
+    )
     const naturalContentHeight =
       contentBottom -
-      contentTop +
+      contentTop -
+      slack +
       Number.parseFloat(contentStyle.paddingBottom || "0")
+    delete content.dataset.fitting
     const requiredHeight = (header?.offsetHeight ?? 0) + naturalContentHeight + 2
     const rows = rowsFor(requiredHeight, gap)
     setDraft((current) => {
@@ -760,7 +776,8 @@ export function DashboardWorkspace({
               <MoreHorizontalIcon />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          {/* The kit sizes a menu to its trigger; an icon trigger would wrap every item. */}
+          <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuGroup>
               <DropdownMenuItem onSelect={() => setParam("panel", widget.id)}>
                 <MaximizeIcon />

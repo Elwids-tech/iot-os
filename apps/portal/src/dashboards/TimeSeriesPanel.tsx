@@ -5,6 +5,9 @@ import { EChart, timeSeriesOption, useChartTheme, type TimeLine } from "@iot-os/
 import { Button } from "@iot-os/ui/components/button"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Status } from "@iot-os/ui/components/status-mark"
+import { ColorMark } from "@iot-os/ui/components/color-mark"
+import { useWidgetSignal } from "@iot-os/ui/components/widget-card"
+import { statusOf } from "@iot-os/ui/lib/status"
 import {
   Empty,
   EmptyDescription,
@@ -230,8 +233,21 @@ export default function TimeSeriesPanel({
       })),
       bands: bands.map((band) => ({ from: band.from, to: band.to, color: bandColor(band.color) })),
       selectable: Boolean(onZoom),
+      look: "widget",
     })
   }, [theme, drawn, hasData, from, to, compare, view.timezone, unit, Boolean(onZoom)])
+  // The mark: an alert still active on these devices is the alert tone; else the first series.
+  const activeAlert = episodes.some((episode) => !episode.cleared_at)
+  const pending = queries.every((q) => q.isPending)
+  useWidgetSignal(
+    !sources.length || pending
+      ? null
+      : activeAlert
+        ? { tone: statusOf("active", "alert").tone }
+        : hasData
+          ? { color: seriesColor(sources[0].color) }
+          : { tone: "muted" },
+  )
   if (!sources.length)
     return (
       <Empty>
@@ -261,7 +277,7 @@ export default function TimeSeriesPanel({
         <Skeleton className="min-h-40 flex-1" />
       ) : hasData ? (
         <div className="flex min-h-40 flex-1 flex-col">
-          <span className="font-mono text-xs text-muted-foreground">
+          <span className="font-mono text-meta text-muted-foreground">
             {unit || "Value"}
           </span>
           {option && (
@@ -329,7 +345,7 @@ export default function TimeSeriesPanel({
         style={{ "--columns": columns } as CSSProperties}
       >
         {hasData && (
-          <div aria-hidden className={`${row} border-b pb-1 text-muted-foreground`}>
+          <div aria-hidden className={`${row} border-b border-border/70 pb-1 text-muted-foreground`}>
             <span>Series</span>
             <span className="hidden text-right @md:block">Min</span>
             <span className="hidden text-right @md:block">Avg</span>
@@ -349,9 +365,7 @@ export default function TimeSeriesPanel({
             return (
               <li key={s.key} className={`${row} min-h-6`}>
                 <span className="flex min-w-0 items-center gap-2">
-                  <svg aria-hidden width="12" height="8" className="shrink-0">
-                    <path d="M0 4H12" stroke={s.color} strokeWidth="2" />
-                  </svg>
+                  <span aria-hidden className="h-[3px] w-3.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
                   <span className="truncate" title={s.name}>
                     {s.name}
                   </span>
@@ -395,10 +409,10 @@ export default function TimeSeriesPanel({
             </li>
           ))}
           {hasData && (episodes.length > 0 || commands.length > 0) && (
-            <li className="flex flex-wrap gap-x-4 pt-1 text-muted-foreground">
+            <li className="mt-1 flex flex-wrap gap-x-4 border-t border-border/70 pt-1.5 text-muted-foreground">
               {episodes.length > 0 && (
                 <span className="flex items-center gap-1.5">
-                  <span aria-hidden className="size-2 bg-warning/40" />
+                  <ColorMark className="bg-warning/40" />
                   {episodes.length === 1 ? "1 alert episode" : `${episodes.length} alert episodes`}
                 </span>
               )}

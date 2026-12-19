@@ -4,6 +4,7 @@ export { escapeHtml, parseRgb, useChartTheme, withAlpha, type ChartTheme } from 
 export { axisStyle, tooltipStyle } from "./styles"
 export {
   timeSeriesOption,
+  mergeAreas,
   type TimeArea,
   type LimitLine,
   type TimeLine,
@@ -14,4 +15,4 @@ export {
   type ValueLine,
 } from "./timeSeries"
 export { timelineOption, type TimelineInput, type TimeSegment } from "./timeline"
-export { GAUGE_ASPECT, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"
+export { GAUGE_ASPECT, gaugeAspect, gaugeCentre, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"

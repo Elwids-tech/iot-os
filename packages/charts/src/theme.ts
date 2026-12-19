@@ -15,6 +15,8 @@ export type ChartTheme = {
   fontFamily: string
   monoFamily: string
   radius: number
+  /** Dashboard widgets: glow radius in pixels (0 in light themes), area fill and bar foot opacity. */
+  widget: { glow: number; area: number; bar: number }
   reducedMotion: boolean
   /** Resolves any CSS colour, including var(--token), in the current theme. */
   color: (value: string) => string
@@ -115,6 +117,10 @@ function read(): ChartTheme {
   }
   const root = getComputedStyle(document.documentElement)
   const radius = parseFloat(root.getPropertyValue("--radius")) || 4
+  const number = (token: string, fallback: number) => {
+    const value = parseFloat(root.getPropertyValue(token))
+    return Number.isFinite(value) ? value : fallback
+  }
   const theme: ChartTheme = {
     foreground: color("var(--foreground)"),
     muted: color("var(--muted-foreground)"),
@@ -125,6 +131,7 @@ function read(): ChartTheme {
     fontFamily: font("--font-sans") || getComputedStyle(document.body).fontFamily,
     monoFamily: font("--font-mono"),
     radius,
+    widget: { glow: number("--widget-glow", 0), area: number("--widget-area", 0.16), bar: number("--widget-bar", 0.7) },
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     color,
   }
