@@ -7359,7 +7359,7 @@ $checks = [
     ]),
     'widget-needs' => $document([$panel('g', 'gauge', ['sources' => []]), $panel('t', 'text', ['sources' => []]), $panel('h', 'device_health', ['sources' => []]),
         $panel('n', 'timeseries', ['sources' => [], 'min' => 'low', 'text' => 5, 'devices' => [], 'columns' => 5, 'bucket' => '2h', 'period' => 'week', 'trail_window' => '2d',
-            'show_trails' => 'yes', 'show_labels' => 2, 'alert_limits' => 'on', 'workflow_uuid' => 'x', 'geofence_uuid' => 'y', 'location_device_uuids' => ['z', null]])]),
+            'show_trails' => 'yes', 'show_labels' => 2, 'alert_limits' => 'on', 'range_labels' => 'maybe', 'workflow_uuid' => 'x', 'geofence_uuid' => 'y', 'location_device_uuids' => ['z', null]])]),
     'widget-config' => $document([$panel('c', 'device_health', ['sources' => [], 'devices' => [['device_uuid' => 'x', 'device_name' => 5, 'extra' => 1], 'b', []]]),
         $panel('d', 'text', ['sources' => [], 'text' => str_repeat('x', 4001)]), $panel('e', 'gauge', ['sources' => [], 'min' => 0, 'max' => 'high'])]),
     'sources' => $document([$panel('s', 'status', ['sources' => [
@@ -7435,7 +7435,8 @@ $full = $document([
     $panel('states', 'state_history', ['sources' => [$source($meter, '3', ['state_colors' => [['value' => true, 'color' => '#16a34a'], ['value' => false, 'color' => '#64748b']]]),
         $source($meter, '4', ['state_colors' => [['value' => 'auto', 'color' => '#2563eb']], 'thresholds' => [['value' => 1, 'label' => 'x', 'color' => '#000000']]])]]),
     $panel('colours', 'color_history', ['sources' => [$source($meter, '5'), $source($meter, 'b')]]),
-    $panel('gauge', 'gauge', ['sources' => [$source($meter, '2')], 'min' => '0', 'max' => 250]),
+    $panel('gauge', 'gauge', ['sources' => [$source($meter, '2')], 'min' => '0', 'max' => 250, 'range_labels' => false]),
+    $panel('gauge-2', 'gauge', ['sources' => [$source($meter, '2')], 'min' => 0, 'max' => 100, 'range_labels' => '1']),
     $panel('energy', 'consumption', ['sources' => [$source($meter, '6'), $source($secondMeter, 'a')], 'period' => 'month', 'bucket' => 'auto']),
     $panel('notes', 'text', ['sources' => [], 'text' => 'Shift handover at 06:00.']),
     $panel('health', 'device_health', ['sources' => [], 'devices' => [['device_uuid' => $meter, 'device_name' => 'Old'], ['device_uuid' => $secondMeter]]]),

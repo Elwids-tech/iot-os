@@ -240,7 +240,7 @@ All charts render through `EChart` in `@iot-os/charts` with the SVG renderer and
 theme bridge that resolves design tokens for each skin and theme. Build options
 with the shared builders (`timeSeriesOption`, `timelineOption`, `gaugeOption`)
 so dashboards and device pages behave the same. Dashboard widgets pass
-`look: "widget"` (a band ring with limit ticks and labels on gauges, glowing lines
+`look: "widget"` (a band ring with a thin tick at each limit on gauges, whose values the page writes outside the ring, glowing lines
 and a gradient under the first series on time series). Charts animate only their first
 render. Storybook shows each builder under Components/Charts. Recharts is not a
 dependency anywhere.

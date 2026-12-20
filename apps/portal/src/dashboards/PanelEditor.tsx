@@ -412,6 +412,24 @@ export function PanelEditor({
                       />
                     </Field>
                   ))}
+                  <Field className="col-span-2">
+                    <Field orientation="horizontal">
+                      <Switch
+                        id="range-labels"
+                        aria-describedby="range-labels-help"
+                        checked={widget.config.range_labels !== false}
+                        onCheckedChange={(shown) => {
+                          // Shown is the absent key, so turning it back on leaves nothing behind.
+                          const { range_labels: _off, ...config } = widget.config
+                          setWidget({ ...widget, config: shown ? config : { ...config, range_labels: false } })
+                        }}
+                      />
+                      <FieldLabel htmlFor="range-labels">Show range values</FieldLabel>
+                    </Field>
+                    <FieldDescription id="range-labels-help">
+                      Writes each range&apos;s limit beside its mark on the gauge.
+                    </FieldDescription>
+                  </Field>
                 </FieldGroup>
               )}
               {widget.type === "consumption" && (

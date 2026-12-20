@@ -85,6 +85,20 @@ describe("import", () => {
     expect(parse(withWidget({ ...chart, config: { sources: [source], limits: [{ value: 25 }] } })).errors).not.toEqual([])
   })
 
+  it("carries a gauge's range values switch only when it is off", () => {
+    const gauge = { id: "g", schema_version: 2, type: "gauge", title: "Gauge", description: "", config: { sources: [source], min: 0, max: 100 } }
+    const off = { ...gauge, config: { ...gauge.config, range_labels: false } }
+    const file = exportFile({ ...withWidget(off), uuid: "x" } as unknown as Dashboard)
+    expect(JSON.stringify(file)).toContain('"range_labels":false')
+    expect(parse(file).errors).toEqual([])
+    expect(parse(file).definitions[0].widgets[0].config.range_labels).toBe(false)
+    expect("range_labels" in parse(withWidget({ ...gauge, config: { ...gauge.config, range_labels: true } })).definitions[0].widgets[0].config).toBe(false)
+    expect("range_labels" in parse(withWidget(gauge)).definitions[0].widgets[0].config).toBe(false)
+    expect(parse(withWidget({ ...gauge, config: { ...gauge.config, range_labels: "no" } })).errors[0]).toContain("range_labels must be a boolean.")
+    // No other panel takes it.
+    expect(parse(withWidget({ id: "s", schema_version: 2, type: "status", title: "Stat", description: "", config: { sources: [source], range_labels: false } })).errors).not.toEqual([])
+  })
+
   it("round trips GPS configuration and rejects malformed map settings", () => {
     const config = { sources: [], location_device_uuids: [device], geofence_uuid: parameter, show_trails: false, show_labels: true, trail_window: "7d" }
     const gps = { id: "gps", schema_version: 2, type: "location", title: "GPS", description: "", config }

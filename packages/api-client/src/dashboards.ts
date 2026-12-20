@@ -30,6 +30,8 @@ export type StatusWidgetConfig = {
   columns?: DashboardControlColumns;
   /** Time series: `false` hides the alert limits of running automations (spec 037). Absent means shown; `true` is never stored. */
   alert_limits?: boolean;
+  /** Gauge: `false` hides the value written beside each range limit's mark. Absent means shown; `true` is never stored. */
+  range_labels?: boolean;
   /** Gauge scale; required for gauge panels, min < max. */
   min?: number;
   max?: number;

@@ -6,6 +6,8 @@ import {
   EChart,
   gaugeAspect,
   gaugeCentre,
+  gaugeEndInset,
+  gaugeLimitAnchor,
   gaugeOption,
   gaugeThickness,
   useChartTheme,
@@ -158,7 +160,11 @@ export function readingsSignal(
   return { color: first.band.color === NEUTRAL.color ? seriesColor(first.source.color) : bandColor(first.band.color) }
 }
 
-/** The arc of one gauge; the value and range around it are HTML. It fills its positioned parent, a box of gaugeAspect("widget"). */
+/**
+ * The arc of one gauge, with a thin tick at each range limit and, unless the panel hides
+ * them, each limit's value outside the ring. The value and the scale's ends around it are
+ * HTML too. It fills its positioned parent, a box of gaugeAspect("widget").
+ */
 function GaugeArc({
   source,
   min,
@@ -166,6 +172,7 @@ function GaugeArc({
   value,
   band,
   quiet,
+  labels,
 }: {
   source: DashboardSource
   min: number
@@ -174,6 +181,8 @@ function GaugeArc({
   band: DashboardBand
   /** A stale or invalid reading: the arc keeps its range's colour but fades. */
   quiet: boolean
+  /** Whether each range's limit is written outside the ring; the panel's "Show range values" setting. */
+  labels: boolean
 }) {
   const theme = useChartTheme()
   const segments = gaugeSegments(source, min, max)
@@ -189,8 +198,6 @@ function GaugeArc({
   }, [])
   const inside = source.thresholds.filter((threshold) => threshold.value > min && threshold.value < max)
   const limits = inside.map((threshold) => (threshold.value - min) / (max - min || 1))
-  // Each range's lower bound, at its tick, so a reading shows which limit it has passed.
-  const limitLabels = inside.map((threshold) => formatNumber(threshold.value))
   const option = useMemo(
     () =>
       gaugeOption(theme, {
@@ -209,19 +216,42 @@ function GaugeArc({
           neutral: segment.color === NEUTRAL.color,
         })),
         limits,
-        limitLabels,
       }),
-    [theme, min, max, value, thickness, quiet, band.color, source.color, JSON.stringify(segments), limits.join(), limitLabels.join()],
+    [theme, min, max, value, thickness, quiet, band.color, source.color, JSON.stringify(segments), limits.join()],
   )
-  // Out of flow, so the chart's last drawn size never holds the box open while it shrinks.
   return (
-    <div ref={box} className="absolute inset-0 overflow-hidden">
-      <EChart option={option} label={`${source.label} gauge`} className="size-full" />
-    </div>
+    <>
+      {/* Out of flow, so the chart's last drawn size never holds the box open while it shrinks. */}
+      <div ref={box} className="absolute inset-0 overflow-hidden">
+        <EChart option={option} label={`${source.label} gauge`} className="size-full" />
+      </div>
+      {/* Each range's lower bound, outside the ring at its tick, so a reading shows which
+          limit it has passed. Shifted by half its own size away from the centre, the text
+          stays clear of the ring at any angle. The panel can hide them. */}
+      {labels &&
+        inside.map((threshold, index) => {
+          const anchor = gaugeLimitAnchor(limits[index])
+          return (
+            <span
+              key={threshold.value}
+              data-gauge-limit
+              className="absolute font-mono text-meta leading-none whitespace-nowrap text-muted-foreground tabular-nums"
+              style={{
+                left: `${anchor.left * 100}%`,
+                top: `${anchor.top * 100}%`,
+                transform: `translate(calc(-50% + ${(anchor.dx * 50).toFixed(2)}%), calc(-50% + ${(anchor.dy * 50).toFixed(2)}%))`,
+              }}
+            >
+              {formatNumber(threshold.value)}
+            </span>
+          )
+        })}
+    </>
   )
 }
 
 const WIDGET_GAUGE = gaugeAspect("widget")
+const WIDGET_END = gaugeEndInset()
 
 export function GaugePanel({ org, widget, view }: PanelProps) {
   const now = useNow()
@@ -270,7 +300,7 @@ export function GaugePanel({ org, widget, view }: PanelProps) {
             <div className="flex min-h-28 flex-1 justify-center [container-type:size]">
               <div
                 className="flex flex-col"
-                style={{ width: `min(100cqw, (100cqh - 1rem) * ${WIDGET_GAUGE})` }}
+                style={{ width: `min(100cqw, (100cqh - 1.25rem) * ${WIDGET_GAUGE})` }}
               >
                 {/* The meter carries the value for assistive technology; the arc inside it is presentational. */}
                 <div
@@ -287,7 +317,7 @@ export function GaugePanel({ org, widget, view }: PanelProps) {
                   className="relative [container-type:inline-size]"
                   style={{ aspectRatio: WIDGET_GAUGE }}
                 >
-                  <GaugeArc source={source} min={min} max={max} value={value} band={range} quiet={quiet} />
+                  <GaugeArc source={source} min={min} max={max} value={value} band={range} quiet={quiet} labels={widget.config.range_labels !== false} />
                   {/* The value sits at the arc's centre and scales with the gauge's width. */}
                   <div
                     className="absolute inset-x-0 flex -translate-y-1/2 flex-col items-center"
@@ -323,10 +353,10 @@ export function GaugePanel({ org, widget, view }: PanelProps) {
                     )}
                   </div>
                 </div>
-                {/* The scale's ends, under the arc's ends. */}
-                <div className="-mt-[3cqw] flex h-4 justify-between px-[13%] font-mono text-meta text-muted-foreground tabular-nums">
-                  <span>{formatNumber(min)}</span>
-                  <span>{formatNumber(max)}</span>
+                {/* The scale's ends, each centred under its end of the arc and clear of it. */}
+                <div className="relative mt-1 h-4 font-mono text-meta text-muted-foreground tabular-nums">
+                  <span className="absolute -translate-x-1/2" style={{ left: `${WIDGET_END * 100}%` }}>{formatNumber(min)}</span>
+                  <span className="absolute -translate-x-1/2" style={{ left: `${(1 - WIDGET_END) * 100}%` }}>{formatNumber(max)}</span>
                 </div>
               </div>
             </div>
