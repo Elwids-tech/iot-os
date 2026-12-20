@@ -18,21 +18,19 @@ rtk proxy git fetch origin main
 git diff --name-only origin/main...HEAD
 ```
 
-The source of truth is the `go_only` pattern in the `api-changes` job of
-`.github/workflows/ci.yml`; read it from there rather than from this file. When this
-was written it was:
+The source of truth is `tooling/ci/changed_areas.py`, which the `changes` job of
+`.github/workflows/ci.yml` runs on every pull request. Ask it which jobs this change runs
+rather than reading the rules from this file:
 
-```text
-^(apps/api-go/|tooling/api-go/|tooling/api-conformance|deploy/docker/api-go/|specs/041-laravel-go-api/|\.github/workflows/api-go\.yml$)
+```bash
+git diff --name-only origin/main...HEAD | python3 tooling/ci/changed_areas.py --event pull_request
 ```
 
-- **Go only**: every changed file matches. CI skips `API (PostgreSQL)`, and the
-  required check passes as skipped. `API (Go)` runs.
-- **PHP touched**: anything outside that list, including `apps/api/**`, `contracts/**`
-  and `ci.yml` itself, runs the whole 19-minute PHP suite.
-
-macOS: test the pattern with `/usr/bin/grep`. The shell's `grep` here is a wrapper
-whose `-v -q` disagrees with GNU grep.
+- An area that prints `false` is skipped in CI, and its required check passes as
+  skipped. `api=false` skips the 19-minute PHP suite (a Go-only change does).
+- A path it does not know, `contracts/**`, the root toolchain files and `ci.yml`
+  itself run everything.
+- `API (Go)` has its own filter, the `api-go-changes` job.
 
 ## 2. Keep the change in its gate
 
