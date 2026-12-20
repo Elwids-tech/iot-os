@@ -76,7 +76,7 @@ final class DashboardDefinition
             'widgets.*.type' => ['required', 'in:status,timeseries,controls,state_history,color_history,location,alerts,gauge,table,text,device_health,consumption'],
             'widgets.*.title' => ['required', 'string', 'max:120'],
             'widgets.*.description' => ['nullable', 'string', 'max:1000'],
-            'widgets.*.config' => ['required', 'array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits'],
+            'widgets.*.config' => ['required', 'array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels'],
             'widgets.*.config.sources' => ['present', 'array', 'max:100'],
             'widgets.*.config.workflow_uuid' => ['sometimes', 'uuid'],
             'widgets.*.config.location_device_uuids' => ['sometimes', 'array', 'max:100'],
@@ -85,6 +85,7 @@ final class DashboardDefinition
             'widgets.*.config.show_trails' => ['sometimes', 'boolean'],
             'widgets.*.config.show_labels' => ['sometimes', 'boolean'],
             'widgets.*.config.alert_limits' => ['sometimes', 'boolean'],
+            'widgets.*.config.range_labels' => ['sometimes', 'boolean'],
             'widgets.*.config.trail_window' => ['sometimes', Rule::in(['1h', '6h', '24h', '7d'])],
             'widgets.*.config.columns' => ['sometimes', Rule::in(['auto', 1, 2, 3, 4])],
             'widgets.*.config.bucket' => ['sometimes', Rule::in(self::CONSUMPTION_BUCKETS)],
@@ -177,7 +178,7 @@ final class DashboardDefinition
             if ($widget['title'] === '') {
                 $this->fail("widgets.$wi.title", 'Enter a panel title.');
             }
-            $settings = ['location' => ['sources', 'workflow_uuid', 'location_device_uuids', 'geofence_uuid', 'show_trails', 'show_labels', 'trail_window'], 'gauge' => ['sources', 'min', 'max'], 'table' => ['sources'], 'text' => ['sources', 'text'], 'device_health' => ['sources', 'devices'], 'consumption' => ['sources', 'bucket', 'period'], 'timeseries' => ['sources', 'columns', 'workflow_uuid', 'alert_limits']][$widget['type']] ?? ['sources', 'columns', 'workflow_uuid'];
+            $settings = ['location' => ['sources', 'workflow_uuid', 'location_device_uuids', 'geofence_uuid', 'show_trails', 'show_labels', 'trail_window'], 'gauge' => ['sources', 'min', 'max', 'range_labels'], 'table' => ['sources'], 'text' => ['sources', 'text'], 'device_health' => ['sources', 'devices'], 'consumption' => ['sources', 'bucket', 'period'], 'timeseries' => ['sources', 'columns', 'workflow_uuid', 'alert_limits']][$widget['type']] ?? ['sources', 'columns', 'workflow_uuid'];
             if (array_diff(array_keys($widget['config']), $settings)) {
                 $this->fail("widgets.$wi.config", 'This panel type does not accept these settings.');
             }
@@ -188,6 +189,15 @@ final class DashboardDefinition
                     unset($widget['config']['alert_limits']);
                 } else {
                     $widget['config']['alert_limits'] = false;
+                }
+            }
+            // A gauge writes each range's limit beside its mark unless the panel turns that off;
+            // like alert limits, "on" is the absent key.
+            if (array_key_exists('range_labels', $widget['config'])) {
+                if (filter_var($widget['config']['range_labels'], FILTER_VALIDATE_BOOLEAN)) {
+                    unset($widget['config']['range_labels']);
+                } else {
+                    $widget['config']['range_labels'] = false;
                 }
             }
             if ($widget['type'] === 'text') {

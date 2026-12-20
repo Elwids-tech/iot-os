@@ -129,6 +129,26 @@ final class SaveDashboardTest extends TestCase
         $this->assertFalse($off->fresh()->widgets[0]['config']['alert_limits']);
     }
 
+    public function test_a_gauge_keeps_range_values_off_and_never_stores_them_on(): void
+    {
+        $definition = app(DashboardDefinition::class);
+        $config = fn (array $extra): array => ['sources' => [$this->source($this->organization)], ...$extra];
+        $read = fn (array $extra, string $type = 'gauge'): array => $definition->validateDocument($this->document('Boiler', [$this->panel($type, $config([...($type === 'gauge' ? ['min' => 0, 'max' => 100] : []), ...$extra]))]), $this->organization, false)['widgets'][0]['config'];
+
+        // Off is kept; on is the absent key, so a saved dashboard never gains it.
+        $this->assertFalse($read(['range_labels' => false])['range_labels']);
+        $this->assertArrayNotHasKey('range_labels', $read(['range_labels' => true]));
+        $this->assertArrayNotHasKey('range_labels', $read([]));
+        $this->assertThrows(fn () => $read(['range_labels' => 'sometimes']), ValidationException::class);
+        // No other panel type takes the setting.
+        foreach (['status', 'timeseries', 'table'] as $type) {
+            $this->assertThrows(fn () => $read(['range_labels' => false], $type), ValidationException::class);
+        }
+
+        $off = app(SaveDashboard::class)->create($this->organization, $this->user, $this->document('Quiet', [$this->panel('gauge', $config(['min' => 0, 'max' => 100, 'range_labels' => false]))]));
+        $this->assertFalse($off->fresh()->widgets[0]['config']['range_labels']);
+    }
+
     private function document(string $name, array $widgets = []): array
     {
         return ['name' => $name, 'widgets' => $widgets, 'layouts' => [], 'defaults' => DashboardDefinition::defaults()];

@@ -4,6 +4,8 @@ import {
   EChart,
   gaugeAspect,
   gaugeCentre,
+  gaugeEndInset,
+  gaugeLimitAnchor,
   gaugeOption,
   timeSeriesOption,
   useChartTheme,
@@ -57,6 +59,23 @@ function Card({
 
 const ASPECT = gaugeAspect("widget")
 
+/** A limit's value, outside the ring at its tick. */
+function LimitValue({ at, children }: { at: number; children: React.ReactNode }) {
+  const anchor = gaugeLimitAnchor(at)
+  return (
+    <span
+      className="absolute font-mono text-meta leading-none text-muted-foreground"
+      style={{
+        left: `${anchor.left * 100}%`,
+        top: `${anchor.top * 100}%`,
+        transform: `translate(calc(-50% + ${anchor.dx * 50}%), calc(-50% + ${anchor.dy * 50}%))`,
+      }}
+    >
+      {children}
+    </span>
+  )
+}
+
 function Gauge({
   value,
   unit,
@@ -104,6 +123,7 @@ function Gauge({
         <div className="absolute inset-0">
           <EChart option={option} label={`${device} gauge`} className="size-full" />
         </div>
+        {limit !== undefined && <LimitValue at={(limit - min) / (max - min)}>{limit}</LimitValue>}
         <div
           className="absolute inset-x-0 flex -translate-y-1/2 flex-col items-center"
           style={{ top: `${gaugeCentre("widget") * 100}%` }}
@@ -116,9 +136,9 @@ function Gauge({
           <p className="mt-1 text-meta text-muted-foreground">{unit}</p>
         </div>
       </div>
-      <div className="flex justify-between px-[13%] font-mono text-meta text-muted-foreground">
-        <span>{min}</span>
-        <span>{max}</span>
+      <div className="relative mt-1 h-4 font-mono text-meta text-muted-foreground">
+        <span className="absolute -translate-x-1/2" style={{ left: `${gaugeEndInset() * 100}%` }}>{min}</span>
+        <span className="absolute -translate-x-1/2" style={{ left: `${(1 - gaugeEndInset()) * 100}%` }}>{max}</span>
       </div>
     </div>
   )

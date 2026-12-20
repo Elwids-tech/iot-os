@@ -13,18 +13,16 @@ export type GaugeInput = {
   thickness?: number
   /**
    * "widget": the dashboard look. A thick round-capped arc on a plain track, the bands
-   * as a thin ring outside it, a tick at each limit and a glow in dark themes. It
-   * sweeps further, so draw it in a box of gaugeAspect("widget").
+   * as a thin ring outside it, a thin tick at each limit and a glow in dark themes. It
+   * sweeps further, so draw it in a box of gaugeAspect("widget"). The ring leaves room
+   * above and beside it for the limits' values, which the page writes in HTML at
+   * gaugeLimitAnchor.
    */
   look?: "plain" | "widget"
-  /** Widget look: where the limits sit, as fractions 0..1 of the scale. */
+  /** Widget look: where the limits sit, as fractions 0..1 of the scale. Each gets a thin tick. */
   limits?: number[]
-  /** Widget look: colour of the limit ticks; any CSS colour. */
-  limitColor?: string
   /** Widget look: a stale or invalid reading. The arc keeps its colour but fades, without a glow. */
   faded?: boolean
-  /** Widget look: a label for each of `limits`, in the same order, drawn inside the track at its tick. */
-  limitLabels?: string[]
 }
 
 /** Each look's arc: it runs from `start` to `end` degrees, so its ends dip below the centre by `dip` of the radius. */
@@ -42,9 +40,48 @@ const FILL = 0.98
 export const gaugeAspect = (look: "plain" | "widget" = "plain") => 2 / (1 + SWEEP[look].dip)
 export const GAUGE_ASPECT = gaugeAspect()
 
-/** How far down its box the arc's centre sits (0..1), for text placed at the centre. */
+/**
+ * The widget ring's share of the room the arc could fill. The rest is left above and
+ * beside the ring for the limits' values, written outside it.
+ */
+const WIDGET_RING = 0.88
+/** The track's share of the outer ring's radius in the widget look. */
+const WIDGET_TRACK = 0.9
+/** Where a limit's tick starts, as a share of the ring's radius: just outside the ring. */
+const WIDGET_TICK = 1.03
+/** The widget ring's radius as a share of its box's width. */
+const WIDGET_RADIUS = (FILL * WIDGET_RING) / 2
+
+/**
+ * How far down its box the arc's centre sits (0..1), for text placed at the centre.
+ * The widget arc sits at the bottom of its box, with the spare room above it.
+ */
 export const gaugeCentre = (look: "plain" | "widget" = "plain") =>
-  (1 - FILL) / 2 + (FILL * gaugeAspect(look)) / 2
+  look === "widget"
+    ? 1 - (1 - FILL) / 2 - WIDGET_RADIUS * gaugeAspect("widget") * SWEEP.widget.dip
+    : (1 - FILL) / 2 + (FILL * gaugeAspect(look)) / 2
+
+/**
+ * How far in from each side of its box the widget arc's ends sit (0..0.5), for the
+ * scale's end values placed under them.
+ */
+export const gaugeEndInset = () =>
+  0.5 - WIDGET_RADIUS * WIDGET_TRACK * Math.cos((45 * Math.PI) / 180)
+
+/**
+ * Where to write a limit's value in the widget look: a point just outside its tick,
+ * as shares of the box's width (`left`) and height (`top`), and the direction away
+ * from the centre (`dx` right, `dy` down, a unit vector). Shift the text by half its
+ * size along that direction and it sits clear of the ring at any angle.
+ */
+export function gaugeLimitAnchor(at: number): { left: number; top: number; dx: number; dy: number } {
+  const { start, end } = SWEEP.widget
+  const angle = ((start + (end - start) * at) * Math.PI) / 180
+  const dx = Math.cos(angle)
+  const dy = -Math.sin(angle)
+  const reach = WIDGET_RADIUS * (WIDGET_TICK + 0.03)
+  return { left: 0.5 + dx * reach, top: gaugeCentre("widget") + dy * reach * gaugeAspect("widget"), dx, dy }
+}
 
 /** Arc width for a gauge box this many pixels wide, in steps, so resizing redraws rarely. */
 export const gaugeThickness = (width: number) =>
@@ -108,7 +145,8 @@ function widgetGauge(theme: ChartTheme, input: GaugeInput): ChartOption {
   const thickness = input.thickness ?? 10
   const { start, end } = SWEEP.widget
   const aspect = gaugeAspect("widget")
-  const radius = FILL * aspect * 100
+  // ECharts takes the radius as a share of half the box's height.
+  const radius = FILL * WIDGET_RING * aspect * 100
   const center = ["50%", `${gaugeCentre("widget") * 100}%`]
   const value = input.value === null ? input.min : Math.min(input.max, Math.max(input.min, input.value))
   const color = theme.color(input.color)
@@ -120,14 +158,6 @@ function widgetGauge(theme: ChartTheme, input: GaugeInput): ChartOption {
       ])
     : [[1, transparent]]
   if (ring[ring.length - 1][0] < 1) ring.push([1, transparent])
-  // A short wedge of colour at each limit across the ring and the track reads as a tick.
-  const half = 0.006
-  const limitColor = theme.color(input.limitColor ?? "var(--widget-limit)")
-  const ticks: [number, string][] = []
-  for (const at of [...(input.limits ?? [])].filter((f) => f > half && f < 1 - half).sort((a, b) => a - b)) {
-    ticks.push([at - half, transparent], [at + half, limitColor])
-  }
-  ticks.push([1, transparent])
   const glow = theme.widget.glow
   const bare = {
     type: "gauge" as const,
@@ -160,7 +190,7 @@ function widgetGauge(theme: ChartTheme, input: GaugeInput): ChartOption {
       // The track and the reading. Progress stays on (see gaugeOption); no reading hides the arc.
       {
         ...bare,
-        radius: `${radius * 0.9}%`,
+        radius: `${radius * WIDGET_TRACK}%`,
         axisLine: { roundCap: true, lineStyle: { width: thickness, color: [[1, theme.color("var(--widget-track)")]] } },
         progress: {
           show: true,
@@ -174,19 +204,10 @@ function widgetGauge(theme: ChartTheme, input: GaugeInput): ChartOption {
         },
         data: [{ value }],
       },
-      // Limit ticks over the ring and the track.
-      {
-        ...bare,
-        radius: `${radius + 1}%`,
-        axisLine: { lineStyle: { width: Math.round(thickness * 1.9 + 4), color: ticks } },
-        progress: { show: false },
-        data: [{ value: input.min }],
-      },
-      // Each limit's value, just inside the track at its tick, so the ranges can be read.
-      // A gauge of zero sweep starting at the tick puts its one label exactly there.
-      ...(input.limits ?? []).flatMap((at, index) => {
-        const label = input.limitLabels?.[index]
-        if (!label || at <= 0 || at >= 1) return []
+      // A thin tick at each limit, from just outside the ring to the track. A gauge of
+      // zero sweep starting at the limit draws its one split line exactly there.
+      ...(input.limits ?? []).flatMap((at) => {
+        if (at <= 0 || at >= 1) return []
         const angle = start + (end - start) * at
         return [
           {
@@ -196,16 +217,14 @@ function widgetGauge(theme: ChartTheme, input: GaugeInput): ChartOption {
             splitNumber: 1,
             startAngle: angle,
             endAngle: angle - 0.01,
-            radius: `${radius * 0.9}%`,
-            axisLine: { show: true, lineStyle: { width: thickness, opacity: 0 } },
+            radius: `${radius * WIDGET_TICK}%`,
+            axisLine: { show: true, lineStyle: { width: 1, opacity: 0 } },
             progress: { show: false },
-            axisLabel: {
+            splitLine: {
               show: true,
-              distance: 4,
-              color: theme.muted,
-              fontFamily: theme.monoFamily,
-              fontSize: Math.max(10, Math.min(14, Math.round(thickness * 0.75))),
-              formatter: (value: number) => (value === 0 ? label : ""),
+              distance: 0,
+              length: `${((WIDGET_TICK - WIDGET_TRACK - 0.02) / WIDGET_TICK) * 100}%`,
+              lineStyle: { width: 1, color: withAlpha(theme.muted, 0.7) },
             },
             data: [{ value: 0 }],
           },

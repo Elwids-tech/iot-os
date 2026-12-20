@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { init } from "./core"
-import { GAUGE_ASPECT, gaugeAspect, gaugeCentre, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"
+import { GAUGE_ASPECT, gaugeAspect, gaugeCentre, gaugeEndInset, gaugeLimitAnchor, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"
 import type { ChartTheme } from "./theme"
 import { timelineOption } from "./timeline"
 import { mergeAreas, timeSeriesOption, type TimeLine } from "./timeSeries"
@@ -199,7 +199,7 @@ describe("gaugeOption", () => {
     expect(series.progress.width).toBe(20)
   })
 
-  it("draws the widget look: bands as a ring, a round-capped arc, limit ticks and a glow", () => {
+  it("draws the widget look: bands as a ring, a round-capped arc, thin limit ticks and a glow", () => {
     const option = gaugeOption(theme, {
       look: "widget",
       min: 0,
@@ -212,9 +212,14 @@ describe("gaugeOption", () => {
         { to: 1, color: "rgb(200, 0, 0)" },
       ],
       limits: [0.8],
-      limitColor: "rgb(250, 180, 0)",
     }) as any
-    const [ring, arc, ticks] = option.series
+    const [ring, arc, tick] = option.series
+    // One thin tick at the limit, from just outside the ring down to the track.
+    expect(option.series).toHaveLength(3)
+    expect(tick.startAngle).toBeCloseTo(225 - 270 * 0.8)
+    expect(tick.splitLine).toMatchObject({ show: true, distance: 0, lineStyle: { width: 1 } })
+    expect(Number.parseFloat(tick.radius)).toBeGreaterThan(Number.parseFloat(ring.radius))
+    expect(Number.parseFloat(tick.radius) * (1 - Number.parseFloat(tick.splitLine.length) / 100)).toBeGreaterThan(Number.parseFloat(arc.radius))
     expect(ring.axisLine.lineStyle.color).toEqual([
       [0.8, "rgba(0, 200, 0, 0.85)"],
       [1, "rgba(200, 0, 0, 0.85)"],
@@ -223,11 +228,6 @@ describe("gaugeOption", () => {
     expect(arc.progress).toMatchObject({ show: true, roundCap: true, width: 10 })
     expect(arc.progress.itemStyle).toMatchObject({ color: "rgb(1, 1, 1)", opacity: 1, shadowBlur: 9 })
     expect(Number.parseFloat(arc.radius)).toBeLessThan(Number.parseFloat(ring.radius))
-    expect(ticks.axisLine.lineStyle.color).toEqual([
-      [0.794, "rgba(0, 0, 0, 0)"],
-      [0.806, "rgb(250, 180, 0)"],
-      [1, "rgba(0, 0, 0, 0)"],
-    ])
     // Light themes draw no glow.
     const flat = gaugeOption({ ...theme, widget: { ...theme.widget, glow: 0 } }, { look: "widget", min: 0, max: 1, value: 1, color: "x", bands: [] }) as any
     expect(flat.series[1].progress.itemStyle.shadowBlur).toBeUndefined()
@@ -235,12 +235,37 @@ describe("gaugeOption", () => {
     const stale = (gaugeOption(theme, { look: "widget", min: 0, max: 1, value: 1, color: "rgb(250, 180, 0)", bands: [], faded: true }) as any).series[1].progress.itemStyle
     expect(stale).toMatchObject({ color: "rgb(250, 180, 0)", opacity: 0.45 })
     expect(stale.shadowBlur).toBeUndefined()
-    // Each labelled limit gets a label at its tick.
-    const labelled = (gaugeOption(theme, { look: "widget", min: 0, max: 20, value: 9, color: "x", bands: [], limits: [0.7, 0.85], limitLabels: ["14", "17"] }) as any).series.slice(3)
-    expect(labelled).toHaveLength(2)
-    expect(labelled[0].startAngle).toBeCloseTo(225 - 270 * 0.7)
-    expect(labelled[0].axisLabel.formatter(0)).toBe("14")
-    expect(labelled[0].axisLabel.formatter(1)).toBe("")
+    // Limits at the scale's ends get no tick.
+    expect((gaugeOption(theme, { look: "widget", min: 0, max: 20, value: 9, color: "x", bands: [], limits: [0, 0.7, 0.85, 1] }) as any).series).toHaveLength(4)
+  })
+
+  it("puts the scale's end values under the widget arc's ends", () => {
+    // The track's ends, as a share of the box's width from each side.
+    const series = (gaugeOption(theme, { look: "widget", min: 0, max: 1, value: 0.5, color: "x", bands: [] }) as any).series[1]
+    const track = (Number.parseFloat(series.radius) / 100 / gaugeAspect("widget")) / 2
+    expect(gaugeEndInset()).toBeCloseTo(0.5 - track * Math.SQRT1_2)
+    expect(gaugeEndInset()).toBeGreaterThan(0.15)
+    expect(gaugeEndInset()).toBeLessThan(0.3)
+  })
+
+  it("places a limit's value outside the widget ring, away from the centre", () => {
+    const ring = (gaugeOption(theme, { look: "widget", min: 0, max: 1, value: 0.5, color: "x", bands: [] }) as any).series[0]
+    const radius = Number.parseFloat(ring.radius) / 100 / gaugeAspect("widget") / 2
+    const aspect = gaugeAspect("widget")
+    for (const at of [0.1, 0.5, 0.7, 0.9]) {
+      const anchor = gaugeLimitAnchor(at)
+      // In units of the box's width: further from the centre than the ring, and inside the box.
+      const x = anchor.left - 0.5
+      const y = (anchor.top - gaugeCentre("widget")) / aspect
+      expect(Math.hypot(x, y)).toBeGreaterThan(radius)
+      expect(Math.hypot(anchor.dx, anchor.dy)).toBeCloseTo(1)
+      expect(anchor.top).toBeGreaterThan(0)
+      expect(anchor.left).toBeGreaterThan(0)
+      expect(anchor.left).toBeLessThan(1)
+    }
+    // Halfway up the scale is the top of the arc: straight above the centre.
+    expect(gaugeLimitAnchor(0.5).left).toBeCloseTo(0.5)
+    expect(gaugeLimitAnchor(0.5).dy).toBeCloseTo(-1)
   })
 
   it("fills a box of gaugeAspect('widget') with the widget look", () => {

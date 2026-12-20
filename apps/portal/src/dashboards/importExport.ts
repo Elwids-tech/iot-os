@@ -53,7 +53,7 @@ const TYPES = [
 // Config keys per panel type, as the server accepts them.
 const CONFIG_KEYS: Partial<Record<DashboardWidget["type"], string[]>> = {
   location: ["sources", "workflow_uuid", "location_device_uuids", "geofence_uuid", "show_trails", "show_labels", "trail_window"],
-  gauge: ["sources", "min", "max"],
+  gauge: ["sources", "min", "max", "range_labels"],
   table: ["sources"],
   text: ["sources", "text"],
   device_health: ["sources", "devices"],
@@ -213,6 +213,11 @@ function readWidget(value: unknown, path: string): DashboardWidget {
     if (typeof c.alert_limits !== "boolean") fail(`${at}.alert_limits`, "must be a boolean.")
     // Shown is the absent key; only "off" is carried.
     if (!c.alert_limits) config.alert_limits = false
+  }
+  if (type === "gauge" && c.range_labels !== undefined) {
+    if (typeof c.range_labels !== "boolean") fail(`${at}.range_labels`, "must be a boolean.")
+    // Shown is the absent key; only "off" is carried.
+    if (!c.range_labels) config.range_labels = false
   }
   if (type === "gauge") {
     config.min = number(c.min, `${at}.min`)

@@ -1350,6 +1350,52 @@ test("the panel editor turns alert limits off for one panel", async ({ page }) =
   await expect(limitList(page)).toHaveCount(0)
 })
 
+test("a gauge writes its range limits outside the ring with the scale's ends under it, and the editor hides the limits", async ({ page }) => {
+  const { dashboards } = await setup(page)
+  dashboards[0].widgets.push({ ...panel("dial", "gauge", "Boiler gauge"), config: { sources: [structuredClone(source)], min: 0, max: 100 } })
+  dashboards[0].layouts.lg!.push({ i: "dial", x: 0, y: 12, w: 6, h: 12 })
+  await page.goto(basePath + "/first")
+  const arc = page.getByRole("img", { name: "Temperature gauge" })
+  const card = page.locator("[data-slot=widget-card]").filter({ hasText: "Boiler gauge" })
+  const limits = card.locator("[data-gauge-limit]")
+  await expect(limits).toHaveText(["10", "30", "80"])
+  const box = (await arc.boundingBox())!
+  // Each limit's value sits outside the ring: every corner of its text is further from
+  // the arc's centre than the ring is. The ring is the widest circle in the chart.
+  const ring = await arc.locator("svg path").evaluateAll((paths) => Math.max(...paths.map((path) => path.getBoundingClientRect().width)) / 2)
+  const centreX = box.x + box.width / 2
+  const ringTop = await arc.locator("svg path").evaluateAll((paths) => Math.min(...paths.map((path) => path.getBoundingClientRect().top)))
+  const centreY = ringTop + ring
+  for (const limit of await limits.all()) {
+    const text = (await limit.boundingBox())!
+    const nearest = Math.hypot(
+      Math.max(text.x - centreX, 0, centreX - (text.x + text.width)),
+      Math.max(text.y - centreY, 0, centreY - (text.y + text.height)),
+    )
+    expect(nearest).toBeGreaterThan(ring * 0.99)
+  }
+  // The scale's ends sit below the arc, clear of it, each under its own end.
+  const low = (await card.getByText("0", { exact: true }).boundingBox())!
+  const high = (await card.getByText("100", { exact: true }).boundingBox())!
+  expect(low.y).toBeGreaterThanOrEqual(box.y + box.height)
+  expect(high.y).toBeGreaterThanOrEqual(box.y + box.height)
+  expect(low.x + low.width / 2).toBeLessThan(box.x + box.width / 2)
+  expect(high.x + high.width / 2).toBeGreaterThan(box.x + box.width / 2)
+  // Both stay inside the gauge's own width.
+  expect(low.x).toBeGreaterThanOrEqual(box.x)
+  expect(high.x + high.width).toBeLessThanOrEqual(box.x + box.width)
+
+  await page.goto(basePath + "/first?edit-panel=dial")
+  const toggle = page.getByRole("switch", { name: "Show range values" })
+  await expect(toggle).toBeChecked()
+  await toggle.click()
+  await page.getByRole("button", { name: "Apply to dashboard", exact: true }).click()
+  await page.getByRole("button", { name: "Save dashboard", exact: true }).click()
+  await expect.poll(() => dashboards[0].widgets.find((widget) => widget.id === "dial")!.config.range_labels).toBe(false)
+  await expect(arc).toBeVisible()
+  await expect(limits).toHaveCount(0)
+})
+
 test("relative charts poll in place without replacing rendered data", async ({
   page,
 }) => {

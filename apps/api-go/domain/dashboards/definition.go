@@ -42,7 +42,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.type", "required|in:" + panelTypes},
 		{"widgets.*.title", "required|string|max:120"},
 		{"widgets.*.description", "nullable|string|max:1000"},
-		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits"},
+		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels"},
 		{"widgets.*.config.sources", "present|array|max:100"},
 		{"widgets.*.config.workflow_uuid", "sometimes|uuid"},
 		{"widgets.*.config.location_device_uuids", "sometimes|array|max:100"},
@@ -51,6 +51,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.show_trails", "sometimes|boolean"},
 		{"widgets.*.config.show_labels", "sometimes|boolean"},
 		{"widgets.*.config.alert_limits", "sometimes|boolean"},
+		{"widgets.*.config.range_labels", "sometimes|boolean"},
 		{"widgets.*.config.trail_window", "sometimes|in:1h,6h,24h,7d"},
 		{"widgets.*.config.columns", "sometimes|in:auto,1,2,3,4"},
 		{"widgets.*.config.bucket", "sometimes|in:" + consumptionBuckets},
@@ -114,7 +115,7 @@ var documentFields = []string{"name", "revision", "widgets", "layouts", "tags", 
 // per row and a workflow.
 var panelSettings = map[string][]string{
 	"location":      {"sources", "workflow_uuid", "location_device_uuids", "geofence_uuid", "show_trails", "show_labels", "trail_window"},
-	"gauge":         {"sources", "min", "max"},
+	"gauge":         {"sources", "min", "max", "range_labels"},
 	"table":         {"sources"},
 	"text":          {"sources", "text"},
 	"device_health": {"sources", "devices"},
@@ -305,6 +306,15 @@ func checkPanel(ctx context.Context, organization int64, path string, widget *ph
 			config.Delete("alert_limits")
 		} else {
 			config.Set("alert_limits", false)
+		}
+	}
+	// A gauge writes each range's limit beside its mark unless the panel turns that off; like
+	// alert limits, "on" is the absent key.
+	if labels, found := config.Get("range_labels"); found {
+		if filterBoolean(labels) {
+			config.Delete("range_labels")
+		} else {
+			config.Set("range_labels", false)
 		}
 	}
 	sources, _ := php.ObjectOf(get(config, "sources"))

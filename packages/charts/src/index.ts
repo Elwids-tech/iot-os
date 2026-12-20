@@ -15,4 +15,4 @@ export {
   type ValueLine,
 } from "./timeSeries"
 export { timelineOption, type TimelineInput, type TimeSegment } from "./timeline"
-export { GAUGE_ASPECT, gaugeAspect, gaugeCentre, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"
+export { GAUGE_ASPECT, gaugeAspect, gaugeCentre, gaugeEndInset, gaugeLimitAnchor, gaugeOption, gaugeThickness, type GaugeInput } from "./gauge"
