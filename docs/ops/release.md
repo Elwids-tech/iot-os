@@ -18,7 +18,8 @@ This is a recoverable single-runtime deployment, **not high availability**.
 
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) runs on a `v*`
 tag or manual dispatch. It runs the PHP, TypeScript lint, release-tooling, Go,
-adapter and Mosquitto checks, then builds and pushes eight images to GHCR: `api`,
+adapter and Mosquitto checks (reusing what `main`'s CI already passed on the same
+commit, [testing](../dev/testing.md)), then builds and pushes eight images to GHCR: `api`,
 `api-web`, `portal`, `admin`, `runtime` (also contains `broker-admin` and
 `committed-consumer`), `simulator`, `adapter-manager` and `adapter-runtime`. The
 `single-node-release` artifact holds `release.json` (image digests) with

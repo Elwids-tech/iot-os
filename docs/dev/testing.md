@@ -35,11 +35,15 @@ documentation link check. The Go build of the API
 ([`api-go.yml`](../../.github/workflows/api-go.yml): gofmt, `go vet`, module drift,
 `govulncheck`, its tests on a database the PHP migrations prepared, the progress
 check and an image build) runs when a change touches the Go application, its tooling,
-its image or the claim both applications share, and every night. A change to the PHP
-application alone does not run it.
+its image or the claim both applications share, on every push to `main`, and every
+night. A pull request that changes the PHP application alone does not run it.
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) runs on `v*`
-tags and manual dispatch: it runs CI, then the live adapter protocol test and the
-Mosquitto acceptance check, then builds the release images. Run the relevant
+tags and manual dispatch. It runs CI only for what `main`'s CI has not already passed
+on the same commit
+([`ci_reuse.py`](../../tooling/release/ci_reuse.py): nothing, the Go build's suite
+alone, or all of CI for a commit not on `main`, a red or unfinished run, or any doubt),
+then the live adapter protocol test and the Mosquitto acceptance check, then builds
+the release images. Dispatch a release after `main`'s CI on that commit has finished. Run the relevant
 subset locally before you push.
 
 ## Contract checker
