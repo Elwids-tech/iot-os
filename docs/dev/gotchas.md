@@ -1211,6 +1211,10 @@ Things that have cost time before. Add to this list when something surprises you
   timeline groups by the browser's local day). A spec that asserts a day or date label
   pins the clock: entries relative to a fixed midday, `page.clock.setFixedTime` in a
   `beforeEach`, and `test.use({ timezoneId: "UTC" })`, as `apps/admin/e2e/activity.spec.ts` does.
+- **A fixed future date in a mock expires.** The OPC UA overview spec gave the
+  platform certificate's notice `expires_at: "2026-12-20T00:00:00Z"` and expected
+  "expires soon"; from that midnight the portal said "has expired" and main went red.
+  A date the page compares with now is relative to `Date.now()`.
 - **`page.request` is not the signed-in browser to Sanctum.** It shares the
   context's cookies but sends no `Origin` or `Referer`, so the API treats it as a
   stateless client and answers 401, for an invoice PDF say. Click the link and wait

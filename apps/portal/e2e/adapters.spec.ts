@@ -1801,7 +1801,7 @@ test("an OPC UA data source's overview shows its connection, and a changed certi
       server_certificate: { subject: "CN=BMS", fingerprint: "ab".repeat(32), valid_from: null, valid_to: null, application_uri: ns, accepted_by: 1, accepted_at: minutes(600) },
       pending_server_certificate: { subject: "CN=BMS renewed", fingerprint, valid_from: minutes(5), valid_to: "2027-11-28T00:00:00Z", application_uri: ns },
       client_certificate: { fingerprint: "ef".repeat(32), expires_at: "2031-11-27T00:00:00Z" },
-      certificate_notices: [{ certificate: "platform", fingerprint: "ef".repeat(32), expires_at: "2026-12-20T00:00:00Z", notified_at: minutes(60) }],
+      certificate_notices: [{ certificate: "platform", fingerprint: "ef".repeat(32), expires_at: new Date(Date.now() + 10 * 86400000).toISOString(), notified_at: minutes(60) }],
       data_sources: 2,
     },
     source: {
