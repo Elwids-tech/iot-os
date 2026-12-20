@@ -54,6 +54,12 @@ func (Users) FindForLogin(ctx context.Context, login string) (*User, error) {
 	return one(ctx, `select `+userColumns+` from public.users where email = ?`, login)
 }
 
+// FindByEmail finds the person a framework password reset is for, by the same match
+// as sign-in.
+func (u Users) FindByEmail(ctx context.Context, email string) (*User, error) {
+	return u.FindForLogin(ctx, email)
+}
+
 func (Users) UpdatePassword(context.Context, *User, string) error {
 	return errors.New("authentication: changing a password is not ported")
 }

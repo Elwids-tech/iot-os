@@ -601,6 +601,11 @@ Things that have cost time before. Add to this list when something surprises you
   from `record-examples.php` (`record-examples-geospatial.php`) was edited, the
   template said it was up to date and the Go test kept replaying the old answers
   (12-09). List the file there, or rebuild with `--force`.
+- **A template recorded yesterday fails today's dates.** The recorded PHP answers keep
+  the time they were made, so a run after midnight UTC differs by a day in retention
+  deletion dates and by hours in consent code expiry (billing plans, billing changes,
+  organization moves, consent; 12-20). Nothing changed in the code: rebuild with
+  `prepare-test-db --force`.
 - **Every application the recorder boots stays in memory.** Booting Laravel again in
   one PHP process keeps about 2 MB of the application before, even after
   `gc_collect_cycles()` and clearing Eloquent's and the facades' statics; thousands of
