@@ -11,40 +11,40 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # The PHP suite takes about 19 minutes. A change to the Laravel Go build alone (its
-  # application, tooling, image and spec) cannot change what it checks, so it is
-  # skipped there; a skipped job passes the required check. Anything else runs it, and
-  # a release always does.
-  api-changes:
-    name: API (PostgreSQL) changes
+  # Which areas a pull request's changes can affect (tooling/ci/changed_areas.py). A job
+  # whose area is untouched is skipped, and a skipped job passes its required check. A
+  # path the script does not know, the shared contracts or this file run everything; so
+  # does a release. A push to main runs everything but the PHP suite after a change to
+  # the Laravel Go build alone, which cannot change what that suite checks.
+  changes:
+    name: Changed areas
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      run: ${{ steps.changed.outputs.run }}
+      api: ${{ steps.changed.outputs.api }}
+      runtime: ${{ steps.changed.outputs.runtime }}
+      web: ${{ steps.changed.outputs.web }}
+      docs: ${{ steps.changed.outputs.docs }}
+      adapters: ${{ steps.changed.outputs.adapters }}
+      sdk: ${{ steps.changed.outputs.sdk }}
+      starters: ${{ steps.changed.outputs.starters }}
+      simulators: ${{ steps.changed.outputs.simulators }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # As for the Go build's check below: the first parent is what the change is compared with.
+          # A pull request is checked out as its merge commit, and a push to main is
+          # the merged commit: the first parent is what the change is compared with.
           fetch-depth: 2
       - id: changed
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-        run: |
-          run=true
-          if [ "$EVENT" = pull_request ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; }; then
-            go_only='^(apps/api-go/|tooling/api-go/|tooling/api-conformance|deploy/docker/api-go/|specs/041-laravel-go-api/|\.github/workflows/api-go\.yml$)'
-            changed=$(git diff --name-only HEAD^1 HEAD)
-            if [ -n "$changed" ] && ! printf '%s\n' "$changed" | grep -Evq "$go_only"; then
-              run=false
-            fi
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+        run: git diff --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" --output "$GITHUB_OUTPUT"
 
   api:
     name: API (PostgreSQL)
-    needs: api-changes
-    if: needs.api-changes.outputs.run == 'true'
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     # The suite alone takes about 17-19 minutes; 20 cut it off (#348).
     timeout-minutes: 30
@@ -147,6 +147,8 @@ jobs:
 
   runtime:
     name: Runtime (Go)
+    needs: changes
+    if: needs.changes.outputs.runtime == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -195,6 +197,8 @@ jobs:
 
   web:
     name: Web (TypeScript)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -222,6 +226,8 @@ jobs:
 
   docs:
     name: Docs site (spec 013)
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -302,6 +308,8 @@ jobs:
 
   e2e:
     name: Portal and admin end-to-end (mocked API)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -358,6 +366,8 @@ jobs:
 
   adapters:
     name: Device adapters
+    needs: changes
+    if: needs.changes.outputs.adapters == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -383,6 +393,8 @@ jobs:
 
   sdk:
     name: Embedded SDK (${{ matrix.compiler }})
+    needs: changes
+    if: needs.changes.outputs.sdk == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -433,6 +445,8 @@ jobs:
 
   firmware-starters:
     name: Firmware starters (${{ matrix.leg }})
+    needs: changes
+    if: needs.changes.outputs.starters == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -547,6 +561,7 @@ jobs:
 
   tooling:
     name: Tooling (Python)
+    needs: changes
     runs-on: ubuntu-latest
     # The simulator tests alone take 7 to 9 minutes; 10 cut the job off after they passed (#359).
     timeout-minutes: 15
@@ -560,7 +575,10 @@ jobs:
           cache-dependency-path: tooling/simulators/requirements.txt
       - run: python -m pip install -r tooling/simulators/requirements.txt PyYAML==6.0.3
       - run: python -m unittest discover -s tooling/release -p 'test_*.py'
-      - run: python -m unittest discover -s tooling/simulators -p 'test_*.py'
+      # The simulator tests take most of this job: they run when the simulators or the contracts change.
+      - if: needs.changes.outputs.simulators == 'true'
+        run: python -m unittest discover -s tooling/simulators -p 'test_*.py'
+      - run: python -m unittest discover -s tooling/ci -p 'test_*.py'
       - run: python -m unittest discover -s tooling/contracts -p 'test_*.py'
       - run: python tooling/verify-devices-contracts.py
       - run: python -m unittest discover -s tooling/docs -p 'test_*.py'
