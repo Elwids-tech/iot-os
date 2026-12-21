@@ -171,6 +171,37 @@ installed on either server.
    simulators are on, and keeps the previous source in a new
    `/srv/elwids/source-before-<time>-<commit>`.
 
+### One command
+
+[`tooling/release/pilot_ship.py`](../../tooling/release/pilot_ship.py) runs steps 1 to 5
+from the operator's machine, then pulls the adapter runtime image, reads the
+containers and alerts, and moves `DOCS_HOSTED_REF`. A ship by hand took about 55
+minutes, mostly waiting between commands; the script runs back to back in about 25.
+
+```sh
+python3 tooling/release/pilot_ship.py --api-build go            # asks before it ships
+python3 tooling/release/pilot_ship.py --api-build go --preflight-only   # stops before anything changes
+```
+
+Where the pilot is stays out of the repository: put `PILOT_APP_HOST` (the ssh
+destination), `PILOT_SSH_KEY` and, for a hand-added webhook route, `PILOT_KEEP_ROUTE`
+in `.local/pilot-ship.env` (never committed; [the file's keys](../../tooling/release/pilot_ship.py)).
+It:
+
+- stops at the first failed step, and the same command carries on after the last step
+  that passed (state in `.local/pilot-ship/`); `--restart` forgets it;
+- dispatches a release or export job again when GitHub leaves it queued for three
+  minutes (one export sat 14 minutes with a green status page);
+- stages the PHP way back next to a Go release
+  ([`stage_release.py`](../../tooling/release/pilot/stage_release.py)), takes the
+  `checks.json` from the running release and lists the migrations it ships, so add
+  their tables and columns before shipping;
+- keeps a hand-added route in `webhooks.Caddyfile` alive through the ship
+  ([`keep_route.py`](../../tooling/release/pilot/keep_route.py)): `manage.py` renders
+  that file again on every deploy and drops the route, and a source polling it stops
+  on the first 404 until a signed-in person resumes it;
+- runs the restore drill unless told `--skip-drill` (say why in the ship notes).
+
 Keep the running application manifest and the tooling commit separate:
 documentation or tooling commits do not change running image digests. Ship one with
 the running `release.json` and `--source-commit <commit>`.
