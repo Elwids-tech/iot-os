@@ -224,6 +224,10 @@ test("the last organization is remembered while signed in, and signing out forge
     organizations: [acme, { ...acme, uuid: northstar, name: "Northstar", slug: "northstar" }],
   })
   await page.goto(`/organizations/${northstar}/devices`)
+  // The portal remembers the organization once it has loaded it; leaving earlier would race that.
+  await expect
+    .poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith("iot-os:last-organization:"))?.[1]))
+    .toBe(northstar)
   await page.goto("/")
   await expect(page).toHaveURL(`/organizations/${northstar}/home`)
   await page.evaluate(() => localStorage.setItem("iot-skin", "instrument"))
