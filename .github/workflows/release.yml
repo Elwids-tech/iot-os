@@ -42,6 +42,11 @@ jobs:
     needs: ci-reuse
     if: ${{ (github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '') && needs.ci-reuse.outputs.run == 'full' }}
     uses: ./.github/workflows/ci.yml
+    # ci.yml's `changes` job asks for actions: read, and a called workflow gets no more
+    # than its caller grants.
+    permissions:
+      contents: read
+      actions: read
     # The docs job reads the published contract at DOCS_HOSTED_REF, as on main. Without it the
     # release read the working tree, so any contract change since the hosted commit failed the
     # changelog check, which is refreshed only after the hosted deploy (docs/ops/docs-site.md).

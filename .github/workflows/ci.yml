@@ -14,12 +14,17 @@ jobs:
   # Which areas a pull request's changes can affect (tooling/ci/changed_areas.py). A job
   # whose area is untouched is skipped, and a skipped job passes its required check. A
   # path the script does not know, the shared contracts or this file run everything; so
-  # does a release. A push to main runs everything but the PHP suite after a change to
-  # the Laravel Go build alone, which cannot change what that suite checks.
+  # does a release. A push to main runs everything but the PHP suite, which is skipped
+  # when nothing it checks has changed since the last commit where it passed on main.
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # actions: read for the runs tooling/ci/last_pass.py reads. A workflow that calls
+    # this one must grant it too (release.yml's verify job).
+    permissions:
+      contents: read
+      actions: read
     outputs:
       api: ${{ steps.changed.outputs.api }}
       runtime: ${{ steps.changed.outputs.runtime }}
@@ -35,11 +40,26 @@ jobs:
           # A pull request is checked out as its merge commit, and a push to main is
           # the merged commit: the first parent is what the change is compared with.
           fetch-depth: 2
+      # What has changed since the PHP suite last passed on main, not since the push
+      # before: a suite that failed or was cancelled is then run again by the next push,
+      # whatever that push changes. Any doubt leaves no file, and the suite runs.
+      - id: since
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed="$(python3 tooling/ci/last_pass.py --repository "$GITHUB_REPOSITORY" --job 'API (PostgreSQL)')" || passed=""
+          echo "The PHP suite last passed on main at: ${passed:-not known}"
+          if [ -n "$passed" ] && git fetch --no-tags --depth=1 origin "$passed" && git diff --no-renames --name-only "$passed" HEAD > "$RUNNER_TEMP/since-api-passed"; then
+            echo "file=$RUNNER_TEMP/since-api-passed" >> "$GITHUB_OUTPUT"
+          fi
+      # --no-renames: a file moved out of an area still counts as a change to it.
       - id: changed
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-        run: git diff --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" --output "$GITHUB_OUTPUT"
+          SINCE: ${{ steps.since.outputs.file }}
+        run: git diff --no-renames --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" ${SINCE:+--since-api-passed "$SINCE"} --output "$GITHUB_OUTPUT"
 
   api:
     name: API (PostgreSQL)
