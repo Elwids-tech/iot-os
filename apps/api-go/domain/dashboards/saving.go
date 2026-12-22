@@ -254,18 +254,22 @@ func saved(r *web.Request, in *access.Context, id int64, can *abilities) *web.Re
 
 // create is SaveDashboard::create: the dashboard, its first version and the event. An
 // origin (`agent`) is recorded on the version and the event when the save was not the
-// person's own.
+// person's own; a dashboard an agent creates starts restricted (ADR-064).
 func create(ctx context.Context, in *access.Context, document *php.Object, origin *string) (int64, error) {
 	tags := php.Value(php.List{})
 	if value, found := document.Get("tags"); found {
 		tags = value
 	}
+	reach := "organization"
+	if origin != nil && *origin == AgentOrigin {
+		reach = "restricted"
+	}
 	now := date.Now(ctx).UTC().Truncate(time.Second)
 	made, err := db.SelectOne[struct{ ID int64 }](ctx, `
 		insert into public.dashboards (uuid, organization_id, name, widgets, layouts, defaults, tags, folder, access, revision, created_by, updated_by, created_at, updated_at)
-		values (gen_random_uuid(), ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?::jsonb, ?, 'organization', 1, ?, ?, ?, ?) returning id`,
+		values (gen_random_uuid(), ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?, 1, ?, ?, ?, ?) returning id`,
 		in.OrganizationID, get(document, "name"), stored(get(document, "widgets")), stored(get(document, "layouts")), storedOrNull(get(document, "defaults")),
-		stored(tags), get(document, "folder"), in.User.ID, in.User.ID, now, now)
+		stored(tags), get(document, "folder"), reach, in.User.ID, in.User.ID, now, now)
 	if err != nil {
 		return 0, err
 	}

@@ -35,7 +35,7 @@
         {
             "name": "get_dashboard",
             "title": "Get Dashboard",
-            "description": "One dashboard's document: its panels (widgets), layouts, defaults, tags, folder, revision and the devices it shows. Read it before preparing a change to it, and pass its revision to prepare_dashboard.",
+            "description": "One dashboard's document: its panels (widgets), layouts, defaults, tags, folder, revision and the devices it shows. Read it before changing it, and pass its revision to save_dashboard.",
             "inputSchema": {
                 "properties": {
                     "dashboard_uuid": {
@@ -58,9 +58,9 @@
             "permission": "Dashboard.view"
         },
         {
-            "name": "prepare_dashboard",
-            "title": "Prepare Dashboard",
-            "description": "Prepare a new dashboard, or a change to one, as a proposal the person reviews and saves in the portal; nothing is saved here. The document is checked as a portal save checks it, and the answer lists what fails. Panels are schema_version 2 with id, type, title and config; each source names a device_uuid and a parameter_uuid the device reports (see get_device_health). To change a dashboard, give dashboard_uuid and the revision get_dashboard returned. Give the person the review_url.",
+            "name": "save_dashboard",
+            "title": "Save Dashboard",
+            "description": "Save a new dashboard, or a change to one, in the person's name. It is checked as a portal save checks it: when the check fails nothing is saved and the answer lists what fails. Panels are schema_version 2 with id, type, title and config; each source names a device_uuid and a parameter_uuid the device reports (see get_device_health). To change a dashboard, give dashboard_uuid and the revision get_dashboard returned. A new dashboard is private to the person until they share it in the portal; a change keeps the dashboard's access. Every save is a revision the person can restore. Give the person the portal_url.",
             "inputSchema": {
                 "properties": {
                     "dashboard_uuid": {
@@ -106,32 +106,16 @@
                             "widgets"
                         ],
                         "type": "object"
-                    },
-                    "group_id": {
-                        "description": "Add to the review of an earlier prepare call (its group_id). Leave out to start a new review.",
-                        "format": "uuid",
-                        "type": "string"
-                    },
-                    "task_title": {
-                        "description": "What the person asked for, in a few words; titles a new review. Required without group_id.",
-                        "maxLength": 160,
-                        "type": "string"
-                    },
-                    "summary": {
-                        "description": "One sentence for the person on what this proposal does.",
-                        "maxLength": 240,
-                        "type": "string"
                     }
                 },
                 "required": [
                     "name",
-                    "document",
-                    "summary"
+                    "document"
                 ],
                 "type": "object"
             },
             "annotations": {
-                "title": "Prepare Dashboard",
+                "title": "Save Dashboard",
                 "readOnlyHint": false,
                 "destructiveHint": false,
                 "idempotentHint": false,
@@ -141,9 +125,9 @@
             "permission": "Dashboard.create"
         },
         {
-            "name": "prepare_dashboard_copies",
-            "title": "Prepare Dashboard Copies",
-            "description": "Prepare copies of a dashboard that shows one device, one copy for each of up to 100 other devices, usually devices of the same profile. Each copy shows its device in place of the original, is checked as a portal save checks it, and is its own proposal in one review; the person applies them all at once in the portal. Panels showing something a device does not report are left out of its copy, and the answer says which. Copying again for a device in the same review replaces its open copy. Give the person the review_url.",
+            "name": "copy_dashboard",
+            "title": "Copy Dashboard",
+            "description": "Save copies of a dashboard that shows one device, one copy for each of up to 100 other devices, usually devices of the same profile, in the person's name. Each copy shows its device in place of the original and is checked as a portal save checks it; a copy that fails the check is skipped and the answer says why, the others are saved. Panels showing something a device does not report are left out of its copy, and the answer says which. New copies are private to the person until they share them in the portal. Give the person the portal_url of each copy.",
             "inputSchema": {
                 "properties": {
                     "source_dashboard_uuid": {
@@ -178,32 +162,16 @@
                         "description": "Each copy's name, where {device} stands for the device's name. Default: the source's name, a dash and {device}.",
                         "maxLength": 120,
                         "type": "string"
-                    },
-                    "group_id": {
-                        "description": "Add to the review of an earlier prepare call (its group_id). Leave out to start a new review.",
-                        "format": "uuid",
-                        "type": "string"
-                    },
-                    "task_title": {
-                        "description": "What the person asked for, in a few words; titles a new review. Required without group_id.",
-                        "maxLength": 160,
-                        "type": "string"
-                    },
-                    "summary": {
-                        "description": "One sentence for the person on what this proposal does.",
-                        "maxLength": 240,
-                        "type": "string"
                     }
                 },
                 "required": [
                     "source_dashboard_uuid",
-                    "devices",
-                    "summary"
+                    "devices"
                 ],
                 "type": "object"
             },
             "annotations": {
-                "title": "Prepare Dashboard Copies",
+                "title": "Copy Dashboard",
                 "readOnlyHint": false,
                 "destructiveHint": false,
                 "idempotentHint": false,
@@ -211,32 +179,6 @@
             },
             "access_level": "draft",
             "permission": "Dashboard.create"
-        },
-        {
-            "name": "get_review_status",
-            "title": "Get Review Status",
-            "description": "Where a review stands: each proposal's status (open, applied, discarded, expired or superseded) and, once applied, what it made, such as the saved dashboard's uuid and portal_url.",
-            "inputSchema": {
-                "properties": {
-                    "group_id": {
-                        "description": "The group_id a prepare tool returned.",
-                        "format": "uuid",
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "group_id"
-                ],
-                "type": "object"
-            },
-            "annotations": {
-                "title": "Get Review Status",
-                "readOnlyHint": true,
-                "idempotentHint": true,
-                "openWorldHint": false
-            },
-            "access_level": "draft",
-            "permission": null
         },
         {
             "name": "list_organizations",

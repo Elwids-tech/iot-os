@@ -26,7 +26,7 @@ Input: none. Listed only on wider connections.
 ```
 
 `access` names the tool permissions the person holds there, so the agent knows where it
-may prepare dashboards.
+may save dashboards (ADR-064).
 
 ## Every other tool
 
@@ -39,4 +39,4 @@ may prepare dashboards.
     `details.organizations` lists them as `{ uuid, name }`.
   - `not_found`: the organization does not exist or this connection may not reach it now.
 - Results add `organization: { uuid, name }` beside `data` and `untrusted`.
-- `portal_url` and `review_url` already carry the organization in their path.
+- `portal_url` (and `review_url`, on reviews) already carry the organization in their path.

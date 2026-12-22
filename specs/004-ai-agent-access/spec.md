@@ -278,42 +278,48 @@ credential.
 
 ---
 
-### User Story 5 - Draft dashboards from the agent (Priority: P5)
+### User Story 5 - Build dashboards from the agent (Priority: P5)
+
+> Amended 2026-12-22 by [ADR-064](../../docs/adr/ADR-064-agents-save-dashboards.md): the
+> agent saves dashboards directly instead of preparing proposals. The first version of
+> this story (proposals, a review link, Apply) is in the history of this file.
 
 A member asks the agent for a dashboard: "a page for the north site showing
 temperatures, today's energy and open alerts". The agent looks at what the devices
-report and prepares a dashboard, or a change to an existing one, from the platform's
-own panel types. The member previews it in the portal and saves it.
+report and saves a dashboard, or a change to an existing one, from the platform's own
+panel types. The member opens the link, looks at it, and asks for changes, which the
+agent makes.
 
 **Why this priority**: Valuable and visible, but it is less frequent than
-troubleshooting and onboarding, and it builds on the proposal review from User
-Story 4.
+troubleshooting and onboarding.
 
-**Independent Test**: For a seeded site, the agent prepares a dashboard proposal. The
-portal preview renders every panel with live data, and saving produces a dashboard
-identical to one built by hand with the same panels.
+**Independent Test**: For a seeded site, the agent saves a dashboard. It is identical
+to one built by hand with the same panels, only its member can open it, and its
+revision history shows the agent's save.
 
 **Acceptance Scenarios**:
 
 1. **Given** a **Read and drafts** connection and permission to create dashboards,
-   **When** the agent prepares a new dashboard, **Then** every panel is checked
-   against the platform's panel types and the devices' parameters, and the agent
-   receives the validation result and a preview link.
-2. **Given** an existing dashboard the member may edit, **When** the agent prepares a
-   change to it, **Then** the proposal records the dashboard's revision, and it cannot
-   be applied after the dashboard has changed.
-3. **Given** the preview link, **When** the member opens it, **Then** the portal shows
-   the dashboard with live data, and the member can save it, edit it further before
-   saving, or discard it.
-4. **Given** a saved dashboard prepared by an agent, **When** anyone views it, **Then**
-   it behaves like any other dashboard, including its access and sharing settings,
-   which the agent cannot set.
+   **When** the agent saves a new dashboard, **Then** every panel is checked against
+   the platform's panel types and the devices' parameters as a portal save is; a
+   dashboard that fails is not saved and the agent learns what failed; one that passes
+   is saved in the member's name and the agent receives its link.
+2. **Given** a new dashboard the agent saved, **When** anyone else in the organization
+   looks for it, **Then** they do not see it until the member shares it; people who
+   manage dashboards still do.
+3. **Given** an existing dashboard the member may edit, **When** the agent saves a
+   change to it at the revision it read, **Then** the change is saved as a new
+   revision marked as the agent's, keeping the dashboard's access; a change at a
+   revision the dashboard has moved past is refused.
+4. **Given** a dashboard the agent saved or changed, **When** the member restores an
+   earlier revision, **Then** the agent's change is undone; the agent cannot delete
+   dashboards or change their access or sharing.
 5. **Given** a dashboard the member may view that shows one device, and up to 100
    devices the member may view, **When** the agent asks for a copy of it for each
-   device, **Then** each copy shows its device in place of the original one and is
-   checked as a dashboard saved in the portal; the agent learns, per device, whether
-   its copy is valid and which panels were left out because the device lacks what
-   they show; and the member applies all the copies at once from one review link.
+   device, **Then** each copy shows its device in place of the original one, is
+   checked and saved as a new dashboard is, and the agent learns, per device, the
+   copy's link or why it was skipped, and which panels were left out because the
+   device lacks what they show.
 
 ---
 
@@ -458,16 +464,23 @@ identical to one built by hand with the same panels.
 
 - **FR-026**: Agents MUST be able to prepare device profile changes (identity,
   parameters, groups, calculations), device registrations with source and mapping,
-  decoder revisions, and new or changed dashboards. The platform MUST validate each
-  one as it validates the same change made in the portal and return the result.
-- **FR-026a**: Agents MUST be able to prepare copies of a dashboard that shows one
-  device, one for each of up to 100 devices, in one call. Each copy MUST be its own
-  proposal in one group, rewritten onto its device, validated like any dashboard
-  proposal, and MUST report the panels left out for that device.
+  and decoder revisions, and to save new or changed dashboards (FR-026b). The platform
+  MUST validate each one as it validates the same change made in the portal and return
+  the result.
+- **FR-026a**: Agents MUST be able to save copies of a dashboard that shows one
+  device, one for each of up to 100 devices, in one call. Each copy MUST be rewritten
+  onto its device, checked and saved like any dashboard an agent saves, and MUST report
+  the panels left out for that device (amended by ADR-064).
+- **FR-026b**: Agents MUST save dashboards, new or changed, directly in the person's
+  name when the person may make the change by hand, after the same check as a portal
+  save. A new one MUST start private to the person until they share it; a change MUST
+  keep the dashboard's access and MUST be refused once the dashboard has moved past the
+  revision the agent read. Every save MUST be a revision recorded as the agent's
+  (ADR-064).
 - **FR-027**: Agents MUST be able to test a decoder revision against a sample payload
   without storing or deploying anything.
-- **FR-028**: Prepared changes MUST become proposals and MUST NOT change any record
-  until a person applies them in the portal. The proposals an agent prepares for one
+- **FR-028**: Prepared changes other than dashboards (FR-026b) MUST become proposals
+  and MUST NOT change any record until a person applies them in the portal. The proposals an agent prepares for one
   task MUST be grouped, and the agent MUST receive one review link for the group.
 - **FR-029**: A proposal MUST record the revision it is based on, the connection and
   agent that prepared it, and its validation result. It MUST NOT be applicable once

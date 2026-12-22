@@ -14,9 +14,9 @@ import (
 	"app/tests"
 )
 
-// Dashboards an agent prepares and a person applies (spec 004 US5, ADR-060): only this
-// build serves them, so these tests stand where the replay of the PHP application's
-// answers stands for ported operations. The fixture is the dashboards' (boards.setup):
+// Dashboards an agent saves for a person (spec 004 US5, ADR-060, ADR-064), and the
+// review page that applies proposals: only this build serves them, so these tests stand
+// where the replay of the PHP application's answers stands for ported operations. The fixture is the dashboards' (boards.setup):
 // "B11 board" shows Board meter alone; Second meter has the same profile, Spare meter is
 // deactivated, Harbour meter belongs to another organization and pump-01 reports none
 // of what the board shows.
@@ -207,22 +207,23 @@ func list(t *testing.T, value any) []any {
 	return found
 }
 
-// A read connection sees the read tools and none that prepare; a drafting one sees all.
+// A read connection sees the read tools and none that save; a drafting one sees all.
 func Test_agent_dashboard_tools_by_access_level(t *testing.T) {
 	client, keys := setupDrafting(t)
 	reader := newDrafting(t, client, keys, "admin@example.test", "read")
 	listed := strings.Join(reader.list(), ",")
-	if !strings.Contains(listed, "list_dashboards") || !strings.Contains(listed, "get_dashboard") || strings.Contains(listed, "prepare_") || strings.Contains(listed, "get_review_status") {
+	if !strings.Contains(listed, "list_dashboards") || !strings.Contains(listed, "get_dashboard") || strings.Contains(listed, "save_dashboard") || strings.Contains(listed, "copy_dashboard") {
 		t.Fatalf("a read connection is offered %s", listed)
 	}
 	// A tool the connection is not offered is not there for it.
-	res := reader.agent.Send(http.MethodPost, "/mcp", json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"prepare_dashboard","arguments":{}}}`),
+	res := reader.agent.Send(http.MethodPost, "/mcp", json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_dashboard","arguments":{}}}`),
 		map[string]string{"Authorization": "Bearer " + reader.bearer, "Accept": "application/json, text/event-stream", "Content-Type": "application/json"})
-	if !strings.Contains(res.Body, "Tool [prepare_dashboard] not found.") {
-		t.Fatalf("a read connection prepared: %d %s", res.Status, res.Body)
+	if !strings.Contains(res.Body, "Tool [save_dashboard] not found.") {
+		t.Fatalf("a read connection saved: %d %s", res.Status, res.Body)
 	}
 	drafter := newDrafting(t, client, keys, "admin@example.test", "draft")
-	if listed := strings.Join(drafter.list(), ","); !strings.Contains(listed, "prepare_dashboard_copies") || !strings.Contains(listed, "get_review_status") {
+	if listed := strings.Join(drafter.list(), ","); !strings.Contains(listed, "save_dashboard") || !strings.Contains(listed, "copy_dashboard") ||
+		strings.Contains(listed, "prepare_") || strings.Contains(listed, "get_review_status") {
 		t.Fatalf("a drafting connection is offered %s", listed)
 	}
 
@@ -240,201 +241,134 @@ func Test_agent_dashboard_tools_by_access_level(t *testing.T) {
 	}
 }
 
-// One dashboard prepared, checked as a save checks it, reviewed and applied by the
-// person, who alone may open the review.
-func Test_agentReview_show_prepare_and_apply_one(t *testing.T) {
+// noteDocument is one text panel and its layout, a document every check passes.
+func noteDocument() map[string]any {
+	panel := map[string]any{"id": "p-1", "schema_version": 2, "type": "text", "title": "Note", "config": map[string]any{"text": "Hello", "sources": []any{}}}
+
+	return map[string]any{"widgets": []any{panel}, "layouts": map[string]any{"lg": []any{map[string]any{"i": "p-1", "x": 0, "y": 0, "w": 4, "h": 4}}}}
+}
+
+// A new dashboard is saved for the person when it passes the save's check, private to
+// them, its version marked as the agent's; one that fails is not saved at all.
+func Test_agent_save_dashboard_new(t *testing.T) {
 	client, keys := setupDrafting(t)
 	d := newDrafting(t, client, keys, "admin@example.test", "draft")
-	panel := map[string]any{"id": "p-1", "schema_version": 2, "type": "text", "title": "Note", "config": map[string]any{"text": "Hello", "sources": []any{}}}
-	document := map[string]any{"widgets": []any{panel}, "layouts": map[string]any{"lg": []any{map[string]any{"i": "p-1", "x": 0, "y": 0, "w": 4, "h": 4}}}}
 
-	// A document that fails the save's checks is prepared, but blocked.
-	broken := d.call("prepare_dashboard", map[string]any{"task_title": "Hall dashboards", "summary": "A broken one", "name": "Broken",
+	broken := d.call("save_dashboard", map[string]any{"name": "Broken",
 		"document": map[string]any{"widgets": []any{map[string]any{"id": "p-1", "schema_version": 2, "type": "nonsense", "config": map[string]any{}}}, "layouts": map[string]any{}}})
-	if broken.failed || broken.Data["blocking"] != true || len(list(t, broken.Data["diagnostics"])) == 0 {
+	if !broken.failed || broken.Error.Code != "invalid_input" {
 		t.Fatalf("a broken document: %+v", broken)
 	}
-	group := broken.Data["group_id"].(string)
-	if !strings.HasSuffix(broken.Data["review_url"].(string), "/agent-reviews/"+group) {
-		t.Fatalf("review_url: %v", broken.Data["review_url"])
-	}
-	good := d.call("prepare_dashboard", map[string]any{"group_id": group, "summary": "A note for the hall", "name": "Hall note", "document": document})
-	if good.failed || good.Data["blocking"] != false || good.Data["group_id"] != group {
-		t.Fatalf("prepare_dashboard: %+v", good)
-	}
-	proposal := object(t, good.Data["proposal"])["uuid"].(string)
-
-	// Nothing is saved until the person applies it.
-	if n := value[int64](t, client, `select count(*) from public.dashboards where name = 'Hall note'`); n != 0 {
-		t.Fatal("preparing saved the dashboard")
+	if n := value[int64](t, client, `select count(*) from public.dashboards where name = 'Broken'`); n != 0 {
+		t.Fatal("a document that failed its check was saved")
 	}
 
-	status, shown := d.portal(http.MethodGet, d.review(group), nil)
-	if status != http.StatusOK {
-		t.Fatalf("show: %d %v", status, shown)
+	got := d.call("save_dashboard", map[string]any{"name": "Hall note", "document": noteDocument()})
+	if got.failed || got.Data["created"] != true {
+		t.Fatalf("save_dashboard: %+v", got)
 	}
-	proposals := list(t, object(t, shown["data"])["proposals"])
-	if len(proposals) != 2 {
-		t.Fatalf("show: %v", shown)
-	}
-	hash := object(t, proposals[1])["content_hash"].(string)
-	if status, preview := d.portal(http.MethodGet, d.review(group)+"/proposals/"+proposal+"/preview", nil); status != http.StatusOK ||
-		object(t, preview["data"])["name"] != "Hall note" {
-		t.Fatalf("preview: %d %v", status, preview)
-	}
-
-	// Another person, and the person in a browser that is not signed in, see nothing.
-	vik := tests.NewBrowser(t, client.Client)
-	vik.SignIn("viewer@example.test")
-	if res := vik.Send(http.MethodGet, d.review(group), nil, nil); res.Status != http.StatusNotFound {
-		t.Fatalf("another person opened the review: %d", res.Status)
-	}
-	if res := tests.NewBrowser(t, client.Client).Send(http.MethodGet, d.review(group), nil, nil); res.Status != http.StatusUnauthorized {
-		t.Fatalf("a guest opened the review: %d", res.Status)
-	}
-
-	// The blocked one is refused; a stale hash is a conflict; the right one applies, once.
-	blockedHash := object(t, proposals[0])["content_hash"].(string)
-	blockedUUID := object(t, proposals[0])["uuid"].(string)
-	if status, _ := d.portal(http.MethodPost, d.review(group)+"/proposals/"+blockedUUID+"/apply", map[string]any{"content_hash": blockedHash}); status != http.StatusUnprocessableEntity {
-		t.Fatalf("a blocked proposal applied: %d", status)
-	}
-	if status, _ := d.portal(http.MethodPost, d.review(group)+"/proposals/"+proposal+"/apply", map[string]any{"content_hash": strings.Repeat("0", 64)}); status != http.StatusConflict {
-		t.Fatalf("a changed proposal applied: %d", status)
-	}
-	status, applied := d.portal(http.MethodPost, d.review(group)+"/proposals/"+proposal+"/apply", map[string]any{"content_hash": hash})
-	if status != http.StatusOK {
-		t.Fatalf("apply: %d %v", status, applied)
-	}
-	made := object(t, object(t, applied["data"])["result"])["dashboard_uuid"].(string)
-	if status, again := d.portal(http.MethodPost, d.review(group)+"/proposals/"+proposal+"/apply", map[string]any{"content_hash": hash}); status != http.StatusOK ||
-		object(t, object(t, again["data"])["result"])["dashboard_uuid"] != made {
-		t.Fatalf("applying again: %d %v", status, again)
+	saved := object(t, got.Data["dashboard"])
+	made := saved["uuid"].(string)
+	if saved["name"] != "Hall note" || saved["revision"] != float64(1) || saved["access"] != "restricted" ||
+		!strings.HasSuffix(saved["portal_url"].(string), "/organizations/"+d.org+"/dashboards/"+made) {
+		t.Fatalf("the saved dashboard: %v", saved)
 	}
 	if origin := value[string](t, client, `select coalesce(origin, '') from public.dashboard_revisions where dashboard_id = (select id from public.dashboards where uuid::text = ?) order by id desc limit 1`, made); origin != "agent" {
 		t.Fatalf("the saved version's origin is %q", origin)
 	}
+	if owner := value[string](t, client, `select u.email from public.dashboards d join public.users u on u.id = d.created_by where d.uuid::text = ?`, made); owner != "admin@example.test" {
+		t.Fatalf("the dashboard belongs to %s", owner)
+	}
+	if n := value[int64](t, client, `select count(*) from public.dashboard_shares where dashboard_id = (select id from public.dashboards where uuid::text = ?)`, made); n != 0 {
+		t.Fatalf("the new dashboard has %d shares", n)
+	}
 
-	// The agent reads where it stands; the person discards the rest.
-	got := d.call("get_review_status", map[string]any{"group_id": group})
-	if got.failed || object(t, got.Data["counts"])["applied"] != float64(1) {
-		t.Fatalf("get_review_status: %+v", got)
+	// The person opens it in the portal; another member of the organization cannot.
+	if status, _ := d.portal(http.MethodGet, "/api/v1/organizations/"+d.org+"/dashboards/"+made, nil); status != http.StatusOK {
+		t.Fatalf("the person opened their dashboard: %d", status)
 	}
-	if status, _ := d.portal(http.MethodPost, d.review(group)+"/proposals/"+blockedUUID+"/discard", nil); status != http.StatusNoContent {
-		t.Fatalf("discard: %d", status)
+	vik := tests.NewBrowser(t, client.Client)
+	vik.SignIn("viewer@example.test")
+	if res := vik.Send(http.MethodGet, "/api/v1/organizations/"+d.org+"/dashboards/"+made, nil, nil); res.Status == http.StatusOK {
+		t.Fatal("another member opened a dashboard that is not shared with them")
 	}
-	if status, _ := d.portal(http.MethodPost, d.review(group)+"/discard", nil); status != http.StatusNoContent {
-		t.Fatalf("discard all: %d", status)
-	}
-	if status, _ := d.portal(http.MethodGet, d.review(group), nil); status != http.StatusOK {
-		t.Fatal("the review is gone after discarding")
+	if listed := newDrafting(t, client, keys, "viewer@example.test", "read").call("list_dashboards", map[string]any{"search": "Hall note"}); len(list(t, listed.Data["dashboards"])) != 0 {
+		t.Fatalf("another member's agent lists it: %+v", listed)
 	}
 }
 
-// A change to a dashboard is prepared at the revision the agent read; once the
-// dashboard moves on, the proposal expires rather than overwrite it.
-func Test_agentProposal_apply_a_change_expires_when_the_dashboard_moves(t *testing.T) {
+// A change is saved over the revision the agent read, and keeps the dashboard's
+// access; a revision that has moved on is refused rather than overwritten.
+func Test_agent_save_dashboard_change(t *testing.T) {
 	client, keys := setupDrafting(t)
 	d := newDrafting(t, client, keys, "admin@example.test", "draft")
 	read := d.call("get_dashboard", map[string]any{"dashboard_uuid": board})
 	document := map[string]any{"widgets": read.Data["widgets"], "layouts": read.Data["layouts"], "tags": []any{"ops", "agent"}}
-	if stale := d.call("prepare_dashboard", map[string]any{"task_title": "Tag it", "summary": "Tag it", "name": "B11 board", "dashboard_uuid": board,
-		"revision": 2, "document": document}); stale.Error.Code != "conflict" && stale.Error.Code != "invalid_input" && !stale.failed {
+	if stale := d.call("save_dashboard", map[string]any{"name": "B11 board", "dashboard_uuid": board, "revision": 2, "document": document}); stale.Error.Code != "conflict" {
 		t.Fatalf("an old revision: %+v", stale)
 	}
-	got := d.call("prepare_dashboard", map[string]any{"task_title": "Tag it", "summary": "Tag it", "name": "B11 board", "dashboard_uuid": board,
-		"revision": 3, "document": document})
-	if got.failed || got.Data["blocking"] != false {
-		t.Fatalf("prepare a change: %+v", got)
+	got := d.call("save_dashboard", map[string]any{"name": "B11 board", "dashboard_uuid": board, "revision": 3, "document": document})
+	if got.failed || got.Data["created"] != false {
+		t.Fatalf("save a change: %+v", got)
 	}
-	group := got.Data["group_id"].(string)
-	exec(t, client, `update public.dashboards set revision = revision + 1 where uuid::text = ?`, board)
-	_, shown := d.portal(http.MethodGet, d.review(group), nil)
-	first := object(t, list(t, object(t, shown["data"])["proposals"])[0])
-	if first["status"] != "expired" {
-		t.Fatalf("the proposal is %v after the dashboard moved", first["status"])
+	saved := object(t, got.Data["dashboard"])
+	if saved["uuid"] != board || saved["revision"] != float64(4) || saved["access"] != "organization" {
+		t.Fatalf("the changed dashboard: %v", saved)
 	}
-	if status, _ := d.portal(http.MethodPost, d.review(group)+"/proposals/"+first["uuid"].(string)+"/apply",
-		map[string]any{"content_hash": first["content_hash"]}); status != http.StatusConflict {
-		t.Fatalf("an expired proposal applied: %d", status)
+	if tags := value[string](t, client, `select tags::text from public.dashboards where uuid::text = ?`, board); !strings.Contains(tags, "agent") {
+		t.Fatalf("the change was not saved: %s", tags)
+	}
+	if origin := value[string](t, client, `select coalesce(origin, '') from public.dashboard_revisions where dashboard_id = (select id from public.dashboards where uuid::text = ?) order by id desc limit 1`, board); origin != "agent" {
+		t.Fatalf("the change's origin is %q", origin)
+	}
+	// The same revision again has moved on.
+	if again := d.call("save_dashboard", map[string]any{"name": "B11 board", "dashboard_uuid": board, "revision": 3, "document": document}); again.Error.Code != "conflict" {
+		t.Fatalf("a revision that moved on: %+v", again)
 	}
 }
 
-// Copies of one device's dashboard for others of its profile, applied all at once; a
-// device of another organization fails the whole call, and a device that reports none
-// of it gets a copy that cannot be applied.
-func Test_agentReview_apply_copies(t *testing.T) {
+// Copies of one device's dashboard for others of its profile: a device of another
+// organization fails the whole call, and a device that reports none of it is skipped
+// while the rest are saved.
+func Test_agent_copy_dashboard(t *testing.T) {
 	client, keys := setupDrafting(t)
 	d := newDrafting(t, client, keys, "admin@example.test", "draft")
-	if got := d.call("prepare_dashboard_copies", map[string]any{"task_title": "Copies", "summary": "Copies", "source_dashboard_uuid": board,
+	if got := d.call("copy_dashboard", map[string]any{"source_dashboard_uuid": board,
 		"devices": []any{map[string]any{"device_uuid": secondMeter}, map[string]any{"device_uuid": harbourMtr}}}); got.Error.Code != "not_found" {
 		t.Fatalf("a device of another organization: %+v", got)
 	}
-	if got := d.call("prepare_dashboard_copies", map[string]any{"task_title": "Copies", "summary": "Copies", "source_dashboard_uuid": board,
+	if got := d.call("copy_dashboard", map[string]any{"source_dashboard_uuid": board,
 		"devices": []any{map[string]any{"device_uuid": boardMeter}}}); got.Error.Code != "invalid_input" {
 		t.Fatalf("the source's own device: %+v", got)
 	}
+	if n := value[int64](t, client, `select count(*) from public.dashboards where name like 'B11 board – %'`); n != 0 {
+		t.Fatalf("a refused call saved %d copies", n)
+	}
 	pump := value[string](t, client, `select uuid::text from public.devices where code = 'pump-01' and organization_id = (select id from public.organizations where slug = ?)`, acmeUUID)
-	got := d.call("prepare_dashboard_copies", map[string]any{"task_title": "Copies", "summary": "One per meter", "source_dashboard_uuid": board,
-		"name_template": "Meter {device}", "devices": []any{map[string]any{"device_uuid": secondMeter}, map[string]any{"device_uuid": pump, "name": "Pump"}}})
-	if got.failed || got.Data["prepared"] != float64(2) || got.Data["blocking"] != float64(1) {
-		t.Fatalf("prepare_dashboard_copies: %+v", got)
+	got := d.call("copy_dashboard", map[string]any{"source_dashboard_uuid": board, "name_template": "Meter {device}",
+		"devices": []any{map[string]any{"device_uuid": secondMeter}, map[string]any{"device_uuid": pump, "name": "Pump"}}})
+	if got.failed || got.Data["saved"] != float64(1) || got.Data["skipped"] != float64(1) {
+		t.Fatalf("copy_dashboard: %+v", got)
 	}
 	copies := list(t, got.Data["copies"])
-	if object(t, copies[0])["name"] != "Meter Second meter" || object(t, copies[0])["blocking"] != false || object(t, copies[1])["name"] != "Meter Pump" ||
-		object(t, copies[1])["blocking"] != true || len(list(t, object(t, copies[1])["omitted_panels"])) != 1 {
+	first, second := object(t, copies[0]), object(t, copies[1])
+	if first["name"] != "Meter Second meter" || first["saved"] != true || object(t, first["dashboard"])["access"] != "restricted" ||
+		second["name"] != "Meter Pump" || second["saved"] != false || second["dashboard"] != nil ||
+		len(list(t, second["problems"])) == 0 || len(list(t, second["omitted_panels"])) != 1 {
 		t.Fatalf("copies: %v", copies)
 	}
-	group := got.Data["group_id"].(string)
-
-	// Copying again for the same device replaces its open copy.
-	again := d.call("prepare_dashboard_copies", map[string]any{"group_id": group, "summary": "Again", "source_dashboard_uuid": board,
-		"devices": []any{map[string]any{"device_uuid": secondMeter}}})
-	if again.failed {
-		t.Fatalf("copying again: %+v", again)
+	made := object(t, first["dashboard"])["uuid"].(string)
+	if n := value[int64](t, client, `select count(*) from public.dashboards where uuid::text = ? and widgets::text like ?`, made, "%"+secondMeter+"%"); n != 1 {
+		t.Fatal("the copy does not show Second meter")
 	}
-
-	_, shown := d.portal(http.MethodGet, d.review(group), nil)
-	var apply []any
-	states := map[string]int{}
-	for _, each := range list(t, object(t, shown["data"])["proposals"]) {
-		p := object(t, each)
-		states[p["status"].(string)]++
-		if p["status"] == "open" && p["blocking"] == false {
-			apply = append(apply, map[string]any{"uuid": p["uuid"], "content_hash": p["content_hash"]})
-			devices := list(t, object(t, p["dashboard"])["devices"])
-			if len(devices) != 1 || object(t, devices[0])["uuid"] != secondMeter {
-				t.Fatalf("the copy shows %v", devices)
-			}
-		}
-	}
-	if states["superseded"] != 1 || len(apply) != 1 {
-		t.Fatalf("after copying again: %v", states)
-	}
-	// A run stops at the first that fails: the blocked copy for the pump, named first.
-	var blocked map[string]any
-	for _, each := range list(t, object(t, shown["data"])["proposals"]) {
-		if p := object(t, each); p["status"] == "open" && p["blocking"] == true {
-			blocked = map[string]any{"uuid": p["uuid"], "content_hash": p["content_hash"]}
-		}
-	}
-	status, stopped := d.portal(http.MethodPost, d.review(group)+"/apply", map[string]any{"proposals": append([]any{blocked}, apply...)})
-	if failed := object(t, object(t, stopped["data"])["failed"]); status != http.StatusOK || failed["status"] != float64(http.StatusUnprocessableEntity) ||
-		len(list(t, object(t, stopped["data"])["applied"])) != 0 {
-		t.Fatalf("a run with a blocked proposal first: %d %v", status, stopped)
-	}
-	status, applied := d.portal(http.MethodPost, d.review(group)+"/apply", map[string]any{"proposals": apply})
-	if status != http.StatusOK || len(list(t, object(t, applied["data"])["applied"])) != 1 || object(t, applied["data"])["failed"] != nil {
-		t.Fatalf("apply all: %d %v", status, applied)
-	}
-	if n := value[int64](t, client, `select count(*) from public.dashboards where name = 'B11 board – Second meter' and widgets::text like ?`, "%"+secondMeter+"%"); n != 1 {
-		t.Fatalf("%d copies saved for Second meter", n)
+	if n := value[int64](t, client, `select count(*) from public.dashboards where name = 'Meter Pump'`); n != 0 {
+		t.Fatal("the skipped copy was saved")
 	}
 }
 
 // The case the copies are for: one dashboard onto a hundred meters of one profile in a
-// single call, whose answer fits what an agent is sent, applied all at once.
-func Test_agentReview_apply_a_hundred_copies(t *testing.T) {
+// single call, whose answer fits what an agent is sent.
+func Test_agent_copy_dashboard_onto_a_hundred(t *testing.T) {
 	client, keys := setupDrafting(t)
 	exec(t, client, `do $$
 	    declare
@@ -457,42 +391,185 @@ func Test_agentReview_apply_a_hundred_copies(t *testing.T) {
 	for n := 1; n <= 100; n++ {
 		meters = append(meters, map[string]any{"device_uuid": "00000000-0000-4000-8000-0000000dc" + strings.Repeat("0", 3-len(strconv.Itoa(n))) + strconv.Itoa(n)})
 	}
-	got := d.call("prepare_dashboard_copies", map[string]any{"task_title": "A dashboard per meter", "summary": "One per meter", "source_dashboard_uuid": board, "devices": meters})
-	if got.failed || got.Data["prepared"] != float64(100) || got.Data["blocking"] != float64(0) {
-		t.Fatalf("a hundred copies: %+v", got)
+	text, failed := d.send("copy_dashboard", map[string]any{"source_dashboard_uuid": board, "devices": meters})
+	var got toolAnswer
+	if err := json.Unmarshal([]byte(text), &got); err != nil || failed || got.Data["saved"] != float64(100) || got.Data["skipped"] != float64(0) {
+		t.Fatalf("a hundred copies: %.400s", text)
 	}
-	group := got.Data["group_id"].(string)
-	// One more is past what a review holds.
-	if more := d.call("prepare_dashboard", map[string]any{"group_id": group, "summary": "One more", "name": "One more",
-		"document": map[string]any{"widgets": []any{}, "layouts": map[string]any{}}}); more.Error.Code != "invalid_input" {
-		t.Fatalf("a hundred and first: %+v", more)
+	if len(text) > 60_000 {
+		t.Fatalf("the answer is %d bytes", len(text))
 	}
-	_, shown := d.portal(http.MethodGet, d.review(group), nil)
-	var apply []any
-	for _, each := range list(t, object(t, shown["data"])["proposals"]) {
-		p := object(t, each)
-		apply = append(apply, map[string]any{"uuid": p["uuid"], "content_hash": p["content_hash"]})
-	}
-	status, applied := d.portal(http.MethodPost, d.review(group)+"/apply", map[string]any{"proposals": apply})
-	if status != http.StatusOK || len(list(t, object(t, applied["data"])["applied"])) != 100 {
-		t.Fatalf("apply all: %d", status)
-	}
-	if n := value[int64](t, client, `select count(*) from public.dashboards where name like 'B11 board – Meter %'`); n != 100 {
+	if n := value[int64](t, client, `select count(*) from public.dashboards where name like 'B11 board – Meter %' and access = 'restricted'`); n != 100 {
 		t.Fatalf("%d copies saved", n)
 	}
 }
 
-// A person who may not make dashboards gets an agent that may not prepare them.
+// A person who may not make dashboards gets an agent that may not save them.
 func Test_agent_dashboard_tools_need_the_persons_permission(t *testing.T) {
 	client, keys := setupDrafting(t)
 	vik := newDrafting(t, client, keys, "viewer@example.test", "draft")
-	got := vik.call("prepare_dashboard", map[string]any{"task_title": "Mine", "summary": "Mine", "name": "Mine",
-		"document": map[string]any{"widgets": []any{}, "layouts": map[string]any{}}})
+	got := vik.call("save_dashboard", map[string]any{"name": "Mine", "document": noteDocument()})
 	if got.Error.Code != "permission" {
-		t.Fatalf("a viewer prepared a dashboard: %+v", got)
+		t.Fatalf("a viewer saved a dashboard: %+v", got)
 	}
-	if got := vik.call("prepare_dashboard_copies", map[string]any{"task_title": "Mine", "summary": "Mine", "source_dashboard_uuid": board,
+	if got := vik.call("save_dashboard", map[string]any{"name": "B11 board", "dashboard_uuid": board, "revision": 3, "document": noteDocument()}); got.Error.Code != "permission" && got.Error.Code != "not_found" {
+		t.Fatalf("a viewer changed a dashboard: %+v", got)
+	}
+	if got := vik.call("copy_dashboard", map[string]any{"source_dashboard_uuid": board,
 		"devices": []any{map[string]any{"device_uuid": secondMeter}}}); got.Error.Code != "permission" {
-		t.Fatalf("a viewer prepared copies: %+v", got)
+		t.Fatalf("a viewer copied a dashboard: %+v", got)
+	}
+}
+
+// seeded is a proposal stored straight into a review: the tools no longer prepare
+// dashboards (ADR-064), and the review page is kept for the drafts that still do.
+type seeded struct {
+	target      string
+	base        int64
+	payload     map[string]any
+	diagnostics []any
+}
+
+// seedReview stores a review of the person's agent with its proposals and answers the
+// group's UUID.
+func seedReview(t *testing.T, client *laraveltest.Client, email string, proposals ...seeded) string {
+	t.Helper()
+	group := value[string](t, client, `
+		insert into public.agent_proposal_groups (uuid, agent_connection_id, organization_id, user_id, title, status, created_at, updated_at)
+		select gen_random_uuid(), c.id, o.id, c.user_id, 'Hall dashboards', 'open', now(), now()
+		  from public.agent_connections c, public.organizations o
+		 where c.user_id = (select id from public.users where email = ?) and o.slug = ?
+		 order by c.id desc limit 1
+		returning uuid::text`, email, acmeUUID)
+	for n, each := range proposals {
+		if _, found := each.payload["defaults"]; !found {
+			each.payload["defaults"] = map[string]any{"range": map[string]any{"mode": "relative", "preset": "6h"}, "timezone": "browser", "refresh": 5}
+		}
+		payload, _ := json.Marshal(each.payload)
+		diagnostics := each.diagnostics
+		if diagnostics == nil {
+			diagnostics = []any{}
+		}
+		found, _ := json.Marshal(diagnostics)
+		var target, base any
+		if each.target != "" {
+			target, base = each.target, each.base
+		}
+		exec(t, client, `
+			insert into public.agent_proposals (uuid, agent_proposal_group_id, kind, target_uuid, base_revision, summary, payload, diagnostics, content_hash, status, expires_at, created_at, updated_at)
+			values (gen_random_uuid(), (select id from public.agent_proposal_groups where uuid::text = ?), 'dashboard', ?::uuid, ?, 'A proposal', ?::jsonb, ?::jsonb, ?, 'open', now() + interval '7 days', now(), now())`,
+			group, target, base, string(payload), string(found), strings.Repeat(strconv.Itoa(n%10), 64))
+	}
+
+	return group
+}
+
+// The review page: the person alone opens it, previews a proposal, cannot apply a
+// blocked one or one whose hash changed, applies the right one once, and discards the
+// rest.
+func Test_agentReview_show_preview_apply_and_discard(t *testing.T) {
+	client, keys := setupDrafting(t)
+	d := newDrafting(t, client, keys, "admin@example.test", "draft")
+	note := noteDocument()
+	note["name"] = "Hall note"
+	group := seedReview(t, client, "admin@example.test",
+		seeded{payload: map[string]any{"name": "Broken", "widgets": []any{}, "layouts": map[string]any{}},
+			diagnostics: []any{map[string]any{"severity": "error", "path": "widgets.0.type", "message": "The panel type is not known."}}},
+		seeded{payload: note})
+
+	status, shown := d.portal(http.MethodGet, d.review(group), nil)
+	if status != http.StatusOK {
+		t.Fatalf("show: %d %v", status, shown)
+	}
+	proposals := list(t, object(t, shown["data"])["proposals"])
+	if len(proposals) != 2 {
+		t.Fatalf("show: %v", shown)
+	}
+	blocked, good := object(t, proposals[0]), object(t, proposals[1])
+	if blocked["blocking"] != true || good["blocking"] != false {
+		t.Fatalf("blocking: %v %v", blocked["blocking"], good["blocking"])
+	}
+	proposal, hash := good["uuid"].(string), good["content_hash"].(string)
+	if status, preview := d.portal(http.MethodGet, d.review(group)+"/proposals/"+proposal+"/preview", nil); status != http.StatusOK ||
+		object(t, preview["data"])["name"] != "Hall note" {
+		t.Fatalf("preview: %d %v", status, preview)
+	}
+
+	// Another person, and the person in a browser that is not signed in, see nothing.
+	vik := tests.NewBrowser(t, client.Client)
+	vik.SignIn("viewer@example.test")
+	if res := vik.Send(http.MethodGet, d.review(group), nil, nil); res.Status != http.StatusNotFound {
+		t.Fatalf("another person opened the review: %d", res.Status)
+	}
+	if res := tests.NewBrowser(t, client.Client).Send(http.MethodGet, d.review(group), nil, nil); res.Status != http.StatusUnauthorized {
+		t.Fatalf("a guest opened the review: %d", res.Status)
+	}
+
+	// The blocked one is refused; a stale hash is a conflict; the right one applies, once.
+	if status, _ := d.portal(http.MethodPost, d.review(group)+"/proposals/"+blocked["uuid"].(string)+"/apply", map[string]any{"content_hash": blocked["content_hash"]}); status != http.StatusUnprocessableEntity {
+		t.Fatalf("a blocked proposal applied: %d", status)
+	}
+	if status, _ := d.portal(http.MethodPost, d.review(group)+"/proposals/"+proposal+"/apply", map[string]any{"content_hash": strings.Repeat("f", 64)}); status != http.StatusConflict {
+		t.Fatalf("a changed proposal applied: %d", status)
+	}
+	status, applied := d.portal(http.MethodPost, d.review(group)+"/proposals/"+proposal+"/apply", map[string]any{"content_hash": hash})
+	if status != http.StatusOK {
+		t.Fatalf("apply: %d %v", status, applied)
+	}
+	made := object(t, object(t, applied["data"])["result"])["dashboard_uuid"].(string)
+	if status, again := d.portal(http.MethodPost, d.review(group)+"/proposals/"+proposal+"/apply", map[string]any{"content_hash": hash}); status != http.StatusOK ||
+		object(t, object(t, again["data"])["result"])["dashboard_uuid"] != made {
+		t.Fatalf("applying again: %d %v", status, again)
+	}
+	if row := value[string](t, client, `select d.access || ' ' || coalesce(r.origin, '') from public.dashboards d join public.dashboard_revisions r on r.dashboard_id = d.id
+		where d.uuid::text = ? order by r.id desc limit 1`, made); row != "restricted agent" {
+		t.Fatalf("the applied dashboard is %q", row)
+	}
+
+	if status, _ := d.portal(http.MethodPost, d.review(group)+"/proposals/"+blocked["uuid"].(string)+"/discard", nil); status != http.StatusNoContent {
+		t.Fatalf("discard: %d", status)
+	}
+	if status, _ := d.portal(http.MethodPost, d.review(group)+"/discard", nil); status != http.StatusNoContent {
+		t.Fatalf("discard all: %d", status)
+	}
+	if status, _ := d.portal(http.MethodGet, d.review(group), nil); status != http.StatusOK {
+		t.Fatal("the review is gone after discarding")
+	}
+}
+
+// A proposed change expires once its dashboard moves past the revision it was made at;
+// the rest of the review applies in one run, which stops at the first that fails.
+func Test_agentReview_apply_all_and_expire(t *testing.T) {
+	client, keys := setupDrafting(t)
+	d := newDrafting(t, client, keys, "admin@example.test", "draft")
+	read := d.call("get_dashboard", map[string]any{"dashboard_uuid": board})
+	change := map[string]any{"name": "B11 board", "widgets": read.Data["widgets"], "layouts": read.Data["layouts"], "tags": []any{"ops"}}
+	first, second := noteDocument(), noteDocument()
+	first["name"], second["name"] = "Note one", "Note two"
+	group := seedReview(t, client, "admin@example.test", seeded{target: board, base: 3, payload: change}, seeded{payload: first}, seeded{payload: second})
+	exec(t, client, `update public.dashboards set revision = revision + 1 where uuid::text = ?`, board)
+
+	_, shown := d.portal(http.MethodGet, d.review(group), nil)
+	proposals := list(t, object(t, shown["data"])["proposals"])
+	expired := object(t, proposals[0])
+	if expired["status"] != "expired" {
+		t.Fatalf("the change is %v after the dashboard moved", expired["status"])
+	}
+	if status, _ := d.portal(http.MethodPost, d.review(group)+"/proposals/"+expired["uuid"].(string)+"/apply",
+		map[string]any{"content_hash": expired["content_hash"]}); status != http.StatusConflict {
+		t.Fatalf("an expired proposal applied: %d", status)
+	}
+	var apply []any
+	for _, each := range proposals[1:] {
+		p := object(t, each)
+		apply = append(apply, map[string]any{"uuid": p["uuid"], "content_hash": p["content_hash"]})
+	}
+	status, stopped := d.portal(http.MethodPost, d.review(group)+"/apply", map[string]any{"proposals": append([]any{map[string]any{"uuid": expired["uuid"], "content_hash": expired["content_hash"]}}, apply...)})
+	if status != http.StatusOK || object(t, stopped["data"])["failed"] == nil || len(list(t, object(t, stopped["data"])["applied"])) != 0 {
+		t.Fatalf("a run with an expired proposal first: %d %v", status, stopped)
+	}
+	status, applied := d.portal(http.MethodPost, d.review(group)+"/apply", map[string]any{"proposals": apply})
+	if status != http.StatusOK || len(list(t, object(t, applied["data"])["applied"])) != 2 || object(t, applied["data"])["failed"] != nil {
+		t.Fatalf("apply all: %d %v", status, applied)
 	}
 }

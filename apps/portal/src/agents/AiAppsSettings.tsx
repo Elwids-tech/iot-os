@@ -83,9 +83,9 @@ export function AiAppsSettings() {
           <PanelHeader>
             <PanelTitle>Agent access</PanelTitle>
             <PanelDescription>
-              Members can connect Claude and other MCP clients to investigate devices and prepare changes. Agents act with
-              each member's own permissions. They never publish, activate, deploy, send device commands or delete, and
-              prepared changes wait for a person to apply them here.
+              Members can connect Claude and other MCP clients to investigate devices and build dashboards. Agents act
+              with each member's own permissions. They never publish, activate, deploy, send device commands, delete or
+              share, and a dashboard an agent makes stays private to its member until they share it.
             </PanelDescription>
           </PanelHeader>
           <PanelContent>
