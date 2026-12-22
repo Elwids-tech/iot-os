@@ -111,6 +111,37 @@ export function useHistory(
   })
 }
 
+/** The states of each boolean or enum source over the range, shared by State history and Stat. */
+export function useStateHistory(
+  org: string,
+  sources: DashboardSource[],
+  view: DashboardView,
+  window: { from: string; to: string },
+  { enabled = true } = {},
+) {
+  const rangeKey = JSON.stringify(view.range)
+  return useQueries({
+    queries: sources.map((source) => ({
+      queryKey: ["dashboard-state-history", org, source.device_uuid, source.parameter_uuid, rangeKey],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        telemetryRequest(signal, () =>
+          api.deviceStateHistory(org, source.device_uuid, {
+            parameter_uuid: source.parameter_uuid,
+            ...(view.range.mode === "relative" ? resolveRange(view.range) : window),
+            max_points: 500,
+          }, signal),
+        ),
+      enabled,
+      staleTime: Infinity,
+      gcTime: 30000,
+      refetchInterval: historyRefresh(view),
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    })),
+  })
+}
+
 /** Where a moved device's readings from before its move were recorded, when they are shared (spec 031). */
 export const recordedInName = (device?: DeviceDetail) =>
   (device?.link?.direction === "moved_from" && device.link.organization_name) ||

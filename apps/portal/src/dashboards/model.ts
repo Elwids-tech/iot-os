@@ -590,11 +590,3 @@ export function appendLayout(
     }),
   )
 }
-/**
- * Font size for a value that fills its container (a panel or a tile): `height` percent of
- * the container's height, capped so the value and its unit (drawn at 0.4em) fit its width.
- */
-export function fillSize(value: string, unit: string, tone: boolean, height = 34) {
-  const ems = 0.62 * value.length + 0.25 * unit.length + (tone ? 0.8 : 0) + 0.2
-  return `clamp(1.25rem, min(${height}cqh, ${(92 / ems).toFixed(1)}cqw), 7rem)`
-}

@@ -8,6 +8,7 @@ import type {
   StatusWidgetConfig,
 } from "@iot-os/api-client"
 import { DEFAULT_VIEW, fileName, MAX_ROWS, MAX_STATE_COLORS, ROW_PITCH, saveFile } from "./model"
+import { STAT_KEYS, STAT_OPTIONS, withStat } from "./stat"
 
 /** The portable part of a dashboard; ids, revision and per-user fields stay behind. */
 export function definition(dashboard: Dashboard): DashboardInput {
@@ -52,6 +53,7 @@ const TYPES = [
 ] as const
 // Config keys per panel type, as the server accepts them.
 const CONFIG_KEYS: Partial<Record<DashboardWidget["type"], string[]>> = {
+  status: ["sources", "columns", "workflow_uuid", "align", "value_size", "unit_style", "detail", "color_mode", "value_layout", "trend"],
   location: ["sources", "workflow_uuid", "location_device_uuids", "geofence_uuid", "show_trails", "show_labels", "trail_window"],
   gauge: ["sources", "min", "max", "range_labels"],
   table: ["sources"],
@@ -124,6 +126,11 @@ function pattern(value: unknown, path: string, test: RegExp, what: string) {
   return value
 }
 
+function flag(value: unknown, path: string) {
+  if (value !== undefined && typeof value !== "boolean") fail(path, "must be a boolean.")
+  return value
+}
+
 function readBand(value: unknown, path: string) {
   const band = object(value, path, ["label", "color"])
   return {
@@ -148,6 +155,7 @@ function readSource(value: unknown, path: string): DashboardSource {
     "base",
     "thresholds",
     "state_colors",
+    "shorten",
   ])
   return {
     device_uuid: pattern(s.device_uuid, `${path}.device_uuid`, UUID, "a UUID"),
@@ -168,6 +176,7 @@ function readSource(value: unknown, path: string): DashboardSource {
       const rule = object(item, at, ["value", "label", "color"])
       return { value: number(rule.value, `${at}.value`), ...readBand({ label: rule.label, color: rule.color }, at) }
     }),
+    ...(flag(s.shorten, `${path}.shorten`) ? { shorten: true } : {}),
     ...(s.state_colors === undefined
       ? {}
       : {
@@ -189,7 +198,7 @@ function readWidget(value: unknown, path: string): DashboardWidget {
   oneOf(w.schema_version, `${path}.schema_version`, [2])
   const at = `${path}.config`
   const c = object(w.config, at, CONFIG_KEYS[type] ?? ["sources", "columns", "workflow_uuid"])
-  const config: StatusWidgetConfig = {
+  let config: StatusWidgetConfig = {
     sources: list(c.sources, `${at}.sources`, 100).map((s, i) => readSource(s, `${at}.sources.${i}`)),
   }
   if (c.workflow_uuid !== undefined)
@@ -213,6 +222,12 @@ function readWidget(value: unknown, path: string): DashboardWidget {
     if (typeof c.alert_limits !== "boolean") fail(`${at}.alert_limits`, "must be a boolean.")
     // Shown is the absent key; only "off" is carried.
     if (!c.alert_limits) config.alert_limits = false
+  }
+  if (type === "status") {
+    // The default is the absent key; only another choice is carried.
+    for (const key of STAT_KEYS)
+      if (c[key] !== undefined) config = withStat(config, key, oneOf<string>(c[key], `${at}.${key}`, STAT_OPTIONS[key]))
+    if (flag(c.trend, `${at}.trend`) === false) config.trend = false
   }
   if (type === "gauge" && c.range_labels !== undefined) {
     if (typeof c.range_labels !== "boolean") fail(`${at}.range_labels`, "must be a boolean.")

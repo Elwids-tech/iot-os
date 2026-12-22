@@ -42,7 +42,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.type", "required|in:" + panelTypes},
 		{"widgets.*.title", "required|string|max:120"},
 		{"widgets.*.description", "nullable|string|max:1000"},
-		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels"},
+		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend"},
 		{"widgets.*.config.sources", "present|array|max:100"},
 		{"widgets.*.config.workflow_uuid", "sometimes|uuid"},
 		{"widgets.*.config.location_device_uuids", "sometimes|array|max:100"},
@@ -52,6 +52,13 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.show_labels", "sometimes|boolean"},
 		{"widgets.*.config.alert_limits", "sometimes|boolean"},
 		{"widgets.*.config.range_labels", "sometimes|boolean"},
+		{"widgets.*.config.align", "sometimes|in:left,center,right"},
+		{"widgets.*.config.value_size", "sometimes|in:auto,sm,md,lg,xl"},
+		{"widgets.*.config.unit_style", "sometimes|in:small,full,raised,name,hidden"},
+		{"widgets.*.config.detail", "sometimes|in:range,change,average,none"},
+		{"widgets.*.config.color_mode", "sometimes|in:value,background,none"},
+		{"widgets.*.config.value_layout", "sometimes|in:stacked,side"},
+		{"widgets.*.config.trend", "sometimes|boolean"},
 		{"widgets.*.config.trail_window", "sometimes|in:1h,6h,24h,7d"},
 		{"widgets.*.config.columns", "sometimes|in:auto,1,2,3,4"},
 		{"widgets.*.config.bucket", "sometimes|in:" + consumptionBuckets},
@@ -63,7 +70,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.devices.*", "array:device_uuid,device_name"},
 		{"widgets.*.config.devices.*.device_uuid", "required|uuid"},
 		{"widgets.*.config.devices.*.device_name", "sometimes|string|max:255"},
-		{"widgets.*.config.sources.*", "array:device_uuid,parameter_uuid,device_name,label,unit,data_type,format,display_widget,precision,color,base,thresholds,state_colors"},
+		{"widgets.*.config.sources.*", "array:device_uuid,parameter_uuid,device_name,label,unit,data_type,format,display_widget,precision,color,base,thresholds,state_colors,shorten"},
 		{"widgets.*.config.sources.*.device_uuid", "required|uuid"},
 		{"widgets.*.config.sources.*.parameter_uuid", "required|uuid"},
 		{"widgets.*.config.sources.*.device_name", "sometimes|string|max:255"},
@@ -73,6 +80,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.sources.*.format", "nullable|string|max:100"},
 		{"widgets.*.config.sources.*.display_widget", "nullable|string|max:100"},
 		{"widgets.*.config.sources.*.precision", "nullable|integer|between:0,10"},
+		{"widgets.*.config.sources.*.shorten", "sometimes|boolean"},
 		{"widgets.*.config.sources.*.color", "required|" + hexColour},
 		{"widgets.*.config.sources.*.base", "required|array:label,color"},
 		{"widgets.*.config.sources.*.base.label", "required|string|max:80"},
@@ -114,6 +122,7 @@ var documentFields = []string{"name", "revision", "widgets", "layouts", "tags", 
 // panelSettings are the settings each panel type takes; the others take sources, cards
 // per row and a workflow.
 var panelSettings = map[string][]string{
+	"status":        {"sources", "columns", "workflow_uuid", "align", "value_size", "unit_style", "detail", "color_mode", "value_layout", "trend"},
 	"location":      {"sources", "workflow_uuid", "location_device_uuids", "geofence_uuid", "show_trails", "show_labels", "trail_window"},
 	"gauge":         {"sources", "min", "max", "range_labels"},
 	"table":         {"sources"},
@@ -121,6 +130,17 @@ var panelSettings = map[string][]string{
 	"device_health": {"sources", "devices"},
 	"consumption":   {"sources", "bucket", "period"},
 	"timeseries":    {"sources", "columns", "workflow_uuid", "alert_limits"},
+}
+
+// statDefaults are what a Stat panel does without a setting. Like alert limits, the
+// default is the absent key, so a saved dashboard never gains it.
+var statDefaults = map[string]string{
+	"align":        "left",
+	"value_size":   "auto",
+	"unit_style":   "small",
+	"detail":       "range",
+	"color_mode":   "value",
+	"value_layout": "stacked",
 }
 
 // gridColumns are the columns of each saved layout.
@@ -315,6 +335,18 @@ func checkPanel(ctx context.Context, organization int64, path string, widget *ph
 			config.Delete("range_labels")
 		} else {
 			config.Set("range_labels", false)
+		}
+	}
+	for key, usual := range statDefaults {
+		if chosen, found := config.Get(key); found && rules.String(chosen) == usual {
+			config.Delete(key)
+		}
+	}
+	if trend, found := config.Get("trend"); found {
+		if filterBoolean(trend) {
+			config.Delete("trend")
+		} else {
+			config.Set("trend", false)
 		}
 	}
 	sources, _ := php.ObjectOf(get(config, "sources"))
@@ -551,6 +583,14 @@ func checkSource(path, kind string, source *php.Object, devices map[string]board
 				return &refused{path + ".state_colors." + ci + ".value", "Colour each state once."}
 			}
 			values[key] = true
+		}
+	}
+	// Only a Stat shortens large numbers, and "in full" is the absent key.
+	if shorten, found := source.Get("shorten"); found {
+		if kind == "status" && numeric && filterBoolean(shorten) {
+			source.Set("shorten", true)
+		} else {
+			source.Delete("shorten")
 		}
 	}
 	thresholds, _ := php.ObjectOf(get(source, "thresholds"))
