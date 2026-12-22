@@ -17,9 +17,8 @@ import { api } from "../lib/api"
 import { RequestError } from "../components/forms"
 import { StateHistoryVisualization } from "../history/StateHistoryVisualization"
 import { displayStates } from "./profileDisplay"
-import { appliedParameters, historyRefresh, resolveRange, sourceKey } from "./model"
-import { recordedInName } from "./panelData"
-import { telemetryRequest } from "./requests"
+import { appliedParameters, sourceKey } from "./model"
+import { recordedInName, useStateHistory } from "./panelData"
 
 export function HistoryStatePanel({
   org,
@@ -37,35 +36,7 @@ export function HistoryStatePanel({
   group?: string
 }) {
   const sources = widget.config.sources
-  const rangeKey = JSON.stringify(view.range)
-  const refreshInterval = historyRefresh(view)
-  const histories = useQueries({
-    queries: sources.map((source) => ({
-      queryKey: [
-        "dashboard-state-history",
-        org,
-        source.device_uuid,
-        source.parameter_uuid,
-        rangeKey,
-      ],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        telemetryRequest(signal, () =>
-          api.deviceStateHistory(org, source.device_uuid, {
-            parameter_uuid: source.parameter_uuid,
-            ...(view.range.mode === "relative"
-              ? resolveRange(view.range)
-              : window),
-            max_points: 500,
-          }, signal),
-        ),
-      staleTime: Infinity,
-      gcTime: 30000,
-      refetchInterval: refreshInterval,
-      refetchIntervalInBackground: false,
-      refetchOnWindowFocus: false,
-      retry: 1,
-    })),
-  })
+  const histories = useStateHistory(org, sources, view, window)
   const deviceIds = [...new Set(sources.map((source) => source.device_uuid))]
   const devices = useQueries({
     queries: deviceIds.map((id) => ({

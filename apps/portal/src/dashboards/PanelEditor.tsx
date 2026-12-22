@@ -82,6 +82,8 @@ import {
 } from "./suggest"
 import { LocationSettings } from "./LocationPanelEditor"
 import { StateColorsSection } from "./StateColorsSection"
+import { StatLookSection } from "./StatLookSection"
+import type { StatSizeNote } from "./stat"
 
 type Widget = DashboardWidget
 type SetWidget = (update: (current: Widget) => Widget) => void
@@ -125,6 +127,7 @@ export function PanelEditor({
   const devices = useDevices(org, source ? [source.device_uuid] : [])
   const sourceDevices = useDevices(org, widget.config.sources.map((s) => s.device_uuid))
   const candidates = candidatesFor(widget.config.sources, (id) => sourceDevices(id)?.data)
+  const [statSizeNote, setStatSizeNote] = useState<StatSizeNote | null>(null)
   const [pendingType, setPendingType] = useState<PanelType | null>(null)
   const profileDecimals = source
     ? profilePrecision(devices(source.device_uuid)?.data, source.parameter_uuid)
@@ -244,6 +247,7 @@ export function PanelEditor({
               <WidgetBody className="overflow-auto">
                 <PanelBody
                   preview
+                  onStatSize={setStatSizeNote}
                   org={org}
                   widget={widget}
                   view={view}
@@ -382,8 +386,15 @@ export function PanelEditor({
               )}
             </FieldGroup>
           </FormSection>
+          {widget.type === "status" && (
+            <StatLookSection
+              config={widget.config}
+              size={statSizeNote}
+              onChange={(config) => setWidget({ ...widget, config })}
+            />
+          )}
           {definition.editor === "parameter-panel" && (
-            <FormSection level={2} title="Display">
+            <FormSection level={2} title={widget.type === "status" ? "Each reading" : "Display"}>
               {widget.type === "gauge" && (
                 <FieldGroup className="grid grid-cols-2 gap-3">
                   {(["min", "max"] as const).map((key) => (
@@ -562,6 +573,33 @@ export function PanelEditor({
                           })
                         }
                       />
+                    </Field>
+                  )}
+                  {widget.type === "status" && numeric(source) && (
+                    <Field>
+                      <Field orientation="horizontal">
+                        <Switch
+                          id="source-shorten"
+                          aria-describedby="source-shorten-help"
+                          checked={source.shorten === true}
+                          onCheckedChange={(shorten) => {
+                            // In full is the absent key, so turning it off leaves nothing behind.
+                            const { shorten: _was, ...plain } = source
+                            const next = shorten ? { ...plain, shorten: true } : plain
+                            setWidget({
+                              ...widget,
+                              config: {
+                                ...widget.config,
+                                sources: widget.config.sources.map((s, index) => (index === selected ? next : s)),
+                              },
+                            })
+                          }}
+                        />
+                        <FieldLabel htmlFor="source-shorten">Shorten large numbers</FieldLabel>
+                      </Field>
+                      <FieldDescription id="source-shorten-help">
+                        12,480 Wh becomes 12.5 kWh, and 12,480 L becomes 12.5K L.
+                      </FieldDescription>
                     </Field>
                   )}
                   {widget.type === "timeseries" && (

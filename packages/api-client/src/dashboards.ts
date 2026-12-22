@@ -15,6 +15,8 @@ export type DashboardSource = {
   thresholds: DashboardThreshold[];
   /** State history: this panel's colour for a boolean or enum value, over the profile's tone. */
   state_colors?: DashboardStateColor[];
+  /** Stat: `true` writes large numbers short (12.5 kWh for 12,480 Wh). Absent means in full; `false` is never stored. */
+  shorten?: boolean;
 };
 export type DashboardStateColor = { value: string | boolean; color: string };
 export type StatusWidgetSource = DashboardSource;
@@ -32,6 +34,16 @@ export type StatusWidgetConfig = {
   alert_limits?: boolean;
   /** Gauge: `false` hides the value written beside each range limit's mark. Absent means shown; `true` is never stored. */
   range_labels?: boolean;
+  /** Stat: how the panel shows its values. Absent means the default, which is never stored. */
+  align?: "left" | "center" | "right";
+  value_size?: "auto" | "sm" | "md" | "lg" | "xl";
+  unit_style?: "small" | "full" | "raised" | "name" | "hidden";
+  /** Stat: the line under a value, about the dashboard's time range. */
+  detail?: "range" | "change" | "average" | "none";
+  color_mode?: "value" | "background" | "none";
+  value_layout?: "stacked" | "side";
+  /** Stat: `false` hides the trend under each value. Absent means shown; `true` is never stored. */
+  trend?: boolean;
   /** Gauge scale; required for gauge panels, min < max. */
   min?: number;
   max?: number;

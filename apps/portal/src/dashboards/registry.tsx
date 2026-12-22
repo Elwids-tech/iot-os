@@ -11,6 +11,7 @@ import {
   TextPanel,
 } from "./ReadoutPanels"
 import { PANEL_LABELS } from "./model"
+import type { StatSizeNote } from "./stat"
 const TimeSeriesPanel = lazy(() => import("./TimeSeriesPanel"))
 const StateHistoryPanel = lazy(() => import("./StateHistoryPanel"))
 const ColorHistoryPanel = lazy(() => import("./ColorHistoryPanel"))
@@ -26,7 +27,7 @@ export const widgetRegistry = {
     label: PANEL_LABELS.status,
     group: "Live values",
     mode: "latest",
-    description: "Latest values with threshold bands and age.",
+    description: "Latest values with their trend, low and high.",
     editor: "parameter-panel",
     version: 2,
     renderer: StatusPanel,
@@ -142,6 +143,8 @@ export type PanelProps = {
   simulation?: { source: string; value: number }
   /** Status panels: per-viewer choice from the panel menu. */
   display?: "cells" | "table"
+  /** Stat: told the size its values settled on, for the editor to explain. */
+  onStatSize?: (note: StatSizeNote) => void
   /** Time series: draw the previous period as ghost lines. */
   compare?: boolean
   /** Time charts on one dashboard share this group, so their crosshairs move together. */

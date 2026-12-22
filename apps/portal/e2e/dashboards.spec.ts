@@ -946,6 +946,47 @@ test("dashboard settings use a side sheet and panels expose fit height", async (
   expect(errors).toEqual([])
 })
 
+test("a Stat's look is chosen in the editor, and a default is saved as nothing", async ({ page }) => {
+  const { calls, dashboards, errors } = await setup(page)
+  await page.goto(basePath + "/first?edit-panel=status")
+  const look = (group: string, choice: string) =>
+    page.getByRole("radiogroup", { name: group, exact: true }).or(page.getByRole("group", { name: group, exact: true })).getByRole("radio", { name: choice, exact: true })
+  const tile = page.locator("[data-slot=stat-tile]")
+  // The fixture's readings run from 20 to 24, over the dashboard's six hours.
+  await expect(tile).toContainText("Low 20")
+  await expect(tile).toContainText("high 24")
+  await expect(tile.locator("[data-slot=stat-trend]")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Reset to defaults", exact: true })).toBeDisabled()
+
+  await look("Alignment", "Right").click()
+  await expect(tile).toHaveAttribute("data-align", "right")
+  await look("Unit", "By name: beside the reading's name").click()
+  await expect(tile).toContainText("(C)")
+  await look("Line under the value", "Change").click()
+  await expect(tile).toContainText("in 6 h")
+  await look("Text size", "S, small").click()
+  await expect(tile.locator("[data-slot=widget-value]")).toHaveCSS("font-size", "20px")
+  await page.getByLabel("Show the trend", { exact: true }).click()
+  await expect(tile.locator("[data-slot=stat-trend]")).toHaveCount(0)
+  await page.getByLabel("Shorten large numbers", { exact: true }).click()
+  // Back to a default: no key is kept.
+  await look("Unit", "Small, after the value").click()
+
+  await page.getByRole("button", { name: "Apply to dashboard", exact: true }).click()
+  await page.getByRole("button", { name: "Save dashboard", exact: true }).click()
+  await expect.poll(() => calls.writes).toBe(1)
+  const config = dashboards[0].widgets[0].config
+  expect(config).toMatchObject({ align: "right", detail: "change", value_size: "sm", trend: false })
+  expect("unit_style" in config).toBe(false)
+  expect(config.sources[0].shorten).toBe(true)
+
+  await page.goto(basePath + "/first?edit-panel=status")
+  await page.getByRole("button", { name: "Reset to defaults", exact: true }).click()
+  await expect(tile).toHaveAttribute("data-align", "left")
+  await expect(tile.locator("[data-slot=stat-trend]")).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test("dragging and duplication stay in the draft until Save", async ({
   page,
 }) => {

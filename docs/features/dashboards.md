@@ -110,7 +110,7 @@ keys.
 
 | Type | Shows | Config |
 | --- | --- | --- |
-| `status` | Latest values with threshold bands and one freshness line | parameter `sources`, thresholds |
+| `status` | [Stat](#stat-panels): latest values with their trend, a line about the time range and one freshness line | parameter `sources`, thresholds, `align`, `value_size`, `unit_style`, `detail`, `color_mode`, `value_layout`, `trend`; `shorten` per source |
 | `gauge` | Up to four values on a radial scale with bands | `min` < `max`, 1–4 numeric sources |
 | `table` | Latest values of any type in rows | 1–100 sources |
 | `controls` | Writable parameters that follow reported state ([devices](devices.md#commands-and-controls)) | sources, `columns` |
@@ -127,9 +127,38 @@ Panels read the applied profile's display hints when they render, so profile lab
 tone and range changes apply to existing panels. Parameter choices come from
 applied (or last applied) configurations, not from the latest measurements.
 
+### Stat panels
+
+A `status` panel draws one tile per reading
+([`StatusPanel.tsx`](../../apps/portal/src/dashboards/StatusPanel.tsx), the kit's
+`StatTile`). Its display settings sit under **Look** in the panel editor:
+
+| Setting | Choices (default first) |
+| --- | --- |
+| `align` | `left`, `center`, `right`; side by side ignores it |
+| `value_size` | `auto`, `sm` 20 px, `md` 28 px, `lg` 36 px, `xl` 56 px |
+| `unit_style` | `small`, `full`, `raised`, `name` (beside the reading's name), `hidden`; a currency symbol goes before the number |
+| `detail` | `range` (low and high), `change`, `average`, `none`, over the dashboard's time range |
+| `color_mode` | `value` (a warning or critical value takes its colour), `background`, `none` |
+| `value_layout` | `stacked`, `side` |
+| `trend` | shown; `false` hides it |
+| `shorten` (per source) | in full; `true` writes 12,480 Wh as 12.5 kWh |
+
+- **The default is the absent key.** The API and the importer drop it, so dashboards
+  saved earlier are not rewritten.
+- **One size per panel.** `statFit` ([`stat.ts`](../../packages/ui/src/lib/stat.ts))
+  picks it from the tile's measured size and the widest value. A small tile drops the
+  trend first, then the line; the name and value always stay. The editor says when a
+  chosen size does not fit, and which value is too long.
+- **History only where it shows.** The panel asks for history when it has room for the
+  trend or the line, and shares the chart panels' cache.
+- **Go build only** ([ADR-060](../adr/ADR-060-new-work-in-the-go-build.md)). The PHP build refuses a dashboard
+  that uses one of these settings; a dashboard on the defaults saves on both.
+
 ### Latest values versus history
 
-- **Status-like panels** show the latest value regardless of the time range. Each
+- **Status-like panels** show the latest value regardless of the time range; only a
+  Stat's trend and the line under its value follow the range. Each
   Status panel has one freshness line (Live, or Stale / "N of M stale"); stale or
   inactive readings never get healthy threshold colours.
 - **Charts** use the device history API, which the portal always calls in observed

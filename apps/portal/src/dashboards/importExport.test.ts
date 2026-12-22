@@ -99,6 +99,25 @@ describe("import", () => {
     expect(parse(withWidget({ id: "s", schema_version: 2, type: "status", title: "Stat", description: "", config: { sources: [source], range_labels: false } })).errors).not.toEqual([])
   })
 
+  it("carries a Stat's display settings, and no default", () => {
+    const stat = { id: "s", schema_version: 2, type: "status", title: "Stat", description: "", config: { sources: [source] } }
+    const chosen = { align: "right", value_size: "xl", unit_style: "raised", detail: "change", color_mode: "background", value_layout: "side", trend: false }
+    const file = exportFile({ ...withWidget({ ...stat, config: { sources: [{ ...source, shorten: true }], ...chosen } }), uuid: "x" } as unknown as Dashboard)
+    expect(parse(file).errors).toEqual([])
+    const back = parse(file).definitions[0].widgets[0].config
+    expect(back).toMatchObject(chosen)
+    expect(back.sources[0].shorten).toBe(true)
+    const usual = { align: "left", value_size: "auto", unit_style: "small", detail: "range", color_mode: "value", value_layout: "stacked", trend: true }
+    const plain = parse(withWidget({ ...stat, config: { sources: [{ ...source, shorten: false }], ...usual } }))
+    expect(plain.errors).toEqual([])
+    for (const key of Object.keys(usual)) expect(key in plain.definitions[0].widgets[0].config).toBe(false)
+    expect("shorten" in plain.definitions[0].widgets[0].config.sources[0]).toBe(false)
+    expect(parse(withWidget({ ...stat, config: { sources: [source], align: "middle" } })).errors).not.toEqual([])
+    expect(parse(withWidget({ ...stat, config: { sources: [source], trend: "no" } })).errors[0]).toContain("trend must be a boolean.")
+    // No other panel takes them.
+    expect(parse(withWidget({ ...stat, type: "timeseries", config: { sources: [source], align: "right" } })).errors).not.toEqual([])
+  })
+
   it("round trips GPS configuration and rejects malformed map settings", () => {
     const config = { sources: [], location_device_uuids: [device], geofence_uuid: parameter, show_trails: false, show_labels: true, trail_window: "7d" }
     const gps = { id: "gps", schema_version: 2, type: "location", title: "GPS", description: "", config }
