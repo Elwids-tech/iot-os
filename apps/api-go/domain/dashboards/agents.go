@@ -19,7 +19,9 @@ import (
 // save makes, the save itself with the version's origin, and dashboards found as the
 // person sees them. Nothing here answers a request; domain/agents does.
 
-// AgentOrigin is the origin a version saved from an agent's proposal records.
+// AgentOrigin is the origin a version saved by an agent records. A dashboard an agent
+// creates starts restricted, with no shares: private to its person until they share it
+// (ADR-064).
 const AgentOrigin = "agent"
 
 // Problem is one reason a document fails the check: the field and the message a portal
@@ -65,6 +67,7 @@ type Board struct {
 	Name     string
 	Revision int64
 	Archived bool
+	Access   string
 	Folder   php.Value
 	Tags     php.Value
 	Widgets  php.Value
@@ -92,7 +95,7 @@ func Find(ctx context.Context, in *access.Context, uuid string) (*Board, error) 
 }
 
 func boardOf(dashboard row, can abilities) *Board {
-	board := &Board{ID: dashboard.ID, UUID: dashboard.UUID, Name: dashboard.Name, Revision: dashboard.Revision, Archived: dashboard.ArchivedAt != nil,
+	board := &Board{ID: dashboard.ID, UUID: dashboard.UUID, Name: dashboard.Name, Revision: dashboard.Revision, Archived: dashboard.ArchivedAt != nil, Access: dashboard.Access,
 		Folder: name(dashboard.Folder), Tags: decoded(dashboard.Tags), Widgets: decoded(dashboard.Widgets), Layouts: decoded(dashboard.Layouts),
 		Defaults: decoded(dashboard.Defaults), CanView: can.view, CanEdit: can.edit && dashboard.ArchivedAt == nil}
 	if board.Tags == nil {

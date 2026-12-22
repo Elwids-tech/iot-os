@@ -454,6 +454,13 @@ and check (`apps/api-go/domain/dashboards`) and its rewrite onto other devices
 - [ ] T078 [US5] Build apps/portal/src/agents/ReviewPage.tsx at `organizations/:organizationUuid/agent-reviews/:groupUuid` for `dashboard` proposals: a `Panel` per proposal (summary, agent and time, diagnostics, omitted panels, **Apply** and **Discard**), a read-only preview with live data using the dashboard panels' existing components, a compact table when a group holds many copies, and a sticky "Apply all (n)" bar with `ref={keepToastsAbove}`; stale, expired and applied states shown
 - [x] T093 [P] [US5] Extend apps/portal/e2e/agents.spec.ts for the review page (preview, apply one, apply all, stale) with an axe scan (done in apps/portal/e2e/agents-reach.spec.ts with spec 044: preview and apply all in the portal; apply one and stale proposals are covered by the Go feature tests)
 - [ ] T080 [US5] Extend docs/features/agents.md with dashboards and copies, then rebuild the Go API family and `portal` (`IOT_API_BUILD=go`) and run quickstart B7
+
+**Amendment 2026-12-22 (ADR-064): agents save dashboards directly**
+
+- [x] T094 [US5] ADR-064, constitution principle V (2.0.0), this story, FR-026, FR-026a, FR-026b, FR-028 and contracts/mcp-tools.md
+- [x] T095 [US5] Replace `prepare_dashboard`, `prepare_dashboard_copies` and `get_review_status` with `save_dashboard` and `copy_dashboard` in apps/api-go/domain/agents/drafts.go and `contracts/agents/go-tools.json`; a dashboard an agent creates starts restricted with no shares (apps/api-go/domain/dashboards/saving.go); the Go build's server instructions say so
+- [x] T096 [P] [US5] Go tests: a failed check saves nothing, a new dashboard is the person's and private, a change keeps access and refuses a moved revision, copies skip what fails and save the rest (100 in one call within 60,000 characters), permissions, and the review page on stored proposals
+- [x] T097 [US5] Portal wording for **Read and drafts** and the AI apps panel; docs/features/agents.md "Dashboards"
 ---
 
 ## Phase 8: Polish and cross-cutting concerns (PR 8)

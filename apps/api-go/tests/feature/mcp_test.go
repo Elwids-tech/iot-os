@@ -187,7 +187,8 @@ func Test_mcp_tool_catalogue(t *testing.T) {
 // withGoTools changes the PHP application's recorded tool lists to this build's: its
 // own tools (contracts/agents/go-tools.json) follow the PHP application's, those a read
 // connection may use for one, all of them for a connection that also prepares drafts.
-// A page that stops before the PHP tools end is unchanged.
+// A page that stops before the PHP tools end is unchanged. The server's instructions
+// become this build's (withGoInstructions).
 func withGoTools(t *testing.T) func(name string, body []byte) []byte {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../contracts/agents/go-tools.json")
@@ -217,6 +218,7 @@ func withGoTools(t *testing.T) func(name string, body []byte) []byte {
 	extra := map[string][]any{"mcp.tools": read, "mcp.tools.many": read, "mcp.tools.last": read, "mcp.tools.bad-cursor": read, "mcp.latest.tools": read, "mcp.tools.drafts": all}
 
 	return func(name string, body []byte) []byte {
+		body = withGoInstructions(body)
 		more, listed := extra[name]
 		if !listed {
 			return body
@@ -235,4 +237,23 @@ func withGoTools(t *testing.T) func(name string, body []byte) []byte {
 
 		return changed
 	}
+}
+
+// phpClosing ends the PHP application's instructions, which still speak of reviews;
+// this build's agents save dashboards instead (ADR-064).
+const phpClosing = "Never ask the person for passwords, keys or device credentials. Prepared changes are proposals: give the person the `review_url` so they can review and apply them."
+
+// withGoInstructions changes the instructions in a recorded answer to this build's: the
+// same, but for how they end, which depends on the connection's access level.
+func withGoInstructions(body []byte) []byte {
+	text := string(body)
+	if !strings.Contains(text, phpClosing) {
+		return body
+	}
+	closing := "Never ask the person for passwords, keys or device credentials."
+	if strings.Contains(text, "with Read and drafts access") {
+		closing += " Dashboards you save are the person's and start private to them (a change keeps a dashboard's access): give them the `portal_url` so they can open it, ask for changes, and share it when they choose."
+	}
+
+	return []byte(strings.ReplaceAll(text, phpClosing, closing))
 }

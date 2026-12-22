@@ -58,7 +58,8 @@ belongs to a partner application acting for a person (ADR-033), an agent's clien
 be connected at it, the database refuses an `operate` connection without an application,
 and `/mcp` refuses a connection at it. Every tool today needs only `read`
 ([`PlatformServer::TOOLS`](../../apps/api/app/Domain/Agents/Mcp/PlatformServer.php)), so
-`draft` grants nothing more yet: no tool prepares changes. It ends when any of these
+on the PHP build `draft` grants nothing more: no tool there writes. On the Go build it
+also saves dashboards ([Dashboards](#dashboards)). A connection ends when any of these
 happens:
 
 - the person or an administrator disconnects it;
@@ -180,12 +181,36 @@ organization ([spec 044](../../specs/044-agents-across-organizations/spec.md),
 The PHP build refuses a connection across organizations at `/mcp` and asks the person
 to connect one organization.
 
+## Dashboards
+
+On the Go build, a **Read and drafts** connection also builds dashboards for the person
+([ADR-064](../adr/ADR-064-agents-save-dashboards.md)):
+
+| Tool | Permission | What it does |
+| --- | --- | --- |
+| `list_dashboards` | `Dashboard.view` | The dashboards the person may open (read connections too) |
+| `get_dashboard` | `Dashboard.view` | One dashboard's panels, layouts, revision and the devices it shows (read connections too) |
+| `save_dashboard` | `Dashboard.create`, or edit on the dashboard | Saves a new dashboard, or a change at the revision the agent read; a dashboard that has moved on is refused with a conflict |
+| `copy_dashboard` | `Dashboard.create` | Saves copies of a one-device dashboard onto up to 100 devices, leaving out panels a device cannot show and skipping copies that fail the check |
+
+- Every save is checked as a portal save is; a save that fails changes nothing and the
+  answer lists what failed.
+- The save is the person's: they own a new dashboard, and it starts with restricted
+  access and no shares, so only they (and people who manage dashboards) can open it
+  until they share it with **Share**. A change keeps the dashboard's access.
+- Each save is a revision marked `agent` in the dashboard's history and activity, so
+  the person can restore an earlier one. Agents cannot delete dashboards or change who
+  can see them.
+- The answer gives the dashboard's `portal_url` to hand to the person.
+
 ## Reviews
 
-Proposals an agent prepares (`prepare_dashboard`, `prepare_dashboard_copies`, Go build
-only) are reviewed at `/organizations/{organization}/agent-reviews/{group}`, the
-`review_url` the tool returns: each proposal with its checks and a read-only preview,
-applied or discarded one at a time or together. Nothing changes until it is applied.
+Drafts an agent prepares for a person to apply are reviewed at
+`/organizations/{organization}/agent-reviews/{group}`: each proposal with its checks and
+a read-only preview, applied or discarded one at a time or together. Nothing changes
+until it is applied. No tool prepares proposals since dashboards are saved directly
+(ADR-064); dashboard reviews prepared before then can still be applied until they
+expire, and the page stays for the onboarding drafts spec 004 plans.
 
 ## Oversight
 

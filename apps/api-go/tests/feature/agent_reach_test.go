@@ -101,30 +101,30 @@ func Test_agent_reach_member_works_in_each_organization(t *testing.T) {
 	}
 }
 
-// A dashboard prepared in one organization stays there: a review cannot be extended
-// from another, and the person's permissions in each decide.
+// A dashboard saved in one organization stays there: the organization named decides
+// where it is saved and whose permissions apply, and a dashboard of one organization
+// cannot be changed through another.
 func Test_agent_reach_drafts_stay_in_their_organization(t *testing.T) {
 	agent, _, acme, harbour := reachSetup(t)
-	prepared := agent.call("prepare_dashboard", map[string]any{"organization_uuid": acme, "name": "Reach board", "summary": "A board in Acme.",
-		"task_title": "Reach", "document": map[string]any{"widgets": []any{}}})
-	if prepared.failed {
-		t.Fatalf("prepare in Acme: %+v", prepared)
+	saved := agent.call("save_dashboard", map[string]any{"organization_uuid": acme, "name": "Reach board", "document": map[string]any{"widgets": []any{}, "layouts": map[string]any{}}})
+	if saved.failed {
+		t.Fatalf("save in Acme: %+v", saved)
 	}
-	group := prepared.Data["group_id"].(string)
-	if !strings.Contains(prepared.Data["review_url"].(string), "/organizations/"+acme+"/agent-reviews/"+group) {
-		t.Errorf("review url %s", prepared.Data["review_url"])
+	made := object(t, saved.Data["dashboard"])
+	if !strings.Contains(made["portal_url"].(string), "/organizations/"+acme+"/dashboards/"+made["uuid"].(string)) {
+		t.Errorf("portal url %s", made["portal_url"])
 	}
-	elsewhere := agent.call("prepare_dashboard", map[string]any{"organization_uuid": harbour, "group_id": group, "name": "Elsewhere",
-		"summary": "Into Acme's review.", "document": map[string]any{"widgets": []any{}}})
-	if elsewhere.Error.Code != "not_found" && elsewhere.Error.Code != "invalid_input" {
-		t.Fatalf("Acme's review from Harbour Shop: %+v", elsewhere)
+	elsewhere := agent.call("save_dashboard", map[string]any{"organization_uuid": harbour, "dashboard_uuid": made["uuid"], "revision": 1, "name": "Elsewhere",
+		"document": map[string]any{"widgets": []any{}, "layouts": map[string]any{}}})
+	if elsewhere.Error.Code != "not_found" && elsewhere.Error.Code != "permission" {
+		t.Fatalf("Acme's dashboard changed from Harbour Shop: %+v", elsewhere)
 	}
-	if status := agent.call("get_review_status", map[string]any{"organization_uuid": harbour, "group_id": group}); !status.failed {
-		t.Fatalf("Acme's review read from Harbour Shop: %+v", status)
-	}
-	in := value[string](t, agent.client, `select o.slug from public.agent_proposal_groups g join public.organizations o on o.id = g.organization_id`)
+	in := value[string](t, agent.client, `select o.slug from public.dashboards d join public.organizations o on o.id = d.organization_id where d.name = 'Reach board'`)
 	if in != "acme-manufacturing" {
-		t.Errorf("the review is in %s", in)
+		t.Errorf("the dashboard is in %s", in)
+	}
+	if n := value[int64](t, agent.client, `select count(*) from public.dashboards where name = 'Elsewhere'`); n != 0 {
+		t.Error("the change through Harbour Shop was saved")
 	}
 }
 
