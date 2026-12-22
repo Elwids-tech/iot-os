@@ -31,7 +31,11 @@ Passing tests and typechecks do not update what Docker serves.
 on PostgreSQL with TimescaleDB), Go tests against TimescaleDB and NATS, the
 TypeScript typechecks, lint, unit tests and builds, the portal specs that mock the
 API, the adapter sandbox, and the Python tooling tests, contract checker and
-documentation link check. A pull request runs only the jobs its changes can affect
+documentation link check. The end-to-end specs run as three jobs side by side (the
+portal's mocked specs in two halves, then the installable app with admin), and the
+required check `Portal and admin end-to-end (mocked API)` is a job that passes when
+all three did: main's ruleset names its checks, so a job it requires keeps its name
+when the work behind it is split. A pull request runs only the jobs its changes can affect
 ([`changed_areas.py`](../../tooling/ci/changed_areas.py)). A push to `main` runs them
 all but the PHP suite, which is skipped when nothing it checks has changed since the
 last commit where it passed on `main`; after a failed or cancelled run the next push
@@ -196,6 +200,9 @@ node tooling/api-conformance.mjs --report
   and the Go application's role. It does nothing when the template already matches the
   checkout: the PHP application's code, configuration, routes, migrations and seeders. Each test package
   copies it with `CREATE DATABASE ... TEMPLATE`. Never point it at a stack's server.
+  CI keeps a built template for the rest of its UTC day, as the files of the server it
+  was built on ([`ci-database`](../../tooling/api-go/ci-database)), so only a run that
+  changes what the template is built from, or the day's first, builds it.
 - **The contract check.** Every response a test receives for an operation the build
   serves is validated against `contracts/openapi/openapi.json`; a wrong body or an
   undocumented status fails the test. Each response is also written to

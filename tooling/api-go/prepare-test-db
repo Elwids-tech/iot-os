@@ -10,7 +10,9 @@
 # iot_api_go are created on that server. Never point it at a stack's database server.
 # Needs PHP with apps/api's dependencies installed, Go, and Node for the pre-build step.
 # It does nothing when the template was already built from this checkout's migrations
-# and seeders; --force rebuilds it anyway.
+# and seeders; --force rebuilds it anyway. --fingerprint prints what the template is
+# built from, as one hash, and needs no server: CI names its kept copy by it
+# (tooling/api-go/ci-database).
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
