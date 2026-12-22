@@ -201,6 +201,9 @@ It:
   that file again on every deploy and drops the route, and a source polling it stops
   on the first 404 until a signed-in person resumes it;
 - runs the restore drill unless told `--skip-drill` (say why in the ship notes).
+- after a ship finished by hand (its `ship.log` in the release folder ends `EXIT=0`),
+  the same command skips to the steps after the ship instead of stopping at "the pilot
+  already runs".
 
 Keep the running application manifest and the tooling commit separate:
 documentation or tooling commits do not change running image digests. Ship one with

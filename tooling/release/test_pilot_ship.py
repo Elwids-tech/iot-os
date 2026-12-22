@@ -1,8 +1,12 @@
 """Shipping to the pilot in one command: the order of its steps, what it resumes and the host helpers."""
 import json
+import os
 from pathlib import Path
+import re
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 
@@ -24,7 +28,9 @@ class FakeShell:
     def __init__(self, runs=None):
         self.calls: list[str] = []
         self.runs = runs or {}  # run id -> list of statuses it reports in turn
-        self.exits: dict[str, str] = {}
+        self.exits: dict[str, str | list[str]] = {}  # log -> its EXIT= line, or the lines it shows in turn
+        self.current = RUNNING
+        self.route_count = "0"
 
     def local(self, argv, check=True, cwd=None):
         self.calls.append("local " + " ".join(argv))
@@ -42,9 +48,14 @@ class FakeShell:
     def ssh(self, command, check=True, stdin=None):
         self.calls.append("ssh " + command)
         if "current-release.json" in command and command.startswith("cat"):
-            return json.dumps({"commit": RUNNING})
+            return json.dumps({"commit": self.current})
         if "grep '^EXIT=' " in command:
-            return self.exits.get(command.split("grep '^EXIT=' ")[1].split()[0].rsplit("/", 1)[1], "EXIT=0") + "\n"
+            answer = self.exits.get(command.split("grep '^EXIT=' ")[1].split()[0].rsplit("/", 1)[1], "EXIT=0")
+            if isinstance(answer, list):
+                answer = answer.pop(0) if len(answer) > 1 else answer[0]
+            return answer + "\n"
+        if command.startswith("grep -c "):
+            return self.route_count + "\n"
         if "Preflight" in command or "--preflight" in command:
             return "Running release.\nPreflight passed for 718d839c54ee. Nothing was changed.\n"
         return ""
@@ -103,9 +114,26 @@ class Plan(unittest.TestCase):
 
     def test_shipping_what_already_runs_is_refused(self):
         shell = FakeShell()
-        shell.ssh = lambda command, check=True, stdin=None: json.dumps({"commit": COMMIT})
+        shell.current = COMMIT
+        shell.exits["ship.log"] = ""  # not shipped from this release's folder
         with self.assertRaisesRegex(pilot_ship.Failure, "already runs 718d839"):
             ship(shell).plan(True, False)
+
+    def test_shipping_what_already_runs_is_refused_when_its_ship_failed(self):
+        shell = FakeShell()
+        shell.current = COMMIT
+        shell.exits["ship.log"] = "EXIT=1"
+        with self.assertRaisesRegex(pilot_ship.Failure, "already runs 718d839"):
+            ship(shell).plan(True, False)
+
+    def test_a_release_shipped_by_hand_carries_on_after_the_ship(self):
+        shell = FakeShell()
+        shell.current = COMMIT  # ship.log in 718d839-go ends EXIT=0
+        s = ship(shell, "go")
+        s.plan(False, False)  # nothing left to ship, so no --yes is needed
+        self.assertTrue(s.shipped)
+        self.assertTrue(any("carrying on after the ship" in line for line in s.said))
+        self.assertTrue(any("grep '^EXIT=' /srv/elwids/private/releases/718d839-go/ship.log" in c for c in shell.calls))
 
     def test_it_will_not_ship_without_a_yes_when_nobody_can_answer(self):
         with self.assertRaisesRegex(pilot_ship.Failure, "pass --yes"):
@@ -195,6 +223,24 @@ class Resume(unittest.TestCase):
             later.run(args)
             self.assertEqual(later.ran, ["ship", "after"])
 
+    def test_a_rerun_after_a_ship_by_hand_runs_only_the_after_step(self):
+        with tempfile.TemporaryDirectory() as state:
+            first, args = self.stubbed(state)
+            first.step_ship = unittest.mock.Mock(side_effect=pilot_ship.Failure("the ship hung; finished by hand"))
+            with self.assertRaises(pilot_ship.Failure):
+                first.run(args)
+            again, args = self.stubbed(state)
+            again.sh.current = COMMIT
+            again.run(args)
+            self.assertEqual(again.ran, ["after"])
+
+    def test_a_rerun_with_no_state_after_a_ship_by_hand_runs_only_the_after_step(self):
+        with tempfile.TemporaryDirectory() as state:
+            s, args = self.stubbed(state, restart=True)
+            s.sh.current = COMMIT
+            s.run(args)
+            self.assertEqual(s.ran, ["after"])
+
     def test_skipping_the_drill_is_said_and_not_run(self):
         with tempfile.TemporaryDirectory() as state:
             s, args = self.stubbed(state, skip_drill=True)
@@ -238,6 +284,56 @@ class OnTheHost(unittest.TestCase):
         s.commit, s.running = COMMIT, RUNNING
         s.step_ship()
         self.assertFalse(any("setsid" in c for c in shell.calls))
+
+
+class Detaching(unittest.TestCase):
+    """What is started in the background must not hold the ssh call open (2026-12-22: 55 minutes)."""
+
+    LAUNCH = re.compile(r"&& \{ setsid nohup .+ > (\S+) 2>&1 < /dev/null & \}$")
+
+    def launches(self, shell):
+        return [c for c in shell.calls if "setsid" in c]
+
+    def test_the_route_keeper_and_the_ship_are_each_backgrounded_alone(self):
+        shell = FakeShell()
+        shell.exits["ship.log"] = ["", "EXIT=0"]  # not shipped yet, then the ship's own line
+        shell.route_count = "1"
+        config = {**CONFIG, "PILOT_KEEP_ROUTE": "/sim/*"}
+        s = pilot_ship.Ship(shell, config, "main", "go", Path(tempfile.mkdtemp()), say=lambda line: None, sleep=lambda seconds: None)
+        s.commit, s.running = COMMIT, RUNNING
+        s.step_ship()
+        keeper, ship_run = self.launches(shell)
+        self.assertIn("keep_route.py", keeper)
+        self.assertEqual(self.LAUNCH.search(keeper).group(1), "watch.log")
+        self.assertIn("ship.py", ship_run)
+        self.assertEqual(self.LAUNCH.search(ship_run).group(1), "ship.log")
+
+    def test_the_drill_is_backgrounded_alone(self):
+        shell = FakeShell()
+        s = ship(shell)
+        s.commit = COMMIT
+        s.step_drill()
+        (launch,) = self.launches(shell)
+        self.assertEqual(self.LAUNCH.search(launch).group(1), "drill.log")
+
+    def test_a_backgrounded_command_lets_the_shell_return_at_once(self):
+        # A real shell, with stdout a pipe as it is over ssh. `setsid` is Linux only, so
+        # a stand-in runs the command as it is.
+        with tempfile.TemporaryDirectory() as folder:
+            bin_dir = Path(folder) / "bin"
+            bin_dir.mkdir()
+            (bin_dir / "setsid").write_text('#!/bin/sh\nexec "$@"\n')
+            (bin_dir / "setsid").chmod(0o755)
+            env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            command = f"cd {folder} && : > done.log && " + pilot_ship.background("sh -c 'sleep 3; echo EXIT=0 >> done.log'", "out.log")
+            began = time.monotonic()
+            subprocess.run(["sh", "-c", command], capture_output=True, text=True, env=env, timeout=10, check=True)
+            self.assertLess(time.monotonic() - began, 2)
+            for _ in range(60):
+                if "EXIT=0" in (Path(folder) / "done.log").read_text():
+                    break
+                time.sleep(0.1)
+            self.assertIn("EXIT=0", (Path(folder) / "done.log").read_text())
 
 
 class StageRelease(unittest.TestCase):
