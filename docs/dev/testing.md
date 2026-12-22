@@ -41,10 +41,11 @@ night. A pull request that changes the PHP application alone does not run it.
 tags and manual dispatch. It runs CI only for what `main`'s CI has not already passed
 on the same commit
 ([`ci_reuse.py`](../../tooling/release/ci_reuse.py): nothing, the Go build's suite
-alone, or all of CI for a commit not on `main`, a red or unfinished run, or any doubt),
-then the live adapter protocol test and the Mosquitto acceptance check, then builds
-the release images. Dispatch a release after `main`'s CI on that commit has finished. Run the relevant
-subset locally before you push.
+alone, or all of CI for a commit not on `main`, a red run, or any doubt). While
+`main`'s CI on the commit is still running, it waits for that run, up to 40 minutes,
+instead of running the same suites beside it. Then come the live adapter protocol test
+and the Mosquitto acceptance check, then the release images. Run the relevant subset
+locally before you push.
 
 ## Contract checker
 

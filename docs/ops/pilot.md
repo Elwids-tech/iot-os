@@ -176,7 +176,9 @@ installed on either server.
 [`tooling/release/pilot_ship.py`](../../tooling/release/pilot_ship.py) runs steps 1 to 5
 from the operator's machine, then pulls the adapter runtime image, reads the
 containers and alerts, and moves `DOCS_HOSTED_REF`. A ship by hand took about 55
-minutes, mostly waiting between commands; the script runs back to back in about 25.
+minutes, mostly waiting between commands; the script takes about 35 (12-22). Run right
+after a merge, the release waits for `main`'s CI on the commit (about 20 minutes) and
+then builds in about 5.
 
 ```sh
 python3 tooling/release/pilot_ship.py --api-build go            # asks before it ships
