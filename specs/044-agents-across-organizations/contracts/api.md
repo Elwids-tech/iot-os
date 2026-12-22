@@ -35,8 +35,8 @@ operations are Go only, under `go_operations` in `contracts/openapi/supplements/
   person can open (every organization for a super administrator), each with
   `available`, `reason` and `can_manage` as before.
 - `DELETE /v1/organizations/{organization}/agent-connections/{connection}`: for a wider
-  connection, records a stop for this organization (`agents.connection_stopped` in its
-  activity log) and does not revoke it.
+  connection, records a stop for this organization (`agents.connection_revoked` in its
+  activity log, with `stopped_here_only: true`) and does not revoke it.
 - `GET /v1/organizations/{organization}/agent-connections/{connection}/activity`: only
   calls recorded in this organization; a wider connection is found as in the index.
 

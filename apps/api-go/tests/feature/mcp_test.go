@@ -202,6 +202,10 @@ func withGoTools(t *testing.T) func(name string, body []byte) []byte {
 	}
 	var read, all []any
 	for _, tool := range catalogue.Tools {
+		// Offered only on a connection to all of a person's organizations (spec 044).
+		if tool["name"] == "list_organizations" {
+			continue
+		}
 		level := tool["access_level"]
 		delete(tool, "access_level")
 		delete(tool, "permission")

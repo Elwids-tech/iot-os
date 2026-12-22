@@ -2462,6 +2462,10 @@ export class ApiClient {
   approveAgentAuthorization(values: { auth_token: string; organization_uuid: string; access_level: import("./agents").AgentAccessLevel }) {
     return this.data<import("./agents").AgentAuthorizationDecision>("/api/v1/agent-authorizations/approve", "POST", values)
   }
+  /** Connect the waiting agent to every organization the person can open (spec 044, Go build only). */
+  approveAgentAuthorizationForAll(values: { auth_token: string; access_level: "read" | "draft" }) {
+    return this.data<import("./agents").AgentAuthorizationDecision>("/api/v1/agent-authorizations/approve-all", "POST", values)
+  }
   /** The signed-in person's agent connections in every organization. */
   myAgentConnections() {
     return this.data<import("./agents").AgentConnection[]>("/api/v1/me/agent-connections")
@@ -2475,6 +2479,10 @@ export class ApiClient {
   }
   disconnectAgent(org: string, connection: string) {
     return this.request<null>(`/api/v1/organizations/${encodeURIComponent(org)}/agent-connections/${encodeURIComponent(connection)}`, { method: "DELETE" })
+  }
+  /** One of the person's own connections' calls in every organization (spec 044, Go build only). */
+  myAgentActivity(connection: string, page = 1) {
+    return this.request<import("./agents").AgentActivityPage>(`/api/v1/me/agent-connections/${encodeURIComponent(connection)}/activity?page=${page}`)
   }
   agentActivity(org: string, connection: string, page = 1) {
     return this.request<import("./agents").AgentActivityPage>(`/api/v1/organizations/${encodeURIComponent(org)}/agent-connections/${encodeURIComponent(connection)}/activity?page=${page}`)

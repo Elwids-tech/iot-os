@@ -452,7 +452,7 @@ and check (`apps/api-go/domain/dashboards`) and its rewrite onto other devices
 **PR 7c (the portal)**
 
 - [ ] T078 [US5] Build apps/portal/src/agents/ReviewPage.tsx at `organizations/:organizationUuid/agent-reviews/:groupUuid` for `dashboard` proposals: a `Panel` per proposal (summary, agent and time, diagnostics, omitted panels, **Apply** and **Discard**), a read-only preview with live data using the dashboard panels' existing components, a compact table when a group holds many copies, and a sticky "Apply all (n)" bar with `ref={keepToastsAbove}`; stale, expired and applied states shown
-- [ ] T093 [P] [US5] Extend apps/portal/e2e/agents.spec.ts for the review page (preview, apply one, apply all, stale) with an axe scan
+- [x] T093 [P] [US5] Extend apps/portal/e2e/agents.spec.ts for the review page (preview, apply one, apply all, stale) with an axe scan (done in apps/portal/e2e/agents-reach.spec.ts with spec 044: preview and apply all in the portal; apply one and stale proposals are covered by the Go feature tests)
 - [ ] T080 [US5] Extend docs/features/agents.md with dashboards and copies, then rebuild the Go API family and `portal` (`IOT_API_BUILD=go`) and run quickstart B7
 ---
 
