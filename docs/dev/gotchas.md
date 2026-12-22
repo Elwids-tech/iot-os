@@ -920,6 +920,13 @@ Things that have cost time before. Add to this list when something surprises you
   restarts in about three minutes, inside the deploy's own Caddy downtime, and
   `ContainerFailure caddy` fired for 15 minutes after a clean ship. Expect it the
   first time a release adds a mounted file; later releases already have the mount.
+- **`a && b && c &` over ssh waits for `c`.** The trailing `&` backgrounds the
+  whole `&&` list, so a subshell holds the ssh channel's stdout until `c` ends, even
+  when `c` redirects its own output. `pilot_ship.py` started the route keeper that
+  way; the keeper waits for the ship's `EXIT=` line and the ship waited for that ssh
+  call, so the ship step hung for 55 minutes on 2026-12-22. Background only the
+  launch: `a && b && { setsid nohup c > log 2>&1 < /dev/null & }`
+  (`pilot_ship.background`).
 - **Services in a release overlay must also be started by `manage.py`.** `deploy`
   recreates an explicit list of services, not everything in the overlays, so
   `webhook-receiver` shipped in `compose.adapters.yml` but never ran. Adapter

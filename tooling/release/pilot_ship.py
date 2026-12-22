@@ -71,6 +71,17 @@ def read_config(file: Path, environment: dict[str, str]) -> dict[str, str]:
     return values
 
 
+def background(command: str, log: str) -> str:
+    """`command` started on the host in its own session, with no hold on the ssh channel.
+
+    The braces matter: in `a && b && c &` the `&` backgrounds the whole list, so a
+    subshell keeps the channel's stdout open while it waits for `c`, and ssh does not
+    return until `c` ends. The route keeper waits for the ship that ssh call was about
+    to start, so on 2026-12-22 the ship step hung for 55 minutes. With
+    `a && b && { c & }` only `c` goes to the background and ssh returns at once."""
+    return f"{{ setsid nohup {command} > {log} 2>&1 < /dev/null & }}"
+
+
 def run_id_of(output: str) -> int | None:
     match = re.search(r"/actions/runs/(\d+)", output)
     return int(match.group(1)) if match else None
@@ -116,6 +127,7 @@ class Ship:
         self.state_dir = state_dir
         self.commit = ""
         self.running = ""
+        self.shipped = False
         self.state: dict = {}
 
     # --- state -------------------------------------------------------------
@@ -182,7 +194,13 @@ class Ship:
         current = json.loads(self.sh.ssh(f"cat {self.private}/current-release.json"))["commit"]
         self.running = current
         if current == self.commit:
-            raise Failure(f"the pilot already runs {self.short}")
+            if self.ship_exit() != "EXIT=0":
+                raise Failure(f"the pilot already runs {self.short}")
+            # Shipped, by this script or by hand, and the steps after it are still to run.
+            self.say(f"The pilot already runs {self.short} and {self.directory}/ship.log ends EXIT=0: carrying on after the ship")
+            self.shipped = True
+            self.load()
+            return
         self.sh.local(["git", "fetch", "-q", "origin", self.ref], check=False)
         migrations = self.sh.local(["git", "diff", "--name-only", current, self.commit, "--", "apps/api/database/migrations"], check=False).split()
         self.say(f"Pilot runs {current[:7]}; shipping {self.ref} at {self.short} ({self.api_build} build) to {self.directory}")
@@ -257,7 +275,7 @@ class Ship:
     def detached(self, log: str, command: str, what: str) -> int:
         """Run `command` on the host with its output in `log` and wait for the `EXIT=` line it appends."""
         d = shlex.quote(self.directory)
-        self.sh.ssh(f"cd {d} && : > {log} && setsid nohup sh -c {shlex.quote(command + f'; echo EXIT=$? >> {log}')} > {log} 2>&1 < /dev/null &")
+        self.sh.ssh(f"cd {d} && : > {log} && " + background(f"sh -c {shlex.quote(command + f'; echo EXIT=$? >> {log}')}", log))
         return self.await_exit(log, what)
 
     def await_exit(self, log: str, what: str, limit: int = 2400) -> int:
@@ -293,9 +311,13 @@ class Ship:
                 raise Failure(f"preflight of {directory} did not pass:\n{out}")
             self.say(f"  {Path(directory).name}: {out.strip().splitlines()[-1][:120]}")
 
+    def ship_exit(self) -> str:
+        """The `EXIT=` line ship.log ends with in this release's folder, or ''."""
+        return self.sh.ssh(f"grep '^EXIT=' {shlex.quote(self.directory)}/ship.log 2>/dev/null | tail -1", check=False).strip()
+
     def step_ship(self) -> None:
         d = shlex.quote(self.directory)
-        done = self.sh.ssh(f"grep '^EXIT=' {d}/ship.log 2>/dev/null | tail -1", check=False).strip()
+        done = self.ship_exit()
         if done == "EXIT=0":
             self.say("  already shipped")
             return
@@ -308,8 +330,8 @@ class Ship:
             if self.sh.ssh(f"grep -c {shlex.quote(self.keep)} {webhooks}", check=False).strip() not in ("", "0"):
                 keeper = f"{self.directory}/staged/tooling/release/pilot/keep_route.py"
                 self.sh.ssh(
-                    f"cp -p {webhooks} {backup} && cd {d} && : > ship.log && setsid nohup python3 {shlex.quote(keeper)} --file {webhooks} --backup {backup} "
-                    f"--marker {shlex.quote(self.keep)} --until ship.log > watch.log 2>&1 < /dev/null &"
+                    f"cp -p {webhooks} {backup} && cd {d} && : > ship.log && "
+                    + background(f"python3 {shlex.quote(keeper)} --file {webhooks} --backup {backup} --marker {shlex.quote(self.keep)} --until ship.log", "watch.log")
                 )
                 self.say("  route keeper started")
             else:
@@ -351,6 +373,8 @@ print(sh("df -h / | tail -1"))
         if args.restart:
             self.state = {"done": []}
         done = self.state["done"]
+        if self.shipped:
+            done[:] = [name for name in STEPS if name != "after"]
         sequence = [
             ("release", lambda: self.step_release(args.release_run)),
             ("export", self.step_export),
