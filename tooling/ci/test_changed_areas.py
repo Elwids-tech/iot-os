@@ -7,15 +7,38 @@ def running(paths, event="pull_request", ref="refs/pull/1/merge"):
     return {area for area, run in decide(paths, event, ref).items() if run}
 
 
+def on_main(paths, since_api_passed):
+    return {area for area, run in decide(paths, "push", "refs/heads/main", since_api_passed).items() if run}
+
+
 class ChangedAreasTest(unittest.TestCase):
     def test_anything_but_a_pull_request_runs_everything(self):
         for event in ("push", "workflow_dispatch", "schedule"):
             self.assertEqual(running(["docs/README.md"], event, "refs/heads/release"), set(AREAS))
         self.assertEqual(running(["docs/README.md"], "push", "refs/heads/main"), set(AREAS))
 
-    def test_main_skips_the_php_suite_for_the_go_build_alone(self):
-        self.assertEqual(running(["apps/api-go/x.go", "specs/041-laravel-go-api/tasks.md"], "push", "refs/heads/main"), set(AREAS) - {"api"})
-        self.assertEqual(running(["apps/api-go/x.go", "docs/a.md"], "push", "refs/heads/main"), set(AREAS))
+    def test_main_skips_the_php_suite_when_nothing_it_checks_changed_since_it_passed(self):
+        for since in ([], ["apps/api-go/x.go", "docs/a.md"], ["apps/portal/src/a.tsx", "services/runtime/internal/rules/eval.go"]):
+            self.assertEqual(on_main(["docs/a.md"], since), set(AREAS) - {"api"}, since)
+
+    def test_main_runs_the_php_suite_for_what_it_checks(self):
+        for path in ("apps/api/app/Domain/Devices/Device.php", "contracts/openapi/openapi.json", "firmware/sdk/src/session.c", "services/runtime/internal/storage/schema.sql"):
+            self.assertEqual(on_main(["docs/a.md"], ["docs/a.md", path]), set(AREAS), path)
+
+    def test_main_runs_the_php_suite_for_a_change_in_an_earlier_push(self):
+        # The push changes only the portal, but the suite has not passed since a PHP change.
+        self.assertEqual(on_main(["apps/portal/src/a.tsx"], ["apps/api/routes/api.php", "apps/portal/src/a.tsx"]), set(AREAS))
+
+    def test_main_runs_the_php_suite_for_shared_or_unknown_paths(self):
+        for path in (".github/workflows/ci.yml", "tooling/ci/changed_areas.py", "pnpm-lock.yaml", "something-new/file.txt"):
+            self.assertEqual(on_main([path], [path]), set(AREAS), path)
+
+    def test_main_runs_the_php_suite_when_its_last_pass_is_not_known(self):
+        self.assertEqual(on_main(["apps/api-go/x.go"], None), set(AREAS))
+
+    def test_only_main_reads_the_paths_since_the_suite_passed(self):
+        self.assertEqual({area for area, run in decide(["docs/a.md"], "push", "refs/heads/release", []).items() if run}, set(AREAS))
+        self.assertEqual({area for area, run in decide(["apps/portal/src/a.tsx"], "pull_request", "refs/pull/1/merge", ["apps/api/x.php"]).items() if run}, {"web"})
 
     def test_an_empty_diff_runs_everything(self):
         self.assertEqual(running([]), set(AREAS))
