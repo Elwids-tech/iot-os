@@ -139,6 +139,12 @@ Grouped by area. Links point at the decision or doc that explains the item.
   publishing, one confirmed action moves the devices on older versions to the new one,
   carrying their automations along. Drafted; deferred until the Go build of the API is
   the switch (spec 041).
+- **Agent connections across organizations**
+  ([spec 044](../specs/044-agents-across-organizations/spec.md),
+  [ADR-063](adr/ADR-063-agent-connections-across-organizations.md), proposed): one agent
+  connection works in every organization its person can open, super administrators
+  included, naming the organization in each call; each organization keeps its switch and
+  can stop an agent there. Go build only.
 - **Correct a parameter's unit, and display units**
   ([spec 043](../specs/043-correct-parameter-units/spec.md),
   [ADR-061](adr/ADR-061-correct-a-published-unit.md), proposed): fix a published unit
