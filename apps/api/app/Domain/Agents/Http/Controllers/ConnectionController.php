@@ -103,7 +103,10 @@ final class ConnectionController
         return [
             'uuid' => $connection->uuid,
             'agent' => ['name' => $connection->clientName(), 'redirect_host' => (string) parse_url((string) ($redirects[0] ?? ''), PHP_URL_HOST)],
-            'organization' => ['uuid' => $connection->organization->uuid, 'name' => $connection->organization->name],
+            'reach' => (string) ($connection->reach ?? 'organization'),
+            // Null for a connection across organizations (spec 044), which the Go build serves.
+            'organization' => $connection->organization ? ['uuid' => $connection->organization->uuid, 'name' => $connection->organization->name] : null,
+            'stopped_in' => [],
             'access_level' => $connection->access_level->value,
             // A partner application acting for the person (ADR-033); null for an AI agent.
             'application' => $connection->application ? ['uuid' => (string) $connection->application->uuid, 'name' => (string) $connection->application->name] : null,
@@ -120,6 +123,7 @@ final class ConnectionController
         return match (true) {
             $connection->revoked_at !== null => 'revoked',
             $connection->isExpired() => 'expired',
+            $connection->organization === null => 'unavailable',
             $connection->application !== null && ($connection->application->revoked_at !== null || ! $this->access->partnersEnabled($connection->organization)) => 'unavailable',
             $connection->application === null && ! $this->access->organizationEnabled($connection->organization) => 'unavailable',
             default => 'active',

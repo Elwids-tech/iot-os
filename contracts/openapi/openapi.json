@@ -12214,6 +12214,94 @@
         "x-audience": "account"
       }
     },
+    "/v1/agent-authorizations/approve-all": {
+      "post": {
+        "operationId": "consent.approveAll",
+        "summary": "Approve the connection for every organization the person can open, now and later, and return the agent's callback address (spec 044)",
+        "tags": [
+          "Consent"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "auth_token",
+                  "access_level"
+                ],
+                "properties": {
+                  "auth_token": {
+                    "type": "string"
+                  },
+                  "access_level": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "draft"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Connected. Every organization for a super administrator, otherwise the person's own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "redirect_to"
+                      ],
+                      "properties": {
+                        "redirect_to": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "account",
+        "x-build": "go"
+      }
+    },
     "/v1/agent-authorizations/current": {
       "get": {
         "operationId": "consent.current",
@@ -14736,118 +14824,22 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "The person's connections in every organization, newest first. A connection across organizations (spec 044) has no organization and lists where an administrator stopped it.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "uuid": {
-                            "type": "string"
-                          },
-                          "agent": {
-                            "type": "object",
-                            "properties": {
-                              "name": {
-                                "type": "string"
-                              },
-                              "redirect_host": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "name",
-                              "redirect_host"
-                            ]
-                          },
-                          "organization": {
-                            "type": "object",
-                            "properties": {
-                              "uuid": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "uuid",
-                              "name"
-                            ]
-                          },
-                          "access_level": {
-                            "type": "string"
-                          },
-                          "application": {
-                            "type": [
-                              "object",
-                              "null"
-                            ],
-                            "description": "A partner application acting for the person (ADR-033); null for an AI agent.",
-                            "properties": {
-                              "uuid": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "uuid",
-                              "name"
-                            ]
-                          },
-                          "created_at": {
-                            "type": "string"
-                          },
-                          "last_used_at": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "expires_at": {
-                            "type": "string"
-                          },
-                          "state": {
-                            "type": "string",
-                            "enum": [
-                              "revoked",
-                              "expired",
-                              "unavailable",
-                              "active"
-                            ]
-                          },
-                          "revoked_reason": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "uuid",
-                          "agent",
-                          "organization",
-                          "access_level",
-                          "application",
-                          "created_at",
-                          "last_used_at",
-                          "expires_at",
-                          "state",
-                          "revoked_reason"
-                        ]
+                        "$ref": "#/components/schemas/AgentConnectionRow"
                       }
                     }
-                  },
-                  "required": [
-                    "data"
-                  ]
+                  }
                 }
               }
             }
@@ -14912,6 +14904,146 @@
           }
         ],
         "x-audience": "account"
+      }
+    },
+    "/v1/me/agent-connections/{connection}/activity": {
+      "get": {
+        "operationId": "connection.activityMine",
+        "summary": "What one of the person's own connections did in every organization, newest first (spec 044)",
+        "tags": [
+          "Connection"
+        ],
+        "parameters": [
+          {
+            "name": "connection",
+            "in": "path",
+            "required": true,
+            "description": "A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of calls, 50 at a time. Each names the organization it ran in, or none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "tool",
+                          "outcome",
+                          "reason",
+                          "targets",
+                          "duration_ms",
+                          "created_at",
+                          "organization"
+                        ],
+                        "properties": {
+                          "tool": {
+                            "type": "string"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "answered",
+                              "refused",
+                              "failed"
+                            ]
+                          },
+                          "reason": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "targets": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "duration_ms": {
+                            "type": "integer"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "organization": {
+                            "oneOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "$ref": "#/components/schemas/AgentOrganizationRef"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "current_page",
+                        "last_page",
+                        "total"
+                      ],
+                      "properties": {
+                        "current_page": {
+                          "type": "integer"
+                        },
+                        "last_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "account",
+        "x-build": "go"
       }
     },
     "/v1/me/passkeys": {
@@ -18508,138 +18640,53 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "Connections that concern the organization, for an administrator, newest first. A connection across organizations is shown with this organization, its last use here and `revoked` once stopped here.",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
+                  "required": [
+                    "data"
+                  ],
                   "properties": {
                     "data": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "uuid": {
-                            "type": "string"
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/AgentConnectionRow"
                           },
-                          "agent": {
+                          {
                             "type": "object",
-                            "properties": {
-                              "name": {
-                                "type": "string"
-                              },
-                              "redirect_host": {
-                                "type": "string"
-                              }
-                            },
                             "required": [
-                              "name",
-                              "redirect_host"
-                            ]
-                          },
-                          "organization": {
-                            "type": "object",
-                            "properties": {
-                              "uuid": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "uuid",
-                              "name"
-                            ]
-                          },
-                          "access_level": {
-                            "type": "string"
-                          },
-                          "application": {
-                            "type": [
-                              "object",
-                              "null"
+                              "user"
                             ],
-                            "description": "A partner application acting for the person (ADR-033); null for an AI agent.",
                             "properties": {
-                              "uuid": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
+                              "user": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "email"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "integer"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "email": {
+                                    "type": "string"
+                                  }
+                                }
                               }
-                            },
-                            "required": [
-                              "uuid",
-                              "name"
-                            ]
-                          },
-                          "created_at": {
-                            "type": "string"
-                          },
-                          "last_used_at": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "expires_at": {
-                            "type": "string"
-                          },
-                          "state": {
-                            "type": "string",
-                            "enum": [
-                              "revoked",
-                              "expired",
-                              "unavailable",
-                              "active"
-                            ]
-                          },
-                          "revoked_reason": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "user": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "integer"
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "email": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name",
-                              "email"
-                            ]
+                            }
                           }
-                        },
-                        "required": [
-                          "uuid",
-                          "agent",
-                          "organization",
-                          "access_level",
-                          "application",
-                          "created_at",
-                          "last_used_at",
-                          "expires_at",
-                          "state",
-                          "revoked_reason",
-                          "user"
                         ]
                       }
                     }
-                  },
-                  "required": [
-                    "data"
-                  ]
+                  }
                 }
               }
             }
@@ -49533,6 +49580,121 @@
         ],
         "title": "AdminTicketSummaryResource"
       },
+      "AgentConnectionRow": {
+        "type": "object",
+        "description": "One person's agent, or a partner application acting for them (ADR-033).",
+        "required": [
+          "uuid",
+          "agent",
+          "reach",
+          "organization",
+          "stopped_in",
+          "access_level",
+          "application",
+          "created_at",
+          "last_used_at",
+          "expires_at",
+          "state",
+          "revoked_reason"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agent": {
+            "type": "object",
+            "required": [
+              "name",
+              "redirect_host"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "redirect_host": {
+                "type": "string"
+              }
+            }
+          },
+          "reach": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "member",
+              "platform"
+            ],
+            "description": "One organization, the person's organizations, or every organization for a super administrator (spec 044)."
+          },
+          "organization": {
+            "description": "Null for a connection across organizations in the person's own list.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentOrganizationRef"
+              }
+            ]
+          },
+          "stopped_in": {
+            "type": "array",
+            "description": "Organizations whose administrator stopped this connection there. Always empty from the PHP build.",
+            "items": {
+              "$ref": "#/components/schemas/AgentOrganizationRef"
+            }
+          },
+          "access_level": {
+            "type": "string",
+            "enum": [
+              "read",
+              "draft",
+              "operate"
+            ]
+          },
+          "application": {
+            "description": "A partner application acting for the person (ADR-033); null for an AI agent.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentOrganizationRef"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "expired",
+              "revoked",
+              "unavailable"
+            ]
+          },
+          "revoked_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "AgentDashboardDefaults": {
         "type": "object",
         "required": [
@@ -49712,6 +49874,23 @@
             "type": "string"
           },
           "message": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentOrganizationRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uuid",
+          "name"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
             "type": "string"
           }
         }

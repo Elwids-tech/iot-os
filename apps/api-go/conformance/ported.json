@@ -946,7 +946,7 @@
       "ported_in": "424"
     },
     "connection.index": {
-      "contract": "sha256:2562cac06f07ed3dc83609b75042ea562a2ba597b1bc19569a1136d689b69d01",
+      "contract": "sha256:6c97355cfed2c9c7867850bbf93280ccff12dbdc79fdd6b66342f547aefce36c",
       "ported_in": "424"
     },
     "connection.disconnect": {
@@ -958,7 +958,7 @@
       "ported_in": "424"
     },
     "connection.mine": {
-      "contract": "sha256:4a0a3891c7b0095985cfbd969b6a311f1c15931d99796483d86eb5c4452498e1",
+      "contract": "sha256:209a0f041b935e9c79dee25c3be240b8b067b13af2a06c10fed170ac74bbf82d",
       "ported_in": "424"
     },
     "connection.disconnectMine": {
@@ -2256,6 +2256,14 @@
     "deviceProfileMigration.retry": {
       "contract": "sha256:5cef3393fc24533ccc5dc0b4c24ed43e8a9ae4af084bc027fd8981a5922589d4",
       "ported_in": "556"
+    },
+    "consent.approveAll": {
+      "contract": "sha256:cb86b9a65403caa2db656f9cfc2cfec77a7d72f8de9a810dee52e7ee2e72a3b0",
+      "ported_in": "565"
+    },
+    "connection.activityMine": {
+      "contract": "sha256:a439a68f75b86519faaa0890803a08499bff8c9a5689bde40521753e5c8be0aa",
+      "ported_in": "565"
     }
   }
 }

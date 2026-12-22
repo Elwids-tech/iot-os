@@ -56,6 +56,13 @@ var toolRuns = map[string]toolRun{
 	"list_alerts": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentListAlerts(ctx, in, settings.From(ctx).Portal, arguments)
 	},
+	// list_organizations runs before any organization is chosen (runTool); this entry
+	// keeps every catalogued tool runnable.
+	listOrganizations: func(ctx context.Context, call *agentCall, _ *access.Context, _ *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		result, err := runListOrganizations(ctx, call)
+
+		return result, nil, err
+	},
 }
 
 // runTool is AgentTool::handle.
@@ -81,6 +88,24 @@ func runTool(r *web.Request, call *agentCall, tool agentTool, arguments *php.Obj
 	}
 	if !call.allows(tool.level) {
 		return fail(nil, "refused", "access_level", "This connection is read-only. Reconnect with Read and drafts to prepare changes.", nil)
+	}
+	if tool.name == listOrganizations {
+		return answer(r, call, tool.name, started, runListOrganizations)
+	}
+	// A wider connection's call runs in the organization it names (spec 044).
+	if call.wide() {
+		named, _ := arguments.Get(organizationArgument)
+		arguments.Delete(organizationArgument)
+		organization, refused, err := organizationOf(ctx, call, named)
+		switch {
+		case err != nil:
+			r.Report(err)
+
+			return fail(nil, "failed", "failed", "The request failed. Try again, or check the portal.", nil)
+		case refused != nil:
+			return fail(nil, "refused", refused.code, refused.message, refused.details)
+		}
+		call = call.in(*organization)
 	}
 	in, err := access.For(ctx, call.user, call.organizationID, call.organizationUUID, call.organizationName)
 	if err != nil {
@@ -138,20 +163,49 @@ func runTool(r *web.Request, call *agentCall, tool agentTool, arguments *php.Obj
 	case refusal != nil:
 		return fail(nil, "refused", "permission", "You do not have permission for this in "+call.organizationName+".", nil)
 	}
+	return answered(r, call, tool.name, started, result)
+}
+
+// answered is a tool's result in the envelope of contracts/mcp-tools.md, recorded. On a
+// wider connection it names the organization it came from (spec 044).
+func answered(r *web.Request, call *agentCall, tool string, started time.Time, result *devices.AgentResult) *php.Object {
+	ctx := r.Context()
 	envelope := ordered("data", result.Data)
 	if result.Page != nil {
 		envelope.Set("page", result.Page)
 	}
+	if call.wide() && call.organizationID != 0 {
+		envelope.Set("organization", ordered("uuid", call.organizationUUID, "name", call.organizationName))
+	}
 	envelope.Set("untrusted", untrusted)
 	encoded := php.EncodeFlags(envelope, true, true)
 	if len(encoded) > maxResultCharacters {
-		return fail(result.Targets, "refused", "too_large", "The result is too large. Narrow the request (a smaller limit, fewer parameters or a shorter time window).", nil)
+		if err := recordActivity(ctx, call, tool, result.Targets, "refused", "too_large", started); err != nil {
+			r.Report(err)
+		}
+
+		return toolError(ordered("error", ordered("code", "too_large", "message", "The result is too large. Narrow the request (a smaller limit, fewer parameters or a shorter time window).")))
 	}
-	if err := recordActivity(ctx, call, tool.name, result.Targets, "answered", "", started); err != nil {
+	if err := recordActivity(ctx, call, tool, result.Targets, "answered", "", started); err != nil {
 		r.Report(err)
 	}
 
 	return ordered("content", php.List{ordered("type", "text", "text", encoded)}, "isError", false, "structuredContent", envelope)
+}
+
+// answer runs a tool that needs no organization and answers it.
+func answer(r *web.Request, call *agentCall, tool string, started time.Time, run func(context.Context, *agentCall) (*devices.AgentResult, error)) *php.Object {
+	result, err := run(r.Context(), call)
+	if err != nil {
+		r.Report(err)
+		if err := recordActivity(r.Context(), call, tool, nil, "failed", "failed", started); err != nil {
+			r.Report(err)
+		}
+
+		return toolError(ordered("error", ordered("code", "failed", "message", "The request failed. Try again, or check the portal.")))
+	}
+
+	return answered(r, call, tool, started, result)
 }
 
 // toolError is Response::error: the tool's failure as text, which the agent reads.
@@ -176,8 +230,13 @@ func recordActivity(ctx context.Context, call *agentCall, tool string, targets [
 	if reason != "" {
 		why = reason
 	}
+	// A call on a wider connection that named no organization is the person's alone.
+	var organization any
+	if call.organizationID != 0 {
+		organization = call.organizationID
+	}
 	_, err := db.Exec(ctx, `insert into public.agent_activity (agent_connection_id, organization_id, user_id, tool, targets, outcome, reason, duration_ms, created_at)
-		values (?, ?, ?, ?, ?, ?, ?, ?, ?)`, call.connection, call.organizationID, call.user.ID, tool, php.EncodeStored(kept, false), outcome, why,
+		values (?, ?, ?, ?, ?, ?, ?, ?, ?)`, call.connection, organization, call.user.ID, tool, php.EncodeStored(kept, false), outcome, why,
 		time.Since(started).Milliseconds(), date.Now(ctx).UTC().Format(time.DateTime))
 
 	return err

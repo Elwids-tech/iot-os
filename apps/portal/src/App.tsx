@@ -146,6 +146,7 @@ const IntegrationRoutes = lazy(() => import("./integrations/Integrations"))
 const AlertRoutes = lazy(() => import("./alerts/Alerts"))
 const SettingsRoutes = lazy(() => import("./settings/Settings"))
 const ConnectPage = lazy(() => import("./agents/ConnectPage"))
+const AgentReviewPage = lazy(() => import("./agents/ReviewPage"))
 const NotificationCenter = lazy(() => import("./notifications/NotificationCenter"))
 const MyNotificationsRedirect = lazy(() => import("./notifications/NotificationCenter").then(module => ({ default: module.MyNotificationsRedirect })))
 const BillingAccountsPage = lazy(() => import("./billing/BillingAccountsPage"))
@@ -443,6 +444,8 @@ function Session() {
                   <Route path="organizations/:organizationUuid/sites" element={<MovedTo from="sites" section="hierarchy" />} />
                   <Route path="organizations/:organizationUuid/hierarchy/*" element={<Suspense fallback={<PageFallback />}><HierarchyRoutes /></Suspense>} />
           <Route path="organizations/:organizationUuid/dashboards/:dashboardUuid?" element={<DashboardRoute />} />
+          {/* What an AI agent prepared, applied here (spec 004 User Story 5). */}
+          <Route path="organizations/:organizationUuid/agent-reviews/:group" element={<Suspense fallback={<PageFallback />}><AgentReviewPage /></Suspense>} />
           <Route path="organizations/:organizationUuid/geofences/*" element={<Suspense fallback={<PageFallback />}><GeofenceRoutes /></Suspense>} />
           <Route
             path="organizations/:organizationUuid/device-profiles"

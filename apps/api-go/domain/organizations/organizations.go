@@ -46,6 +46,16 @@ func Of(ctx context.Context, user int64) ([]Organization, error) {
 		where membership.user_id = ? and organization.deleted_at is null order by organization.name, organization.id`, user)
 }
 
+// Openable reads the organizations a person can open in the portal: every one for a
+// super administrator, otherwise their own (spec 044).
+func Openable(ctx context.Context, user int64, super bool) ([]Organization, error) {
+	if super {
+		return All(ctx)
+	}
+
+	return Of(ctx, user)
+}
+
 // RequiresTwoStep reports whether a person belongs to an organization whose members
 // must use two-step sign-in (spec 034, FR-021).
 func RequiresTwoStep(ctx context.Context, user int64) (bool, error) {

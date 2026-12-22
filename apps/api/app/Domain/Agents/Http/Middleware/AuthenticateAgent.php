@@ -40,6 +40,10 @@ final class AuthenticateAgent
             return $this->disconnected();
         }
 
+        // A connection across organizations is served by the Go build only (spec 044, ADR-063).
+        if ($connection->reach !== 'organization' || $connection->organization === null) {
+            return $this->refuse($request, 'This connection covers several organizations, which this version of the platform does not serve. Connect again and choose one organization.');
+        }
         // An application acting for a person never reaches the MCP server (ADR-033).
         if (! $connection->access_level->forAgents()) {
             return $this->refuse($request, 'This connection is for an application acting for you, not for an AI agent.');

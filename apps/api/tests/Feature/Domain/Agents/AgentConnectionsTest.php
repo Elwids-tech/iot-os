@@ -112,4 +112,21 @@ final class AgentConnectionsTest extends TestCase
         $this->portal($northstarAdmin)->getJson('/api/v1/organizations/'.$northstar->uuid.'/agent-connections/'.$uuid.'/activity')->assertNotFound();
         $this->assertNull(AgentConnection::firstOrFail()->revoked_at);
     }
+
+    /** Spec 044: the Go build serves connections across organizations; this build refuses them and lists them. */
+    public function test_a_connection_across_organizations_is_refused_and_still_listed(): void
+    {
+        $agent = $this->connectAgent($this->member, $this->acme);
+        DB::table('agent_connections')->update(['reach' => 'member', 'organization_id' => null]);
+
+        $this->mcp($agent['access_token'], 'tools/list')->assertOk()
+            ->assertJsonPath('error.message', 'This connection covers several organizations, which this version of the platform does not serve. Connect again and choose one organization.');
+
+        $mine = $this->portal($this->member)->getJson('/api/v1/me/agent-connections')->assertOk()->json('data');
+        $this->assertSame('member', $mine[0]['reach']);
+        $this->assertNull($mine[0]['organization']);
+        $this->assertSame([], $mine[0]['stopped_in']);
+        $this->assertSame('unavailable', $mine[0]['state']);
+        $this->portal($this->admin)->getJson('/api/v1/organizations/'.$this->acme->uuid.'/agent-connections')->assertOk()->assertJsonCount(0, 'data');
+    }
 }

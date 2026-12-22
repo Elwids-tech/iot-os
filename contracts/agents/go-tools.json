@@ -237,6 +237,23 @@
             },
             "access_level": "draft",
             "permission": null
+        },
+        {
+            "name": "list_organizations",
+            "title": "List Organizations",
+            "description": "The organizations this connection may work in now, with the person's permissions in each, and those the person can open where agent access is off. Offered only on a connection to all of a person's organizations: name one with organization_uuid in every other call.",
+            "inputSchema": {
+                "properties": {},
+                "type": "object"
+            },
+            "annotations": {
+                "title": "List Organizations",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": null
         }
     ]
 }

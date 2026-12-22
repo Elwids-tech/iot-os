@@ -235,8 +235,17 @@ function Connections({
             {
               id: "organization",
               header: "Organization",
-              value: (connection: AgentConnection) => connection.organization.name,
-              cell: (connection: AgentConnection) => connection.organization.name,
+              value: (connection: AgentConnection) => reachLabel(connection),
+              cell: (connection: AgentConnection) => (
+                <span className="flex flex-col">
+                  <span>{reachLabel(connection)}</span>
+                  {(connection.stopped_in ?? []).length > 0 && (
+                    <span className="text-meta text-muted-foreground">
+                      Stopped in {connection.stopped_in.map((organization) => organization.name).join(", ")}
+                    </span>
+                  )}
+                </span>
+              ),
             },
           ]
         : [
@@ -297,7 +306,7 @@ function Connections({
         noun={["connection", "connections"]}
         rows={query.data}
         rowKey={(connection) => connection.uuid}
-        rowLabel={(connection) => `${connection.agent.name} in ${connection.organization.name}`}
+        rowLabel={(connection) => `${connection.agent.name} in ${reachLabel(connection)}`}
         columns={columns}
         error={query.error ? <RequestError error={query.error} /> : undefined}
         empty={<EmptyState inset icon={<BotIcon />} title="No connected apps yet" description={personal ? "Connect an agent with the address above." : undefined} />}
@@ -318,8 +327,9 @@ function Connections({
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect {disconnecting?.agent.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It stops at its next request. To use it again, connect it again from the{" "}
-              {disconnecting?.application ? "application" : "agent"}.
+              {!personal && disconnecting && disconnecting.reach !== "organization"
+                ? "It works across its person's organizations. It stops in this organization at its next request and keeps working in the others. To use it here again, its person connects it again."
+                : `It stops at its next request${disconnecting && disconnecting.reach !== "organization" ? ", in every organization" : ""}. To use it again, connect it again from the ${disconnecting?.application ? "application" : "agent"}.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -335,16 +345,33 @@ function Connections({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <ActivitySheet connection={activityOf} onClose={() => setActivityOf(null)} />
+      <ActivitySheet connection={activityOf} personal={personal} onClose={() => setActivityOf(null)} />
     </>
   )
 }
 
-function ActivitySheet({ connection, onClose }: { connection: AgentConnection | null; onClose: () => void }) {
+/** Where a connection works: its organization, or every one its person can open (spec 044). */
+function reachLabel(connection: AgentConnection): string {
+  if (connection.organization) return connection.organization.name
+  return connection.reach === "platform" ? "Every organization" : "All your organizations"
+}
+
+function ActivitySheet({
+  connection,
+  personal,
+  onClose,
+}: {
+  connection: AgentConnection | null
+  personal: boolean
+  onClose: () => void
+}) {
   const [page, setPage] = useState(1)
+  // A person's own connection across organizations lists its calls in all of them.
+  const everywhere = personal && connection !== null && connection.organization === null
   const activity = useQuery({
-    queryKey: ["agent-activity", connection?.uuid, page],
-    queryFn: () => api.agentActivity(connection!.organization.uuid, connection!.uuid, page),
+    queryKey: ["agent-activity", connection?.uuid, everywhere, page],
+    queryFn: () =>
+      everywhere ? api.myAgentActivity(connection!.uuid, page) : api.agentActivity(connection!.organization!.uuid, connection!.uuid, page),
     enabled: connection !== null,
   })
   const meta = activity.data?.meta
@@ -361,7 +388,9 @@ function ActivitySheet({ connection, onClose }: { connection: AgentConnection | 
       <SheetContent className="flex flex-col gap-4 overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>{connection?.agent.name} activity</SheetTitle>
-          <SheetDescription>Every tool call in {connection?.organization.name}, newest first. Arguments and results are not stored.</SheetDescription>
+          <SheetDescription>
+            Every tool call in {connection ? reachLabel(connection) : ""}, newest first. Arguments and results are not stored.
+          </SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-2 px-4">
           <RequestError error={activity.error} />
@@ -374,6 +403,7 @@ function ActivitySheet({ connection, onClose }: { connection: AgentConnection | 
                   <span className="font-mono text-code">{entry.tool}</span>
                   <span className="text-meta text-muted-foreground">
                     <RelativeTime at={entry.created_at} /> · {entry.duration_ms} ms
+                    {everywhere ? ` · ${entry.organization?.name ?? "no organization"}` : ""}
                     {entry.reason ? ` · ${entry.reason.replaceAll("_", " ")}` : ""}
                   </span>
                 </span>

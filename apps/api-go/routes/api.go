@@ -686,6 +686,7 @@ var Operations = []Operation{
 	// The portal's /connect page, for a request waiting in this browser (spec 041, Part 12b).
 	{Method: http.MethodGet, Path: "/v1/agent-authorizations/current", Handler: agents.ConsentCurrent, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve", Handler: agents.ConsentApprove, SignedIn: true, Agents: true},
+	{Method: http.MethodPost, Path: "/v1/agent-authorizations/approve-all", Handler: agents.ConsentApproveAll, SignedIn: true, Agents: true},
 	{Method: http.MethodPost, Path: "/v1/agent-authorizations/deny", Handler: agents.ConsentDeny, SignedIn: true, Agents: true},
 	// The team's ticket queue (spec 015, spec 041 T081): super administrators only.
 	{Method: http.MethodGet, Path: "/v1/admin/tickets", Handler: tickets.AdminIndex, SignedIn: true},
@@ -718,6 +719,7 @@ var Operations = []Operation{
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/agent-connections/{connection}", Handler: agents.ConnectionDisconnect, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-connections/{connection}/activity", Handler: agents.ConnectionActivity, SignedIn: true, Organization: true, Agents: true},
 	{Method: http.MethodGet, Path: "/v1/me/agent-connections", Handler: agents.ConnectionMine, SignedIn: true, Agents: true},
+	{Method: http.MethodGet, Path: "/v1/me/agent-connections/{connection}/activity", Handler: agents.ConnectionActivityMine, SignedIn: true, Agents: true},
 	{Method: http.MethodDelete, Path: "/v1/me/agent-connections/{connection}", Handler: agents.ConnectionDisconnectMine, SignedIn: true, Agents: true},
 	// The review page of what agents prepared: the Go build's alone (ADR-060).
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/agent-reviews/{group}", Handler: agents.ReviewShow, SignedIn: true, Organization: true, Agents: true},

@@ -88,7 +88,8 @@ table as it does the others in `public`.
   accepts any of them. New `ConsentApproveAll`.
 - Connections: `ConnectionMine` presents reach and stops; `ConnectionIndex`,
   `ConnectionDisconnect` and `ConnectionActivity` find wider connections that concern the
-  organization; disconnect inserts a stop and audits `agents.connection_stopped`; new
+  organization; disconnect inserts a stop and audits `agents.connection_revoked` with
+  `stopped_here_only: true`; new
   `ConnectionActivityMine`.
 
 ### Portal

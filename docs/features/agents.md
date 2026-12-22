@@ -1,7 +1,8 @@
 # AI agents
 
 People can connect their own AI agent (Claude.ai, Claude Desktop, Claude Code or any
-other Model Context Protocol client) to one organization. The agent investigates
+other Model Context Protocol client) to one organization or, on the Go build, to every
+organization they can open ([Across organizations](#across-organizations)). The agent investigates
 devices with read-only tools. It acts with that person's permissions and never
 performs a live action. Design and decisions:
 [spec 004](../../specs/004-ai-agent-access/spec.md) and
@@ -147,9 +148,48 @@ The read tools share their queries with the portal: `DeviceDirectory`,
 `OverviewQuery`, `DeviceReadings`, `AlertQuery` and `IngestionDiagnostics`. They have
 no side effects: they never validate, test, capture or record a view.
 
+## Across organizations
+
+On the Go build of the API, `/connect` also offers **All my organizations** (for a
+super administrator, **Every organization**), and approving it calls
+`POST /v1/agent-authorizations/approve-all` with `read` or `draft`. The connection's
+`reach` is then `member` or `platform` instead of `organization`, and it binds no
+organization ([spec 044](../../specs/044-agents-across-organizations/spec.md),
+[ADR-063](../adr/ADR-063-agent-connections-across-organizations.md)).
+
+- **What it reaches**: each organization the person belongs to (`member`) or every
+  organization (`platform`, only while the person is still a super administrator;
+  otherwise it narrows to their memberships), whose agent access is on and where no
+  administrator stopped it. Organizations joined later are reached too.
+- **Calls**: every tool takes `organization_uuid`, and `list_organizations` lists the
+  organizations reached, with the person's permissions in each and those switched off.
+  Without `organization_uuid` the call runs in the only organization reached, or is
+  refused with `organization_required` listing them. An organization not reached
+  answers `not_found`. Results name the organization they ran in, and activity is
+  recorded there.
+- **Permissions** are the person's in each organization; a super administrator has
+  every permission. A super administrator is still bound by each organization's
+  agent access switch.
+- **Oversight**: administrators see a connection across organizations in their own
+  organization's list, with its activity there. Their **Disconnect** stops it in their
+  organization only (`agent_connection_stops`, audited as `agents.connection_revoked`
+  with `stopped_here_only`); the person's own list names where it was stopped, and their
+  **Activity** covers every organization.
+- **Operate** is offered for one organization only.
+
+The PHP build refuses a connection across organizations at `/mcp` and asks the person
+to connect one organization.
+
+## Reviews
+
+Proposals an agent prepares (`prepare_dashboard`, `prepare_dashboard_copies`, Go build
+only) are reviewed at `/organizations/{organization}/agent-reviews/{group}`, the
+`review_url` the tool returns: each proposal with its checks and a read-only preview,
+applied or discarded one at a time or together. Nothing changes until it is applied.
+
 ## Oversight
 
-**Settings → AI apps** lists the person's own connections in every organization, and
+**Settings → AI apps** lists the person's own connections, in one organization or across them, and
 for administrators every member's connections to the organization. Each row shows:
 
 - the agent and where it returns to;

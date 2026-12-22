@@ -45,6 +45,14 @@ var draftingAgents int
 
 func newDrafting(t *testing.T, client *laraveltest.Client, keys oauthKeyPair, email, level string) *drafting {
 	t.Helper()
+
+	return newReaching(t, client, keys, email, level, "organization")
+}
+
+// newReaching is an agent connected for a person at the access level and reach given
+// (spec 044): reach `organization` connects Acme Manufacturing.
+func newReaching(t *testing.T, client *laraveltest.Client, keys oauthKeyPair, email, level, reach string) *drafting {
+	t.Helper()
 	draftingAgents++
 	n := strconv.Itoa(draftingAgents)
 	clientID := "00000000-0000-4000-8000-0000000ad0" + strings.Repeat("0", 2-len(n)) + n
@@ -52,9 +60,10 @@ func newDrafting(t *testing.T, client *laraveltest.Client, keys oauthKeyPair, em
 	exec(t, client, `update public.organizations set agent_access_enabled = true where slug = 'acme-manufacturing'`)
 	exec(t, client, `insert into public.oauth_clients (id, name, secret, provider, redirect_uris, grant_types, revoked, created_at, updated_at)
 		values (?, 'Drafting agent', null, null, '["https://agent.example.test/callback"]', '["authorization_code","refresh_token"]', false, now(), now())`, clientID)
-	exec(t, client, `insert into public.agent_connections (uuid, user_id, organization_id, oauth_client_id, access_level, expires_at, created_at, updated_at)
-		values (gen_random_uuid(), (select id from public.users where email = ?), (select id from public.organizations where slug = 'acme-manufacturing'), ?, ?, '2099-01-01', now(), now())`,
-		email, clientID, level)
+	exec(t, client, `insert into public.agent_connections (uuid, user_id, organization_id, oauth_client_id, access_level, reach, expires_at, created_at, updated_at)
+		values (gen_random_uuid(), (select id from public.users where email = ?),
+			case when ? = 'organization' then (select id from public.organizations where slug = 'acme-manufacturing') end, ?, ?, ?, '2099-01-01', now(), now())`,
+		email, reach, clientID, level, reach)
 	exec(t, client, `insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at)
 		values (?, (select id from public.users where email = ?), ?, null, '["mcp:use"]', false, now(), now(), '2099-01-01')`, tokenID, email, clientID)
 	person := value[int64](t, client, `select id from public.users where email = ?`, email)
@@ -86,6 +95,27 @@ type toolAnswer struct {
 // call calls a tool over MCP.
 func (d *drafting) call(name string, arguments map[string]any) toolAnswer {
 	d.t.Helper()
+	text, failed := d.send(name, arguments)
+	var got toolAnswer
+	if err := json.Unmarshal([]byte(text), &got); err != nil {
+		d.t.Fatalf("%s: %s", name, text)
+	}
+	got.failed = failed
+
+	return got
+}
+
+// rawCall is a tool's answer as the agent reads it.
+func (d *drafting) rawCall(name string, arguments map[string]any) string {
+	d.t.Helper()
+	text, _ := d.send(name, arguments)
+
+	return text
+}
+
+// send calls a tool over MCP: its text, and whether it failed.
+func (d *drafting) send(name string, arguments map[string]any) (string, bool) {
+	d.t.Helper()
 	d.calls++
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": d.calls, "method": "tools/call", "params": map[string]any{"name": name, "arguments": arguments}})
 	res := d.agent.Send(http.MethodPost, "/mcp", json.RawMessage(body), map[string]string{"Authorization": "Bearer " + d.bearer,
@@ -103,13 +133,8 @@ func (d *drafting) call(name string, arguments map[string]any) toolAnswer {
 	if err := json.Unmarshal([]byte(res.Body), &answer); err != nil || answer.Error != nil || len(answer.Result.Content) == 0 {
 		d.t.Fatalf("%s: %s", name, res.Body)
 	}
-	var got toolAnswer
-	if err := json.Unmarshal([]byte(answer.Result.Content[0].Text), &got); err != nil {
-		d.t.Fatalf("%s: %s", name, answer.Result.Content[0].Text)
-	}
-	got.failed = answer.Result.IsError
 
-	return got
+	return answer.Result.Content[0].Text, answer.Result.IsError
 }
 
 // list lists the tools the connection is offered.

@@ -81,7 +81,7 @@ func ConsentCurrent(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	listed, err := organizations.Of(ctx, user.ID)
+	listed, err := organizations.Openable(ctx, user.ID, user.IsSuperAdmin)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -146,7 +146,7 @@ func ConsentApprove(r *web.Request) *web.Response {
 	chosen, _ := fields.Get("organization_uuid")
 	level, _ := fields.Get("access_level")
 	var organization *organizations.Organization
-	listed, err := organizations.Of(ctx, user.ID)
+	listed, err := organizations.Openable(ctx, user.ID, user.IsSuperAdmin)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -200,7 +200,37 @@ func ConsentApprove(r *web.Request) *web.Response {
 		}
 	}
 
-	err = db.Transaction(ctx, func(ctx context.Context) error {
+	var applicationID *int64
+	if partner != nil {
+		applicationID = &partner.ID
+	}
+	err = connect(ctx, user, request, &organization.ID, reachOrganization, level.(string), applicationID, func(ctx context.Context) error {
+		if partner == nil {
+			return nil
+		}
+
+		return audit.Record(ctx, audit.Entry{Action: "partners.connected", Organization: &organization.ID, Actor: &user.ID, SubjectUUID: partner.UUID,
+			Details: map[string]any{"application": map[string]any{"uuid": partner.UUID, "name": partner.Name}}})
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	request.User = strconv.FormatInt(user.ID, 10)
+	location, err := issueCode(ctx, request)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(map[string]any{"data": map[string]string{"redirect_to": location}})
+}
+
+// connect replaces the person's connection with the request's client by a new one, in
+// one transaction with what then must be recorded, revoking the old one's tokens. A
+// connection across organizations (spec 044) names none.
+func connect(ctx context.Context, user *authentication.User, request *pending, organization *int64, reach, level string, application *int64,
+	then func(context.Context) error) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
 		now := date.Now(ctx).UTC()
 		previous, err := db.Select[int64](ctx, `select id from public.agent_connections
 			where revoked_at is null and user_id = ? and oauth_client_id = ? for update`, user.ID, request.Client)
@@ -216,27 +246,51 @@ func ConsentApprove(r *web.Request) *web.Response {
 				return err
 			}
 		}
-		var applicationID *int64
-		if partner != nil {
-			applicationID = &partner.ID
-		}
-		if _, err := db.Exec(ctx, `insert into public.agent_connections
-			(uuid, user_id, organization_id, oauth_client_id, access_level, integration_application_id, expires_at, created_at, updated_at)
-			values (?, ?, ?, ?, ?, ?, ?, ?, ?)`, uuid4(), user.ID, organization.ID, request.Client, level.(string),
-			applicationID, now.AddDate(0, 0, idleDays).Format(time.DateTime), now.Format(time.DateTime), now.Format(time.DateTime)); err != nil {
+		_, err = db.Exec(ctx, `insert into public.agent_connections
+			(uuid, user_id, organization_id, oauth_client_id, access_level, integration_application_id, reach, expires_at, created_at, updated_at)
+			values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, uuid4(), user.ID, organization, request.Client, level,
+			application, reach, now.AddDate(0, 0, idleDays).Format(time.DateTime), now.Format(time.DateTime), now.Format(time.DateTime))
+		if err != nil || then == nil {
 			return err
 		}
-		if partner == nil {
-			return nil
-		}
 
-		return audit.Record(ctx, audit.Entry{Action: "partners.connected", Organization: &organization.ID, Actor: &user.ID, SubjectUUID: partner.UUID,
-			Details: map[string]any{"application": map[string]any{"uuid": partner.UUID, "name": partner.Name}}})
+		return then(ctx)
 	})
+}
+
+// ConsentApproveAll answers `POST /v1/agent-authorizations/approve-all`
+// (`consent.approveAll`, spec 044): the person connects the request's agent to every
+// organization they can open, now and later, at read or draft; every organization for a
+// super administrator. A partner application connects one organization only.
+func ConsentApproveAll(r *web.Request) *web.Response {
+	ctx := r.Context()
+	user := authentication.Current(r)
+	fields := input.JSON(r)
+	if invalid := rules.Validate(fields, [][2]string{{"auth_token", "required|string"}, {"access_level", "required|in:read,draft"}}); invalid.Any() {
+		return invalid.Response()
+	}
+	level, _ := fields.Get("access_level")
+	request, refused := retrieve(r, user, fields)
+	if refused != nil {
+		return refused
+	}
+	partner, refused, err := partnerOf(ctx, request)
 	if err != nil {
 		return web.Fail(err)
 	}
-
+	if refused != nil {
+		return refused
+	}
+	if partner != nil {
+		return api.Message(http.StatusForbidden, "This application acts for you in one organization. Choose it to connect.")
+	}
+	reach := reachMember
+	if user.IsSuperAdmin {
+		reach = reachPlatform
+	}
+	if err := connect(ctx, user, request, nil, reach, level.(string), nil, nil); err != nil {
+		return web.Fail(err)
+	}
 	request.User = strconv.FormatInt(user.ID, 10)
 	location, err := issueCode(ctx, request)
 	if err != nil {

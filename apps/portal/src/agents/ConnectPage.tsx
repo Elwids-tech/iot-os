@@ -102,9 +102,18 @@ const levels: Record<AgentAccessLevel, { title: string; description: string }> =
   },
 }
 
+/** What "No agent connection is waiting" answers; any other 404 from approve-all means this build connects one organization. */
+const nothingWaiting = "No agent connection is waiting for approval."
+
 function Decision({ request }: { request: AgentAuthorization }) {
   const available = request.organizations.filter((organization) => organization.available)
   const unavailable = request.organizations.filter((organization) => !organization.available)
+  const session = useQuery({ queryKey: ["session"], queryFn: () => api.me(), staleTime: 60000 })
+  const superAdmin = session.data?.is_super_admin === true
+  // Spec 044: an agent may work in every organization the person can open. A partner
+  // application acts in its own organization only.
+  const [scope, setScope] = useState<"all" | "one">(request.application || available.length <= 1 ? "one" : "all")
+  const [allUnavailable, setAllUnavailable] = useState(false)
   const [organization, setOrganization] = useState(available.length === 1 ? available[0].uuid : "")
   const [search, setSearch] = useState("")
   const [level, setLevel] = useState<AgentAccessLevel>(request.access_levels[0] ?? "read")
@@ -122,15 +131,26 @@ function Decision({ request }: { request: AgentAuthorization }) {
     setDone(outcome)
     window.location.assign(redirect)
   }
+  const everywhere = scope === "all" && !request.application && !allUnavailable
   const approve = useMutation({
-    mutationFn: () => api.approveAgentAuthorization({ auth_token: request.auth_token, organization_uuid: organization, access_level: level }),
+    mutationFn: () =>
+      everywhere
+        ? api.approveAgentAuthorizationForAll({ auth_token: request.auth_token, access_level: level === "draft" ? "draft" : "read" })
+        : api.approveAgentAuthorization({ auth_token: request.auth_token, organization_uuid: organization, access_level: level }),
     onSuccess: (data) => leave(data.redirect_to, "approved"),
+    onError: (failure) => {
+      // A platform that runs the PHP build connects one organization at a time.
+      if (everywhere && failure instanceof ApiError && failure.status === 404 && (failure.payload as { message?: string } | null)?.message !== nothingWaiting) {
+        setAllUnavailable(true)
+        setScope("one")
+      }
+    },
   })
   const deny = useMutation({
     mutationFn: () => api.denyAgentAuthorization(request.auth_token),
     onSuccess: (data) => leave(data.redirect_to, "denied"),
   })
-  const error = approve.error ?? deny.error
+  const error = allUnavailable && approve.error instanceof ApiError && approve.error.status === 404 ? deny.error : (approve.error ?? deny.error)
   if (error instanceof ApiError && [404, 409].includes(error.status)) return <NothingPending />
   if (done)
     return (
@@ -199,17 +219,62 @@ function Decision({ request }: { request: AgentAuthorization }) {
             </AlertDescription>
           </Alert>
         ) : (
-          <SearchableSelect
-            label="Organization"
-            value={organization}
-            selectedLabel={available.find((item) => item.uuid === organization)?.name}
-            options={options}
-            search={search}
-            onSearchChange={setSearch}
-            onChange={setOrganization}
-            placeholder="Choose an organization"
-            help={application ? "The application works in this organization only." : "The agent works in this organization only."}
-          />
+          <>
+            {!application && (
+              <FieldSet>
+                <FieldLegend variant="label">Where it works</FieldLegend>
+                <RadioGroup value={scope} onValueChange={(value) => setScope(value as "all" | "one")} className="gap-2">
+                  <ChoiceCard
+                    value="all"
+                    disabled={allUnavailable}
+                    title={superAdmin ? "Every organization" : "All my organizations"}
+                    description={
+                      allUnavailable
+                        ? "This platform connects one organization at a time."
+                        : superAdmin
+                          ? "Every organization on the platform that allows agents, now and later. It names the organization in each request."
+                          : "Every organization you belong to that allows agents, now and later. It names the organization in each request."
+                    }
+                  />
+                  <ChoiceCard value="one" title="One organization" description="The agent works in the organization you choose only." />
+                </RadioGroup>
+              </FieldSet>
+            )}
+            {everywhere ? (
+              <div className="flex flex-col gap-1 text-meta text-muted-foreground">
+                <span>It can work in these now:</span>
+                <ul className="flex flex-col gap-1">
+                  {available.map((item) => (
+                    <li key={item.uuid} className="text-foreground">
+                      {item.name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <SearchableSelect
+                label="Organization"
+                value={organization}
+                selectedLabel={available.find((item) => item.uuid === organization)?.name}
+                options={options}
+                search={search}
+                onSearchChange={setSearch}
+                onChange={setOrganization}
+                placeholder="Choose an organization"
+                help={application ? "The application works in this organization only." : "The agent works in this organization only."}
+              />
+            )}
+            {everywhere && superAdmin && (
+              <Alert>
+                <ShieldAlertIcon />
+                <AlertTitle>Every customer's organization</AlertTitle>
+                <AlertDescription>
+                  As a super administrator, the agent can read every organization that switched agent access on, including
+                  ones you are not a member of. Each organization's administrators see its calls there and can stop it.
+                </AlertDescription>
+              </Alert>
+            )}
+          </>
         )}
         {unavailable.length > 0 && !application && (
           <div className="flex flex-col gap-1 text-meta text-muted-foreground">
@@ -245,7 +310,7 @@ function Decision({ request }: { request: AgentAuthorization }) {
         <Button variant="outline" disabled={busy} onClick={() => deny.mutate()}>
           Deny
         </Button>
-        <Button disabled={busy || organization === ""} onClick={() => approve.mutate()}>
+        <Button disabled={busy || (!everywhere && organization === "")} onClick={() => approve.mutate()}>
           {approve.isPending ? "Connecting…" : "Approve"}
         </Button>
       </CardFooter>

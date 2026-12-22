@@ -52,11 +52,22 @@ export type AgentAuthorizationDecision = { redirect_to: string }
 
 export type AgentConnectionState = "active" | "expired" | "revoked" | "unavailable"
 
-/** One person's agent acting in one organization. */
+/**
+ * A connection's reach (spec 044): one organization, every organization the person
+ * belongs to, or every organization for a super administrator. Only the Go build
+ * serves the wider two.
+ */
+export type AgentConnectionReach = "organization" | "member" | "platform"
+
+/** One person's agent, in one organization or across them. */
 export type AgentConnection = {
   uuid: string
   agent: { name: string; redirect_host: string }
-  organization: { uuid: string; name: string }
+  reach: AgentConnectionReach
+  /** Null in the person's own list for a connection across organizations. */
+  organization: { uuid: string; name: string } | null
+  /** Where an administrator stopped a connection across organizations (person's list). */
+  stopped_in: { uuid: string; name: string }[]
   access_level: AgentAccessLevel
   /** The partner application acting for the person (ADR-033); null for an AI agent. */
   application: { uuid: string; name: string } | null
@@ -77,6 +88,8 @@ export type AgentActivityEntry = {
   targets: string[]
   duration_ms: number
   created_at: string
+  /** The person's own activity across organizations only: where the call ran, or none. */
+  organization?: { uuid: string; name: string } | null
 }
 
 export type AgentActivityPage = {
