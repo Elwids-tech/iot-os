@@ -16,6 +16,11 @@ left to check:
 The PHP suite's filter skips it only for a change to the Go build alone, which cannot
 change what that suite checks, so a skipped PHP suite in a green run counts as passed.
 
+A release dispatched right after a merge used to find main's CI for the commit still
+running, call that ``full`` and run the same suites a second time beside it (26 minutes
+instead of about 5). While a CI run of a push to main for the commit is unfinished, this
+waits for it (up to ``--wait`` minutes, 40 by default) and decides on its result.
+
     python3 tooling/release/ci_reuse.py --repository owner/name --commit <sha> [--output "$GITHUB_OUTPUT"]
 
 It needs ``GH_TOKEN`` or ``GITHUB_TOKEN`` with ``actions: read``.
@@ -26,6 +31,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -33,6 +39,13 @@ CI_WORKFLOW = "ci.yml"
 GO_WORKFLOW = "api-go.yml"
 # How ci.yml names the Go suite it calls (`api-go:` uses api-go.yml, job `API (Go)`).
 GO_JOB = "api-go / API (Go)"
+POLL = 30
+WAIT_MINUTES = 40
+
+
+def unfinished(ci_runs: list[dict]) -> list[dict]:
+    """CI runs of a push to main for the commit that have not finished yet."""
+    return [run for run in ci_runs if run.get("status") != "completed"]
 
 
 def decide(ci_runs: list[dict], ci_jobs: dict[int, list[dict]], go_runs: list[dict]) -> tuple[str, str]:
@@ -72,18 +85,36 @@ def gather(repository: str, commit: str, token: str) -> tuple[list[dict], dict[i
     return ci_runs, ci_jobs, go_runs
 
 
+def settle(read, wait_seconds: float, sleep=time.sleep, clock=time.monotonic, say=print):
+    """What ``read()`` returns once main's CI for the commit has finished, or once
+    ``wait_seconds`` have passed (then the unfinished run cannot be trusted: ``decide``
+    sees no successful run and checks everything)."""
+    deadline = clock() + wait_seconds
+    gathered = read()
+    while True:
+        check, _ = decide(*gathered)
+        running = unfinished(gathered[0])
+        if check == "none" or not running or clock() >= deadline:
+            return gathered
+        say(f"CI run {running[0]['id']} on this commit is {running[0].get('status')}: waiting for it rather than running its suites again")
+        sleep(POLL)
+        gathered = read()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repository", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output", help="append run=full|go|none to this file (GITHUB_OUTPUT)")
+    parser.add_argument("--wait", type=float, default=WAIT_MINUTES, help=f"minutes to wait for main's unfinished CI run on the commit (default {WAIT_MINUTES})")
     arguments = parser.parse_args(argv)
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not token:
         print("Set GH_TOKEN or GITHUB_TOKEN.", file=sys.stderr)
         return 2
     try:
-        check, reason = decide(*gather(arguments.repository, arguments.commit, token))
+        gathered = settle(lambda: gather(arguments.repository, arguments.commit, token), arguments.wait * 60)
+        check, reason = decide(*gathered)
     except Exception as error:  # Any doubt runs the whole check, as before.
         check, reason = "full", f"could not read the CI runs ({type(error).__name__})"
     print(f"{check}: {reason}")

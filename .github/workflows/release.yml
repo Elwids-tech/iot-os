@@ -24,7 +24,8 @@ jobs:
   ci-reuse:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.export_existing_run == '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Waits up to 40 minutes for main's CI on the commit when it is still running.
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
