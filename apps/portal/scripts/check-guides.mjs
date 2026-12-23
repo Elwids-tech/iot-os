@@ -7,12 +7,13 @@ import { fileURLToPath } from "node:url"
 
 const portal = join(dirname(fileURLToPath(import.meta.url)), "..")
 const guides = process.argv[2] ?? join(portal, "../api-go/resources/help")
-const source = process.argv[3] ?? join(portal, "src")
+const sources = process.argv[3] ? [process.argv[3]] : [join(portal, "src"), join(portal, "../../packages/workflow-editor/src")]
 
 const marked = new Set()
-for (const file of readdirSync(source, { recursive: true }))
-  if (/\.tsx$/.test(file))
-    for (const [, name] of readFileSync(join(source, file), "utf8").matchAll(/\bdata-guide="([^"]+)"/g)) marked.add(name)
+for (const source of sources)
+  for (const file of readdirSync(source, { recursive: true }))
+    if (/\.tsx$/.test(file))
+      for (const [, name] of readFileSync(join(source, file), "utf8").matchAll(/\bdata-guide="([^"]+)"/g)) marked.add(name)
 
 const missing = []
 let steps = 0
@@ -26,7 +27,7 @@ for (const file of readdirSync(guides).filter((name) => name.endsWith(".md"))) {
 }
 if (missing.length) {
   console.error(missing.join("\n"))
-  console.error('Mark the control with data-guide="…" in apps/portal/src, or correct the guide.')
+  console.error('Mark the control with data-guide="…" in apps/portal/src or packages/workflow-editor/src, or correct the guide.')
   process.exit(1)
 }
 console.log(`Guide checks passed: ${steps} steps of tours are marked.`)

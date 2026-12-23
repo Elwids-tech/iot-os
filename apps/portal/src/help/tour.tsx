@@ -62,17 +62,19 @@ export function TourProvider({ org, organizationName, page, children }: { org: s
   const { visit, leave } = useAssistantActions()
   const [running, setRunning] = useState<Running | null>(null)
   const step = running?.tour.steps[running.step]
-  const here = Boolean(step) && step!.page === page
-  const { control, missing } = useControl(step && here && !step.needs ? step.control : null)
-  /** The focus goes to the marked control when the person came by a button that is gone. */
-  const takeFocus = useRef(false)
-
   const [, , , section, resource] = pathname.split("/")
   const address = (of: Running) => {
     const next = of.tour.steps[of.step].page
     const [about] = next.split(".")
     return pageAddress(org, next, about === section && uuid.test(resource ?? "") ? resource : of.items[about])
   }
+  // Some pages hold several of the guides' pages, such as an editor's tabs.
+  const to = running && address(running)
+  const here = Boolean(step) && (step!.page === page || (!!to && !to.choose && to.path === pathname))
+  const { control, missing } = useControl(step && here && !step.needs ? step.control : null)
+  /** The focus goes to the marked control when the person came by a button that is gone. */
+  const takeFocus = useRef(false)
+
   const open = (of: Running) => {
     const to = address(of)
     if (to && to.path !== pathname) visit(to.path)
@@ -150,8 +152,7 @@ export function TourProvider({ org, organizationName, page, children }: { org: s
   let marker: ReactNode = null
   if (running && step) {
     const last = running.step + 1 === running.tour.steps.length
-    const to = here ? null : address(running)
-    const choosing = to?.choose && to.path === pathname
+    const choosing = !here && to?.choose && to.path === pathname
     const show = step.needs || (here ? control || missing : away)
     const note = step.needs
       ? `You need permission to ${step.needs} for this. Ask an administrator of ${organizationName}.`
@@ -160,7 +161,10 @@ export function TourProvider({ org, organizationName, page, children }: { org: s
         : !here
           ? "This step is on another page."
           : missing
-            ? "This control is not on the page right now."
+            ? // A phone keeps all but one of a page's actions behind one button.
+              document.querySelector('[data-slot="page-header"] [aria-label="More actions"]')
+              ? "This control is not in view. Look under More actions (…) at the top."
+              : "This control is not on the page right now."
             : null
     marker = show && (
       <GuideMarker

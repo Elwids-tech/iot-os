@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 import type { Dashboard, HelpNews, HelpTour } from "@iot-os/api-client"
@@ -20,6 +21,13 @@ const share: HelpTour = {
   ],
 }
 
+/** A tour as a guide holds it, for a person who may do every step. */
+const written = (guide: string): HelpTour => {
+  const front = readFileSync(new URL(`../../api-go/resources/help/${guide}.md`, import.meta.url), "utf8").split(/^---$/m)[1]
+  const [tour] = JSON.parse(front).tours
+  return { ...tour, steps: tour.steps.map((one: HelpTour["steps"][number]) => ({ page: one.page, control: one.control, text: one.text, done: one.done, needs: null })) }
+}
+
 async function setup(page: Page, { tour = share, about = true, news = [] as HelpNews[] } = {}) {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
@@ -28,7 +36,7 @@ async function setup(page: Page, { tour = share, about = true, news = [] as Help
   })
   const context = {
     uuid: org, name: "Acme", slug: "acme",
-    capabilities: { devices: { view: true, manage: true }, dashboards: { view: true, create: true, manage: false }, features: {} },
+    capabilities: { devices: { view: true, manage: true, connections: true }, workflows: { view: true, manage: true }, dashboards: { view: true, create: true, manage: false }, features: {} },
   }
   const dashboard: Dashboard = {
     uuid: board, name: "Pump room", access: "restricted", abilities: { edit: true, share: true, delete: true }, widgets: [], layouts: {},
@@ -55,6 +63,15 @@ async function setup(page: Page, { tour = share, about = true, news = [] as Help
           alerts: { active: 0, unacknowledged: 0, latest_active: [] }, automations: { active: 0, failed: 0, suspended: 0 }, discovery: { pending: 0 },
         },
       })
+    if (path.endsWith("/dag/node-types"))
+      return json({
+        data: [
+          { type: "source.parameter.v1", label: "Device parameter", category: "source", inputs: [], outputs: ["value"], config_schema: {} },
+          { type: "compare.v1", label: "Compare", category: "condition", inputs: ["value"], outputs: ["result"], config_schema: {} },
+          { type: "action.alert.v1", label: "Alert", category: "action", inputs: ["condition"], outputs: [], config_schema: {} },
+        ],
+      })
+    if (path.endsWith("/dag/settings")) return json({ data: { enabled: true, stopped: false } })
     if (path.endsWith("/seen")) return route.fulfill({ status: 204 })
     if (path.endsWith("/dashboard-share-targets")) return json({ data: { roles: [], users: [] } })
     if (path.endsWith("/access")) return json({ data: { access: "restricted", owner: { id: 1, name: "Operator" }, shares: [] } })
@@ -219,4 +236,67 @@ test("on a phone the panel gives way to the page and its marker", async ({ page 
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test("the alert guide's tour marks each control up to activation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { errors, writes } = await setup(page, { tour: written("alerts"), about: false })
+  const assistant = await offer(page)
+  await assistant.getByRole("button", { name: "Show me" }).click()
+  await expect(page).toHaveURL(/\/automation$/)
+  await expect(marked(page)).toHaveText("New automation")
+  // The empty list's own button does as well: the step is done when its page opens.
+  await page.getByRole("main").getByRole("link", { name: "New automation" }).last().click()
+  await expect(marked(page)).toContainText("Nodes")
+  // The nodes it names stay in view beside the marker.
+  const [note, nodes] = [(await marker(page, 2).boundingBox())!, (await page.getByRole("button", { name: "Device parameter" }).boundingBox())!]
+  expect(note.x >= nodes.x + nodes.width || note.y >= nodes.y + nodes.height || note.y + note.height <= nodes.y).toBe(true)
+  await marker(page, 2).getByRole("button", { name: "Next" }).click()
+  await expect(marked(page)).toHaveText("Save")
+  await marker(page, 3).getByRole("button", { name: "Next" }).click()
+  await expect(marked(page)).toHaveText("Activate")
+  // The editor's other tabs are the same page to a tour.
+  await page.getByRole("tab", { name: "Simulation" }).click()
+  await expect(marked(page)).toHaveText("Activate")
+  await marker(page, 4).getByRole("button", { name: "Finish" }).click()
+  await expect(marker(page, 4)).toHaveCount(0)
+  expect(writes.filter((one) => !one.includes("/assistant/"))).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("the device guide's tour goes through adding a device, by its buttons alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { errors, writes } = await setup(page, { tour: written("devices"), about: false })
+  const assistant = await offer(page, "alerts")
+  await assistant.getByRole("button", { name: "Show me" }).click()
+  await expect(page).toHaveURL(/\/devices$/)
+  await expect(marked(page)).toHaveText("Add device")
+  // Next opens the step's page when the person does not press the control.
+  await marker(page, 1, 5).getByRole("button", { name: "Next" }).click()
+  await expect(page).toHaveURL(/\/devices\/onboard$/)
+  await expect(marked(page)).toContainText("It speaks Sparkplug B")
+  await marker(page, 2, 5).getByRole("button", { name: "Next" }).click()
+  await expect(marked(page)).toContainText("Device profile")
+  await marker(page, 3, 5).getByRole("button", { name: "Next" }).click()
+  await expect(marked(page)).toHaveText("Continue")
+  await marker(page, 4, 5).getByRole("button", { name: "Next" }).click()
+  await expect(marked(page)).toContainText("Check connection")
+  await marker(page, 5, 5).getByRole("button", { name: "Finish" }).click()
+  await expect(marked(page)).toHaveCount(0)
+  expect(writes.filter((one) => !one.includes("/assistant/"))).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("on a phone a step whose button is under More actions says so", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const tour = { ...written("alerts"), steps: written("alerts").steps.slice(-2) }
+  await setup(page, { tour, about: false })
+  await page.goto(`${base}/assistant/c-1`)
+  await page.getByRole("button", { name: "Show me" }).click()
+  await expect(page).toHaveURL(/\/automation\/new$/)
+  await expect(marked(page)).toHaveText("Save")
+  await marker(page, 1, 2).getByRole("button", { name: "Next" }).click()
+  await expect(marker(page, 2, 2)).toContainText("Look under More actions")
+  await page.getByRole("button", { name: "More actions" }).click()
+  await expect(marked(page)).toHaveText("Activate")
 })

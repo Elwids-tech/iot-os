@@ -5,7 +5,8 @@
   "section": "Devices",
   "contexts": [
     "devices",
-    "devices.overview"
+    "devices.overview",
+    "devices.onboarding"
   ],
   "keywords": [
     "device",
@@ -28,15 +29,17 @@
     "poll interval",
     "offline after",
     "adapter restarting",
-    "waiting for first report"
+    "waiting for first report",
+    "add device",
+    "connect a device"
   ],
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 8,
+  "revision": 9,
   "summary": "A registered device connects a discovered source to a published profile and an organization-owned configuration.",
   "questions": [
-    "How do I register a device?",
+    "How do I add a device?",
     "What does offline mean?",
     "Where are my archived devices?",
     "How do I onboard many devices from one gateway at once?",
@@ -44,6 +47,47 @@
     "Where do I get firmware and connection settings for a device?",
     "Why does a device say it is learning how often it reports?",
     "Why is an adapter device unknown after a redeploy?"
+  ],
+  "tours": [
+    {
+      "id": "devices.add",
+      "title": "Connect a device",
+      "steps": [
+        {
+          "page": "devices",
+          "control": "devices.add",
+          "text": "Choose Add device.",
+          "done": "visit",
+          "required_capabilities": [
+            "devices.manage"
+          ]
+        },
+        {
+          "page": "devices.onboarding",
+          "control": "device.add.source",
+          "text": "Choose how the device sends its data. If it already reports through a gateway, choose It’s already sending data.",
+          "done": "manual"
+        },
+        {
+          "page": "devices.onboarding",
+          "control": "device.add.details",
+          "text": "Choose the profile that describes its measurements, and name the device.",
+          "done": "manual"
+        },
+        {
+          "page": "devices.onboarding",
+          "control": "device.add.continue",
+          "text": "Choose Continue.",
+          "done": "click"
+        },
+        {
+          "page": "devices.onboarding",
+          "control": "device.add.progress",
+          "text": "Follow the rest here: the connection settings for the device, a check that it is connected, then Activate.",
+          "done": "manual"
+        }
+      ]
+    }
   ]
 }
 ---
@@ -54,11 +98,11 @@ A registered device connects a discovered source to a published profile and an o
 Viewing requires device viewing permission. Registration and editing require device management permission; activation uses a separate permission.
 
 ## Steps
-1. Open **Devices** and choose **Register device**.
-2. Supply its identity and select a published device profile.
-3. Choose the appropriate source when available.
-4. Open **Configuration** to map the source values to profile parameters.
-5. Review and activate, then inspect **Overview**, **Measurements**, and **History**.
+1. Open **Devices** and choose **Add device**.
+2. Choose how it sends its data: **It speaks Sparkplug B**, **Through a gateway**, manufacturer data where adapters are on, or **It’s already sending data** for a source that is waiting.
+3. Choose a published device profile, name the device, and choose **Continue**.
+4. Put the connection settings on the device, then check the connection and match its measurements to the profile.
+5. Activate, then inspect **Overview**, **Measurements**, and **History**.
 6. On **Overview**, the **Offline detection** panel shows whether the device is watched for going offline: when the platform last heard from it, when its last reading was taken, how often it usually reports, its polling interval if it is polled, and the **Offline after** in effect.
 
 To onboard many sources of one type behind one gateway at once (this needs both device management and activation permission):

@@ -338,9 +338,9 @@ test("the header Assistant suggests work for the page and starts it from any pag
   // A guide question is ready to send.
   await help
     .getByRole("region", { name: "Questions about this page" })
-    .getByRole("button", { name: "How do I register a device?" })
+    .getByRole("button", { name: "How do I add a device?" })
     .click();
-  await expect(help.getByLabel("Message the assistant")).toHaveValue("How do I register a device?");
+  await expect(help.getByLabel("Message the assistant")).toHaveValue("How do I add a device?");
   await help.getByRole("button", { name: "New conversation" }).click();
 
   // So is an automation's request, on the page the person is on.
