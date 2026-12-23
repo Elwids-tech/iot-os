@@ -434,7 +434,7 @@ func (a *workspaceReply) profileInstructions(ctx context.Context, c *conversatio
 	if err != nil {
 		return "", err
 	}
-	recent, err := db.Select[source](ctx, `select `+sourceColumns+` where conversation_id = ?::uuid order by created_at desc limit 50`, c.ID)
+	recent, err := db.Select[source](ctx, `select `+sourceColumns+` where conversation_id = ?::uuid order by created_at desc, id desc limit 50`, c.ID)
 	if err != nil {
 		return "", err
 	}

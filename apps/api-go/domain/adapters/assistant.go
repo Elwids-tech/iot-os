@@ -228,7 +228,7 @@ func servers(rows []connectionRow) []Server {
 // Servers are the organization's connections by name, at most limit of them when it is
 // not 0.
 func Servers(ctx context.Context, organization int64, limit int) ([]Server, error) {
-	where, args := `c.organization_id = ? order by c.name`, []any{organization}
+	where, args := `c.organization_id = ? order by c.name, c.id`, []any{organization}
 	if limit > 0 {
 		where += ` limit ?`
 		args = append(args, limit)
@@ -332,7 +332,7 @@ func FindPublished(ctx context.Context, organization int64, words []string) ([]F
 
 	return db.Select[FoundType](ctx, `select p.uuid::text as uuid, a.uuid::text as artifact_uuid, p.name, p.id as profile_id, a.revision, a.definition::text as definition
 		from public.device_profile_artifacts a join public.device_profiles p on p.id = a.device_profile_id
-		where p.organization_id = ? and p.deleted_at is null`+where+` order by a.revision desc limit 100`, args...)
+		where p.organization_id = ? and p.deleted_at is null`+where+` order by a.revision desc, a.id limit 100`, args...)
 }
 
 func namedLike(column string, words []string, args []any) (string, []any) {
@@ -364,7 +364,7 @@ func (s *Source) Samples(ctx context.Context, limit int, withInput bool) ([]Samp
 	}
 
 	return db.Select[Sample](ctx, `select uuid::text as uuid, kind, received_at, error, input::text as input from public.device_adapter_deliveries
-		where device_adapter_id = ? and kind in ('sample', 'failed')`+where+` order by received_at desc limit ?`, s.ID, limit)
+		where device_adapter_id = ? and kind in ('sample', 'failed')`+where+` order by received_at desc, id desc limit ?`, s.ID, limit)
 }
 
 // Seen is a device the source found.
@@ -377,5 +377,5 @@ type Seen struct {
 // Discovered are the devices the source saw last.
 func (s *Source) Discovered(ctx context.Context, limit int) ([]Seen, error) {
 	return db.Select[Seen](ctx, `select source_device_id, status, last_seen_at, preview::text as preview from public.device_adapter_candidates
-		where device_adapter_id = ? order by last_seen_at desc limit ?`, s.ID, limit)
+		where device_adapter_id = ? order by last_seen_at desc, id desc limit ?`, s.ID, limit)
 }

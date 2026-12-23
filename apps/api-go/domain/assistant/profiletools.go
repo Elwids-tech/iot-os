@@ -204,7 +204,7 @@ func findProfiles(ctx context.Context, in *access.Context, query string) (php.Va
 		return nil, refusedAs("")
 	}
 	found, err := db.Select[struct{ UUID, Name, Code, Status string }](ctx, `select uuid::text as uuid, name, code, status from public.device_profiles
-		where organization_id = ? and name::text like ? and deleted_at is null limit 10`, in.OrganizationID, "%"+runes(query, 100)+"%")
+		where organization_id = ? and name::text like ? and deleted_at is null order by id limit 10`, in.OrganizationID, "%"+runes(query, 100)+"%")
 	if err != nil {
 		return nil, toolFailed(err)
 	}
