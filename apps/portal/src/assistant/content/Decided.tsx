@@ -1,6 +1,7 @@
 import type { AssistantDetail, OnboardingProposal } from "@iot-os/api-client"
 import { Marker, MarkerContent } from "@iot-os/ui/components/marker"
 import { CheckIcon } from "lucide-react"
+import { draftProposals } from "../work"
 
 const SECTION_LABELS: Record<string, string> = {
   identity: "Name and code",
@@ -39,7 +40,7 @@ export function decisions(detail: AssistantDetail) {
   for (const proposal of detail.adapter_proposals ?? [])
     if (proposal.status !== "pending")
       items.push({ id: proposal.uuid, at: proposal.created_at, text: adapterDecision(proposal), applied: proposal.status === "applied" })
-  for (const proposal of detail.proposals)
+  for (const proposal of draftProposals(detail))
     if (proposal.status === "applied" && proposal.result)
       items.push({
         id: proposal.id,

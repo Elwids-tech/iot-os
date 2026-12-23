@@ -1,7 +1,9 @@
 import type {
+  AssistantDashboardProposal,
   AssistantDetail,
   AssistantEvidence,
   AssistantMessageInput,
+  AssistantProposal,
   AssistantSubject,
   AssistantSubjectKind,
 } from "@iot-os/api-client"
@@ -34,6 +36,13 @@ export type OpenEditor = {
   apply: (graph: Workflow) => void
   showEvidence: (target: EvidenceTarget) => void
 }
+
+const forDashboard = (proposal: AssistantProposal | AssistantDashboardProposal): proposal is AssistantDashboardProposal =>
+  proposal.section === "dashboard_change" || proposal.section === "dashboard_panels"
+
+/** The proposals for a profile or an automation: a dashboard's are saved and shown in their own way. */
+export const draftProposals = (detail: AssistantDetail | null | undefined) =>
+  detail?.proposals.filter((proposal): proposal is AssistantProposal => !forDashboard(proposal)) ?? []
 
 export const kindLabels: Record<AssistantSubjectKind, string> = {
   general: "Question",

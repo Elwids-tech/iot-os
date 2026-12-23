@@ -18,6 +18,7 @@ import (
 
 	"app/domain/access"
 	"app/domain/administration"
+	"app/domain/dashboards"
 	"app/domain/help"
 	"app/support/api"
 	"app/support/input"
@@ -170,6 +171,19 @@ func allowed(r context.Context, in *access.Context, c *conversation) (*web.Respo
 		}
 		if c.AutomationWorkflowID != nil && (c.WorkflowOrganization == nil || *c.WorkflowOrganization != in.OrganizationID) {
 			return api.Message(http.StatusNotFound, ""), nil
+		}
+
+		return nil, nil
+	case "dashboard":
+		if c.DashboardUUID == nil {
+			return nil, nil
+		}
+		board, err := dashboards.Find(r, in, *c.DashboardUUID)
+		if err != nil {
+			return nil, err
+		}
+		if board == nil || !board.CanView {
+			return api.Message(http.StatusForbidden, ""), nil
 		}
 
 		return nil, nil
@@ -645,6 +659,7 @@ type run struct {
 	Evidence         *string
 	Used             *string
 	Unconfirmed      *string
+	FeatureRequest   *string
 	SubjectID        *string
 	SubjectKind      *string
 }
@@ -652,7 +667,7 @@ type run struct {
 const runColumns = `id::text as id, conversation_id::text as conversation_id, request_id::text as request_id, status, prompt, source_ids::text as source_ids,
 	answer, usage::text as usage, cost_usd::float8 as cost_usd, reserved_usd::float8 as reserved_usd, error_code, error_message, started_at, created_at,
 	execution_context::text as execution_context, help_context::text as help_context, help_answer::text as help_answer,
-	page_context::text as page_context, evidence::text as evidence, used::text as used, unconfirmed::text as unconfirmed, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
+	page_context::text as page_context, evidence::text as evidence, used::text as used, unconfirmed::text as unconfirmed, feature_request::text as feature_request, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
 
 // decoded is an `array` cast: the column's JSON as PHP arrays, or null.
 func decoded(column *string) php.Value {
@@ -691,6 +706,7 @@ func runData(r *web.Request, c *conversation, x *run) (*php.Object, error) {
 			unconfirmed = php.List{}
 		}
 		data.Set("unconfirmed", unconfirmed)
+		data.Set("feature_request", decoded(x.FeatureRequest))
 	}
 	if x.SubjectKind != nil && *x.SubjectKind != "general" || x.SubjectKind == nil && c.Scope != "help" {
 		return data, nil

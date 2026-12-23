@@ -12,7 +12,7 @@ import { toast } from "sonner"
 import { changedNodes } from "../../automation/assistant-draft"
 import { DeviceStateReview } from "../../automation/DeviceStateConfig"
 import { useAssistant, useAssistantActions, useOpenEditor } from "../session"
-import { blankWorkflow, draftMoved, type AutomationTarget } from "../work"
+import { blankWorkflow, draftMoved, draftProposals, type AutomationTarget } from "../work"
 
 const added = "Proposal added to the draft. Review the canvas, then save when ready"
 /** The graph of an automation proposal. */
@@ -31,7 +31,7 @@ function useMatchingEditor(subject: AssistantSubject, before: AutomationTarget) 
 /** A proposed automation. Using it changes only the open editor's draft, which Undo takes back. */
 export function AutomationProposal({ subject }: { subject: AssistantSubject }) {
   const { org, detail, active, busy, used, markUsed, leave, visit } = useAssistant()
-  const proposal = detail?.proposals.findLast((item) => item.status === "pending" && item.subject_id === subject.id)
+  const proposal = draftProposals(detail).findLast((item) => item.status === "pending" && item.subject_id === subject.id)
   const editor = useMatchingEditor(subject, proposal && targetOf(proposal))
   const graph = proposal && graphOf(proposal)
   if (!proposal || !graph) return null

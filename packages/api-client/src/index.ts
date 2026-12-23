@@ -3270,7 +3270,8 @@ export class ApiClient {
       input,
     )
   }
-  assistantDecision(
+  /** `Result` is what the proposal's section gives: a profile's draft, or a dashboard's own. */
+  assistantDecision<Result = import("./assistant").AssistantSaved>(
     org: string,
     id: string,
     proposal: string,
@@ -3281,7 +3282,7 @@ export class ApiClient {
     },
   ) {
     return this.data<{
-      result: import("./assistant").AssistantSaved | null
+      result: Result | null
       run: import("./assistant").AssistantRun | null
       notice: string | null
     }>(

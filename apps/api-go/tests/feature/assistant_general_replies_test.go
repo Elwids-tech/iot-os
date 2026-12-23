@@ -105,7 +105,7 @@ func Test_assistant_general_reply_when_help_is_off(t *testing.T) {
 	}
 }
 
-const generalTools = "search_guides get_overview find_devices get_device_health get_measurements get_ingestion_diagnostics list_alerts list_sites compare show_panel switch_work"
+const generalTools = "search_guides get_overview find_devices get_device_health get_measurements get_ingestion_diagnostics list_alerts list_sites compare show_panel list_dashboards get_dashboard save_dashboard record_unmet switch_work"
 
 // The tools of every kind, in full: one that publishes, activates, deploys, deletes,
 // shares, changes access or sends a command must not be added unnoticed (FR-038).

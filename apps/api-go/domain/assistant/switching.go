@@ -179,6 +179,10 @@ func choose(ctx context.Context, in *access.Context, c *conversation, by chosen)
 		if about == nil {
 			return nil, api.Message(http.StatusNotFound, "This conversation has no such work."), nil
 		}
+		if about.Scope == "dashboard" {
+			// The general assistant works on dashboards.
+			return workOn(ctx, in, c, "help", nil)
+		}
 		refused, err := allowed(ctx, in, about)
 
 		return about, refused, err

@@ -3,7 +3,6 @@ package agents
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -54,8 +53,8 @@ func reviewURL(ctx context.Context, call *agentCall, group string) string {
 	return strings.TrimRight(settings.From(ctx).Portal, "/") + "/organizations/" + call.organizationUUID + "/agent-reviews/" + group
 }
 
-func dashboardURL(ctx context.Context, call *agentCall, uuid string) string {
-	return strings.TrimRight(settings.From(ctx).Portal, "/") + "/organizations/" + call.organizationUUID + "/dashboards/" + uuid
+func dashboardURL(ctx context.Context, in *access.Context, uuid string) string {
+	return dashboards.Address(settings.From(ctx).Portal, in, uuid)
 }
 
 func diagnosticsOf(problems []dashboards.Problem) []diagnostic {
@@ -76,54 +75,20 @@ func diagnosticList(found []diagnostic) php.List {
 	return list
 }
 
-// portalDefaults are the view a new dashboard opens with in the portal (DEFAULT_VIEW).
-func portalDefaults() *php.Object {
-	return ordered("range", ordered("mode", "relative", "preset", "6h"), "timezone", "browser", "refresh", php.Int(5))
+func runListDashboards(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	return dashboards.ToolList(ctx, in, settings.From(ctx).Portal, arguments)
 }
 
-func runListDashboards(ctx context.Context, call *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
-	if !in.Can(authorization.DashboardView) {
-		return nil, &devices.AgentRefusal{Denied: true}, nil
-	}
-	if invalid := rules.Validate(arguments, [][2]string{{"search", "nullable|string|max:120"}, {"limit", "nullable|integer|min:1|max:50"}}); invalid.Any() {
-		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
-	}
-	limit := 20
-	if text(arguments, "limit") != "" {
-		limit = int(rules.Whole(arguments.Values["limit"]))
-	}
-	boards, err := dashboards.Visible(ctx, in, text(arguments, "search"), limit)
-	if err != nil {
-		return nil, nil, err
-	}
-	listed := php.List{}
-	var targets []string
-	for _, board := range boards {
-		devicesShown, err := dashboards.DevicesOf(board.Widgets)
-		if err != nil {
-			return nil, nil, err
-		}
-		listed = append(listed, ordered("uuid", board.UUID, "name", board.Name, "folder", board.Folder, "tags", board.Tags,
-			"revision", php.Int(board.Revision), "devices", php.Int(len(devicesShown)), "may_edit", board.CanEdit, "portal_url", dashboardURL(ctx, call, board.UUID)))
-		targets = append(targets, board.UUID)
-	}
-
-	return &devices.AgentResult{Data: ordered("dashboards", listed), Targets: targets}, nil, nil
-}
-
-func runGetDashboard(ctx context.Context, call *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+func runGetDashboard(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 	if !in.Can(authorization.DashboardView) {
 		return nil, &devices.AgentRefusal{Denied: true}, nil
 	}
 	if invalid := rules.Validate(arguments, [][2]string{{"dashboard_uuid", "required|uuid"}}); invalid.Any() {
 		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
 	}
-	board, err := dashboards.Find(ctx, in, text(arguments, "dashboard_uuid"))
-	if err != nil {
-		return nil, nil, err
-	}
-	if board == nil || !board.CanView {
-		return nil, &devices.AgentRefusal{NotFound: true}, nil
+	board, refusal, err := dashboards.ToolFind(ctx, in, text(arguments, "dashboard_uuid"))
+	if err != nil || refusal != nil {
+		return nil, refusal, err
 	}
 	panels, err := dashboards.Panels(board.Widgets)
 	if err != nil {
@@ -147,7 +112,7 @@ func runGetDashboard(ctx context.Context, call *agentCall, in *access.Context, a
 	}
 	data := ordered("uuid", board.UUID, "name", board.Name, "revision", php.Int(board.Revision), "archived", board.Archived, "may_edit", board.CanEdit,
 		"folder", board.Folder, "tags", board.Tags, "devices", deviceList, "widgets", panels, "layouts", layouts, "defaults", board.Defaults,
-		"portal_url", dashboardURL(ctx, call, board.UUID))
+		"portal_url", dashboardURL(ctx, in, board.UUID))
 
 	return &devices.AgentResult{Data: data, Targets: append([]string{board.UUID}, shown...)}, nil, nil
 }
@@ -168,17 +133,12 @@ func saveRefusal(problems []dashboards.Problem) *devices.AgentRefusal {
 }
 
 // savedBoard is a saved dashboard as the save tools answer it.
-func savedBoard(ctx context.Context, call *agentCall, in *access.Context, uuid string) (*php.Object, error) {
-	board, err := dashboards.Find(ctx, in, uuid)
-	if err != nil || board == nil {
-		return nil, err
-	}
-
+func savedBoard(ctx context.Context, in *access.Context, board *dashboards.Board) *php.Object {
 	return ordered("uuid", board.UUID, "name", board.Name, "revision", php.Int(board.Revision), "access", board.Access,
-		"portal_url", dashboardURL(ctx, call, board.UUID)), nil
+		"portal_url", dashboardURL(ctx, in, board.UUID))
 }
 
-func runSaveDashboard(ctx context.Context, call *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+func runSaveDashboard(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 	if !in.Can(authorization.DeviceView) {
 		return nil, &devices.AgentRefusal{Denied: true}, nil
 	}
@@ -196,66 +156,33 @@ func runSaveDashboard(ctx context.Context, call *agentCall, in *access.Context, 
 			document.Set(key, value)
 		}
 	}
-	if _, found := document.Get("widgets"); !found {
-		document.Set("widgets", php.List{})
+	uuid, revision := text(arguments, "dashboard_uuid"), int64(0)
+	if uuid != "" {
+		revision = rules.Whole(arguments.Values["revision"])
 	}
-	var board *dashboards.Board
-	if uuid := text(arguments, "dashboard_uuid"); uuid != "" {
-		var err error
-		if board, err = dashboards.Find(ctx, in, uuid); err != nil {
-			return nil, nil, err
-		}
-		if board == nil || !board.CanView {
-			return nil, &devices.AgentRefusal{NotFound: true}, nil
-		}
-		if !board.CanEdit {
-			return nil, &devices.AgentRefusal{Denied: true}, nil
-		}
-		if revision := rules.Whole(arguments.Values["revision"]); revision != board.Revision {
-			return nil, &devices.AgentRefusal{Status: http.StatusConflict,
-				Message: "The dashboard is at revision " + strconv.FormatInt(board.Revision, 10) + " now. Read it again with get_dashboard and make the change on that."}, nil
-		}
-		document.Set("revision", php.Int(board.Revision))
-	} else if !in.Can(authorization.DashboardCreate) {
-		return nil, &devices.AgentRefusal{Denied: true}, nil
+	board, refusal, err := dashboards.ToolEdit(ctx, in, uuid, revision)
+	if err != nil || refusal != nil {
+		return nil, refusal, err
 	}
-	// Left out, the defaults are the dashboard's own, or the portal's for a new one.
-	if _, found := document.Get("defaults"); !found {
-		if board != nil && board.Defaults != nil {
-			document.Set("defaults", board.Defaults)
-		} else {
-			document.Set("defaults", portalDefaults())
-		}
-	}
-	checked, problems, err := dashboards.Check(ctx, in.OrganizationID, document, board != nil)
+	checked, problems, err := dashboards.Checked(ctx, in, board, document)
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(problems) > 0 {
 		return nil, saveRefusal(problems), nil
 	}
-	checked.Delete("revision")
-	uuid := ""
-	if board != nil {
-		if err := dashboards.UpdateFor(ctx, in, board.ID, checked, board.Revision, dashboards.AgentOrigin); errors.Is(err, dashboards.ErrChanged) {
-			return nil, &devices.AgentRefusal{Status: http.StatusConflict,
-				Message: "The dashboard changed while this was being saved. Read it again with get_dashboard and make the change on that."}, nil
-		} else if err != nil {
-			return nil, nil, err
-		}
-		uuid = board.UUID
-	} else if uuid, err = dashboards.CreateFor(ctx, in, checked, dashboards.AgentOrigin); err != nil {
-		return nil, nil, err
+	saved, err := dashboards.SaveChecked(ctx, in, board, checked, dashboards.AgentOrigin)
+	if errors.Is(err, dashboards.ErrChanged) {
+		return nil, dashboards.Moved, nil
 	}
-	saved, err := savedBoard(ctx, call, in, uuid)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return &devices.AgentResult{Data: ordered("dashboard", saved, "created", board == nil), Targets: []string{uuid}}, nil, nil
+	return &devices.AgentResult{Data: ordered("dashboard", savedBoard(ctx, in, saved), "created", board == nil), Targets: []string{saved.UUID}}, nil, nil
 }
 
-func runCopyDashboard(ctx context.Context, call *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+func runCopyDashboard(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 	if !in.Can(authorization.DeviceView) || !in.Can(authorization.DashboardCreate) {
 		return nil, &devices.AgentRefusal{Denied: true}, nil
 	}
@@ -341,9 +268,9 @@ func runCopyDashboard(ctx context.Context, call *agentCall, in *access.Context, 
 		}
 		document := ordered("name", name, "widgets", rewritten.Widgets, "layouts", rewritten.Layouts, "defaults", board.Defaults, "tags", board.Tags, "folder", board.Folder)
 		if board.Defaults == nil {
-			document.Set("defaults", portalDefaults())
+			document.Delete("defaults")
 		}
-		checked, problems, err := dashboards.Check(ctx, in.OrganizationID, document, false)
+		checked, problems, err := dashboards.Checked(ctx, in, nil, document)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -357,19 +284,14 @@ func runCopyDashboard(ctx context.Context, call *agentCall, in *access.Context, 
 			skipped++
 			continue
 		}
-		checked.Delete("revision")
-		uuid, err := dashboards.CreateFor(ctx, in, checked, dashboards.AgentOrigin)
-		if err != nil {
-			return nil, nil, err
-		}
-		made, err := savedBoard(ctx, call, in, uuid)
+		made, err := dashboards.SaveChecked(ctx, in, nil, checked, dashboards.AgentOrigin)
 		if err != nil {
 			return nil, nil, err
 		}
 		entry.Set("saved", true)
-		entry.Set("dashboard", made)
+		entry.Set("dashboard", savedBoard(ctx, in, made))
 		listed = append(listed, entry)
-		touched = append(touched, uuid)
+		touched = append(touched, made.UUID)
 		saved++
 	}
 	data := ordered("source", ordered("uuid", board.UUID, "name", board.Name, "revision", php.Int(board.Revision), "device_uuid", source),

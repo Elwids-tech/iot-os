@@ -188,13 +188,13 @@ figures the platform calculated.
 
 ### PR 10, API
 
-- [ ] T079 [P] [US5] apps/api-go/tests/feature/assistant_dashboards_test.go: a new one private to the person, a private one changed, a shared one waiting with its `audience`, a dashboard that moved on answering 409 and `superseded`, no edit permission, access unchanged by a save, `left_out` required, and origin `assistant`
-- [ ] T080 [P] [US5] apps/api-go/domain/dashboards/suggestions_internal_test.go against contracts/dashboards/v1/panel-suggestions.fixture.json, every case
-- [ ] T081 [US5] Move the bodies of get and save from apps/api-go/domain/agents/drafts.go to apps/api-go/domain/dashboards/tools.go, taking the person, document and origin. tests/feature/agent_dashboards_test.go stays unchanged
-- [ ] T082 [US5] The panel rules in apps/api-go/domain/dashboards/suggestions.go, and a document built from devices, readings, type and title (depends on T080)
-- [ ] T083 [US5] `list_dashboards`, `get_dashboard` and `save_dashboard` in apps/api-go/domain/assistant/dashboardtools.go, with the `dashboard` subject and event, and the proposals `dashboard_change` and `dashboard_panels` in proposals.go (depends on T081, T082)
-- [ ] T084 [US5] Migration for `assistant_unmet_requests`, unique on day and category, pruned after 400 days, and `record_unmet` in apps/api-go/domain/assistant/unmet.go
-- [ ] T085 [P] [US5] contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/assistant.ts for the two sections, `audience` and the `dashboard` event
+- [x] T079 [P] [US5] apps/api-go/tests/feature/assistant_dashboards_test.go: a new one private to the person, a private one changed, a shared one waiting with its `audience`, a dashboard that moved on answering 409 and `superseded`, no edit permission, access unchanged by a save, `left_out` required, and origin `assistant`
+- [x] T080 [P] [US5] apps/api-go/domain/dashboards/suggestions_internal_test.go against contracts/dashboards/v1/panel-suggestions.fixture.json, every case
+- [x] T081 [US5] Move the bodies of get and save from apps/api-go/domain/agents/drafts.go to apps/api-go/domain/dashboards/tools.go, taking the person, document and origin. tests/feature/agent_dashboards_test.go stays unchanged
+- [x] T082 [US5] The panel rules in apps/api-go/domain/dashboards/suggestions.go, and a document built from devices, readings, type and title (depends on T080)
+- [x] T083 [US5] `list_dashboards`, `get_dashboard` and `save_dashboard` in apps/api-go/domain/assistant/dashboardtools.go, with the `dashboard` subject and event, and the proposals `dashboard_change` and `dashboard_panels` in proposals.go (depends on T081, T082)
+- [x] T084 [US5] Migration for `assistant_unmet_requests`, unique on day and category, pruned after 400 days, and `record_unmet` in apps/api-go/domain/assistant/unmet.go
+- [x] T085 [P] [US5] contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/assistant.ts for the two sections, `audience` and the `dashboard` event
 
 ### PR 11, portal
 

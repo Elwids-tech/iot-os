@@ -1318,8 +1318,8 @@
       "ported_in": "458"
     },
     "assistant.show": {
-      "contract": "sha256:c3d3b281435298b924dbe8733a19aea6dcf7dc35ff65bbac9bcb4b093b937895",
-      "ported_in": "586"
+      "contract": "sha256:af7d198cb52188dbf0ce988ddca5dae13cdb7acdbc4be3b0ef9862a73139cbfb",
+      "ported_in": "587"
     },
     "assistant.update": {
       "contract": "sha256:33a443deb6309ccd60b56fda717880a2f7a1dba2ee01c77d7324222e1e4e79ba",
@@ -1330,8 +1330,8 @@
       "ported_in": "458"
     },
     "assistant.events": {
-      "contract": "sha256:9c53b7ce2c0fc3a113d9fae2028b199480225f9ca11edd206263e0212563a32e",
-      "ported_in": "586"
+      "contract": "sha256:4579b46f2d632b9c3edb5e80852b9362f8d059124e593dab68bb6022b3d11f92",
+      "ported_in": "587"
     },
     "assistant.cancel": {
       "contract": "sha256:5648f1a1965e0754ae2541cd0b21249172f0b0d9d3ecf3de40f12f4e28938adb",
@@ -2034,8 +2034,8 @@
       "ported_in": "485"
     },
     "assistant.decide": {
-      "contract": "sha256:2c2b66c902f6a406f3cc48e4bf56eed8ce56fed80735608c656ce881ea02dcc5",
-      "ported_in": "485"
+      "contract": "sha256:0276091d3e092aecfd63e3943e325a79d2841c0d4d2be07e48522a1e2be64a52",
+      "ported_in": "587"
     },
     "POST /api/internal/notifications/alertmanager": {
       "contract": "sha256:0607d301c19e56e0277ba97eb116178282ca8c8ae8a7436dcfd43236dd0b9b42",

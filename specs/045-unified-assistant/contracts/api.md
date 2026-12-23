@@ -9,9 +9,9 @@ Under `/v1/organizations/{organization}/assistant`. Each is described in
 | Operation | Change |
 | --- | --- |
 | `GET conversations?scope=all` | One list of all. `query` searches titles and messages; `subject_kind` with `subject_uuid` finds the ones about an item; `cursor`, 50 a page, the next one in `meta.next_cursor`. Without `scope=all` it answers as today until PR 5: no `scope` is what today's portal sends for profiles |
-| `POST conversations` | `starts_with: {kind, uuid?}`, not together with the old fields; `dashboard` is refused until step 4. `scope`, `profile_uuid`, `workflow_uuid` and `adapter_uuid` are accepted until PR 5 |
+| `POST conversations` | `starts_with: {kind, uuid?}`, not together with the old fields; `dashboard` is refused: a dashboard is worked on in the general conversation, and the page names the open one. `scope`, `profile_uuid`, `workflow_uuid` and `adapter_uuid` are accepted until PR 5 |
 | `PATCH conversations/{c}` | New. `title` (1 to 120 characters), `share_page` |
-| `GET conversations/{c}` | Adds `subjects`, `share_page`, and in step 3 `views` (`id`, `run_id`, `kind`, `title`, `definition` or null, `period`, `created_at`) and each reply's `unconfirmed` |
+| `GET conversations/{c}` | Adds `subjects`, `share_page`, and in step 3 `views` (`id`, `run_id`, `kind`, `title`, `definition` or null, `period`, `created_at`) and each reply's `unconfirmed`; in step 4 each reply's `feature_request` (`category`, `title`, `body`) or null |
 | `DELETE conversations/{c}` | Every conversation, automation ones included. 409 while a reply runs |
 
 A subject: `{id, kind, target: {uuid, name} | null, removed, allowed, state, last_used_at}`.
@@ -57,11 +57,19 @@ A reply gains `page_context` as it was kept, with names, and `used`: what its to
 
 `POST conversations/{c}/proposals/{p}/decision` as today, with two sections:
 
-- `dashboard_change`: `approve` checks the person, the document and the revision again, then
-  saves. The proposal shows `audience: {everyone, people, roles}`. 409 when the dashboard
-  moved on; the proposal is then `superseded`.
+- `dashboard_change`: `approve` checks the person, the document, the revision and who can open
+  the dashboard again, then saves. 409 when the dashboard or its audience is no longer what
+  the person was shown; the proposal is then `superseded`. A change saved without asking is
+  kept as one already `applied`.
 - `dashboard_panels`: `approve` returns the panels with new ids for the editor. Nothing is
   saved.
+
+Both belong to the dashboard's subject, with `changes`: `dashboard` `{uuid, name}` (`uuid` null
+in one saved as new), `renamed`, `panels` `[{change: added | changed | removed, id, type,
+title}]` and `left_out`; a `dashboard_change` that waits also `audience: {everyone, people,
+roles}`, by name, and `document`; a `dashboard_panels` the new `widgets`. The `result` of a save
+is `{dashboard_uuid, name, revision, created}`, of panels `{dashboard_uuid, panels}`. No reply
+follows a decision: the assistant is told with the person's next message.
 
 Undo is the existing `dashboards/{d}/revisions/{number}/restore`.
 

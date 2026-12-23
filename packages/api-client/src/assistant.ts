@@ -66,6 +66,41 @@ export type AssistantProposal = {
   /** The work it belongs to. */
   subject_id?: string
 }
+/** Who can open a dashboard, other than the person: everyone in the organization, or these. */
+export type AssistantAudience = { everyone: boolean; people: string[]; roles: string[] }
+/** What a change to a dashboard does. `uuid` is null in one saved as new: its result names it. */
+export type AssistantDashboardChange = {
+  dashboard: { uuid: string | null; name: string }
+  renamed: boolean
+  panels: { change: "added" | "changed" | "removed"; id: string; type: import("./dashboards").DashboardWidget["type"]; title: string }[]
+  /** Parts of what was asked for that no panel shows. */
+  left_out: string[]
+}
+export type AssistantDashboardSaved = { dashboard_uuid: string; name: string; revision: number; created: boolean }
+/**
+ * A dashboard saved from the conversation, a change that waits because others can open it
+ * (`dashboard_change`), or panels for the one open in its editor (`dashboard_panels`).
+ * `changes` is an empty list once the person may no longer open the dashboard.
+ */
+export type AssistantDashboardProposal = Omit<AssistantProposal, "section" | "changes" | "before" | "evidence" | "diagnostics" | "result"> &
+  (
+    | {
+        section: "dashboard_change"
+        changes: (AssistantDashboardChange & { audience?: AssistantAudience }) | []
+        result: AssistantDashboardSaved | null
+      }
+    | {
+        section: "dashboard_panels"
+        changes: (AssistantDashboardChange & { widgets: import("./dashboards").DashboardWidget[] }) | []
+        result: { dashboard_uuid: string; panels: import("./dashboards").DashboardWidget[] } | null
+      }
+  )
+/** What the person wanted and no panel does, for them to edit and send. */
+export type AssistantFeatureRequest = {
+  category: "cross_device_total" | "grouping" | "ranking" | "formula" | "custom_visualization" | "sharing_or_kiosk" | "other"
+  title: string
+  body: string
+}
 export type AssistantRun = {
   id: string
   request_id: string
@@ -91,6 +126,7 @@ export type AssistantRun = {
   used?: AssistantUsed[]
   /** Figures of the answer that match nothing the platform calculated. */
   unconfirmed?: string[]
+  feature_request?: AssistantFeatureRequest | null
   /** The recorded evaluation it explains. */
   execution?: AssistantExecution | null
   /** Of a reply about using the portal: the page it was asked on, and the guides it read. */
@@ -157,7 +193,7 @@ export type FirmwareOffer = {
 export type AssistantDetail = AssistantConversation & {
   runs: AssistantRun[]
   sources: AssistantSource[]
-  proposals: AssistantProposal[]
+  proposals: (AssistantProposal | AssistantDashboardProposal)[]
   /** Left out when no onboarding is in the conversation. */
   adapter_proposals?: OnboardingProposal[]
   onboarding_state: OnboardingState | null
@@ -204,6 +240,10 @@ export type AssistantEvent = {
     /** `subject`: what the reply works on, when it is chosen or changes. `view`: a chart or table it shows. */
     id?: string
     kind?: AssistantSubjectKind
+    /** `dashboard`: one that was saved, as this version. */
+    uuid?: string
+    revision?: number
+    created?: boolean
     /** `tool`: one that starts, and what it does in words for people. */
     name?: string
     label?: string
