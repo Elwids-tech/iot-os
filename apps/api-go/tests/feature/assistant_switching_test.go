@@ -212,6 +212,30 @@ func Test_assistant_onboarding_waits_for_a_question_about_the_portal(t *testing.
 	}
 }
 
+// A conversation goes by its first question, until a person names it.
+func Test_assistant_conversation_goes_by_its_first_question(t *testing.T) {
+	client, provider := scriptedTalks(t, nil)
+	admin := signedInPerson(t, client, "admin@example.test")
+	called := func(talk string) string {
+		return value[string](t, client, `select title from public.assistant_conversations where id = ?::uuid`, talk)
+	}
+	talk := talkTo(t, admin)
+	provider.writes(ask(t, admin, talk, "How do I share a dashboard with the people who only work the night shift at the plant?\nThanks", nil), said{text: "Open **Share**.", in: 10, out: 5})
+	if name := called(talk); name != "How do I share a dashboard with the people who only work the night…" {
+		t.Errorf("the conversation is called %q", name)
+	}
+	provider.writes(ask(t, admin, talk, "And with everyone?", nil), said{text: "Choose **Everyone**.", in: 10, out: 5})
+	if name := called(talk); !strings.HasPrefix(name, "How do I share") {
+		t.Errorf("a later question renamed it to %q", name)
+	}
+	named := talkTo(t, admin)
+	answers(t, admin.Send(http.MethodPatch, acmeTalks+"/"+named, map[string]any{"title": "New conversation"}, nil), http.StatusOK)
+	provider.writes(ask(t, admin, named, "How do I invite someone?", nil), said{text: "Open **Members**.", in: 10, out: 5})
+	if name := called(named); name != "New conversation" {
+		t.Errorf("a person's name became %q", name)
+	}
+}
+
 // Today's portal sends the page as text. Its replies stay on the conversation's own work.
 func Test_assistant_reply_to_the_portal_before_does_not_change_work(t *testing.T) {
 	client, provider := scriptedTalks(t, nil)

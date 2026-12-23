@@ -36,7 +36,7 @@ function adapterDecision(proposal: OnboardingProposal) {
 /** What was decided in the conversation, and the fetches it ran, to show among its messages. */
 export function decisions(detail: AssistantDetail) {
   const items: { id: string; at: string | null | undefined; text: string; applied: boolean }[] = []
-  for (const proposal of detail.adapter_proposals)
+  for (const proposal of detail.adapter_proposals ?? [])
     if (proposal.status !== "pending")
       items.push({ id: proposal.uuid, at: proposal.created_at, text: adapterDecision(proposal), applied: proposal.status === "applied" })
   for (const proposal of detail.proposals)

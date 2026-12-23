@@ -154,7 +154,8 @@ export type AssistantDetail = AssistantConversation & {
   runs: AssistantRun[]
   sources: AssistantSource[]
   proposals: AssistantProposal[]
-  adapter_proposals: OnboardingProposal[]
+  /** Left out when no onboarding is in the conversation. */
+  adapter_proposals?: OnboardingProposal[]
   onboarding_state: OnboardingState | null
   cursor: number
   share_page: boolean

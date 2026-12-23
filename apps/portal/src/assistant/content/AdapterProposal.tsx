@@ -1,3 +1,4 @@
+import { cn } from "@iot-os/ui/lib/utils"
 import type { DeviceAdapter, OnboardingProposal, PointMap } from "@iot-os/api-client";
 import { Alert, AlertDescription } from "@iot-os/ui/components/alert";
 import { ActionCard } from "@iot-os/ui/components/action-card";
@@ -155,7 +156,7 @@ export function AdapterProposalReview({
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
           {proposal.code && (
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className={cn("grid gap-3", change && "lg:grid-cols-2")}>
               {change && <JsonEditor label="Current decoder" language="javascript" value={adapter.code} readOnly />}
               <JsonEditor label="Proposed decoder" language="javascript" value={proposal.code} readOnly />
             </div>
@@ -163,7 +164,7 @@ export function AdapterProposalReview({
           {pointMapOf(proposal.source) ? (
             <PointMapProposal map={pointMapOf(proposal.source)!} current={change ? pointMapOf(adapter.source) : null} />
           ) : proposal.source && (
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className={cn("grid gap-3", change && "lg:grid-cols-2")}>
               {change && (
                 <JsonEditor label="Current source settings" value={JSON.stringify(adapter.source, null, 2)} readOnly />
               )}

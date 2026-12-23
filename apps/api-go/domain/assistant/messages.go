@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"go.laravel.com/date"
@@ -741,6 +742,12 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 		made, fresh = &created[0], true
 
 		if plan.pageContext != nil {
+			// A conversation goes by what was asked first, until a person names it.
+			if _, err := db.Exec(ctx, `update public.assistant_conversations set title = ? where id = ?::uuid and title = ? and not titled_by_person
+				and not exists (select 1 from public.assistant_runs where conversation_id = ?::uuid and id <> ?::uuid)`,
+				titleFrom(plan.prompt), c.ID, untitled, c.ID, made.ID); err != nil {
+				return err
+			}
 			if err := subjectEvent(ctx, locked, made.ID); err != nil {
 				return err
 			}
@@ -817,6 +824,29 @@ func captureEvidence(ctx context.Context, c *conversation, workflow *int64, eval
 	}
 
 	return captured, nil, nil
+}
+
+// titleFrom is a name for the conversation that starts with prompt: its first line, cut
+// after a whole word.
+func titleFrom(prompt string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
+	words := strings.Fields(line)
+	if len(words) == 0 {
+		return untitled
+	}
+	const longest = 70
+	title := ""
+	for _, word := range words {
+		if title != "" && utf8.RuneCountInString(title+" "+word) > longest {
+			return title + "…"
+		}
+		title = strings.TrimSpace(title + " " + word)
+	}
+	if letters := []rune(title); len(letters) > longest {
+		return string(letters[:longest]) + "…"
+	}
+
+	return title
 }
 
 // errRolledBack undoes what a transaction did before it refused.

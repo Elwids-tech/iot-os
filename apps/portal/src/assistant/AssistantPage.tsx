@@ -68,7 +68,7 @@ export default function AssistantPage() {
                 <WorkingOn />
               )}
             </div>
-            <Button variant="ghost" size="icon-sm" aria-label="Dock beside the page" title="Dock beside the page you came from" onClick={dock}>
+            <Button variant="ghost" size="icon-sm" className="max-md:hidden" aria-label="Dock beside the page" title="Dock beside the page you came from" onClick={dock}>
               <PanelRightIcon />
             </Button>
             <ConversationMenu />

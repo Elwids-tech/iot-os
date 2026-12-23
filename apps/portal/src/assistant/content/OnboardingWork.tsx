@@ -76,7 +76,7 @@ export function OnboardingWork({ subject, latest }: { subject: AssistantSubject;
   const publishable = useProfileToPublish(org, latest ? (drafted ?? detail?.profile_uuid) : null)
   const canEdit = availability?.kinds.onboarding ?? false
   const locked = busy || active || !canEdit || !availability?.enabled
-  const proposals = detail?.adapter_proposals.filter((item) => item.subject_id === subject.id && item.status === "pending") ?? []
+  const proposals = detail?.adapter_proposals?.filter((item) => item.subject_id === subject.id && item.status === "pending") ?? []
 
   // A change is pinned to the draft revision it was made against: it can't be applied once
   // the draft moves on, but it can always be dismissed.

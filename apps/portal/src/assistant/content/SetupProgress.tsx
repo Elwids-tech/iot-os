@@ -39,7 +39,7 @@ export function SetupProgress({ subject }: { subject: AssistantSubject }) {
                   .map((item) => {
                     const place = checklistStep(item.step, adapter.source.type)
                     return (
-                      <li key={item.step} className="flex flex-col items-start gap-0.5">
+                      <li key={item.step} className="flex flex-col items-start gap-0.5 text-meta">
                         <Button
                           variant="link"
                           size="sm"

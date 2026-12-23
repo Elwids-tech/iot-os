@@ -101,7 +101,8 @@ export async function mockAssistant(
       onboarding_state: null,
       ...detail,
       proposals: owned(detail.proposals),
-      adapter_proposals: owned(detail.adapter_proposals),
+      // As the API does, only a conversation with onboarding in it has these.
+      ...(detail.adapter_proposals && { adapter_proposals: owned(detail.adapter_proposals) }),
     }
   }
   if (guides)

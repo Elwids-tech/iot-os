@@ -85,7 +85,7 @@ export function Conversation({
     .sort((a, b) => Number(a.id === latest?.id) - Number(b.id === latest?.id))
   const waits =
     detail?.proposals.some((item) => item.status === "pending") ||
-    detail?.adapter_proposals.some((item) => item.status === "pending")
+    detail?.adapter_proposals?.some((item) => item.status === "pending")
 
   const items: { id: string; at: number; anchor?: boolean; content: ReactNode }[] = []
   for (const run of detail?.runs ?? []) {
@@ -112,7 +112,7 @@ export function Conversation({
                   </a>
                 ) : null
               })}
-              {run.subject_kind === "general" && run.help_context?.title && (
+              {run.subject_kind === "general" && run.help_answer && run.help_context && run.help_context.key !== "assistant" && (
                 <MessageFooter>{run.help_context.title}</MessageFooter>
               )}
             </>
@@ -178,7 +178,8 @@ export function Conversation({
             <Skeleton className="h-32" />
           </div>
         ) : (
-          <MessageScrollerProvider key={selected ?? "new"} autoScroll>
+          // What to start with reads from the top; a conversation opens at its last question.
+          <MessageScrollerProvider key={selected ?? "new"} autoScroll={!empty} defaultScrollPosition={empty ? "start" : "last-anchor"}>
             <MessageScroller>
               <MessageScrollerViewport>
                 <MessageScrollerContent className={cn("p-4", wide && "mx-auto w-full max-w-3xl md:py-6")}>
@@ -244,7 +245,7 @@ export function Conversation({
                   )}
                 </MessageScrollerContent>
               </MessageScrollerViewport>
-              <MessageScrollerButton />
+              {!empty && <MessageScrollerButton />}
             </MessageScroller>
           </MessageScrollerProvider>
         )}

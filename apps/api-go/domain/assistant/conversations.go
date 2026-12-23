@@ -314,6 +314,9 @@ type after struct {
 	ID string `json:"id"`
 }
 
+// untitled is what a conversation is called until something is asked in it.
+const untitled = "New conversation"
+
 // listAll is one list of the person's conversations: `query` searches their titles and
 // messages, `subject_kind` and `subject_uuid` find the ones about a thing.
 func listAll(r *web.Request) *web.Response {
@@ -486,7 +489,7 @@ func startsWith(fields *php.Object) *web.Response {
 	if kind == "general" {
 		kind = "help"
 		if fields.Values["title"] == nil {
-			fields.Set("title", "New conversation")
+			fields.Set("title", untitled)
 		}
 	}
 	fields.Set("scope", kind)
