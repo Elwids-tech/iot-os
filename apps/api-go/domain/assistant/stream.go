@@ -15,9 +15,9 @@ import (
 	"app/support/settings"
 )
 
-// A streamed agent with tools, as Laravel AI's TextGenerationLoop runs one: each step is
-// one streamed request, the tools a step calls run before the next, and the next resends
-// the conversation with the provider's own output and the tools' results appended. The
+// One step of a streamed agent with tools (converse runs the steps): one streamed request,
+// which sends the conversation with the provider's own output of the steps before and what
+// their tools answered. The
 // replayed output is the provider's JSON as PHP decoded it and wrote it again, so an
 // empty object in it goes back as an empty list, as it does from PHP.
 
@@ -85,67 +85,6 @@ type stepResult struct {
 	Reasoning, StartModel, Model string
 }
 
-// stream runs the steps and returns what they used in all: the one StreamEnd's usage.
-// A failure returns no usage, as PHP's job is given none then.
-func stream(ctx context.Context, s streaming) (usage, error) {
-	config, name, path, headers, err := streamedBy(ctx, s)
-	if err != nil {
-		return usage{}, err
-	}
-
-	conversation := initialConversation(s)
-	var total usage
-	for step := 0; step < s.MaxSteps; step++ {
-		var body *php.Object
-		if s.Provider == "anthropic" {
-			body = anthropicStreamBody(s, conversation)
-		} else {
-			body = openAIStreamBody(config, s, conversation)
-		}
-		result, err := streamStep(ctx, s, name, config.URL+path, headers, body)
-		if err != nil {
-			return usage{}, err
-		}
-		total = total.add(result.Usage)
-
-		results := php.List{}
-		if result.Finish == finishToolCalls && len(result.Calls) > 0 {
-			final := step+1 >= s.MaxSteps
-			for _, call := range result.Calls {
-				output := maxStepsReached
-				if !final {
-					handler := toolNamed(s.Tools, call.Name)
-					if handler == nil {
-						return usage{}, &Failure{message: "Tool [" + call.Name + "] not found."}
-					}
-					if output, err = handler.Handle(ctx, call.Arguments); err != nil {
-						return usage{}, err
-					}
-				}
-				results = append(results, toolResult(s.Provider, call, output))
-				if s.Tick != nil {
-					if err := s.Tick(); err != nil {
-						return usage{}, err
-					}
-				}
-			}
-		}
-		conversation = append(conversation, assistantTurn(s.Provider, stateless(config), result)...)
-		if len(results) > 0 {
-			if s.Provider == "anthropic" {
-				conversation = append(conversation, object("role", "user", "content", results))
-			} else {
-				conversation = append(conversation, results...)
-			}
-		}
-		if len(results) == 0 && result.Finish != finishContinue {
-			break
-		}
-	}
-
-	return total, nil
-}
-
 // streamedBy is the provider a streamed prompt goes to: its settings, the name failures
 // give it, the path and the headers of a step.
 func streamedBy(ctx context.Context, s streaming) (settings.AIProvider, string, string, http.Header, error) {
@@ -184,7 +123,8 @@ func (u usage) add(other usage) usage {
 	}
 
 	return usage{Input: u.Input + other.Input, Output: u.Output + other.Output,
-		CacheRead: sum(u.CacheRead, other.CacheRead), CacheWrite: sum(u.CacheWrite, other.CacheWrite), Reasoning: sum(u.Reasoning, other.Reasoning)}
+		CacheRead: sum(u.CacheRead, other.CacheRead), CacheWrite: sum(u.CacheWrite, other.CacheWrite), Reasoning: sum(u.Reasoning, other.Reasoning),
+		each: append(slices.Clone(u.requests()), other.requests()...)}
 }
 
 func toolNamed(tools []tool, name string) *tool {
@@ -195,19 +135,6 @@ func toolNamed(tools []tool, name string) *tool {
 	}
 
 	return nil
-}
-
-// initialConversation is the history and the prompt as the provider reads them: the
-// input of the Responses API (instructions first) or the Messages API's messages.
-func initialConversation(s streaming) php.List {
-	if s.Provider == "anthropic" {
-		messages, _ := anthropicGeneration(s.generation).Values["messages"].(php.List)
-
-		return slices.Clone(messages)
-	}
-	input, _ := openAIGeneration(settings.AIProvider{}, s.generation).Values["input"].(php.List)
-
-	return slices.Clone(input)
 }
 
 // toolDefinitions are the tools as each API declares them (MapsTools).
@@ -256,15 +183,17 @@ func openAIStreamBody(config settings.AIProvider, s streaming, input php.List) *
 }
 
 // anthropicStreamBody is the Messages API request of a step: the system prompt, the
-// tools and `auto` tool choice, the agent's options over them, then `stream`.
+// tools and `auto` tool choice, the agent's options over them, then `stream`. Two marks
+// have the provider keep what it read for the next request, which starts the same way: the
+// tools and instructions, and the conversation so far (spec 045, research R2).
 func anthropicStreamBody(s streaming, messages php.List) *php.Object {
 	maxTokens := 64000
 	if s.MaxTokens > 0 {
 		maxTokens = s.MaxTokens
 	}
-	body := object("model", s.Model, "messages", messages, "max_tokens", php.Int(maxTokens))
+	body := object("model", s.Model, "messages", cachedToHere(messages), "max_tokens", php.Int(maxTokens))
 	if filled(s.Instructions) {
-		body.Set("system", s.Instructions)
+		body.Set("system", php.List{object("type", "text", "text", s.Instructions, "cache_control", ephemeral())})
 	}
 	body.Set("tools", toolDefinitions("anthropic", s.Tools))
 	body.Set("tool_choice", object("type", "auto"))
@@ -272,6 +201,34 @@ func anthropicStreamBody(s streaming, messages php.List) *php.Object {
 	body.Set("stream", true)
 
 	return body
+}
+
+func ephemeral() *php.Object { return object("type", "ephemeral") }
+
+// cachedToHere marks the last block of the last message.
+func cachedToHere(messages php.List) php.List {
+	if len(messages) == 0 {
+		return messages
+	}
+	last, isObject := messages[len(messages)-1].(*php.Object)
+	if !isObject {
+		return messages
+	}
+	content, isList := last.Values["content"].(php.List)
+	if !isList || len(content) == 0 {
+		return messages
+	}
+	block, isObject := content[len(content)-1].(*php.Object)
+	if !isObject {
+		return messages
+	}
+	block, last, content, messages = clone(block), clone(last), slices.Clone(content), slices.Clone(messages)
+	block.Set("cache_control", ephemeral())
+	content[len(content)-1] = block
+	last.Set("content", content)
+	messages[len(messages)-1] = last
+
+	return messages
 }
 
 // toolResult is a call's result as the next request carries it.

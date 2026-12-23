@@ -14,7 +14,9 @@ import type {
   HistoryRecordsPage,
   StateHistory,
   CounterBucket,
+  ComparisonQuery,
   CounterIncrease,
+  MeasurementComparison,
   UnitCatalogue,
   Site,
   SiteInput,
@@ -2745,6 +2747,12 @@ export class ApiClient {
       "GET", undefined, signal,
     )
   }
+  /** Two to four readings over one period, or one reading over several (spec 045). It changes nothing. */
+  compareMeasurements(org: string, query: ComparisonQuery, signal?: AbortSignal) {
+    return this.data<MeasurementComparison>(
+      `/api/v1/organizations/${encodeURIComponent(org)}/measurements/comparison`, "POST", query, signal,
+    )
+  }
   /** The device's offline-alert settings and what the runtime knows about its connectivity (spec 018). */
   deviceConnectivity(org: string, id: string, signal?: AbortSignal) {
     return this.data<import("./connectivity").DeviceConnectivity>(this.devicePath(org, id) + "/connectivity", "GET", undefined, signal)
@@ -3157,6 +3165,14 @@ export class ApiClient {
   helpMessage(org: string, id: string, input: { request_id: string; text: string; page_context: string }) {
     return this.data<import("./help").HelpRun>(this.assistantPath(org, id, "/messages"), "POST", input)
   }
+  /** The assistant for every kind of work (spec 045). */
+  assistantAvailability(org: string) {
+    return this.data<import("./assistant").AssistantAvailability>(this.assistantPath(org, undefined, "/settings?scope=all"))
+  }
+  /** Allow the assistant to look up stored readings, or stop it, for the whole organization. */
+  setAssistantReadings(org: string, enabled: boolean) {
+    return this.data<import("./assistant").AssistantReadings>(this.assistantPath(org, undefined, "/readings"), "PUT", { enabled })
+  }
   assistantSettings(org: string) {
     return this.data<import("./assistant").AssistantSettings>(
       this.assistantPath(org, undefined, "/settings"),
@@ -3180,6 +3196,10 @@ export class ApiClient {
   }) {
     return this.data<import("./assistant").AssistantRun>(this.assistantPath(org, id, "/messages"), "POST", input)
   }
+  /** Asks the assistant that covers every kind of work; the server chooses what the reply is about (spec 045). */
+  askAssistant(org: string, id: string, input: import("./assistant").AssistantMessageInput) {
+    return this.data<import("./assistant").AssistantRun>(this.assistantPath(org, id, "/messages"), "POST", input)
+  }
   assistantConversations(org: string) {
     return this.data<import("./assistant").AssistantConversation[]>(
       this.assistantPath(org, undefined, "/conversations"),
@@ -3196,6 +3216,21 @@ export class ApiClient {
     return this.data<import("./assistant").AssistantDetail>(
       this.assistantPath(org, id),
     )
+  }
+  /** Every conversation of the person, latest first, 50 a page (spec 045). */
+  allAssistantConversations(org: string, filters: import("./assistant").AssistantConversationFilters = {}, signal?: AbortSignal) {
+    const query = new URLSearchParams({ scope: "all" })
+    for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value)
+    return this.request<import("./assistant").AssistantConversationPage>(this.assistantPath(org, undefined, `/conversations?${query}`), { signal })
+  }
+  startAssistantConversation(org: string, starts_with: { kind: Exclude<import("./assistant").AssistantSubjectKind, "dashboard">; uuid?: string }, title?: string) {
+    return this.data<import("./assistant").AssistantConversationRow>(this.assistantPath(org, undefined, "/conversations"), "POST", { starts_with, title })
+  }
+  renameConversation(org: string, id: string, title: string) {
+    return this.data<import("./assistant").AssistantConversationRow & { share_page: boolean }>(this.assistantPath(org, id), "PATCH", { title })
+  }
+  shareAssistantPage(org: string, id: string, share_page: boolean) {
+    return this.data<import("./assistant").AssistantConversationRow & { share_page: boolean }>(this.assistantPath(org, id), "PATCH", { share_page })
   }
   deleteAssistantConversation(org: string, id: string) {
     return this.request<null>(this.assistantPath(org, id), {

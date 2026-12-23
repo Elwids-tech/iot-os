@@ -63,6 +63,8 @@ export type AssistantProposal = {
   result: AssistantSaved | null
   /** Orders proposal cards between messages; cards without it go last. */
   created_at?: string
+  /** The work it belongs to. */
+  subject_id?: string
 }
 export type AssistantRun = {
   id: string
@@ -82,6 +84,30 @@ export type AssistantRun = {
   error_code: string | null
   error_message: string | null
   created_at: string
+  /** What the reply worked on, of a message sent with an `AssistantPageContext`. */
+  subject_id?: string
+  subject_kind?: AssistantSubjectKind
+  page_context?: AssistantKeptPageContext
+  used?: AssistantUsed[]
+  /** Figures of the answer that match nothing the platform calculated. */
+  unconfirmed?: string[]
+  /** The recorded evaluation it explains. */
+  execution?: AssistantExecution | null
+  /** Of a reply about using the portal: the page it was asked on, and the guides it read. */
+  help_context?: { key: string; title: string } | null
+  help_answer?: import("./help").HelpAnswer | null
+}
+/** What a reply read of an evaluation: references only, so an answer can link to them. */
+export type AssistantExecution = {
+  workflow_uuid: string
+  evaluation_id: string
+  captured_at: string
+  at: string
+  generation: number
+  draft_revision: number
+  trace_truncated: boolean
+  steps: { node_id: string; node_type: string }[]
+  actions: { id: string; node_id?: string | null }[]
 }
 export type AssistantConversation = {
   id: string
@@ -89,6 +115,37 @@ export type AssistantConversation = {
   profile_uuid: string | null
   profile_name: string | null
   updated_at: string
+}
+/** What a conversation works on; it can hold several (spec 045). */
+export type AssistantSubjectKind = "general" | "profile" | "onboarding" | "automation" | "dashboard"
+export type AssistantSubject = {
+  id: string
+  kind: AssistantSubjectKind
+  target: { uuid: string; name: string } | null
+  /** The target was deleted, as opposed to none chosen yet. */
+  removed: boolean
+  /** Whether the person may still use it. When not, `target` and `state` are null. */
+  allowed: boolean
+  state: OnboardingState | null
+  last_used_at: string | null
+}
+/** A row of the one list of conversations, whatever they are about. */
+export type AssistantConversationRow = AssistantConversation & {
+  scope: "profile" | "automation" | "help" | "onboarding" | "dashboard"
+  adapter_uuid: string | null
+  workflow_uuid: string | null
+}
+export type AssistantConversationPage = {
+  data: AssistantConversationRow[]
+  meta: { per_page: number; next_cursor: string | null }
+}
+export type AssistantConversationFilters = {
+  /** Words in the title or a message. */
+  query?: string
+  subject_kind?: AssistantSubjectKind
+  /** Needs `subject_kind`. */
+  subject_uuid?: string
+  cursor?: string
 }
 /** A firmware starter the assistant offered as a card (spec 027 US5); the person's press downloads it. */
 export type FirmwareOffer = {
@@ -101,13 +158,39 @@ export type AssistantDetail = AssistantConversation & {
   runs: AssistantRun[]
   sources: AssistantSource[]
   proposals: AssistantProposal[]
-  onboarding_state: {
-    questions?: AssistantQuestion[]
-    answers?: AssistantAnswer[]
-    firmware_offer?: FirmwareOffer | null
-  } | null
+  /** Left out when no onboarding is in the conversation. */
+  adapter_proposals?: OnboardingProposal[]
+  onboarding_state: OnboardingState | null
   cursor: number
+  share_page: boolean
+  subjects: AssistantSubject[]
+  /** The charts and tables of its replies, in order. */
+  views?: AssistantView[]
 }
+/** When a chart covers: fixed, or ending now. `previous`: the period just before is drawn too. */
+export type AssistantViewPeriod = { from: string; to: string; previous?: boolean } | { preset: "1h" | "6h" | "24h" | "7d" | "30d" }
+/** What a comparison's table reads. Series name their own period when one reading's periods are compared. */
+export type AssistantComparisonDefinition = {
+  series: { device_uuid: string; device_name: string; parameter_uuid: string; label: string; from?: string; to?: string }[]
+  limit: number | null
+  /** The assistant chose the limit: the person never named it. */
+  limit_assumed: boolean
+  bucket: Exclude<import("./devices").CounterBucket, "15m"> | null
+}
+/**
+ * A chart or table a reply shows (spec 045): what it is of, never a reading. The definition
+ * is null once the person may not open a device it uses, or the device is gone.
+ */
+export type AssistantView = {
+  id: string
+  run_id: string
+  title: string
+  created_at: string
+  period: AssistantViewPeriod
+} & (
+  | { kind: "panel"; definition: import("./dashboards").DashboardWidget | null }
+  | { kind: "comparison"; definition: AssistantComparisonDefinition | null }
+)
 export type AssistantEvent = {
   id: number
   run_id: string | null
@@ -118,7 +201,80 @@ export type AssistantEvent = {
     proposal_id?: string
     questions?: AssistantQuestion[]
     message?: string
+    /** `subject`: what the reply works on, when it is chosen or changes. `view`: a chart or table it shows. */
+    id?: string
+    kind?: AssistantSubjectKind
+    /** `tool`: one that starts, and what it does in words for people. */
+    name?: string
+    label?: string
   }
+}
+export type AssistantThing = {
+  kind: "device" | "gateway" | "profile" | "adapter" | "automation" | "alert" | "dashboard" | "entity"
+  uuid: string
+}
+export type AssistantNamedThing = AssistantThing & { name: string }
+type AssistantPageView<Thing> = {
+  item?: Thing | null
+  /** At most 20; `selected_total` says how many there are. */
+  selected?: Thing[] | null
+  selected_total?: number | null
+  range?: { from?: string | null; to?: string | null; preset?: string | null } | null
+  /** At most 10, with values of at most 120 characters. */
+  filters?: Record<string, string> | null
+  /** What the person added to the message, at most 10. Sent even when the page is not shared. */
+  mentions?: Thing[] | null
+  /** The open dashboard has changes that are not saved. */
+  editing?: boolean | null
+}
+/** Where a message is sent from. What the person may not open is left out by the server. */
+export type AssistantPageContext = AssistantPageView<AssistantThing> & { page: string }
+/** The same as it was kept with the reply, with the names of things. */
+export type AssistantKeptPageContext = AssistantPageView<AssistantNamedThing> & {
+  page: { key: string; title: string }
+}
+/** What a reply looked up, for the person to see. Never a value. */
+export type AssistantUsed = {
+  tool: string
+  /** At most 20; `devices_total` says how many there were. */
+  devices?: { uuid: string; name: string }[]
+  devices_total?: number
+  reading?: { uuid: string; name: string | null; unit: string | null }
+  from?: string
+  to?: string
+  kind?: "history" | "increase" | "number" | "counter" | "state"
+  points?: number
+  bucket?: string | null
+}
+/** Whether stored readings, states and alerts may go to the AI provider (ADR-068). */
+export type AssistantReadings = { enabled: boolean; may_change: boolean }
+/** What a message asks about; the server reads it itself. */
+export type AssistantEvidence =
+  | { kind: "execution"; id: number }
+  | { kind: "capture"; capture_uuid: string; message_id: string }
+/** A message to the assistant that covers every kind of work (spec 045). */
+export type AssistantMessageInput = {
+  request_id: string
+  text: string
+  page_context: AssistantPageContext
+  source_ids?: string[]
+  answers?: AssistantAnswer[]
+  /** The work the person chose; without a UUID, something new. */
+  work?: { kind: Exclude<AssistantSubjectKind, "dashboard">; uuid?: string | null }
+  /** The subject `answers` belong to. */
+  subject_id?: string
+  /** The automation in the open editor. */
+  draft?: { name: string; workflow: unknown; draft_revision: number | null }
+  evidence?: AssistantEvidence
+}
+/** Whether the assistant answers here, and which kinds of work it may do for the person. */
+export type AssistantAvailability = {
+  enabled: boolean
+  provider: AssistantProviderRef
+  kinds: Record<Exclude<AssistantSubjectKind, "dashboard">, boolean>
+  readings: AssistantReadings
+  supported_extensions: string[]
+  max_file_bytes: number
 }
 /** The AI provider replies come from, so screens can say where content is sent. */
 export type AssistantProviderRef = { id: string; label: string }
@@ -196,6 +352,7 @@ export type OnboardingProposal = {
   adapter_uuid: string | null
   adapter_name: string | null
   created_at: string | null
+  subject_id?: string
 }
 export type OnboardingState = {
   questions?: AssistantQuestion[]

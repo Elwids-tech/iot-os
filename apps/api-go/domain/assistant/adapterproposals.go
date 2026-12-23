@@ -53,11 +53,13 @@ type adapterProposalRow struct {
 	DraftRevision   *int64
 	Status          string
 	CreatedAt       *time.Time
+	SubjectID       *string
 }
 
 const adapterProposalColumns = `id, uuid::text as uuid, device_adapter_id, conversation_id::text as conversation_id, user_id, organization_id, kind, name,
 	artifact_uuid::text as artifact_uuid, code, source::text as source, fixtures::text as fixtures, removed_fixtures::text as removed_fixtures, summary,
-	evidence::text as evidence, content_hash, draft_revision, status, created_at from public.device_adapter_proposals`
+	evidence::text as evidence, content_hash, draft_revision, status, created_at, subject_id::text as subject_id
+	from public.device_adapter_proposals`
 
 func adapterProposalWhere(ctx context.Context, where string, args ...any) (*adapterProposalRow, error) {
 	found, err := db.Select[adapterProposalRow](ctx, `select `+adapterProposalColumns+` where `+where, args...)
@@ -161,6 +163,12 @@ func pathAdapterProposal(r *web.Request) (*access.Context, *conversation, *adapt
 	if proposal == nil {
 		return nil, nil, nil, api.Early(api.Message(http.StatusNotFound, "No query results for model ["+adapterProposalClass+"] "+r.PathValue("adapterProposal")))
 	}
+	// The proposal's own subject decides who may apply it, not the one last worked on.
+	if proposal.ConversationID == c.ID && proposal.SubjectID != nil {
+		if c, err = conversationAbout(r, c.ID, proposal.SubjectID); err != nil || c == nil {
+			return nil, nil, nil, failed(r, cmpErr(err))
+		}
+	}
 	refused, err := allowed(r, in, c)
 	if err != nil {
 		return nil, nil, nil, failed(r, err)
@@ -239,7 +247,7 @@ func DecideAdapterProposal(r *web.Request) *web.Response {
 		return failed(r, err)
 	}
 	var run, notice php.Value
-	data, refusedRun := queueRun(r, fresh, queuing{request: rules.String(fields.Values["request_id"]), prompt: prompt})
+	data, refusedRun := queueRun(r, fresh, queuing{request: rules.String(fields.Values["request_id"]), prompt: prompt, continues: true})
 	if refusedRun != nil {
 		if refusedRun.Status >= http.StatusInternalServerError && refusedRun.Status != http.StatusServiceUnavailable {
 			return refusedRun
@@ -260,13 +268,12 @@ func decideAdapterProposal(ctx context.Context, in *access.Context, proposal *ad
 	if proposal.UserID != in.User.ID || proposal.OrganizationID == nil || *proposal.OrganizationID != in.OrganizationID {
 		return nil, 0, refuse(api.Message(http.StatusNotFound, ""))
 	}
-	onboarding, err := db.Select[string](ctx, `select scope from public.assistant_conversations where user_id = ? and id = ?::uuid`, in.User.ID, proposal.ConversationID)
-	if err != nil {
-		return nil, 0, err
-	}
 	var result *php.Object
 	var saved int64
-	err = db.Transaction(ctx, func(ctx context.Context) error {
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		if err := lockConversation(ctx, proposal.ConversationID); err != nil {
+			return err
+		}
 		p, err := adapterProposalWhere(ctx, `id = ? for update`, proposal.ID)
 		if err != nil {
 			return err
@@ -382,8 +389,13 @@ func decideAdapterProposal(ctx context.Context, in *access.Context, proposal *ad
 		if _, err := db.Exec(ctx, `update public.device_adapter_proposals set status = 'applied', device_adapter_id = ?, updated_at = ? where id = ?`, id, now, p.ID); err != nil {
 			return err
 		}
-		if len(onboarding) > 0 && onboarding[0] == "onboarding" {
-			if _, err := db.Exec(ctx, `update public.assistant_conversations set device_adapter_id = ?, updated_at = ? where id = ?::uuid`, id, now, p.ConversationID); err != nil {
+		// A data source's page keeps proposals of conversations that were deleted.
+		c, err := conversationAbout(ctx, p.ConversationID, p.SubjectID)
+		if err != nil {
+			return err
+		}
+		if c != nil && c.UserID == in.User.ID && c.Scope == "onboarding" {
+			if err := c.bindAdapter(ctx, id); err != nil {
 				return err
 			}
 		}
@@ -507,7 +519,7 @@ func renewAdapterProposal(ctx context.Context, id int64, runID *string) (*adapte
 			code = *old.Code
 		}
 		source = decoded(old.Source)
-		made, err = createAdapterProposal(ctx, old.ConversationID, runID, found[0], old.UserID, []any{"kind", "change", "device_adapter_id", php.Int(draft.ID),
+		made, err = createAdapterProposal(ctx, old.ConversationID, old.SubjectID, runID, found[0], old.UserID, []any{"kind", "change", "device_adapter_id", php.Int(draft.ID),
 			"draft_revision", php.Int(draft.DraftRevision), "code", code, "source", source, "fixtures", fixtures, "removed_fixtures", removedValue,
 			"summary", old.Summary, "evidence", evidence})
 		if err != nil {
@@ -526,7 +538,7 @@ func renewAdapterProposal(ctx context.Context, id int64, runID *string) (*adapte
 
 // createAdapterProposal is OnboardingProposals::create: the proposal stored, hashed over
 // its content, and announced in the conversation.
-func createAdapterProposal(ctx context.Context, conversationID string, runID *string, organization, user int64, pairs []any) (*adapterProposalRow, error) {
+func createAdapterProposal(ctx context.Context, conversationID string, subject, runID *string, organization, user int64, pairs []any) (*adapterProposalRow, error) {
 	content := php.NewObject()
 	for i := 0; i < len(pairs); i += 2 {
 		if pairs[i+1] != nil {
@@ -553,10 +565,10 @@ func createAdapterProposal(ctx context.Context, conversationID string, runID *st
 	column := func(key string) any { return content.Values[key] }
 	now := date.Now(ctx).UTC().Truncate(time.Second)
 	id, err := db.SelectOne[int64](ctx, `insert into public.device_adapter_proposals (uuid, kind, name, artifact_uuid, device_adapter_id, draft_revision, code, source, fixtures, removed_fixtures,
-		summary, evidence, content_hash, status, organization_id, conversation_id, user_id, created_at, updated_at)
-		values (?::uuid, ?, ?, ?::uuid, ?, ?, ?, ?::json, ?::json, ?::json, ?, ?::json, ?, 'pending', ?, ?::uuid, ?, ?, ?) returning id`,
+		summary, evidence, content_hash, status, organization_id, conversation_id, subject_id, user_id, created_at, updated_at)
+		values (?::uuid, ?, ?, ?::uuid, ?, ?, ?, ?::json, ?::json, ?::json, ?, ?::json, ?, 'pending', ?, ?::uuid, ?::uuid, ?, ?, ?) returning id`,
 		uuid.NewString(), column("kind"), column("name"), column("artifact_uuid"), column("device_adapter_id"), column("draft_revision"), column("code"), stored("source"), stored("fixtures"), stored("removed_fixtures"),
-		summary, php.EncodeStored(evidence, false), hash, organization, conversationID, user, now, now)
+		summary, php.EncodeStored(evidence, false), hash, organization, conversationID, subject, user, now, now)
 	if err != nil {
 		return nil, err
 	}

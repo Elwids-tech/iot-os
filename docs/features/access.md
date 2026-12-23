@@ -438,7 +438,8 @@ remove the last one run under a lock. Violations return 422 with a field error.
 
 **Settings → General → Name** renames the organization for people with
 `Organization.update` (Organization Admin by default); everyone else sees the name
-read-only. The slug, billing account and earlier billing assignments keep their
+read-only. The same permission turns on
+[the assistant's look-ups](assistant.md#safety-rules) under **Settings → AI apps**. The slug, billing account and earlier billing assignments keep their
 names, and the change is logged as `organization.updated`. **Settings → Members** has People (search, change roles, remove) and Invitations
 (resend, revoke). **Invite people** takes an email and roles; roles with
 permissions you don't hold are shown locked. **Settings → Roles** edits built-in and

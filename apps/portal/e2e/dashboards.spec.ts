@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
+import { mockAssistant, openAssistant } from "./assistant-mock"
 import type {
   Dashboard,
   DashboardSource,
@@ -407,6 +408,20 @@ async function chooseParameters(page: Page, labels: RegExp[]) {
   for (const label of labels) await dialog.getByRole("checkbox", { name: label }).click()
   return dialog
 }
+
+test("the assistant sees the open dashboard, its period and that it has unsaved changes", async ({ page }) => {
+  const { dashboards } = await setup(page)
+  await mockAssistant(page, { readings: { enabled: true, may_change: false } })
+  await page.goto(`${basePath}/${dashboards[0].uuid}`)
+  const panel = await openAssistant(page)
+  await expect(panel.getByRole("button", { name: /^Sees Plant overview · Last / })).toBeVisible()
+  await expect(panel.getByRole("button", { name: /^Sees/ })).not.toContainText("unsaved changes")
+  await page.getByRole("button", { name: "Edit dashboard", exact: true }).click()
+  await page.getByRole("button", { name: "Dashboard settings", exact: true }).click()
+  await page.getByLabel("Dashboard name", { exact: true }).fill("Local draft")
+  await page.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(panel.getByRole("button", { name: /^Sees/ })).toContainText("unsaved changes")
+})
 
 test("GPS panels use the full-page editor and long canvas drafts survive kiosk mode", async ({ page }) => {
   const { dashboards, calls, errors } = await setup(page)

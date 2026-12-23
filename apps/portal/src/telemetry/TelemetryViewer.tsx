@@ -1,12 +1,8 @@
 import { Status } from "@iot-os/ui/components/status-mark"
 import { useEffect, useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type {
-  TelemetryCapture,
-  TelemetrySample,
-  TelemetryDiagnosis,
-} from "@iot-os/api-client"
+import type { TelemetryCapture, TelemetrySample } from "@iot-os/api-client"
 import {
   ActivityIcon,
   DownloadIcon,
@@ -51,27 +47,13 @@ import {
 import { Field, FieldLabel } from "@iot-os/ui/components/field"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Checkbox } from "@iot-os/ui/components/checkbox"
-import { Message, MessageContent } from "@iot-os/ui/components/message"
-import { Bubble, BubbleContent } from "@iot-os/ui/components/bubble"
-import { Markdown } from "@iot-os/ui/components/markdown"
-import { Thinking } from "@iot-os/ui/components/thinking"
-import {
-  MessageScrollerProvider,
-  MessageScroller,
-  MessageScrollerViewport,
-  MessageScrollerContent,
-} from "@iot-os/ui/components/message-scroller"
+import { Message } from "@iot-os/ui/components/message"
 import JsonCode from "@iot-os/ui/components/json-code"
+import { usePageContext } from "../assistant/pageContext"
+import { useAssistantActions } from "../assistant/session"
 import { api } from "../lib/api"
 import { Choice, RequestError } from "../components/forms"
-import {
-  DeviceEmpty,
-  formatValue,
-  Section,
-  useDeviceOrganization,
-  devicePath,
-  via,
-} from "../devices/shared"
+import { DeviceEmpty, formatValue, Section, useDeviceOrganization, via } from "../devices/shared"
 import { matchesSample, sampleStatus, wireHex } from "./model"
 
 export default function TelemetryViewer() {
@@ -139,6 +121,15 @@ function Viewer() {
     retry: false,
   })
   const session = capture.data
+  const watched = gateways.data?.data.find((one) => one.uuid === gateway)
+  const source = device && sources.data?.data.find((one) => one.assigned_device_uuid === device)
+  usePageContext(
+    source
+      ? { item: { kind: "device", uuid: device, name: source.source_device_id || "Node metrics" } }
+      : watched
+        ? { item: { kind: "gateway", uuid: watched.uuid, name: watched.name } }
+        : null,
+  )
   useEffect(() => {
     if (session) {
       setGateway(session.scope.gateway_uuid)
@@ -875,22 +866,7 @@ function Diagnosis({
   onEvidence: (id: string) => void
 }) {
   const [question, setQuestion] = useState("")
-  const [answer, setAnswer] = useState<{
-    question: string
-    result: TelemetryDiagnosis
-    device?: string
-  } | null>(null)
-  const [review, setReview] = useState(false)
-  const diagnose = useMutation({
-    mutationFn: ({ text, sample }: { text: string; sample: TelemetrySample }) =>
-      api.diagnoseTelemetry(org, session.id, text, [sample.id]),
-    onSuccess: (result, input) =>
-      setAnswer({
-        question: input.text,
-        result,
-        device: input.sample.outcomes?.[0]?.device_uuid,
-      }),
-  })
+  const { start } = useAssistantActions()
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       <section className="rounded-md border p-4">
@@ -942,111 +918,36 @@ function Diagnosis({
       </section>
       <section className="flex min-w-0 flex-col gap-4 rounded-md border p-4">
         <Section
-          title="Telemetry assistant"
+          title="Ask about this sample"
           meta={<Badge variant="outline">Selected sample only</Badge>}
         >
           <p className="text-sm text-muted-foreground">
-            Evidence-linked explanations and configuration suggestions.
+            The assistant answers beside this page. It reads this sample and how
+            it was processed, and changes nothing.
           </p>
         </Section>
-        <RequestError error={diagnose.error} />
-        <div className="h-80">
-          <MessageScrollerProvider>
-            <MessageScroller>
-              <MessageScrollerViewport>
-                <MessageScrollerContent>
-                  {diagnose.isPending && diagnose.variables ? (
-                    <>
-                      <Message align="end">
-                        <MessageContent>
-                          <Bubble align="end">
-                            <BubbleContent className="whitespace-pre-wrap">
-                              {diagnose.variables.text}
-                            </BubbleContent>
-                          </Bubble>
-                        </MessageContent>
-                      </Message>
-                      <Message>
-                        <MessageContent>
-                          <Thinking>Analyzing selected evidence…</Thinking>
-                        </MessageContent>
-                      </Message>
-                    </>
-                  ) : answer ? (
-                    <>
-                      <Message align="end">
-                        <MessageContent>
-                          <Bubble align="end">
-                            <BubbleContent className="whitespace-pre-wrap">
-                              {answer.question}
-                            </BubbleContent>
-                          </Bubble>
-                        </MessageContent>
-                      </Message>
-                      <Message>
-                        <MessageContent>
-                          <Bubble variant="ghost">
-                            <BubbleContent className="flex flex-col gap-3">
-                              <Markdown>{answer.result.explanation}</Markdown>
-                              {answer.result.next_check && (
-                                <div className="flex flex-col gap-1">
-                                  <span className="text-meta text-muted-foreground">
-                                    Next check
-                                  </span>
-                                  <Markdown>{answer.result.next_check}</Markdown>
-                                </div>
-                              )}
-                            </BubbleContent>
-                          </Bubble>
-                          <div className="flex flex-wrap gap-2">
-                            {answer.result.evidence_ids.map((id) => (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                key={id}
-                                disabled={
-                                  !session.samples?.some((s) => s.id === id)
-                                }
-                                onClick={() => onEvidence(id)}
-                              >
-                                Sample {id.slice(0, 8)}
-                              </Button>
-                            ))}
-                          </div>
-                          {answer.result.suggested_review && (
-                            <Button
-                              variant="outline"
-                              onClick={() => setReview(true)}
-                            >
-                              Review suggested change
-                            </Button>
-                          )}
-                        </MessageContent>
-                      </Message>
-                    </>
-                  ) : (
-                    <DeviceEmpty
-                      title="Ask about the captured data"
-                      description="For example: Why does the stored value differ from the received value?"
-                    />
-                  )}
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-            </MessageScroller>
-          </MessageScrollerProvider>
-        </div>
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            if (selected && question.trim())
-              diagnose.mutate({ text: question.trim(), sample: selected })
+            if (!selected || !question.trim()) return
+            start({
+              text: question.trim(),
+              evidence: {
+                value: {
+                  kind: "capture",
+                  capture_uuid: session.id,
+                  message_id: selected.id,
+                },
+                label: `Sample ${selected.id.slice(0, 8)}`,
+              },
+              send: true,
+            })
+            setQuestion("")
           }}
           className="flex items-end gap-2"
         >
           <Field>
-            <FieldLabel htmlFor="telemetry-question">
-              Ask about this sample
-            </FieldLabel>
+            <FieldLabel htmlFor="telemetry-question">Question</FieldLabel>
             <Input
               id="telemetry-question"
               value={question}
@@ -1055,44 +956,15 @@ function Diagnosis({
               placeholder="Why is this reading invalid?"
             />
           </Field>
-          <Button
-            type="submit"
-            disabled={!selected || !question.trim() || diagnose.isPending}
-          >
-            Analyze
+          <Button type="submit" disabled={!selected || !question.trim()}>
+            Ask
           </Button>
         </form>
-        <p className="text-xs text-muted-foreground">
-          No broker access · No automatic changes · Uses the configured AI
-          allowance
+        <p className="text-meta text-muted-foreground">
+          For example: Why does the stored value differ from the received
+          value?
         </p>
       </section>
-      <Dialog open={review} onOpenChange={setReview}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Review configuration suggestion</DialogTitle>
-            <DialogDescription>
-              No changes have been applied. Verify the suggestion against device
-              documentation or a reference measurement before editing.
-            </DialogDescription>
-          </DialogHeader>
-          <p className="whitespace-pre-wrap text-sm">
-            {answer?.result.suggested_review}
-          </p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setReview(false)}>
-              Dismiss
-            </Button>
-            {answer?.device && (
-              <Button asChild>
-                <Link to={devicePath(org, answer.device) + "/configuration"}>
-                  Open device configuration
-                </Link>
-              </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

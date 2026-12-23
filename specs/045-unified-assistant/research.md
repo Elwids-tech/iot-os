@@ -1,0 +1,210 @@
+# Research: One Assistant for the Whole Portal (Spec 045)
+
+Findings are from the code on `main` at `80ad5e59`. Prices and caching rules are the
+provider's, read on 2026-12-23.
+
+## R1. One conversation over four assistants (FR-001, FR-002, FR-008)
+
+**Finding.** A conversation has one `scope` and at most one target
+([`conversations.go`](../../apps/api-go/domain/assistant/conversations.go)). The scope
+picks the prompt, tools, step limit and memory in
+[`replies.go`](../../apps/api-go/domain/assistant/replies.go) and
+[`workflowreply.go`](../../apps/api-go/domain/assistant/workflowreply.go), and guards about
+twenty places. The onboarding prompt alone is 14.6 KB and tuned to its tools.
+
+**Decision.** A conversation holds **subjects**. A subject carries what the conversation row
+carries today: kind, target, state and remembered messages. Every reply works on exactly one
+subject, and the existing prompts, tools and proposals run on it unchanged. A new `general`
+subject, one per conversation, has a new prompt for usage questions, live questions,
+analysis and dashboards.
+
+The server picks the subject of a reply in this order: the task the person chose, the
+subject of the proposal or question they answer, the automation draft in the open editor,
+the subject the conversation last worked on, the item open on the page, then `general`. The
+model can correct that once per reply with `switch_work`. The reply then goes on with the
+other subject's prompt and tools.
+
+A subject is told what was said on the others: the last six exchanges as text, never their
+tool calls.
+
+**Alternatives considered.**
+- *One prompt with every tool.* About 30 KB of prompt and nine tools on every step, and
+  onboarding would have to be tuned again. It puts SC-001 at risk for no gain a person sees.
+- *Hidden child conversations under a parent.* Keeps the code as it is, but files, history
+  and search would be split across rows and joined on every read.
+- *A classifier call before each reply.* One more paid call and more waiting; the page and the
+  last subject settle most messages.
+
+## R2. What a reply costs (FR-039, SC-004)
+
+**Finding.** Each step of a reply sends the whole prompt again. Nothing sets `cache_control`,
+and `costOf` charges cached input at the full price. The default limit is $0.25 per reply.
+
+An analysis takes about five steps over roughly 12,000 input tokens. **Estimated** with
+Claude Opus 5.5 ($4 in, $20 out per million tokens): about $0.28 without caching, over the
+limit, and about $0.13 with it. These are estimates to be measured in PR 3, not results.
+
+**Decision.**
+- Mark the end of the fixed prompt, and the end of the conversation so far, as cacheable on
+  Anthropic requests. Cached reads cost 0.05 times the input price on Opus 5.5 and
+  Sonnet 5.5; five-minute writes cost 1.25 times. The minimum is 512 tokens.
+- A cached prompt must be identical byte for byte. The date, page, organization data and
+  adapter state move out of the instructions into the last user message, and tools keep one
+  order. The specialists' prompts keep their data where it is until their own cases pass
+  with it moved.
+- [`catalogue.go`](../../apps/api-go/domain/assistant/catalogue.go) gains the cached read and
+  write prices, and `costOf` uses them. OpenAI's cached input stays at full price until its
+  price is checked, so an estimate is never too low.
+- `switch_work` changes the tools, which empties the cache. One switch per reply bounds it.
+- Cost is checked after every step, not only at the end. Past 70% of the limit the model is
+  told to answer with what it has and name what it left out.
+
+**Measured** on the development stack on 2026-12-23, four questions in one conversation with
+OpenAI GPT-5.4 mini. OpenAI keeps prompts by itself and its cached input is charged in full:
+
+| Question | Work, after | Seconds | Input tokens | of them cached | USD |
+| --- | --- | --- | --- | --- | --- |
+| How do I share a dashboard? | general | 4 | 3,532 | 0 | 0.0033 |
+| Connect a weather station | onboarding, by `switch_work` | 7 | 30,744 | 23,680 | 0.0249 |
+| Email me above 30 °C | automation, by `switch_work` | 6 | 18,739 | 12,288 | 0.0163 |
+| Where are past alerts? | general, chosen | 2 | 7,113 | 2,688 | 0.0059 |
+
+Not measured: Claude, whose cache marks and prices only tests cover so far, as the stack has
+no Anthropic key.
+
+**Alternatives considered.** Raising the default limit: it hides the waste and still runs out
+on longer questions. A cheaper model for some steps: caches are per model, so the switch
+costs what it saves.
+
+## R3. Where a comparison is calculated (FR-020 to FR-024)
+
+**Finding.** The runtime answers history in buckets (average, lowest, highest, count),
+increases per calendar bucket, and time in each state. None gives the time a number spent
+above a limit. It cannot be derived from buckets: a bucket averaging 8 kW may never have been
+at 8 kW.
+
+**Decision.** One new runtime read, `GET /internal/measurements/summary`
+([contract](contracts/runtime-summary.md)), scans one numeric series once. A reading holds
+until the next one, or until the series is considered to have paused, by the rule charts
+already use for gaps (three times the usual spacing). The API joins the parts of a moved
+device, as it does for history, then calculates differences and percentages. The model
+receives finished figures.
+
+**Two averages.** The Stat panel averages readings. A device that reports only changes, or
+faster while running, makes that differ from the average over time. The comparison returns
+both. The table shows the average of readings, so it agrees with a saved dashboard. When
+they differ by more than 5%, the answer gives the average over time too and says why.
+
+**Measured in PR 8.** 30 days of one-second readings (2.6 million), split at a limit, took
+8.5 seconds with TimescaleDB 2.25 on compressed chunks, on an Apple M2 Max
+(`BenchmarkSummaryOfAMonth`, which replaces extending `tooling/measure-history-latency.py`:
+that tool measures ingestion). The 25-second limit of range reads applies, so a slower server
+or a longer period of such a reading is refused with "Choose a shorter range". Up to four
+series are read at once.
+
+**Alternatives considered.**
+- *Let the model calculate from points.* Forbidden by FR-022, and wrong often enough to
+  matter.
+- *Calculate in the API from up to 1,000 raw records.* Too few for a week.
+- *General server-side panel queries.* The right home for rankings and formulas, but a spec
+  of its own.
+
+## R4. Charts in a conversation (FR-023, FR-025 to FR-027)
+
+**Finding.** `PanelBody`
+([`registry.tsx`](../../apps/portal/src/dashboards/registry.tsx)) draws one dashboard panel
+from a panel document and a time range, and reads its own data with the person's session.
+It needs no dashboard. It already draws gaps, usage per bucket, state timelines and the
+previous period.
+
+**Decision.** A chart in a conversation **is a dashboard panel** that is not on a dashboard.
+The assistant stores a panel document and a period, passed through the same check as a
+dashboard save. The portal draws it with `PanelBody` and a time control. The comparison
+table is one new view that reads the comparison operation.
+
+What follows: the rules for truthful charts are the same because the code is the same;
+reopening an old conversation reads with today's permissions; saving as a dashboard reuses
+the panels already shown; and a part with no panel, such as running time, is visibly the
+table's.
+
+**Alternatives considered.** A chart language for the model (Vega or raw ECharts): new
+rules, a new renderer and nothing to save. Storing the points: a copy of readings that
+outlives permissions and retention (against FR-026).
+
+## R5. Making sure figures come from the platform (FR-022, SC-002)
+
+**Decision.** Charts and tables never pass through the model. For the text, the server checks
+each finished reply: a number followed by a unit or a percent sign must match a figure a tool
+returned in this conversation or a number the person wrote, allowing for rounding. If one
+does not, the model gets one step to correct it. If it still does not match, the reply is
+kept with a note naming the figure as not confirmed.
+
+Whether the *conclusion* is right cannot be checked by a rule. SC-002's fixed questions do
+that, run on request against simulated devices because each run costs money.
+
+**Alternatives considered.** Placeholders the server fills in: the model still writes bare
+numbers, and streaming has to hold text back. No check: leaves FR-022 to the prompt.
+
+## R6. Sending readings to the provider (FR-018, FR-019)
+
+**Finding.** `organizations.agent_access_enabled` is the pattern: off by default, changed by
+who may update the organization, audited, shown in Settings → AI apps.
+
+**Decision.** `organizations.assistant_readings_enabled`, the same way. The tools stay listed
+so the prompt stays cacheable. When it is off, the ones that read stored values, states or
+alerts refuse with `readings_off` before any query, and `find_devices` leaves out presence
+and last seen. The setting is read on every call, so switching it off stops a reply already
+running. Decision record: [ADR-068](../../docs/adr/ADR-068-readings-to-the-ai-provider.md).
+
+## R7. The same answers as a person's own agent (FR-013, FR-014)
+
+**Finding.** The reads in `domain/devices/agenttools.go` and `AgentMeasurements` take the
+person's access and nothing about a connection. The dashboard tools in
+`domain/agents/drafts.go` need the connection only for links and activity.
+
+**Decision.** The assistant calls the same functions. The bodies of `get_dashboard` and
+`save_dashboard` move to `domain/dashboards`, taking the person, the document and the origin.
+`compare` is built there too and also becomes an agent tool, `compare_measurements`.
+
+## R8. Dashboards from a conversation (FR-029 to FR-034)
+
+**Decision.**
+- *New, or private to the person:* saved directly, origin `assistant`. The portal already
+  labels that origin in the version history.
+- *Open to anyone else:* the change is stored as a proposal that says who sees the dashboard,
+  and saved when the person confirms.
+- *Open in the editor with unsaved edits:* the panels go to the editor's undoable draft.
+- *Undo* restores the version before, with the existing operation, and only while the
+  assistant's version is still the latest.
+- *Panel choice:* the ranking rules live only in the portal's
+  [`suggest.ts`](../../apps/portal/src/dashboards/suggest.ts) since the PHP port was
+  removed. They are ported to Go against the shared
+  [fixture](../../contracts/dashboards/v1/panel-suggestions.fixture.json).
+- *Unmet requests* use spec 019's design: a count per day and category, no text.
+
+## R9. Guidance on the page (FR-035 to FR-037)
+
+**Finding.** Guides carry JSON front matter with contexts, permissions and a revision, and
+loading refuses a guide with missing metadata.
+
+**Decision.** Guides gain `tours` and `news` ([contract](contracts/guides.md)). A step names a
+page and a control. The portal marks controls with `data-guide`, and the portal's lint fails
+when a guide names a control no source file has. The model offers a tour by its id and
+cannot write one. A control that is not on the page leaves the written step and marks
+nothing.
+
+**Alternatives considered.** Letting the model name a CSS selector: invented controls, and
+page content could steer it. A tour library: the need is one marker and a list.
+
+## R10. Moving existing conversations (FR-005, SC-008)
+
+**Decision.** The migration gives each conversation one subject with its scope, target, state
+and memory, and points its replies and proposals at it. Old columns stay until a release after
+PR 5, and `subject_id` may be empty until PR 5. A conversation started without the old fields
+writes `scope = help`. So an older release can still list, open and write if a deployment goes
+back (ADR-065).
+
+## Not decided here
+
+The provider has newer models than the ones the platform lists. Listing them is a separate
+change to `catalogue.go`.

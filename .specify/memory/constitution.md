@@ -64,15 +64,16 @@ check. New user references in API contracts use the integer `user_id`.
 ### V. AI proposes, people approve
 
 AI tools run with the requesting user's permissions and re-check them when they
-execute. Writes are proposals a person reviews, with one exception: an agent may save a
-dashboard in the person's name, private to that person until they share it, every save
-kept as a revision they can restore (ADR-064). AI MUST NOT publish, activate, deploy,
-delete, change access or sharing, or send device commands. Ingestion, rules, commands,
-dashboards and administration MUST work with the assistant disabled, which is the
-default.
+execute. Writes are proposals a person reviews, with one exception: an agent, or the
+portal's assistant, may save a dashboard in the person's name, private to that person
+until they share it, every save kept as a revision they can restore (ADR-064, ADR-068).
+AI MUST NOT publish, activate, deploy, delete, change access or sharing, or send device
+commands. Ingestion, rules, commands, dashboards and administration MUST work with the
+assistant disabled, which is the default.
 
 *Rationale:* AI is a convenience, not a privilege escalation or a dependency.
-*Source:* docs/features/assistant.md, `IOT_ASSISTANT_ENABLED=false`, ADR-064.
+*Source:* docs/features/assistant.md, `IOT_ASSISTANT_ENABLED=false`, ADR-064,
+ADR-068.
 
 ### VI. Show uncertainty; never invent state
 
@@ -162,4 +163,4 @@ expanding one, PATCH for wording. Reviewers and `/speckit-plan` check new work
 against these principles; violations are either fixed or justified in the plan's
 Complexity Tracking table.
 
-**Version**: 2.1.0 | **Ratified**: 2026-10-11 | **Last Amended**: 2026-12-22
+**Version**: 2.1.1 | **Ratified**: 2026-10-11 | **Last Amended**: 2026-12-23

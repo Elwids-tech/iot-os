@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -98,6 +99,9 @@ var (
 	repliesDisk     = regexp.MustCompile(`"[^"]*?assistant(\\*/)a6c0ffee`)
 )
 
+// repliesRecorded is the time the test's clock starts at, which the fixtures' times follow.
+var repliesRecorded time.Time
+
 // repliesNames gives what was made while answering the names the recording has for it.
 type repliesNames map[string]int
 
@@ -120,7 +124,7 @@ func (n repliesNames) of(text string) string {
 
 	return repliesMoment.ReplaceAllStringFunc(text, func(moment string) string {
 		at, err := time.Parse("2006-01-02T15:04:05", strings.Replace(moment[:19], " ", "T", 1))
-		if err == nil && time.Since(at).Abs() < 25*time.Hour {
+		if err == nil && (at.Sub(repliesRecorded).Abs() < 25*time.Hour || time.Since(at).Abs() < 25*time.Hour) {
 			return "<now>"
 		}
 
@@ -252,6 +256,7 @@ func (s *repliesServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := json.Unmarshal([]byte(s.names.of(string(body))), &got); err != nil {
 		s.t.Errorf("%s: %v", where, err)
 	}
+	got = tests.WithoutCacheMarks(s.t, got)
 	if found := repliesDifference("body", got, s.recording.whole(exchange.Asked.Body)); found != "" {
 		s.t.Errorf("%s: %s", where, found)
 	}
@@ -300,6 +305,7 @@ func repliesStart(t *testing.T) (*laraveltest.Client, *repliesServer) {
 	}
 	client, _ := tests.NewWithProviders(t, env)
 	server.client = client
+	repliesRecorded = tests.RecordedAt(t).UTC()
 	for path, content := range server.recording.Files {
 		written, err := base64.StdEncoding.DecodeString(content)
 		if err != nil {
@@ -355,9 +361,27 @@ func Test_kept_replies(t *testing.T) {
 	if err := json.Unmarshal(server.recording.Effects.Result, &want); err != nil {
 		t.Fatal(err)
 	}
+	repliesCharged(want)
 	for part := range want {
 		if found := repliesDifference(part, got[part], want[part]); found != "" {
 			t.Errorf("left %s", found)
 		}
 	}
+}
+
+// repliesCharged are the recorded costs that spec 045 changed on purpose: a reply that
+// failed or was cancelled is charged for the steps it had, and what Claude kept of a
+// prompt at its own price (research R2). By the reply's place among the recorded ones.
+func repliesCharged(want map[string]any) {
+	runs, spent := want["runs"].([]any), 0.0
+	for i, cost := range map[int]float64{19: 0.00126, 24: 0.00126, 28: 0.00126, 45: 0.00126, 30: 0.000336, 31: 0.000168, 32: 0.000336, 34: 0.000336, 36: 0.000336} {
+		run := runs[i].(map[string]any)
+		spent += cost - run["cost_usd"].(float64)
+		run["cost_usd"] = cost
+		if status := run["status"]; status == "failed" || status == "cancelled" {
+			run["usage"] = map[string]any{"input_tokens": 1200.0, "output_tokens": 80.0, "cache_read_input_tokens": 256.0, "cache_write_input_tokens": nil, "reasoning_tokens": 12.0}
+		}
+	}
+	day := want["budgets"].([]any)[0].(map[string]any)
+	day["spent_usd"] = math.Round((day["spent_usd"].(float64)+spent)*1e6) / 1e6
 }

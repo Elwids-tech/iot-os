@@ -104,7 +104,7 @@ func adapterContext(ctx context.Context, c *conversation, adapter *adapters.Sour
 	if current != nil {
 		revision = php.Int(current.Revision)
 	}
-	pending, err := pendingProposals(ctx, c.ID, adapter)
+	pending, err := pendingProposals(ctx, c, adapter)
 	if err != nil {
 		return nil, err
 	}
@@ -165,8 +165,8 @@ func savedSamples(fixtures php.List, characters int) php.List {
 
 // pendingProposals is OnboardingProposals::pending: the conversation's proposals that
 // wait for the person. A change made against an older draft cannot apply.
-func pendingProposals(ctx context.Context, conversation string, adapter *adapters.Source) (php.List, error) {
-	rows, err := db.Select[adapterProposalRow](ctx, `select `+adapterProposalColumns+` where conversation_id = ?::uuid and status = 'pending' order by created_at limit 20`, conversation)
+func pendingProposals(ctx context.Context, c *conversation, adapter *adapters.Source) (php.List, error) {
+	rows, err := db.Select[adapterProposalRow](ctx, `select `+adapterProposalColumns+` where conversation_id = ?::uuid and `+ofSubject+` and status = 'pending' order by created_at, id limit 20`, c.ID, c.SubjectID)
 	if err != nil {
 		return nil, err
 	}

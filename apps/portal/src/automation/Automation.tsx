@@ -1,7 +1,7 @@
 import { Scenarios } from "./Scenarios";
 import { Directory } from "./AutomationDirectory";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError, type ArchivedBy, type MovedDevice } from "@iot-os/api-client";
@@ -95,16 +95,14 @@ import {
   type StaleBinding,
 } from "./bindings";
 import { activationUnavailableReason, isRunning, unappliedChanges } from "./activation";
-import { WorkflowAssistant } from "./WorkflowAssistant";
-import { newEditorId } from "./assistant-session";
-import { usePanel } from "../panel/context";
-import type { ExecutionSelection } from "./execution-evidence";
+import { CarriedProposal } from "../assistant/content/AutomationProposal";
+import { useAssistantActions, useAssistantEditor } from "../assistant/session";
 import { ExecutionTimeline } from "./ExecutionTimeline";
 import type { RuntimeState } from "./execution-model";
 import { SimulationPanel } from "./SimulationPanel";
 import { defaultSamples, nodeOutcomes, simulationSteps, type SimResult } from "./simulation";
 import { deploymentState } from "./directory";
-import type { EvidenceTarget } from "./execution-evidence";
+import { explanationPrompt, type EvidenceTarget } from "./execution-evidence";
 
 type Saved = {
   uuid: string;
@@ -165,23 +163,26 @@ export default function AutomationRoutes() {
 }
 function Workspace() {
   const { organizationUuid: org = "", workflowUuid = "new" } = useParams();
-  // A suggestion from the workspace assistant opens a fresh editor whose assistant takes its request.
-  const handoff = (useLocation().state as { assistant?: string } | null)?.assistant;
-  return <Editor key={`${org}:${workflowUuid}:${handoff ?? ""}`} org={org} id={workflowUuid} handoff={handoff} />;
+  return <Editor key={`${org}:${workflowUuid}`} org={org} id={workflowUuid} />;
 }
-function Editor({ org, id, handoff }: { org: string; id: string; handoff?: string }) {
+function Editor({ org, id }: { org: string; id: string }) {
   const [tab, setTab] = useState("editor");
   const [evidenceTarget, setEvidenceTarget] = useState<(EvidenceTarget & { sequence: number })>();
-  // A recorded evaluation the assistant explains instead of the draft; cleared from the panel.
-  const [explain, setExplain] = useState<ExecutionSelection>();
-  // Its own assistant chat: every unsaved automation has the route id "new", and saving does not navigate.
-  const [editorId] = useState(() => (id === "new" ? newEditorId() : id));
-  const panel = usePanel();
+  const assistant = useAssistantActions();
   const queryClient = useQueryClient();
   function showEvidence(target: EvidenceTarget) {
     setTab("execution");
     setEvidenceTarget(current => ({ ...target, sequence: (current?.sequence ?? 0) + 1 }));
   }
+  // An answer read elsewhere opens this page at the recorded step it is about.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const wanted = (location.state as { evidence?: EvidenceTarget } | null)?.evidence;
+  useEffect(() => {
+    if (!wanted) return;
+    showEvidence(wanted);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [wanted]);
   const [saved, setSaved] = useState<Saved>();
   const [graph, setGraph] = useState<Workflow>(empty);
   const [layout, setLayout] = useState<Layout>({ positions: {} });
@@ -489,6 +490,16 @@ function Editor({ org, id, handoff }: { org: string; id: string; handoff?: strin
     setFuture((f) => f.slice(1));
     setSimulation(undefined);
   };
+  useAssistantEditor({
+    uuid: saved?.uuid,
+    name,
+    graph,
+    revision: saved?.draft_revision,
+    registry: nodeTypes,
+    disabled: busy || registry.isLoading || (id !== "new" && !saved),
+    apply: change,
+    showEvidence,
+  });
   if ((id !== "new" && !saved && !detail.error) || registry.isLoading)
     return (
       <div className="p-6">
@@ -507,6 +518,7 @@ function Editor({ org, id, handoff }: { org: string; id: string; handoff?: strin
       : undefined;
   return (
     <>
+      <CarriedProposal />
       <WorkspacePage
         title={name || "Automation"}
         name={
@@ -595,7 +607,6 @@ function Editor({ org, id, handoff }: { org: string; id: string; handoff?: strin
               <TooltipContent>Redo</TooltipContent>
             </Tooltip>
           </div>
-          <WorkflowAssistant org={org} editorId={editorId} handoff={handoff} workflowId={saved?.uuid} name={name} graph={graph} revision={saved?.draft_revision} registry={nodeTypes} disabled={busy || (id !== "new" && !saved)} onApply={change} onEvidence={showEvidence} execution={explain} onClearExecution={() => setExplain(undefined)} />
 </>}
         draft={
           <DraftBar
@@ -854,7 +865,7 @@ function Editor({ org, id, handoff }: { org: string; id: string; handoff?: strin
           </TabsContent>
           <TabsContent value="execution">
             <div className="flex flex-col gap-4">
-              <ExecutionTimeline key={saved?.uuid ?? "unsaved"} org={org} workflowId={saved?.uuid} registry={nodeTypes} evidenceTarget={evidenceTarget} execution={execution.data?.data} deployment={live?.deployment_status} titleOf={nodeTitle} renderAssistant={evaluation => <Button variant="outline" size="sm" disabled={busy || !saved} aria-pressed={explain?.id === evaluation.id} onClick={() => { setExplain(evaluation); panel.openPanel("ask") }}><SparklesIcon data-icon="inline-start" />Explain this execution</Button>} />
+              <ExecutionTimeline key={saved?.uuid ?? "unsaved"} org={org} workflowId={saved?.uuid} registry={nodeTypes} evidenceTarget={evidenceTarget} execution={execution.data?.data} deployment={live?.deployment_status} titleOf={nodeTitle} renderAssistant={evaluation => <Button variant="outline" size="sm" disabled={busy || !saved} onClick={() => assistant.start({ text: explanationPrompt, evidence: { value: { kind: "execution", id: Number(evaluation.id) }, label: `Evaluation ${evaluation.id}` }, send: true })}><SparklesIcon data-icon="inline-start" />Explain this execution</Button>} />
               <RequestError error={execution.error ?? actions.error} />
               {Boolean(actions.data?.data.length) && (
                 <Panel>

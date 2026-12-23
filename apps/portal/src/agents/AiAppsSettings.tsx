@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { BotIcon, CopyIcon } from "lucide-react"
 import { toast } from "sonner"
-import type { AgentConnection } from "@iot-os/api-client"
+import type { AgentConnection, AssistantAvailability } from "@iot-os/api-client"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,16 +30,78 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@iot-os/ui/components/sheet"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Status } from "@iot-os/ui/components/status-mark"
+import { availabilityKey, useAvailability } from "../assistant/availability"
 import { api } from "../lib/api"
 import { RequestError } from "../components/forms"
 import { useAdministration } from "../members/shared"
-import { connectSteps, revocationLabel } from "./model"
+import { agentAccessOffered, connectSteps, revocationLabel } from "./model"
+
+/**
+ * Whether the portal's own assistant may look up readings, states and alerts, which then go
+ * to the AI provider (spec 045, FR-013). Off until an administrator turns it on.
+ */
+function AssistantReadingsPanel({ org }: { org: string }) {
+  const client = useQueryClient()
+  const availability = useAvailability(org).data
+  const change = useMutation({
+    mutationFn: (enabled: boolean) => api.setAssistantReadings(org, enabled),
+    onSuccess: (readings) => {
+      client.setQueryData<AssistantAvailability>(availabilityKey(org), (current) => current && { ...current, readings })
+      toast.success(readings.enabled ? "The assistant can now look up readings" : "The assistant no longer looks up readings")
+    },
+  })
+  if (!availability?.enabled) return null
+  const { readings, provider } = availability
+  return (
+    <Panel>
+      <PanelHeader>
+        <PanelTitle>The portal's assistant</PanelTitle>
+        <PanelDescription>
+          With this on, the assistant can answer questions such as why a device is offline. It looks up readings, device
+          states and alerts, only what the person asking may see, and sends what it finds to {provider.label}, the AI
+          provider of this platform. Each answer says what it used.
+        </PanelDescription>
+      </PanelHeader>
+      <PanelContent className="flex flex-col gap-3">
+        <RequestError error={change.error} />
+        {readings.may_change ? (
+          <SwitchField
+            align="end"
+            label="Let the assistant look up readings, states and alerts"
+            description={`Applies to everyone in this organization. Switching it off stops the next look-up; what was already sent to ${provider.label} stays under its terms.`}
+            checked={readings.enabled}
+            disabled={change.isPending}
+            onCheckedChange={(enabled) => change.mutate(enabled)}
+          />
+        ) : (
+          <p className="text-body text-muted-foreground">
+            {readings.enabled
+              ? `The assistant can look up readings, states and alerts, and sends what it finds to ${provider.label}.`
+              : "The assistant does not look up readings, states or alerts. An organization administrator can switch it on."}
+          </p>
+        )}
+      </PanelContent>
+    </Panel>
+  )
+}
+
+/** AI apps: the portal's own assistant and, where the deployment offers them, connected apps. */
+export function AiAppsSettings() {
+  const { org, organization } = useAdministration()
+  return (
+    <div className="flex max-w-form flex-col gap-(--panel-gap)">
+      <h2 className="text-title">AI apps</h2>
+      <AssistantReadingsPanel org={org} />
+      {agentAccessOffered(organization) && <ConnectedApps />}
+    </div>
+  )
+}
 
 /**
  * Connected AI apps: the organization's switches for AI agents and for applications acting
  * for a person (ADR-033), how to connect an agent, and connections of both kinds.
  */
-export function AiAppsSettings() {
+function ConnectedApps() {
   const { org } = useAdministration()
   const client = useQueryClient()
   const settings = useQuery({ queryKey: ["agent-access", org], queryFn: () => api.agentAccess(org) })
@@ -75,8 +137,7 @@ export function AiAppsSettings() {
   const activeHere = (all.data ?? []).filter((connection) => connection.state === "active" && connection.application === null).length
   const data = settings.data
   return (
-    <div className="flex max-w-form flex-col gap-(--panel-gap)">
-      <h2 className="text-title">Connected AI apps</h2>
+    <>
       <RequestError error={settings.error ?? toggle.error ?? partners.error} />
       {data?.agents_available !== false && (
         <Panel>
@@ -185,7 +246,7 @@ export function AiAppsSettings() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }
 

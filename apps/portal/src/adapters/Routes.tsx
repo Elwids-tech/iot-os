@@ -89,7 +89,8 @@ import { Samples } from "./Samples";
 import { AdapterOverview, connectionStatus } from "./Overview";
 import { SetupNext, StepMark, setupSteps, stepState } from "./SetupSteps";
 import { SourceChoice, SourceChooser } from "./SourceChooser";
-import { usePanel } from "../panel/context";
+import { usePageContext } from "../assistant/pageContext";
+import { useAssistantActions } from "../assistant/session";
 import {
   CursorStartField,
   cursorStartError,
@@ -310,6 +311,7 @@ function Existing() {
     queryFn: () => api.deviceAdapter(org, adapterUuid),
     refetchInterval: 3000,
   });
+  usePageContext(query.data ? { item: { kind: "adapter", uuid: query.data.uuid, name: query.data.name } } : null);
   if (!query.data)
     return (
       <>
@@ -336,9 +338,9 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
   });
   // A new adapter starts with the one question; its settings follow the answer.
   const [choosing, setChoosing] = useState(!adapter);
-  // The onboarding assistant in the workspace panel opens the step it suggests.
+  // The assistant opens the step it suggests.
   const location = useLocation();
-  const { startTask } = usePanel();
+  const { continueHere } = useAssistantActions();
   useEffect(() => {
     const wanted = (location.state as { tab?: string } | null)?.tab;
     // "type" was a tab of its own; the name and device type now sit with the source.
@@ -537,7 +539,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
     adapter?.source.type === "poll" &&
     (!adapter.polling || adapter.polling.state === "not_deployed");
   const webhookAvailable = adapter ? adapter.webhook?.available !== false : true;
-  const ask = () => startTask("onboarding", { to: "onboarding" });
+  const ask = () => adapter && continueHere({ kind: "onboarding", uuid: adapter.uuid, label: adapter.name });
   // The header says what is wrong, never what is fine: a healthy source and publisher stay quiet.
   const trouble = adapter && live ? connectionTrouble(adapter) : [];
   const reports = (selected?.definition ?? adapter?.profile)?.parameters.filter(
@@ -1321,7 +1323,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
             navigate(path(org), { replace: true });
             cache.removeQueries({ queryKey: ["adapter", org, adapter.uuid] });
             await cache.invalidateQueries({ queryKey: ["adapters", org] });
-            await cache.invalidateQueries({ queryKey: ["onboarding-ai-conversations", org] });
+            await cache.invalidateQueries({ queryKey: ["assistant", org] });
           }}
         />
       )}

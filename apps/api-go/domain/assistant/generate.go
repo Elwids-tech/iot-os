@@ -39,6 +39,17 @@ type generation struct {
 type usage struct {
 	Input, Output                    int64
 	CacheRead, CacheWrite, Reasoning *int64
+	// each is the requests a sum was made of, as each has its own price.
+	each []usage
+}
+
+// requests are the requests the usage is of.
+func (u usage) requests() []usage {
+	if len(u.each) > 0 {
+		return u.each
+	}
+
+	return []usage{u}
 }
 
 // array is TextUsage::toArray.

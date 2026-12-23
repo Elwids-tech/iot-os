@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"go.laravel.com/web"
 
@@ -162,6 +163,18 @@ type chat struct {
 	Waiting []toolCall
 	// Answered writes what the decided calls answered before the reply goes on.
 	Answered func(ctx context.Context, results []toolOutcome) error
+	// Until is when the reply's time is up. What is under way then is stopped.
+	Until time.Time
+	// Spent is told what the reply used after each step. It answers what to tell the model
+	// with its tools' results, if anything, or why the reply stops.
+	Spent func(used usage) (string, error)
+	// Ended is whether a tool ended this conversation, for the reply to go on in another.
+	Ended func() bool
+	// Recheck, when there is one, reads the finished answer. It answers what to tell the
+	// model for it to write the answer again, or nothing; again is whether it may ask for
+	// that. Restore goes back to the answer it had the model write again.
+	Recheck func(messages []chatMessage, again bool) (string, error)
+	Restore func()
 }
 
 // validDecisions is validateApproval: the calls of the latest turn that have no result,
@@ -252,13 +265,29 @@ func (c *chat) tick() error {
 
 // converse runs the reply. What it did is returned with a failure too, so it can be
 // remembered.
-func converse(ctx context.Context, c chat) (*turnTaken, error) {
+func converse(outer context.Context, c chat) (*turnTaken, error) {
+	ctx, cancel := context.WithDeadline(outer, c.Until)
+	defer cancel()
 	config, name, path, headers, err := streamedBy(ctx, c.streaming)
 	if err != nil {
 		return nil, stopping(err)
 	}
 	taken := &turnTaken{provider: name, model: c.Model, decisions: c.Decisions}
+	// first are the steps up to an answer that is being written again.
+	var first []*takenStep
 	failed := func(err error) (*turnTaken, error) {
+		if first != nil {
+			// The answer there was is better than none.
+			taken.steps = first
+			c.Restore()
+			if outer.Err() == nil && !errors.Is(err, errCancelled) {
+				return taken, nil
+			}
+		}
+		var stopped stoppedBy
+		if ctx.Err() != nil && outer.Err() == nil && !errors.As(err, &stopped) {
+			err = errOutOfTime
+		}
 		taken.failure = err
 		if len(taken.steps) > 0 {
 			taken.model = taken.steps[len(taken.steps)-1].Model
@@ -327,12 +356,19 @@ func converse(ctx context.Context, c chat) (*turnTaken, error) {
 		if result.StartModel != "" {
 			taken.model = result.StartModel
 		}
+		note, err := c.Spent(taken.usage)
+		if err != nil {
+			return failed(stopping(err))
+		}
 		if err := c.run(ctx, taken, done, step+1 >= c.MaxSteps); err != nil {
 			return failed(err)
 		}
 		messages = append(slices.Clone(messages), chatMessage{Role: roleAssistant, Text: result.Text, Calls: result.Calls, Replay: result.Replay})
 		if len(done.Results) > 0 {
-			messages = append(messages, chatMessage{Role: roleTool, Results: done.Results})
+			messages = append(messages, chatMessage{Role: roleTool, Results: done.Results, Note: note})
+		}
+		if c.Ended() {
+			break
 		}
 		if len(taken.pending) > 0 {
 			if err := c.tick(); err != nil {
@@ -342,8 +378,27 @@ func converse(ctx context.Context, c chat) (*turnTaken, error) {
 			break
 		}
 		if len(done.Results) == 0 && result.Finish != finishContinue {
-			break
+			if c.Recheck == nil {
+				break
+			}
+			if first != nil && strings.TrimSpace(result.Text) == "" {
+				return failed(nil)
+			}
+			note, err := c.Recheck(messages, first == nil && step+1 < c.MaxSteps)
+			if err != nil {
+				return failed(stopping(err))
+			}
+			if note == "" {
+				return taken, nil
+			}
+			first = taken.steps
+			taken.steps = slices.Clone(taken.steps[:len(taken.steps)-1])
+			messages = append(messages, chatMessage{Role: roleUser, Text: note})
 		}
+	}
+	if first != nil && len(taken.pending) == 0 && !c.Ended() {
+		// The steps ran out before the answer was written again.
+		return failed(nil)
 	}
 
 	return taken, nil

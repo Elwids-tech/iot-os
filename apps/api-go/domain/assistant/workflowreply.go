@@ -19,22 +19,19 @@ import (
 	"app/support/php"
 )
 
-// An automation editor reply (RunAssistant with WorkflowAssistant): streamed, with the
-// automation tool, eight steps at most. Its text reaches the editor as it streams, a
-// quarter of a second at a time; a draft it proposes is a review proposal.
+// What every reply of the assistant shares: who it is for, whether it is still wanted, how
+// it fails, and its text as people read it.
 
 const (
-	workflowMaxSteps  = 8
-	workflowMaxTokens = 8000
-	workflowTimeout   = 90 * time.Second
-	// flushEvery is how often streamed text is written for the editor.
+	// flushEvery is how often streamed text is written for the person.
 	flushEvery = 250 * time.Millisecond
-	// The messages a stopped automation reply ends with.
+	// The messages a stopped reply ends with.
 	generationFailed = "The assistant could not finish this response. Your saved work and review proposals are safe. Retry with a smaller request, or check the provider credit and server configuration."
 	generationStop   = "Generation stopped. Your saved work is kept."
+	generationLate   = "This reply ran out of time. What it wrote so far, your saved work and review proposals are kept. Ask it to go on, or ask for less at once."
 )
 
-// automationReply is one automation reply the worker writes.
+// automationReply is one reply the worker writes, as the automation tools see it.
 type automationReply struct {
 	run          *run
 	conversation *conversation
@@ -42,17 +39,17 @@ type automationReply struct {
 	model        string
 	usage        usage
 	answer       string
-}
-
-// write is RunAssistant::handle for an automation reply the worker has claimed.
-func (a *automationReply) write(ctx context.Context) error {
-	if failure := a.reply(ctx); failure != nil {
-		if err := a.fail(ctx, failure); err != nil {
-			return err
-		}
-	}
-
-	return finish(ctx, a.run.ID, costOf(a.usage, a.model, a.resolved))
+	started      time.Time
+	until        time.Time
+	// next is the work the reply goes on with, and switched whether it changed once.
+	next     *conversation
+	switched bool
+	// cited are the excerpts an answer about using the portal names.
+	cited citing
+	// unconfirmed are the figures of the answer that match nothing the platform returned.
+	// While correcting, the answer is written again and what it streams is not shown.
+	unconfirmed []string
+	correcting  bool
 }
 
 // workerAccess is AssistantAccess::conversation in the worker: the conversation's
@@ -101,131 +98,7 @@ func (a *automationReply) running(ctx context.Context) error {
 	return nil
 }
 
-// reply streams the answer, or says why it stopped.
-func (a *automationReply) reply(ctx context.Context) error {
-	x, c := a.run, a.conversation
-	in, refused, err := workerAccess(ctx, c)
-	if err != nil {
-		return err
-	}
-	if refused != nil {
-		return errors.New("the conversation's person may no longer use it: " + string(refused.Body))
-	}
-	ctx = access.With(ctx, in)
-	resolved, err := Resolve(ctx)
-	if err != nil {
-		return err
-	}
-	a.resolved = resolved
-	if !resolved.Configured() {
-		return errors.New("Assistant unavailable.")
-	}
-	provider, model := resolved.Provider(), resolved.Model()
-	a.model = model
-	if err := emit(ctx, c.ID, &x.ID, "status", object("status", "running")); err != nil {
-		return err
-	}
-	prompt := ""
-	if x.Prompt != nil {
-		prompt = *x.Prompt
-	}
-	if err := a.running(ctx); err != nil {
-		return err
-	}
-	history, err := workflowHistory(ctx, c.ID, x.ID)
-	if err != nil {
-		return err
-	}
-	brand, err := brandName(ctx, c.OrganizationID)
-	if err != nil {
-		return err
-	}
-	instructions, err := workflowPrompt(ctx, brand, x, c)
-	if err != nil {
-		return err
-	}
-
-	var reply assistantReply
-	buffer, lastFlush := "", time.Now()
-	flush := func() error {
-		if buffer == "" || time.Since(lastFlush) < flushEvery {
-			return nil
-		}
-		if _, err := db.Exec(ctx, `update public.assistant_runs set answer = ?, updated_at = ? where id = ?::uuid`, a.answer, date.Now(ctx).UTC().Truncate(time.Second), x.ID); err != nil {
-			return err
-		}
-		if err := emit(ctx, c.ID, &x.ID, "text_delta", object("delta", buffer)); err != nil {
-			return err
-		}
-		buffer, lastFlush = "", time.Now()
-
-		return nil
-	}
-	used, err := stream(ctx, streaming{
-		generation: generation{Provider: provider, Model: model, Key: resolved.Key(provider), Instructions: instructions, History: history,
-			Prompt: prompt, MaxTokens: workflowMaxTokens, Options: workflowOptions, Timeout: workflowTimeout},
-		Tools: []tool{workflowTool(a)}, MaxSteps: workflowMaxSteps,
-		// Each provider step (text, tool call, more text) starts a new paragraph.
-		Step: func() error {
-			if err := a.running(ctx); err != nil {
-				return err
-			}
-			reply.step()
-
-			return flush()
-		},
-		Text: func(message, delta string) error {
-			if err := a.running(ctx); err != nil {
-				return err
-			}
-			buffer += reply.add(message, delta)
-			a.answer = reply.text
-
-			return flush()
-		},
-		Tick: func() error {
-			if err := a.running(ctx); err != nil {
-				return err
-			}
-
-			return flush()
-		},
-	})
-	if err != nil {
-		return err
-	}
-	// StreamEnd: what the reply used, held to what it reserved.
-	if err := a.running(ctx); err != nil {
-		return err
-	}
-	a.usage = used
-	if costOf(a.usage, model, resolved) > x.ReservedUSD {
-		return errRunBudget
-	}
-	if err := flush(); err != nil {
-		return err
-	}
-	if buffer != "" {
-		if err := emit(ctx, c.ID, &x.ID, "text_delta", object("delta", buffer)); err != nil {
-			return err
-		}
-	}
-	if err := a.running(ctx); err != nil {
-		return err
-	}
-	now := date.Now(ctx).UTC().Truncate(time.Second)
-	if _, err := db.Exec(ctx, `update public.assistant_runs set status = 'completed', answer = ?, usage = ?::json, finished_at = ?, updated_at = ? where id = ?::uuid`,
-		a.answer, php.EncodeStored(a.usage.array(), false), now, now, x.ID); err != nil {
-		return err
-	}
-	if err := touch(ctx, c.ID); err != nil {
-		return err
-	}
-
-	return emit(ctx, c.ID, &x.ID, "status", object("status", "completed"))
-}
-
-// fail is RunAssistant's catch for an automation reply: it stops, cancelled or failed,
+// fail is RunAssistant's catch: the reply stops, cancelled or failed,
 // keeping the text it streamed and what it used.
 func (a *automationReply) fail(ctx context.Context, cause error) error {
 	found, err := db.Select[run](ctx, `select `+runColumns+` where id = ?::uuid`, a.run.ID)
@@ -242,6 +115,8 @@ func (a *automationReply) fail(ctx context.Context, cause error) error {
 		code = "assistant.run_budget"
 		limit := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(x.ReservedUSD, 'f', 3, 64), "0"), ".")
 		message = "This reply stopped at the per-reply cost limit of US$" + limit + ". Your saved work and review proposals are safe. A platform administrator can raise the limit in Admin, Assistant."
+	case errors.Is(cause, errOutOfTime):
+		code, message = "assistant.out_of_time", generationLate
 	}
 	now := date.Now(ctx).UTC().Truncate(time.Second)
 	if _, err := db.Exec(ctx, `update public.assistant_runs set status = ?, answer = ?, usage = ?::json, error_code = ?, error_message = ?,

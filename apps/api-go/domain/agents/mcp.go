@@ -42,7 +42,7 @@ var goCatalogueJSON []byte
 // toolOrder is PlatformServer::TOOLS, the order tools are listed in, then this build's
 // own tools.
 var toolOrder = []string{"get_overview", "find_devices", "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts", "list_sites",
-	"list_dashboards", "get_dashboard", "save_dashboard", "copy_dashboard", listOrganizations}
+	"list_dashboards", "get_dashboard", "save_dashboard", "copy_dashboard", "compare_measurements", listOrganizations}
 
 // agentTool is one tool as tools/list shows it, and the access level it needs.
 type agentTool struct {
@@ -86,6 +86,20 @@ var agentTools = func() []agentTool {
 
 	return tools
 }()
+
+// ToolSchema is what a tool says of itself and the arguments it takes, for the portal's
+// assistant, which has some of the same tools. The schema is shared: read it only.
+func ToolSchema(name string) (description string, schema *php.Object) {
+	for _, tool := range agentTools {
+		if tool.name == name {
+			description, _ = tool.entry.Values["description"].(string)
+			schema, _ = tool.entry.Values["inputSchema"].(*php.Object)
+
+			return description, schema
+		}
+	}
+	panic("there is no agent tool named " + name)
+}
 
 const (
 	protocolKey     = "io.modelcontextprotocol/protocolVersion"

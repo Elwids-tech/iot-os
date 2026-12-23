@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/
 import { statusOf } from "@iot-os/ui/lib/status"
 import { EntityPage, PropertyList } from "@iot-os/ui/templates/entity-page"
 import { CpuIcon, EllipsisIcon, RouterIcon, ScanSearchIcon } from "lucide-react"
+import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
 import { Confirm, RequestError } from "../components/forms"
 import { TechnicalDetails } from "./GatewaysPage"
@@ -71,6 +72,7 @@ export function GatewayPage() {
   })
   const gateway: Gateway | undefined =
     gateways.data?.find((g) => g.uuid === gatewayUuid) ?? sources.data?.data[0]?.gateway
+  usePageContext(gateway ? { item: { kind: "gateway", uuid: gateway.uuid, name: gateway.name } } : null)
   const connection = connections.data?.find((c) => c.uuid === gateway?.connection_uuid)
   const gatewayDevices = devices.data
   const back = { to: gatewayPath(org), label: "Gateways" }

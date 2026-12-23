@@ -54,7 +54,7 @@ export function StepMark({ number, state }: { number: number; state?: StepState 
 
 /**
  * One line under the step tabs: what to do next, its state and why, and the way to the
- * onboarding assistant, which walks the same steps (`onAsk`).
+ * assistant, which walks the same steps (`onAsk`).
  */
 export function SetupNext({
   checklist,

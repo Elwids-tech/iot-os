@@ -43,11 +43,18 @@ type proposalRow struct {
 	Diagnostics    *string
 	Result         *string
 	CreatedAt      *time.Time
+	SubjectID      *string
+}
+
+// about is whether the proposal is one of the conversation's subject: a proposal belongs
+// to the one thing it changes, whatever else the conversation covers.
+func (p *proposalRow) about(c *conversation) bool {
+	return p.ConversationID == c.ID && (p.SubjectID == nil || *p.SubjectID == c.SubjectID)
 }
 
 const proposalColumns = `id::text as id, conversation_id::text as conversation_id, section, summary, status, draft_revision, content_hash,
-	changes::text as changes, before::text as before, evidence::text as evidence, diagnostics::text as diagnostics, result::text as result, created_at
-	from public.assistant_proposals`
+	changes::text as changes, before::text as before, evidence::text as evidence, diagnostics::text as diagnostics, result::text as result, created_at,
+	subject_id::text as subject_id from public.assistant_proposals`
 
 func proposalByID(ctx context.Context, id string, lock bool) (*proposalRow, error) {
 	locking := ""
@@ -79,6 +86,9 @@ func replying(ctx context.Context, conversation string) (bool, error) {
 func mayWrite(ctx context.Context, in *access.Context, c *conversation) (*web.Response, error) {
 	if c.Scope != "profile" && c.Scope != "onboarding" {
 		return api.Message(http.StatusUnprocessableEntity, "This conversation is for automation drafts."), nil
+	}
+	if c.Scope == "profile" && c.removed() {
+		return api.Message(http.StatusGone, "The profile for this conversation was removed. Start a new conversation for another profile."), nil
 	}
 	permission := "DeviceProfile.update"
 	if c.DeviceProfileID == nil {
@@ -215,11 +225,11 @@ func makeProposal(ctx context.Context, in *access.Context, c *conversation, fiel
 	}
 	var made *proposalRow
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := db.Select[conversation](ctx, `select `+conversationColumns+` where c.id = ?::uuid for update of c`, c.ID)
-		if err != nil || len(locked) == 0 {
-			return cmpErr(err)
+		locked, err := c.locked(ctx)
+		if err != nil {
+			return err
 		}
-		profile := locked[0].DeviceProfileID
+		profile := locked.DeviceProfileID
 		var profileUUID, revision php.Value
 		var draftRevision *int64
 		if profile != nil {
@@ -240,7 +250,7 @@ func makeProposal(ctx context.Context, in *access.Context, c *conversation, fiel
 		if refused != nil {
 			return refuse(refused)
 		}
-		target := profiles.ProposalTarget{Organization: locked[0].OrganizationID, Actor: locked[0].UserID, Profile: profile}
+		target := profiles.ProposalTarget{Organization: locked.OrganizationID, Actor: locked.UserID, Profile: profile}
 		found, err := profiles.ProposalDiagnostics(ctx, target, section, checked)
 		if err != nil {
 			return err
@@ -263,19 +273,19 @@ func makeProposal(ctx context.Context, in *access.Context, c *conversation, fiel
 			diagnostics = append(diagnostics, object("code", "assistant.unresolved", "message", note, "pointer", evidenceItem.Values["field"], "blocking", true))
 		}
 		at := date.Now(ctx).UTC().Truncate(time.Second)
-		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and status = 'pending' and section = ?`,
-			at, c.ID, section); err != nil {
+		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and `+ofSubject+` and status = 'pending' and section = ?`,
+			at, c.ID, c.SubjectID, section); err != nil {
 			return err
 		}
-		sum := sha256.Sum256([]byte(php.EncodeCanonical(php.List{locked[0].ID, profileUUID, revision, section, checked})))
+		sum := sha256.Sum256([]byte(php.EncodeCanonical(php.List{locked.ID, profileUUID, revision, section, checked})))
 		id, err := uuid.NewV7()
 		if err != nil {
 			return err
 		}
 		if _, err := db.Exec(ctx, `insert into public.assistant_proposals (id, conversation_id, run_id, section, summary, draft_revision, changes, before, evidence,
-				diagnostics, content_hash, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?::json, ?::json, ?::json, ?::json, ?, ?, ?)`,
+				diagnostics, content_hash, subject_id, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?::json, ?::json, ?::json, ?::json, ?, ?::uuid, ?, ?)`,
 			id.String(), c.ID, runID, section, rules.String(fields.Values["summary"]), draftRevision, php.EncodeStored(checked, false),
-			php.EncodeStored(before, false), php.EncodeStored(evidenceList, false), php.EncodeStored(diagnostics, false), hex.EncodeToString(sum[:]), at, at); err != nil {
+			php.EncodeStored(before, false), php.EncodeStored(evidenceList, false), php.EncodeStored(diagnostics, false), hex.EncodeToString(sum[:]), c.SubjectID, at, at); err != nil {
 			return err
 		}
 		if err := emit(ctx, c.ID, runID, "proposal", object("proposal_id", id.String())); err != nil {
@@ -310,6 +320,12 @@ func Decide(r *web.Request) *web.Response {
 	if proposal == nil {
 		return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+proposalClass+"] "+r.PathValue("proposal")))
 	}
+	// The proposal's own subject decides who may apply it, not the one last worked on.
+	if proposal.ConversationID == c.ID && proposal.SubjectID != nil {
+		if c, err = conversationAbout(r, c.ID, proposal.SubjectID); err != nil || c == nil {
+			return failed(r, cmpErr(err))
+		}
+	}
 	if refused, err := allowed(r, in, c); err != nil || refused != nil {
 		if err != nil {
 			return failed(r, err)
@@ -333,7 +349,7 @@ func Decide(r *web.Request) *web.Response {
 	}
 	var result php.Value
 	err = db.Transaction(r, func(ctx context.Context) error {
-		if _, err := db.Exec(ctx, `select id from public.assistant_conversations where id = ?::uuid for update`, c.ID); err != nil {
+		if err := lockConversation(ctx, c.ID); err != nil {
 			return err
 		}
 		fresh, err := proposalByID(ctx, proposal.ID, false)
@@ -374,9 +390,9 @@ func Decide(r *web.Request) *web.Response {
 	if err != nil {
 		return answered(r, err)
 	}
-	fresh, err := conversationByID(r, c.ID)
-	if err != nil {
-		return failed(r, err)
+	fresh, err := c.again(r)
+	if err != nil || fresh == nil {
+		return failed(r, cmpErr(err))
 	}
 	approvals, err := pending(r, fresh)
 	if err != nil {
@@ -398,7 +414,7 @@ func Decide(r *web.Request) *web.Response {
 		prompt = "I approved this section. The server saved draft " + rules.String(saved.Values["draft_revision"]) + ". Continue onboarding."
 	}
 	var run, notice php.Value
-	data, refused := queueRun(r, fresh, queuing{request: rules.String(fields.Values["request_id"]), prompt: prompt, decisions: decisions})
+	data, refused := queueRun(r, fresh, queuing{request: rules.String(fields.Values["request_id"]), prompt: prompt, decisions: decisions, continues: true})
 	if refused != nil {
 		if refused.Status >= http.StatusInternalServerError && refused.Status != http.StatusServiceUnavailable {
 			return refused
@@ -414,15 +430,22 @@ func Decide(r *web.Request) *web.Response {
 // applyProposal is ProfileProposalService::apply: the approved proposal written to the
 // draft, or the profile made, recorded and announced.
 func applyProposal(ctx context.Context, in *access.Context, id, hash string) (php.Value, error) {
-	proposal, err := proposalByID(ctx, id, true)
-	if err != nil {
-		return nil, err
-	}
-	locked, err := db.Select[conversation](ctx, `select `+conversationColumns+` where c.id = ?::uuid for update of c`, proposal.ConversationID)
-	if err != nil || len(locked) == 0 {
+	named, err := proposalByID(ctx, id, false)
+	if err != nil || named == nil {
 		return nil, cmpErr(err)
 	}
-	c := &locked[0]
+	// The conversation is locked before its proposal, as wherever both are.
+	if err := lockConversation(ctx, named.ConversationID); err != nil {
+		return nil, err
+	}
+	proposal, err := proposalByID(ctx, id, true)
+	if err != nil || proposal == nil {
+		return nil, cmpErr(err)
+	}
+	c, err := conversationAbout(ctx, proposal.ConversationID, proposal.SubjectID)
+	if err != nil || c == nil {
+		return nil, cmpErr(err)
+	}
 	if refused, err := mayWrite(ctx, in, c); err != nil || refused != nil {
 		if err != nil {
 			return nil, err
@@ -459,8 +482,14 @@ func applyProposal(ctx context.Context, in *access.Context, id, hash string) (ph
 	}
 	at := date.Now(ctx).UTC().Truncate(time.Second)
 	if saved.Made {
-		if _, err := db.Exec(ctx, `update public.assistant_conversations set device_profile_id = ?, title = ?, updated_at = ? where id = ?::uuid`,
-			saved.ID, saved.Name, at, c.ID); err != nil {
+		if _, err := db.Exec(ctx, `update public.assistant_subjects set device_profile_id = ?, had_target = true, updated_at = ? where id = ?::uuid`, saved.ID, at, c.SubjectID); err != nil {
+			return nil, err
+		}
+		if err := c.mirror(ctx, true); err != nil {
+			return nil, err
+		}
+		// A name the person gave the conversation stays.
+		if _, err := db.Exec(ctx, `update public.assistant_conversations set title = ? where id = ?::uuid and not titled_by_person`, saved.Name, c.ID); err != nil {
 			return nil, err
 		}
 	}

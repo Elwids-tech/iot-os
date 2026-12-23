@@ -398,7 +398,7 @@ func (o *onboarding) published(ctx context.Context, uuid php.Value, current bool
 
 // propose makes a proposal for the person to review and gives its view.
 func (o *onboarding) propose(ctx context.Context, content []any) (*php.Object, *toolRefusal) {
-	made, err := createAdapterProposal(ctx, o.c.ID, &o.run.ID, o.c.OrganizationID, o.c.UserID, content)
+	made, err := createAdapterProposal(ctx, o.c.ID, &o.c.SubjectID, &o.run.ID, o.c.OrganizationID, o.c.UserID, content)
 	if err != nil {
 		return nil, refusalOf(err)
 	}
@@ -506,7 +506,7 @@ func (o *onboarding) status(ctx context.Context) (php.Value, *toolRefusal) {
 	if err != nil {
 		return nil, toolFailed(err)
 	}
-	pending, err := pendingProposals(ctx, o.c.ID, adapter)
+	pending, err := pendingProposals(ctx, o.c, adapter)
 	if err != nil {
 		return nil, toolFailed(err)
 	}
@@ -637,7 +637,7 @@ func (o *onboarding) recommend(ctx context.Context, fields *php.Object) (php.Val
 	if refusal != nil {
 		return nil, refusal
 	}
-	if err := remembers(ctx, o.c.ID, "path", sent.Values["path"], "source_type", sent.Values["source_type"]); err != nil {
+	if err := remembers(ctx, o.c, "path", sent.Values["path"], "source_type", sent.Values["source_type"]); err != nil {
 		return nil, toolFailed(err)
 	}
 	if err := emit(ctx, o.c.ID, &o.run.ID, "onboarding_path", sent); err != nil {
@@ -665,7 +665,7 @@ func (o *onboarding) nextStep(ctx context.Context, fields *php.Object) (php.Valu
 	}
 	step.Set("adapter_uuid", adapter.UUID)
 	step.Set("at", iso(ctx))
-	if err := remembers(ctx, o.c.ID, "next_step", step); err != nil {
+	if err := remembers(ctx, o.c, "next_step", step); err != nil {
 		return nil, toolFailed(err)
 	}
 	if err := emit(ctx, o.c.ID, &o.run.ID, "next_step", step); err != nil {
@@ -793,7 +793,7 @@ func (o *onboarding) fetch(ctx context.Context) (php.Value, *toolRefusal) {
 		return otherwise
 	}
 	summary := object("adapter_uuid", adapter.UUID, "status", or("status", nil), "record_count", or("record_count", php.Int(0)), "next_cursor", or("next_cursor", nil), "error", or("error", nil), "at", iso(ctx))
-	if err := remembers(ctx, o.c.ID, "last_fetch", summary); err != nil {
+	if err := remembers(ctx, o.c, "last_fetch", summary); err != nil {
 		return nil, toolFailed(err)
 	}
 	if err := emit(ctx, o.c.ID, &o.run.ID, "fetch_now", summary); err != nil {
@@ -875,7 +875,7 @@ func (o *onboarding) test(ctx context.Context, fields *php.Object) (php.Value, *
 		return nil, refusal
 	}
 	// A decoder is proposed only after this exact code passed a test (testedCode).
-	if err := remembers(ctx, o.c.ID, "tested_code", object("hash", hashOf(code), "valid", lookup(result, "valid") == true, "artifact_uuid", artifact.UUID)); err != nil {
+	if err := remembers(ctx, o.c, "tested_code", object("hash", hashOf(code), "valid", lookup(result, "valid") == true, "artifact_uuid", artifact.UUID)); err != nil {
 		return nil, toolFailed(err)
 	}
 	if !inline {
@@ -885,7 +885,7 @@ func (o *onboarding) test(ctx context.Context, fields *php.Object) (php.Value, *
 	if adapter != nil {
 		bound = adapter.UUID
 	}
-	if err := remembers(ctx, o.c.ID, "tested", object("adapter_uuid", bound, "artifact_uuid", artifact.UUID, "fixtures", fixtures, "at", iso(ctx))); err != nil {
+	if err := remembers(ctx, o.c, "tested", object("adapter_uuid", bound, "artifact_uuid", artifact.UUID, "fixtures", fixtures, "at", iso(ctx))); err != nil {
 		return nil, toolFailed(err)
 	}
 	out := php.NewObject()
@@ -899,7 +899,7 @@ func (o *onboarding) test(ctx context.Context, fields *php.Object) (php.Value, *
 
 // remembered reads a key of the conversation's onboarding state as it is now.
 func (o *onboarding) remembered(ctx context.Context, key string) (php.Value, *toolRefusal) {
-	c, err := conversationByID(ctx, o.c.ID)
+	c, err := o.c.again(ctx)
 	if err != nil || c == nil {
 		return nil, toolFailed(cmpErr(err))
 	}
@@ -963,7 +963,7 @@ func (o *onboarding) repropose(ctx context.Context, uuid string) (php.Value, *to
 	if !api.IsUUID(uuid) {
 		return nil, toolFailed(errors.New("the proposal's uuid is not a UUID"))
 	}
-	old, err := adapterProposalWhere(ctx, `conversation_id = ?::uuid and uuid = ?::uuid and status = 'pending' and kind = 'change' limit 1`, o.c.ID, uuid)
+	old, err := adapterProposalWhere(ctx, `conversation_id = ?::uuid and `+ofSubject+` and uuid = ?::uuid and status = 'pending' and kind = 'change' limit 1`, o.c.ID, o.c.SubjectID, uuid)
 	if err != nil {
 		return nil, toolFailed(err)
 	}

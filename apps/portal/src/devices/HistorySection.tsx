@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   configurationProfile,
@@ -15,6 +16,7 @@ import { EChart, timeSeriesOption, useChartTheme } from "@iot-os/charts"
 import { Button } from "@iot-os/ui/components/button"
 import { CircleAlertIcon, RefreshCwIcon } from "lucide-react"
 import { formatAge, formatNumber } from "@iot-os/ui/lib/format"
+import { periodLabel, usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
 import { Choice, TextField, errorMessage } from "../components/forms"
 import { HistoryRecordsTable } from "../history/HistoryRecordsTable"
@@ -27,6 +29,15 @@ import {
   latestDataWindow,
 } from "../history/model"
 import { DeviceEmpty, formatTime, Section } from "./shared"
+
+const presets = [
+  { value: "1", label: "Last hour" },
+  { value: "24", label: "Last 24 hours" },
+  { value: "168", label: "Last 7 days" },
+  { value: "720", label: "Last 30 days" },
+  { value: "2160", label: "Last 90 days" },
+  { value: "8760", label: "Last 12 months" },
+]
 
 type HistoryPoint = HistorySeries["points"][number]
 
@@ -131,12 +142,31 @@ function HistoryChart({
   )
 }
 
-export default function HistorySection({
+/** A link's reading and period: `?parameter=…&from=…&to=…`, as the assistant's charts give. */
+function askedFor(params: URLSearchParams) {
+  const parameter = params.get("parameter") ?? "",
+    from = Date.parse(params.get("from") ?? ""),
+    to = Date.parse(params.get("to") ?? "")
+  return {
+    parameter,
+    window: to > from ? { from: new Date(from).toISOString(), to: new Date(to).toISOString() } : null,
+  }
+}
+
+export default function HistorySection(props: { org: string; device: DeviceDetail }) {
+  const asked = askedFor(useSearchParams()[0])
+  // Another link to the same device starts it again.
+  return <History key={JSON.stringify(asked)} {...props} asked={asked} />
+}
+
+function History({
   org,
   device,
+  asked,
 }: {
   org: string
   device: DeviceDetail
+  asked: ReturnType<typeof askedFor>
 }) {
   const parameters = useMemo(() => {
     const map = new Map()
@@ -147,10 +177,18 @@ export default function HistorySection({
       typeof configurationProfile
     >["parameters"]
   }, [device.configurations])
-  const [parameter, setParameter] = useState(parameters[0]?.uuid ?? "")
-  const [preset, setPreset] = useState("24")
-  const [window, setWindow] = useState(() => range(24))
-  const [custom, setCustom] = useState({ from: "", to: "" })
+  const [parameter, setParameter] = useState(
+    (parameters.find((item) => item.uuid === asked.parameter) ?? parameters[0])?.uuid ?? "",
+  )
+  const [preset, setPreset] = useState(asked.window ? "custom" : "24")
+  const [window, setWindow] = useState(() => asked.window ?? range(24))
+  const [custom, setCustom] = useState(() =>
+    asked.window
+      ? { from: localInput(asked.window.from), to: localInput(asked.window.to) }
+      : { from: "", to: "" },
+  )
+  const named = presets.find((item) => item.value === preset)?.label
+  usePageContext({ range: { ...window, preset: named, label: named ?? periodLabel(window.from, window.to) } })
   const queryClient = useQueryClient()
   const selected = parameters.find((item) => item.uuid === parameter)
   const numeric = Boolean(
@@ -255,12 +293,7 @@ export default function HistorySection({
                 if (value !== "custom") setWindow(range(Number(value)))
               }}
               options={[
-                { value: "1", label: "Last hour" },
-                { value: "24", label: "Last 24 hours" },
-                { value: "168", label: "Last 7 days" },
-                { value: "720", label: "Last 30 days" },
-                { value: "2160", label: "Last 90 days" },
-                { value: "8760", label: "Last 12 months" },
+                ...presets,
                 { value: "custom", label: "Custom range" },
               ]}
             />

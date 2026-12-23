@@ -21717,6 +21717,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "all",
                 "profile",
                 "automation",
                 "help",
@@ -21724,15 +21725,95 @@
                 "onboarding"
               ]
             }
+          },
+          {
+            "name": "adapter_uuid",
+            "in": "query",
+            "description": "With `scope=onboarding`: the conversations about this data source.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "With `scope=all`: words in the title or a message.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "subject_kind",
+            "in": "query",
+            "description": "With `scope=all`: the conversations with a subject of this kind.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "general",
+                "profile",
+                "onboarding",
+                "automation",
+                "dashboard"
+              ]
+            }
+          },
+          {
+            "name": "subject_uuid",
+            "in": "query",
+            "description": "With `subject_kind`: the conversations about this thing.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "With `scope=all`: where the next page starts, from `meta.next_cursor`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "The conversations. `meta` is there with `scope=all`.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AssistantConversation"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "per_page",
+                        "next_cursor"
+                      ],
+                      "properties": {
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -21757,7 +21838,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "description": "The person's conversations, latest first. `scope=all` lists every one, 50 a page, and takes the search and the filters. Any other scope, or none (`profile`), lists the ones with a subject of that kind, 100 at most, as the portal before spec 045 asks for them."
       },
       "post": {
         "operationId": "assistant.store",
@@ -21791,6 +21872,61 @@
                       "adapter",
                       "onboarding"
                     ]
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255,
+                    "description": "At most 120 characters with `starts_with`."
+                  },
+                  "profile_uuid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "workflow_uuid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "adapter_uuid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "starts_with": {
+                    "type": "object",
+                    "description": "Not together with `scope` or its UUIDs.",
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "general",
+                          "profile",
+                          "onboarding",
+                          "automation"
+                        ]
+                      },
+                      "uuid": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "uuid",
+                        "description": "The thing it is about. Not for `general`."
+                      }
+                    }
                   }
                 }
               }
@@ -21799,11 +21935,19 @@
         },
         "responses": {
           "201": {
-            "description": "",
+            "description": "The new conversation.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AssistantConversation"
+                    }
+                  }
                 }
               }
             }
@@ -21841,7 +21985,7 @@
             "key": "user"
           }
         ],
-        "x-schema-status": "pending"
+        "description": "Starts a conversation. `starts_with` names what it is about; without it, `scope` and the UUID of that scope do, as the portal before spec 045 sends them."
       }
     },
     "/v1/organizations/{organization}/assistant/conversations/{conversation}": {
@@ -21900,7 +22044,8 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-schema-status": "pending",
+        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content. Each proposal names its subject in `subject_id`. `views` are the charts and tables of its replies, in order (`id`, `run_id`, `kind`, `title`, `definition`, `period`, `created_at`). A `panel` holds one dashboard panel, a `comparison` what `POST measurements/comparison` is asked; neither holds a reading, and the definition is null when the person may not open a device it uses. A message's `unconfirmed` lists the figures of its answer that match nothing the platform calculated."
       },
       "delete": {
         "operationId": "assistant.destroy",
@@ -21975,7 +22120,100 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-schema-status": "pending",
+        "description": "Deletes a conversation of any kind with its messages and files. 409 while the assistant is replying."
+      },
+      "patch": {
+        "operationId": "assistant.update",
+        "tags": [
+          "Assistant"
+        ],
+        "description": "Renames a conversation, or sets whether the assistant is told of the page the person is on.",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "description": "The conversation ID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "share_page": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AssistantConversation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/decision": {
@@ -22313,7 +22551,8 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-schema-status": "pending",
+        "description": "What happened in the conversation after an event. Replies to messages with `page_context` as an object also give `subject` (`id`, `kind`) when their work is chosen or changes, `tool` (`name`, `label`) when a tool starts, and `view` (`id`) when a chart or table is ready, which can be before the answer."
       }
     },
     "/v1/organizations/{organization}/assistant/conversations/{conversation}/messages": {
@@ -22360,20 +22599,321 @@
                     "maxLength": 8000
                   },
                   "page_context": {
-                    "type": "string",
-                    "maxLength": 80
+                    "description": "Where the person is. As an object: the assistant that covers every kind of work, which chooses what a message is about. As text: the page, as the portal's four separate assistants send it until they are gone.",
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "page": {
+                            "type": "string",
+                            "maxLength": 80,
+                            "description": "The page's key. One nobody knows, or whose guide the person may not read, counts as `getting-started`."
+                          },
+                          "item": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "What is open on the page: what a new conversation is about, when it is a profile, an adapter or an automation the person may open.",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "device",
+                                  "gateway",
+                                  "profile",
+                                  "adapter",
+                                  "automation",
+                                  "alert",
+                                  "dashboard",
+                                  "entity"
+                                ]
+                              },
+                              "uuid": {
+                                "type": "string",
+                                "format": "uuid"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "uuid"
+                            ]
+                          },
+                          "selected": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "maxItems": 20,
+                            "description": "What is selected on the page.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "device",
+                                    "gateway",
+                                    "profile",
+                                    "adapter",
+                                    "automation",
+                                    "alert",
+                                    "dashboard",
+                                    "entity"
+                                  ]
+                                },
+                                "uuid": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "uuid"
+                              ]
+                            }
+                          },
+                          "selected_total": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "description": "How many are selected, when that is more than `selected` holds."
+                          },
+                          "range": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "The period the page shows.",
+                            "properties": {
+                              "from": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "to": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "preset": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 40
+                              }
+                            }
+                          },
+                          "filters": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "maxProperties": 10,
+                            "description": "The page's filters, by names of at most 60 characters.",
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 120
+                            }
+                          },
+                          "mentions": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "maxItems": 10,
+                            "description": "What the person added to the message themselves.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "device",
+                                    "gateway",
+                                    "profile",
+                                    "adapter",
+                                    "automation",
+                                    "alert",
+                                    "dashboard",
+                                    "entity"
+                                  ]
+                                },
+                                "uuid": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "uuid"
+                              ]
+                            }
+                          },
+                          "editing": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether the open dashboard has changes that are not saved."
+                          }
+                        },
+                        "required": [
+                          "page"
+                        ],
+                        "description": "Things are named by UUID. The server adds their names, and leaves out what the person may not open without saying so. While the conversation's `share_page` is false, only `page` and `mentions` are used."
+                      }
+                    ]
                   },
                   "source_ids": {
-                    "type": "string"
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
                   },
                   "answers": {
-                    "type": "string"
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "answer": {
+                          "type": "string",
+                          "maxLength": 1000
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "answer"
+                      ]
+                    }
                   },
                   "target": {
-                    "type": "string"
+                    "type": "object",
+                    "description": "Until PR 5 of spec 045: the open automation, with `page_context` as text."
                   },
                   "execution_id": {
-                    "type": "string"
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "Until PR 5 of spec 045: an execution of the automation, with `page_context` as text."
+                  },
+                  "work": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "The work the person chose. Without `uuid` it is something new, or what the conversation started and has not saved. Only with `page_context` as an object, as the three fields below.",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "general",
+                          "profile",
+                          "onboarding",
+                          "automation"
+                        ]
+                      },
+                      "uuid": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "subject_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "The conversation's subject that `answers` belong to."
+                  },
+                  "draft": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "The automation in the open editor, saved or not: `name`, `workflow`, `draft_revision`."
+                  },
+                  "evidence": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "description": "What the message asks about. The server reads it with the person's permissions; nothing else sent with it is used.",
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "execution"
+                            ]
+                          },
+                          "id": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "id"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "capture"
+                            ]
+                          },
+                          "capture_uuid": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "message_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "capture_uuid",
+                          "message_id"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -22435,7 +22975,8 @@
             "key": "user"
           }
         ],
-        "x-schema-status": "pending"
+        "x-schema-status": "pending",
+        "description": "Asks the assistant. What the reply is about is, in this order: `work`; the subject of `subject_id`; the automation in `draft`; for a captured sample, a general question; what the conversation last worked on; the item open on the page; a general question. The model may change that once in a reply. 503 for a general question where Ask Help is switched off."
       }
     },
     "/v1/organizations/{organization}/assistant/conversations/{conversation}/proposals": {
@@ -22970,6 +23511,102 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/assistant/readings": {
+      "put": {
+        "operationId": "assistant.readings",
+        "summary": "Allow the assistant to look up stored readings, or stop it",
+        "tags": [
+          "Assistant"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "Whether the assistant may look up stored readings, states and alerts, which then go to the AI provider."
+                        },
+                        "may_change": {
+                          "type": "boolean",
+                          "description": "Whether this person may turn it on or off."
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "may_change"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "description": "What it looks up goes to the AI provider, so it is off until someone who may update the organization turns it on (ADR-068). Turning it off stops the next look-up of a reply under way. Each change is audited."
+      }
+    },
     "/v1/organizations/{organization}/assistant/settings": {
       "get": {
         "operationId": "assistant.settings",
@@ -22997,7 +23634,8 @@
                 "automation",
                 "help",
                 "adapter",
-                "onboarding"
+                "onboarding",
+                "all"
               ]
             }
           }
@@ -23033,7 +23671,8 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-schema-status": "pending",
+        "description": "Whether the assistant answers here, its provider and the files it takes. `scope=all` adds `kinds`: which of `general`, `onboarding`, `profile` and `automation` it may do for this person; and `readings`: whether stored readings, states and alerts may go to the AI provider (`enabled`), and whether this person may change that (`may_change`). Another scope answers for that kind alone."
       }
     },
     "/v1/organizations/{organization}/bulk-onboardings/{run}": {
@@ -40506,6 +41145,397 @@
         "x-organization-scoped": true
       }
     },
+    "/v1/organizations/{organization}/measurements/comparison": {
+      "post": {
+        "operationId": "measurements.comparison",
+        "summary": "Compare readings: averages, extremes, totals, time above a limit or in a state, and their differences",
+        "tags": [
+          "Device"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "series": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "device_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "parameter_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "The end itself is not included."
+                        }
+                      },
+                      "required": [
+                        "device_uuid",
+                        "parameter_uuid",
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "description": "What to compare, the baseline first."
+                  },
+                  "limit": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "For numbers: split each series at this value. A value equal to it counts as above."
+                  },
+                  "bucket": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "1h",
+                      "1d",
+                      "1w",
+                      "1mo",
+                      "1y",
+                      null
+                    ],
+                    "description": "For counters: the calendar bucket. A day when left out."
+                  }
+                },
+                "required": [
+                  "series"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "number",
+                            "counter",
+                            "state"
+                          ]
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "limit": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "bucket": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "For counters: the calendar bucket."
+                        },
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "device": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name"
+                                ]
+                              },
+                              "parameter": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name"
+                                ]
+                              },
+                              "from": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "to": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "timezone": {
+                                "type": "string",
+                                "description": "The device's own time zone, which its buckets are cut in."
+                              },
+                              "covered_percent": {
+                                "type": "number",
+                                "description": "How much of the period the readings speak for."
+                              },
+                              "last_reading_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time",
+                                "description": "Null for a state, and when there are no readings."
+                              },
+                              "buckets": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    },
+                                    "partial": {
+                                      "type": "boolean",
+                                      "description": "Cut by an end of the period."
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "value",
+                                    "partial"
+                                  ]
+                                },
+                                "description": "For counters only."
+                              }
+                            },
+                            "required": [
+                              "device",
+                              "parameter",
+                              "from",
+                              "to",
+                              "timezone",
+                              "covered_percent",
+                              "last_reading_at"
+                            ]
+                          }
+                        },
+                        "figures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "description": "average, average_over_time, lowest, highest, time_above, time_below, average_above, average_below or times_above for numbers; total, average_per_bucket, highest_bucket or lowest_bucket for counters; time_in:<value> or changes for states."
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "For time_in: the name the device's profile gives the state."
+                              },
+                              "unit": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The reading's unit, `s` for a duration, null for a count."
+                              },
+                              "values": {
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "description": "One for each series, in order. Null where a series has none."
+                              },
+                              "texts": {
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "description": "For durations: each value in words, such as `4 d 5 h`."
+                              },
+                              "difference": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "description": "With two series: the second minus the first."
+                              },
+                              "difference_text": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "For durations: the difference in words."
+                              },
+                              "difference_percent": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "description": "Of the first value. Null when that is zero or missing."
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "unit",
+                              "values"
+                            ]
+                          }
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "time_zones_differ",
+                                  "range_shortened",
+                                  "low_coverage",
+                                  "averages_differ",
+                                  "partial_bucket",
+                                  "changes_not_counted"
+                                ]
+                              },
+                              "series": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "description": "The place of the series it is about, or null for all."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "series",
+                              "message"
+                            ]
+                          },
+                          "description": "What to know before trusting the figures."
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "unit",
+                        "limit",
+                        "bucket",
+                        "series",
+                        "figures",
+                        "notes"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/RangeTimeout"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "description": "Two to four readings over one period, or one reading over two to four periods, all of one unit and one kind. It changes nothing: it is a POST because what it is asked is a document. A value holds until the next one, or for three times the usual spacing when the next is later than that, so the average over time and the times above and below a limit leave out pauses. A counter's buckets are cut in each device's own time zone. The readings a moved device had before its moves are included where they are shared (spec 031 US6). Times are by observed time. Thirty a minute for each person, counted apart from every other limit."
+      }
+    },
     "/v1/organizations/{organization}/members": {
       "get": {
         "operationId": "v1.organizations.members.index",
@@ -50666,6 +51696,79 @@
             ]
           }
         }
+      },
+      "AssistantConversation": {
+        "type": "object",
+        "title": "AssistantConversation",
+        "description": "A conversation with the assistant. `scope` and the UUIDs are those of the subject it last worked on, `help` being a `general` one.",
+        "properties": {
+          "adapter_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "automation",
+              "help",
+              "onboarding",
+              "dashboard"
+            ]
+          },
+          "workflow_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "profile_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "profile_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null too when the person may not see device profiles."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "share_page": {
+            "type": "boolean",
+            "description": "Whether the assistant is told of the page the person is on. Given when one conversation is opened or changed."
+          }
+        },
+        "required": [
+          "adapter_uuid",
+          "id",
+          "title",
+          "scope",
+          "workflow_uuid",
+          "profile_uuid",
+          "profile_name",
+          "updated_at"
+        ]
       },
       "AssistantModelResource": {
         "type": "object",

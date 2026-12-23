@@ -254,7 +254,7 @@ the clock and `--seed`, so a restart serves the same records. Control endpoints 
 key: `POST /_control` with `{"fault": "none|429|500|401|slow", "count": n,
 "retry_after": s}` fails the next `n` history requests, `GET /_served` lists every record
 id answered with `200` (for exactly-once checks) and `POST /_served/reset` clears it. The
-vendor's own documentation, which the onboarding assistant can read, is
+vendor's own documentation, which the assistant can read, is
 [`vendor_tracker_api.md`](../../tooling/simulators/vendor_tracker_api.md).
 
 The power-monitor API serves the same path with the key in the `token` header and

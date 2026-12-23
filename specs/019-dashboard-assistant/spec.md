@@ -4,7 +4,8 @@
 
 **Created**: 2026-10-26
 
-**Status**: Draft
+**Status**: Foundations built; the assistant itself is replaced by
+[spec 045](../045-unified-assistant/spec.md)
 
 **Input**: "Let people create dashboards by talking to the AI assistant. The assistant
 brainstorms with the user which visualizations fit, based on the parameter types of the

@@ -1,7 +1,7 @@
 ---
 {
   "slug": "assistant",
-  "title": "Use Help and the authoring assistants",
+  "title": "Use the assistant and Help",
   "section": "Assistant",
   "contexts": [
     "assistant"
@@ -18,36 +18,39 @@
     "draft"
   ],
   "required_capabilities": [],
-  "revision": 3,
-  "summary": "**Help** explains documented system behavior. The profile and workflow assistants prepare reviewed authoring suggestions when their capabilities are available.",
+  "revision": 5,
+  "summary": "The **assistant** answers questions about the portal and prepares device setups, profiles and automations for your review, all in one conversation. The guides explain each page without AI.",
   "questions": [
-    "Can Help change my device?",
+    "Can the assistant change my device?",
+    "Can the assistant compare two devices?",
     "What happens when AI is unavailable?",
     "Can I use the assistant from any page?"
   ]
 }
 ---
 ## Purpose
-**Help** explains documented system behavior. The profile and workflow assistants prepare reviewed authoring suggestions when their capabilities are available.
+The **assistant** answers questions about the portal and prepares device setups, profiles and automations for your review, all in one conversation. The guides explain each page without AI.
 
 ## Before you start
 AI must be enabled on the server and have remaining allowance. Reading guides and searching Help remain available without AI.
 
 ## Steps
-1. Choose **Assistant** beside **Help** at the top of any page. On a page with its own assistant, such as the automation editor or a device profile, **Ask** opens on it. Elsewhere **Ask** opens on suggestions for that page.
-2. Choose a suggestion, or choose **Suggestions** to return to them. **Create a device profile** and **Ask how to use the portal** work from any page; an automation suggestion opens a new automation with its request ready in the editor's assistant.
-3. In Help, choose **This page** for contextual guidance or **All guides** to search. For a usage question, choose **Ask how to use the portal** or one of the page's questions, then follow cited article headings inside the panel.
-4. For profile authoring, describe the profile or provide relevant documentation. Review each proposal before saving a section.
-5. For automation authoring, edit the request and send it. Review the proposal and choose **Use this draft**, then save and review activation separately.
-6. Stop a response or delete your private conversation when needed.
+1. Choose **Assistant** at the top of the side menu to open it on its own page, or **Assistant** at the top of any other page to open the same conversation beside it.
+2. Ask a question or describe what you want set up. You can also choose one of the tasks it offers. One conversation can hold several kinds of work, such as a question, a device and an automation.
+3. Check what goes with your message in the message box, such as the page's item or the open draft. Choose the cross on one to leave it out.
+4. Ask about devices, alerts and past readings, or ask to compare two devices or two periods, where your organization allows it. An administrator turns this on in **Settings**, **AI apps**, **The portal's assistant**. The chart and table below an answer are read by the platform. Change their period there, download them, or open them in the device's measurement history from the menu on the chart.
+5. Review each proposal before you apply it. An automation goes to the editor's draft with **Use this draft**, or with **Open in the editor** from another page; save and activate it there.
+6. Choose **Open full page** or **Dock beside the page** to move the conversation. Your draft and a reply being written stay with it.
+7. Search **Conversations** to find an earlier one. Rename or delete the open one under **Conversation actions**. Choose **Stop** to end a reply.
+8. Choose **Help** at the top of any page for its guide, or **All guides** to search.
 
 ## Expected result
-Help answers use approved guides and page context. Authoring suggestions require review; a chat message saying yes does not authorize publication, activation, or commands.
+Answers about the portal come from the approved guides and link to them. Proposals wait for your review; a message saying yes does not authorize publication, activation, or commands. Your conversations are private to you.
 
 ## Troubleshooting
-Help cannot inspect live device data or your unsaved form. If documentation is insufficient it should say so. When AI is unavailable, continue with the guides. Profile publication and workflow activation remain explicit workflows.
+The assistant looks up readings only where your organization allows it, and only for devices you may open. It cannot see an unsaved form, except the draft of an open automation. When it says that a figure was not found in the stored readings, check that figure before you rely on it. If the guides do not cover a question it says so. When AI is unavailable, continue with the guides. Profile publication and workflow activation remain explicit workflows.
 
-If a device was reconfigured after an automation was saved, the automation assistant updates its bindings in the proposal; review them before using the draft. If a device was deleted, rebind or remove it in the editor before asking. Each new automation starts its own conversation.
+If a device was reconfigured after an automation was saved, the assistant updates its bindings in the proposal; review them before using the draft. If a device was deleted, rebind or remove it in the editor before asking.
 
 ## Related guides
 [Read the related guide](/help/getting-started)
