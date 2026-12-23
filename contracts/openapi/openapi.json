@@ -41145,6 +41145,397 @@
         "x-organization-scoped": true
       }
     },
+    "/v1/organizations/{organization}/measurements/comparison": {
+      "post": {
+        "operationId": "measurements.comparison",
+        "summary": "Compare readings: averages, extremes, totals, time above a limit or in a state, and their differences",
+        "tags": [
+          "Device"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "series": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "device_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "parameter_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "The end itself is not included."
+                        }
+                      },
+                      "required": [
+                        "device_uuid",
+                        "parameter_uuid",
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "description": "What to compare, the baseline first."
+                  },
+                  "limit": {
+                    "type": [
+                      "number",
+                      "null"
+                    ],
+                    "description": "For numbers: split each series at this value. A value equal to it counts as above."
+                  },
+                  "bucket": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "1h",
+                      "1d",
+                      "1w",
+                      "1mo",
+                      "1y",
+                      null
+                    ],
+                    "description": "For counters: the calendar bucket. A day when left out."
+                  }
+                },
+                "required": [
+                  "series"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "number",
+                            "counter",
+                            "state"
+                          ]
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "limit": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "bucket": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "For counters: the calendar bucket."
+                        },
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "device": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name"
+                                ]
+                              },
+                              "parameter": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name"
+                                ]
+                              },
+                              "from": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "to": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "timezone": {
+                                "type": "string",
+                                "description": "The device's own time zone, which its buckets are cut in."
+                              },
+                              "covered_percent": {
+                                "type": "number",
+                                "description": "How much of the period the readings speak for."
+                              },
+                              "last_reading_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time",
+                                "description": "Null for a state, and when there are no readings."
+                              },
+                              "buckets": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "value": {
+                                      "type": "number"
+                                    },
+                                    "partial": {
+                                      "type": "boolean",
+                                      "description": "Cut by an end of the period."
+                                    }
+                                  },
+                                  "required": [
+                                    "at",
+                                    "value",
+                                    "partial"
+                                  ]
+                                },
+                                "description": "For counters only."
+                              }
+                            },
+                            "required": [
+                              "device",
+                              "parameter",
+                              "from",
+                              "to",
+                              "timezone",
+                              "covered_percent",
+                              "last_reading_at"
+                            ]
+                          }
+                        },
+                        "figures": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string",
+                                "description": "average, average_over_time, lowest, highest, time_above, time_below, average_above, average_below or times_above for numbers; total, average_per_bucket, highest_bucket or lowest_bucket for counters; time_in:<value> or changes for states."
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "For time_in: the name the device's profile gives the state."
+                              },
+                              "unit": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "The reading's unit, `s` for a duration, null for a count."
+                              },
+                              "values": {
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "description": "One for each series, in order. Null where a series has none."
+                              },
+                              "texts": {
+                                "type": "array",
+                                "items": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "description": "For durations: each value in words, such as `4 d 5 h`."
+                              },
+                              "difference": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "description": "With two series: the second minus the first."
+                              },
+                              "difference_text": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "For durations: the difference in words."
+                              },
+                              "difference_percent": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "description": "Of the first value. Null when that is zero or missing."
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "unit",
+                              "values"
+                            ]
+                          }
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
+                                "enum": [
+                                  "time_zones_differ",
+                                  "range_shortened",
+                                  "low_coverage",
+                                  "averages_differ",
+                                  "partial_bucket",
+                                  "changes_not_counted"
+                                ]
+                              },
+                              "series": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "description": "The place of the series it is about, or null for all."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "series",
+                              "message"
+                            ]
+                          },
+                          "description": "What to know before trusting the figures."
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "unit",
+                        "limit",
+                        "bucket",
+                        "series",
+                        "figures",
+                        "notes"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/RangeTimeout"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "x-rate-limits": [
+          {
+            "limit": 30,
+            "per": "minute",
+            "key": "user"
+          }
+        ],
+        "description": "Two to four readings over one period, or one reading over two to four periods, all of one unit and one kind. It changes nothing: it is a POST because what it is asked is a document. A value holds until the next one, or for three times the usual spacing when the next is later than that, so the average over time and the times above and below a limit leave out pauses. A counter's buckets are cut in each device's own time zone. The readings a moved device had before its moves are included where they are shared (spec 031 US6). Times are by observed time. Thirty a minute for each person, counted apart from every other limit."
+      }
+    },
     "/v1/organizations/{organization}/members": {
       "get": {
         "operationId": "v1.organizations.members.index",

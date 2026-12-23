@@ -139,6 +139,7 @@ test compares the two), and add the tool to `toolOrder` in `mcp.go` and `toolRun
 | `find_devices` | `Device.view` | Devices by name or code, site, tag, profile, lifecycle or presence, a page at a time |
 | `get_device_health` | `Device.view` | Lifecycle, presence, configuration state, the source and the gateway it comes through, and every parameter's latest value with quality and age. An adapter-fed device's source is `kind: adapter` and names the adapter and the manufacturer serial; its gateway is the adapter's publisher and is left out. When the runtime is down, `readings` is null with a reason |
 | `get_measurements` | `Device.view` | One parameter's history (bucketed, 10–500 points), counter increase per calendar bucket, or state durations, over a window |
+| `compare_measurements` | `Device.view` | [Finished figures](devices.md#comparing-readings) for 2 to 4 readings over one period, or one reading over 2 to 4 periods, with their differences and what to know before trusting them |
 | `get_ingestion_diagnostics` | `Device.view` | Checks (`ok`, `problem`, `unknown`) on lifecycle, configuration, source, last reading, review required, unmapped metrics, reading quality, and adapter status, connectivity and decoder tests |
 | `list_alerts` | `Device.view` | Active or cleared alert episodes, by device, site or workflow |
 | `list_sites` | `Device.view` | Sites with time zones and device counts |

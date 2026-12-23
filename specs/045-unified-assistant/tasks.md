@@ -156,13 +156,13 @@ figures the platform calculated.
 
 ### PR 8, runtime and API. Needs only PR 1
 
-- [ ] T061 [P] [US4] services/runtime/internal/storage/summary_integration_test.go with hand-calculated series: a gap, irregular spacing, a value equal to the limit, crossings, no readings, one reading, bad quality, a changed unit, and the last reading held no longer than the period or the pause limit
-- [ ] T062 [P] [US4] apps/api-go/tests/feature/comparison_test.go: numbers, counters and states; "2 to 4 series"; one device over two periods; mixed units 422; another organization 404; a moved device joined; buckets at the device's day start; a first value of zero; every note code of [the contract](contracts/runtime-summary.md)
-- [ ] T063 [US4] The summary in services/runtime/internal/storage/summary.go inside `beginRangeRead`, sharing the pause rule of history, and `GET /internal/measurements/summary` in services/runtime/internal/app/http.go (depends on T061)
-- [ ] T064 [US4] apps/api-go/domain/devices/comparison.go: read the parts, join sums, calculate figures and notes; `POST measurements/comparison` in routes/api.go, 30 a minute on a counter of its own (depends on T062, T063)
-- [ ] T065 [US4] The agent tool `compare_measurements` in contracts/agents/go-tools.json, its copy in apps/api-go/domain/agents, `toolOrder` and tools.go, with a case in tests/feature/mcp_test.go (depends on T064)
-- [ ] T066 [P] [US4] contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/telemetry.ts for the comparison
-- [ ] T067 [US4] Extend tooling/measure-history-latency.py with the summary, measure a month of one-second readings, write the result in [research.md](research.md) R3, and update docs/features/agents.md
+- [x] T061 [P] [US4] services/runtime/internal/storage/summary_integration_test.go with hand-calculated series: a gap, irregular spacing, a value equal to the limit, crossings, no readings, one reading, bad quality, a changed unit, and the last reading held no longer than the period or the pause limit
+- [x] T062 [P] [US4] apps/api-go/tests/feature/comparison_test.go: numbers, counters and states; "2 to 4 series"; one device over two periods; mixed units 422; another organization 404; a moved device joined; buckets at the device's day start; a first value of zero; every note code of [the contract](contracts/runtime-summary.md)
+- [x] T063 [US4] The summary in services/runtime/internal/storage/summary.go inside `beginRangeRead`, sharing the pause rule of history, and `GET /internal/measurements/summary` in services/runtime/internal/app/http.go (depends on T061)
+- [x] T064 [US4] apps/api-go/domain/devices/comparison.go: read the parts, join sums, calculate figures and notes; `POST measurements/comparison` in routes/api.go, 30 a minute on a counter of its own (depends on T062, T063)
+- [x] T065 [US4] The agent tool `compare_measurements` in contracts/agents/go-tools.json, its copy in apps/api-go/domain/agents, `toolOrder` and tools.go, with a case in tests/feature/comparison_test.go (depends on T064)
+- [x] T066 [P] [US4] contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/devices.ts for the comparison
+- [x] T067 [US4] Measure a month of one-second readings with services/runtime/internal/storage/summary_bench_integration_test.go (tooling/measure-history-latency.py measures ingestion), write the result in [research.md](research.md) R3, and update docs/features/agents.md and devices.md
 
 ### PR 9, the assistant's charts
 

@@ -50,6 +50,9 @@ var toolRuns = map[string]toolRun{
 	"get_measurements": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentMeasurements(ctx, in, arguments)
 	},
+	"compare_measurements": func(ctx context.Context, _ *agentCall, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+		return devices.AgentComparison(ctx, in, arguments)
+	},
 	"get_overview": func(ctx context.Context, call *agentCall, in *access.Context, _ *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
 		return devices.AgentOverview(ctx, in, settings.From(ctx).Portal, call.timezone)
 	},

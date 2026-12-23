@@ -81,6 +81,10 @@
       "contract": "sha256:2ea3f84ce3ac16bfe63c2bc5bf28396387ed1ea6bd7a2711c0538aeb5785a15e",
       "ported_in": "446"
     },
+    "measurements.comparison": {
+      "contract": "sha256:61e563663b24684c761c005253f825a2abb907f5e4ff74d11bcb0bb432a1c0b3",
+      "ported_in": "583"
+    },
     "device.index": {
       "contract": "sha256:b341d6251fc454565395eb8c37ce8d03a0d6b2e743c51586d73ad802a4fb5875",
       "ported_in": "366"
