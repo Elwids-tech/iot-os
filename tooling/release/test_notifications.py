@@ -69,6 +69,21 @@ class NotificationsTest(unittest.TestCase):
         self.assertTrue(receiver["webhook_configs"][0]["send_resolved"])
         self.assertEqual(config['route']['group_interval'], '30s')
 
+    def test_alerts_the_notification_center_cannot_take_also_go_by_smtp(self):
+        env = {"NOTIFICATION_INGEST_TOKEN": "n" * 64, "ALERT_EMAIL": "operator@example.test", "MAIL_FROM_ADDRESS": "alerts@example.test", "MAIL_USERNAME": "user", "MAIL_PASSWORD": "secret"}
+        config = alertmanager_config(env)
+        direct = next(r for r in config["receivers"] if r["name"] == "operator-direct")
+        self.assertEqual(direct["email_configs"], [{"to": "operator@example.test", "send_resolved": True}])
+        self.assertTrue(config["global"]["smtp_require_tls"])
+        routes = config["route"]["routes"]
+        self.assertEqual([r["receiver"] for r in routes], ["operator-direct"] * 4 + ["operator"])
+        self.assertTrue(all(r["continue"] for r in routes[:4]))
+        matched = [" ".join(r["matchers"]) for r in routes[:4]]
+        self.assertTrue(any('MonitoringNotificationsFailed' in m for m in matched))
+        self.assertTrue(any('role="database"' in m for m in matched))
+        # A failed portal probe or a worker alert goes only through the center.
+        self.assertFalse(any('ContainerFailure' in m or 'app[.]' in m for m in matched))
+
     def test_outage_records_and_replays_events_while_email_is_muted(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "state.json"
@@ -104,6 +119,31 @@ class NotificationsTest(unittest.TestCase):
                 state = watchdog.run({}, path)
                 mail.assert_not_called()
                 self.assertTrue(state["active"])
+
+    def test_watchdog_pings_its_heartbeat_after_failed_checks_too(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "state.json"
+            response = MagicMock(status=200)
+            response.__enter__.return_value = response
+            config = {"heartbeat_url": "https://heartbeat.example.test/private"}
+            with patch.object(watchdog, "probe", return_value=["API"]), patch.object(watchdog, "api_request", side_effect=OSError("down")), \
+                    patch.object(watchdog.urllib.request, "urlopen", return_value=response) as opened:
+                watchdog.run(config, path)
+            opened.assert_called_once_with("https://heartbeat.example.test/private", timeout=10)
+
+    def test_watchdog_heartbeat_failure_does_not_stop_the_run_or_print_the_url(self):
+        with tempfile.TemporaryDirectory() as directory, patch("builtins.print") as printed:
+            path = Path(directory) / "state.json"
+            config = {"heartbeat_url": "https://heartbeat.example.test/private"}
+            with patch.object(watchdog, "probe", return_value=[]), patch.object(watchdog, "api_request", side_effect=OSError("down")), \
+                    patch.object(watchdog.urllib.request, "urlopen", side_effect=OSError("provider down")):
+                self.assertEqual(watchdog.run(config, path)["failures"], 0)
+            self.assertNotIn("private", " ".join(str(call) for call in printed.call_args_list))
+
+    def test_watchdog_heartbeat_needs_https(self):
+        with self.assertRaises(ValueError):
+            watchdog.ping({"heartbeat_url": "http://heartbeat.example.test/private"})
+        self.assertFalse(watchdog.ping({}))
 
 
 if __name__ == "__main__":

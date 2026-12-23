@@ -11,6 +11,9 @@ common = (
 )
 for name, command, schedule, extra, jitter in [
     ("metrics", "metrics", "*-*-* *:*:00", "", 0),
+    # Pings MONITORING_HEARTBEAT_URL only while monitoring itself is healthy, so an
+    # outside monitor notices a dead host or a broken alert path.
+    ("monitoring-heartbeat", "monitoring_heartbeat", "*-*-* *:*:30", "", 0),
     (
         "backup",
         "backup",
@@ -51,9 +54,10 @@ subprocess.run(
         "enable",
         "--now",
         "elwids-metrics.timer",
+        "elwids-monitoring-heartbeat.timer",
         "elwids-backup.timer",
         "elwids-certificates.timer",
     ],
     check=True,
 )
-print("Metrics, encrypted checkpoint and MQTT certificate renewal timers enabled.")
+print("Metrics, monitoring heartbeat, encrypted checkpoint and MQTT certificate renewal timers enabled.")

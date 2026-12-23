@@ -18,6 +18,7 @@ records provenance, checks the release against its `deploy/release/checks.json`
 """
 import argparse
 import base64
+import contextlib
 import hashlib
 import importlib
 import importlib.util
@@ -42,6 +43,8 @@ SIMULATORS = ("simulator", "gps-simulator")
 PRIVATE_FILES = ("current-release.json", "previous-release.json", "release.json", "release-origin.json", "tooling-provenance.json")
 # Never the Compose project name: checkpoint retention (`restic forget --tag <project>`) must not prune source backups.
 SOURCE_TAG = "iot-release-source"
+# Longer than a ship takes; ship ends the silence itself when it finishes or fails.
+SILENCE = "90m"
 # Rows a deploy must neither add nor remove, counted before deploying and compared after.
 SUPER_ADMINISTRATORS = {"table": "users", "where": {"is_super_admin": True}}
 KEY_COUNTS = (
@@ -249,6 +252,45 @@ def keep_mounted(mounted, previous, source):
     return kept
 
 
+def amtool(project, *args):
+    """Run amtool in the deployment's Alertmanager; return its output, or None when none runs.
+
+    The container is found by its Compose labels, not by a Compose file, because the
+    release being shipped may change those files mid-way."""
+    found = subprocess.run(["docker", "ps", "--quiet", "--filter", "label=com.docker.compose.project=" + project,
+                            "--filter", "label=com.docker.compose.service=alertmanager"], check=True, capture_output=True, text=True, timeout=30).stdout.split()
+    if not found:
+        return None
+    return subprocess.run(["docker", "exec", found[0], "amtool", "--alertmanager.url=http://localhost:9093", *args],
+                          check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+
+
+@contextlib.contextmanager
+def muted_alerts(project, commit):
+    """Silence alerts while a release ships, and end the silence when it is done.
+
+    Services stop on purpose during a ship, so every probe would otherwise page the
+    operator; the ship verifies the result itself. Monitoring never blocks a ship: if
+    the silence cannot be added or ended, say so and carry on. Alerts still firing
+    afterwards notify as soon as the silence ends."""
+    silence = None
+    try:
+        silence = amtool(project, "silence", "add", "--quiet", "--duration=" + SILENCE, "--author=ship.py",
+                         "--comment=Shipping release " + commit[:12], 'alertname=~".+"')
+        print(f"Alerts are silenced while the release ships ({silence})." if silence else "No Alertmanager is running; alerts are not silenced.")
+    except (OSError, subprocess.SubprocessError):
+        print("Could not silence alerts; expect alert mail while the release ships.")
+    try:
+        yield
+    finally:
+        if silence:
+            try:
+                amtool(project, "silence", "expire", silence)
+                print("Alerts are no longer silenced.")
+            except (OSError, subprocess.SubprocessError):
+                print(f"Could not end silence {silence}; it ends by itself within {SILENCE}.")
+
+
 def preflight(deployment, expected):
     """Refusals that need nothing changed. Returns the running commit."""
     for marker in MARKERS:
@@ -368,49 +410,50 @@ def ship(args):
             if args.preflight:
                 print(f"Preflight passed for {application_commit[:12]}. Nothing was changed.")
                 return
-            mounted = mounted_files(operations.env["COMPOSE_PROJECT_NAME"], source)
-            kept = keep_private_files(env_path, config, release_dir, stamp)
-            previous = unique_path(source.parent, f"source-before-{stamp}-{running_commit[:7]}")
-            source.rename(previous)
-            try:
-                candidate.rename(source)
-            except OSError:
-                previous.rename(source)
-                raise
-            installed = True
-            for path in keep_mounted(mounted, previous, source):
-                print(f"Kept {path}: the running release still mounts it.")
-            print(f"Installed source {source_commit[:12]}; the previous source is at {previous}. Deploying.")
-            deployment = load_tooling(source).Deployment(env_path, manifest_path)
-            try:
-                deployment.deploy(args.backup_env)
-            except BaseException:
-                if (config / "DEPLOYMENT_INCOMPLETE").exists():
-                    print(f"The deploy stopped after quiescing the platform. Follow the recovery runbook; the previous source is at {previous}.", file=sys.stderr)
-                else:
-                    # Nothing past the pre-upgrade checkpoint ran, so the previous release is still running.
-                    failed = unique_path(source.parent, f"source-failed-{stamp}-{source_commit[:7]}")
-                    source.rename(failed)
+            with muted_alerts(operations.env["COMPOSE_PROJECT_NAME"], application_commit):
+                mounted = mounted_files(operations.env["COMPOSE_PROJECT_NAME"], source)
+                kept = keep_private_files(env_path, config, release_dir, stamp)
+                previous = unique_path(source.parent, f"source-before-{stamp}-{running_commit[:7]}")
+                source.rename(previous)
+                try:
+                    candidate.rename(source)
+                except OSError:
                     previous.rename(source)
-                    print(f"The deploy stopped before changing the running release. The previous source is back; this one is at {failed}.", file=sys.stderr)
-                raise
-            private_write(config / "release.json", manifest_path.read_text())
-            origin = release_dir / "release-origin.json"
-            if origin.is_file():
-                private_write(config / "release-origin.json", origin.read_text())
-            provenance = config / "tooling-provenance.json"
-            private_write(provenance, json.dumps({
-                "source_commit": source_commit, "tooling_commit": source_commit, "application_commit": application_commit,
-                "source_archive_sha256": digest, "installed_at": time.time(),
-                "previous_application_commit": running_commit, "previous_source": str(previous), "private_files_before": str(kept),
-            }, indent=2) + "\n")
-            failures, state = verify(deployment, checks, before)
-            files = [archive, Path(str(archive) + ".sha256"), manifest_path, *([origin] if origin.is_file() else []), provenance]
-            deployment.restic(args.backup_env, "backup", *files, "--tag", SOURCE_TAG, "--tag", "source-" + source_commit[:12], stdout=subprocess.DEVNULL)
-            if failures:
-                raise RuntimeError(f"Release {application_commit[:12]} is installed, but its checks failed:\n  " + "\n  ".join(failures))
-            checked = sum(len(checks[key]) for key in ("routes", "tables", "columns", "config"))
-            print(f"Shipped {application_commit[:12]}: {checked} release checks and {len(before['counts'])} row counts passed, runtime {state}.")
+                    raise
+                installed = True
+                for path in keep_mounted(mounted, previous, source):
+                    print(f"Kept {path}: the running release still mounts it.")
+                print(f"Installed source {source_commit[:12]}; the previous source is at {previous}. Deploying.")
+                deployment = load_tooling(source).Deployment(env_path, manifest_path)
+                try:
+                    deployment.deploy(args.backup_env)
+                except BaseException:
+                    if (config / "DEPLOYMENT_INCOMPLETE").exists():
+                        print(f"The deploy stopped after quiescing the platform. Follow the recovery runbook; the previous source is at {previous}.", file=sys.stderr)
+                    else:
+                        # Nothing past the pre-upgrade checkpoint ran, so the previous release is still running.
+                        failed = unique_path(source.parent, f"source-failed-{stamp}-{source_commit[:7]}")
+                        source.rename(failed)
+                        previous.rename(source)
+                        print(f"The deploy stopped before changing the running release. The previous source is back; this one is at {failed}.", file=sys.stderr)
+                    raise
+                private_write(config / "release.json", manifest_path.read_text())
+                origin = release_dir / "release-origin.json"
+                if origin.is_file():
+                    private_write(config / "release-origin.json", origin.read_text())
+                provenance = config / "tooling-provenance.json"
+                private_write(provenance, json.dumps({
+                    "source_commit": source_commit, "tooling_commit": source_commit, "application_commit": application_commit,
+                    "source_archive_sha256": digest, "installed_at": time.time(),
+                    "previous_application_commit": running_commit, "previous_source": str(previous), "private_files_before": str(kept),
+                }, indent=2) + "\n")
+                failures, state = verify(deployment, checks, before)
+                files = [archive, Path(str(archive) + ".sha256"), manifest_path, *([origin] if origin.is_file() else []), provenance]
+                deployment.restic(args.backup_env, "backup", *files, "--tag", SOURCE_TAG, "--tag", "source-" + source_commit[:12], stdout=subprocess.DEVNULL)
+                if failures:
+                    raise RuntimeError(f"Release {application_commit[:12]} is installed, but its checks failed:\n  " + "\n  ".join(failures))
+                checked = sum(len(checks[key]) for key in ("routes", "tables", "columns", "config"))
+                print(f"Shipped {application_commit[:12]}: {checked} release checks and {len(before['counts'])} row counts passed, runtime {state}.")
     finally:
         if not installed and candidate.exists():
             shutil.rmtree(candidate)

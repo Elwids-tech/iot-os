@@ -93,6 +93,27 @@ def save_state(path, state):
     temporary.replace(path)
 
 
+def ping(config):
+    """Tell an outside monitor this host and its watchdog are alive.
+
+    It runs after every check, passed or failed: outages are reported by email, and
+    a missed ping means nobody is left to report them. Nothing is sent without
+    "heartbeat_url"."""
+    url = config.get("heartbeat_url")
+    if not url:
+        return False
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.fragment:
+        raise ValueError("heartbeat_url must be an HTTPS URL")
+    try:
+        with urllib.request.urlopen(url, timeout=10) as response:
+            return 200 <= response.status < 300
+    except Exception:
+        # Never print the URL: it is the provider's secret.
+        print("Watchdog heartbeat delivery failed; inspect provider status.")
+        return False
+
+
 def run(config, path, drill=False):
     state = json.loads(path.read_text()) if path.exists() else {"failures": 0, "active": False, "last_sent": 0}
     # Default to no email when provisioning or when no preference cache exists.
@@ -143,6 +164,7 @@ def run(config, path, drill=False):
         save_state(path, state)
     save_state(path, state)
     print("Watchdog detected failed checks." if failures else "Watchdog HTTPS/API/MQTT checks passed.")
+    ping(config)
     return state
 
 

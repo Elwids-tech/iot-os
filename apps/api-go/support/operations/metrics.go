@@ -118,6 +118,21 @@ func age(now int64, epoch *float64) int64 {
 	return max(0, now-int64(*epoch))
 }
 
+// newest is when the newest stored reading arrived, as a Unix time, or 0 for none.
+// It leaves err alone when an earlier query has already failed.
+func newest(ctx context.Context, err *error) float64 {
+	if *err != nil {
+		return 0
+	}
+	var found []float64
+	found, *err = db.Select[float64](ctx, `select coalesce(extract(epoch from max(received_at)), 0)::float8 from device_runtime.latest`)
+	if *err != nil || len(found) == 0 {
+		return 0
+	}
+
+	return found[0]
+}
+
 func metrics(ctx context.Context) (string, error) {
 	deployment := settings.From(ctx)
 	now := date.Now(ctx)
@@ -270,6 +285,11 @@ func metrics(ctx context.Context) (string, error) {
 	}
 	g.add("simulator_oldest_observation_timestamp_seconds", simulated.Oldest, "")
 	g.add("simulator_active_devices", simulated.Devices, "")
+	// The newest reading any device has stored, so ingestion that stops while devices
+	// stay connected alerts without a simulator. device_runtime.latest holds one row
+	// per device parameter, so this never reads the observations hypertable. 0 when
+	// nothing has been stored yet.
+	g.add("observations_newest_received_timestamp_seconds", newest(ctx, &err), "")
 	for _, table := range []string{"outbox", "telemetry_outbox"} {
 		g.add("runtime_outbox_pending", one(`select count(*) from device_runtime.`+table+` where published_at is null`), `{stream="`+table+`"}`)
 	}
