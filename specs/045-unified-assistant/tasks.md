@@ -214,18 +214,18 @@ figures the platform calculated.
 
 ### PR 12, tours and news
 
-- [ ] T091 [P] [US6] apps/api-go/tests/feature/help_test.go: each rule of [contracts/guides.md](contracts/guides.md) refused when broken ("At most 8 steps", unknown page, capability or tour, a repeated id), news once per person, after `until`, without permission, and with AI off
-- [ ] T092 [P] [US6] apps/portal/e2e/guide-tours.spec.ts: steps over two pages, a control that is missing, no permission, leaving a tour, keyboard, and reduced motion
-- [ ] T093 [US6] Parse and check `tours` and `news` in apps/api-go/domain/help/catalog.go, add `dashboards.share` to the capabilities in help.go, and return both from `Page` and `Show` (depends on T091)
-- [ ] T094 [US6] Migration for `help_news_seen` and `POST help/news/{id}/seen` in apps/api-go/domain/help/news.go and routes/api.go, with contracts/openapi/openapi.json, conformance/ported.json and packages/api-client/src/help.ts (depends on T093)
-- [ ] T095 [US6] `offer_tour`, by an id from the guides the person may read, in apps/api-go/domain/assistant/generaltools.go (depends on T093)
-- [ ] T096 [P] [US6] packages/ui/src/components/guide-marker.tsx with a story in apps/storybook/src/components/GuideMarker.stories.tsx
-- [ ] T097 [US6] Run a tour across pages in apps/portal/src/help/tour.tsx, and show news on **This page** in HelpPanel.tsx (depends on T094, T096)
-- [ ] T098 [P] [US6] apps/portal/scripts/check-guides.mjs, in the `lint` script of apps/portal/package.json: every control a guide names is marked by a `data-guide` in apps/portal/src
+- [x] T091 [P] [US6] apps/api-go/tests/feature/help_guidance_test.go and domain/help/tours_internal_test.go: each rule of [contracts/guides.md](contracts/guides.md) refused when broken ("At most 8 steps", unknown page, capability or tour, a repeated id), news once per person, after `until`, without permission, and with AI off
+- [x] T092 [P] [US6] apps/portal/e2e/guide-tours.spec.ts: steps over two pages, a control that is missing, no permission, leaving a tour, keyboard, and reduced motion
+- [x] T093 [US6] Parse and check `tours` and `news` in apps/api-go/domain/help/catalog.go, add `dashboards.share` to the capabilities in help.go, and return both from `Page` and `Show` (depends on T091)
+- [x] T094 [US6] Migration for `help_news_seen` and `POST help/news/{id}/seen` in apps/api-go/domain/help/tours.go and routes/api.go, with contracts/openapi/openapi.json, conformance/ported.json and packages/api-client/src/help.ts (depends on T093)
+- [x] T095 [US6] `offer_tour`, by an id from the guides the person may read, in apps/api-go/domain/assistant/tours.go (depends on T093)
+- [x] T096 [P] [US6] packages/ui/src/components/guide-marker.tsx with a story in apps/storybook/src/components/GuideMarker.stories.tsx
+- [x] T097 [US6] Run a tour across pages in apps/portal/src/help/tour.tsx, and show news on **This page** in HelpPanel.tsx (depends on T094, T096)
+- [x] T098 [P] [US6] apps/portal/scripts/check-guides.mjs, in the `lint` script of apps/portal/package.json: every control a guide names is marked by a `data-guide` in apps/portal/src
 
 ### PR 13, the first tours
 
-- [ ] T099 [US6] Write three tours, share a dashboard, add an alert and connect a device, in apps/api-go/resources/help/*.md, mark their controls with `data-guide`, and add the news for the assistant itself
+- [ ] T099 [US6] Write three tours, share a dashboard, add an alert and connect a device, in apps/api-go/resources/help/*.md, mark their controls with `data-guide`, and add the news for the assistant itself. Sharing a dashboard and the news came with PR 12
 - [ ] T100 [US6] Describe tours and news for writers in docs/features/assistant.md, rebuild, and run quickstart 17
 
 ## Phase 9: Polish and release

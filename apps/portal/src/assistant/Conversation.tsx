@@ -29,6 +29,7 @@ import { FirmwareOfferCard } from "./content/FirmwareOffer"
 import { OnboardingWork } from "./content/OnboardingWork"
 import { ProfileSections } from "./content/ProfileSections"
 import { Questions } from "./content/Questions"
+import { TourOffer } from "./content/TourOffer"
 import { keptInWords } from "./pageContext"
 import { useAssistant } from "./session"
 import { dashboardProposals, draftProposals, latestSubject, subjectsInOrder } from "./work"
@@ -144,6 +145,7 @@ export function Conversation({
             </Marker>
           )}
           {run.status === "completed" && run.feature_request && <FeatureRequest request={run.feature_request} />}
+          {run.status === "completed" && run.tour && <TourOffer tour={run.tour} run={run} />}
           {run.error_message && run.status !== "cancelled" && (
             <Alert>
               <AlertTitle>Response interrupted</AlertTitle>

@@ -140,7 +140,7 @@ import { downloadJson, exported } from "./importExport"
  * A title-row action's label: icon only on small phones, and between 768 and 1280 px,
  * where the row also holds the time range and the title needs the room.
  */
-const ACTION_LABEL = "max-sm:sr-only md:max-xl:sr-only"
+const ACTION_LABEL = "max-sm:sr-only md:max-xl:sr-only @max-5xl/bar:sr-only"
 
 const COLS = GRID_COLUMNS
 const RAIL_KEY = "iot-dashboard-rail"
@@ -985,7 +985,7 @@ export function DashboardWorkspace({
 
   const panels = `${dashboard.widgets.length} ${dashboard.widgets.length === 1 ? "panel" : "panels"}`
   const shareAction = abilities.share ? (
-    <Button variant="outline" title="Share" onClick={() => setDialog("share")}>
+    <Button variant="outline" title="Share" data-guide="dashboard.share" onClick={() => setDialog("share")}>
       <Share2Icon data-icon="inline-start" />
       <span className={ACTION_LABEL}>Share</span>
     </Button>

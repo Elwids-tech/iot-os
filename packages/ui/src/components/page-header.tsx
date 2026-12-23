@@ -120,7 +120,7 @@ export function PageHeader({
     >
       <ChevronLeftIcon className="size-4" />
       <span className="sr-only">Back to </span>
-      <span className={cn("max-md:sr-only", bar && "@max-4xl/bar:sr-only")}>{back.label}</span>
+      <span className="max-md:sr-only @max-4xl/bar:sr-only">{back.label}</span>
     </Link>
   )
 
