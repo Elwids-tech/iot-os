@@ -254,6 +254,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations", Handler: assistant.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations", Handler: assistant.Store, SignedIn: true, Organization: true, Throttle: &conversationLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPatch, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Update, SignedIn: true, Organization: true},
 	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/events", Handler: assistant.Events, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}/messages", Handler: assistant.Message, SignedIn: true, Organization: true, Throttle: &messageLimit},

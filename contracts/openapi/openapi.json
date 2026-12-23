@@ -21717,6 +21717,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "all",
                 "profile",
                 "automation",
                 "help",
@@ -21724,15 +21725,95 @@
                 "onboarding"
               ]
             }
+          },
+          {
+            "name": "adapter_uuid",
+            "in": "query",
+            "description": "With `scope=onboarding`: the conversations about this data source.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "description": "With `scope=all`: words in the title or a message.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "subject_kind",
+            "in": "query",
+            "description": "With `scope=all`: the conversations with a subject of this kind.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "general",
+                "profile",
+                "onboarding",
+                "automation",
+                "dashboard"
+              ]
+            }
+          },
+          {
+            "name": "subject_uuid",
+            "in": "query",
+            "description": "With `subject_kind`: the conversations about this thing.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "With `scope=all`: where the next page starts, from `meta.next_cursor`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "The conversations. `meta` is there with `scope=all`.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AssistantConversation"
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "per_page",
+                        "next_cursor"
+                      ],
+                      "properties": {
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -21757,7 +21838,7 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "description": "The person's conversations, latest first. `scope=all` lists every one, 50 a page, and takes the search and the filters. Any other scope, or none (`profile`), lists the ones with a subject of that kind, 100 at most, as the portal before spec 045 asks for them."
       },
       "post": {
         "operationId": "assistant.store",
@@ -21791,6 +21872,61 @@
                       "adapter",
                       "onboarding"
                     ]
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 255,
+                    "description": "At most 120 characters with `starts_with`."
+                  },
+                  "profile_uuid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "workflow_uuid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "adapter_uuid": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "starts_with": {
+                    "type": "object",
+                    "description": "Not together with `scope` or its UUIDs.",
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "general",
+                          "profile",
+                          "onboarding",
+                          "automation"
+                        ]
+                      },
+                      "uuid": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "uuid",
+                        "description": "The thing it is about. Not for `general`."
+                      }
+                    }
                   }
                 }
               }
@@ -21799,11 +21935,19 @@
         },
         "responses": {
           "201": {
-            "description": "",
+            "description": "The new conversation.",
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "Not described yet: this operation is on contracts/openapi/pending-schemas.json, so only its status codes are checked."
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AssistantConversation"
+                    }
+                  }
                 }
               }
             }
@@ -21841,7 +21985,7 @@
             "key": "user"
           }
         ],
-        "x-schema-status": "pending"
+        "description": "Starts a conversation. `starts_with` names what it is about; without it, `scope` and the UUID of that scope do, as the portal before spec 045 sends them."
       }
     },
     "/v1/organizations/{organization}/assistant/conversations/{conversation}": {
@@ -21900,7 +22044,8 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-schema-status": "pending",
+        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content."
       },
       "delete": {
         "operationId": "assistant.destroy",
@@ -21975,7 +22120,100 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-schema-status": "pending",
+        "description": "Deletes a conversation of any kind with its messages and files. 409 while the assistant is replying."
+      },
+      "patch": {
+        "operationId": "assistant.update",
+        "tags": [
+          "Assistant"
+        ],
+        "description": "Renames a conversation, or sets whether the assistant is told of the page the person is on.",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "description": "The conversation ID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "share_page": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AssistantConversation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/assistant/conversations/{conversation}/adapter-proposals/{adapterProposal}/decision": {
@@ -50666,6 +50904,79 @@
             ]
           }
         }
+      },
+      "AssistantConversation": {
+        "type": "object",
+        "title": "AssistantConversation",
+        "description": "A conversation with the assistant. `scope` and the UUIDs are those of the subject it last worked on, `help` being a `general` one.",
+        "properties": {
+          "adapter_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "automation",
+              "help",
+              "onboarding",
+              "dashboard"
+            ]
+          },
+          "workflow_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "profile_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "profile_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null too when the person may not see device profiles."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "share_page": {
+            "type": "boolean",
+            "description": "Whether the assistant is told of the page the person is on. Given when one conversation is opened or changed."
+          }
+        },
+        "required": [
+          "adapter_uuid",
+          "id",
+          "title",
+          "scope",
+          "workflow_uuid",
+          "profile_uuid",
+          "profile_name",
+          "updated_at"
+        ]
       },
       "AssistantModelResource": {
         "type": "object",

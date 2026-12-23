@@ -39,7 +39,7 @@ func (j RunAssistant) write(ctx context.Context) error {
 	if err != nil || len(found) == 0 {
 		return err
 	}
-	c, err := conversationByID(ctx, found[0].ConversationID)
+	c, err := conversationAbout(ctx, found[0].ConversationID, found[0].SubjectID)
 	if err != nil {
 		return err
 	}

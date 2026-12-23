@@ -166,6 +166,16 @@ func Source(r *web.Request) *web.Response {
 		// Route model binding refuses it before the no-store middleware.
 		return api.Early(api.Message(http.StatusNotFound, "No query results for model ["+sourceClass+"] "+r.PathValue("source")))
 	}
+	// A file is read by the subjects that take files, whatever was last worked on.
+	views, err := throughEach(r, c.ID)
+	if err != nil {
+		return failed(r, err)
+	}
+	for i := range views {
+		if readsSources(&views[i]) && !readsSources(c) {
+			c = &views[i]
+		}
+	}
 	refused, err := allowed(r, in, c)
 	if err != nil {
 		return failed(r, err)

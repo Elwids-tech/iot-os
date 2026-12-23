@@ -318,11 +318,14 @@ func deleteOrganization(ctx context.Context, organization organizations.Organiza
 			return err
 		}
 	}
+	// What the assistant remembers of a conversation is kept by subject (spec 045); a
+	// conversation an older release made may have none yet.
+	const rememberedMessages = `select coalesce(s.sdk_conversation_id, c.sdk_conversation_id)::text from public.assistant_conversations c
+		left join public.assistant_subjects s on s.conversation_id = c.id
+		where c.organization_id = ? and coalesce(s.sdk_conversation_id, c.sdk_conversation_id) is not null`
 	statements := []string{
-		`delete from public.agent_conversation_messages where conversation_id in (select sdk_conversation_id::text from public.assistant_conversations
-			where organization_id = ? and sdk_conversation_id is not null)`,
-		`delete from public.agent_conversations where id::text in (select sdk_conversation_id::text from public.assistant_conversations
-			where organization_id = ? and sdk_conversation_id is not null)`,
+		`delete from public.agent_conversation_messages where conversation_id in (` + rememberedMessages + `)`,
+		`delete from public.agent_conversations where id::text in (` + rememberedMessages + `)`,
 		`delete from public.activity_log where organization_id = ?`,
 		`delete from public.telemetry_retention_settings where organization_id = ?`,
 		`delete from public.support_ticket_participants where ticket_id in (select id from public.support_tickets where organization_id = ?)`,

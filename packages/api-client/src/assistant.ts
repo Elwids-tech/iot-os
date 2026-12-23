@@ -90,6 +90,37 @@ export type AssistantConversation = {
   profile_name: string | null
   updated_at: string
 }
+/** What a conversation works on; it can hold several (spec 045). */
+export type AssistantSubjectKind = "general" | "profile" | "onboarding" | "automation" | "dashboard"
+export type AssistantSubject = {
+  id: string
+  kind: AssistantSubjectKind
+  target: { uuid: string; name: string } | null
+  /** The target was deleted, as opposed to none chosen yet. */
+  removed: boolean
+  /** Whether the person may still use it. When not, `target` and `state` are null. */
+  allowed: boolean
+  state: AssistantDetail["onboarding_state"]
+  last_used_at: string | null
+}
+/** A row of the one list of conversations, whatever they are about. */
+export type AssistantConversationRow = AssistantConversation & {
+  scope: "profile" | "automation" | "help" | "onboarding" | "dashboard"
+  adapter_uuid: string | null
+  workflow_uuid: string | null
+}
+export type AssistantConversationPage = {
+  data: AssistantConversationRow[]
+  meta: { per_page: number; next_cursor: string | null }
+}
+export type AssistantConversationFilters = {
+  /** Words in the title or a message. */
+  query?: string
+  subject_kind?: AssistantSubjectKind
+  /** Needs `subject_kind`. */
+  subject_uuid?: string
+  cursor?: string
+}
 /** A firmware starter the assistant offered as a card (spec 027 US5); the person's press downloads it. */
 export type FirmwareOffer = {
   profile_uuid: string
@@ -107,6 +138,8 @@ export type AssistantDetail = AssistantConversation & {
     firmware_offer?: FirmwareOffer | null
   } | null
   cursor: number
+  share_page: boolean
+  subjects: AssistantSubject[]
 }
 export type AssistantEvent = {
   id: number
