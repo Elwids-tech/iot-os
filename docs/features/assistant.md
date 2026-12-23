@@ -45,6 +45,29 @@ provider, the line leaves out alerts and filters, as the server does.
 An answer that looked something up ends with **What this used**: the devices, the reading,
 the period and how many values, never the values themselves.
 
+### Charts and comparisons
+
+Asked to compare 2 to 4 devices, or one device's periods, the assistant calls `compare`: the
+platform calculates every figure ([comparison](devices.md#comparing-readings)) and a reply
+shows the chart and the table below its text, usually before the text is there. `show_panel`
+shows one chart. Both store a **view** (`assistant_views`): a dashboard panel or a
+comparison, naming devices, readings and a period, never a reading. The portal reads again
+as the person who looks ([`views`](../../apps/portal/src/assistant/views)), so a device they
+may no longer open leaves only the title.
+
+- A comparison's table sits under its chart and shares its period. The person can change the
+  period, a counter's detail and the limit in place; that is not kept, and the card says what
+  the answer above was about.
+- A limit nobody wrote in the conversation is marked as the assistant's own.
+- The card's menu downloads the readings and the table as CSV, and opens the reading and
+  period in the device's **Measurement history**
+  (`/devices/{device}/history?parameter=…&from=…&to=…`).
+- **Figures are checked** ([`figures.go`](../../apps/api-go/domain/assistant/figures.go)). In
+  a conversation that looked readings up, a number with a unit, a percentage or a duration
+  must match one a tool returned or the person wrote, allowing for rounding. The model
+  writes the answer again once when one does not. If it still does not match, the reply's
+  `unconfirmed` names it and the portal says so below the text.
+
 The platform works fully without AI. Guides and search always work; AI features
 are off until configured.
 
@@ -94,7 +117,7 @@ Each kind has its own prompt and tools:
 | `profile` | To view device profiles; each change its own permission | Read the profile schema and authorized profiles, sources and retained facts; ask structured questions; preview and validate a section; apply an approved section; offer a firmware starter card ([`profiletools.go`](../../apps/api-go/domain/assistant/profiletools.go)) |
 | `automation` | `Workflow.manage` and automations enabled | Read the node registry, applied configurations, controllable settings and geofences; propose a compiler-validated graph ([`workflowtools.go`](../../apps/api-go/domain/assistant/workflowtools.go)) |
 | `onboarding` | `Device.manage` and device adapters enabled | Ask how the device sends data and recommend the path; find adapters and profiles; propose reusing or creating an adapter; draft a missing profile with the profile tools; read samples; run Fetch now read-only; test decoder code; propose decoder, non-secret settings and fixtures; point to the next step; offer a firmware starter card ([`onboardingtools.go`](../../apps/api-go/domain/assistant/onboardingtools.go)) |
-| `general` (`help` in stored conversations) | Nothing more | Search the approved guides the person may read; explain a captured sample ([`general.go`](../../apps/api-go/domain/assistant/general.go)); find devices and sites; and, where the organization allows it, read what needs attention, device health, alerts, past readings and ingestion diagnostics with the same functions as the [agent tools](agents.md) ([`generaltools.go`](../../apps/api-go/domain/assistant/generaltools.go)) |
+| `general` (`help` in stored conversations) | Nothing more | Search the approved guides the person may read; explain a captured sample ([`general.go`](../../apps/api-go/domain/assistant/general.go)); find devices and sites; and, where the organization allows it, read what needs attention, device health, alerts, past readings and ingestion diagnostics, compare readings and show charts, with the same functions as the [agent tools](agents.md) ([`generaltools.go`](../../apps/api-go/domain/assistant/generaltools.go)) |
 
 ### One conversation over every kind of work
 
@@ -345,6 +368,7 @@ ones, the period, up to 10 filters and up to 10 things the person added (`mentio
 browser sends UUIDs; [`context.go`](../../apps/api-go/domain/assistant/context.go) looks each
 up as the person, adds its name and drops what they may not open. While the conversation's
 `share_page` is false, only the page's key and the mentions are used. A reply's `used` lists
-what it looked up (devices, reading, period, how many values), never a value.
+what it looked up (devices, reading, period, how many values), never a value. A
+conversation's `views` are its charts and tables; the event `view` says one is ready.
 `/api/v1/admin/assistant-settings` (super administrators): `GET`, `PUT` (with
 `revision`; 409 when stale), `DELETE keys/{provider}`, `POST test` (6 a minute).

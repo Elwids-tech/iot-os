@@ -11,7 +11,7 @@ Under `/v1/organizations/{organization}/assistant`. Each is described in
 | `GET conversations?scope=all` | One list of all. `query` searches titles and messages; `subject_kind` with `subject_uuid` finds the ones about an item; `cursor`, 50 a page, the next one in `meta.next_cursor`. Without `scope=all` it answers as today until PR 5: no `scope` is what today's portal sends for profiles |
 | `POST conversations` | `starts_with: {kind, uuid?}`, not together with the old fields; `dashboard` is refused until step 4. `scope`, `profile_uuid`, `workflow_uuid` and `adapter_uuid` are accepted until PR 5 |
 | `PATCH conversations/{c}` | New. `title` (1 to 120 characters), `share_page` |
-| `GET conversations/{c}` | Adds `subjects`, `share_page`, and `views` (step 3) |
+| `GET conversations/{c}` | Adds `subjects`, `share_page`, and in step 3 `views` (`id`, `run_id`, `kind`, `title`, `definition` or null, `period`, `created_at`) and each reply's `unconfirmed` |
 | `DELETE conversations/{c}` | Every conversation, automation ones included. 409 while a reply runs |
 
 A subject: `{id, kind, target: {uuid, name} | null, removed, allowed, state, last_used_at}`.

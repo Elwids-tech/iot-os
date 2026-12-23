@@ -43,7 +43,7 @@ const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumF
  * in each device's site time zone, meter resets and rollovers are counted by
  * the runtime, and the bucket still in progress is hatched.
  */
-export default function ConsumptionPanel({ org, widget, view, window, onZoom, preview }: PanelProps) {
+export default function ConsumptionPanel({ org, widget, view, window, onZoom, preview, legend = true }: PanelProps) {
   const theme = useChartTheme()
   const sources = widget.config.sources
   const period = widget.config.period ?? "dashboard"
@@ -280,9 +280,9 @@ export default function ConsumptionPanel({ org, widget, view, window, onZoom, pr
           </tbody>
         </table>
       )}
-      {(sources.length > 1 || failed.length > 0) && (
+      {((legend && sources.length > 1) || failed.length > 0) && (
         <ul aria-label="Chart legend" className="text-xs">
-          {sources.length > 1 &&
+          {legend && sources.length > 1 &&
             sources.map((source, index) => (
               <li key={sourceKey(source)} className="grid min-h-6 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
                 <span className="flex min-w-0 items-center gap-2">

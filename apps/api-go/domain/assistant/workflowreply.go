@@ -46,6 +46,10 @@ type automationReply struct {
 	switched bool
 	// cited are the excerpts an answer about using the portal names.
 	cited citing
+	// unconfirmed are the figures of the answer that match nothing the platform returned.
+	// While correcting, the answer is written again and what it streams is not shown.
+	unconfirmed []string
+	correcting  bool
 }
 
 // workerAccess is AssistantAccess::conversation in the worker: the conversation's

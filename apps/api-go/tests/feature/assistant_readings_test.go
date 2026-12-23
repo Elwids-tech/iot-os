@@ -152,7 +152,7 @@ func Test_assistant_readings_of_earlier_replies(t *testing.T) {
 	exec(t, client, `update public.devices set presence = 'online' where uuid = ?::uuid`, boardMeter)
 	admin := signedInPerson(t, client, "admin@example.test")
 	talk := talkTo(t, admin)
-	provider.writes(ask(t, admin, talk, "How is the meter?", nil),
+	provider.writes(ask(t, admin, talk, "Is the meter at 8.25 kW?", nil),
 		said{calls: []called{{"get_device_health", map[string]any{"device_uuid": boardMeter}}}, in: 10, out: 5}, said{text: "It is online at 8.25 kW. [guide:none]", in: 10, out: 5})
 	again := said{text: "Go on. [guide:none]", in: 10, out: 5}
 	provider.writes(ask(t, admin, talk, "And now?", nil), again)

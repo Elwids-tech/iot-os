@@ -47,12 +47,15 @@ import {
  * `compact` (the dashboard's title row) and phones (under 768 px) show one **Time range**
  * button whose popover holds every control: quick ranges, the custom range, stepping,
  * compare, time zone and refresh. Without `compact`, wider screens get them as a bar.
+ * `compact="full"` always writes the whole range on the button, for a chart of its own.
  */
 export function TimeControls({
   view,
   defaults,
   compare,
   compact = false,
+  label = "Dashboard time controls",
+  rangeText,
   children,
   onChange,
   onCompare,
@@ -63,11 +66,15 @@ export function TimeControls({
   defaults: DashboardView
   compare: boolean
   /** One button for a title row, instead of a bar of its own. */
-  compact?: boolean
+  compact?: boolean | "full"
+  label?: string
+  /** A shorter way to write the range on the button. */
+  rangeText?: string
   /** Beside the controls, e.g. the "Updated" time. */
   children?: ReactNode
   onChange: (view: DashboardView) => void
-  onCompare: (compare: boolean) => void
+  /** Left out where the period before can't be drawn. */
+  onCompare?: (compare: boolean) => void
   onRefresh: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -105,12 +112,12 @@ export function TimeControls({
   }
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const phone = useIsMobile()
-  const rangeLabel = absolute
+  const rangeLabel = rangeText ?? (absolute
     ? `${timeLabel(window.from, view.timezone)} to ${timeLabel(window.to, view.timezone)}`
-    : PRESET_LABELS[view.range.mode === "relative" ? view.range.preset : "6h"]
+    : PRESET_LABELS[view.range.mode === "relative" ? view.range.preset : "6h"])
   const quickRanges = (
     <SegmentedControl
-      wrap={phone || compact}
+      wrap={phone || Boolean(compact)}
       aria-label="Quick ranges"
       value={view.range.mode === "relative" ? view.range.preset : ""}
       onValueChange={(preset) =>
@@ -236,7 +243,7 @@ export function TimeControls({
         </Button>
       </>
   )
-  const compareToggle = (
+  const compareToggle = onCompare && (
     <Toggle
       variant="outline"
       size="sm"
@@ -299,7 +306,7 @@ export function TimeControls({
       <Button
         variant="outline"
         size="icon-sm"
-        aria-label="Refresh dashboard"
+        aria-label={compact === "full" ? "Refresh" : "Refresh dashboard"}
         onClick={onRefresh}
       >
         <RefreshCwIcon />
@@ -310,7 +317,7 @@ export function TimeControls({
     return (
       <div
         role="group"
-        aria-label="Dashboard time controls"
+        aria-label={label}
         className={cn(
           "flex items-center gap-2",
           // A title row keeps the button with the page's actions; a phone gives it a row.
@@ -322,15 +329,15 @@ export function TimeControls({
           <PopoverTrigger asChild>
             <Button
               variant={absolute ? "secondary" : "outline"}
-              size={phone ? "sm" : "default"}
-              className={cn("min-w-0", phone ? "max-w-full" : "max-w-40 xl:max-w-72")}
+              size={phone || compact === "full" ? "sm" : "default"}
+              className={cn("min-w-0", phone || compact === "full" ? "max-w-full" : "max-w-40 xl:max-w-72")}
               title={phone ? undefined : rangeLabel}
             >
               {!phone && <ClockIcon data-icon="inline-start" />}
               <span className="truncate">
                 <span className="sr-only">Time range: </span>
                 {/* Under 1280 px a title row has room for the short form only ("6h"). */}
-                {phone || absolute || view.range.mode !== "relative" ? (
+                {phone || compact === "full" || absolute || view.range.mode !== "relative" ? (
                   rangeLabel
                 ) : (
                   <>
@@ -370,7 +377,7 @@ export function TimeControls({
   return (
     <div
       role="group"
-      aria-label="Dashboard time controls"
+      aria-label={label}
       className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 py-0.5"
     >
       {quickRanges}

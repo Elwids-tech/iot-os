@@ -1,4 +1,4 @@
-import type { AssistantRun } from "@iot-os/api-client"
+import type { AssistantRun, AssistantView } from "@iot-os/api-client"
 import { Alert, AlertDescription } from "@iot-os/ui/components/alert"
 import { Bubble, BubbleContent } from "@iot-os/ui/components/bubble"
 import { Button } from "@iot-os/ui/components/button"
@@ -6,10 +6,14 @@ import { Markdown, MarkdownLink } from "@iot-os/ui/components/markdown"
 import { evidenceMarkdown, type EvidenceTarget } from "../../automation/execution-evidence"
 import { usePanel } from "../../panel/context"
 import { useAssistant, useOpenEditor } from "../session"
+import { Views } from "../views/Views"
 import { Used } from "./Used"
 
-/** A reply, with what it read: the guides it cites, or the recorded run it explains. */
-export function Answer({ run }: { run: AssistantRun }) {
+/**
+ * A reply, with its charts and tables and what it read: the guides it cites, or the
+ * recorded run it explains.
+ */
+export function Answer({ run, views }: { run: AssistantRun; views?: AssistantView[] }) {
   const { setGuide } = usePanel()
   return (
     <>
@@ -20,6 +24,13 @@ export function Answer({ run }: { run: AssistantRun }) {
           </BubbleContent>
         </Bubble>
       )}
+      {run.unconfirmed && run.unconfirmed.length > 0 && (
+        <p role="note" className="text-meta text-warning">
+          Not found in the stored readings: {run.unconfirmed.join(", ")}. Check {run.unconfirmed.length === 1 ? "it" : "them"} before relying on{" "}
+          {run.unconfirmed.length === 1 ? "it" : "them"}.
+        </p>
+      )}
+      <Views views={views} />
       {run.help_answer?.citations.map((citation) => (
         <Button
           key={citation.citation_id}

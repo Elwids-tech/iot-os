@@ -149,6 +149,8 @@ export type PanelProps = {
   compare?: boolean
   /** Time charts on one dashboard share this group, so their crosshairs move together. */
   group?: string
+  /** Time series and Consumption: false where a table below names the series and gives their figures. */
+  legend?: boolean
 }
 export function PanelBody(props: PanelProps) {
   const Renderer = widgetRegistry[props.widget.type]?.renderer

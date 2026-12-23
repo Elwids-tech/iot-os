@@ -89,6 +89,8 @@ export type AssistantRun = {
   subject_kind?: AssistantSubjectKind
   page_context?: AssistantKeptPageContext
   used?: AssistantUsed[]
+  /** Figures of the answer that match nothing the platform calculated. */
+  unconfirmed?: string[]
   /** The recorded evaluation it explains. */
   execution?: AssistantExecution | null
   /** Of a reply about using the portal: the page it was asked on, and the guides it read. */
@@ -162,7 +164,33 @@ export type AssistantDetail = AssistantConversation & {
   cursor: number
   share_page: boolean
   subjects: AssistantSubject[]
+  /** The charts and tables of its replies, in order. */
+  views?: AssistantView[]
 }
+/** When a chart covers: fixed, or ending now. `previous`: the period just before is drawn too. */
+export type AssistantViewPeriod = { from: string; to: string; previous?: boolean } | { preset: "1h" | "6h" | "24h" | "7d" | "30d" }
+/** What a comparison's table reads. Series name their own period when one reading's periods are compared. */
+export type AssistantComparisonDefinition = {
+  series: { device_uuid: string; device_name: string; parameter_uuid: string; label: string; from?: string; to?: string }[]
+  limit: number | null
+  /** The assistant chose the limit: the person never named it. */
+  limit_assumed: boolean
+  bucket: Exclude<import("./devices").CounterBucket, "15m"> | null
+}
+/**
+ * A chart or table a reply shows (spec 045): what it is of, never a reading. The definition
+ * is null once the person may not open a device it uses, or the device is gone.
+ */
+export type AssistantView = {
+  id: string
+  run_id: string
+  title: string
+  created_at: string
+  period: AssistantViewPeriod
+} & (
+  | { kind: "panel"; definition: import("./dashboards").DashboardWidget | null }
+  | { kind: "comparison"; definition: AssistantComparisonDefinition | null }
+)
 export type AssistantEvent = {
   id: number
   run_id: string | null
@@ -173,7 +201,7 @@ export type AssistantEvent = {
     proposal_id?: string
     questions?: AssistantQuestion[]
     message?: string
-    /** `subject`: what the reply works on, when it is chosen or changes. */
+    /** `subject`: what the reply works on, when it is chosen or changes. `view`: a chart or table it shows. */
     id?: string
     kind?: AssistantSubjectKind
     /** `tool`: one that starts, and what it does in words for people. */
@@ -214,7 +242,7 @@ export type AssistantUsed = {
   reading?: { uuid: string; name: string | null; unit: string | null }
   from?: string
   to?: string
-  kind?: "history" | "increase" | "state"
+  kind?: "history" | "increase" | "number" | "counter" | "state"
   points?: number
   bucket?: string | null
 }

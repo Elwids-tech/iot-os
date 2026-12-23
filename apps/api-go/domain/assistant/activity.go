@@ -29,6 +29,8 @@ var toolLabels = map[string]string{
 	"get_ingestion_diagnostics": "Checking how data arrives",
 	"list_alerts":               "Looking for alerts",
 	listSitesTool:               "Looking for sites",
+	compareTool:                 "Comparing",
+	showPanelTool:               "Preparing a chart",
 
 	profileToolName:                       "Working on the device profile",
 	profileToolName + ".schema":           "Checking what a profile can hold",
@@ -80,7 +82,11 @@ func (a *workspaceReply) recorded(t tool) tool {
 			name += "." + action
 		}
 		if a.unified() {
-			if err := emit(ctx, a.conversation.ID, &a.run.ID, "tool", object("name", name, "label", toolLabels[name])); err != nil {
+			label := toolLabels[name]
+			if name == compareTool {
+				label = comparing(arguments)
+			}
+			if err := emit(ctx, a.conversation.ID, &a.run.ID, "tool", object("name", name, "label", label)); err != nil {
 				return "", err
 			}
 		}

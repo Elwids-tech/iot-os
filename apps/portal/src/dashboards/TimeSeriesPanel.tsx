@@ -51,6 +51,7 @@ export default function TimeSeriesPanel({
   onZoom,
   compare = false,
   group,
+  legend = true,
 }: PanelProps) {
   const theme = useChartTheme()
   const sources = widget.config.sources
@@ -344,7 +345,7 @@ export default function TimeSeriesPanel({
         className="text-xs"
         style={{ "--columns": columns } as CSSProperties}
       >
-        {hasData && (
+        {legend && hasData && (
           <div aria-hidden className={`${row} border-b border-border/70 pb-1 text-muted-foreground`}>
             <span>Series</span>
             <span className="hidden text-right @md:block">Min</span>
@@ -355,7 +356,7 @@ export default function TimeSeriesPanel({
           </div>
         )}
         <ul aria-label="Chart legend">
-          {series.map((s) => {
+          {legend && series.map((s) => {
             const stats = seriesStats(s.points.map((p) => p.value))
             const prev = seriesStats(
               ghosts

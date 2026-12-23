@@ -387,7 +387,8 @@ opens the dashboard, marks **Share**, and moves to the next step when the person
 - **FR-024**: A limit the assistant chose itself, such as when a machine counts as running,
   MUST be stated and changeable.
 - **FR-025**: The person MUST be able to change a chart's period and detail in place, open
-  the same data in the telemetry viewer, and download it as a file.
+  the same data in the device's measurement history, and download it as a file. (Written
+  as the telemetry viewer at first, which records live messages and has no past period.)
 - **FR-026**: A conversation MUST keep what a chart shows (devices, readings, period,
   detail), not a copy of the readings. Opening it later reads them again with the person's
   permissions at that time.
