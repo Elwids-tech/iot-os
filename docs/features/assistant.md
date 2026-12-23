@@ -6,7 +6,8 @@ The portal has one assistant (spec 045). Its conversation is the same in two pla
   (`/organizations/{organization}/assistant/{conversation?}`): every conversation on the
   left with search, the open one in the middle and, while a data source is being set up,
   its steps on the right. A new conversation starts with the message box, what is going on
-  in the organization (from the overview, without AI) and tasks to start.
+  in the organization (from the overview and the data sources' states, without AI) and tasks
+  to start.
 - **Ask**, in the workspace panel beside any page. The page header's **Assistant** opens it.
   The panel's other tabs are **This page** (the guide for the current screen) and **All
   guides**. It docks as a rail from 1280 px and opens as a sheet below that.
@@ -23,6 +24,26 @@ Before anything is asked, Ask offers work that fits the page and that the person
 ([`suggestions.ts`](../../apps/portal/src/assistant/suggestions.ts)), and the guide's
 questions about the page. Pages start work with `useAssistantActions()`: `start` for a new
 conversation, `continueHere` for the latest one about the page's own item.
+
+### What it sees of the page
+
+Beside a page, the line above the message box says in words what goes with a message: the
+item open on the page, what is ticked, the period and the filters. Opening it lists each part
+with **Leave out**, and **Stop sharing this page**. Both last for the conversation: the server
+keeps `share_page` with it and then ignores the page, whatever is sent. The **@** button adds
+up to 10 devices, places and dashboards to one message by searching for them, also while the
+page is not shared.
+
+A page says what it shows with `usePageContext()`
+([`pageContext.ts`](../../apps/portal/src/assistant/pageContext.ts)); a tab with a period of
+its own adds to its page. The devices list, a device and its history, a gateway, alerts, a
+dashboard, a data source and the telemetry viewer do so. Pass only what is on screen as names
+and UUIDs, never what is typed into a form: the server looks each item up again with the
+person's permissions, and drops what they may not see. While readings may not go to the AI
+provider, the line leaves out alerts and filters, as the server does.
+
+An answer that looked something up ends with **What this used**: the devices, the reading,
+the period and how many values, never the values themselves.
 
 The platform works fully without AI. Guides and search always work; AI features
 are off until configured.
@@ -53,7 +74,8 @@ These hold for every kind of work:
 - **Stored readings stay here until an administrator allows it**
   ([ADR-068](../adr/ADR-068-readings-to-the-ai-provider.md)). Looking up readings, states
   and alerts sends them to the AI provider, so each organization has a switch, off by
-  default, for those who may update the organization (`PUT readings`; audited as
+  default, for those who may update the organization (**Settings → AI apps → The portal's
+  assistant**, which names the provider; `PUT readings`; audited as
   `assistant.readings_enabled` and `assistant.readings_disabled`). While it is off the tools
   answer `readings_off` before any query, `find_devices` leaves out presence and last seen,
   and alerts and filters of the page stay out of the message. It is read at every call, so
@@ -78,7 +100,7 @@ Each kind has its own prompt and tools:
 
 A conversation holds **subjects**: each profile, data source, automation or general
 question it works on, with its own state and remembered messages. A message says where the
-person is (`page_context: {page, item?}`) and is answered this way:
+person is (`page_context`, with the page, its item and the rest above) and is answered this way:
 
 - **The server chooses what it is about** ([`switching.go`](../../apps/api-go/domain/assistant/switching.go)):
   the work the person chose, the subject they answer, the automation in the open editor,

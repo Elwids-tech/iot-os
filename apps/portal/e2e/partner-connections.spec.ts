@@ -103,7 +103,7 @@ test("a partner application is connected only at operate, in its own organizatio
 test("an administrator switches applications acting for a person on, and sees who connected one", async ({ page }) => {
   const { errors, calls } = await setup(page)
   await page.goto(`/organizations/${org}/settings/ai-apps`)
-  await expect(page.getByRole("heading", { name: "Connected AI apps" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "AI apps", exact: true })).toBeVisible()
   // This deployment offers no AI agents: only the partner switch.
   await expect(page.getByText("Agent access", { exact: true })).toHaveCount(0)
   await page.getByRole("switch", { name: "Allow applications to act for members" }).click()

@@ -30,6 +30,7 @@ import {
   AlertDescription,
 } from "@iot-os/ui/components/alert"
 import { CpuIcon, EllipsisIcon, MoveRightIcon, PlusIcon } from "lucide-react"
+import { usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
 import { RequestError, Confirm } from "../components/forms"
 import {
@@ -169,6 +170,7 @@ export function DeviceWorkspace() {
     },
     [org, deviceUuid, cache, unconfirmed],
   )
+  usePageContext(query.data ? { item: { kind: "device", uuid: query.data.uuid, name: query.data.name } } : null)
   const back = { to: devicePath(org), label: "Devices" }
   if (query.isPending)
     return (

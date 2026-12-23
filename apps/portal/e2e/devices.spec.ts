@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
+import { mockAssistant, openAssistant } from "./assistant-mock"
 import profile from "../../../contracts/definitions/device-profiles/three-phase-energy-meter.v1.json" with { type: "json" }
 import gpsProfile from "../../../contracts/definitions/device-profiles/gps-tracker.v1.json" with { type: "json" }
 
@@ -1243,6 +1244,19 @@ test("history explains failures and jumps to the latest data", async ({ page }, 
   await expect(failure.getByRole("button", { name: "Retry" })).toBeVisible()
   await page.screenshot({ path: info.outputPath("history-failure.png") })
   expect(state.errors).toEqual([])
+})
+
+test("the assistant sees the device and the period its history shows", async ({ page }) => {
+  await setup(page)
+  await mockAssistant(page, { readings: { enabled: true, may_change: false } })
+  await page.goto(`${base}/devices/${meterId}/history`)
+  const panel = await openAssistant(page)
+  await expect(panel.getByRole("button", { name: "Sees Energy Meter Simulator · Last 24 hours" })).toBeVisible()
+  // The period belongs to the history: another tab has none.
+  await page.getByRole("tab", { name: "Overview" }).click()
+  await expect(panel.getByRole("button", { name: "Sees Energy Meter Simulator", exact: true })).toBeVisible()
+  await page.getByRole("link", { name: "Devices", exact: true }).first().click()
+  await expect(panel.getByRole("button", { name: "Sees which page you are on" })).toBeVisible()
 })
 
 test("an empty history range offers the latest data instead of retention advice", async ({ page }, info) => {

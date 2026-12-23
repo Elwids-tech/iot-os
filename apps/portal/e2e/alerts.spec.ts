@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { mockAssistant, openAssistant } from "./assistant-mock";
 
 const org = "18b842d4-dbe9-44b7-a82f-8409bf31401a";
 const gps = "18b842d4-dbe9-44b7-a82f-8409bf314d01";
@@ -839,6 +840,23 @@ test("mobile shows one pane at a time without sideways scroll", async ({ page })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test("the assistant sees the open alert and the filters, once readings may go to the provider", async ({ page }) => {
+  const readings = { enabled: true, may_change: false };
+  await setup(page);
+  await mockAssistant(page, { readings });
+  await page.goto(`${base}/${alertIds.a1}?acknowledged=0`);
+  const panel = await openAssistant(page);
+  const line = panel.getByRole("button", { name: /^Sees/ });
+  await expect(line).toHaveText("Sees GPS demo geofence — GPS tracker · filtered by condition and acknowledged");
+  await line.click();
+  const what = page.getByRole("dialog", { name: "What the assistant sees" });
+  await expect(what.getByRole("listitem").first()).toContainText("Alert");
+  readings.enabled = false;
+  await page.reload();
+  await openAssistant(page);
+  await expect(line).toHaveText("Sees which page you are on");
 });
 
 test("viewers read alerts without management actions", async ({ page }) => {

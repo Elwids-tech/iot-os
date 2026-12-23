@@ -97,6 +97,7 @@ import {
   Trash2Icon,
 } from "lucide-react"
 import { toast } from "sonner"
+import { periodLabel, usePageContext } from "../assistant/pageContext"
 import { api } from "../lib/api"
 import { usePortalOrigin } from "../lib/portal-origin"
 import { Confirm, errorMessage, RequestError } from "../components/forms"
@@ -231,6 +232,14 @@ export function DashboardWorkspace({
   const rangeKey = JSON.stringify(view.range)
   // Absolute ranges stay fixed; relative panels resolve their window per fetch.
   const window = useMemo(() => resolveRange(view.range), [rangeKey])
+  usePageContext({
+    item: { kind: "dashboard", uuid: saved.uuid, name: saved.name },
+    range:
+      view.range.mode === "relative"
+        ? { preset: PRESET_LABELS[view.range.preset], label: PRESET_LABELS[view.range.preset] }
+        : { from: view.range.from, to: view.range.to, label: periodLabel(view.range.from, view.range.to) },
+    editing: dirty,
+  })
   const compare = params.get("compare") === "1"
   const kiosk = params.get("kiosk") === "1"
   const linkOrigin = usePortalOrigin(org)

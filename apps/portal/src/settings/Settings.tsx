@@ -20,6 +20,7 @@ import { MembersPage } from "../members/Members"
 import RoleRoutes, { RolesList } from "../members/Roles"
 import { useAdministration } from "../members/shared"
 import { AiAppsSettings } from "../agents/AiAppsSettings"
+import { useAvailability } from "../assistant/availability"
 import { agentAccessOffered } from "../agents/model"
 import { SecuritySettings } from "./Security"
 import { OrganizationLogoPanel } from "./OrganizationLogo"
@@ -30,6 +31,8 @@ export default function SettingsRoutes() {
   const { org, can, organization } = useAdministration()
   const { capabilities } = useDeviceOrganization()
   const { pathname } = useLocation()
+  // The portal's own assistant has its switch there too (spec 045).
+  const assistant = useAvailability(org).data?.enabled
   const base = `/organizations/${org}/settings`
   const sections = [
     { key: "general", label: "General", to: `${base}/general` },
@@ -39,7 +42,7 @@ export default function SettingsRoutes() {
     ...(organization?.capabilities?.manage_administration ? [{ key: "security", label: "Security", to: `${base}/security` }] : []),
     ...(capabilities.manage ? [{ key: "notifications", label: "Notifications", to: `${base}/notifications` }] : []),
     ...(capabilities.manage ? [{ key: "usage", label: "Usage", to: `${base}/usage` }] : []),
-    ...(agentAccessOffered(organization) ? [{ key: "ai-apps", label: "AI apps", to: `${base}/ai-apps` }] : []),
+    ...(agentAccessOffered(organization) || assistant ? [{ key: "ai-apps", label: "AI apps", to: `${base}/ai-apps` }] : []),
     { key: "my-notifications", label: "My notifications", to: `${base}/my-notifications` },
   ].map((section) => ({ ...section, current: pathname.startsWith(section.to) }))
   const layout = (

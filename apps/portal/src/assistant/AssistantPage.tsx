@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import type { OrganizationOverview } from "@iot-os/api-client"
+import type { AdapterDirectory, OrganizationOverview } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@iot-os/ui/components/card"
 import { PageHeader } from "@iot-os/ui/components/page-header"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { formatAge } from "@iot-os/ui/lib/format"
+import { statusOf } from "@iot-os/ui/lib/status"
 import { cn } from "@iot-os/ui/lib/utils"
 import { ArrowRightIcon, HistoryIcon, PanelRightIcon } from "lucide-react"
+import { useDeviceOrganization } from "../devices/shared"
 import { api } from "../lib/api"
 import { Composer } from "./Composer"
 import { SetupProgress } from "./content/SetupProgress"
@@ -93,7 +95,15 @@ function Start() {
   const choose = useSuggestion()
   // The same facts as Home, without asking the assistant.
   const overview = useQuery({ queryKey: ["overview", org], queryFn: () => api.overview(org), refetchInterval: 30000 })
-  const now = overview.data ? rightNow(overview.data, `/organizations/${encodeURIComponent(org)}`) : []
+  // Data sources, for those who find them in the menu.
+  const { capabilities, query: organization } = useDeviceOrganization()
+  const adapters = useQuery({
+    queryKey: ["adapters", org],
+    queryFn: () => api.deviceAdapters(org),
+    enabled: capabilities.manage && organization.data?.capabilities?.features?.device_adapters === true,
+    refetchInterval: 30000,
+  })
+  const now = overview.data ? rightNow(overview.data, adapters.data?.data ?? [], `/organizations/${encodeURIComponent(org)}`) : []
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-6 md:py-12">
@@ -166,7 +176,7 @@ type Fact = { id: string; tone: "critical" | "warning"; title: string; text: str
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /** Up to three things that wait for someone, the most pressing first. */
-function rightNow(data: OrganizationOverview, base: string): Fact[] {
+function rightNow(data: OrganizationOverview, adapters: AdapterDirectory["data"], base: string): Fact[] {
   const facts: Fact[] = data.alerts.latest_active
     .filter((alert) => !alert.acknowledged)
     .map((alert) => ({
@@ -187,6 +197,18 @@ function rightNow(data: OrganizationOverview, base: string): Fact[] {
       action: "See the devices",
       to: `${base}/devices`,
     })
+  for (const adapter of adapters) {
+    const state = adapter.source_state && statusOf(adapter.source_state.state, "source")
+    if (state?.tone !== "critical" && state?.tone !== "warning") continue
+    facts.push({
+      id: adapter.uuid,
+      tone: state.tone,
+      title: `${adapter.name} is not receiving as it should`,
+      text: `Data source · ${adapter.source_state.label || state.label}`,
+      action: "See the data source",
+      to: `${base}/device-adapters/${adapter.uuid}`,
+    })
+  }
   if (stopped)
     facts.push({
       id: "automations",
