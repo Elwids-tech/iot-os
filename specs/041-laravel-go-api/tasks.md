@@ -1463,6 +1463,13 @@ Notes from building Phase 4:
   graph in the runtime and keeps it as the conversation's one pending proposal. The
   recorder runs PHP's worker against a fake provider that streams; the test replays
   each request in order, a proposal's new id in a tool's result included.
+  Part 12l-5 writes the profile and device onboarding assistants' replies, the last
+  scopes the Go worker refused: the remembered conversation (Laravel AI's tables,
+  replayed to the same provider with its own output), the approval that pauses a reply
+  and resumes it, `ProfileAssistantTools`, `ApplyProfileSection` and the sixteen
+  onboarding actions, with access checked again before every call. What the PHP worker
+  asked and left in the database for some fifty replies is kept in
+  `tests/feature/testdata/kept_replies.json.gz`, so `Test_kept_replies` needs no PHP.
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 

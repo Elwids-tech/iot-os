@@ -135,6 +135,8 @@ def main():
         # The API's role and its own tables, as manage.py's claim makes them.
         call('exec','-T','timescaledb','psql','-U','postgres','-d','iot','-v','ON_ERROR_STOP=1','-q','-c',(RELEASE/'api-go-role.sql').read_text().replace('__API_GO_DB_PASSWORD__', env['API_GO_DB_PASSWORD']))
         call('run','--rm','--no-deps','-T','api','/app/api','migrate','--force')
+        # The state directory's folders, as manage.py makes them on a host.
+        call('run','--rm','--no-deps','-T','--user','0','--entrypoint','sh','api','-c','cd /app/storage && mkdir -p app/private app/public logs && chown -R 33:33 .')
         call('up','-d','api','api-web','portal','admin','default-worker','alerts-worker','assistant-worker','webhooks-worker','automation-worker','scheduler','runtime')
         wait('http://api-web/health/ready')
         wait('http://broker-admin:8082/health/ready')

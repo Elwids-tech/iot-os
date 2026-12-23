@@ -29,8 +29,8 @@ Advanced configuration uses a JSON editor that shares form values with the guide
 controls. Unsupported expressions are preserved and need advanced editing or an
 explicit replacement.
 
-The replies of the [profile assistant](assistant.md#device-profile-assistant), which is
-to draft sections from documentation and samples, are not built yet.
+The [profile assistant](assistant.md#device-profile-assistant) can draft sections
+from documentation and samples; every change is reviewed and saved explicitly.
 
 ## Rules that protect published data
 

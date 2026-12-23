@@ -33,13 +33,12 @@ const (
 	maxWorkflowBytes   = 262144   // DagAuthoring::MAX_WORKFLOW_BYTES
 )
 
-// workerUnported is what a reply says when the worker stopped before it was written,
-// as a reply in a scope this build's worker does not write yet does: RunAssistant::failed's words.
-const workerUnported = "The worker stopped before this response completed. Check the saved draft before retrying."
+// jobStopped is what a reply says when the worker stopped before it was written:
+// RunAssistant::failed's words.
+const jobStopped = "The worker stopped before this response completed. Check the saved draft before retrying."
 
 // RunAssistant is the PHP job of that name on the assistant queue: it writes one reply.
-// Ask Help replies are written (Part 12l); a reply in another scope fails at once, as
-// PHP's job does when its worker stops, so it never waits for the recovery to find it.
+// A reply whose worker stops fails at once, so it never waits for the recovery to find it.
 type RunAssistant struct {
 	Run string `json:"runId"`
 }
@@ -62,7 +61,7 @@ func (j RunAssistant) Failed(ctx context.Context, _ error) error {
 		}
 		now := date.Now(ctx).UTC().Truncate(time.Second)
 		if _, err := db.Exec(ctx, `update public.assistant_runs set status = 'failed', error_code = 'assistant.worker_stopped', error_message = ?,
-			finished_at = ?, updated_at = ? where id = ?::uuid`, workerUnported, now, now, j.Run); err != nil {
+			finished_at = ?, updated_at = ? where id = ?::uuid`, jobStopped, now, now, j.Run); err != nil {
 			return err
 		}
 

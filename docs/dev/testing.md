@@ -9,11 +9,10 @@ Passing tests and typechecks do not update what Docker serves.
 
 | What | Command | Notes |
 | --- | --- | --- |
-| TypeScript + Go static checks | `./taskw lint` | `pnpm lint` (turbo: `tsc` everywhere, plus the design-system guardrails in portal and admin) and `go vet ./...` |
+| TypeScript + Go static checks | `./taskw lint` | `pnpm lint` (turbo: `tsc` everywhere, plus the design-system guardrails in portal and admin), `go vet ./...` in the runtime and the API, and `gofmt` in the API |
 | TypeScript + Go tests | `./taskw test` | `pnpm test` (turbo: Vitest in portal, ui, charts; admin Playwright with a Vite dev server; integration-sdk and vertical-demo node tests) and `go test ./...` |
 | Runtime only | `./taskw runtime:test` | |
-| API | `tooling/api-go/prepare-test-db`, then `cd apps/api-go && GOWORK=off go test -count=1 ./...` | Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server with TimescaleDB. Not part of `./taskw test` ([below](#the-api)) |
-| API static checks | `cd apps/api-go && gofmt -l . && GOWORK=off go vet ./...` | Not part of `./taskw lint`. `gofmt -l` must print nothing |
+| API | `./taskw api:test` | `tooling/api-go/prepare-test-db`, then `GOWORK=off go test -count=1 ./...` in `apps/api-go`. Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server with TimescaleDB. Not part of `./taskw test` ([below](#the-api)) |
 | API contract | `node tooling/contracts/check-openapi.mjs` | The document is written by hand; `--write` puts it in its written form ([below](#the-api)) |
 | API conformance | `node tooling/api-conformance.mjs --report` | After the API's tests: every operation must be `correct`. `--stack http://127.0.0.1:8001` probes a running API |
 | Leak test of a running API | `node tooling/verify-api-isolation.mjs --requests 10000` | Reads seeded people's data, writes nothing ([below](#the-api)) |

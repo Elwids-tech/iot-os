@@ -435,9 +435,24 @@ func RenewAdapterProposal(r *web.Request) *web.Response {
 	if busy {
 		return api.Message(http.StatusConflict, "Wait for the current response before deciding.")
 	}
+	made, err := renewAdapterProposal(r, proposal.ID, nil)
+	if err != nil {
+		return answered(r, err)
+	}
+	view, err := adapterProposalView(r, made)
+	if err != nil {
+		return failed(r, err)
+	}
+
+	return respondData(view, http.StatusOK)
+}
+
+// renewAdapterProposal is OnboardingProposals::renew: the change made again for the
+// draft as it is now, and the old proposal rejected.
+func renewAdapterProposal(ctx context.Context, id int64, runID *string) (*adapterProposalRow, error) {
 	var made *adapterProposalRow
-	err = db.Transaction(r, func(ctx context.Context) error {
-		old, err := adapterProposalWhere(ctx, `id = ? for update`, proposal.ID)
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		old, err := adapterProposalWhere(ctx, `id = ? for update`, id)
 		if err != nil {
 			return err
 		}
@@ -492,7 +507,7 @@ func RenewAdapterProposal(r *web.Request) *web.Response {
 			code = *old.Code
 		}
 		source = decoded(old.Source)
-		made, err = createAdapterProposal(ctx, old.ConversationID, found[0], old.UserID, []any{"kind", "change", "device_adapter_id", php.Int(draft.ID),
+		made, err = createAdapterProposal(ctx, old.ConversationID, runID, found[0], old.UserID, []any{"kind", "change", "device_adapter_id", php.Int(draft.ID),
 			"draft_revision", php.Int(draft.DraftRevision), "code", code, "source", source, "fixtures", fixtures, "removed_fixtures", removedValue,
 			"summary", old.Summary, "evidence", evidence})
 		if err != nil {
@@ -503,19 +518,15 @@ func RenewAdapterProposal(r *web.Request) *web.Response {
 		return err
 	})
 	if err != nil {
-		return answered(r, err)
-	}
-	view, err := adapterProposalView(r, made)
-	if err != nil {
-		return failed(r, err)
+		return nil, err
 	}
 
-	return respondData(view, http.StatusOK)
+	return made, nil
 }
 
 // createAdapterProposal is OnboardingProposals::create: the proposal stored, hashed over
 // its content, and announced in the conversation.
-func createAdapterProposal(ctx context.Context, conversationID string, organization, user int64, pairs []any) (*adapterProposalRow, error) {
+func createAdapterProposal(ctx context.Context, conversationID string, runID *string, organization, user int64, pairs []any) (*adapterProposalRow, error) {
 	content := php.NewObject()
 	for i := 0; i < len(pairs); i += 2 {
 		if pairs[i+1] != nil {
@@ -541,10 +552,10 @@ func createAdapterProposal(ctx context.Context, conversationID string, organizat
 	}
 	column := func(key string) any { return content.Values[key] }
 	now := date.Now(ctx).UTC().Truncate(time.Second)
-	id, err := db.SelectOne[int64](ctx, `insert into public.device_adapter_proposals (uuid, kind, device_adapter_id, draft_revision, code, source, fixtures, removed_fixtures,
+	id, err := db.SelectOne[int64](ctx, `insert into public.device_adapter_proposals (uuid, kind, name, artifact_uuid, device_adapter_id, draft_revision, code, source, fixtures, removed_fixtures,
 		summary, evidence, content_hash, status, organization_id, conversation_id, user_id, created_at, updated_at)
-		values (?::uuid, ?, ?, ?, ?, ?::json, ?::json, ?::json, ?, ?::json, ?, 'pending', ?, ?::uuid, ?, ?, ?) returning id`,
-		uuid.NewString(), column("kind"), column("device_adapter_id"), column("draft_revision"), column("code"), stored("source"), stored("fixtures"), stored("removed_fixtures"),
+		values (?::uuid, ?, ?, ?::uuid, ?, ?, ?, ?::json, ?::json, ?::json, ?, ?::json, ?, 'pending', ?, ?::uuid, ?, ?, ?) returning id`,
+		uuid.NewString(), column("kind"), column("name"), column("artifact_uuid"), column("device_adapter_id"), column("draft_revision"), column("code"), stored("source"), stored("fixtures"), stored("removed_fixtures"),
 		summary, php.EncodeStored(evidence, false), hash, organization, conversationID, user, now, now)
 	if err != nil {
 		return nil, err
@@ -554,7 +565,7 @@ func createAdapterProposal(ctx context.Context, conversationID string, organizat
 		return nil, err
 	}
 	payload := object("uuid", made.UUID, "kind", made.Kind, "summary", made.Summary, "content_hash", made.ContentHash, "draft_revision", made.DraftRevision)
-	if err := emit(ctx, conversationID, nil, "adapter_proposal", payload); err != nil {
+	if err := emit(ctx, conversationID, runID, "adapter_proposal", payload); err != nil {
 		return nil, err
 	}
 

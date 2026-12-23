@@ -52,44 +52,87 @@ These hold for every assistant surface:
 
 | Scope | Where | Tools |
 | --- | --- | --- |
-| `profile` | Device profiles and the Add device wizard; any page through **Create a device profile** | None yet: replies are not written (below) |
+| `profile` | Device profiles and the Add device wizard; any page through **Create a device profile** | Read the profile schema and authorized profiles, sources and retained facts; ask structured questions; preview and validate a section; apply an approved section; offer a firmware starter card ([`profiletools.go`](../../apps/api-go/domain/assistant/profiletools.go)) |
 | `automation` | Automation editor; any page through an automation suggestion | Read the node registry, applied configurations, controllable settings and geofences; propose a compiler-validated graph ([`workflowtools.go`](../../apps/api-go/domain/assistant/workflowtools.go)) |
-| `onboarding` | Ask on Add device and device adapter pages; **Ask the assistant** on an adapter's setup steps, or in its ⋯ menu once it is live | None yet: replies are not written (below) |
+| `onboarding` | Ask on Add device and device adapter pages; **Ask the assistant** on an adapter's setup steps, or in its ⋯ menu once it is live | Ask how the device sends data and recommend the path; find adapters and profiles; propose reusing or creating an adapter; draft a missing profile with the profile tools; read samples; run Fetch now read-only; test decoder code; propose decoder, non-secret settings and fixtures; point to the next step; offer a firmware starter card ([`onboardingtools.go`](../../apps/api-go/domain/assistant/onboardingtools.go)) |
 | `help` | Any page, through **Ask how to use the portal** or a question about the page | No tools; answers only from approved guide excerpts |
 
-> **Not built: replies of the profile and onboarding assistants.** The worker
-> ([`worker.go`](../../apps/api-go/domain/assistant/worker.go)) writes replies for `help` and `automation`
-> only. A message in a `profile` or `onboarding` conversation is accepted and then its
-> reply fails. Everything else about those two works: conversations, files, and deciding
-> on the proposals a conversation already holds.
+Asked for firmware ("ESP32 firmware for the water meter"), the profile and onboarding
+assistants confirm only what they cannot infer (the profile, the target, and whether the
+device connects directly or behind a gateway) and call `offer_firmware`
+([`domain/firmware/assistant.go`](../../apps/api-go/domain/firmware/assistant.go),
+spec 027 US5). It checks `DeviceProfile.view`, a published revision and the target's
+roles, stores `onboarding_state.firmware_offer` and returns names only. The card's
+**Download starter** posts `firmware/starters` with the person's own session, and shows
+only while the assistant is enabled. Connection settings and full kits are never
+offered: the assistant sends the person to the device's or gateway's Firmware.
 
 The telemetry viewer's **AI troubleshoot** is a separate one-shot request on one
 captured sample ([devices](devices.md#telemetry-viewer)).
 
 ### Device onboarding assistant
 
-Its replies are not built (above). What it is to do is in
-[spec 020](../../specs/020-http-adapter-sources/spec.md) (choosing the path, drafting an
-adapter), [spec 027](../../specs/027-firmware-starter-kits/spec.md) (offering firmware) and
-[spec 038](../../specs/038-opc-ua-connector/spec.md) (OPC UA point maps).
+Spec 020 replaced the adapter assistant with one assistant for onboarding any device
+([`onboardingreply.go`](../../apps/api-go/domain/assistant/onboardingreply.go)).
+It asks how the device sends data, with choices, then recommends a path:
 
-What works is a proposal a conversation already holds
-([`adapterproposals.go`](../../apps/api-go/domain/assistant/adapterproposals.go)). It is a card in the
-chat; **Review** opens its code, settings and samples beside the current draft. Applying it
-saves one draft revision. A change is pinned to the draft revision it was made against: once
-the draft moves on, its card says so and Apply turns off. **Make it for the current draft**
-makes the same change again against today's draft and retires the old card, and **Dismiss**
-stays on. An adapter keeps at most 10 sample fixtures. Existing adapter conversations
-continue as onboarding conversations (`scope=adapter` is accepted as an alias).
+- **Direct** (the device speaks Sparkplug B) or **gateway**: it explains and opens
+  **Add device** in that mode. It creates nothing.
+- **Adapter**: it picks the source (devices publish to the tenant broker, vendor MQTT
+  broker, webhook, or polling a vendor API), reuses an adapter that fits or proposes a
+  new draft, and drafts the device profile in the same conversation when none fits.
+
+On an adapter it reads captured samples and attached documents, may run **Fetch now**
+itself (read-only, within the adapter's 6-a-minute limit), tests decoder code against
+samples, and proposes one change at a time: decoder, non-secret source settings and
+fixtures together. A proposal is a card in the chat; **Review** opens its code,
+settings and samples beside the current draft. Applying a proposal saves one draft
+revision, and applying a new adapter opens its workbench beside the panel. A change is
+pinned to the draft revision it was made against: once the draft moves on (a save, or
+another applied proposal), its card says so and Apply turns off. **Make it for the
+current draft** on the card makes the same change again against today's draft and
+retires the old card; the assistant does the same with its `repropose` action, since
+it sees each pending card and whether it is outdated. **Dismiss** stays on, and
+**Dismiss outdated proposals** clears several at once. Dismissing an outdated change
+does not ask the assistant to reply (dismissing a current one does).
+
+An adapter keeps at most 10 sample fixtures. The assistant sees every saved sample by
+number (topic and the start of its payload). A change that would take the adapter past
+10 is refused before it is shown; the assistant then proposes the same change with
+`remove_fixtures`, swapping out saved samples the new ones make redundant, and the card
+and **Review** list both what is added and what is removed. Applying the card is the
+person's approval. Samples carried over from an inline test that would not fit are left
+out instead. A decoder is proposed only after that exact code passed a test in the
+conversation. Proposals have no admin action: the person decides each one. Credentials and
+webhook secrets go in the form, never the chat; the assistant never sees them and
+does not repeat text that looks like one. Running the gating test, deploying,
+activating devices and resetting a cursor stay with the person; the assistant offers
+a button to the step instead. Existing adapter conversations continue as onboarding
+conversations (`scope=adapter` is accepted as an alias for one release).
+
+For OPC UA servers (spec 038 US5, FR-044) it sees the organization's saved connections
+(name, address and state, never secrets) and has three more actions, each re-checking
+`Device.manage`: `opcua_browse` lists a folder of a connection's tree or searches below
+it, `opcua_read` reads up to 50 current values with their quality, both held to the
+connection's browse rate and trimmed to the context limit, and
+`propose_point_map` proposes collecting points, as a change to the bound OPC UA data
+source or as a new data source for a published device type. The map is checked like a
+saved one (the contract, the device type's readings, the organization's point limit)
+before the card is shown, and the card lists the equipment and readings with what
+changes. Applying it saves a draft; the review check against the server, deploying
+and activating stay with the person. It has no action to accept a certificate, see a
+secret, deploy or activate.
 
 ### Device profile assistant
 
-Its replies are not built (above). A proposal covers one section of a profile: identity,
-parameters, groups or calculations. **Review section** opens it; edited fields are
-revalidated into a new proposal. **Save this section** applies the exact reviewed proposal
-to the draft, atomically and idempotently
-([`proposals.go`](../../apps/api-go/domain/assistant/proposals.go)). It is blocked while a form on the page
-has unsaved changes. Publishing stays in the normal publication flow.
+Describe the device, paste sample data or attach documentation. The assistant asks
+required questions first (up to three at a time, with suggestions, free text, "I
+don't know yet" and "Skip for now"), keeps extracted facts with their provenance,
+and prepares one section at a time: identity, parameters, groups or calculations.
+**Review section** opens the proposal; edited fields are revalidated into a new
+proposal. **Save this section** applies the exact reviewed proposal to the draft,
+atomically and idempotently. It is blocked while a form on the page has unsaved
+changes. Publishing stays in the normal publication flow.
 
 Files: PDF (including scans), PNG, JPEG, WebP, text, Markdown, JSON and CSV; 10 MiB
 per file, five per message, 25 MiB combined, 100 PDF pages. Files are private,

@@ -97,7 +97,7 @@ func run(ctx context.Context, telemetry, dashboard bool) (err error) {
 func connect(ctx context.Context) (*pgx.Conn, error) {
 	address := os.Getenv("DATABASE_URL")
 	if address == "" {
-		address = "postgres://iot_os:iot_os@127.0.0.1:" + orElse(os.Getenv("IOT_POSTGRES_PORT"), "5432") + "/iot_os?sslmode=disable"
+		address = "postgres://iot_os:" + orElse(os.Getenv("IOT_POSTGRES_PASSWORD"), "iot_os_dev_only") + "@127.0.0.1:" + orElse(os.Getenv("IOT_POSTGRES_PORT"), "15432") + "/iot_os?sslmode=disable"
 	}
 	config, err := pgx.ParseConfig(address)
 	if err != nil {

@@ -121,13 +121,19 @@ func (refusedIn) Error() string { return "refused" }
 
 func refuse(answer *web.Response) error { return refusedIn{answer} }
 
-// answered is the answer an error carries, or a failure.
-func answered(r *web.Request, err error) *web.Response {
+// answerIn is the answer an error carries, or nil.
+func answerIn(err error) *web.Response {
 	var carried refusedIn
 	if errors.As(err, &carried) {
 		return carried.answer
 	}
-	if answer := input.AnswerOf(err); answer != nil {
+
+	return input.AnswerOf(err)
+}
+
+// answered is the answer an error carries, or a failure.
+func answered(r *web.Request, err error) *web.Response {
+	if answer := answerIn(err); answer != nil {
 		return answer
 	}
 
@@ -151,22 +157,23 @@ func Preview(r *web.Request) *web.Response {
 	if busy {
 		return api.Message(http.StatusConflict, "Wait for the current response before editing its proposal.")
 	}
-	proposal, answer := makeProposal(r, in, c, allFields(r), nil)
-	if answer != nil {
-		return answer
+	proposal, err := makeProposal(r, in, c, allFields(r), nil)
+	if err != nil {
+		return answered(r, err)
 	}
 
 	return respondData(proposalData(proposal), http.StatusCreated)
 }
 
-// makeProposal is ProfileProposalService::preview.
-func makeProposal(r *web.Request, in *access.Context, c *conversation, fields *php.Object, runID *string) (*proposalRow, *web.Response) {
-	if refused, err := mayWrite(r, in, c); err != nil || refused != nil {
+// makeProposal is ProfileProposalService::preview; a refusal is an error that carries its
+// answer.
+func makeProposal(ctx context.Context, in *access.Context, c *conversation, fields *php.Object, runID *string) (*proposalRow, error) {
+	if refused, err := mayWrite(ctx, in, c); err != nil || refused != nil {
 		if err != nil {
-			return nil, failed(r, err)
+			return nil, err
 		}
 
-		return nil, refused
+		return nil, refuse(refused)
 	}
 	if invalid := rules.Validate(fields, [][2]string{
 		{"section", "required|in:identity,parameters,groups,calculations"},
@@ -179,7 +186,7 @@ func makeProposal(r *web.Request, in *access.Context, c *conversation, fields *p
 		{"evidence.*.location", "nullable|string|max:255"},
 		{"evidence.*.note", "nullable|string|max:1000"},
 	}); invalid.Any() {
-		return nil, invalid.Response()
+		return nil, refuse(invalid.Response())
 	}
 	section := rules.String(fields.Values["section"])
 	evidence, _ := php.ObjectOf(fields.Values["evidence"])
@@ -189,25 +196,25 @@ func makeProposal(r *web.Request, in *access.Context, c *conversation, fields *p
 			item, _ := php.ObjectOf(evidence.Values[key])
 			evidenceList = append(evidenceList, item)
 			if source := item.Values["source_id"]; source != nil && rules.String(source) != "" {
-				known, err := db.SelectOne[bool](r, `select exists (select 1 from public.assistant_sources where conversation_id = ?::uuid and id::text = lower(?))`, c.ID, rules.String(source))
+				known, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.assistant_sources where conversation_id = ?::uuid and id::text = lower(?))`, c.ID, rules.String(source))
 				if err != nil {
-					return nil, failed(r, err)
+					return nil, err
 				}
 				if !known {
-					return nil, api.Message(http.StatusUnprocessableEntity, "A cited source is unavailable in this conversation.")
+					return nil, refuse(api.Message(http.StatusUnprocessableEntity, "A cited source is unavailable in this conversation."))
 				}
 			}
 		}
 	}
 	changes, _ := php.ObjectOf(fields.Values["changes"])
 	if c.DeviceProfileID == nil && section != "identity" {
-		return nil, api.Message(http.StatusUnprocessableEntity, "Approve the profile identity before adding its sections.")
+		return nil, refuse(api.Message(http.StatusUnprocessableEntity, "Approve the profile identity before adding its sections."))
 	}
 	if section == "identity" && len(changes.Keys) != 1 {
-		return nil, api.Message(http.StatusUnprocessableEntity, "Identity proposals contain one change.")
+		return nil, refuse(api.Message(http.StatusUnprocessableEntity, "Identity proposals contain one change."))
 	}
 	var made *proposalRow
-	err := db.Transaction(r, func(ctx context.Context) error {
+	err := db.Transaction(ctx, func(ctx context.Context) error {
 		locked, err := db.Select[conversation](ctx, `select `+conversationColumns+` where c.id = ?::uuid for update of c`, c.ID)
 		if err != nil || len(locked) == 0 {
 			return cmpErr(err)
@@ -279,7 +286,7 @@ func makeProposal(r *web.Request, in *access.Context, c *conversation, fields *p
 		return err
 	})
 	if err != nil {
-		return nil, answered(r, err)
+		return nil, err
 	}
 
 	return made, nil

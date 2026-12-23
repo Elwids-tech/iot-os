@@ -213,6 +213,10 @@ reviewed point map instead of a decoder ([spec 038](../../specs/038-opc-ua-conne
 - **Failure reasons** a connection reports, with their fix: `unreachable`,
   `address_not_allowed`, `server_certificate_changed`, `client_certificate_untrusted`,
   `sign_in_refused`, `server_busy`, `clock_difference` and `timeout`.
+- **The assistant** browses and searches a connection's tree, reads current values and
+  proposes point maps (a change to the bound data source, or a new data source for a
+  published device type), checked like a saved map. It never sees secrets and cannot
+  accept a certificate, deploy or activate ([assistant](assistant.md)).
 - Discovery and Add device name an OPC UA source by its equipment, as the Devices tab
   does.
 
@@ -334,9 +338,10 @@ source, the decoder and the devices it feeds at a glance, each opening its tab
 when a saved draft is not live yet. The header names a source or publisher only
 when it is not connected.
 
-**Ask the assistant** is beside the steps during setup, in the adapter's ⋯ menu once it
-is live, and in the header of every adapter page, but the onboarding assistant's replies
-are [not built yet](assistant.md#device-onboarding-assistant).
+The **device onboarding assistant**
+([assistant](assistant.md#device-onboarding-assistant)) walks the same steps in the
+workspace panel: **Ask the assistant** beside the steps during setup, in the
+adapter's ⋯ menu once it is live, or the header **Assistant** on any adapter page.
 
 1. Create an adapter: pick a published profile and name the reusable device-type
    adapter. Once devices are active through it, the adapter can move only to another
@@ -351,7 +356,9 @@ are [not built yet](assistant.md#device-onboarding-assistant).
    request with its credentials, checked with **Fetch now**.
 3. Capture samples: webhook deliveries, Fetch now records and discovered sources can
    be added to the fixtures in one click, with the input fields the decoder will see.
-4. Write the decoder.
+4. Write the decoder, or let the onboarding assistant draft it from the samples and
+   documentation. Assistant changes are proposals you apply to the draft; the
+   assistant cannot deploy.
 5. Test the exact revision. Only a revision that passed its test can be deployed.
    An adapter has one draft: saving edits it in place, and a change to its content
    clears its test result. Once a deployment uses the draft it is kept exactly as
@@ -378,7 +385,8 @@ are [not built yet](assistant.md#device-onboarding-assistant).
    choice applies to the first activation only, and kept readings neither mark the
    device online nor trigger automations, which start after them. The same **Activate** appears
    wherever the source shows up: the adapter's Devices tab, **Discovery** and
-   **Add device** (which list it by serial, not by its `src-…` Sparkplug ID). Adapter sources never go through
+   **Add device** (which list it by serial, not by its `src-…` Sparkplug ID), and the
+   onboarding assistant once serials are waiting. Adapter sources never go through
    manual mapping: the device configuration page does not offer them, and the API
    refuses them for a device not activated through the adapter, so readings always
    keep their installation and adapter revision.

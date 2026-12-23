@@ -62,9 +62,9 @@ func Test_assistant_message(t *testing.T) {
 	}
 }
 
-// Until the Go worker writes a profile's replies, such a reply fails at once and gives
-// back the allowance it held, as PHP's job does when its worker stops.
-func Test_assistant_profile_reply_fails_until_its_agent_is_ported(t *testing.T) {
+// A reply whose worker stopped fails at once and spends the allowance it held, as PHP's
+// job does.
+func Test_assistant_reply_whose_worker_stopped(t *testing.T) {
 	client := tests.New(t)
 	exec(t, client, `insert into public.assistant_budgets (day, spent_usd, reserved_usd) values (current_date, 1, 0.25)`)
 	exec(t, client, `insert into public.assistant_conversations (id, organization_id, user_id, title, scope, created_at, updated_at)
@@ -73,9 +73,6 @@ func Test_assistant_profile_reply_fails_until_its_agent_is_ported(t *testing.T) 
 	exec(t, client, `insert into public.assistant_runs (id, conversation_id, request_id, status, prompt, reserved_usd, created_at, updated_at)
 		values ('b5c0ffee-0000-4000-8000-0000000001b1', 'b5c0ffee-0000-4000-8000-0000000000c1', 'b5c0ffee-0000-4000-8000-0000000002c1', 'queued', 'Hi', 0.25, now(), now())`)
 	job := assistant.RunAssistant{Run: "b5c0ffee-0000-4000-8000-0000000001b1"}
-	if err := job.Handle(client.Context()); err == nil {
-		t.Fatal("the job wrote a reply")
-	}
 	if err := job.Failed(client.Context(), nil); err != nil {
 		t.Fatal(err)
 	}

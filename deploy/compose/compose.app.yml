@@ -106,7 +106,7 @@ services:
 
   # Brings the platform's schema and its permissions up to date, as the role that owns the
   # database, and exits. The API's own role cannot change `public`, so a rebuilt API with a
-  # new migration needs this first: `up --no-deps api-migrate api`.
+  # new migration needs this first: `up --no-deps api-migrate api-role api`.
   api-migrate:
     image: *api-image
     build: *api-build
