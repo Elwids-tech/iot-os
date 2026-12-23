@@ -393,9 +393,9 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 	var fresh bool
 	var refused *web.Response
 	err := db.Transaction(r, func(ctx context.Context) error {
-		locked, err := db.Select[conversation](ctx, `select `+conversationColumns+` where c.id = ?::uuid for update of c`, c.ID)
-		if err != nil || len(locked) == 0 {
-			return cmpErr(err)
+		locked, err := c.locked(ctx)
+		if err != nil {
+			return err
 		}
 		existing, err := db.Select[run](ctx, `select `+runColumns+` where conversation_id = ?::uuid and request_id = ?::uuid`, c.ID, plan.request)
 		if err != nil {
@@ -413,7 +413,7 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			refused = api.Message(http.StatusServiceUnavailable, "The assistant is not configured on this server. You can continue editing manually.")
 			return errRolledBack
 		}
-		if locked[0].Scope == "help" && !settings.From(r).Assistant.HelpEnabled {
+		if locked.Scope == "help" && !settings.From(r).Assistant.HelpEnabled {
 			refused = api.Message(http.StatusServiceUnavailable, "Ask Help is unavailable. You can continue reading the guides.")
 			return errRolledBack
 		}
@@ -436,15 +436,15 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			refused = answer
 			return errRolledBack
 		}
-		state, isArray := php.ObjectOf(decoded(locked[0].OnboardingState))
+		state, isArray := php.ObjectOf(decoded(locked.OnboardingState))
 		if !isArray {
 			state = php.NewObject()
 		}
-		workflowID := locked[0].AutomationWorkflowID
+		workflowID := locked.AutomationWorkflowID
 		if plan.target != nil {
 			workflow, _ := php.ObjectOf(plan.target.Values["workflow"])
 			if uuid, named := workflow.Values["uuid"].(string); named && uuid != "" {
-				found, err := db.Select[int64](ctx, `select id from public.automation_workflows where organization_id = ? and uuid::text = lower(?) limit 1`, locked[0].OrganizationID, uuid)
+				found, err := db.Select[int64](ctx, `select id from public.automation_workflows where organization_id = ? and uuid::text = lower(?) limit 1`, locked.OrganizationID, uuid)
 				if err != nil {
 					return err
 				}
@@ -452,15 +452,20 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 					refused = api.Message(http.StatusNotFound, "No query results for model [App\\Domain\\Automation\\Models\\Workflow].")
 					return errRolledBack
 				}
-				if workflowID != nil && *workflowID != found[0] {
+				taken, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.assistant_subjects where conversation_id = ?::uuid and id <> ?::uuid
+					and kind = 'automation' and automation_workflow_id = ?)`, c.ID, locked.SubjectID, found[0])
+				if err != nil {
+					return err
+				}
+				if workflowID != nil && *workflowID != found[0] || workflowID == nil && locked.HadTarget || taken {
 					refused = api.Message(http.StatusConflict, "Start a new conversation for a different workflow.")
 					return errRolledBack
 				}
 				workflowID = &found[0]
 			}
 			state.Set("target", plan.target)
-			if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and status = 'pending'`,
-				date.Now(ctx).UTC().Truncate(time.Second), c.ID); err != nil {
+			if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and `+ofSubject+` and status = 'pending'`,
+				date.Now(ctx).UTC().Truncate(time.Second), c.ID, locked.SubjectID); err != nil {
 				return err
 			}
 		}
@@ -475,16 +480,19 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 		}
 		state.Set("questions", php.List{})
 		now := date.Now(ctx).UTC().Truncate(time.Second)
-		// Eloquent saves, and touches, only what changed.
-		stored := php.EncodeStored(state, false)
-		if _, err := db.Exec(ctx, `update public.assistant_conversations set onboarding_state = ?::json, automation_workflow_id = ?,
-			updated_at = case when onboarding_state::jsonb is distinct from ?::jsonb or automation_workflow_id is distinct from ? then ? else updated_at end
-			where id = ?::uuid`, stored, workflowID, stored, workflowID, now, c.ID); err != nil {
+		if _, err := db.Exec(ctx, `update public.assistant_subjects set state = ?::json, automation_workflow_id = ?, had_target = had_target or ?, updated_at = ?
+			where id = ?::uuid`, php.EncodeStored(state, false), workflowID, workflowID != nil, now, locked.SubjectID); err != nil {
+			return err
+		}
+		if err := locked.used(ctx); err != nil {
+			return err
+		}
+		if err := locked.mirror(ctx, false); err != nil {
 			return err
 		}
 		var evidence any
 		if plan.evaluation != "" {
-			captured, answer, err := captureEvidence(ctx, &locked[0], workflowID, plan.evaluation)
+			captured, answer, err := captureEvidence(ctx, locked, workflowID, plan.evaluation)
 			if err != nil {
 				return err
 			}
@@ -510,9 +518,9 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			helpContext = php.EncodeStored(plan.helpContext, false)
 		}
 		created, err := db.Select[run](ctx, `insert into public.assistant_runs (id, conversation_id, request_id, prompt, source_ids, decisions, help_context, execution_context,
-			reserved_usd, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?::json, ?::json, ?::json, ?::json, ?, ?, ?)
+			reserved_usd, subject_id, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?::json, ?::json, ?::json, ?::json, ?, ?::uuid, ?, ?)
 			returning `+strings.TrimSuffix(runColumns, ` from public.assistant_runs`),
-			runID.String(), c.ID, plan.request, plan.prompt, php.EncodeStored(sources, false), decisions, helpContext, evidence, reserved, now, now)
+			runID.String(), c.ID, plan.request, plan.prompt, php.EncodeStored(sources, false), decisions, helpContext, evidence, reserved, locked.SubjectID, now, now)
 		if err != nil {
 			return err
 		}

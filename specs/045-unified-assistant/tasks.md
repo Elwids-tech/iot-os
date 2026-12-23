@@ -33,7 +33,7 @@ Run the touched suites before pushing.
 
 - [x] T001 Write spec, plan, research, data model, contracts, quickstart and tasks in specs/045-unified-assistant/
 - [x] T002 Write docs/adr/ADR-067-one-assistant-many-subjects.md and docs/adr/ADR-068-readings-to-the-ai-provider.md, index them in docs/adr/README.md, update principle V in .specify/memory/constitution.md, docs/roadmap.md and the status of specs/019-dashboard-assistant/spec.md
-- [ ] T003 Run `python3 tooling/docs/check_links.py`, open PR 1 with specs/045-unified-assistant/ and merge it
+- [x] T003 Run `python3 tooling/docs/check_links.py`, open PR 1 with specs/045-unified-assistant/ and merge it
 
 ## Phase 2: Foundational (PR 2, API: subjects, same behaviour)
 
@@ -42,22 +42,22 @@ story except PR 8.
 
 ### Tests first
 
-- [ ] T004 [P] Migration test in apps/api-go/tests/feature/assistant_subjects_test.go: from a database with conversations of all four scopes, replies, files and pending profile and adapter proposals, the counts are equal before and after, each reply and proposal has the subject of its conversation, and `help` became `general` (SC-008)
-- [ ] T005 Rules test in apps/api-go/tests/feature/assistant_subjects_test.go: one `general` subject per conversation, one subject per target, a target set once and never changed, a deleted target shown as removed, and a proposal of one subject refused when sent with another
-- [ ] T006 Isolation test in apps/api-go/tests/feature/assistant_subjects_test.go: another person, another organization and a member who lost the subject's permission; the last keeps the text, gets `state: null`, and cannot decide its proposals
-- [ ] T007 [P] List tests in apps/api-go/tests/feature/assistant_conversations_test.go: one list of every kind, `query` over titles and messages, `subject_kind` with `subject_uuid`, `cursor` with 50 a page, rename with `title` "1 to 120 characters", and `scope` answering as today
+- [x] T004 [P] Migration test in apps/api-go/tests/feature/assistant_subjects_test.go: from a database with conversations of all four scopes, replies, files and pending profile and adapter proposals, the counts are equal before and after, each reply and proposal has the subject of its conversation, and `help` became `general` (SC-008)
+- [x] T005 Rules test in apps/api-go/tests/feature/assistant_subjects_test.go: one `general` subject per conversation, one subject per target, a target set once and never changed, a deleted target shown as removed, and a proposal of one subject refused when sent with another
+- [x] T006 Isolation test in apps/api-go/tests/feature/assistant_subjects_test.go: another person, another organization and a member who lost the subject's permission; the last keeps the text, gets `state: null`, and cannot decide its proposals
+- [x] T007 [P] List tests in apps/api-go/tests/feature/assistant_conversations_test.go: one list of every kind, `query` over titles and messages, `subject_kind` with `subject_uuid`, `cursor` with 50 a page, rename with `title` "1 to 120 characters", and `scope` answering as today
 
 ### Implementation
 
-- [ ] T008 Add the step 1 migration to apps/api-go/database/platform/platform.go as [data-model.md](data-model.md#step-1-conversations-and-subjects): `assistant_subjects` with its unique indexes, `share_page` default true, `titled_by_person` default false, nullable `subject_id`, `page_context` and `evidence`, `assistant_activity`, and the backfill. Rerun tooling/api-go/prepare-test-db
-- [ ] T009 Create apps/api-go/domain/assistant/subject.go: load, make, find by target, set the target once, `last_used_at`, and today's `allowed()` rules per kind (depends on T008)
-- [ ] T010 Load `conversation` through a subject in apps/api-go/domain/assistant/conversations.go, so its `Scope`, target, state and memory fields come from the subject and new subjects are written there. A conversation made with the old fields still writes the old columns (depends on T009)
-- [ ] T011 Move every scope check to the subject of the reply or proposal in apps/api-go/domain/assistant/{adapterproposals,messages,onboardingtools,proposals,sources,worker,workflowtools}.go, and lock the subject with the conversation where a proposal is applied (depends on T010)
-- [ ] T012 `Index` with search, subject filter and cursor, `Show` with `subjects` and `share_page`, and a new `Update` for `PATCH conversations/{c}` in apps/api-go/domain/assistant/conversations.go, with the route in apps/api-go/routes/api.go (depends on T011)
-- [ ] T013 `Destroy` for every kind, automation included, with its files, and 409 while a reply runs, in apps/api-go/domain/assistant/conversations.go; add the new tables to apps/api-go/domain/administration/platformdeletion.go and its test (depends on T012)
-- [ ] T014 [P] Describe the changes of [contracts/api.md](contracts/api.md#conversations-step-1) in contracts/openapi/openapi.json and refresh apps/api-go/conformance/ported.json
-- [ ] T015 [P] Subject types and `renameConversation` in packages/api-client/src/assistant.ts and index.ts
-- [ ] T016 Run the whole Go suite and conformance report, with apps/api-go/tests/feature/kept_assistant_test.go and kept_replies_test.go unchanged, then rebuild the API family with `api-migrate api-role` and check quickstart 4 on the stack
+- [x] T008 Add the step 1 migration to apps/api-go/database/platform/platform.go as [data-model.md](data-model.md#step-1-conversations-and-subjects): `assistant_subjects` with its unique indexes, `share_page` default true, `titled_by_person` default false, nullable `subject_id`, `page_context` and `evidence`, `assistant_activity`, and the backfill. Rerun tooling/api-go/prepare-test-db
+- [x] T009 Create apps/api-go/domain/assistant/subject.go: load, make, find by target, set the target once, `last_used_at`, and today's `allowed()` rules per kind (depends on T008)
+- [x] T010 Load `conversation` through a subject in apps/api-go/domain/assistant/conversations.go, so its `Scope`, target, state and memory fields come from the subject and new subjects are written there. A conversation made with the old fields still writes the old columns (depends on T009)
+- [x] T011 Move every scope check to the subject of the reply or proposal in apps/api-go/domain/assistant/{adapterproposals,messages,onboardingtools,proposals,sources,worker,workflowtools}.go, and lock the subject with the conversation where a proposal is applied (depends on T010)
+- [x] T012 `Index` with search, subject filter and cursor, `Show` with `subjects` and `share_page`, and a new `Update` for `PATCH conversations/{c}` in apps/api-go/domain/assistant/conversations.go, with the route in apps/api-go/routes/api.go (depends on T011)
+- [x] T013 `Destroy` for every kind, automation included, with its files, and 409 while a reply runs, in apps/api-go/domain/assistant/conversations.go; add the new tables to apps/api-go/domain/administration/platformdeletion.go and its test (depends on T012)
+- [x] T014 [P] Describe the changes of [contracts/api.md](contracts/api.md#conversations-step-1) in contracts/openapi/openapi.json and refresh apps/api-go/conformance/ported.json
+- [x] T015 [P] Subject types and `renameConversation` in packages/api-client/src/assistant.ts and index.ts
+- [x] T016 Run the whole Go suite and conformance report, with apps/api-go/tests/feature/kept_assistant_test.go and kept_replies_test.go unchanged, then rebuild the API family with `api-migrate api-role` and check quickstart 4 on the stack
 
 **Checkpoint**: today's portal works on subjects. Nothing looks different.
 

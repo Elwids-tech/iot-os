@@ -217,7 +217,7 @@ func result(answer *php.Object, refused *web.Response, err error) (php.Value, *t
 
 // allowed is AssistantAccess::conversation of the reply's conversation as it is now.
 func (a *automationReply) allowed(ctx context.Context) (*conversation, *access.Context, *toolRefusal) {
-	c, err := conversationByID(ctx, a.conversation.ID)
+	c, err := a.conversation.again(ctx)
 	if err != nil {
 		return nil, nil, toolFailed(err)
 	}
@@ -512,13 +512,9 @@ func (a *automationReply) propose(ctx context.Context, c *conversation, summary 
 	id := str.UUID7()
 	stopped := errors.New("This response was stopped.")
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		locked, err := db.Select[struct{ OnboardingState *string }](ctx,
-			`select onboarding_state::text as onboarding_state from public.assistant_conversations where id = ?::uuid for update`, c.ID)
+		locked, err := c.locked(ctx)
 		if err != nil {
 			return err
-		}
-		if len(locked) == 0 {
-			return errors.New(`No query results for model [App\Domain\Assistant\Models\AssistantConversation].`)
 		}
 		status, err := db.Select[string](ctx, `select status from public.assistant_runs where id = ?::uuid`, a.run.ID)
 		if err != nil {
@@ -527,10 +523,10 @@ func (a *automationReply) propose(ctx context.Context, c *conversation, summary 
 		if len(status) == 0 || status[0] != "running" {
 			return stopped
 		}
-		before := lookup(decoded(locked[0].OnboardingState), "target")
+		before := lookup(decoded(locked.OnboardingState), "target")
 		changes := php.List{object("operation", "upsert", "values", object("workflow", workflow))}
 		now := date.Now(ctx).UTC().Truncate(time.Second)
-		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and status = 'pending'`, now, c.ID); err != nil {
+		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and `+ofSubject+` and status = 'pending'`, now, c.ID, c.SubjectID); err != nil {
 			return err
 		}
 		var revision *int64
@@ -540,9 +536,9 @@ func (a *automationReply) propose(ctx context.Context, c *conversation, summary 
 		}
 		hash := sha256.Sum256([]byte(php.EncodeFlags(php.List{c.ID, before, changes}, false, false)))
 		if _, err := db.Exec(ctx, `insert into public.assistant_proposals (id, conversation_id, run_id, section, summary, draft_revision, before, changes, evidence, diagnostics,
-			content_hash, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, 'workflow', ?, ?, ?::json, ?::json, '[]'::json, ?::json, ?, ?, ?)`,
+			content_hash, subject_id, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, 'workflow', ?, ?, ?::json, ?::json, '[]'::json, ?::json, ?, ?::uuid, ?, ?)`,
 			id, c.ID, a.run.ID, summary, revision, php.EncodeStored(before, false), php.EncodeStored(changes, false), php.EncodeStored(diagnostics, false),
-			hex.EncodeToString(hash[:]), now, now); err != nil {
+			hex.EncodeToString(hash[:]), c.SubjectID, now, now); err != nil {
 			return err
 		}
 

@@ -3,8 +3,11 @@ package assistant
 import (
 	"context"
 	_ "embed"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -38,6 +41,7 @@ func init() {
 const (
 	profileClass  = `App\Domain\DeviceProfiles\Models\DeviceProfile`
 	scopeRule     = "sometimes|in:profile,automation,help,adapter,onboarding"
+	kindRule      = "in:general,profile,onboarding,automation,dashboard"
 	automationOff = "Automations are turned off in this organization."
 	// workerStopped is what AssistantRecovery writes on a reply a stopped worker left.
 	workerStopped = "The response did not finish. Saved sections are kept; you can send another message."
@@ -64,51 +68,6 @@ func scopeOf(value php.Value) string {
 	}
 
 	return "profile"
-}
-
-// conversation is one row of `assistant_conversations` with the records it names.
-type conversation struct {
-	ID                   string
-	OrganizationID       int64
-	UserID               int64
-	DeviceProfileID      *int64
-	SDKConversationID    *string
-	Title                string
-	OnboardingState      *string
-	Scope                string
-	AutomationWorkflowID *int64
-	DeviceAdapterID      *int64
-	UpdatedAt            *time.Time
-	ProfileUUID          *string
-	ProfileName          *string
-	ProfileOrganization  *int64
-	WorkflowUUID         *string
-	WorkflowOrganization *int64
-	AdapterUUID          *string
-	AdapterOrganization  *int64
-}
-
-const conversationColumns = `c.id::text as id, c.organization_id, c.user_id, c.device_profile_id, c.sdk_conversation_id::text as sdk_conversation_id,
-	c.title, c.onboarding_state::text as onboarding_state, c.scope, c.automation_workflow_id, c.device_adapter_id, c.updated_at,
-	p.uuid::text as profile_uuid, p.name as profile_name, p.organization_id as profile_organization,
-	w.uuid::text as workflow_uuid, w.organization_id as workflow_organization,
-	d.uuid::text as adapter_uuid, d.organization_id as adapter_organization
-	from public.assistant_conversations c
-	left join public.device_profiles p on p.id = c.device_profile_id and p.deleted_at is null
-	left join public.automation_workflows w on w.id = c.automation_workflow_id
-	left join public.device_adapters d on d.id = c.device_adapter_id`
-
-func conversations(ctx context.Context, where string, args ...any) ([]conversation, error) {
-	return db.Select[conversation](ctx, `select `+conversationColumns+` `+where, args...)
-}
-
-func conversationByID(ctx context.Context, id string) (*conversation, error) {
-	found, err := conversations(ctx, `where c.id = ?::uuid`, id)
-	if err != nil || len(found) == 0 {
-		return nil, err
-	}
-
-	return &found[0], nil
 }
 
 // data is conversationData.
@@ -177,10 +136,11 @@ func mayOnboard(in *access.Context, recordOrganization *int64) *web.Response {
 	return nil
 }
 
-// allowed is AssistantAccess::conversation.
+// allowed is AssistantAccess::conversation: whether the person may use what the
+// conversation's subject is about.
 func allowed(r context.Context, in *access.Context, c *conversation) (*web.Response, error) {
-	if c.UserID != in.User.ID || c.OrganizationID != in.OrganizationID {
-		return api.Message(http.StatusNotFound, ""), nil
+	if refused := c.owned(in); refused != nil {
+		return refused, nil
 	}
 	switch c.Scope {
 	case "onboarding":
@@ -232,8 +192,27 @@ func allowed(r context.Context, in *access.Context, c *conversation) (*web.Respo
 	return nil, nil
 }
 
-// pathConversation is the path's conversation, once the person may use it.
+// pathConversation is the path's conversation, once the person may use the subject it last
+// worked on.
 func pathConversation(r *web.Request) (*access.Context, *conversation, *web.Response) {
+	in, c, refused := ownConversation(r)
+	if refused != nil {
+		return nil, nil, refused
+	}
+	refused, err := allowed(r, in, c)
+	if err != nil {
+		return nil, nil, failed(r, err)
+	}
+	if refused != nil {
+		return nil, nil, refused
+	}
+
+	return in, c, nil
+}
+
+// ownConversation is the path's conversation, once it is the person's. Reading, renaming
+// and deleting one asks for no more: what was said stays theirs when a permission goes.
+func ownConversation(r *web.Request) (*access.Context, *conversation, *web.Response) {
 	in := access.In(r.Context())
 	c, err := conversationByID(r, r.PathValue("conversation"))
 	if err != nil {
@@ -242,11 +221,7 @@ func pathConversation(r *web.Request) (*access.Context, *conversation, *web.Resp
 	if c == nil {
 		return nil, nil, api.Message(http.StatusNotFound, "No query results for model ["+conversationClass+"] "+r.PathValue("conversation"))
 	}
-	refused, err := allowed(r, in, c)
-	if err != nil {
-		return nil, nil, failed(r, err)
-	}
-	if refused != nil {
+	if refused := c.owned(in); refused != nil {
 		return nil, nil, refused
 	}
 
@@ -292,8 +267,116 @@ const maxFileBytes = php.Int(10240 * 1024)
 // Panel is `assistant.settings`: whether the assistant answers, and what it may do.
 func Panel(r *web.Request) *web.Response { return panelOrList(r, true) }
 
-// Index is `assistant.index`: the person's conversations of one assistant, latest first.
-func Index(r *web.Request) *web.Response { return panelOrList(r, false) }
+// Index is `assistant.index`: the person's conversations, latest first. `scope=all` is
+// every one of them, whatever it covers, with search and pages (spec 045); another scope,
+// or none, is the ones today's portal lists for one of its assistants.
+func Index(r *web.Request) *web.Response {
+	if api.Query(r)["scope"] == "all" {
+		return listAll(r)
+	}
+
+	return panelOrList(r, false)
+}
+
+// conversationsPerPage is a page of listAll's.
+const conversationsPerPage = 50
+
+// after is where a page of conversations starts: past the last one of the page before.
+type after struct {
+	At string `json:"at"`
+	ID string `json:"id"`
+}
+
+// listAll is one list of the person's conversations: `query` searches their titles and
+// messages, `subject_kind` and `subject_uuid` find the ones about a thing.
+func listAll(r *web.Request) *web.Response {
+	fields := queryFields(r, "query", "subject_kind", "subject_uuid", "cursor")
+	invalid := rules.Validate(fields, [][2]string{{"query", "nullable|string|max:200"}, {"subject_kind", "required_with:subject_uuid|" + kindRule},
+		{"subject_uuid", "sometimes|uuid"}, {"cursor", "nullable|string|max:512"}})
+	if invalid.Any() {
+		return invalid.Response()
+	}
+	in := access.In(r.Context())
+	if err := adoptAll(r, in.OrganizationID, in.User.ID); err != nil {
+		return failed(r, err)
+	}
+	const at = `coalesce(c.updated_at, c.created_at, 'epoch')`
+	where, args := `where c.organization_id = ? and c.user_id = ? and s.id = `+latestSubject, []any{in.OrganizationID, in.User.ID}
+	if words, _ := fields.Values["query"].(string); strings.TrimSpace(words) != "" {
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(words)) + "%"
+		where += ` and (c.title ilike ? or exists (select 1 from public.assistant_runs m where m.conversation_id = c.id and (m.prompt ilike ? or m.answer ilike ?)))`
+		args = append(args, like, like, like)
+	}
+	if kind, _ := fields.Values["subject_kind"].(string); kind != "" {
+		about := ``
+		args = append(args, kind)
+		if named, _ := fields.Values["subject_uuid"].(string); named != "" {
+			about = ` and ?::uuid in ((select uuid from public.device_profiles where id = a.device_profile_id), (select uuid from public.device_adapters where id = a.device_adapter_id),
+				(select uuid from public.automation_workflows where id = a.automation_workflow_id), (select uuid from public.dashboards where id = a.dashboard_id))`
+			args = append(args, named)
+		}
+		where += ` and exists (select 1 from public.assistant_subjects a where a.conversation_id = c.id and a.kind = ?` + about + `)`
+	}
+	if sent, _ := fields.Values["cursor"].(string); sent != "" {
+		var from after
+		text, err := base64.RawURLEncoding.DecodeString(sent)
+		if err == nil {
+			err = json.Unmarshal(text, &from)
+		}
+		if _, bad := time.Parse(time.DateTime, from.At); err != nil || bad != nil || !api.IsUUID(from.ID) {
+			refusal := &api.Invalid{}
+			refusal.Add("cursor", "The cursor is not one this list gave.")
+
+			return refusal.Response()
+		}
+		where += ` and (` + at + `, c.id) < (?::timestamp, ?::uuid)`
+		args = append(args, from.At, from.ID)
+	}
+	found, err := conversations(r, where+` order by `+at+` desc, c.id desc limit ?`, append(args, conversationsPerPage+1)...)
+	if err != nil {
+		return failed(r, err)
+	}
+	var next php.Value
+	if len(found) > conversationsPerPage {
+		found = found[:conversationsPerPage]
+		last := found[len(found)-1]
+		place, err := db.SelectOne[string](r, `select to_char(`+at+`, 'YYYY-MM-DD HH24:MI:SS') from public.assistant_conversations c where c.id = ?::uuid`, last.ID)
+		if err != nil {
+			return failed(r, err)
+		}
+		encoded, err := json.Marshal(after{At: place, ID: last.ID})
+		if err != nil {
+			return failed(r, err)
+		}
+		next = base64.RawURLEncoding.EncodeToString(encoded)
+	}
+	list := php.List{}
+	for i := range found {
+		data := found[i].data()
+		if !in.Can("DeviceProfile.view") {
+			data.Set("profile_name", nil)
+		}
+		list = append(list, data)
+	}
+
+	return web.JSON(map[string]phpJSON{"data": {list}, "meta": {object("per_page", php.Int(conversationsPerPage), "next_cursor", next)}})
+}
+
+// listOne is the person's conversations with a subject of one scope, through that
+// subject: a hundred at most.
+func listOne(r *web.Request, in *access.Context, scope, more string, args ...any) *web.Response {
+	if err := adoptAll(r, in.OrganizationID, in.User.ID); err != nil {
+		return failed(r, err)
+	}
+	found, err := conversations(r, `where c.organization_id = ? and c.user_id = ? and s.id = (select l.id from public.assistant_subjects l where l.conversation_id = c.id
+		and l.kind = ? order by l.last_used_at desc, l.created_at desc, l.id desc limit 1)`+more+` order by c.updated_at desc limit 100`,
+		append([]any{in.OrganizationID, in.User.ID, kindOf(scope)}, args...)...)
+	if err != nil {
+		return failed(r, err)
+	}
+
+	return respondData(listed(found), http.StatusOK)
+}
 
 func panelOrList(r *web.Request, panel bool) *web.Response {
 	fields := queryFields(r, "scope", "adapter_uuid")
@@ -311,12 +394,8 @@ func panelOrList(r *web.Request, panel bool) *web.Response {
 		if panel {
 			return respondData(object("enabled", configured && settings.From(r).Assistant.HelpEnabled, "provider", provider), http.StatusOK)
 		}
-		found, err := conversations(r, `where c.scope = 'help' and c.organization_id = ? and c.user_id = ? order by c.updated_at desc limit 100`, in.OrganizationID, in.User.ID)
-		if err != nil {
-			return failed(r, err)
-		}
 
-		return respondData(listed(found), http.StatusOK)
+		return listOne(r, in, "help", ``)
 	case scope == "onboarding":
 		if !settings.From(r).Adapters {
 			return api.Message(http.StatusNotFound, "")
@@ -330,17 +409,11 @@ func panelOrList(r *web.Request, panel bool) *web.Response {
 		if panel {
 			return respondData(object("enabled", configured, "provider", provider, "supported_extensions", supportedExtensions, "max_file_bytes", maxFileBytes), http.StatusOK)
 		}
-		where, args := `where c.scope = 'onboarding' and c.organization_id = ? and c.user_id = ?`, []any{in.OrganizationID, in.User.ID}
 		if adapter, filtered := fields.Values["adapter_uuid"].(string); filtered && adapter != "" {
-			where += ` and exists (select 1 from public.device_adapters a where a.id = c.device_adapter_id and a.uuid::text = ?)`
-			args = append(args, adapter)
-		}
-		found, err := conversations(r, where+` order by c.updated_at desc limit 100`, args...)
-		if err != nil {
-			return failed(r, err)
+			return listOne(r, in, "onboarding", ` and d.uuid::text = ?`, adapter)
 		}
 
-		return respondData(listed(found), http.StatusOK)
+		return listOne(r, in, "onboarding", ``)
 	case api.Query(r)["scope"] == "automation":
 		refused, err := mayAutomate(r, in)
 		if err != nil {
@@ -352,12 +425,8 @@ func panelOrList(r *web.Request, panel bool) *web.Response {
 		if panel {
 			return respondData(object("enabled", configured, "provider", provider), http.StatusOK)
 		}
-		found, err := conversations(r, `where c.scope = 'automation' and c.organization_id = ? and c.user_id = ? order by c.updated_at desc limit 100`, in.OrganizationID, in.User.ID)
-		if err != nil {
-			return failed(r, err)
-		}
 
-		return respondData(listed(found), http.StatusOK)
+		return listOne(r, in, "automation", ``)
 	}
 	if refused := mayUseProfiles(in); refused != nil {
 		return refused
@@ -368,20 +437,50 @@ func panelOrList(r *web.Request, panel bool) *web.Response {
 		return respondData(object("enabled", configured, "provider", provider, "capabilities", profileCapabilities(in), "schema", schema,
 			"supported_extensions", supportedExtensions, "max_file_bytes", maxFileBytes), http.StatusOK)
 	}
-	found, err := conversations(r, `where c.scope = 'profile' and c.organization_id = ? and c.user_id = ? order by c.updated_at desc limit 100`, in.OrganizationID, in.User.ID)
-	if err != nil {
-		return failed(r, err)
-	}
 
-	return respondData(listed(found), http.StatusOK)
+	return listOne(r, in, "profile", ``)
 }
 
-// Store is `assistant.store`: a new conversation with one of the assistants.
+// startsWith reads what a conversation starts with (spec 045) as the fields today's portal
+// sends, so both start one under the same rules.
+func startsWith(fields *php.Object) *web.Response {
+	invalid := rules.Validate(fields, [][2]string{{"starts_with", "array"}, {"starts_with.kind", "required|in:general,profile,onboarding,automation"},
+		{"starts_with.uuid", "nullable|uuid"}, {"title", "nullable|string|max:120"}, {"scope", "prohibited"}, {"profile_uuid", "prohibited"},
+		{"workflow_uuid", "prohibited"}, {"adapter_uuid", "prohibited"}})
+	kind, _ := lookup(fields.Values["starts_with"], "kind").(string)
+	about := lookup(fields.Values["starts_with"], "uuid")
+	if !invalid.Any() && kind == "general" && about != nil {
+		invalid = rules.Validate(fields, [][2]string{{"starts_with.uuid", "prohibited"}})
+	}
+	if invalid.Any() {
+		return invalid.Response()
+	}
+	named := map[string]string{"profile": "profile_uuid", "onboarding": "adapter_uuid", "automation": "workflow_uuid"}[kind]
+	if kind == "general" {
+		kind = "help"
+		if fields.Values["title"] == nil {
+			fields.Set("title", "New conversation")
+		}
+	}
+	fields.Set("scope", kind)
+	if named != "" && about != nil {
+		fields.Set(named, about)
+	}
+
+	return nil
+}
+
+// Store is `assistant.store`: a new conversation, with the subject it starts with.
 func Store(r *web.Request) *web.Response {
 	fields := input.JSON(r)
 	for name, value := range api.Query(r) {
 		if _, sent := fields.Get(name); !sent {
 			fields.Set(name, rules.From(value))
+		}
+	}
+	if _, sent := fields.Get("starts_with"); sent {
+		if refused := startsWith(fields); refused != nil {
+			return refused
 		}
 	}
 	if invalid := rules.Validate(fields, [][2]string{{"scope", scopeRule}}); invalid.Any() {
@@ -491,9 +590,19 @@ func Store(r *web.Request) *web.Response {
 		return failed(r, err)
 	}
 	now := date.Now(r.Context()).UTC().Truncate(time.Second)
-	if _, err := db.Exec(r, `insert into public.assistant_conversations (id, organization_id, user_id, device_profile_id, title, scope,
-		automation_workflow_id, device_adapter_id, created_at, updated_at) values (?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id.String(), made.OrganizationID, made.UserID, made.DeviceProfileID, made.Title, made.Scope, made.AutomationWorkflowID, made.DeviceAdapterID, now, now); err != nil {
+	made.ID = id.String()
+	err = db.Transaction(r, func(ctx context.Context) error {
+		if _, err := db.Exec(ctx, `insert into public.assistant_conversations (id, organization_id, user_id, title, scope, created_at, updated_at)
+			values (?::uuid, ?, ?, ?, ?, ?, ?)`, made.ID, made.OrganizationID, made.UserID, made.Title, made.Scope, now, now); err != nil {
+			return err
+		}
+		if err := begin(ctx, &made, true); err != nil {
+			return err
+		}
+
+		return made.mirror(ctx, false)
+	})
+	if err != nil {
 		return failed(r, err)
 	}
 	created, err := conversationByID(r, id.String())
@@ -523,11 +632,14 @@ type run struct {
 	ExecutionContext *string
 	HelpContext      *string
 	HelpAnswer       *string
+	SubjectID        *string
+	SubjectKind      *string
 }
 
 const runColumns = `id::text as id, conversation_id::text as conversation_id, request_id::text as request_id, status, prompt, source_ids::text as source_ids,
 	answer, usage::text as usage, cost_usd::float8 as cost_usd, reserved_usd::float8 as reserved_usd, error_code, error_message, started_at, created_at,
-	execution_context::text as execution_context, help_context::text as help_context, help_answer::text as help_answer from public.assistant_runs`
+	execution_context::text as execution_context, help_context::text as help_context, help_answer::text as help_answer,
+	subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
 
 // decoded is an `array` cast: the column's JSON as PHP arrays, or null.
 func decoded(column *string) php.Value {
@@ -552,7 +664,7 @@ func runData(r *web.Request, c *conversation, x *run) (*php.Object, error) {
 	data := object("id", x.ID, "request_id", x.RequestID, "status", x.Status, "prompt", textOrNull(x.Prompt), "answer", textOrNull(x.Answer),
 		"source_ids", decoded(x.SourceIDs), "usage", decoded(x.Usage), "cost_usd", php.Float(x.CostUSD), "error_code", textOrNull(x.ErrorCode),
 		"error_message", textOrNull(x.ErrorMessage), "created_at", stampOrNull(x.CreatedAt), "execution", references(decoded(x.ExecutionContext)))
-	if c.Scope != "help" {
+	if x.SubjectKind != nil && *x.SubjectKind != "general" || x.SubjectKind == nil && c.Scope != "help" {
 		return data, nil
 	}
 	// HelpAnswers::visible: an answer whose page or guides the person may no longer
@@ -634,11 +746,34 @@ func runsOf(ctx context.Context, conversation string) ([]run, error) {
 	return db.Select[run](ctx, `select `+runColumns+` where conversation_id = ?::uuid order by created_at, id`, conversation)
 }
 
-// Show is `assistant.show`: a conversation with its replies, files and proposals.
+// Show is `assistant.show`: a conversation with its subjects, replies, files and
+// proposals. Of a subject the person may no longer use, what was said stays, and its
+// state and what its proposals would change are held back.
 func Show(r *web.Request) *web.Response {
-	_, c, refused := pathConversation(r)
+	in, c, refused := ownConversation(r)
 	if refused != nil {
 		return refused
+	}
+	views, err := throughEach(r, c.ID)
+	if err != nil {
+		return failed(r, err)
+	}
+	subjects, may, onboards := php.List{}, map[string]bool{}, false
+	for i := range views {
+		refused, err := allowed(r, in, &views[i])
+		if err != nil {
+			return failed(r, err)
+		}
+		may[views[i].SubjectID] = refused == nil
+		onboards = onboards || views[i].Scope == "onboarding"
+		subjects = append(subjects, views[i].subjectData(refused == nil))
+	}
+	held := func(subject *string) bool {
+		if subject == nil {
+			subject = &c.SubjectID
+		}
+
+		return !may[*subject]
 	}
 	runs, err := runsOf(r, c.ID)
 	if err != nil {
@@ -679,25 +814,38 @@ func Show(r *web.Request) *web.Response {
 		Diagnostics   *string
 		Result        *string
 		CreatedAt     *time.Time
+		SubjectID     *string
 	}](r, `select id::text as id, section, summary, status, draft_revision, content_hash, changes::text as changes, before::text as before,
-		evidence::text as evidence, diagnostics::text as diagnostics, result::text as result, created_at
-		from public.assistant_proposals where conversation_id = ?::uuid order by created_at, id`, c.ID)
+		evidence::text as evidence, diagnostics::text as diagnostics, result::text as result, created_at,
+		subject_id::text as subject_id from public.assistant_proposals where conversation_id = ?::uuid order by created_at, id`, c.ID)
 	if err != nil {
 		return failed(r, err)
 	}
 	proposalList := php.List{}
 	for _, p := range proposals {
+		if held(p.SubjectID) {
+			empty := "[]"
+			p.Changes, p.Before, p.Evidence, p.Diagnostics, p.Result = &empty, nil, &empty, &empty, nil
+		}
 		proposalList = append(proposalList, object("id", p.ID, "section", p.Section, "summary", p.Summary, "status", p.Status,
 			"draft_revision", p.DraftRevision, "content_hash", p.ContentHash, "changes", decoded(p.Changes), "before", decoded(p.Before),
 			"evidence", decoded(p.Evidence), "diagnostics", decoded(p.Diagnostics), "result", decoded(p.Result), "created_at", stampOrNull(p.CreatedAt)))
 	}
 	data := c.data()
+	if held(nil) {
+		for _, name := range []string{"adapter_uuid", "workflow_uuid", "profile_uuid", "profile_name"} {
+			data.Set(name, nil)
+		}
+		c.OnboardingState = nil
+	}
+	data.Set("share_page", c.SharePage)
+	data.Set("subjects", subjects)
 	data.Set("runs", runList)
 	data.Set("sources", sourceList)
 	data.Set("proposals", proposalList)
 	data.Set("onboarding_state", decoded(c.OnboardingState))
-	if c.Scope == "onboarding" {
-		list, err := adapterProposals(r, c)
+	if onboards {
+		list, err := adapterProposals(r, c, held)
 		if err != nil {
 			return failed(r, err)
 		}
@@ -714,7 +862,7 @@ func Show(r *web.Request) *web.Response {
 
 // adapterProposals is OnboardingProposals::list: the person's adapter proposals in the
 // conversation, oldest first, fifty at most.
-func adapterProposals(ctx context.Context, c *conversation) (php.List, error) {
+func adapterProposals(ctx context.Context, c *conversation, held func(*string) bool) (php.List, error) {
 	found, err := db.Select[struct {
 		UUID            string
 		Kind            string
@@ -732,9 +880,11 @@ func adapterProposals(ctx context.Context, c *conversation) (php.List, error) {
 		AdapterUUID     *string
 		AdapterName     *string
 		CreatedAt       *time.Time
+		SubjectID       *string
 	}](ctx, `select p.uuid::text as uuid, p.kind, p.name, p.artifact_uuid::text as artifact_uuid, p.code, p.source::text as source,
 		p.fixtures::text as fixtures, p.removed_fixtures::text as removed_fixtures, p.summary, p.evidence::text as evidence, p.content_hash,
-		p.draft_revision, p.status, d.uuid::text as adapter_uuid, d.name as adapter_name, p.created_at
+		p.draft_revision, p.status, d.uuid::text as adapter_uuid, d.name as adapter_name, p.created_at,
+		p.subject_id::text as subject_id
 		from public.device_adapter_proposals p left join public.device_adapters d on d.id = p.device_adapter_id
 		where p.conversation_id = ?::uuid and p.user_id = ? order by p.created_at, p.id limit 50`, c.ID, c.UserID)
 	if err != nil {
@@ -742,6 +892,9 @@ func adapterProposals(ctx context.Context, c *conversation) (php.List, error) {
 	}
 	list := php.List{}
 	for _, p := range found {
+		if held(p.SubjectID) {
+			p.Code, p.Source, p.Fixtures, p.RemovedFixtures, p.Evidence, p.AdapterName = nil, nil, nil, nil, nil, nil
+		}
 		list = append(list, object("uuid", p.UUID, "kind", p.Kind, "name", p.Name, "artifact_uuid", p.ArtifactUUID, "code", p.Code,
 			"source", decoded(p.Source), "fixtures", decoded(p.Fixtures), "removed_fixtures", decoded(p.RemovedFixtures), "summary", p.Summary,
 			"evidence", decoded(p.Evidence), "content_hash", p.ContentHash, "draft_revision", p.DraftRevision, "status", p.Status,
@@ -753,7 +906,7 @@ func adapterProposals(ctx context.Context, c *conversation) (php.List, error) {
 
 // Events is `assistant.events`: what happened in the conversation after a cursor.
 func Events(r *web.Request) *web.Response {
-	_, c, refused := pathConversation(r)
+	_, c, refused := ownConversation(r)
 	if refused != nil {
 		return refused
 	}
@@ -893,7 +1046,7 @@ func emit(ctx context.Context, conversation string, runID *string, kind string, 
 
 // Cancel is `assistant.cancel`: stop a reply that is queued or running.
 func Cancel(r *web.Request) *web.Response {
-	_, c, refused := pathConversation(r)
+	_, c, refused := ownConversation(r)
 	if refused != nil {
 		return refused
 	}
@@ -945,38 +1098,77 @@ func cmpErr(err error) error {
 	return err
 }
 
+// Update is `assistant.update`: the person names a conversation, or chooses whether the
+// assistant is told of the page they are on. A name they gave is never replaced.
+func Update(r *web.Request) *web.Response {
+	_, c, refused := ownConversation(r)
+	if refused != nil {
+		return refused
+	}
+	fields := input.JSON(r)
+	if invalid := rules.Validate(fields, [][2]string{{"title", "required_without:share_page|string|min:1|max:120"}, {"share_page", "sometimes|required|boolean"}}); invalid.Any() {
+		return invalid.Response()
+	}
+	if title, sent := fields.Values["title"].(string); sent {
+		if _, err := db.Exec(r, `update public.assistant_conversations set title = ?, titled_by_person = true where id = ?::uuid`, title, c.ID); err != nil {
+			return failed(r, err)
+		}
+	}
+	if share, sent := fields.Get("share_page"); sent {
+		if _, err := db.Exec(r, `update public.assistant_conversations set share_page = ? where id = ?::uuid`, rules.Truthy(share), c.ID); err != nil {
+			return failed(r, err)
+		}
+	}
+	fresh, err := c.again(r)
+	if err != nil || fresh == nil {
+		return failed(r, cmpErr(err))
+	}
+	data := fresh.data()
+	data.Set("share_page", fresh.SharePage)
+
+	return respondData(data, http.StatusOK)
+}
+
 // Destroy is `assistant.destroy`: a conversation, its replies, files and the SDK's
 // record of it go, once no reply holds part of the allowance.
 func Destroy(r *web.Request) *web.Response {
-	_, c, refused := pathConversation(r)
+	_, c, refused := ownConversation(r)
 	if refused != nil {
 		return refused
 	}
 	if err := recover_(r, c.ID); err != nil {
 		return failed(r, err)
 	}
-	busy, err := db.Select[int](r, `select 1 from public.assistant_runs where conversation_id = ?::uuid and reserved_usd > 0 limit 1`, c.ID)
-	if err != nil {
-		return failed(r, err)
-	}
-	if len(busy) > 0 {
-		return api.Message(http.StatusConflict, "Wait until the worker has stopped before deleting this conversation.")
-	}
-	err = db.Transaction(r, func(ctx context.Context) error {
-		if c.SDKConversationID != nil {
-			if _, err := db.Exec(ctx, `delete from public.agent_conversation_messages where conversation_id = ?`, *c.SDKConversationID); err != nil {
+	err := db.Transaction(r, func(ctx context.Context) error {
+		// No message is queued while the conversation is locked.
+		if err := lockConversation(ctx, c.ID); err != nil {
+			return err
+		}
+		busy, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.assistant_runs where conversation_id = ?::uuid and reserved_usd > 0)`, c.ID)
+		if err != nil {
+			return err
+		}
+		if busy {
+			return refuse(api.Message(http.StatusConflict, "Wait until the worker has stopped before deleting this conversation."))
+		}
+		remembered, err := db.Select[string](ctx, `select distinct sdk_conversation_id::text from public.assistant_subjects where conversation_id = ?::uuid and sdk_conversation_id is not null`, c.ID)
+		if err != nil {
+			return err
+		}
+		for _, id := range remembered {
+			if _, err := db.Exec(ctx, `delete from public.agent_conversation_messages where conversation_id = ?`, id); err != nil {
 				return err
 			}
-			if _, err := db.Exec(ctx, `delete from public.agent_conversations where id = ?`, *c.SDKConversationID); err != nil {
+			if _, err := db.Exec(ctx, `delete from public.agent_conversations where id = ?`, id); err != nil {
 				return err
 			}
 		}
-		_, err := db.Exec(ctx, `delete from public.assistant_conversations where id = ?::uuid`, c.ID)
+		_, err = db.Exec(ctx, `delete from public.assistant_conversations where id = ?::uuid`, c.ID)
 
 		return err
 	})
 	if err != nil {
-		return failed(r, err)
+		return answered(r, err)
 	}
 	if err := storage.Use("local").DeleteDirectory(r, "assistant/"+c.ID); err != nil {
 		return failed(r, err)

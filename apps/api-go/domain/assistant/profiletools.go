@@ -84,7 +84,7 @@ func (a *workspaceReply) applySection(ctx context.Context, arguments php.Value) 
 		}
 		proposal = found
 	}
-	if proposal == nil || proposal.ConversationID != c.ID {
+	if proposal == nil || !proposal.about(c) {
 		return "", errors.New("No query results for model [" + proposalClass + "] " + id)
 	}
 	var result php.Value
@@ -257,7 +257,7 @@ func (a *workspaceReply) ask(ctx context.Context, c *conversation, fields *php.O
 		return nil, refusal
 	}
 	questions := sent.Values["questions"]
-	if err := remembers(ctx, c.ID, "questions", questions); err != nil {
+	if err := remembers(ctx, c, "questions", questions); err != nil {
 		return nil, toolFailed(err)
 	}
 	if err := emit(ctx, c.ID, &a.run.ID, "questions", sent); err != nil {
@@ -311,7 +311,7 @@ func (a *workspaceReply) recordFacts(ctx context.Context, c *conversation, field
 		}
 		kept.Set(from+"/"+rules.String(lookup(fact, "field")), fact)
 	}
-	if err := remembers(ctx, c.ID, "source_facts", values(kept)); err != nil {
+	if err := remembers(ctx, c, "source_facts", values(kept)); err != nil {
 		return nil, toolFailed(err)
 	}
 	if err := emit(ctx, c.ID, &a.run.ID, "source_facts", object("facts", facts)); err != nil {
@@ -449,7 +449,7 @@ func (a *workspaceReply) offerFirmware(ctx context.Context, c *conversation, fie
 		return nil, refusedAs(target.Name() + " does not support the " + role + " role.")
 	}
 	offer := object("profile_uuid", profile.UUID, "target", target.ID(), "role", role, "at", iso(ctx))
-	if err := remembers(ctx, c.ID, "firmware_offer", offer); err != nil {
+	if err := remembers(ctx, c, "firmware_offer", offer); err != nil {
 		return nil, toolFailed(err)
 	}
 	if err := emit(ctx, c.ID, &a.run.ID, "firmware_offer", offer); err != nil {

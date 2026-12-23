@@ -9,20 +9,22 @@ step adds only its own tables.
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `id` | uuid | Primary key |
+| `id` | uuid | Primary key. The first subject of a conversation takes the conversation's id, so making it twice makes it once |
 | `conversation_id` | uuid | FK, delete with the conversation |
 | `kind` | varchar(16) | `general`, `profile`, `onboarding`, `automation`, `dashboard` |
 | `device_profile_id`, `device_adapter_id`, `automation_workflow_id`, `dashboard_id` | bigint, null | FK, set null on delete. `onboarding` may hold a profile and an adapter; the others at most their own |
 | `had_target` | boolean | True once a target was set, so a deleted target differs from none yet |
-| `state` | jsonb, null | Today's `onboarding_state` |
+| `state` | json, null | Today's `onboarding_state`. Not jsonb: the automation editor compares its draft byte for byte |
 | `sdk_conversation_id` | uuid, null | Remembered messages, as today |
-| `last_used_at` | timestamp | Which subject the conversation last worked on |
+| `last_used_at` | timestamp(6) | Which subject the conversation last worked on |
 | timestamps | | |
 
 Rules:
 - One `general` subject per conversation (unique index where `kind = 'general'`).
 - At most one subject per target in a conversation.
-- A target is set at creation or once later, when the thing is made. It never changes after.
+- A target is set at creation or once later, when the thing is made. It never changes after:
+  choosing another data source begins another subject, which goes on from the state and
+  remembered messages of the one before.
 - Permissions are the ones each scope has today, checked for the subject on every reply,
   decision and tool call. `dashboard` needs the view ability, and edit to save.
 - A subject the person may no longer use keeps its text. Its proposals cannot be applied.
@@ -33,7 +35,7 @@ Rules:
 | --- | --- |
 | `share_page` | new boolean, default true (FR-010) |
 | `titled_by_person` | new boolean, default false; a renamed conversation keeps its title |
-| `scope`, `device_profile_id`, `device_adapter_id`, `automation_workflow_id`, `onboarding_state`, `sdk_conversation_id`, `sdk_pending_approvals` | read by nothing after PR 2. A row made with the old request fields keeps writing them, one made without writes `scope = 'help'`; dropped one release after PR 5 |
+| `scope`, `device_profile_id`, `device_adapter_id`, `automation_workflow_id`, `onboarding_state`, `sdk_conversation_id`, `sdk_pending_approvals` | decide nothing after PR 2. Each write to a subject is copied here, so an older release reads the subject last worked on; a conversation it makes gets its subject when next listed or opened. Dropped one release after PR 5 |
 
 A conversation is open to its creator in its organization. Nothing else is asked for.
 
@@ -45,7 +47,8 @@ A conversation is open to its creator in its organization. Nothing else is asked
 | `assistant_runs` | `page_context` jsonb, null | What the message was sent with, resolved ([below](#page-context)) |
 | `assistant_runs` | `evidence` jsonb, null | A captured sample or automation run; replaces `execution_context` for new rows |
 
-Adapter proposals (`domain/assistant/adapterproposals.go`) gain `subject_id` the same way.
+Adapter proposals (`domain/assistant/adapterproposals.go`) gain `subject_id` the same
+way, but set null on delete: a proposal outlives its conversation on the data source's page.
 
 ### `assistant_activity` (new)
 

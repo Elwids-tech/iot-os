@@ -3197,6 +3197,21 @@ export class ApiClient {
       this.assistantPath(org, id),
     )
   }
+  /** Every conversation of the person, latest first, 50 a page (spec 045). */
+  allAssistantConversations(org: string, filters: import("./assistant").AssistantConversationFilters = {}, signal?: AbortSignal) {
+    const query = new URLSearchParams({ scope: "all" })
+    for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value)
+    return this.request<import("./assistant").AssistantConversationPage>(this.assistantPath(org, undefined, `/conversations?${query}`), { signal })
+  }
+  startAssistantConversation(org: string, starts_with: { kind: Exclude<import("./assistant").AssistantSubjectKind, "dashboard">; uuid?: string }, title?: string) {
+    return this.data<import("./assistant").AssistantConversationRow>(this.assistantPath(org, undefined, "/conversations"), "POST", { starts_with, title })
+  }
+  renameConversation(org: string, id: string, title: string) {
+    return this.data<import("./assistant").AssistantConversationRow & { share_page: boolean }>(this.assistantPath(org, id), "PATCH", { title })
+  }
+  shareAssistantPage(org: string, id: string, share_page: boolean) {
+    return this.data<import("./assistant").AssistantConversationRow & { share_page: boolean }>(this.assistantPath(org, id), "PATCH", { share_page })
+  }
   deleteAssistantConversation(org: string, id: string) {
     return this.request<null>(this.assistantPath(org, id), {
       method: "DELETE",

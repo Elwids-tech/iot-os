@@ -276,16 +276,21 @@ func (a *workspaceReply) waitFor(ctx context.Context, remembered string, calls [
 		approvals = append(approvals, object("id", call.ID, "tool", call.Name, "arguments", call.Arguments, "reason", nil))
 	}
 	now := date.Now(ctx).UTC().Truncate(time.Second)
-	if _, err := db.Exec(ctx, `update public.assistant_conversations set sdk_conversation_id = ?, sdk_pending_approvals = ?::json, updated_at = ? where id = ?::uuid`,
-		remembered, php.EncodeStored(approvals, false), now, a.conversation.ID); err != nil {
+	if _, err := db.Exec(ctx, `update public.assistant_subjects set sdk_conversation_id = ?::uuid, updated_at = ? where id = ?::uuid`, remembered, now, a.conversation.SubjectID); err != nil {
+		return err
+	}
+	if err := a.conversation.mirror(ctx, true); err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `update public.assistant_conversations set sdk_pending_approvals = ?::json where id = ?::uuid`, php.EncodeStored(approvals, false), a.conversation.ID); err != nil {
 		return err
 	}
 	for _, call := range calls {
 		if call.Name != applyToolName {
 			continue
 		}
-		if _, err := db.Exec(ctx, `update public.assistant_proposals set approval_id = ?, updated_at = ? where conversation_id = ?::uuid and id = ?::uuid and status = 'pending'`,
-			call.ID, now, a.conversation.ID, rules.String(lookup(call.Arguments, "proposal_id"))); err != nil {
+		if _, err := db.Exec(ctx, `update public.assistant_proposals set approval_id = ?, updated_at = ? where conversation_id = ?::uuid and `+ofSubject+` and id = ?::uuid and status = 'pending'`,
+			call.ID, now, a.conversation.ID, a.conversation.SubjectID, rules.String(lookup(call.Arguments, "proposal_id"))); err != nil {
 			return err
 		}
 	}
@@ -595,9 +600,9 @@ func refusalOf(err error) *toolRefusal {
 	return refusedWith(answer)
 }
 
-// remembers changes the conversation's onboarding state as it is now.
-func remembers(ctx context.Context, conversation string, pairs ...any) error {
-	c, err := conversationByID(ctx, conversation)
+// remembers changes the state of the conversation's subject as it is now.
+func remembers(ctx context.Context, about *conversation, pairs ...any) error {
+	c, err := about.again(ctx)
 	if err != nil || c == nil {
 		return cmpErr(err)
 	}
@@ -609,10 +614,12 @@ func remembers(ctx context.Context, conversation string, pairs ...any) error {
 	for _, key := range changed.Keys {
 		state.Set(key, changed.Values[key])
 	}
-	_, err = db.Exec(ctx, `update public.assistant_conversations set onboarding_state = ?::json, updated_at = ? where id = ?::uuid`,
-		php.EncodeStored(php.Array(state), false), date.Now(ctx).UTC().Truncate(time.Second), conversation)
+	if _, err := db.Exec(ctx, `update public.assistant_subjects set state = ?::json, updated_at = ? where id = ?::uuid`,
+		php.EncodeStored(php.Array(state), false), date.Now(ctx).UTC().Truncate(time.Second), c.SubjectID); err != nil {
+		return err
+	}
 
-	return err
+	return c.mirror(ctx, true)
 }
 
 // iso is Carbon's toIso8601String of now.
