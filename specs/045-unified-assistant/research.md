@@ -204,6 +204,30 @@ PR 5, and `subject_id` may be empty until PR 5. A conversation started without t
 writes `scope = help`. So an older release can still list, open and write if a deployment goes
 back (ADR-065).
 
+## R11. Security review of what a reply can do (T102, 2026-12-23)
+
+Read for it: `context.go`, `generaltools.go`, `dashboardtools.go`, `switching.go` and
+`tours.go`, with a device name or a guide's text that carries instructions in mind, and with
+the model taken as fully misled.
+
+- **What a misled model can reach.** Every tool runs as the person, with what they may do at
+  that call, in their conversation's organization. None shares, deletes, activates or sends a
+  command. The most it does alone is save a dashboard only that person (and those who manage
+  every dashboard) can open, with an undo. A dashboard others can open waits for the person,
+  and is refused when its revision or its audience changed meanwhile.
+- **What it is told.** The browser sends UUIDs; the platform looks each up as the person and
+  drops what they may not open. Names, guides, files and tool results are marked as data, in
+  the prompt and in each result. Failures are told without their cause. With readings off,
+  states, alerts and the page's filters are left out too, asked at each call.
+- **What it can show.** Tours only by an id the person's guides hold, so it writes no step and
+  names no control. No raw HTML or image is rendered, so a reply cannot send data out by
+  being looked at.
+- **What is left.** A reply can hold a link to another site, which leaks only what is in its
+  address and only if the person opens it. Whether a real model follows a planted instruction
+  is not shown by reading: it belongs in the questions of T077.
+
+Nothing had to change.
+
 ## Not decided here
 
 The provider has newer models than the ones the platform lists. Listing them is a separate

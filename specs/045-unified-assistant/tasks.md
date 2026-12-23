@@ -231,7 +231,7 @@ figures the platform calculated.
 ## Phase 9: Polish and release
 
 - [ ] T101 [P] After two weeks on the pilot, count switches per reply and refusals in `assistant_activity`, and write what to change in specs/045-unified-assistant/research.md R1
-- [ ] T102 [P] Security review of what reaches the model and what a tool can do: apps/api-go/domain/assistant/{context,generaltools,dashboardtools,switching}.go, with device names and guide text that carry instructions
+- [x] T102 [P] Security review of what reaches the model and what a tool can do: apps/api-go/domain/assistant/{context,generaltools,dashboardtools,switching}.go, with device names and guide text that carry instructions. Findings: [research R11](research.md)
 - [ ] T103 Ship each step to the pilot when the owner asks, the runtime before the API for PR 8, and run that step's quickstart there. Before readings are turned on widely, ask the owner about the shared daily allowance (docs/ops/pilot.md)
 - [ ] T104 Set ADR-067 and ADR-068 in docs/adr/ to Accepted when the owner says so, drop the old conversation columns in apps/api-go/database/platform/platform.go one release after PR 5, and freeze specs/045-unified-assistant/
 
