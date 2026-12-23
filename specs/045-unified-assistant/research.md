@@ -59,6 +59,19 @@ limit, and about $0.13 with it. These are estimates to be measured in PR 3, not 
 - Cost is checked after every step, not only at the end. Past 70% of the limit the model is
   told to answer with what it has and name what it left out.
 
+**Measured** on the development stack on 2026-12-23, four questions in one conversation with
+OpenAI GPT-5.4 mini. OpenAI keeps prompts by itself and its cached input is charged in full:
+
+| Question | Work, after | Seconds | Input tokens | of them cached | USD |
+| --- | --- | --- | --- | --- | --- |
+| How do I share a dashboard? | general | 4 | 3,532 | 0 | 0.0033 |
+| Connect a weather station | onboarding, by `switch_work` | 7 | 30,744 | 23,680 | 0.0249 |
+| Email me above 30 °C | automation, by `switch_work` | 6 | 18,739 | 12,288 | 0.0163 |
+| Where are past alerts? | general, chosen | 2 | 7,113 | 2,688 | 0.0059 |
+
+Not measured: Claude, whose cache marks and prices only tests cover so far, as the stack has
+no Anthropic key.
+
 **Alternatives considered.** Raising the default limit: it hides the waste and still runs out
 on longer questions. A cheaper model for some steps: caches are per model, so the switch
 costs what it saves.

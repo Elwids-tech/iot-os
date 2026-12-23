@@ -83,7 +83,7 @@ again in one history.
 - [x] T027 [US1] Record each tool call without arguments or results in apps/api-go/domain/assistant/activity.go: "at most 20" targets, outcome `answered`, `refused` or `failed`; prune it in apps/api-go/domain/agents/prune.go after `AgentActivityDays`
 - [x] T028 [US1] Make every kind's time limit, a switch included, end inside the job's 120 seconds, with a reply that says it ran out of time, in apps/api-go/domain/assistant/replies.go and messages.go. Onboarding allows 150 today
 - [x] T029 [P] [US1] contracts/openapi/openapi.json, apps/api-go/conformance/ported.json, packages/api-client/src/assistant.ts and help.ts for the fields and events of T026
-- [ ] T030 [US1] Rebuild the API family, ask three questions of different kinds in one conversation with a real key, and record the cached tokens and cost in [research.md](research.md) R2
+- [x] T030 [US1] Rebuild the API family, ask three questions of different kinds in one conversation with a real key, and record the cached tokens and cost in [research.md](research.md) R2
 
 ### PR 4, portal: one conversation
 

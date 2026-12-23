@@ -28,6 +28,9 @@ func Test_assistant_message_chooses_what_it_is_about(t *testing.T) {
 		if kind == "general" {
 			return
 		}
+		if !strings.Contains(reply.body, `"subject_kind":"`+kind+`"`) {
+			t.Errorf("%s: the message answered %s", name, reply.body)
+		}
 		if event := provider.events(reply.id, "subject"); !strings.Contains(event, `"kind":"`+kind+`"`) && !strings.Contains(event, `"kind": "`+kind+`"`) {
 			t.Errorf("%s: the subject event is %s", name, event)
 		}

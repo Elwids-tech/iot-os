@@ -641,8 +641,8 @@ func runData(r *web.Request, c *conversation, x *run) (*php.Object, error) {
 		"source_ids", decoded(x.SourceIDs), "usage", decoded(x.Usage), "cost_usd", php.Float(x.CostUSD), "error_code", textOrNull(x.ErrorCode),
 		"error_message", textOrNull(x.ErrorMessage), "created_at", stampOrNull(x.CreatedAt), "execution", references(decoded(x.ExecutionContext)))
 	if x.PageContext != nil {
-		data.Set("subject_id", x.SubjectID)
-		data.Set("subject_kind", x.SubjectKind)
+		data.Set("subject_id", textOrNull(x.SubjectID))
+		data.Set("subject_kind", textOrNull(x.SubjectKind))
 	}
 	if x.SubjectKind != nil && *x.SubjectKind != "general" || x.SubjectKind == nil && c.Scope != "help" {
 		return data, nil
