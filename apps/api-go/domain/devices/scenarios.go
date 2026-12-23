@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -194,7 +195,7 @@ func ScenarioSave(r *web.Request) *web.Response {
 		}
 		stored := php.EncodeStored(definition, false)
 		actor := in.User.ID
-		now := time.Now()
+		now := date.Now(ctx)
 		if scenario == nil {
 			created = true
 			saved, err = db.SelectOne[scenarioRow](ctx, `insert into public.automation_scenarios (uuid, automation_workflow_id, name, revision, draft_revision,
@@ -307,7 +308,7 @@ func ScenarioRun(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	actor := in.User.ID
-	now := time.Now().UTC()
+	now := date.Now(ctx).UTC()
 	run := pairs("uuid", uuid.NewString(), "automation_scenario_id", php.Int(scenario.ID), "scenario_revision", php.Int(scenario.Revision),
 		"draft_revision", php.Int(w.DraftRevision), "definition_hash", textOrNull(hash), "scenario", definition, "result", result,
 		"created_by", php.Int(actor), "created_at", now.Format("2006-01-02T15:04:05-07:00"))

@@ -1,11 +1,8 @@
 package feature_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
-	osexec "os/exec"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"testing"
@@ -72,26 +69,17 @@ func Test_v1_auth_forgot_password_MailsALinkToSomeoneWithTheAddress(t *testing.T
 
 func TestThePasswordResetMailIsThePHPApplications(t *testing.T) {
 	person := &authentication.User{Name: "Reese Reset", Email: "re set+x~@example.test"}
-	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: time.Now().Year()}
+	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: tests.RecordedAt(t).Year()}
 	portal := "http://portal.example.test"
 	token := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-	input, err := json.Marshal(map[string]any{
+	out := tests.RenderedByPHP(t, map[string]any{
 		"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal},
 		"messages": []map[string]any{{
 			"password_reset": map[string]string{"token": token},
 			"person":         map[string]string{"name": person.Name, "email": person.Email},
 		}},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := osexec.Command("php", filepath.Join(tests.Root(), "tooling", "api-go", "render-mail.php"))
-	command.Stdin = bytes.NewReader(input)
-	out, err := command.Output()
-	if err != nil {
-		t.Fatalf("PHP failed: %v\n%s", err, out)
-	}
 	var php []struct{ Subject, HTML, Text string }
 	if err := json.Unmarshal(out, &php); err != nil {
 		t.Fatalf("%v: %s", err, out)

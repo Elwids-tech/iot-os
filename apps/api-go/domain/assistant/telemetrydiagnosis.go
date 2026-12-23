@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -121,7 +122,7 @@ func diagnose(ctx context.Context, question string, evidence, allowed php.List) 
 	if len(encoded) > 24000 {
 		return nil, api.Message(http.StatusUnprocessableEntity, "These samples are too large for AI analysis. Select fewer or smaller samples."), nil
 	}
-	day := time.Now().UTC().Format(time.DateOnly)
+	day := date.Now(ctx).UTC().Format(time.DateOnly)
 	var reserved float64
 	var refused *web.Response
 	if err := db.Transaction(ctx, func(ctx context.Context) error {

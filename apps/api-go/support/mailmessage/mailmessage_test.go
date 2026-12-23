@@ -2,11 +2,14 @@ package mailmessage
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // phpRendering is what tooling/api-go/render-mail.php writes for each message, and
@@ -16,8 +19,8 @@ type phpRendering struct {
 	From       []string
 }
 
-// renderInPHP renders messages with the PHP application's Laravel. The test runs from
-// this package's folder.
+// renderInPHP is what the PHP application's Laravel rendered for these messages, kept
+// in testdata/php by what it was asked. API_GO_RECORD_PHP=1 asks it again.
 func renderInPHP(t *testing.T, app App, messages []Message) []phpRendering {
 	t.Helper()
 	type action struct {
@@ -53,13 +56,26 @@ func renderInPHP(t *testing.T, app App, messages []Message) []phpRendering {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command("php", "../../../../tooling/api-go/render-mail.php")
-	command.Stdin = bytes.NewReader(input)
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	out, err := command.Output()
+	path := filepath.Join("testdata", "php", fmt.Sprintf("%x", sha256.Sum256(input))[:16]+".json")
+	if os.Getenv("API_GO_RECORD_PHP") != "" {
+		command := exec.Command("php", "../../../../tooling/api-go/render-mail.php")
+		command.Stdin = bytes.NewReader(input)
+		var stderr bytes.Buffer
+		command.Stderr = &stderr
+		out, err := command.Output()
+		if err != nil {
+			t.Fatalf("PHP failed: %v\n%s%s", err, out, stderr.String())
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, out, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("PHP failed: %v\n%s%s", err, out, stderr.String())
+		t.Fatalf("no answer from PHP is kept for these mails: record it with API_GO_RECORD_PHP=1: %v", err)
 	}
 	var rendered []phpRendering
 	if err := json.Unmarshal(out, &rendered); err != nil {
@@ -83,7 +99,7 @@ func TestNotificationMailsRenderAsInPHP(t *testing.T) {
 		{Greeting: "Héllo ©,", ActionText: "Go", ActionURL: "http://portal.example.test/", Outro: []string{"one", "two"}},
 		{ActionText: "Open", ActionURL: "http://portal.example.test/é/path?q=%2F&r=1|2"},
 	}
-	year := time.Now().Year()
+	const year = 2026 // when PHP rendered them: its footer has the year
 	for _, app := range []App{
 		{Name: "Laravel", URL: "http://localhost", Year: year},
 		{Name: "IoT OS", URL: "http://api.example.test", Year: year},

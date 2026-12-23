@@ -468,7 +468,7 @@ func accountHistory(ctx context.Context, account int64, uuid string) ([]AccountH
 		AssignedBy       *int64
 		EndedBy          *int64
 	}](ctx, `select organization_uuid::text as organization_uuid, organization_name, started_at, ended_at, assigned_by, ended_by
-		from public.billing_account_assignments where billing_account_id = ? order by started_at desc limit 100`, account)
+		from public.billing_account_assignments where billing_account_id = ? order by started_at desc, id desc limit 100`, account)
 	if err != nil {
 		return nil, err
 	}
@@ -482,7 +482,7 @@ func accountHistory(ctx context.Context, account int64, uuid string) ([]AccountH
 		EndedAt          time.Time
 		EndedBy          *int64
 	}](ctx, `select organization_uuid::text as organization_uuid, organization_name, ended_at, ended_by
-		from public.billing_account_assignments where billing_account_id = ? and ended_at is not null order by ended_at desc limit 100`, account)
+		from public.billing_account_assignments where billing_account_id = ? and ended_at is not null order by ended_at desc, id desc limit 100`, account)
 	if err != nil {
 		return nil, err
 	}

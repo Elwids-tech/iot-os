@@ -1,13 +1,10 @@
 package feature_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	osexec "os/exec"
-	"path/filepath"
+	"strconv"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"go.laravel.com/laraveltest"
@@ -120,7 +117,7 @@ func Test_v1_invitations_accept(t *testing.T) {
 }
 
 func TestTheWelcomeMailIsThePHPApplications(t *testing.T) {
-	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: time.Now().Year()}
+	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: tests.RecordedAt(t).Year()}
 	portal := "http://portal.example.test"
 	uuid := "11111111-1111-4111-8111-111111111111"
 	for _, held := range [][]string{
@@ -128,44 +125,37 @@ func TestTheWelcomeMailIsThePHPApplications(t *testing.T) {
 		{"Device.view", "Dashboard.view"},
 		{},
 	} {
-		input, err := json.Marshal(map[string]any{
-			"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal},
-			"messages": []map[string]any{{
-				"organization_welcome": map[string]any{"organization": "Acme & Co", "uuid": uuid, "permissions": held},
-				"person":               map[string]string{"name": "Ann O'Hara", "email": "ann@example.test"},
-			}},
+		t.Run(strconv.Itoa(len(held))+" permissions", func(t *testing.T) {
+			out := tests.RenderedByPHP(t, map[string]any{
+				"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal},
+				"messages": []map[string]any{{
+					"organization_welcome": map[string]any{"organization": "Acme & Co", "uuid": uuid, "permissions": held},
+					"person":               map[string]string{"name": "Ann O'Hara", "email": "ann@example.test"},
+				}},
+			})
+			var php []struct{ Subject, HTML, Text string }
+			if err := json.Unmarshal(out, &php); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			holds := map[string]bool{}
+			for _, name := range held {
+				holds[name] = true
+			}
+			messages, err := administration.WelcomeMail(portal, app, "Ann O'Hara", "Acme & Co", uuid, holds).Messages(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := messages.Mail.(mail.Message)
+			if got.Subject != php[0].Subject {
+				t.Errorf("%v: subject %q, PHP %q", held, got.Subject, php[0].Subject)
+			}
+			if got.HTML != php[0].HTML {
+				t.Errorf("%v: the HTML differs from PHP's:\n%s\n--- PHP:\n%s", held, got.HTML, php[0].HTML)
+			}
+			if got.Text != php[0].Text {
+				t.Errorf("%v: the text differs from PHP's:\n%s\n--- PHP:\n%s", held, got.Text, php[0].Text)
+			}
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		command := osexec.Command("php", filepath.Join(tests.Root(), "tooling", "api-go", "render-mail.php"))
-		command.Stdin = bytes.NewReader(input)
-		out, err := command.Output()
-		if err != nil {
-			t.Fatalf("PHP failed: %v\n%s", err, out)
-		}
-		var php []struct{ Subject, HTML, Text string }
-		if err := json.Unmarshal(out, &php); err != nil {
-			t.Fatalf("%v: %s", err, out)
-		}
-		holds := map[string]bool{}
-		for _, name := range held {
-			holds[name] = true
-		}
-		messages, err := administration.WelcomeMail(portal, app, "Ann O'Hara", "Acme & Co", uuid, holds).Messages(nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := messages.Mail.(mail.Message)
-		if got.Subject != php[0].Subject {
-			t.Errorf("%v: subject %q, PHP %q", held, got.Subject, php[0].Subject)
-		}
-		if got.HTML != php[0].HTML {
-			t.Errorf("%v: the HTML differs from PHP's:\n%s\n--- PHP:\n%s", held, got.HTML, php[0].HTML)
-		}
-		if got.Text != php[0].Text {
-			t.Errorf("%v: the text differs from PHP's:\n%s\n--- PHP:\n%s", held, got.Text, php[0].Text)
-		}
 	}
 }
 

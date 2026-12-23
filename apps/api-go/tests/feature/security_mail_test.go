@@ -1,12 +1,8 @@
 package feature_test
 
 import (
-	"bytes"
 	"encoding/json"
-	osexec "os/exec"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
@@ -40,7 +36,7 @@ func TestTheSecurityChangedMailIsThePHPApplications(t *testing.T) {
 		{"person.something_else", authentication.SecurityDetails{}, phpDetails{}},
 	}
 	person := &authentication.User{Name: `Ana & "O'Neil" <A>`, Email: "ana@example.test"}
-	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: time.Now().Year()}
+	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: tests.RecordedAt(t).Year()}
 	portal := "http://portal.example.test"
 
 	messages := make([]map[string]any, len(cases))
@@ -50,16 +46,7 @@ func TestTheSecurityChangedMailIsThePHPApplications(t *testing.T) {
 			"person":           map[string]string{"name": person.Name, "email": person.Email},
 		}
 	}
-	input, err := json.Marshal(map[string]any{"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal}, "messages": messages})
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := osexec.Command("php", filepath.Join(tests.Root(), "tooling", "api-go", "render-mail.php"))
-	command.Stdin = bytes.NewReader(input)
-	out, err := command.Output()
-	if err != nil {
-		t.Fatalf("PHP failed: %v\n%s", err, out)
-	}
+	out := tests.RenderedByPHP(t, map[string]any{"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal}, "messages": messages})
 	var php []struct{ Subject, HTML, Text string }
 	if err := json.Unmarshal(out, &php); err != nil {
 		t.Fatalf("%v: %s", err, out)

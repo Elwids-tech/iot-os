@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -81,7 +82,7 @@ func ReconcileCommand(r *web.Request) *web.Response {
 		}
 		actor := in.User.ID
 		if _, err := db.Exec(ctx, `insert into public.automation_command_reconciliations (command_uuid, user_id, note, created_at)
-			values (?::uuid, ?, ?, ?) on conflict do nothing`, command.UUID, actor, note, time.Now().Truncate(time.Second)); err != nil {
+			values (?::uuid, ?, ?, ?) on conflict do nothing`, command.UUID, actor, note, date.Now(ctx).Truncate(time.Second)); err != nil {
 			return err
 		}
 		if _, err := db.Exec(ctx, `update public.automation_command_targets set uncertain_command_uuid = null

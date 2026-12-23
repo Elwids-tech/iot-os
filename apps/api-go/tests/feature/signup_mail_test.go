@@ -1,14 +1,10 @@
 package feature_test
 
 import (
-	"bytes"
 	"encoding/json"
-	osexec "os/exec"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"go.laravel.com/mail"
 	"go.laravel.com/notification"
@@ -22,7 +18,7 @@ import (
 // values: the link that confirms an address, the note to an address that has an account,
 // and the welcome, during a free beta and after.
 func TestTheSignUpMailsAreThePHPApplications(t *testing.T) {
-	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: time.Now().Year()}
+	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: tests.RecordedAt(t).Year()}
 	portal := "http://portal.example.test"
 	person := map[string]string{"name": "Quinn & Quay", "email": "quinn+q@example.test"}
 	uuid := "00000000-0000-4000-8000-00000000c0de"
@@ -53,16 +49,7 @@ func TestTheSignUpMailsAreThePHPApplications(t *testing.T) {
 	for i, c := range cases {
 		messages[i] = c.spec
 	}
-	input, err := json.Marshal(map[string]any{"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal}, "messages": messages})
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := osexec.Command("php", filepath.Join(tests.Root(), "tooling", "api-go", "render-mail.php"))
-	command.Stdin = bytes.NewReader(input)
-	out, err := command.Output()
-	if err != nil {
-		t.Fatalf("PHP failed: %v\n%s", err, out)
-	}
+	out := tests.RenderedByPHP(t, map[string]any{"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal}, "messages": messages})
 	var php []struct {
 		Subject, HTML, Text string
 		ReplyTo             [][2]string `json:"reply_to"`

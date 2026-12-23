@@ -161,7 +161,7 @@ func stripeEvent(t *testing.T, client *laraveltest.Client, name string, example 
 		headers["Stripe-Signature"] = signature
 	}
 	if example.Signed != nil {
-		headers["Stripe-Signature"] = stripe.Header(example.Request.Body, stripeRecordedSecret, time.Now().Add(-time.Duration(*example.Signed)*time.Second))
+		headers["Stripe-Signature"] = stripe.Header(example.Request.Body, stripeRecordedSecret, client.Now().Add(-time.Duration(*example.Signed)*time.Second))
 	}
 	tests.Matches(t, name, tests.NewBrowser(t, client.Client).Send(http.MethodPost, example.Request.Path, example.Request.Body, headers))
 }

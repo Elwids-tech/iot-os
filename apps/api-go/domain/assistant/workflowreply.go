@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -141,7 +142,7 @@ func (a *automationReply) reply(ctx context.Context) error {
 		if buffer == "" || time.Since(lastFlush) < flushEvery {
 			return nil
 		}
-		if _, err := db.Exec(ctx, `update public.assistant_runs set answer = ?, updated_at = ? where id = ?::uuid`, a.answer, time.Now().UTC().Truncate(time.Second), x.ID); err != nil {
+		if _, err := db.Exec(ctx, `update public.assistant_runs set answer = ?, updated_at = ? where id = ?::uuid`, a.answer, date.Now(ctx).UTC().Truncate(time.Second), x.ID); err != nil {
 			return err
 		}
 		if err := emit(ctx, c.ID, &x.ID, "text_delta", object("delta", buffer)); err != nil {
@@ -203,7 +204,7 @@ func (a *automationReply) reply(ctx context.Context) error {
 	if err := a.running(ctx); err != nil {
 		return err
 	}
-	now := time.Now().UTC().Truncate(time.Second)
+	now := date.Now(ctx).UTC().Truncate(time.Second)
 	if _, err := db.Exec(ctx, `update public.assistant_runs set status = 'completed', answer = ?, usage = ?::json, finished_at = ?, updated_at = ? where id = ?::uuid`,
 		a.answer, php.EncodeStored(a.usage.array(), false), now, now, x.ID); err != nil {
 		return err
@@ -233,7 +234,7 @@ func (a *automationReply) fail(ctx context.Context, cause error) error {
 		limit := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(x.ReservedUSD, 'f', 3, 64), "0"), ".")
 		message = "This reply stopped at the per-reply cost limit of US$" + limit + ". Your saved work and review proposals are safe. A platform administrator can raise the limit in Admin, Assistant."
 	}
-	now := time.Now().UTC().Truncate(time.Second)
+	now := date.Now(ctx).UTC().Truncate(time.Second)
 	if _, err := db.Exec(ctx, `update public.assistant_runs set status = ?, answer = ?, usage = ?::json, error_code = ?, error_message = ?,
 		finished_at = ?, updated_at = ? where id = ?::uuid`, status, a.answer, php.EncodeStored(a.usage.array(), false), code, message, now, now, x.ID); err != nil {
 		return err

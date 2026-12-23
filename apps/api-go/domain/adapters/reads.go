@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -79,7 +80,7 @@ func Index(r *web.Request) *web.Response {
 	if refused := allowed(r, "", authorization.DeviceView); refused != nil {
 		return refused
 	}
-	ctx, in, now := r.Context(), access.In(r.Context()), time.Now()
+	ctx, in, now := r.Context(), access.In(r.Context()), date.Now(r.Context())
 	adapters, err := db.Select[adapterRow](ctx, `select `+adapterColumns+` from public.device_adapters where organization_id = ?
 		order by created_at desc, id desc limit 100`, in.OrganizationID)
 	if err != nil {
@@ -200,7 +201,7 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return failed(err)
 	}
-	view, err := adapterView(r.Context(), adapter, time.Now())
+	view, err := adapterView(r.Context(), adapter, date.Now(r.Context()))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -404,7 +405,7 @@ func Webhook(r *web.Request) *web.Response {
 	if adapter.sourceType() != "webhook" {
 		return api.Message(http.StatusNotFound, "")
 	}
-	ctx, now := r.Context(), time.Now()
+	ctx, now := r.Context(), date.Now(r.Context())
 	webhook, err := webhookSummary(ctx, adapter, now)
 	if err != nil {
 		return web.Fail(err)
@@ -514,7 +515,7 @@ func Deliveries(r *web.Request) *web.Response {
 	for _, kind := range kinds {
 		found, err := db.Select[delivery](r.Context(), `select id, uuid::text as uuid, kind, reason, source, source_address, path, content_type, size, delivery_id, error,
 			input::text as input, received_at from public.device_adapter_deliveries where device_adapter_id = ? and kind = ? and received_at >= ?
-			order by received_at desc, id desc limit 20`, access.In(r.Context()).BoundAt("adapter").ID, kind, wall(time.Now().Add(-7*24*time.Hour)))
+			order by received_at desc, id desc limit 20`, access.In(r.Context()).BoundAt("adapter").ID, kind, wall(date.Now(r.Context()).Add(-7*24*time.Hour)))
 		if err != nil {
 			return web.Fail(err)
 		}

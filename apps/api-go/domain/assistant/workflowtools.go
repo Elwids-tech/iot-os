@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
@@ -528,7 +529,7 @@ func (a *automationReply) propose(ctx context.Context, c *conversation, summary 
 		}
 		before := lookup(decoded(locked[0].OnboardingState), "target")
 		changes := php.List{object("operation", "upsert", "values", object("workflow", workflow))}
-		now := time.Now().UTC().Truncate(time.Second)
+		now := date.Now(ctx).UTC().Truncate(time.Second)
 		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and status = 'pending'`, now, c.ID); err != nil {
 			return err
 		}

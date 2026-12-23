@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
@@ -106,7 +107,7 @@ func Upload(r *web.Request) *web.Response {
 		name = string([]rune(name)[:255])
 	}
 	sum := sha256.Sum256(file.Content)
-	now := time.Now().UTC().Truncate(time.Second)
+	now := date.Now(r.Context()).UTC().Truncate(time.Second)
 	if _, err := db.Exec(r, `insert into public.assistant_sources (id, conversation_id, name, mime, path, size, sha256, pages, created_at, updated_at)
 		values (?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?)`, id.String(), c.ID, name, mime, stored, file.Size(), hex.EncodeToString(sum[:]), pages, now, now); err != nil {
 		_ = storage.Use(sourcesDisk).Delete(r, stored)

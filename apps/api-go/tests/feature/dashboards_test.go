@@ -57,7 +57,7 @@ func Test_dashboard_show_SaysWhatThePersonMayDo(t *testing.T) {
 // Opening a dashboard again moves the moment it was last opened and keeps the star.
 func Test_dashboard_show_RecordsWhenThePersonOpenedIt(t *testing.T) {
 	browser, client := onDashboards(t, "admin")
-	before := time.Now().Add(-time.Minute)
+	before := client.Now().Add(-time.Minute)
 
 	browser.Replay("dashboard")
 	browser.Replay("dashboard.again")

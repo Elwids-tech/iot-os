@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -254,7 +255,7 @@ func makeProposal(r *web.Request, in *access.Context, c *conversation, fields *p
 			}
 			diagnostics = append(diagnostics, object("code", "assistant.unresolved", "message", note, "pointer", evidenceItem.Values["field"], "blocking", true))
 		}
-		at := time.Now().UTC().Truncate(time.Second)
+		at := date.Now(ctx).UTC().Truncate(time.Second)
 		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and status = 'pending' and section = ?`,
 			at, c.ID, section); err != nil {
 			return err
@@ -350,7 +351,7 @@ func Decide(r *web.Request) *web.Response {
 		if fresh.Status != "pending" {
 			return refuse(api.Message(http.StatusConflict, "This proposal is no longer available."))
 		}
-		at := time.Now().UTC().Truncate(time.Second)
+		at := date.Now(ctx).UTC().Truncate(time.Second)
 		if decision == "reject" {
 			_, err := db.Exec(ctx, `update public.assistant_proposals set status = 'dismissed', updated_at = ? where id = ?::uuid`, at, fresh.ID)
 
@@ -449,7 +450,7 @@ func applyProposal(ctx context.Context, in *access.Context, id, hash string) (ph
 	if err != nil {
 		return nil, err
 	}
-	at := time.Now().UTC().Truncate(time.Second)
+	at := date.Now(ctx).UTC().Truncate(time.Second)
 	if saved.Made {
 		if _, err := db.Exec(ctx, `update public.assistant_conversations set device_profile_id = ?, title = ?, updated_at = ? where id = ?::uuid`,
 			saved.ID, saved.Name, at, c.ID); err != nil {

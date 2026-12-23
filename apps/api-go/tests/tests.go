@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	laravel "go.laravel.com"
@@ -220,7 +221,22 @@ func build(t testing.TB, probe *Probe, more map[string]string, with ...laravelte
 
 	with = append([]laraveltest.Option{laraveltest.RefreshDatabase}, with...)
 
-	return laraveltest.New(t, options, with...)
+	client := laraveltest.New(t, options, with...)
+	// The recorded answers hold times counted from when they were given (a retention
+	// date, minutes left on a code), and so do the cast's rows. The application's clock
+	// stands at that moment, whatever day the tests run.
+	client.TravelTo(RecordedAt(t))
+
+	return client
+}
+
+// RecordedAt is when the PHP application's answers were recorded: the time it is for the
+// application under test, until a test travels.
+func RecordedAt(t testing.TB) time.Time {
+	t.Helper()
+	database(t)
+
+	return prepared.recordedAt
 }
 
 // AdminURL is the test database as the role that owns it, for a test that has to
@@ -247,6 +263,7 @@ var prepared struct {
 	sync.Once
 	admin, app string
 	start      Start
+	recordedAt time.Time
 	err        error
 }
 
@@ -272,7 +289,7 @@ func AtStart(t testing.TB) Start {
 func database(t testing.TB) string {
 	t.Helper()
 
-	prepared.Do(func() { prepared.admin, prepared.app, prepared.start, prepared.err = prepare() })
+	prepared.Do(func() { prepared.admin, prepared.app, prepared.start, prepared.recordedAt, prepared.err = prepare() })
 	if prepared.err != nil {
 		t.Fatalf("preparing the test database: %v", prepared.err)
 	}
@@ -280,21 +297,21 @@ func database(t testing.TB) string {
 	return prepared.app
 }
 
-func prepare() (admin, app string, start Start, err error) {
+func prepare() (admin, app string, start Start, recordedAt time.Time, err error) {
 	server := os.Getenv("API_GO_TEST_DATABASE_URL")
 	if server == "" {
-		return "", "", start, fmt.Errorf("API_GO_TEST_DATABASE_URL is not set; see apps/api-go/tests/tests.go")
+		return "", "", start, recordedAt, fmt.Errorf("API_GO_TEST_DATABASE_URL is not set; see apps/api-go/tests/tests.go")
 	}
 	base, err := url.Parse(server)
 	if err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 
 	// One database per test package (a test runs in its package's folder), so packages
 	// can run side by side and a run replaces the database of the one before.
 	folder, err := os.Getwd()
 	if err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 	sum := sha256.Sum256([]byte(folder))
 	name := "api_go_test_" + hex.EncodeToString(sum[:6])
@@ -302,23 +319,23 @@ func prepare() (admin, app string, start Start, err error) {
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, server)
 	if err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 	defer conn.Close(ctx)
 
 	// Roles and the template belong to the whole server, so test binaries take turns.
 	if _, err := conn.Exec(ctx, "select pg_advisory_lock($1)", template.Lock); err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 	if err := template.Check(ctx, conn); err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 	for _, statement := range []string{
 		"drop database if exists " + name + " with (force)",
 		"create database " + name + " template " + template.Name,
 	} {
 		if _, err := conn.Exec(ctx, statement); err != nil {
-			return "", "", start, err
+			return "", "", start, recordedAt, err
 		}
 	}
 
@@ -326,33 +343,37 @@ func prepare() (admin, app string, start Start, err error) {
 	adminURL.Path = "/" + name
 	target, err := pgx.Connect(ctx, adminURL.String())
 	if err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 	defer target.Close(ctx)
 
 	// The role's search path is set per database, and a copy does not carry it over.
 	sql, err := os.ReadFile(filepath.Join(Root(), "tooling", "api-go", "role.sql"))
 	if err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 	if _, err := target.Exec(ctx, string(sql)); err != nil {
-		return "", "", start, fmt.Errorf("role.sql: %w", err)
+		return "", "", start, recordedAt, fmt.Errorf("role.sql: %w", err)
 	}
 	if _, err := target.Exec(ctx, "alter role "+role+" login password '"+rolePassword+"'"); err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 
 	if err := target.QueryRow(ctx,
 		"select coalesce(string_agg(tablename::text, ' ' order by tablename), '') from pg_tables where schemaname = 'public'").
 		Scan(&start.PublicTables); err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
 	}
 	if err := target.QueryRow(ctx, "select count(*) from public.migrations").Scan(&start.Migrations); err != nil {
-		return "", "", start, err
+		return "", "", start, recordedAt, err
+	}
+
+	if err := target.QueryRow(ctx, "select finished_at from api_go_test.recording").Scan(&recordedAt); err != nil {
+		return "", "", start, recordedAt, err
 	}
 
 	appURL := adminURL
 	appURL.User = url.UserPassword(role, rolePassword)
 
-	return adminURL.String(), appURL.String(), start, nil
+	return adminURL.String(), appURL.String(), start, recordedAt, nil
 }
