@@ -68,6 +68,25 @@ may no longer open leaves only the title.
   writes the answer again once when one does not. If it still does not match, the reply's
   `unconfirmed` names it and the portal says so below the text.
 
+### Dashboards from the conversation
+
+Asked to keep what it showed, the assistant saves a dashboard as the person, with the
+dashboards' own checks ([saving](dashboards.md)). The rules are the server's, in
+[`dashboardtools.go`](../../apps/api-go/domain/assistant/dashboardtools.go):
+
+- A new dashboard, and a change to one only the person and people who manage dashboards can
+  open, is saved at once. The card names its panels and what is **Not on the dashboard**,
+  with **Open**, **Share** (the dashboard's own dialog) and, while the assistant's version is
+  the latest, **Undo this change**, which restores the version before it.
+- A change to a dashboard others can open waits, names who will see it, and is saved with
+  **Save change**. If the dashboard changed in the meantime, nothing is saved.
+- While the dashboard has unsaved edits on the person's screen, new panels join that draft
+  (**Add to your draft**) and the person saves them.
+- On the assistant's own page the dashboard stands beside the conversation from 1280 px, read
+  only. Between 1280 and 1535 px the list of conversations then opens from its button.
+- What no panel can do is counted without the person's words, and can become a feature
+  request the person edits and sends.
+
 The platform works fully without AI. Guides and search always work; AI features
 are off until configured.
 

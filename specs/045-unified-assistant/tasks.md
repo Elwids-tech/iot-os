@@ -198,10 +198,10 @@ figures the platform calculated.
 
 ### PR 11, portal
 
-- [ ] T086 [P] [US5] apps/portal/e2e/assistant-dashboards.spec.ts: save, open beside the conversation, change, undo, confirm a shared one, a conflict, the editor's draft, what was left out, and phone width
-- [ ] T087 [US5] The dashboard beside a full-page conversation in apps/portal/src/assistant/DashboardBeside.tsx with `DashboardGrid`, its access and **Undo this change**, offered only while the assistant's version is the latest
-- [ ] T088 [US5] The saved card with what was left out, the confirmation with who sees it, and the feature request filled in, in apps/portal/src/assistant/content/ (depends on T087)
-- [ ] T089 [US5] Accept panels into the undoable draft in apps/portal/src/dashboards/DashboardWorkspace.tsx, and publish `editing`
+- [x] T086 [P] [US5] apps/portal/e2e/assistant-dashboards.spec.ts: save, open beside the conversation, change, undo, confirm a shared one, a conflict, the editor's draft, what was left out, and phone width
+- [x] T087 [US5] The dashboard beside a full-page conversation in apps/portal/src/assistant/DashboardBeside.tsx with `DashboardGrid`, its access and **Undo this change**, offered only while the assistant's version is the latest
+- [x] T088 [US5] The saved card with what was left out, the confirmation with who sees it, and the feature request filled in, in apps/portal/src/assistant/content/ (depends on T087)
+- [x] T089 [US5] Accept panels into the undoable draft in apps/portal/src/dashboards/DashboardWorkspace.tsx, and publish `editing`
 - [ ] T090 [US5] Update docs/features/dashboards.md and assistant.md, rebuild, and run quickstart 13 to 15. Ask the owner to arrange the five people of quickstart 16 (SC-003, SC-007)
 
 **Checkpoint**: from a question to a private dashboard in one conversation.

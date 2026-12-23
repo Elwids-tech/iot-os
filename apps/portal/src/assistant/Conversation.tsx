@@ -23,6 +23,7 @@ import { useDirtyContext } from "../lib/unsaved"
 import { Composer } from "./Composer"
 import { Answer } from "./content/Answer"
 import { AutomationProposal } from "./content/AutomationProposal"
+import { dashboardItems, FeatureRequest } from "./content/DashboardWork"
 import { Decided, decisions } from "./content/Decided"
 import { FirmwareOfferCard } from "./content/FirmwareOffer"
 import { OnboardingWork } from "./content/OnboardingWork"
@@ -30,7 +31,7 @@ import { ProfileSections } from "./content/ProfileSections"
 import { Questions } from "./content/Questions"
 import { keptInWords } from "./pageContext"
 import { useAssistant } from "./session"
-import { draftProposals, latestSubject, subjectsInOrder } from "./work"
+import { dashboardProposals, draftProposals, latestSubject, subjectsInOrder } from "./work"
 
 const time = (value?: string | null) => (value ? Date.parse(value) : Infinity)
 
@@ -86,6 +87,7 @@ export function Conversation({
     .sort((a, b) => Number(a.id === latest?.id) - Number(b.id === latest?.id))
   const waits =
     draftProposals(detail).some((item) => item.status === "pending") ||
+    dashboardProposals(detail).some((item) => item.section === "dashboard_change" && item.status === "pending") ||
     detail?.adapter_proposals?.some((item) => item.status === "pending")
 
   const items: { id: string; at: number; anchor?: boolean; content: ReactNode }[] = []
@@ -141,6 +143,7 @@ export function Conversation({
               <MarkerContent>Response stopped. What was saved is kept.</MarkerContent>
             </Marker>
           )}
+          {run.status === "completed" && run.feature_request && <FeatureRequest request={run.feature_request} />}
           {run.error_message && run.status !== "cancelled" && (
             <Alert>
               <AlertTitle>Response interrupted</AlertTitle>
@@ -154,6 +157,7 @@ export function Conversation({
   if (detail)
     for (const { id, at, text, applied } of decisions(detail))
       items.push({ id, at: time(at), content: <Decided text={text} applied={applied} /> })
+  for (const { id, at, content } of dashboardItems(dashboardProposals(detail))) items.push({ id, at: time(at), content })
   // A firmware starter sits where it was offered; it needs the assistant enabled.
   if (enabled)
     for (const subject of subjects) {

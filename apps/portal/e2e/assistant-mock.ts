@@ -58,7 +58,7 @@ export async function mockAssistant(
     readings?: { enabled: boolean; may_change: boolean }
     /** The run a message starts; without it, one that waits. */
     onMessage?: (conversation: MockConversation, body: Json) => Json
-    /** Answers a decision on a proposal. */
+    /** Answers a decision on a proposal, or refuses it: `{refused: 409, message}`. */
     decide?: (path: string, body: Json) => unknown
   } = {},
 ) {
@@ -183,7 +183,10 @@ export async function mockAssistant(
         },
       })
     }
-    if (action) return json({ data: decide(path, request.postDataJSON()) })
+    if (action) {
+      const decided = decide(path, request.postDataJSON()) as Json
+      return typeof decided?.refused === "number" ? json({ message: decided.message }, decided.refused) : json({ data: decided })
+    }
     if (method === "PATCH") {
       item.title = request.postDataJSON().title ?? item.title
       item.share_page = request.postDataJSON().share_page ?? item.share_page

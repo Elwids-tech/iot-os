@@ -98,6 +98,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { periodLabel, usePageContext } from "../assistant/pageContext"
+import { useAssistantDashboard } from "../assistant/session"
 import { api } from "../lib/api"
 import { usePortalOrigin } from "../lib/portal-origin"
 import { Confirm, errorMessage, RequestError } from "../components/forms"
@@ -435,6 +436,29 @@ export function DashboardWorkspace({
     if (editor) closeEditor()
     if (isNew) setRevealWidget(widget.id)
   }
+  /** Panels from the assistant join the draft, which they start when there is none (spec 045 US5). */
+  function addPanels(panels: DashboardWidget[]) {
+    if (!draft) startEditing()
+    const ids = panels.map((panel) => panel.id)
+    const without = (current: Dashboard): Dashboard => ({
+      ...current,
+      widgets: current.widgets.filter((widget) => !ids.includes(widget.id)),
+      layouts: Object.fromEntries(Object.entries(current.layouts).map(([key, items]) => [key, items?.filter((item) => !ids.includes(item.i))])),
+    })
+    setDraft((current) => {
+      const before = without(current ?? saved)
+      return {
+        ...before,
+        widgets: [...before.widgets, ...structuredClone(panels)],
+        layouts: ids.reduce((layouts, id) => appendLayout(layouts, id), before.layouts),
+      }
+    })
+    setRevealWidget(ids[0] ?? null)
+    toast(`Added ${panels.length === 1 ? panels[0].title : `${panels.length} panels`} to your draft`, {
+      action: { label: "Undo", onClick: () => setDraft((current) => current && without(current)) },
+    })
+  }
+  useAssistantDashboard(canEdit && !phone && !archived ? { uuid: saved.uuid, add: addPanels } : null)
   function removePanel(widget: DashboardWidget) {
     if (!draft) return
     const index = draft.widgets.findIndex((w) => w.id === widget.id)

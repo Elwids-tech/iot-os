@@ -1,0 +1,277 @@
+import { test, expect, type Page } from "@playwright/test"
+import AxeBuilder from "@axe-core/playwright"
+import type { Dashboard, DashboardWidget } from "@iot-os/api-client"
+import { mockAssistant, mockRun, openConversation, type MockConversation } from "./assistant-mock"
+
+// Dashboards saved from the conversation (spec 045 US5, FR-029 to FR-034).
+const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a"
+const base = `/organizations/${org}`
+const board = "d0000000-0000-4000-8000-000000000001"
+const pump = "11111111-1111-4111-8111-111111111111"
+const power = "22222222-2222-4222-8222-222222222221"
+const energy = "22222222-2222-4222-8222-222222222223"
+const day = 24 * 3600000
+
+const panel = (id: string, type: DashboardWidget["type"], title: string, parameter = power): DashboardWidget => ({
+  id, type, title, description: "", schema_version: 2,
+  config: {
+    sources: [{
+      device_uuid: pump, parameter_uuid: parameter, device_name: "Pump 1", label: parameter === power ? "Power" : "Energy", unit: parameter === power ? "kW" : "kWh",
+      data_type: "number", precision: 1, color: "#3987e5", base: { label: "Current", color: "#64748b" }, thresholds: [],
+    }],
+    ...(type === "consumption" && { bucket: "1d", period: "7d" }),
+  },
+})
+const trend = panel("p-1", "timeseries", "Power of Pump 1")
+const byDay = panel("p-2", "consumption", "Energy by day", energy)
+const now = panel("p-3", "status", "Power now")
+
+/** A proposal as the server keeps it. */
+const kept = (id: string, status: string, change: object, result: object | null = null, section = "dashboard_change") => ({
+  id, section, status, summary: "Pump room", draft_revision: 1, content_hash: `hash-${id}`, before: {}, evidence: [], diagnostics: [],
+  changes: { dashboard: { uuid: board, name: "Pump room" }, renamed: false, panels: [], left_out: [], ...change },
+  result, created_at: new Date(Date.now() - 200000).toISOString(),
+})
+const did = (change: string, widget: DashboardWidget) => ({ change, id: widget.id, type: widget.type, title: widget.title })
+const savedAs = (revision: number, created = false) => ({ dashboard_uuid: board, name: "Pump room", revision, created })
+const first = kept("one", "applied", { panels: [did("added", trend), did("added", byDay)], left_out: ["The running time above 8 kW"] }, savedAs(1, true))
+
+async function setup(page: Page, { proposals = [] as object[], runs = [mockRun("r-1", "Keep this as a dashboard", "I saved Pump room for you.")], decide = undefined as undefined | ((path: string, body: any) => unknown) } = {}) {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  page.on("console", (message) => {
+    if (message.type() === "error" && !message.text().includes("Failed to load resource")) errors.push(message.text())
+  })
+  const context = {
+    uuid: org, name: "Acme", slug: "acme",
+    capabilities: { devices: { view: true, manage: true }, dashboards: { view: true, create: true, manage: false }, features: {} },
+  }
+  const dashboard: Dashboard = {
+    uuid: board, name: "Pump room", access: "restricted", abilities: { edit: true, share: true, delete: true },
+    widgets: [trend, byDay],
+    layouts: { lg: [{ i: "p-1", x: 0, y: 0, w: 6, h: 12 }, { i: "p-2", x: 6, y: 0, w: 6, h: 12 }] },
+    defaults: { range: { mode: "relative", preset: "24h" }, timezone: "utc", refresh: 0 },
+    revision: 1, tags: [], folder: null, starred: false, last_viewed_at: null, created_by: 1, created_by_name: "Operator", updated_by_name: null,
+    created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+  }
+  const writes: { path: string; body: any }[] = []
+  await page.route("**/api/**", async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    const json = (value: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(value) })
+    if (path === "/api/v1/me")
+      return json({
+        data: {
+          id: 1, name: "Operator", email: "operator@example.test", email_verified_at: "2026-01-01",
+          capabilities: { platform_administration: false }, organizations: [context],
+        },
+      })
+    if (path.endsWith("/context")) return json({ data: context })
+    if (path.endsWith("/overview"))
+      return json({
+        data: {
+          generated_at: new Date().toISOString(), devices: { total: 1, online: 1, offline: 0, stale: 0, unknown: 0 },
+          alerts: { active: 0, unacknowledged: 0, latest_active: [] }, automations: { active: 0, failed: 0, suspended: 0 }, discovery: { pending: 0 },
+        },
+      })
+    if (path.includes("/dashboards")) {
+      if (request.method() !== "GET") writes.push({ path: path.replace(/^.*\/dashboards/, ""), body: request.postDataJSON() })
+      if (path.endsWith("/restore")) {
+        Object.assign(dashboard, { revision: dashboard.revision + 1, widgets: [trend, byDay] })
+        return json({ data: dashboard })
+      }
+      if (path.endsWith("/access")) return json({ data: { access: "restricted", owner: { id: 1, name: "Operator" }, shares: [] } })
+      if (path.endsWith("/dashboards")) return json({ data: [dashboard] })
+      if (path.endsWith(`/dashboards/${board}`)) return json({ data: dashboard })
+      return json({ data: [] })
+    }
+    const query = Object.fromEntries(url.searchParams) as Record<string, string>
+    const from = Date.parse(query.from), to = Date.parse(query.to)
+    if (path.endsWith("/measurements/increase"))
+      return json({
+        data: {
+          ...query, timezone: "UTC", unit: "kWh",
+          points: [0, 1, 2, 3, 4, 5, 6].map((n) => ({ at: new Date(from + n * day).toISOString(), increase: 15 + n, samples: 24, resets: 0, partial: false })),
+        },
+      })
+    if (path.endsWith("/measurements/history")) {
+      const points = Array.from({ length: 60 }, (_, n) => ({ at: new Date(from + (n * (to - from)) / 60).toISOString(), value: 6 + Math.sin(n / 5), min: 5, max: 7, count: 1 }))
+      return json({ data: [{ configuration_uuid: "c", unit: "kW", data_type: "number", points }] })
+    }
+    if (path.endsWith(`/devices/${pump}`))
+      return json({
+        data: {
+          uuid: pump, code: "pump", name: "Pump 1", lifecycle: "active", presence: "online", last_seen_at: new Date().toISOString(),
+          retention: { days: 400, source: "platform", cutoff: null }, reporting_timezone: "UTC", configurations: [], tags: [],
+        },
+      })
+    return json({ data: [], meta: { total: 0, current_page: 1, last_page: 1 } })
+  })
+  const conversation: MockConversation = { id: "c-1", title: "The pumps", runs, detail: () => ({ proposals }) }
+  const { requests } = await mockAssistant(page, { conversations: [conversation], ...(decide && { decide }) })
+  return { errors, dashboard, proposals, writes, requests, conversation }
+}
+const whole = (page: Page) => page.goto(`${base}/assistant/c-1`)
+const group = (page: Page, name: string) => page.getByRole("group", { name, exact: true })
+const beside = (page: Page) => page.getByRole("complementary", { name: "Dashboard", exact: true })
+const settled = (page: Page) =>
+  page.evaluate(() => Promise.all(document.getAnimations().map((one) => one.finished.catch(() => null)))).catch(() => null)
+
+test("a saved dashboard stands beside the conversation, with who opens it and what it leaves out", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { errors } = await setup(page, { proposals: [first] })
+  await whole(page)
+  const card = group(page, "Saved Pump room")
+  await expect(card.getByRole("list", { name: "Panels" }).getByRole("listitem")).toHaveText(["Power of Pump 1", "Energy by day"])
+  await expect(card.getByRole("list", { name: "Not on the dashboard" })).toHaveText("The running time above 8 kW")
+  await expect(card.getByText("Only you and people who manage dashboards can open it.")).toBeVisible()
+  // There is nothing before the first version to go back to.
+  await expect(card.getByRole("button", { name: "Undo this change" })).toHaveCount(0)
+
+  const side = beside(page)
+  await expect(side.getByRole("heading", { name: "Pump room" })).toBeVisible()
+  await expect(side.getByText("Version 1. Only you and people who manage dashboards can open it.")).toBeVisible()
+  await expect(side.getByRole("heading", { name: "Energy by day" })).toBeVisible()
+  await expect(side.getByRole("img", { name: /over time/ })).toBeVisible()
+  await settled(page)
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations.map((one) => one.id)).toEqual([])
+
+  // It can be put away, and shown again from its card.
+  await side.getByRole("button", { name: "Close the dashboard" }).click()
+  await expect(side).toHaveCount(0)
+  await card.getByRole("button", { name: "Show beside" }).click()
+  await expect(side.getByRole("heading", { name: "Energy by day" })).toBeVisible()
+
+  // Share is the dashboard's own, and the person decides in it.
+  await card.getByRole("button", { name: "Share" }).click()
+  await expect(page.getByRole("dialog", { name: /Pump room/ })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("a change is saved and shown at once, and can be taken back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { dashboard, proposals, writes, conversation, errors } = await setup(page, { proposals: [first] })
+  await whole(page)
+  await expect(beside(page).getByText("Version 1.")).toBeVisible()
+  Object.assign(dashboard, { revision: 2, widgets: [trend, byDay, now], layouts: { lg: [...dashboard.layouts.lg!, { i: "p-3", x: 0, y: 12, w: 6, h: 12 }] } })
+  conversation.runs!.push(mockRun("r-2", "Add the power now", "Added.", { created_at: new Date(Date.now() - 100000).toISOString() }))
+  proposals.push({ ...kept("two", "applied", { panels: [did("added", now)] }, savedAs(2)), created_at: new Date(Date.now() - 90000).toISOString() })
+  await page.reload()
+
+  const card = group(page, "Changed Pump room")
+  await expect(card.getByRole("list", { name: "What changes" })).toHaveText("Added Power now")
+  await expect(group(page, "Saved Pump room").getByText("A later version is saved.")).toBeVisible()
+  const side = beside(page)
+  await expect(side.getByText("Version 2.")).toBeVisible()
+  await expect(side.getByRole("heading", { name: "Power now" })).toBeVisible()
+  await side.getByRole("button", { name: "Undo this change" }).click()
+  await expect(side.getByText("Version 3.")).toBeVisible()
+  await expect(side.getByRole("heading", { name: "Power now" })).toHaveCount(0)
+  expect(writes).toEqual([{ path: `/${board}/revisions/1/restore`, body: { revision: 2 } }])
+  // Only the latest version is the assistant's to take back.
+  await expect(page.getByRole("button", { name: "Undo this change" })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("a change others would see waits for the person, and says who they are", async ({ page }) => {
+  const waiting = kept("three", "pending", { panels: [did("added", now), did("removed", byDay)], audience: { everyone: false, people: ["Vik Rao"], roles: ["Moderator"] } })
+  const decisions: any[] = []
+  const { requests, errors } = await setup(page, {
+    proposals: [waiting],
+    decide: (path, body) => {
+      decisions.push(body)
+      Object.assign(waiting, { status: "applied", result: savedAs(2) })
+      return { result: waiting.result, run: null, notice: null }
+    },
+  })
+  await page.goto(`${base}/devices`)
+  await openConversation(page, "The pumps")
+  const card = group(page, "Change to Pump room")
+  await expect(card.getByText("Vik Rao and everyone with the Moderator role can open this dashboard and will see the change.")).toBeVisible()
+  await expect(card.getByRole("list", { name: "What changes" }).getByRole("listitem")).toHaveText(["Add Power now", "Remove Energy by day"])
+  expect(requests).toEqual([])
+  await card.getByRole("button", { name: "Save change" }).click()
+  await expect(group(page, "Changed Pump room")).toBeVisible()
+  expect(decisions).toEqual([{ decision: "approve", content_hash: "hash-three", request_id: expect.any(String) }])
+  expect(errors).toEqual([])
+})
+
+test("a change the dashboard moved on from is not saved, and says so", async ({ page }) => {
+  const waiting = kept("three", "pending", { panels: [did("added", now)], audience: { everyone: true, people: [], roles: [] } })
+  await setup(page, {
+    proposals: [waiting],
+    decide: () => {
+      waiting.status = "superseded"
+      return { refused: 409, message: "This dashboard changed after the change was prepared, so it was not saved. Ask for it again." }
+    },
+  })
+  await page.goto(`${base}/devices`)
+  const assistant = await openConversation(page, "The pumps")
+  await expect(assistant.getByText("Everyone in Acme can open this dashboard and will see the change.")).toBeVisible()
+  await assistant.getByRole("button", { name: "Save change" }).click()
+  await expect(assistant.getByText(/This dashboard changed after the change was prepared/)).toBeVisible()
+  await expect(assistant.getByText("A change to Pump room was not saved")).toBeVisible()
+  await expect(assistant.getByRole("button", { name: "Save change" })).toHaveCount(0)
+})
+
+test("panels for a dashboard being edited join its draft, which Undo takes back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const waiting = kept("four", "pending", { panels: [did("added", now)], widgets: [now] }, null, "dashboard_panels")
+  const { writes, errors } = await setup(page, {
+    proposals: [waiting],
+    decide: () => {
+      Object.assign(waiting, { status: "applied", result: { dashboard_uuid: board, panels: [now] } })
+      return { result: waiting.result, run: null, notice: null }
+    },
+  })
+  await page.goto(`${base}/devices`)
+  const assistant = await openConversation(page, "The pumps")
+  const card = group(page, "Panels for Pump room")
+  await card.getByRole("link", { name: "Open the dashboard to add it" }).click()
+  await expect(page).toHaveURL(new RegExp(`/dashboards/${board}`))
+  await card.getByRole("button", { name: "Add to your draft" }).click()
+  await expect(assistant.getByText("Added Power now to your draft of Pump room")).toBeVisible()
+  const main = page.getByRole("main")
+  await expect(main.getByRole("heading", { name: "Power now" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Save dashboard" })).toBeEnabled()
+  expect(writes).toEqual([])
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect(main.getByRole("heading", { name: "Power now" })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("what panels cannot do becomes a request the person edits first", async ({ page }) => {
+  const { requests } = await setup(page, {
+    runs: [
+      mockRun("r-1", "Rank the pumps", "No panel ranks devices yet.", {
+        feature_request: { category: "ranking", title: "Rank devices by use", body: "I want to see which pumps use the most." },
+      }),
+    ],
+  })
+  await page.goto(`${base}/devices`)
+  const assistant = await openConversation(page, "The pumps")
+  await expect(assistant.getByText("Rank devices by use")).toBeVisible()
+  await assistant.getByRole("button", { name: "Review and send as a request" }).click()
+  await expect(page.getByRole("radio", { name: /Feature request/ })).toBeChecked()
+  await expect(page.getByLabel("Title")).toHaveValue("Rank devices by use")
+  await expect(page.getByRole("textbox", { name: "Description" })).toHaveText("I want to see which pumps use the most.")
+  expect(page.url()).not.toContain("Rank")
+  expect(requests).toEqual([])
+})
+
+test("on a phone the card opens the dashboard, and nothing overflows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { errors } = await setup(page, { proposals: [first] })
+  await whole(page)
+  const card = group(page, "Saved Pump room")
+  await expect(card.getByText("The running time above 8 kW")).toBeVisible()
+  await expect(beside(page)).toBeHidden()
+  await expect(card.getByRole("button", { name: "Show beside" })).toBeHidden()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await settled(page)
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations.map((one) => one.id)).toEqual([])
+  await card.getByRole("link", { name: "Open Pump room" }).click()
+  await expect(page).toHaveURL(new RegExp(`/dashboards/${board}`))
+  expect(errors).toEqual([])
+})
