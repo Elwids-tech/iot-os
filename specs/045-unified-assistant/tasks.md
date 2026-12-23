@@ -57,7 +57,7 @@ story except PR 8.
 - [x] T013 `Destroy` for every kind, automation included, with its files, and 409 while a reply runs, in apps/api-go/domain/assistant/conversations.go; add the new tables to apps/api-go/domain/administration/platformdeletion.go and its test (depends on T012)
 - [x] T014 [P] Describe the changes of [contracts/api.md](contracts/api.md#conversations-step-1) in contracts/openapi/openapi.json and refresh apps/api-go/conformance/ported.json
 - [x] T015 [P] Subject types and `renameConversation` in packages/api-client/src/assistant.ts and index.ts
-- [ ] T016 Run the whole Go suite and conformance report, with apps/api-go/tests/feature/kept_assistant_test.go and kept_replies_test.go unchanged, then rebuild the API family with `api-migrate api-role` and check quickstart 4 on the stack
+- [x] T016 Run the whole Go suite and conformance report, with apps/api-go/tests/feature/kept_assistant_test.go and kept_replies_test.go unchanged, then rebuild the API family with `api-migrate api-role` and check quickstart 4 on the stack
 
 **Checkpoint**: today's portal works on subjects. Nothing looks different.
 
