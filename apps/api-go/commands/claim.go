@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go.laravel.com/console"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 
 	"app/support/build"
@@ -67,7 +68,7 @@ func (c *Claim) Run(ctx context.Context, out *console.Console) error {
 		out.Info("claimed by " + build.Implementation + "; the previous owner was " + claim.Previous)
 	case build.Running:
 		for _, process := range claim.Processes {
-			age := max(0, time.Now().Unix()-process.SeenAt)
+			age := max(0, date.Now(ctx).Unix()-process.SeenAt)
 			out.Linef("  %s, seen %d second%s ago", process.Name, age, plural(age))
 		}
 		out.Error(claim.Previous + " is still running on this database: stop the processes above, then claim again")
@@ -116,7 +117,7 @@ func (c *Claim) printStatus(ctx context.Context, out *console.Console) error {
 		return err
 	}
 	for _, process := range processes {
-		out.Linef("running: %s, seen %d seconds ago", process.Name, max(0, time.Now().Unix()-process.SeenAt))
+		out.Linef("running: %s, seen %d seconds ago", process.Name, max(0, date.Now(ctx).Unix()-process.SeenAt))
 	}
 	queued, err := build.OtherQueuedWork(ctx)
 	if err != nil {

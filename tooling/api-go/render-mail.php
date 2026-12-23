@@ -37,6 +37,8 @@ declare(strict_types=1);
  *    "certificate": "server", "expires_at": "2026-12-24T10:00:00+00:00", "adapter": null}}
  *    (with `brand` too, for the organization's brand)
  *
+ * `now` (UTC) is the time it renders at, the clock's when left out.
+ *
  * `app.portal` is FRONTEND_URL. The database is SQLite in memory: the welcome mail
  * reads the permissions the person holds, which are written there first.
  */
@@ -75,6 +77,10 @@ foreach ([
 }
 $app = require $api.'/bootstrap/app.php';
 $app->make(ConsoleKernel::class)->bootstrap();
+// The time the caller says it is: a mail carries the year, and what has expired.
+if (isset($input['now'])) {
+    Illuminate\Support\Carbon::setTestNow($input['now']);
+}
 
 // A message in the brand a spec names (`brand`), or as it is.
 $branded = static function (MailMessage $message, array $spec): MailMessage {

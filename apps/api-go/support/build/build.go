@@ -11,8 +11,8 @@ import (
 	"context"
 	"os"
 	"strings"
-	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 
 	"app/internal/buildinfo"
@@ -61,7 +61,7 @@ func Beat(ctx context.Context, role string) error {
 	_, err := db.Exec(ctx,
 		`insert into public.operation_heartbeats (name, seen_at) values (?, ?)
 		 on conflict (name) do update set seen_at = excluded.seen_at`,
-		heartbeatPrefix+Implementation+":"+role+"@"+host(), time.Now().Unix())
+		heartbeatPrefix+Implementation+":"+role+"@"+host(), date.Now(ctx).Unix())
 
 	return err
 }
@@ -71,7 +71,7 @@ func Beat(ctx context.Context, role string) error {
 // otherwise stay for good.
 func ForgetStaleProcesses(ctx context.Context) error {
 	_, err := db.Exec(ctx, "delete from public.operation_heartbeats where name like ? and seen_at < ?",
-		heartbeatPrefix+"%", time.Now().Unix()-86400)
+		heartbeatPrefix+"%", date.Now(ctx).Unix()-86400)
 
 	return err
 }
@@ -86,7 +86,7 @@ type Process struct {
 func OtherProcesses(ctx context.Context) ([]Process, error) {
 	processes, err := db.Select[Process](ctx,
 		"select name, seen_at from public.operation_heartbeats where name like ? and seen_at >= ? order by name",
-		heartbeatPrefix+Other+":%", time.Now().Unix()-FreshSeconds)
+		heartbeatPrefix+Other+":%", date.Now(ctx).Unix()-FreshSeconds)
 	for i := range processes {
 		processes[i].Name = strings.TrimPrefix(processes[i].Name, heartbeatPrefix)
 	}

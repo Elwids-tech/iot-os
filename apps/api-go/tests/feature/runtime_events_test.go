@@ -172,10 +172,10 @@ func Test_internal_devices_events_count_this_month(t *testing.T) {
 	exec(t, client, `insert into public.billing_allowance_overrides (billing_account_id, kind, value, note)
 		select billing_account_id, 'data_points', 10, 'Tested.' from public.organizations where slug = 'beacon-labs'`)
 	beacon := value[string](t, client, `select uuid::text from public.organizations where slug = 'beacon-labs'`)
-	hour := time.Now().UTC().Truncate(time.Hour).Format(time.RFC3339)
+	hour := client.Now().UTC().Truncate(time.Hour).Format(time.RFC3339)
 	runtime := tests.NewBrowser(t, client.Client)
 	res := runtime.Send(http.MethodPost, "/api/internal/devices/events", map[string]any{"uuid": "00000000-0000-4000-8000-ffff00000021", "type": "usage.data_points.v1", "payload": map[string]any{
-		"schema_version": 1, "generated_at": time.Now().UTC().Add(time.Hour).Format(time.RFC3339), "final_through": hour,
+		"schema_version": 1, "generated_at": client.Now().UTC().Add(time.Hour).Format(time.RFC3339), "final_through": hour,
 		"buckets": []any{map[string]any{"organization_uuid": beacon, "hour": hour, "count": 25, "final": false}},
 	}}, asRuntime)
 	if res.Status != http.StatusOK {

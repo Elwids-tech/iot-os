@@ -22,7 +22,7 @@ import (
 
 func heartbeat(t testing.TB, client *laraveltest.Client, name string, age int64) {
 	t.Helper()
-	exec(t, client, "insert into public.operation_heartbeats (name, seen_at) values (?, ?)", name, time.Now().Unix()-age)
+	exec(t, client, "insert into public.operation_heartbeats (name, seen_at) values (?, ?)", name, client.Now().Unix()-age)
 }
 
 func phpJobs(t testing.TB, client *laraveltest.Client, queues ...string) {

@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"app/tests"
 )
@@ -28,10 +27,7 @@ func Test_internal_adapters_events(t *testing.T) {
 	}
 
 	// A connection's status reports are counted by the minute they arrive in, and the
-	// recording sent them all within one. Near a minute's end, wait for the next.
-	if now := time.Now(); now.Second() > 40 {
-		time.Sleep(now.Truncate(time.Minute).Add(time.Minute + time.Second).Sub(now))
-	}
+	// recording sent them all within one, as the tests' standing clock does.
 	runtime := tests.NewBrowser(t, client.Client)
 	for _, name := range order {
 		runtime.Replay(name)

@@ -1,13 +1,10 @@
 package feature_test
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
-	osexec "os/exec"
-	"path/filepath"
 	"regexp"
 	"testing"
 	"time"
@@ -111,26 +108,17 @@ func Test_v1_organizations_invitations_store_and_resend(t *testing.T) {
 }
 
 func TestTheInvitationMailIsThePHPApplications(t *testing.T) {
-	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: time.Now().Year()}
+	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: tests.RecordedAt(t).Year()}
 	portal := "http://portal.example.test"
 	token := "0123456789abcdefghijABCDEFGHIJ0123456789abcdefghijABCDEFGHIJ0123"
 	expires := time.Date(2026, 1, 10, 21, 5, 0, 0, time.UTC)
 
-	input, err := json.Marshal(map[string]any{
+	out := tests.RenderedByPHP(t, map[string]any{
 		"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal},
 		"messages": []map[string]any{{
 			"organization_invitation": map[string]string{"organization": "Acme & <Co>", "token": token, "expires_at": expires.Format(time.DateTime)},
 		}},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := osexec.Command("php", filepath.Join(tests.Root(), "tooling", "api-go", "render-mail.php"))
-	command.Stdin = bytes.NewReader(input)
-	out, err := command.Output()
-	if err != nil {
-		t.Fatalf("PHP failed: %v\n%s", err, out)
-	}
 	var php []struct{ Subject, HTML, Text string }
 	if err := json.Unmarshal(out, &php); err != nil {
 		t.Fatalf("%v: %s", err, out)

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -295,7 +296,7 @@ func decideAdapterProposal(ctx context.Context, in *access.Context, proposal *ad
 		if p.Status != "pending" {
 			return refuse(api.Message(http.StatusConflict, "This proposal was already reviewed."))
 		}
-		now := time.Now().UTC().Truncate(time.Second)
+		now := date.Now(ctx).UTC().Truncate(time.Second)
 		if action == "reject" {
 			if _, err := db.Exec(ctx, `update public.device_adapter_proposals set status = 'rejected', updated_at = ? where id = ?`, now, p.ID); err != nil {
 				return err
@@ -497,7 +498,7 @@ func RenewAdapterProposal(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		_, err = db.Exec(ctx, `update public.device_adapter_proposals set status = 'rejected', updated_at = ? where id = ?`, time.Now().UTC().Truncate(time.Second), old.ID)
+		_, err = db.Exec(ctx, `update public.device_adapter_proposals set status = 'rejected', updated_at = ? where id = ?`, date.Now(ctx).UTC().Truncate(time.Second), old.ID)
 
 		return err
 	})
@@ -539,7 +540,7 @@ func createAdapterProposal(ctx context.Context, conversationID string, organizat
 		return nil
 	}
 	column := func(key string) any { return content.Values[key] }
-	now := time.Now().UTC().Truncate(time.Second)
+	now := date.Now(ctx).UTC().Truncate(time.Second)
 	id, err := db.SelectOne[int64](ctx, `insert into public.device_adapter_proposals (uuid, kind, device_adapter_id, draft_revision, code, source, fixtures, removed_fixtures,
 		summary, evidence, content_hash, status, organization_id, conversation_id, user_id, created_at, updated_at)
 		values (?::uuid, ?, ?, ?, ?, ?::json, ?::json, ?::json, ?, ?::json, ?, 'pending', ?, ?::uuid, ?, ?, ?) returning id`,
@@ -584,7 +585,7 @@ func AdapterProposalDecision(r *web.Request) *web.Response {
 	if proposal.OrganizationID == nil {
 		adapter := in.BoundAt("adapter").OrganizationID
 		if _, err := db.Exec(r, `update public.device_adapter_proposals set organization_id = ?, updated_at = ? where id = ?`,
-			adapter, time.Now().UTC().Truncate(time.Second), proposal.ID); err != nil {
+			adapter, date.Now(r.Context()).UTC().Truncate(time.Second), proposal.ID); err != nil {
 			return failed(r, err)
 		}
 		proposal.OrganizationID = &adapter

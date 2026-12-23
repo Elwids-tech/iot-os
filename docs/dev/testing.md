@@ -195,26 +195,29 @@ node tooling/api-conformance.mjs --report
 ```
 
 - **The test database.** [`prepare-test-db`](../../tooling/api-go/prepare-test-db)
-  builds the template `api_go_template` on a throwaway server: the PHP migrations,
-  the permission seeders, the recorded PHP examples (below), the runtime's migrations
-  and the Go application's role. It does nothing when the template already matches the
-  checkout: the PHP application's code, configuration, routes, migrations and seeders. Each test package
-  copies it with `CREATE DATABASE ... TEMPLATE`. Never point it at a stack's server.
-  CI keeps a built template for the rest of its UTC day, as the files of the server it
-  was built on ([`ci-database`](../../tooling/api-go/ci-database)), so only a run that
-  changes what the template is built from, or the day's first, builds it.
+  builds the template `api_go_template` on a throwaway server in seconds: the frozen
+  PHP answers with their schema and permissions (below), any PHP migration written
+  since, the runtime's migrations and the Go application's role. It needs PHP only when
+  a migration or a permission is newer than the frozen file, and does nothing when the
+  template already matches the checkout. Each test package copies it with
+  `CREATE DATABASE ... TEMPLATE`. Never point it at a stack's server.
 - **The contract check.** Every response a test receives for an operation the build
   serves is validated against `contracts/openapi/openapi.json`; a wrong body or an
   undocumented status fails the test. Each response is also written to
   `apps/api-go/storage/conformance/` (ignored by git).
-- **Recorded PHP examples.** [`record-examples.php`](../../tooling/api-go/record-examples.php)
-  puts a small cast of people and organizations in the template, sends the PHP
-  application real requests and keeps each with its answer. A Go test replays one
-  (`browser.Replay("login.owner")` in `apps/api-go/tests/examples.go`) and fails where
-  the status, the headers a client acts on (cache, rate limit, cross-origin), the
-  cookie names or the body differ. Add a request there when porting an operation;
-  never copy an answer by hand. A change to what PHP answers therefore fails the Go
-  test that replays it, in the nightly run if nothing else ran it.
+- **Frozen PHP answers.** A small cast of people and organizations, the requests sent
+  to the PHP application as them and each answer are in
+  `apps/api-go/tests/template/frozen.sql.gz`, a compressed `pg_dump`. A Go test replays
+  one (`browser.Replay("login.owner")` in `apps/api-go/tests/examples.go`) and fails
+  where the status, the headers a client acts on (cache, rate limit, cross-origin), the
+  cookie names or the body differ. The application under test is told it is the moment
+  they were recorded, so they do not age. A change to what PHP answers does not reach
+  these tests any more. [`record-examples.php`](../../tooling/api-go/record-examples.php)
+  is what asked PHP: `prepare-test-db --record` runs it again (about ten minutes, with
+  PHP and `pg_dump`) and writes the file anew. A new operation is built in Go only, and
+  its tests assert the answers themselves
+  ([ADR-060](../adr/ADR-060-new-work-in-the-go-build.md)). The mails PHP rendered are in
+  `apps/api-go/tests/feature/testdata/php`; `API_GO_RECORD_PHP=1` asks for them again.
 - **The progress check.** [`tooling/api-conformance.mjs`](../../tooling/api-conformance.mjs)
   joins the contract, the routes outside it
   (`contracts/openapi/unlisted-routes.json`), the gate list

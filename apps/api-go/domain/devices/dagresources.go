@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go.laravel.com/cache"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -73,7 +74,7 @@ func AutomationRegistry(ctx context.Context) (*php.Object, *web.Response, error)
 
 		return answer, nil, nil
 	}
-	now := time.Now()
+	now := date.Now(ctx)
 	// Cache::forever: kept until a later catalog replaces it.
 	if err := cache.Put(ctx, nodeTypesKey, cachedNodeTypes{Data: string(php.Encode(types)), CachedAt: iso8601(&now).(string)}, 100*365*24*time.Hour); err != nil {
 		return nil, nil, err

@@ -67,7 +67,7 @@ func newReaching(t *testing.T, client *laraveltest.Client, keys oauthKeyPair, em
 	exec(t, client, `insert into public.oauth_access_tokens (id, user_id, client_id, name, scopes, revoked, created_at, updated_at, expires_at)
 		values (?, (select id from public.users where email = ?), ?, null, '["mcp:use"]', false, now(), now(), '2099-01-01')`, tokenID, email, clientID)
 	person := value[int64](t, client, `select id from public.users where email = ?`, email)
-	signed, err := passport.Sign(passport.Token{Client: clientID, ID: tokenID, Issued: time.Now().Add(-time.Minute), Expires: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
+	signed, err := passport.Sign(passport.Token{Client: clientID, ID: tokenID, Issued: client.Now().Add(-time.Minute), Expires: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
 		Subject: strconv.FormatInt(person, 10), Scopes: []string{"mcp:use"}}, passport.PrivateKey(keys.Private))
 	if err != nil {
 		t.Fatal(err)

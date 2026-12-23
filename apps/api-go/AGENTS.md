@@ -41,13 +41,18 @@ node ../../tooling/api-conformance.mjs --report
 
 The tests need a throwaway PostgreSQL server with TimescaleDB and a superuser on it,
 never the development stack's. `prepare-test-db` runs the pre-build step and builds
-the template database `api_go_template` there: the PHP migrations, the permission
-seeders, what the PHP application answers to a list of requests
-(`tooling/api-go/record-examples.php`), the runtime's migrations and this application's
-role (it needs PHP with `apps/api`'s dependencies installed). Each test package copies the template, and each
-test runs in a transaction that is rolled back. A template built from
-another PHP application than the checkout has (code, configuration, routes, migrations
-or seeders) stops the tests with the command to run.
+the template database `api_go_template` there in seconds: what the PHP application
+answered to a list of requests, frozen with its schema and permissions in
+`tests/template/frozen.sql.gz`, then PHP migrations newer than that file (the only step
+that needs PHP), the runtime's migrations and this application's role. Each test package
+copies the template, and each test runs in a transaction that is rolled back. A template
+built from other sources than the checkout has stops the tests with the command to run.
+
+The application's clock stands at the moment the answers were recorded
+(`tests.RecordedAt`), so read the time with `date.Now(ctx)`, not `time.Now()`, wherever
+it is stored or compared, and with `client.Now()` in a test. Four tests still run PHP to
+hand it what this application wrote, or the other way round (the carry-over, OAuth
+tokens, secrets, passkeys): they need `apps/api`'s dependencies installed.
 
 Run it in the stack with `IOT_API_BUILD=go ./taskw devices:up`
 ([local setup](../../docs/dev/local-setup.md#choose-a-build-of-the-api)).
@@ -56,7 +61,8 @@ Run it in the stack with `IOT_API_BUILD=go ./taskw devices:up`
 
 1. Record what the PHP application answers: add the requests to
    `tooling/api-go/record-examples.php` (each case a client can meet: the success, each
-   refusal, each validation message) and run `prepare-test-db`.
+   refusal, each validation message) and run `prepare-test-db --record`, which writes
+   every answer anew (every operation is ported: this is for correcting one).
 2. Write the handler in its domain, add the route to the table in `routes/api.go`, and
    write tests that replay the examples (`tests.NewBrowser(...).Replay(name)`); a
    replay fails where the status, headers, cookie names or body differ from PHP's.

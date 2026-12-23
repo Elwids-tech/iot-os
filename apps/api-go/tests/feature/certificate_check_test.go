@@ -1,10 +1,7 @@
 package feature_test
 
 import (
-	"bytes"
 	"encoding/json"
-	osexec "os/exec"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -19,7 +16,7 @@ import (
 // The certificate mail is CertificateExpiringNotification's, for each certificate,
 // expiring or expired, with and without a data source to link to, and in a brand.
 func TestTheCertificateMailIsThePHPApplications(t *testing.T) {
-	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: time.Now().Year()}
+	app := mailmessage.App{Name: "IoT OS", URL: "http://api.example.test", Year: tests.RecordedAt(t).Year()}
 	portal := "http://portal.example.test"
 	type message struct {
 		certificate string
@@ -47,16 +44,7 @@ func TestTheCertificateMailIsThePHPApplications(t *testing.T) {
 		}
 		specs = append(specs, spec)
 	}
-	input, err := json.Marshal(map[string]any{"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal}, "messages": specs})
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := osexec.Command("php", filepath.Join(tests.Root(), "tooling", "api-go", "render-mail.php"))
-	command.Stdin = bytes.NewReader(input)
-	out, err := command.Output()
-	if err != nil {
-		t.Fatalf("PHP failed: %v\n%s", err, out)
-	}
+	out := tests.RenderedByPHP(t, map[string]any{"app": map[string]string{"name": app.Name, "url": app.URL, "portal": portal}, "messages": specs})
 	var php []struct {
 		Subject, HTML, Text string
 		From                []any
@@ -71,7 +59,7 @@ func TestTheCertificateMailIsThePHPApplications(t *testing.T) {
 		}
 		branded := app
 		branded.Brand = m.brand
-		rendered, err := adapters.CertificateMail(branded, "Acme & <Co>", `Line "A"`, m.certificate, m.expires, time.Now(), link).Messages(nil)
+		rendered, err := adapters.CertificateMail(branded, "Acme & <Co>", `Line "A"`, m.certificate, m.expires, tests.RecordedAt(t), link).Messages(nil)
 		if err != nil {
 			t.Fatal(err)
 		}

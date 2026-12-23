@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -91,7 +92,7 @@ func Place(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		result, err := placeDeviceAt(ctx, device, entity[0].ID, &in.User.ID, leaves, time.Now())
+		result, err := placeDeviceAt(ctx, device, entity[0].ID, &in.User.ID, leaves, date.Now(ctx))
 		if err != nil {
 			return err
 		}
@@ -168,7 +169,7 @@ func Unplace(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		if err := endDevicePlacement(ctx, device, &in.User.ID, placementUnplaced, time.Now()); err != nil {
+		if err := endDevicePlacement(ctx, device, &in.User.ID, placementUnplaced, date.Now(ctx)); err != nil {
 			return err
 		}
 		var was any

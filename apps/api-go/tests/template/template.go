@@ -37,20 +37,13 @@ func Root() string {
 }
 
 // sources are what the template is built from, relative to the repository's root. A
-// change to any file under them makes the template stale. The PHP application's code
-// is among them because the template holds what it answers (the recorded examples).
+// change to any file under them makes the template stale. The PHP application's code is
+// not among them: what it answered is in the frozen file (frozen.go), and stays as it
+// was until somebody records it again.
 var sources = []string{
-	"apps/api/app",
-	"apps/api/bootstrap/app.php",
-	"apps/api/composer.lock",
-	"apps/api/config",
+	"apps/api-go/tests/template/" + frozenFile,
 	"apps/api/database/migrations",
-	"apps/api/database/seeders",
-	"apps/api/routes",
-	"tooling/api-go/record-examples.php",
-	"tooling/api-go/record-examples-geospatial.php",
-	"tooling/api-go/record-examples-entities.php",
-	"tooling/api-go/record",
+	"apps/api-go/domain/authorization",
 	"services/runtime/internal/storage/schema.sql",
 	"tooling/api-go/role.sql",
 }
@@ -90,7 +83,7 @@ func Fingerprint() (string, error) {
 // running tooling/api-go/prepare-test-db.
 var (
 	ErrMissing = errors.New("the test server has no template database: run tooling/api-go/prepare-test-db")
-	ErrStale   = errors.New("the template database was built from another PHP application than this checkout has (its code, migrations or seeders changed): run tooling/api-go/prepare-test-db")
+	ErrStale   = errors.New("the template database was built from other sources than this checkout has (the frozen answers, a migration or a permission changed): run tooling/api-go/prepare-test-db")
 )
 
 // Built returns the fingerprint the template on the server was built from, and

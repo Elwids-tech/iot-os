@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"app/support/operations"
 	"app/tests"
@@ -22,7 +21,7 @@ func TestAWorkerBeatsUnderItsNameWhileOperationsAreOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := value[int64](t, client, `select seen_at from public.operation_heartbeats where name = 'go-test-alerts'`)
-	if now := time.Now().Unix(); seen < now-5 || seen > now+1 {
+	if now := client.Now().Unix(); seen < now-5 || seen > now+1 {
 		t.Errorf("seen at %d, now %d", seen, now)
 	}
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/queue"
 	"go.laravel.com/web"
@@ -62,7 +63,7 @@ func (j RunAssistant) Failed(ctx context.Context, _ error) error {
 		if err != nil || len(found) == 0 || found[0].ReservedUSD <= 0 {
 			return err
 		}
-		now := time.Now().UTC().Truncate(time.Second)
+		now := date.Now(ctx).UTC().Truncate(time.Second)
 		if _, err := db.Exec(ctx, `update public.assistant_runs set status = 'failed', error_code = 'assistant.worker_stopped', error_message = ?,
 			finished_at = ?, updated_at = ? where id = ?::uuid`, workerUnported, now, now, j.Run); err != nil {
 			return err
@@ -359,7 +360,7 @@ func pending(ctx context.Context, c *conversation) ([]*php.Object, error) {
 	stored := string(php.EncodeStored(list, false))
 	if _, err := db.Exec(ctx, `update public.assistant_conversations set sdk_pending_approvals = ?::json,
 		updated_at = case when sdk_pending_approvals::text is distinct from ? then ? else updated_at end where id = ?::uuid`,
-		stored, stored, time.Now().UTC().Truncate(time.Second), c.ID); err != nil {
+		stored, stored, date.Now(ctx).UTC().Truncate(time.Second), c.ID); err != nil {
 		return nil, err
 	}
 
@@ -461,7 +462,7 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			}
 			state.Set("target", plan.target)
 			if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and status = 'pending'`,
-				time.Now().UTC().Truncate(time.Second), c.ID); err != nil {
+				date.Now(ctx).UTC().Truncate(time.Second), c.ID); err != nil {
 				return err
 			}
 		}
@@ -475,7 +476,7 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			state.Set("answers", append(merged, plan.answers...))
 		}
 		state.Set("questions", php.List{})
-		now := time.Now().UTC().Truncate(time.Second)
+		now := date.Now(ctx).UTC().Truncate(time.Second)
 		// Eloquent saves, and touches, only what changed.
 		stored := php.EncodeStored(state, false)
 		if _, err := db.Exec(ctx, `update public.assistant_conversations set onboarding_state = ?::json, automation_workflow_id = ?,
@@ -542,7 +543,7 @@ var errRolledBack = errors.New("refused")
 
 // reserve is AssistantBudget::reserve: one reply's allowance is held against the day's.
 func reserve(ctx context.Context, resolved *Resolved) (float64, *web.Response, error) {
-	day := time.Now().UTC().Format(time.DateOnly)
+	day := date.Now(ctx).UTC().Format(time.DateOnly)
 	if _, err := db.Exec(ctx, `insert into public.assistant_budgets (day) values (?::date) on conflict do nothing`, day); err != nil {
 		return 0, nil, err
 	}

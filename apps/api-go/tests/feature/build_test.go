@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
@@ -30,16 +32,33 @@ func ownedByGo(t testing.TB, client *laraveltest.Client) {
 	exec(t, client, "update public.api_build set implementation = 'go', previous = 'php', claimed_at = now()")
 }
 
+// sqlNow is the database's clock in a test's own SQL, and sqlToday its date.
+var (
+	sqlNow   = regexp.MustCompile(`(?i)\b(now|clock_timestamp)\(\)`)
+	sqlToday = regexp.MustCompile(`(?i)\bcurrent_date\b`)
+)
+
+// atTestTime is a test's SQL with the database's clock read as the time it is for the
+// application under test (tests.RecordedAt).
+func atTestTime(client *laraveltest.Client, query string) string {
+	now := client.Now().UTC()
+	query = sqlNow.ReplaceAllString(query, "'"+now.Format(time.RFC3339Nano)+"'::timestamptz")
+
+	return sqlToday.ReplaceAllString(query, "'"+now.Format(time.DateOnly)+"'::date")
+}
+
+// exec runs a test's SQL. Its `now()` is the test clock's.
 func exec(t testing.TB, client *laraveltest.Client, query string, args ...any) {
 	t.Helper()
-	if _, err := db.Exec(client.Context(), query, args...); err != nil {
+	if _, err := db.Exec(client.Context(), atTestTime(client, query), args...); err != nil {
 		t.Fatal(err)
 	}
 }
 
+// value reads one value with a test's SQL. Its `now()` is the test clock's.
 func value[T any](t testing.TB, client *laraveltest.Client, query string, args ...any) T {
 	t.Helper()
-	found, err := db.SelectOne[T](client.Context(), query, args...)
+	found, err := db.SelectOne[T](client.Context(), atTestTime(client, query), args...)
 	if err != nil {
 		t.Fatal(err)
 	}

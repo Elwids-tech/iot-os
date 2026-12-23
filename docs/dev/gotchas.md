@@ -556,11 +556,12 @@ Things that have cost time before. Add to this list when something surprises you
   client sends `Sec-Fetch-Site: same-origin`, which passes the CSRF check without a
   token. `tests.NewBrowser` sends `same-site`, as the portal's browser does; use it
   for anything a page calls.
-- **The Go tests stop with "run tooling/api-go/prepare-test-db"** after a change to
-  the PHP application's code, configuration, routes, migrations or seeders: the
-  template database holds what the PHP application answers (the recorded examples)
-  and carries a fingerprint of the files it was built from. It takes about ten
-  seconds. Do not record a request to `GET /up` there: it writes a heartbeat, and the
+- **The Go tests stop with "run tooling/api-go/prepare-test-db"** after a new PHP
+  migration, permission or runtime schema, or another frozen file: the template database
+  carries a fingerprint of the files it was built from. It takes seconds. A change to
+  what the PHP application answers no longer reaches these tests: its answers are frozen,
+  and only `prepare-test-db --record` asks it again (about ten minutes). When you do, do
+  not record a request to `GET /up`: it writes a heartbeat, and the
   claim tests then see a PHP process that is still running. TimescaleDB keeps a worker connected to every database with the
   extension, and a database with a connection cannot be copied, so the template has
   its workers stopped and takes no connections; to look inside, connect to a test
@@ -595,27 +596,14 @@ Things that have cost time before. Add to this list when something surprises you
   later top-level loop that reuses the name (`foreach (...) { $person = ...; }`) breaks
   every section after it with `Call to undefined function` (12-13, the MCP token loop).
   Name loop variables after what they hold.
-- **A recorder section in its own file needs its own place in the template's
-  fingerprint.** `prepare-test-db` rebuilds the template only when a file listed in
-  `apps/api-go/tests/template/template.go` (`sources`) changed. A section `require`d
-  from `record-examples.php` (`record-examples-geospatial.php`) was edited, the
-  template said it was up to date and the Go test kept replaying the old answers
-  (12-09). List the file there, or rebuild with `--force`.
-- **A template recorded yesterday fails today's dates.** The recorded PHP answers keep
-  the time they were made, so a run after midnight UTC differs by a day in retention
-  deletion dates and by hours in consent code expiry (billing plans, billing changes,
-  organization moves, consent; 12-20). Nothing changed in the code: rebuild with
-  `prepare-test-db --force`.
-- **CI starts the Go suite's server from files an earlier run kept.** Building the
-  template takes about ten minutes, so `API (Go)` keeps the whole server's files in
-  the Actions cache (`tooling/api-go/ci-database`), named by the template's
-  fingerprint, the UTC day (the trap above) and the server's image. A run on `main`
-  keeps the copy every pull request starts from; the nightly run, just after midnight
-  UTC, builds the day's. So a pull request that changes the template's sources, and
-  the first run of a UTC day, still take the ten minutes. If a kept copy is ever
-  wrong, delete it (`gh cache list --key api-go-template`, `gh cache delete`) and the
-  next run builds it again. A job that starts before midnight UTC and tests after it
-  meets yesterday's answers: run it again.
+- **The Go tests' clock stands still.** What the PHP application answered is frozen
+  (`apps/api-go/tests/template/frozen.sql.gz`), and its answers hold times counted from
+  when they were given: a retention date, the minutes left on a code. So the application
+  under test is told it is that moment (`tests.RecordedAt`), until the test travels.
+  Code that asks `time.Now()` for a date it stores or compares sees another day than the
+  rows around it, and fails a while after it is written: use `date.Now(ctx)`, and keep
+  `time.Now()` for measuring how long something took. In a test, use `client.Now()`;
+  `now()` in the SQL that `exec` and `value` run is the test clock's too.
 - **Every application the recorder boots stays in memory.** Booting Laravel again in
   one PHP process keeps about 2 MB of the application before, even after
   `gc_collect_cycles()` and clearing Eloquent's and the facades' statics; thousands of

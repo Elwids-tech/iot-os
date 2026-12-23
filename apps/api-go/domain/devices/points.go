@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
@@ -108,7 +109,7 @@ func PlacePoint(r *web.Request) *web.Response {
 		if taken[asciiLowerText(leaf)] {
 			return &placementRefusal{"leaf_name", leaf + " is already used at " + place.Path + ". Choose another leaf name."}
 		}
-		stamp := time.Now().UTC().Truncate(time.Second)
+		stamp := date.Now(ctx).UTC().Truncate(time.Second)
 		if len(current) > 0 {
 			if _, err := db.Exec(ctx, `update public.parameter_placements set ended_at = ?, end_reason = 'moved', ended_by = ? where id = ?`,
 				stamp, in.User.ID, current[0].ID); err != nil {
@@ -171,7 +172,7 @@ func UnplacePoint(r *web.Request) *web.Response {
 			return err
 		}
 		if _, err := db.Exec(ctx, `update public.parameter_placements set ended_at = ?, end_reason = 'unplaced', ended_by = ? where id = ?`,
-			time.Now().UTC().Truncate(time.Second), in.User.ID, current[0].ID); err != nil {
+			date.Now(ctx).UTC().Truncate(time.Second), in.User.ID, current[0].ID); err != nil {
 			return err
 		}
 		path := ""

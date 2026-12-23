@@ -17,6 +17,7 @@ import (
 	"app/domain/help"
 	"app/support/php"
 	"app/support/settings"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 )
 
@@ -48,7 +49,7 @@ func (j RunAssistant) write(ctx context.Context) error {
 	if c.Scope != "help" && c.Scope != "automation" {
 		return errors.New("the assistant's " + c.Scope + " replies are not written by this build yet (spec 041, Part 12l)")
 	}
-	now := time.Now().UTC().Truncate(time.Second)
+	now := date.Now(ctx).UTC().Truncate(time.Second)
 	claimed, err := db.Exec(ctx, `update public.assistant_runs set status = 'running', started_at = ?, updated_at = ? where id = ?::uuid and status = 'queued'`, now, now, j.Run)
 	if err != nil {
 		return err
@@ -193,7 +194,7 @@ func (h *helpReply) answer(ctx context.Context) error {
 		prompted = append(prompted, excerpt.Prompted())
 	}
 	if _, err := db.Exec(ctx, `update public.assistant_runs set help_sources = ?::json, updated_at = ? where id = ?::uuid`,
-		php.EncodeStored(sources, false), time.Now().UTC().Truncate(time.Second), x.ID); err != nil {
+		php.EncodeStored(sources, false), date.Now(ctx).UTC().Truncate(time.Second), x.ID); err != nil {
 		return err
 	}
 	h.providerStarted = true
@@ -239,7 +240,7 @@ func (h *helpReply) answer(ctx context.Context) error {
 		if len(locked) == 0 || locked[0].Status != "running" {
 			return errCancelled
 		}
-		now := time.Now().UTC().Truncate(time.Second)
+		now := date.Now(ctx).UTC().Truncate(time.Second)
 		_, err = db.Exec(ctx, `update public.assistant_runs set status = 'completed', answer = ?, help_answer = ?::json, usage = ?::json,
 			finished_at = ?, updated_at = ? where id = ?::uuid`,
 			normalized.Values["answer"], php.EncodeStored(normalized, false), php.EncodeStored(h.usage.array(), false), now, now, x.ID)
@@ -435,7 +436,7 @@ func (h *helpReply) fail(ctx context.Context, cause error) error {
 	case errors.Is(cause, errRunBudget):
 		code = "assistant.run_budget"
 	}
-	now := time.Now().UTC().Truncate(time.Second)
+	now := date.Now(ctx).UTC().Truncate(time.Second)
 	if _, err := db.Exec(ctx, `update public.assistant_runs set status = ?, answer = '', usage = ?::json, error_code = ?, error_message = ?,
 		finished_at = ?, updated_at = ? where id = ?::uuid`, status, php.EncodeStored(h.usage.array(), false), code, message, now, now, h.run.ID); err != nil {
 		return err
@@ -464,7 +465,7 @@ func providerCode(body php.Value) php.Value {
 
 // touch is `$conversation->touch()`.
 func touch(ctx context.Context, conversation string) error {
-	_, err := db.Exec(ctx, `update public.assistant_conversations set updated_at = ? where id = ?::uuid`, time.Now().UTC().Truncate(time.Second), conversation)
+	_, err := db.Exec(ctx, `update public.assistant_conversations set updated_at = ? where id = ?::uuid`, date.Now(ctx).UTC().Truncate(time.Second), conversation)
 
 	return err
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
@@ -488,7 +489,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return failed(r, err)
 	}
-	now := time.Now().UTC().Truncate(time.Second)
+	now := date.Now(r.Context()).UTC().Truncate(time.Second)
 	if _, err := db.Exec(r, `insert into public.assistant_conversations (id, organization_id, user_id, device_profile_id, title, scope,
 		automation_workflow_id, device_adapter_id, created_at, updated_at) values (?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id.String(), made.OrganizationID, made.UserID, made.DeviceProfileID, made.Title, made.Scope, made.AutomationWorkflowID, made.DeviceAdapterID, now, now); err != nil {
@@ -807,7 +808,7 @@ func Recover(ctx context.Context) error { return recoverAll(ctx) }
 
 func recoverWhere(ctx context.Context, where string, args ...any) error {
 	stale, err := db.Select[string](ctx, `select id::text from public.assistant_runs where reserved_usd > 0 `+where+`
-		and created_at < ? order by id`, append(args, time.Now().UTC().Add(-5*time.Minute))...)
+		and created_at < ? order by id`, append(args, date.Now(ctx).UTC().Add(-5*time.Minute))...)
 	if err != nil {
 		return err
 	}
@@ -826,7 +827,7 @@ func recoverWhere(ctx context.Context, where string, args ...any) error {
 			if x.Status == "cancelled" {
 				status = "cancelled"
 			}
-			now := time.Now().UTC().Truncate(time.Second)
+			now := date.Now(ctx).UTC().Truncate(time.Second)
 			if _, err := db.Exec(ctx, `update public.assistant_runs set status = ?, error_code = 'assistant.worker_stopped', error_message = ?,
 				finished_at = ?, updated_at = ? where id = ?::uuid`, status, workerStopped, now, now, id); err != nil {
 				return err
@@ -867,7 +868,7 @@ func finish(ctx context.Context, id string, cost float64) error {
 			return err
 		}
 		_, err = db.Exec(ctx, `update public.assistant_runs set reserved_usd = 0, cost_usd = ?, updated_at = ? where id = ?::uuid`,
-			cost, time.Now().UTC().Truncate(time.Second), id)
+			cost, date.Now(ctx).UTC().Truncate(time.Second), id)
 
 		return err
 	})
@@ -876,7 +877,7 @@ func finish(ctx context.Context, id string, cost float64) error {
 // emit is AssistantEvents::emit.
 func emit(ctx context.Context, conversation string, runID *string, kind string, payload php.Value) error {
 	_, err := db.Exec(ctx, `insert into public.assistant_events (conversation_id, run_id, type, payload, created_at) values (?::uuid, ?::uuid, ?, ?::json, ?)`,
-		conversation, runID, kind, string(php.Encode(payload)), time.Now().UTC().Truncate(time.Second))
+		conversation, runID, kind, string(php.Encode(payload)), date.Now(ctx).UTC().Truncate(time.Second))
 
 	return err
 }
@@ -902,7 +903,7 @@ func Cancel(r *web.Request) *web.Response {
 		if locked[0].Status != "queued" && locked[0].Status != "running" {
 			return nil
 		}
-		now := time.Now().UTC().Truncate(time.Second)
+		now := date.Now(ctx).UTC().Truncate(time.Second)
 		if _, err := db.Exec(ctx, `update public.assistant_runs set status = 'cancelled', finished_at = ?, updated_at = ? where id = ?::uuid`, now, now, found[0].ID); err != nil {
 			return err
 		}
