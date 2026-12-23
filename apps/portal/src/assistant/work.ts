@@ -44,6 +44,8 @@ const forDashboard = (proposal: AssistantProposal | AssistantDashboardProposal):
 export const draftProposals = (detail: AssistantDetail | null | undefined) =>
   detail?.proposals.filter((proposal): proposal is AssistantProposal => !forDashboard(proposal)) ?? []
 
+export const dashboardProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forDashboard) ?? []
+
 export const kindLabels: Record<AssistantSubjectKind, string> = {
   general: "Question",
   profile: "Device profile",

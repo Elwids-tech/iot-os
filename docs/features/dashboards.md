@@ -276,8 +276,8 @@ Updates send the full editable document with the current `revision`. Tags (up to
 organization. Every save ([`saving.go`](../../apps/api-go/domain/dashboards/saving.go)) goes through
 `checkDocument`, which also checks documents that are not
 saved yet. Each version records its `origin`: null for a person's save, `assistant`
-for a dashboard assistant proposal (**Version history** shows "Created with the
-assistant"), and `agent` for a save by a person's AI agent ([agents](agents.md#dashboards)).
+for a save by the portal's assistant (**Version history** shows "Saved by the
+assistant"; [from the conversation](assistant.md#dashboards-from-the-conversation)), and `agent` for a save by a person's AI agent ([agents](agents.md#dashboards)).
 
 Public links and server-resolved kiosk displays are not built
 ([roadmap](../roadmap.md#next)).

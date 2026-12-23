@@ -17,6 +17,7 @@ import type {
   AssistantEvent,
   AssistantMessageInput,
   AssistantNamedThing,
+  DashboardWidget,
 } from "@iot-os/api-client"
 import { ApiError } from "@iot-os/api-client"
 import { api } from "../lib/api"
@@ -136,7 +137,7 @@ export function useAssistant() {
 }
 
 /** What pages do with the assistant. It never changes, so a page is not drawn again while a reply is written. */
-type Actions = Pick<AssistantSession, "start" | "continueHere" | "leave" | "visit" | "markUsed"> & { editors: EditorStore }
+type Actions = Pick<AssistantSession, "start" | "continueHere" | "leave" | "visit" | "markUsed"> & { editors: EditorStore; dashboards: Store<OpenDashboard> }
 const ActionsContext = createContext<Actions | null>(null)
 
 export function useAssistantActions() {
@@ -147,18 +148,19 @@ export function useAssistantActions() {
 
 /* ------------------------------------------------------------ the open editor */
 
-type EditorStore = {
-  get: () => OpenEditor | null
-  set: (editor: OpenEditor | null) => void
+type Store<T> = {
+  get: () => T | null
+  set: (value: T | null) => void
   subscribe: (listener: () => void) => () => void
 }
-function editorStore(): EditorStore {
-  let editor: OpenEditor | null = null
+type EditorStore = Store<OpenEditor>
+function openStore<T>(): Store<T> {
+  let value: T | null = null
   const listeners = new Set<() => void>()
   return {
-    get: () => editor,
+    get: () => value,
     set: (next) => {
-      editor = next
+      value = next
       listeners.forEach((listener) => listener())
     },
     subscribe: (listener) => {
@@ -187,6 +189,30 @@ export function useAssistantEditor(editor: OpenEditor) {
     })
   }, [editors, editor.uuid, editor.name, editor.graph, editor.revision, editor.registry, editor.disabled])
   useEffect(() => () => editors.set(null), [editors])
+}
+
+/** The dashboard on the page, when the person may edit it here. */
+export type OpenDashboard = {
+  uuid: string
+  /** Puts panels in the draft, which it starts when there is none; the person can take them back. */
+  add: (panels: DashboardWidget[]) => void
+}
+
+/** The dashboard that can take panels, if one is open. */
+export function useOpenDashboard() {
+  const { dashboards } = useAssistantActions()
+  return useSyncExternalStore(dashboards.subscribe, dashboards.get)
+}
+
+/** Lets the assistant's panels into the dashboard on the page, for as long as it is open. */
+export function useAssistantDashboard(open: OpenDashboard | null) {
+  const { dashboards } = useAssistantActions()
+  const latest = useRef(open)
+  latest.current = open
+  useEffect(() => {
+    dashboards.set(open && { uuid: open.uuid, add: (panels) => latest.current?.add(panels) })
+    return () => dashboards.set(null)
+  }, [dashboards, open?.uuid])
 }
 
 /* ----------------------------------------------------------------- the session */
@@ -218,7 +244,7 @@ export function AssistantProvider({
   const panel = usePanel()
   const fullPage = !!matchPath("/organizations/:organization/assistant/:conversation?", location.pathname)
   const visible = fullPage || (panel.open && panel.tab === "ask")
-  const [editors] = useState(editorStore)
+  const [editors] = useState(openStore<OpenEditor>)
   const editor = useSyncExternalStore(editors.subscribe, editors.get)
   const [pages] = useState(pageStore)
   const shown = useSyncExternalStore(pages.subscribe, pages.get)
@@ -367,6 +393,11 @@ export function AssistantProvider({
         setConnectionError(null)
         if (result.events.length) {
           apply(result.events)
+          for (const { type, payload } of result.events)
+            if (type === "dashboard") {
+              void cache.invalidateQueries({ queryKey: ["dashboards", org] })
+              void cache.invalidateQueries({ queryKey: ["dashboard", org, payload.uuid] })
+            }
           // Everything else changes cards, questions or what the conversation is about.
           if (result.events.some((event) => event.type !== "text_delta" && event.type !== "tool")) await snapshot()
         }
@@ -689,6 +720,7 @@ export function AssistantProvider({
   live.current = session
   const [actions] = useState<Actions>(() => ({
     editors,
+    dashboards: openStore<OpenDashboard>(),
     start: (task) => live.current.start(task),
     continueHere: (work) => live.current.continueHere(work),
     leave: () => live.current.leave(),
