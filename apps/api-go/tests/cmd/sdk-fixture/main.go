@@ -8,7 +8,8 @@
 //	GOWORK=off go run ./tests/cmd/sdk-fixture [--telemetry] [--dashboard]
 //
 // --telemetry adds measurements and location readings, and --dashboard a stopped automation
-// whose stored state a panel can show. The database is DATABASE_URL, or the development
+// whose stored state a panel can show. --remove NAME only removes what an interrupted run
+// left (NAME is its organization's slug, sdk-check-...). The database is DATABASE_URL, or the development
 // stack's; one on another machine is refused.
 package main
 
@@ -39,13 +40,35 @@ const (
 func main() {
 	telemetry := flag.Bool("telemetry", false, "add measurements and location readings")
 	dashboard := flag.Bool("dashboard", false, "add a stopped automation's stored state (with --telemetry)")
+	left := flag.String("remove", "", "remove what an earlier run left: its organization's slug")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if *left != "" {
+		if err := removeLeft(ctx, *left); err != nil {
+			fmt.Fprintln(os.Stderr, "sdk-fixture:", err)
+			os.Exit(1)
+		}
+
+		return
+	}
 	if err := run(ctx, *telemetry || *dashboard, *dashboard); err != nil {
 		fmt.Fprintln(os.Stderr, "sdk-fixture:", err)
 		os.Exit(1)
 	}
+}
+
+func removeLeft(ctx context.Context, slug string) error {
+	if !strings.HasPrefix(slug, "sdk-check-") {
+		return errors.New("--remove takes a slug this command made (sdk-check-...)")
+	}
+	conn, err := connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+
+	return (&fixture{conn: conn, slug: slug}).remove(ctx)
 }
 
 func run(ctx context.Context, telemetry, dashboard bool) (err error) {
@@ -294,6 +317,18 @@ func (f *fixture) remove(ctx context.Context) error {
 	if err := tx.QueryRow(ctx, `select coalesce(array_agg(billing_account_id), '{}') from public.organizations where slug in ($1, $1 || '-foreign')`, f.slug).Scan(&accounts); err != nil {
 		return err
 	}
+	// The history is many compressed chunks: a delete without a fixed time and organizations
+	// in its text unpacks every one of them.
+	var since time.Time
+	var made []string
+	if err := tx.QueryRow(ctx, `select coalesce(min(created_at), now()), coalesce(array_agg(uuid::text), '{}') from public.organizations where slug in ($1, $1 || '-foreign')`, f.slug).
+		Scan(&since, &made); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`delete from device_runtime.observations where received_at > '%s' and organization_uuid = any('{%s}'::uuid[])`,
+		since.Add(-time.Hour).UTC().Format(time.RFC3339), strings.Join(made, ","))); err != nil {
+		return fmt.Errorf("device_runtime.observations: %w", err)
+	}
 	for _, statement := range []string{
 		`delete from public.integration_webhook_attempts where integration_webhook_delivery_id in
 			(select id from public.integration_webhook_deliveries where integration_webhook_id in ` + hooks + `)`,
@@ -308,7 +343,6 @@ func (f *fixture) remove(ctx context.Context) error {
 		`delete from device_runtime.telemetry_events where organization_uuid in ` + uuids,
 		`delete from device_runtime.telemetry_outbox where organization_uuid in ` + uuids,
 		`delete from device_runtime.latest where organization_uuid in ` + uuids,
-		`delete from device_runtime.observations where organization_uuid in ` + uuids,
 		`delete from public.automation_alerts where organization_id in ` + organizations,
 		`delete from public.automation_deployments where automation_workflow_id in (select id from public.automation_workflows where organization_id in ` + organizations + `)`,
 		`delete from public.automation_workflows where organization_id in ` + organizations,
