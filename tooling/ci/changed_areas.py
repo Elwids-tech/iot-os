@@ -17,7 +17,11 @@ suite is run again by the next push, whatever that push changes; so
 tooling/release/ci_reuse.py counts the skip as passed. Without --since-api-passed the
 suite runs.
 
-    git diff --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" [--since-api-passed FILE] [--output "$GITHUB_OUTPUT"]
+The simulator tests, a step of the Tooling job, follow the same rule on main with
+--since-simulators-passed: the paths changed since the last commit where that step ran
+and passed.
+
+    git diff --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" [--since-api-passed FILE] [--since-simulators-passed FILE] [--output "$GITHUB_OUTPUT"]
 """
 from __future__ import annotations
 
@@ -94,20 +98,30 @@ def by_paths(paths: list[str]) -> dict[str, bool]:
     return run
 
 
-def decide(paths: list[str], event: str, ref: str = "", since_api_passed: list[str] | None = None) -> dict[str, bool]:
+def decide(
+    paths: list[str],
+    event: str,
+    ref: str = "",
+    since_api_passed: list[str] | None = None,
+    since_simulators_passed: list[str] | None = None,
+) -> dict[str, bool]:
     """For each area, whether its jobs run.
 
     `since_api_passed` is the paths changed since the PHP suite last passed on main,
-    or None when that commit is not known.
+    and `since_simulators_passed` those changed since the simulator tests last passed
+    there. Either is None when that commit is not known.
     """
     everything = {area: True for area in AREAS}
     paths = _clean(paths)
     if not paths:
         return everything
     if event == "push" and ref == "refs/heads/main":
-        if since_api_passed is None:
-            return everything
-        return {**everything, "api": by_paths(_clean(since_api_passed))["api"]}
+        run = dict(everything)
+        if since_api_passed is not None:
+            run["api"] = by_paths(_clean(since_api_passed))["api"]
+        if since_simulators_passed is not None:
+            run["simulators"] = by_paths(_clean(since_simulators_passed))["simulators"]
+        return run
     if event != "pull_request":
         return everything
     return by_paths(paths)
@@ -117,18 +131,28 @@ def _clean(paths: list[str]) -> list[str]:
     return [path for path in (line.strip() for line in paths) if path]
 
 
+def _lines(path: str | None) -> list[str] | None:
+    if not path:
+        return None
+    with open(path, encoding="utf-8") as since:
+        return since.read().splitlines()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--event", required=True, help="github.event_name")
     parser.add_argument("--ref", default="", help="github.ref")
     parser.add_argument("--since-api-passed", help="file of the paths changed since the PHP suite last passed on main")
+    parser.add_argument("--since-simulators-passed", help="file of the paths changed since the simulator tests last passed on main")
     parser.add_argument("--output", help="append <area>=true|false lines to this file (GITHUB_OUTPUT)")
     arguments = parser.parse_args(argv)
-    since_api_passed = None
-    if arguments.since_api_passed:
-        with open(arguments.since_api_passed, encoding="utf-8") as since:
-            since_api_passed = since.read().splitlines()
-    result = decide(sys.stdin.read().splitlines(), arguments.event, arguments.ref, since_api_passed)
+    result = decide(
+        sys.stdin.read().splitlines(),
+        arguments.event,
+        arguments.ref,
+        _lines(arguments.since_api_passed),
+        _lines(arguments.since_simulators_passed),
+    )
     lines = [f"{area}={'true' if result[area] else 'false'}" for area in AREAS]
     print("\n".join(lines))
     if arguments.output:

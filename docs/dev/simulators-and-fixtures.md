@@ -278,7 +278,10 @@ exercise the receiver: `--bad-signature`, `--no-secret`, `--stale-timestamp` (ne
 deliveries as fast as possible, not retried), `--duplicate` (same body and message ids
 twice) and `--gzip` (the signature covers the uncompressed body). Both scripts have
 unittest tests beside them, run with the other simulator tests by
-`python -m unittest discover -s tooling/simulators -p 'test_*.py'`.
+`python tooling/simulators/run_tests.py`. It gives each test class a process of its own
+and runs one per processor, because most of the time is one processor simulating a
+building's day; `python -m unittest discover -s tooling/simulators -p 'test_*.py'` runs
+the same tests in one process, about three times slower.
 
 ## Building management simulator (OPC UA)
 

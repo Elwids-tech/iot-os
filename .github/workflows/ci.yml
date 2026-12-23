@@ -14,8 +14,9 @@ jobs:
   # Which areas a pull request's changes can affect (tooling/ci/changed_areas.py). A job
   # whose area is untouched is skipped, and a skipped job passes its required check. A
   # path the script does not know, the shared contracts or this file run everything; so
-  # does a release. A push to main runs everything but the PHP suite, which is skipped
-  # when nothing it checks has changed since the last commit where it passed on main.
+  # does a release. A push to main runs everything but the PHP suite and the simulator
+  # tests: each is skipped when nothing it checks has changed since the last commit
+  # where it passed on main.
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
@@ -42,24 +43,30 @@ jobs:
           fetch-depth: 2
       # What has changed since the PHP suite last passed on main, not since the push
       # before: a suite that failed or was cancelled is then run again by the next push,
-      # whatever that push changes. Any doubt leaves no file, and the suite runs.
+      # whatever that push changes. Any doubt leaves no file, and the suite runs. The
+      # simulator tests, a step of the Tooling job, have a last pass of their own.
       - id: since
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          passed="$(python3 tooling/ci/last_pass.py --repository "$GITHUB_REPOSITORY" --job 'API (PostgreSQL)')" || passed=""
-          echo "The PHP suite last passed on main at: ${passed:-not known}"
-          if [ -n "$passed" ] && git fetch --no-tags --depth=1 origin "$passed" && git diff --no-renames --name-only "$passed" HEAD > "$RUNNER_TEMP/since-api-passed"; then
-            echo "file=$RUNNER_TEMP/since-api-passed" >> "$GITHUB_OUTPUT"
-          fi
+          since() {
+            passed="$(python3 tooling/ci/last_pass.py --repository "$GITHUB_REPOSITORY" --job "$2" ${3:+--step "$3"})" || passed=""
+            echo "${3:-$2} last passed on main at: ${passed:-not known}"
+            if [ -n "$passed" ] && git fetch --no-tags --depth=1 origin "$passed" && git diff --no-renames --name-only "$passed" HEAD > "$RUNNER_TEMP/since-$1-passed"; then
+              echo "$1=$RUNNER_TEMP/since-$1-passed" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          since api 'API (PostgreSQL)'
+          since simulators 'Tooling (Python)' 'Simulator tests'
       # --no-renames: a file moved out of an area still counts as a change to it.
       - id: changed
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          SINCE: ${{ steps.since.outputs.file }}
-        run: git diff --no-renames --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" ${SINCE:+--since-api-passed "$SINCE"} --output "$GITHUB_OUTPUT"
+          API: ${{ steps.since.outputs.api }}
+          SIMULATORS: ${{ steps.since.outputs.simulators }}
+        run: git diff --no-renames --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" ${API:+--since-api-passed "$API"} ${SIMULATORS:+--since-simulators-passed "$SIMULATORS"} --output "$GITHUB_OUTPUT"
 
   api:
     name: API (PostgreSQL)
@@ -583,7 +590,7 @@ jobs:
     name: Tooling (Python)
     needs: changes
     runs-on: ubuntu-latest
-    # The simulator tests alone take 7 to 9 minutes; 10 cut the job off after they passed (#359).
+    # The simulator tests took 7 to 9 minutes in one process; 10 cut the job off after they passed (#359).
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -595,9 +602,11 @@ jobs:
           cache-dependency-path: tooling/simulators/requirements.txt
       - run: python -m pip install -r tooling/simulators/requirements.txt PyYAML==6.0.3
       - run: python -m unittest discover -s tooling/release -p 'test_*.py'
-      # The simulator tests take most of this job: they run when the simulators or the contracts change.
-      - if: needs.changes.outputs.simulators == 'true'
-        run: python -m unittest discover -s tooling/simulators -p 'test_*.py'
+      # They run when the simulators or the contracts change, one process per test
+      # class. tooling/ci/last_pass.py finds this step by its name.
+      - name: Simulator tests
+        if: needs.changes.outputs.simulators == 'true'
+        run: python tooling/simulators/run_tests.py
       - run: python -m unittest discover -s tooling/ci -p 'test_*.py'
       - run: python -m unittest discover -s tooling/contracts -p 'test_*.py'
       - run: python tooling/verify-devices-contracts.py

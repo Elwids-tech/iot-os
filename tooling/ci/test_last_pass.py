@@ -44,10 +44,26 @@ class LastPassTest(unittest.TestCase):
         self.assertIsNone(self.find([], {}))
         self.assertIsNone(self.find([push(1, "aaa")], {1: [SKIPPED]}))
 
+    def test_a_step_must_have_run_and_passed_when_one_is_named(self):
+        def tooling(step):
+            return {"name": "Tooling (Python)", "conclusion": "success", "steps": [{"name": "Set up job", "conclusion": "success"}, {"name": "Simulator tests", "conclusion": step}]}
+        runs = [push(3, "ccc"), push(2, "bbb"), push(1, "aaa")]
+        jobs = {3: [tooling("skipped")], 2: [{"name": "Tooling (Python)", "conclusion": "success"}], 1: [tooling("success")]}
+        find = lambda step: last_pass(runs, lambda run: jobs.get(run, []), "Tooling (Python)", step)
+        self.assertEqual(find("Simulator tests"), "aaa")
+        self.assertEqual(find(None), "ccc")
+        self.assertIsNone(find("Another step"))
+
+    def test_ci_asks_for_the_simulator_tests_by_the_names_their_job_and_step_have(self):
+        workflow = (pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        name = re.search(r"^  tooling:\n    name: (.+)$", workflow, re.MULTILINE).group(1)
+        self.assertIn(f"since simulators '{name}' 'Simulator tests'", workflow)
+        self.assertIn("      - name: Simulator tests\n", workflow)
+
     def test_ci_asks_for_the_php_suite_by_the_name_its_job_has(self):
         workflow = (pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         name = re.search(r"^  api:\n    name: (.+)$", workflow, re.MULTILINE).group(1)
-        self.assertIn(f"--job '{name}'", workflow)
+        self.assertIn(f"since api '{name}'", workflow)
 
 
 if __name__ == "__main__":
