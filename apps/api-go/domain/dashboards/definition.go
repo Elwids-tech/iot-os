@@ -171,6 +171,9 @@ type boardDevice struct {
 	Mappings            *string
 }
 
+// Buckets are the steps a consumption panel's bars may have.
+func Buckets() []string { return strings.Split(consumptionBuckets, ",") }
+
 // checkDocument is DashboardDefinition::validateDocument: the document checked against
 // the organization's devices, their applied profiles, workflows and geofences, and
 // handed back as it is saved, each source's details taken from the profile. A refusal
@@ -276,8 +279,14 @@ func devicesOf(ctx context.Context, organization int64, widgets *php.Object) (ma
 			}
 		}
 	}
+
+	return devicesNumbered(ctx, organization, named)
+}
+
+// devicesNumbered are the organization's devices among uuids, by UUID.
+func devicesNumbered(ctx context.Context, organization int64, uuids []string) (map[string]boardDevice, error) {
 	found := map[string]boardDevice{}
-	if len(named) == 0 {
+	if len(uuids) == 0 {
 		return found, nil
 	}
 	rows, err := db.Select[boardDevice](ctx, `
@@ -286,7 +295,7 @@ func devicesOf(ctx context.Context, organization int64, widgets *php.Object) (ma
 		       c.definition->>'profile_canonical_json' as profile, (c.definition->'mappings')::text as mappings
 		  from public.devices d
 		  left join public.device_configurations c on c.uuid = coalesce(d.applied_configuration_uuid, d.last_applied_configuration_uuid)
-		 where d.organization_id = ? and d.uuid = any(?::uuid[])`, organization, named)
+		 where d.organization_id = ? and d.uuid = any(?::uuid[])`, organization, uuids)
 	if err != nil {
 		return nil, err
 	}
@@ -295,6 +304,33 @@ func devicesOf(ctx context.Context, organization int64, widgets *php.Object) (ma
 	}
 
 	return found, nil
+}
+
+// parameter is one of the parameters of the profile the device runs, or last ran, or nil.
+func (d boardDevice) parameter(uuid string) *php.Object {
+	if d.ConfigurationUUID == nil || d.ConfigurationDevice == nil || *d.ConfigurationDevice != d.ID {
+		return nil
+	}
+	profile := "{}"
+	if d.Profile != nil {
+		profile = *d.Profile
+	}
+
+	return firstWhere(parametersIn(profile), "uuid", uuid)
+}
+
+// commands is whether a parameter can be controlled, as the device's Control tab has it:
+// it reports state, accepts commands and has a command mapping, whatever its kind; a
+// derived value never is.
+func (d boardDevice) commands(parameter *php.Object) bool {
+	var mappings php.Value
+	if d.Mappings != nil {
+		mappings, _ = php.Decode([]byte(*d.Mappings))
+	}
+	mapping := firstWhere(mappings, "parameter_uuid", rules.String(get(parameter, "uuid")))
+
+	return d.Applied != nil && *d.Applied == *d.ConfigurationUUID && get(parameter, "kind") != "derived" && rules.Truthy(get(parameter, "accepts_command")) &&
+		rules.Truthy(get(parameter, "reports_state")) && rules.Truthy(get(mapping, "command_metric"))
 }
 
 // checkPanel checks one panel and fills in what the document takes from the
@@ -500,31 +536,15 @@ func checkSource(path, kind string, source *php.Object, devices map[string]board
 		return &refused{path, "This parameter is already in the panel."}
 	}
 	seen[deviceUUID+":"+parameterUUID] = true
-	device, known := devices[deviceUUID]
-	var parameter *php.Object
-	if known && device.ConfigurationUUID != nil {
-		profile := "{}"
-		if device.Profile != nil {
-			profile = *device.Profile
-		}
-		parameter = firstWhere(parametersIn(profile), "uuid", parameterUUID)
-	}
-	if parameter == nil || device.ConfigurationDevice == nil || *device.ConfigurationDevice != device.ID {
+	device := devices[deviceUUID]
+	parameter := device.parameter(parameterUUID)
+	if parameter == nil {
 		return &refused{path, "Choose a parameter from an applied device profile in this organization."}
 	}
 	source.Set("unit", get(parameter, "unit"))
 	dataType := get(parameter, "data_type")
 	if kind == "controls" {
-		// Controllable as the device's Control tab has it: reports state, accepts
-		// commands and has a command mapping, whatever its kind; a derived value never is.
-		var mappings php.Value
-		if device.Mappings != nil {
-			mappings, _ = php.Decode([]byte(*device.Mappings))
-		}
-		mapping := firstWhere(mappings, "parameter_uuid", rules.String(get(parameter, "uuid")))
-		applied := device.Applied != nil && *device.Applied == *device.ConfigurationUUID
-		if !applied || get(parameter, "kind") == "derived" || !rules.Truthy(get(parameter, "accepts_command")) || !rules.Truthy(get(parameter, "reports_state")) ||
-			!rules.Truthy(get(mapping, "command_metric")) || !isOneOf(dataType, "boolean", "integer", "number", "enum", "string") {
+		if !device.commands(parameter) || !isOneOf(dataType, "boolean", "integer", "number", "enum", "string") {
 			return &refused{path, "Choose a writable state parameter with an applied command mapping."}
 		}
 		source.Set("thresholds", php.List{})

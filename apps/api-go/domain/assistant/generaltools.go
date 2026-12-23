@@ -127,19 +127,9 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 	if !on && (name != findDevicesTool && name != listSitesTool || lookup(arguments, "presence") != nil) {
 		return a.readingsOff(ctx)
 	}
-	in, refused, err := workerAccess(ctx, a.conversation)
-	if err != nil {
-		return "", a.reported(ctx, name, err)
-	}
-	if refused != nil {
-		return codedRefusal("permission", "The person may no longer use this organization."), nil
-	}
-	result, refusal, err := run(access.With(ctx, in), in, arguments)
-	if err != nil {
-		return "", a.reported(ctx, name, err)
-	}
-	if refusal != nil {
-		return refusedRead(refusal), nil
+	result, refused, err := a.asPerson(ctx, name, run, arguments)
+	if err != nil || refused != "" {
+		return refused, err
 	}
 	if !on && name == findDevicesTool {
 		for _, device := range values(result.Data.Values["devices"]) {
@@ -150,12 +140,7 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 			}
 		}
 	}
-	envelope := object("data", result.Data)
-	if result.Page != nil {
-		envelope.Set("page", result.Page)
-	}
-	envelope.Set("note", valuesAreData)
-	encoded := php.EncodeFlags(envelope, true, true)
+	encoded := enveloped(result)
 	if len(encoded) > maxReadCharacters {
 		return codedRefusal("too_large", "The result is too large. Narrow the request: a smaller limit, fewer readings or a shorter period."), nil
 	}
@@ -167,6 +152,38 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 	}
 
 	return encoded, nil
+}
+
+// asPerson runs a tool as the person, with what they may do now: its result, or the refusal
+// as the model is told of it.
+func (a *workspaceReply) asPerson(ctx context.Context, name string, run reads, arguments *php.Object) (*devices.AgentResult, string, error) {
+	in, refused, err := workerAccess(ctx, a.conversation)
+	if err != nil {
+		return nil, "", a.reported(ctx, name, err)
+	}
+	if refused != nil {
+		return nil, codedRefusal("permission", "The person may no longer use this organization."), nil
+	}
+	result, refusal, err := run(access.With(ctx, in), in, arguments)
+	if err != nil {
+		return nil, "", a.reported(ctx, name, err)
+	}
+	if refusal != nil {
+		return nil, refusedRead(refusal), nil
+	}
+
+	return result, "", nil
+}
+
+// enveloped is a tool's result as the model reads it.
+func enveloped(result *devices.AgentResult) string {
+	envelope := object("data", result.Data)
+	if result.Page != nil {
+		envelope.Set("page", result.Page)
+	}
+	envelope.Set("note", valuesAreData)
+
+	return php.EncodeFlags(envelope, true, true)
 }
 
 // reported logs why a read failed, which the model is not told.

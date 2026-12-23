@@ -30,7 +30,7 @@ import { ProfileSections } from "./content/ProfileSections"
 import { Questions } from "./content/Questions"
 import { keptInWords } from "./pageContext"
 import { useAssistant } from "./session"
-import { latestSubject, subjectsInOrder } from "./work"
+import { draftProposals, latestSubject, subjectsInOrder } from "./work"
 
 const time = (value?: string | null) => (value ? Date.parse(value) : Infinity)
 
@@ -85,7 +85,7 @@ export function Conversation({
     .filter((subject) => subject.allowed && !subject.removed)
     .sort((a, b) => Number(a.id === latest?.id) - Number(b.id === latest?.id))
   const waits =
-    detail?.proposals.some((item) => item.status === "pending") ||
+    draftProposals(detail).some((item) => item.status === "pending") ||
     detail?.adapter_proposals?.some((item) => item.status === "pending")
 
   const items: { id: string; at: number; anchor?: boolean; content: ReactNode }[] = []

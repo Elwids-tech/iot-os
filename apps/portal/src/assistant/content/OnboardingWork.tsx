@@ -20,6 +20,7 @@ import { ProfilePublishCard, useProfileToPublish } from "../../adapters/ProfileP
 import { api } from "../../lib/api"
 import { useDirtyContext } from "../../lib/unsaved"
 import { useAssistant } from "../session"
+import { draftProposals } from "../work"
 import { AdapterProposalCard, AdapterProposalReview } from "./AdapterProposal"
 import { ProfileSections } from "./ProfileSections"
 import { WorkLink } from "./WorkLink"
@@ -70,7 +71,7 @@ export function OnboardingWork({ subject, latest }: { subject: AssistantSubject;
     refetchInterval: 5000,
   })
   const waiting = (candidates.data ?? []).filter((item) => !item.device && !item.preview.retained)
-  const sections = detail?.proposals.filter((item) => item.subject_id === subject.id) ?? []
+  const sections = draftProposals(detail).filter((item) => item.subject_id === subject.id)
   // The profile its sections were saved to, which it needs published before a deployment.
   const drafted = sections.findLast((item) => item.result)?.result?.profile_uuid
   const publishable = useProfileToPublish(org, latest ? (drafted ?? detail?.profile_uuid) : null)

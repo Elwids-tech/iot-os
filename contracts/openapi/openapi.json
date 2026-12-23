@@ -22045,7 +22045,7 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "x-schema-status": "pending",
-        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content. Each proposal names its subject in `subject_id`. `views` are the charts and tables of its replies, in order (`id`, `run_id`, `kind`, `title`, `definition`, `period`, `created_at`). A `panel` holds one dashboard panel, a `comparison` what `POST measurements/comparison` is asked; neither holds a reading, and the definition is null when the person may not open a device it uses. A message's `unconfirmed` lists the figures of its answer that match nothing the platform calculated."
+        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content. Each proposal names its subject in `subject_id`. `views` are the charts and tables of its replies, in order (`id`, `run_id`, `kind`, `title`, `definition`, `period`, `created_at`). A `panel` holds one dashboard panel, a `comparison` what `POST measurements/comparison` is asked; neither holds a reading, and the definition is null when the person may not open a device it uses. A message's `unconfirmed` lists the figures of its answer that match nothing the platform calculated. Its `feature_request` (`category`, `title`, `body`) is a request the person may edit and send, or null. A proposal with the section `dashboard_change` is a change to a dashboard, saved (`applied`) or waiting for the person because others can open it (`changes.audience`: `everyone`, and `people` and `roles` by name); one with `dashboard_panels` holds panels for the dashboard they have open in its editor. Both give the `dashboard`, its `panels` with what happens to each, and what was `left_out`."
       },
       "delete": {
         "operationId": "assistant.destroy",
@@ -22552,7 +22552,7 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "x-schema-status": "pending",
-        "description": "What happened in the conversation after an event. Replies to messages with `page_context` as an object also give `subject` (`id`, `kind`) when their work is chosen or changes, `tool` (`name`, `label`) when a tool starts, and `view` (`id`) when a chart or table is ready, which can be before the answer."
+        "description": "What happened in the conversation after an event. Replies to messages with `page_context` as an object also give `subject` (`id`, `kind`) when their work is chosen or changes, `tool` (`name`, `label`) when a tool starts, `view` (`id`) when a chart or table is ready, which can be before the answer, and `dashboard` (`uuid`, `revision`, `created`) when a dashboard is saved."
       }
     },
     "/v1/organizations/{organization}/assistant/conversations/{conversation}/messages": {
@@ -23069,6 +23069,7 @@
     "/v1/organizations/{organization}/assistant/conversations/{conversation}/proposals/{proposal}/decision": {
       "post": {
         "operationId": "assistant.decide",
+        "description": "Applies or dismisses a proposal. Approving a `dashboard_change` saves the dashboard after checking the person, the document, its revision and who can open it again: `result` is `dashboard_uuid`, `name`, `revision` and `created`. 409 when any of these is no longer what the person was shown, and the proposal is then `superseded`. Approving `dashboard_panels` saves nothing: `result` is `dashboard_uuid` and the `panels` for the editor. No reply follows a decision on either, so `run` is null.",
         "tags": [
           "Assistant"
         ],

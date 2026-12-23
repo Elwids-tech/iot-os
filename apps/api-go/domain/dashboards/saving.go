@@ -253,15 +253,15 @@ func saved(r *web.Request, in *access.Context, id int64, can *abilities) *web.Re
 }
 
 // create is SaveDashboard::create: the dashboard, its first version and the event. An
-// origin (`agent`) is recorded on the version and the event when the save was not the
-// person's own; a dashboard an agent creates starts restricted (ADR-064).
+// origin (`agent`, `assistant`) is recorded on the version and the event when the save was not the
+// person's own; a dashboard either creates starts restricted (ADR-064).
 func create(ctx context.Context, in *access.Context, document *php.Object, origin *string) (int64, error) {
 	tags := php.Value(php.List{})
 	if value, found := document.Get("tags"); found {
 		tags = value
 	}
 	reach := "organization"
-	if origin != nil && *origin == AgentOrigin {
+	if origin != nil && (*origin == AgentOrigin || *origin == AssistantOrigin) {
 		reach = "restricted"
 	}
 	now := date.Now(ctx).UTC().Truncate(time.Second)

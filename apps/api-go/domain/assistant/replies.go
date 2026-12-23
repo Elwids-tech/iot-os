@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,7 +107,7 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 	}
 	if a.unified() {
 		if a.conversation.Scope == "help" {
-			agent.Tools = append(append(agent.Tools, readingToolsOf(a)...), viewToolsOf(a)...)
+			agent.Tools = slices.Concat(agent.Tools, readingToolsOf(a), viewToolsOf(a), dashboardToolsOf(a))
 		}
 		agent.Tools = append(agent.Tools, switchTool(a))
 	}

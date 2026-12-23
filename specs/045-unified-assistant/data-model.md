@@ -143,6 +143,8 @@ the person wrote, as they stand in the text.
 - `assistant_proposals.section` takes `dashboard_change` (saved on confirmation) and
   `dashboard_panels` (given to the editor). Both go `pending` → `applied`, `dismissed` or
   `superseded`, and `draft_revision` holds the dashboard's revision.
+- `assistant_runs.feature_request` (new, jsonb): `category`, `title` and `body` of the request a
+  reply offers its person to edit and send. Deleted with the conversation.
 - `assistant_unmet_requests` (new): `day`, `category`, `count`, unique on the first two,
   pruned after 400 days. Categories: `cross_device_total`, `grouping`, `ranking`, `formula`,
   `custom_visualization`, `sharing_or_kiosk`, `other`.
