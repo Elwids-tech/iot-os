@@ -166,15 +166,15 @@ figures the platform calculated.
 
 ### PR 9, the assistant's charts
 
-- [ ] T068 [P] [US4] apps/api-go/tests/feature/assistant_views_test.go: "At most 6 per reply", a definition with no reading in it, views of a deleted conversation removed, access lost after the reply, and nothing stored when readings are off
-- [ ] T069 [P] [US4] apps/api-go/domain/assistant/figures_internal_test.go: matching with rounding, units and percent, a number the person wrote, dates and counts left alone, one correction, then the note
-- [ ] T070 [P] [US4] apps/portal/e2e/assistant-comparison.spec.ts: chart before text, a changed period, a changed limit, a gap, kW with °C kept apart, keyboard and screen reader names, CSV, and an old conversation without access
-- [ ] T071 [US4] Migration for `assistant_views` in apps/api-go/database/platform/platform.go, with it in domain/administration/platformdeletion.go
-- [ ] T072 [US4] `compare` and `show_panel` in apps/api-go/domain/assistant/views.go and generaltools.go: check the panel with `dashboards.Check`, store the view, send the `view` event, and give the model finished figures (depends on T071)
-- [ ] T073 [US4] The figure check in apps/api-go/domain/assistant/figures.go before a reply completes, and the prompt's rules on limits, two averages, coverage and causes in general_prompt.txt (depends on T072)
-- [ ] T074 [P] [US4] packages/ui/src/components/comparison-table.tsx with a story in apps/storybook/src/components/ComparisonTable.stories.tsx
-- [ ] T075 [US4] Draw views in apps/portal/src/assistant/views/: `PanelBody` with a time control and text summary, the table with its limit, CSV, **Open in telemetry viewer** and the note for a changed period (depends on T072, T074)
-- [ ] T076 [US4] `views` and the `view` event in contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/assistant.ts
+- [x] T068 [P] [US4] apps/api-go/tests/feature/assistant_views_test.go: "At most 6 per reply", a definition with no reading in it, views of a deleted conversation removed, access lost after the reply, and nothing stored when readings are off
+- [x] T069 [P] [US4] apps/api-go/domain/assistant/figures_internal_test.go: matching with rounding, units and percent, a number the person wrote, dates and counts left alone, one correction, then the note
+- [x] T070 [P] [US4] apps/portal/e2e/assistant-comparison.spec.ts: chart before text, a changed period, a changed limit, a gap, kW with °C kept apart, keyboard and screen reader names, CSV, and an old conversation without access
+- [x] T071 [US4] Migration for `assistant_views` in apps/api-go/database/platform/platform.go, with it in domain/administration/platformdeletion.go
+- [x] T072 [US4] `compare` and `show_panel` in apps/api-go/domain/assistant/views.go and generaltools.go: check the panel with `dashboards.Check`, store the view, send the `view` event, and give the model finished figures (depends on T071)
+- [x] T073 [US4] The figure check in apps/api-go/domain/assistant/figures.go before a reply completes, and the prompt's rules on limits, two averages, coverage and causes in general_prompt.txt (depends on T072)
+- [x] T074 [P] [US4] packages/ui/src/components/comparison-table.tsx with a story in apps/storybook/src/components/ComparisonTable.stories.tsx
+- [x] T075 [US4] Draw views in apps/portal/src/assistant/views/: `PanelBody` with a time control and text summary, the table with its limit, CSV, **Open in measurement history** and the note for a changed period (depends on T072, T074)
+- [x] T076 [US4] `views` and the `view` event in contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/assistant.ts
 - [ ] T077 [US4] tooling/verify-assistant-answers.mjs with at least 30 questions on simulated devices with known answers: figures, conclusions, claimed causes, cost and time to the first chart. **Ask the owner before each run: it costs money**
 - [ ] T078 [US4] Rebuild `runtime`, the API family and `portal`, run quickstart 9 to 12, record SC-002 and SC-004 in research.md, and update docs/features/assistant.md
 

@@ -1319,7 +1319,7 @@
     },
     "assistant.show": {
       "contract": "sha256:c3d3b281435298b924dbe8733a19aea6dcf7dc35ff65bbac9bcb4b093b937895",
-      "ported_in": "585"
+      "ported_in": "586"
     },
     "assistant.update": {
       "contract": "sha256:33a443deb6309ccd60b56fda717880a2f7a1dba2ee01c77d7324222e1e4e79ba",
@@ -1331,7 +1331,7 @@
     },
     "assistant.events": {
       "contract": "sha256:9c53b7ce2c0fc3a113d9fae2028b199480225f9ca11edd206263e0212563a32e",
-      "ported_in": "585"
+      "ported_in": "586"
     },
     "assistant.cancel": {
       "contract": "sha256:5648f1a1965e0754ae2541cd0b21249172f0b0d9d3ecf3de40f12f4e28938adb",

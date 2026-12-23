@@ -105,9 +105,9 @@ provider: a filter such as "offline" beside a list of devices says which are.
 ```text
 tool                       the tool that looked
 devices, devices_total     [{uuid, name}], at most 20, and how many there were
-reading                    {uuid, name, unit}          get_measurements only, as are those below
+reading                    {uuid, name, unit}          get_measurements and compare only, as are those below
 from, to                   the period read, which may start later than was asked
-kind, bucket, points       history, increase or state; the step; how many values
+kind, bucket, points       history, increase or state, and for compare number, counter or state; the step; how many values
 ```
 
 ## Step 3: charts and tables
@@ -121,12 +121,21 @@ kind, bucket, points       history, increase or state; the step; how many values
 | `position` | smallint | Order below the reply |
 | `kind` | varchar(16) | `panel` or `comparison` |
 | `title` | varchar(120) | |
-| `definition` | jsonb | `panel`: one checked panel document. `comparison`: series, limit, bucket |
-| `period` | jsonb | `{from, to}`, or `{preset}` |
+| `definition` | jsonb | `panel`: one checked panel document. `comparison`: `series` (`device_uuid`, `device_name`, `parameter_uuid`, `label`), `limit`, `limit_assumed`, `bucket` |
+| `period` | jsonb | `{from, to}` with `previous: true` when the period just before is drawn too, or `{preset}` for one that ends now |
 | `created_at` | timestamp | |
 
 At most 6 per reply. A definition names devices, readings and settings, and never holds a
 reading. A changed period on screen is not stored.
+
+When one reading's periods are compared, each series has its own `from` and `to`, and
+`period` spans them all. The person's access is checked each time the conversation is
+opened: a view that names a device they may not open is answered with `definition: null`.
+
+### `assistant_runs.unconfirmed` (new)
+
+jsonb, null: the figures of the answer that match nothing the platform returned and nothing
+the person wrote, as they stand in the text.
 
 ## Step 4: dashboards
 

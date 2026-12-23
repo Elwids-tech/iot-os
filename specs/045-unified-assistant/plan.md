@@ -110,7 +110,7 @@ portal draws views with `PanelBody` and a time control; changing the period read
 notes when the text above was written for another one. The table names its limit and lets
 the person change it; one the assistant chose is marked as its assumption. Every chart has a
 text summary and a table behind it. The table's data downloads as CSV, and
-**Open in telemetry viewer** carries devices, reading and period. The figure check of
+**Open in measurement history** carries the device, reading and period. The figure check of
 [R5](research.md#r5-making-sure-figures-come-from-the-platform-fr-022-sc-002) runs before a
 reply completes.
 
