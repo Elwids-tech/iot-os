@@ -24,6 +24,10 @@ import (
 // (ADR-064).
 const AgentOrigin = "agent"
 
+// AssistantOrigin is the origin of a version the portal's assistant saved for the person it
+// talks to (spec 045 FR-032). What it creates starts private too.
+const AssistantOrigin = "assistant"
+
 // Problem is one reason a document fails the check: the field and the message a portal
 // save would answer with.
 type Problem struct{ Field, Message string }
@@ -197,17 +201,11 @@ func ParametersOf(ctx context.Context, organization int64, uuids []string) (map[
 	if len(uuids) == 0 {
 		return found, nil
 	}
-	rows, err := db.Select[boardDevice](ctx, `
-		select d.id, d.uuid::text as uuid, d.name, d.applied_configuration_uuid::text as applied, d.last_applied_configuration_uuid::text as last_applied,
-		       c.id as configuration_id, c.uuid::text as configuration_uuid, c.device_id as configuration_device,
-		       c.definition->>'profile_canonical_json' as profile, (c.definition->'mappings')::text as mappings
-		  from public.devices d
-		  left join public.device_configurations c on c.uuid = coalesce(d.applied_configuration_uuid, d.last_applied_configuration_uuid)
-		 where d.organization_id = ? and d.uuid = any(?::uuid[])`, organization, uuids)
+	devices, err := devicesNumbered(ctx, organization, uuids)
 	if err != nil {
 		return nil, err
 	}
-	for _, device := range rows {
+	for _, device := range devices {
 		parameters := DeviceParameters{UUID: device.UUID, Name: device.Name, ByKey: map[string]string{}, Has: map[string]bool{}}
 		if device.Profile != nil {
 			listed, _ := php.ObjectOf(parametersIn(*device.Profile))

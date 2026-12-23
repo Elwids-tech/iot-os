@@ -333,7 +333,7 @@ func Decide(r *web.Request) *web.Response {
 
 		return refused
 	}
-	if c.Scope != "profile" && c.Scope != "onboarding" {
+	if c.Scope != "profile" && c.Scope != "onboarding" && c.Scope != "dashboard" {
 		return api.Message(http.StatusUnprocessableEntity, "Use the proposal in the automation editor, then save and review activation separately.")
 	}
 	if proposal.ConversationID != c.ID {
@@ -348,6 +348,7 @@ func Decide(r *web.Request) *web.Response {
 		return api.Message(http.StatusConflict, "Review the latest proposal.")
 	}
 	var result php.Value
+	moved := false
 	err = db.Transaction(r, func(ctx context.Context) error {
 		if err := lockConversation(ctx, c.ID); err != nil {
 			return err
@@ -380,6 +381,21 @@ func Decide(r *web.Request) *web.Response {
 
 			return err
 		}
+		if c.Scope == "dashboard" {
+			done, err := applyDashboard(ctx, in, c, fresh)
+			if moved = errors.Is(err, errMoved); moved {
+				_, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where id = ?::uuid`, at, fresh.ID)
+
+				return err
+			}
+			if err != nil {
+				return err
+			}
+			result = done
+			_, err = db.Exec(ctx, `update public.assistant_proposals set status = 'applied', result = ?::json, updated_at = ? where id = ?::uuid`, php.EncodeStored(done, false), at, fresh.ID)
+
+			return err
+		}
 		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'approved', updated_at = ? where id = ?::uuid`, at, fresh.ID); err != nil {
 			return err
 		}
@@ -389,6 +405,13 @@ func Decide(r *web.Request) *web.Response {
 	})
 	if err != nil {
 		return answered(r, err)
+	}
+	if moved {
+		return api.Message(http.StatusConflict, "This dashboard changed after the change was prepared, so it was not saved. Ask for it again.")
+	}
+	if c.Scope == "dashboard" {
+		// Nothing goes on by itself: what the person decided is told with their next message.
+		return respondData(object("result", result, "run", nil, "notice", nil), http.StatusOK)
 	}
 	fresh, err := c.again(r)
 	if err != nil || fresh == nil {

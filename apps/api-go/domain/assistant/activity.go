@@ -31,6 +31,10 @@ var toolLabels = map[string]string{
 	listSitesTool:               "Looking for sites",
 	compareTool:                 "Comparing",
 	showPanelTool:               "Preparing a chart",
+	listDashboardsTool:          "Looking for dashboards",
+	getDashboardTool:            "Reading the dashboard",
+	saveDashboardTool:           "Working on the dashboard",
+	unmetToolName:               "Noting what is missing",
 
 	profileToolName:                       "Working on the device profile",
 	profileToolName + ".schema":           "Checking what a profile can hold",

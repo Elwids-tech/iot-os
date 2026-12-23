@@ -15,6 +15,9 @@ import (
 // `agents:prune` removes it (config/agents.php unused_client_hours).
 const unusedClientHours = 24
 
+// unmetDays is how long the assistant's counts of requests no panel meets are kept.
+const unmetDays = 400
+
 // Prune is `agents:prune` (PruneAgents): agents register a new Passport client for
 // every connection, so an authorization-code client nobody connected is removed after a
 // day, unless a partner application waits on it (ADR-033); activity older than the
@@ -39,6 +42,10 @@ func Prune(ctx context.Context) (clients, activity, proposals int64, err error) 
 		return
 	}
 	activity += assistant
+	// Counts by day and category, of nobody.
+	if _, err = db.Exec(ctx, `delete from public.assistant_unmet_requests where day < ?::date`, now.AddDate(0, 0, -unmetDays).Format(time.DateOnly)); err != nil {
+		return
+	}
 	proposals, err = affected(db.Exec(ctx, `update public.agent_proposals set status = 'expired', updated_at = ?
 		where status = 'open' and expires_at < ?`, now, now))
 

@@ -11,6 +11,7 @@ import { api } from "../../lib/api"
 import { useDirtyContext } from "../../lib/unsaved"
 import { ProposalReview } from "../ProposalReview"
 import { useAssistant } from "../session"
+import { draftProposals } from "../work"
 import { sectionLabel } from "./Decided"
 
 /** The profile sections that wait for the person's review, for a profile or for the device being set up. */
@@ -19,7 +20,7 @@ export function ProfileSections({ subject }: { subject: AssistantSubject }) {
   const cache = useQueryClient()
   const { dirty } = useDirtyContext()
   const [review, setReview] = useState<AssistantProposal | null>(null)
-  const pending = detail?.proposals.filter((item) => item.status === "pending" && item.subject_id === subject.id) ?? []
+  const pending = draftProposals(detail).filter((item) => item.status === "pending" && item.subject_id === subject.id)
 
   async function decide(proposal: AssistantProposal, decision: "approve" | "reject") {
     if (!selected) return
