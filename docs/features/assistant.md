@@ -55,7 +55,31 @@ These hold for every assistant surface:
 | `profile` | Device profiles and the Add device wizard; any page through **Create a device profile** | Read the profile schema and authorized profiles, sources and retained facts; ask structured questions; preview and validate a section; apply an approved section; offer a firmware starter card ([`profiletools.go`](../../apps/api-go/domain/assistant/profiletools.go)) |
 | `automation` | Automation editor; any page through an automation suggestion | Read the node registry, applied configurations, controllable settings and geofences; propose a compiler-validated graph ([`workflowtools.go`](../../apps/api-go/domain/assistant/workflowtools.go)) |
 | `onboarding` | Ask on Add device and device adapter pages; **Ask the assistant** on an adapter's setup steps, or in its ⋯ menu once it is live | Ask how the device sends data and recommend the path; find adapters and profiles; propose reusing or creating an adapter; draft a missing profile with the profile tools; read samples; run Fetch now read-only; test decoder code; propose decoder, non-secret settings and fixtures; point to the next step; offer a firmware starter card ([`onboardingtools.go`](../../apps/api-go/domain/assistant/onboardingtools.go)) |
-| `help` | Any page, through **Ask how to use the portal** or a question about the page | No tools; answers only from approved guide excerpts |
+| `help` (a `general` subject) | Any page, through **Ask how to use the portal** or a question about the page | Search the approved guides the person may read ([`general.go`](../../apps/api-go/domain/assistant/general.go)) |
+
+### One conversation over every kind of work
+
+A conversation holds **subjects** ([ADR-067](../adr/README.md)): each profile, data source,
+automation or general question it works on, with its own state and remembered messages. The
+API can already take a message about any of them (spec 045, PR 3); the portal's four
+assistants still send theirs as before until it changes too (PR 4). A message that says
+where the person is as an object (`page_context: {page, item?}`) is answered this way:
+
+- **The server chooses what it is about** ([`switching.go`](../../apps/api-go/domain/assistant/switching.go)):
+  the work the person chose, the subject they answer, the automation in the open editor,
+  what the conversation last worked on, the item open on the page, then a general question.
+  A page's item is a hint: one the person may not open is ignored.
+- **The model may change that once in a reply** with `switch_work`. The reply starts again
+  with the other work's prompt and tools, within the same limits of cost and time.
+- **Other work is told as text.** A subject gets the last six exchanges on the others,
+  never their tool calls, and none of a subject the person may no longer use.
+- **Evidence is read by the server**: an automation's execution, or a captured sample, with
+  the person's permissions and without its raw bytes.
+
+Each tool call of any assistant leaves a row in `assistant_activity`
+([`activity.go`](../../apps/api-go/domain/assistant/activity.go)): the tool, up to 20 UUIDs
+it named, how it ended and how long it took, never its arguments or its answer. Rows are
+kept as long as those of people's own agents (`IOT_AGENTS_ACTIVITY_DAYS`).
 
 Asked for firmware ("ESP32 firmware for the water meter"), the profile and onboarding
 assistants confirm only what they cannot infer (the profile, the target, and whether the
@@ -194,11 +218,11 @@ change and bump its revision; the tests
 ([`help_test.go`](../../apps/api-go/tests/feature/help_test.go)) load the whole library, and
 loading refuses a guide with missing metadata or headings.
 
-AI answers (`IOT_HELP_AI_ENABLED=true`, plus the assistant settings below) use
-server-side retrieval of approved excerpts filtered by the viewer's capabilities,
-return a structured answer with citations to guide headings, and fall back to a
-guide-based answer when unsupported. Help never sends resource identifiers, forms,
-telemetry or credentials.
+AI answers (`IOT_HELP_AI_ENABLED=true`, plus the assistant settings below) come from the
+general assistant. It searches the approved excerpts, filtered by the viewer's
+capabilities, and writes the ones it used into its answer as marks the server takes out and
+returns as citations. An answer that names only excerpts it was not given is not shown.
+With `IOT_HELP_AI_ENABLED` off the general assistant does not answer; the other kinds do.
 
 ## Configuration and cost
 
@@ -237,16 +261,25 @@ environment key when removed, and the active provider's only key cannot be remov
   Adding a model means adding it there with its prices. Each run is priced with the
   model that served it; a model set in `IOT_ASSISTANT_MODEL` that is not listed is
   priced at the provider's most expensive listed model.
+- Requests to Anthropic mark the end of the instructions and of the conversation so far, so
+  the provider keeps them for five minutes; what it kept is charged at its own price. The
+  general assistant's instructions and tools are the same bytes for everybody: what changes
+  (the time, the page, other work) goes in the last message. OpenAI's cached input is
+  charged at the full price until that price is checked.
+- A reply's cost is checked after each step. Past 70% of the per-reply limit, or of its
+  time, the model is told to answer with what it has and say what it left out.
 - Each agent sends only its provider's request options: OpenAI gets low reasoning
   effort, no parallel tool calls and `store=false`; Anthropic gets effort `low`,
   no parallel tool use and room for thinking tokens (`max_tokens` 8000).
 - Runs go through the `assistant` queue and `assistant-worker`
-  (one attempt, 120 s timeout), with idempotency keys, cancellation and
+  (one attempt, 120 s timeout; a reply stops after 105 s, keeps what it wrote and says that
+  it ran out of time), with idempotency keys, cancellation and
   recovery of stuck reservations (`assistant:recover`, scheduled every
   minute).
 - The server reserves the per-reply limit before queueing and records reported usage
   afterwards. These are **application guards, not provider billing caps**; keep
-  provider-side limits. Unknown usage after a failure is charged at the reservation.
+  provider-side limits. A reply that fails or is cancelled is charged for the steps it had;
+  unknown usage is charged at the reservation.
   The budget is one shared daily allowance, not per organization.
 - `store=false` disables OpenAI Responses API storage; it does not imply zero provider
   retention. Selected content is sent to the provider, and the portal names it.

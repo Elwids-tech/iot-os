@@ -17,6 +17,8 @@ import (
 	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
+	"app/domain/access"
+	"app/domain/audit"
 	"app/domain/devices"
 	"app/domain/help"
 	"app/support/api"
@@ -72,7 +74,7 @@ func (j RunAssistant) Failed(ctx context.Context, _ error) error {
 // Message is `assistant.message`: a reply to the person's message is queued for the
 // worker.
 func Message(r *web.Request) *web.Response {
-	in, c, refused := pathConversation(r)
+	in, c, refused := ownConversation(r)
 	if refused != nil {
 		return refused
 	}
@@ -83,6 +85,16 @@ func Message(r *web.Request) *web.Response {
 		if _, sent := fields.Get(name); !sent {
 			fields.Set(name, rules.From(value))
 		}
+	}
+	// The assistant that covers every kind of work says where the person is, as a list. The
+	// four assistants of today's portal do not, and work on what the conversation did last.
+	if _, isArray := php.ObjectOf(fields.Values["page_context"]); isArray {
+		return messageAnywhere(r, in, c, raw, fields)
+	}
+	if refused, err := allowed(r, in, c); err != nil {
+		return failed(r, err)
+	} else if refused != nil {
+		return refused
 	}
 	if c.Scope == "help" {
 		if invalid := rules.Validate(fields, [][2]string{
@@ -118,38 +130,16 @@ func Message(r *web.Request) *web.Response {
 	if cites && c.Scope != "automation" {
 		return api.Message(http.StatusUnprocessableEntity, "Execution evidence requires an automation conversation.")
 	}
-	sources := php.List{}
-	if listed, isArray := php.ObjectOf(fields.Values["source_ids"]); isArray {
-		for _, key := range listed.Keys {
-			sources = append(sources, listed.Values[key])
-		}
-	}
-	if len(sources) > 0 {
-		ids := make([]string, len(sources))
-		for i, id := range sources {
-			ids[i] = strings.ToLower(id.(string))
-		}
-		found, err := db.Select[struct {
-			Count int64
-			Size  int64
-		}](r, `select count(*) as count, coalesce(sum(size), 0)::bigint as size from public.assistant_sources where conversation_id = ?::uuid and id::text = any(?)`, c.ID, ids)
-		if err != nil {
-			return failed(r, err)
-		}
-		if found[0].Count != int64(len(sources)) {
-			return api.Message(http.StatusUnprocessableEntity, "A selected source is unavailable.")
-		}
-		if found[0].Size > maxMessageBytes {
-			return api.Message(http.StatusUnprocessableEntity, "Choose attachments totaling at most 25 MiB.")
-		}
-	}
-	approvals, err := pending(r, c)
+	sources, refused, err := chosenSources(r, c, fields)
 	if err != nil {
 		return failed(r, err)
 	}
-	decisions := php.NewObject()
-	for _, approval := range approvals {
-		decisions.Set(approval.Values["id"].(string), object("action", "reject", "reason", "The user requests changes instead of approving: "+fields.Values["text"].(string)))
+	if refused != nil {
+		return refused
+	}
+	decisions, err := changesInstead(r, c, fields.Values["text"].(string))
+	if err != nil {
+		return failed(r, err)
 	}
 	var target *php.Object
 	if c.Scope == "automation" {
@@ -162,48 +152,227 @@ func Message(r *web.Request) *web.Response {
 			return refused
 		}
 		if len(sources) > 0 {
-			return api.Message(http.StatusUnprocessableEntity, "Automation conversations use the current draft and authorized resources.")
+			return api.Message(http.StatusUnprocessableEntity, draftOnly)
 		}
 	}
-	var answers php.List
-	if given, isArray := php.ObjectOf(fields.Values["answers"]); isArray {
-		for _, key := range given.Keys {
-			answers = append(answers, given.Values[key])
-		}
-	}
-	plan := queuing{request: fields.Values["request_id"].(string), prompt: fields.Values["text"].(string), sources: sources, answers: answers, target: target}
+	plan := queuing{request: fields.Values["request_id"].(string), prompt: fields.Values["text"].(string), sources: sources,
+		answers: values(fields.Values["answers"]), target: target, decisions: decisions}
 	if cites {
 		plan.evaluation = rules.String(execution)
 	}
-	if len(decisions.Keys) > 0 {
-		plan.decisions = decisions
+
+	return queued(r, c, plan)
+}
+
+const draftOnly = "Automation conversations use the current draft and authorized resources."
+
+// messageAnywhere is a message to the assistant that covers every kind of work (spec 045):
+// what it is about is chosen from what the person did (choose), and what the page says is a
+// hint, checked as anything else the browser sends.
+func messageAnywhere(r *web.Request, in *access.Context, c *conversation, raw []byte, fields *php.Object) *web.Response {
+	if invalid := rules.Validate(fields, [][2]string{
+		{"request_id", "required|uuid"}, {"text", "required|string|max:8000"},
+		{"source_ids", "sometimes|array|max:5"}, {"source_ids.*", "uuid|distinct"},
+		{"answers", "sometimes|array|max:3"}, {"answers.*.id", "required|string|max:80"}, {"answers.*.answer", "required|string|max:1000"},
+		{"work", "nullable|array"}, {"work.kind", "required_with:work|in:general,profile,onboarding,automation"}, {"work.uuid", "nullable|uuid"},
+		{"subject_id", "nullable|uuid"},
+		{"evidence", "nullable|array"}, {"evidence.kind", "required_with:evidence|in:execution,capture"},
+		{"evidence.id", "required_if:evidence.kind,execution|integer|min:1|max:9223372036854775807"},
+		{"evidence.capture_uuid", "required_if:evidence.kind,capture|uuid"}, {"evidence.message_id", "required_if:evidence.kind,capture|uuid"},
+		{"page_context.page", "required|string|max:80"},
+		{"page_context.item", "nullable|array"}, {"page_context.item.kind", "required_with:page_context.item|in:device,gateway,profile,adapter,automation,alert,dashboard,entity"},
+		{"page_context.item.uuid", "required_with:page_context.item|uuid"},
+		{"target", "prohibited"}, {"execution_id", "prohibited"},
+	}); invalid.Any() {
+		return invalid.Response()
+	}
+	text := func(value php.Value) string {
+		given, _ := value.(string)
+
+		return given
+	}
+	sources, refused, err := chosenSources(r, c, fields)
+	if err != nil {
+		return failed(r, err)
+	}
+	if refused != nil {
+		return refused
+	}
+	by := chosen{subject: text(fields.Values["subject_id"])}
+	if work := fields.Values["work"]; work != nil {
+		by.kind = text(lookup(work, "kind"))
+		if uuid := text(lookup(work, "uuid")); uuid != "" && by.kind != "general" {
+			by.uuid = &uuid
+		}
+	}
+	if fields.Values["draft"] != nil {
+		if refused, err := mayAutomate(r, in); err != nil {
+			return failed(r, err)
+		} else if refused != nil {
+			return refused
+		}
+		if by.draft, refused, err = draftIn(r, in.OrganizationID, raw, fields, "draft"); err != nil {
+			return failed(r, err)
+		}
+		if refused != nil {
+			return refused
+		}
+	}
+	plan := queuing{request: text(fields.Values["request_id"]), prompt: text(fields.Values["text"]), sources: sources, answers: values(fields.Values["answers"]), instead: true}
+	switch evidence := fields.Values["evidence"]; text(lookup(evidence, "kind")) {
+	case "execution":
+		plan.evaluation = rules.String(lookup(evidence, "id"))
+	case "capture":
+		by.capture = true
+		if plan.evidence, refused = capturedSample(r, text(lookup(evidence, "capture_uuid")), text(lookup(evidence, "message_id"))); refused != nil {
+			return refused
+		}
+	}
+	// A page nobody knows, or whose guide the person may not read, is no page.
+	page, title := text(lookup(fields.Values["page_context"], "page")), ""
+	if title, refused, err = help.PageTitle(r, page); err != nil {
+		return failed(r, err)
+	} else if refused != nil {
+		page, title = firstPage, firstPageTitle
+	}
+	plan.helpContext = object("key", page, "title", title)
+	plan.pageContext = object("page", plan.helpContext)
+	if item := lookup(fields.Values["page_context"], "item"); item != nil && c.SharePage {
+		by.itemKind = map[string]string{"profile": "profile", "adapter": "onboarding", "automation": "automation"}[text(lookup(item, "kind"))]
+		if by.itemKind != "" {
+			by.item = text(lookup(item, "uuid"))
+		}
+	}
+	plan.choose = func(ctx context.Context, locked *conversation) (*conversation, *web.Response, error) {
+		about, refused, err := choose(ctx, in, locked, by)
+		if err != nil || refused != nil {
+			return nil, refused, err
+		}
+		if about.Scope != "automation" {
+			if plan.evaluation != "" {
+				return nil, api.Message(http.StatusUnprocessableEntity, "Execution evidence requires an automation conversation."), nil
+			}
+
+			return about, nil, nil
+		}
+		if len(sources) > 0 {
+			return nil, api.Message(http.StatusUnprocessableEntity, draftOnly), nil
+		}
+		if plan.target = by.draft; by.draft == nil {
+			refused, err = about.savedDraft(ctx)
+		}
+
+		return about, refused, err
 	}
 
 	return queued(r, c, plan)
+}
+
+// chosenSources are the files a message is sent with, each of the conversation.
+func chosenSources(ctx context.Context, c *conversation, fields *php.Object) (php.List, *web.Response, error) {
+	sources := values(fields.Values["source_ids"])
+	if len(sources) == 0 {
+		return sources, nil, nil
+	}
+	ids := make([]string, len(sources))
+	for i, id := range sources {
+		ids[i] = strings.ToLower(id.(string))
+	}
+	found, err := db.Select[struct {
+		Count int64
+		Size  int64
+	}](ctx, `select count(*) as count, coalesce(sum(size), 0)::bigint as size from public.assistant_sources where conversation_id = ?::uuid and id::text = any(?)`, c.ID, ids)
+	switch {
+	case err != nil:
+		return nil, nil, err
+	case found[0].Count != int64(len(sources)):
+		return nil, api.Message(http.StatusUnprocessableEntity, "A selected source is unavailable."), nil
+	case found[0].Size > maxMessageBytes:
+		return nil, api.Message(http.StatusUnprocessableEntity, "Choose attachments totaling at most 25 MiB."), nil
+	}
+
+	return sources, nil, nil
+}
+
+// changesInstead refuses the calls that wait for a person who wrote a message instead, or
+// is nil when none do.
+func changesInstead(ctx context.Context, c *conversation, text string) (*php.Object, error) {
+	approvals, err := pending(ctx, c)
+	if err != nil || len(approvals) == 0 {
+		return nil, err
+	}
+	decisions := php.NewObject()
+	for _, approval := range approvals {
+		decisions.Set(approval.Values["id"].(string), object("action", "reject", "reason", "The user requests changes instead of approving: "+text))
+	}
+
+	return decisions, nil
+}
+
+// maxCaptureCharacters is how long a captured sample may be for the assistant.
+const maxCaptureCharacters = 24000
+
+// capturedSample is a captured sample the person asks about, as the runtime holds it now:
+// read with their permissions, without its raw bytes.
+func capturedSample(r *web.Request, capture, message string) (*php.Object, *web.Response) {
+	session, refused := devices.CaptureShown(r, capture)
+	if refused != nil {
+		return nil, refused
+	}
+	for _, sample := range captureSamples(session) {
+		if id, _ := lookup(sample, "id").(string); !strings.EqualFold(id, message) {
+			continue
+		}
+		kept := php.NewObject()
+		if fields, isArray := php.ObjectOf(sample); isArray {
+			for _, key := range fields.Keys {
+				if key != "wire_base64" {
+					kept.Set(key, fields.Values[key])
+				}
+			}
+		}
+		if len(php.EncodeStored(kept, true)) > maxCaptureCharacters {
+			return nil, api.Message(http.StatusUnprocessableEntity, "This sample is too large for the assistant. Inspect it in the telemetry viewer.")
+		}
+		in := access.In(r.Context())
+		if err := audit.Record(r.Context(), audit.Entry{Action: "telemetry.capture.diagnosed", Organization: &in.OrganizationID, Actor: &in.User.ID,
+			SubjectUUID: capture, Details: map[string]any{"sample_ids": php.List{message}}}); err != nil {
+			return nil, failed(r, err)
+		}
+
+		return object("kind", "capture", "capture_uuid", capture, "message_id", message, "sample", kept), nil
+	}
+
+	return nil, api.Message(http.StatusUnprocessableEntity, "The selected sample has left the capture buffer. Select a current sample.")
 }
 
 // draftOf is the editor's draft sent with an automation message, kept as it was sent:
 // the editor compares a proposal's stored draft with its own byte for byte, so the body
 // is read without TrimStrings and ConvertEmptyStringsToNull.
 func draftOf(r *web.Request, organization int64, raw []byte, fields *php.Object) (*php.Object, *web.Response, error) {
-	sent := fields.Values["target"]
+	return draftIn(r, organization, raw, fields, "target")
+}
+
+// draftIn is draftOf of a named field.
+func draftIn(r *web.Request, organization int64, raw []byte, fields *php.Object, field string) (*php.Object, *web.Response, error) {
+	sent := fields.Values[field]
 	if r.IsJSON() {
 		sent = nil
 		if decoded, isJSON := php.Decode(raw); isJSON {
 			if body, isArray := php.ObjectOf(decoded); isArray {
-				sent = body.Values["target"]
+				sent = body.Values[field]
 			}
 		}
 	}
 	wrapped := php.NewObject()
-	wrapped.Set("target", sent)
+	wrapped.Set(field, sent)
 	if invalid := rules.Validate(wrapped, [][2]string{
-		{"target", "required|array:name,workflow,draft_revision"}, {"target.name", "required|string|max:255"},
-		{"target.draft_revision", "nullable|integer|min:1"},
-		{"target.workflow", "required|array:schema_version,uuid,version_uuid,organization_uuid,bindings,nodes,edges"},
-		{"target.workflow.schema_version", "required|in:automation-workflow.v2"},
-		{"target.workflow.nodes", "present|array|max:100"}, {"target.workflow.edges", "present|array|max:200"},
-		{"target.workflow.bindings", "present|array|max:32"}, {"target.workflow.bindings.*.device_uuid", "required|uuid"},
+		{field, "required|array:name,workflow,draft_revision"}, {field + ".name", "required|string|max:255"},
+		{field + ".draft_revision", "nullable|integer|min:1"},
+		{field + ".workflow", "required|array:schema_version,uuid,version_uuid,organization_uuid,bindings,nodes,edges"},
+		{field + ".workflow.schema_version", "required|in:automation-workflow.v2"},
+		{field + ".workflow.nodes", "present|array|max:100"}, {field + ".workflow.edges", "present|array|max:200"},
+		{field + ".workflow.bindings", "present|array|max:32"}, {field + ".workflow.bindings.*.device_uuid", "required|uuid"},
 	}); invalid.Any() {
 		return nil, invalid.Response(), nil
 	}
@@ -213,7 +382,7 @@ func draftOf(r *web.Request, organization int64, raw []byte, fields *php.Object)
 		return nil, api.Message(http.StatusUnprocessableEntity, "This draft is too large to save as a workflow."), nil
 	}
 	if len(php.EncodeStored(draftPrompt(target), false)) > maxDraftCharacters {
-		return nil, api.Message(http.StatusUnprocessableEntity, "This draft is too large for the assistant. Edit it manually."), nil
+		return nil, api.Message(http.StatusUnprocessableEntity, draftTooLarge), nil
 	}
 	bindings, _ := php.ObjectOf(workflow.Values["bindings"])
 	for _, key := range bindings.Keys {
@@ -373,6 +542,16 @@ type queuing struct {
 	helpContext     *php.Object
 	// evaluation is the automation's execution the message cites, or "".
 	evaluation string
+	// evidence is a captured sample the message asks about.
+	evidence *php.Object
+	// pageContext is where the person was, for the assistant that covers every kind of
+	// work, and choose the subject it is about. Without one it is the subject given.
+	pageContext *php.Object
+	choose      func(ctx context.Context, locked *conversation) (*conversation, *web.Response, error)
+	// instead is whether the message answers a call that waits for the person.
+	instead bool
+	// continues is whether the reply goes on after a decision, as the one before it did.
+	continues bool
 }
 
 // queued is AssistantController::queueRun: under the conversation's lock, the reply for
@@ -413,8 +592,19 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			refused = api.Message(http.StatusServiceUnavailable, "The assistant is not configured on this server. You can continue editing manually.")
 			return errRolledBack
 		}
+		if plan.choose != nil {
+			about, answer, err := plan.choose(ctx, locked)
+			if err != nil {
+				return err
+			}
+			if answer != nil {
+				refused = answer
+				return errRolledBack
+			}
+			locked = about
+		}
 		if locked.Scope == "help" && !settings.From(r).Assistant.HelpEnabled {
-			refused = api.Message(http.StatusServiceUnavailable, "Ask Help is unavailable. You can continue reading the guides.")
+			refused = api.Message(http.StatusServiceUnavailable, helpIsOff)
 			return errRolledBack
 		}
 		if err := recoverAll(ctx); err != nil {
@@ -427,6 +617,22 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 		if busy[0] > 0 {
 			refused = api.Message(http.StatusConflict, "This conversation already has an active response or is stopping.")
 			return errRolledBack
+		}
+		if plan.instead {
+			if plan.decisions, err = changesInstead(ctx, locked, plan.prompt); err != nil {
+				return err
+			}
+		}
+		if plan.continues {
+			before, err := db.Select[*string](ctx, `select page_context::text from public.assistant_runs where conversation_id = ?::uuid order by created_at desc, id desc limit 1`, c.ID)
+			if err != nil {
+				return err
+			}
+			if len(before) > 0 && before[0] != nil {
+				was := decoded(before[0])
+				plan.pageContext, _ = php.ObjectOf(was)
+				plan.helpContext, _ = php.ObjectOf(lookup(was, "page"))
+			}
 		}
 		reserved, answer, err := reserve(ctx, resolved)
 		if err != nil {
@@ -510,21 +716,34 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 		if sources == nil {
 			sources = php.List{}
 		}
-		var decisions, helpContext any
+		var decisions, helpContext, pageContext, sample any
 		if plan.decisions != nil {
 			decisions = php.EncodeStored(plan.decisions, false)
 		}
 		if plan.helpContext != nil {
 			helpContext = php.EncodeStored(plan.helpContext, false)
 		}
+		if plan.pageContext != nil {
+			pageContext = php.EncodeStored(plan.pageContext, false)
+		}
+		if plan.evidence != nil {
+			sample = php.EncodeStored(plan.evidence, false)
+		}
 		created, err := db.Select[run](ctx, `insert into public.assistant_runs (id, conversation_id, request_id, prompt, source_ids, decisions, help_context, execution_context,
-			reserved_usd, subject_id, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?::json, ?::json, ?::json, ?::json, ?, ?::uuid, ?, ?)
+			page_context, evidence, reserved_usd, subject_id, created_at, updated_at)
+			values (?::uuid, ?::uuid, ?::uuid, ?, ?::json, ?::json, ?::json, ?::json, ?::jsonb, ?::jsonb, ?, ?::uuid, ?, ?)
 			returning `+strings.TrimSuffix(runColumns, ` from public.assistant_runs`),
-			runID.String(), c.ID, plan.request, plan.prompt, php.EncodeStored(sources, false), decisions, helpContext, evidence, reserved, locked.SubjectID, now, now)
+			runID.String(), c.ID, plan.request, plan.prompt, php.EncodeStored(sources, false), decisions, helpContext, evidence, pageContext, sample, reserved, locked.SubjectID, now, now)
 		if err != nil {
 			return err
 		}
 		made, fresh = &created[0], true
+
+		if plan.pageContext != nil {
+			if err := subjectEvent(ctx, locked, made.ID); err != nil {
+				return err
+			}
+		}
 
 		return emit(ctx, c.ID, &made.ID, "status", object("status", "queued"))
 	})

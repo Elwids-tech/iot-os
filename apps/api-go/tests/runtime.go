@@ -118,6 +118,7 @@ func (rt *Runtime) serve(w http.ResponseWriter, r *http.Request) {
 		if err := json.Unmarshal(want.Body, &sent); err != nil {
 			rt.t.Fatal(err)
 		}
+		got = WithoutCacheMarks(rt.t, got)
 		for _, place := range want.Generated {
 			if !generatedAt(got, place) {
 				rt.t.Errorf("example %s: %s in what was sent the runtime is not a UUID: %s", name, place, body)

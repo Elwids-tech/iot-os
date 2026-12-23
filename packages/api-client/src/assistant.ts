@@ -82,6 +82,9 @@ export type AssistantRun = {
   error_code: string | null
   error_message: string | null
   created_at: string
+  /** What the reply worked on, of a message sent with an `AssistantPageContext`. */
+  subject_id?: string
+  subject_kind?: AssistantSubjectKind
 }
 export type AssistantConversation = {
   id: string
@@ -151,7 +154,40 @@ export type AssistantEvent = {
     proposal_id?: string
     questions?: AssistantQuestion[]
     message?: string
+    /** `subject`: what the reply works on, when it is chosen or changes. */
+    id?: string
+    kind?: AssistantSubjectKind
+    /** `tool`: one that starts, and what it does in words for people. */
+    name?: string
+    label?: string
   }
+}
+/** Where a message is sent from. What the person may not open is ignored. */
+export type AssistantPageContext = {
+  page: string
+  item?: {
+    kind: "device" | "gateway" | "profile" | "adapter" | "automation" | "alert" | "dashboard" | "entity"
+    uuid: string
+  } | null
+}
+/** What a message asks about; the server reads it itself. */
+export type AssistantEvidence =
+  | { kind: "execution"; id: number }
+  | { kind: "capture"; capture_uuid: string; message_id: string }
+/** A message to the assistant that covers every kind of work (spec 045). */
+export type AssistantMessageInput = {
+  request_id: string
+  text: string
+  page_context: AssistantPageContext
+  source_ids?: string[]
+  answers?: AssistantAnswer[]
+  /** The work the person chose; without a UUID, something new. */
+  work?: { kind: Exclude<AssistantSubjectKind, "dashboard">; uuid?: string | null }
+  /** The subject `answers` belong to. */
+  subject_id?: string
+  /** The automation in the open editor. */
+  draft?: { name: string; workflow: unknown; draft_revision: number | null }
+  evidence?: AssistantEvidence
 }
 /** The AI provider replies come from, so screens can say where content is sent. */
 export type AssistantProviderRef = { id: string; label: string }

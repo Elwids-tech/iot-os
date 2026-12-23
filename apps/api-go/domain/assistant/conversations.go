@@ -496,6 +496,26 @@ func Store(r *web.Request) *web.Response {
 
 		return fallback
 	}
+	start := func(field, fallback string) *web.Response {
+		var named *string
+		if uuid, given := fields.Values[field].(string); given {
+			named = &uuid
+		}
+		target, name, refused, err := opening(r, in, made.Scope, named)
+		if err != nil {
+			return failed(r, err)
+		}
+		if refused != nil {
+			return refused
+		}
+		if target != nil {
+			fallback = name
+		}
+		made.aim(target)
+		made.Title = title(fallback)
+
+		return nil
+	}
 	switch {
 	case scope == "help":
 		if invalid := rules.Validate(fields, [][2]string{{"title", "nullable|string|max:255"}, {"profile_uuid", "prohibited"}, {"workflow_uuid", "prohibited"}}); invalid.Any() {
@@ -509,26 +529,9 @@ func Store(r *web.Request) *web.Response {
 		if invalid := rules.Validate(fields, [][2]string{{"adapter_uuid", "nullable|uuid"}, {"title", "nullable|string|max:255"}}); invalid.Any() {
 			return invalid.Response()
 		}
-		var adapterOrganization *int64
-		fallback := "Device onboarding"
-		if named, given := fields.Values["adapter_uuid"].(string); given {
-			found, err := db.Select[struct {
-				ID             int64
-				Name           string
-				OrganizationID int64
-			}](r, `select id, name, organization_id from public.device_adapters where organization_id = ? and uuid = ?::uuid limit 1`, in.OrganizationID, named)
-			if err != nil {
-				return failed(r, err)
-			}
-			if len(found) == 0 {
-				return api.Message(http.StatusNotFound, "No query results for model ["+php.DeviceAdapter+"].")
-			}
-			made.DeviceAdapterID, adapterOrganization, fallback = &found[0].ID, &found[0].OrganizationID, found[0].Name
-		}
-		if refused := mayOnboard(in, adapterOrganization); refused != nil {
+		if refused := start("adapter_uuid", "Device onboarding"); refused != nil {
 			return refused
 		}
-		made.Title = title(fallback)
 	case fields.Values["scope"] == "automation":
 		refused, err := mayAutomate(r, in)
 		if err != nil {
@@ -540,21 +543,9 @@ func Store(r *web.Request) *web.Response {
 		if invalid := rules.Validate(fields, [][2]string{{"workflow_uuid", "nullable|uuid"}, {"title", "nullable|string|max:255"}}); invalid.Any() {
 			return invalid.Response()
 		}
-		fallback := "New automation conversation"
-		if named, given := fields.Values["workflow_uuid"].(string); given {
-			found, err := db.Select[struct {
-				ID   int64
-				Name string
-			}](r, `select id, name from public.automation_workflows where organization_id = ? and uuid = ?::uuid limit 1`, in.OrganizationID, named)
-			if err != nil {
-				return failed(r, err)
-			}
-			if len(found) == 0 {
-				return api.Message(http.StatusNotFound, "No query results for model ["+php.Workflow+"].")
-			}
-			made.AutomationWorkflowID, fallback = &found[0].ID, found[0].Name
+		if refused := start("workflow_uuid", "New automation conversation"); refused != nil {
+			return refused
 		}
-		made.Title = title(fallback)
 	default:
 		made.Scope = "profile"
 		if refused := mayUseProfiles(in); refused != nil {
@@ -563,26 +554,9 @@ func Store(r *web.Request) *web.Response {
 		if invalid := rules.Validate(fields, [][2]string{{"profile_uuid", "nullable|uuid"}, {"title", "nullable|string|max:255"}}); invalid.Any() {
 			return invalid.Response()
 		}
-		fallback := "New profile conversation"
-		if named, given := fields.Values["profile_uuid"].(string); given {
-			if !in.Can("DeviceProfile.view") {
-				return api.Message(http.StatusForbidden, "")
-			}
-			found, err := db.Select[struct {
-				ID   int64
-				Name string
-			}](r, `select id, name from public.device_profiles where organization_id = ? and uuid = ?::uuid and deleted_at is null limit 1`, in.OrganizationID, named)
-			if err != nil {
-				return failed(r, err)
-			}
-			if len(found) == 0 {
-				return api.Message(http.StatusNotFound, "No query results for model ["+profileClass+"].")
-			}
-			made.DeviceProfileID, fallback = &found[0].ID, found[0].Name
-		} else if !in.Can("DeviceProfile.create") {
-			return api.Message(http.StatusForbidden, "")
+		if refused := start("profile_uuid", "New profile conversation"); refused != nil {
+			return refused
 		}
-		made.Title = title(fallback)
 	}
 
 	id, err := uuid.NewV7()
@@ -632,6 +606,8 @@ type run struct {
 	ExecutionContext *string
 	HelpContext      *string
 	HelpAnswer       *string
+	PageContext      *string
+	Evidence         *string
 	SubjectID        *string
 	SubjectKind      *string
 }
@@ -639,7 +615,7 @@ type run struct {
 const runColumns = `id::text as id, conversation_id::text as conversation_id, request_id::text as request_id, status, prompt, source_ids::text as source_ids,
 	answer, usage::text as usage, cost_usd::float8 as cost_usd, reserved_usd::float8 as reserved_usd, error_code, error_message, started_at, created_at,
 	execution_context::text as execution_context, help_context::text as help_context, help_answer::text as help_answer,
-	subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
+	page_context::text as page_context, evidence::text as evidence, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
 
 // decoded is an `array` cast: the column's JSON as PHP arrays, or null.
 func decoded(column *string) php.Value {
@@ -664,6 +640,10 @@ func runData(r *web.Request, c *conversation, x *run) (*php.Object, error) {
 	data := object("id", x.ID, "request_id", x.RequestID, "status", x.Status, "prompt", textOrNull(x.Prompt), "answer", textOrNull(x.Answer),
 		"source_ids", decoded(x.SourceIDs), "usage", decoded(x.Usage), "cost_usd", php.Float(x.CostUSD), "error_code", textOrNull(x.ErrorCode),
 		"error_message", textOrNull(x.ErrorMessage), "created_at", stampOrNull(x.CreatedAt), "execution", references(decoded(x.ExecutionContext)))
+	if x.PageContext != nil {
+		data.Set("subject_id", textOrNull(x.SubjectID))
+		data.Set("subject_kind", textOrNull(x.SubjectKind))
+	}
 	if x.SubjectKind != nil && *x.SubjectKind != "general" || x.SubjectKind == nil && c.Scope != "help" {
 		return data, nil
 	}

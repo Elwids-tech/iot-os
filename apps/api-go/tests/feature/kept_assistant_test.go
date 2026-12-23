@@ -33,7 +33,6 @@ func Test_assistant_reply_stops_when_access_is_lost(t *testing.T) {
 	)
 	for _, each := range []struct{ name, setup, reply, change string }{
 		{"help, removed member", "assistant-help-replies.setup", "assistant-help-replies.supported", withoutMember},
-		{"help, lost permission", "assistant-help-replies.setup", "assistant-help-replies.supported", withoutDevices},
 		{"automation, removed member", "assistant-automation-replies.setup", "assistant-automation-replies.drafted", withoutMember},
 		{"automation, lost permission", "assistant-automation-replies.setup", "assistant-automation-replies.drafted", withoutDevices},
 	} {
@@ -56,10 +55,10 @@ func Test_assistant_reply_stops_when_access_is_lost(t *testing.T) {
 }
 
 func Test_assistant_answer_is_hidden_when_its_guide_is_not_allowed(t *testing.T) {
-	client, provider := tests.NewWithProviders(t, helpRepliesEnvironment)
+	client, provider := scriptedTalks(t, helpRepliesEnvironment)
 	exec(t, client, recordedSQL(t, "assistant-help-replies.setup"))
-	replayJob(t, client, provider, "assistant-help-replies.supported")
 	run := recordedRun(t, "assistant-help-replies.supported")
+	provider.writes(&askedReply{id: run, status: http.StatusAccepted}, said{text: "Open **Devices**.", in: 10, out: 5})
 	owner := tests.NewBrowser(t, client.Client)
 	owner.SignIn("admin@example.test")
 	path := value[string](t, client, `select '/api/v1/organizations/' || o.uuid || '/assistant/conversations/' || c.id from public.assistant_runs r

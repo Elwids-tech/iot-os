@@ -414,7 +414,7 @@ func Decide(r *web.Request) *web.Response {
 		prompt = "I approved this section. The server saved draft " + rules.String(saved.Values["draft_revision"]) + ". Continue onboarding."
 	}
 	var run, notice php.Value
-	data, refused := queueRun(r, fresh, queuing{request: rules.String(fields.Values["request_id"]), prompt: prompt, decisions: decisions})
+	data, refused := queueRun(r, fresh, queuing{request: rules.String(fields.Values["request_id"]), prompt: prompt, decisions: decisions, continues: true})
 	if refused != nil {
 		if refused.Status >= http.StatusInternalServerError && refused.Status != http.StatusServiceUnavailable {
 			return refused

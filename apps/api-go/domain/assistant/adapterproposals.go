@@ -247,7 +247,7 @@ func DecideAdapterProposal(r *web.Request) *web.Response {
 		return failed(r, err)
 	}
 	var run, notice php.Value
-	data, refusedRun := queueRun(r, fresh, queuing{request: rules.String(fields.Values["request_id"]), prompt: prompt})
+	data, refusedRun := queueRun(r, fresh, queuing{request: rules.String(fields.Values["request_id"]), prompt: prompt, continues: true})
 	if refusedRun != nil {
 		if refusedRun.Status >= http.StatusInternalServerError && refusedRun.Status != http.StatusServiceUnavailable {
 			return refusedRun

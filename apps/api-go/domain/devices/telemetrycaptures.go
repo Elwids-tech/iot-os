@@ -80,16 +80,16 @@ func TelemetryCapture(r *web.Request) *web.Response {
 	if refused := captureAllowed(r); refused != nil {
 		return refused
 	}
-	answer, refused, err := captureSession(r)
+	answer, refused, err := captureSession(r, r.PathValue("capture"))
 
 	return captureAnswer(r, answer, refused, err)
 }
 
-// captureSession asks the runtime for the path's capture.
-func captureSession(r *web.Request) (php.Value, *web.Response, error) {
+// captureSession asks the runtime for a capture.
+func captureSession(r *web.Request, capture string) (php.Value, *web.Response, error) {
 	organization := access.In(r.Context()).OrganizationUUID
 
-	return runtime.Get(r.Context(), capturePath(r.PathValue("capture")), []runtime.Param{{Name: "organization_uuid", Value: &organization}})
+	return runtime.Get(r.Context(), capturePath(capture), []runtime.Param{{Name: "organization_uuid", Value: &organization}})
 }
 
 // captureGateway is the gateway a capture is taken from, with its broker connection.
@@ -104,10 +104,15 @@ type captureGateway struct {
 // domain: authorized as show is, the runtime asked for the path's capture, and its
 // `data`. A response means the request ends with it.
 func ShownCapture(r *web.Request) (php.Value, *web.Response) {
+	return CaptureShown(r, r.PathValue("capture"))
+}
+
+// CaptureShown is ShownCapture of a capture the path does not name.
+func CaptureShown(r *web.Request, capture string) (php.Value, *web.Response) {
 	if refused := captureAllowed(r); refused != nil {
 		return nil, refused
 	}
-	shown, refused, err := captureSession(r)
+	shown, refused, err := captureSession(r, capture)
 	if err != nil || refused != nil {
 		return nil, captureAnswer(r, shown, refused, err)
 	}
@@ -264,7 +269,7 @@ func UpdateTelemetryCapture(r *web.Request) *web.Response {
 	action, _ := fields.Get("action")
 	actionText, _ := action.(string)
 
-	shown, refused, err := captureSession(r)
+	shown, refused, err := captureSession(r, r.PathValue("capture"))
 	if err != nil || refused != nil {
 		return captureAnswer(r, shown, refused, err)
 	}
