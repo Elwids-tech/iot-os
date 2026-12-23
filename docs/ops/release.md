@@ -399,7 +399,9 @@ In order, `ship.py`:
    any `unchanged` tables. It also reads the runtime state. `--preflight` ends here.
 4. Copies the environment and the private manifests to `before-<time>/` in the release
    directory, moves the installed source to a new `source-before-<time>-<old commit>`
-   beside it, puts the new source in its place and deploys.
+   beside it, puts the new source in its place and deploys. A file that the running
+   containers mount and the new source no longer has is kept in it, because the
+   checkpoint restarts those containers before they are replaced.
 5. Copies `release.json` and `release-origin.json` into the private directory, writes
    `tooling-provenance.json` (commits, archive checksum, previous source), checks the
    release, then backs up the archive, manifests and provenance with Restic, tagged

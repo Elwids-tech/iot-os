@@ -70,6 +70,8 @@ class Host:
         self.after = {}
         self.probed = []
         self.runtime = ["operational"]
+        # Files of the installed source that the running containers mount.
+        self.mounted = []
 
     def args(self, **overrides):
         return SimpleNamespace(**{"env": str(self.env), "backup_env": "backup.env", "source": str(self.source), "release_dir": str(self.release),
@@ -108,7 +110,7 @@ class Host:
     def ship(self, **overrides):
         output = io.StringIO()
         with patch.object(ship, "load_tooling", side_effect=self.load_tooling), patch.object(ship, "probe", side_effect=self.probe), \
-                patch.object(ship.time, "sleep"), contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                patch.object(ship, "mounted_files", return_value=[Path(name) for name in self.mounted]), patch.object(ship.time, "sleep"), contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             try:
                 ship.ship(self.args(**overrides))
             finally:
@@ -153,6 +155,27 @@ class ShipTests(unittest.TestCase):
         host.ship()
         for path in [host.source, *host.source.rglob("*")]:
             self.assertEqual(oct(0o755 if path.is_dir() else 0o644), oct(path.stat().st_mode & 0o777), path)
+
+    def test_ship_keeps_a_mounted_file_the_new_release_no_longer_has(self):
+        # The checkpoint restarts the old containers after the swap; without the file Docker
+        # cannot start them and the platform stays down.
+        host = self.host()
+        gone, both = "deploy/release/api-web.go.conf", "deploy/release/compose.yml"
+        (host.source / gone).write_text("server {}")
+        host.mounted = [gone, both]
+        host.deploy.side_effect = lambda *_: self.assertEqual("server {}", (host.source / gone).read_text())
+        host.ship()
+        host.deploy.assert_called_once()
+        self.assertEqual(tree(STAGED)[both], (host.source / both).read_text())
+        self.assertIn(f"Kept {gone}", host.output)
+        self.assertNotIn(f"Kept {both}", host.output)
+
+    def test_mounted_files_are_those_below_the_installed_source(self):
+        source = Path("/srv/example/source")
+        answers = {"ps": "one\ntwo\n", "inspect": f"{source}/deploy/release/Caddyfile\n/srv/example/private/webhooks.Caddyfile\n{source}-before-x/old.conf\n{source}/deploy/release/Caddyfile\n"}
+        with patch.object(ship.subprocess, "run", side_effect=lambda args, **_: SimpleNamespace(stdout=answers[args[1]])) as run:
+            self.assertEqual([Path("deploy/release/Caddyfile")], ship.mounted_files("iot-test", source))
+        self.assertIn("label=com.docker.compose.project=iot-test", run.call_args_list[0].args[0])
 
     def test_ship_never_reuses_a_previous_source_directory(self):
         # A hand-picked source-before name that already existed once made the rename fail.

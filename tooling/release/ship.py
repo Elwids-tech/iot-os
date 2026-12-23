@@ -224,6 +224,31 @@ def probe(deployment, request):
     raise RuntimeError("The API returned no release check result")
 
 
+def mounted_files(project, source):
+    """What the running containers mount from the installed source, as paths relative to it."""
+    docker = lambda *args: subprocess.run(["docker", *args], check=True, capture_output=True, text=True).stdout
+    containers = docker("ps", "--quiet", "--filter", "label=com.docker.compose.project=" + project).split()
+    if not containers:
+        return []
+    mounts = docker("inspect", "--format", '{{range .Mounts}}{{if eq .Type "bind"}}{{println .Source}}{{end}}{{end}}', *containers).splitlines()
+    return sorted({Path(mount).relative_to(source) for mount in mounts if source in Path(mount).parents})
+
+
+def keep_mounted(mounted, previous, source):
+    """Copy into the new source what the running containers mount and it no longer has.
+
+    The pre-upgrade checkpoint stops and starts the running release's containers after the
+    source was swapped. Docker makes a missing mount source an empty directory and then
+    cannot start the container, so a release that deletes a mounted file (ADR-065 deleted
+    api-web.go.conf) would leave the platform down.
+    """
+    kept = [path for path in mounted if (previous / path).exists() and not (source / path).exists()]
+    for path in kept:
+        (source / path).parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree if (previous / path).is_dir() else shutil.copy2)(previous / path, source / path)
+    return kept
+
+
 def preflight(deployment, expected):
     """Refusals that need nothing changed. Returns the running commit."""
     for marker in MARKERS:
@@ -343,6 +368,7 @@ def ship(args):
             if args.preflight:
                 print(f"Preflight passed for {application_commit[:12]}. Nothing was changed.")
                 return
+            mounted = mounted_files(operations.env["COMPOSE_PROJECT_NAME"], source)
             kept = keep_private_files(env_path, config, release_dir, stamp)
             previous = unique_path(source.parent, f"source-before-{stamp}-{running_commit[:7]}")
             source.rename(previous)
@@ -352,6 +378,8 @@ def ship(args):
                 previous.rename(source)
                 raise
             installed = True
+            for path in keep_mounted(mounted, previous, source):
+                print(f"Kept {path}: the running release still mounts it.")
             print(f"Installed source {source_commit[:12]}; the previous source is at {previous}. Deploying.")
             deployment = load_tooling(source).Deployment(env_path, manifest_path)
             try:
