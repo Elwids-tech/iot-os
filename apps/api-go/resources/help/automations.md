@@ -21,7 +21,7 @@
   "required_capabilities": [
     "workflows.view"
   ],
-  "revision": 1,
+  "revision": 2,
   "summary": "Automations connect telemetry conditions to explicit actions using a visual workflow. Simulation and execution evidence help you check behavior.",
   "questions": [
     "How do I build a rule from device data?",
@@ -36,7 +36,7 @@ Automations connect telemetry conditions to explicit actions using a visual work
 The organization must have automation enabled. Viewing requires workflow viewing permission; editing and activation have separate capabilities. Command actions also require command grants.
 
 ## Steps
-1. Open **Automations** and choose **Create automation** or an existing workflow.
+1. Open **Automations** and choose **New automation** or an existing workflow.
 2. In **Editor**, select devices and connect supported source, condition, and action nodes.
 3. Configure each node and save the draft.
 4. Use **Simulation** to check the saved revision.

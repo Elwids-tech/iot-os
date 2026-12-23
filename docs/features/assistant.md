@@ -318,6 +318,23 @@ change and bump its revision; the tests
 ([`help_test.go`](../../apps/api-go/tests/feature/help_test.go)) load the whole library, and
 loading refuses a guide with missing metadata or headings.
 
+**Write a tour** when a guide's steps are easier seen than read. In the guide's front matter:
+
+1. Add it to `tours` with an `id`, a `title` and up to 8 `steps`. Each step names a `page`
+   (a key of `contexts.json`), a `control`, the `text` a person reads, and what ends it:
+   `done` is `click`, `visit` (the next step's page opens) or `manual` (they choose **Next**).
+   Give a step `required_capabilities` when not everyone who reads the guide may do it.
+2. Mark each control with `data-guide="…"` in the portal. Mark something small: the text
+   stands beside it and should not cover what the person needs next.
+3. Keep the written steps in the guide too. They are what stays when a control is missing.
+4. A page a tour opens needs an address in `pageAddress`
+   ([`context.ts`](../../apps/portal/src/help/context.ts)); its test fails without one.
+
+**Write news** when a page gains something people should know: add it to `news` in the guide
+that explains it, with an `id` that starts with the month, a `title`, a `text`, the `contexts`
+where it shows, an `until` date, and a `tour` if there is one. Keep it to what a person can now
+do. Bump the revision for either.
+
 AI answers (`IOT_HELP_AI_ENABLED=true`, plus the assistant settings below) come from the
 general assistant. It searches the approved excerpts, filtered by the viewer's
 capabilities, and writes the ones it used into its answer as marks the server takes out and

@@ -40,6 +40,14 @@ function GuideMarker({
   }, [target])
   const anchor = React.useRef<{ getBoundingClientRect: () => DOMRect }>(nowhere)
   anchor.current = target ?? nowhere
+  // Beside a control, so that what stands under it stays in view; under one in the top bar.
+  // A tall one is read from its top.
+  const [side, align] = React.useMemo((): ["top" | "right" | "bottom", "start" | "center"] => {
+    if (!target) return ["top", "center"]
+    const at = target.getBoundingClientRect()
+    if (at.top <= 72 || window.innerWidth - at.right <= 320) return ["bottom", "center"]
+    return ["right", at.height > 240 ? "start" : "center"]
+  }, [target])
   return (
     <PopoverPrimitive.Root open>
       <PopoverPrimitive.Anchor virtualRef={anchor} />
@@ -48,7 +56,8 @@ function GuideMarker({
           data-slot="guide-marker"
           role="region"
           aria-label={`Step ${step} of ${steps}`}
-          side={target ? "bottom" : "top"}
+          side={side}
+          align={align}
           sideOffset={target ? 10 : 0}
           collisionPadding={12}
           onOpenAutoFocus={(event) => event.preventDefault()}

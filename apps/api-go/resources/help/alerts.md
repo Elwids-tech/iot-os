@@ -35,20 +35,59 @@
     "missed check-in",
     "death certificate",
     "offline after",
-    "kind"
+    "kind",
+    "add an alert",
+    "create alert",
+    "threshold"
   ],
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 6,
+  "revision": 7,
   "summary": "**Alerts** records live conditions and the team’s response, including acknowledgment, assignment, and comments. It lists automation alerts and the offline alerts the platform raises by itself. Its Event log tab and **My notifications** replace the notification center.",
   "questions": [
+    "How do I add an alert?",
     "Does acknowledging an alert clear it?",
     "How do I assign an alert to a colleague?",
     "How do I acknowledge repeated alerts at once?",
     "Why did the alert bell not play a sound?",
     "Why did a device offline alert open?",
     "Why did nobody get an email for an offline alert?"
+  ],
+  "tours": [
+    {
+      "id": "alerts.add",
+      "title": "Add an alert",
+      "steps": [
+        {
+          "page": "automation",
+          "control": "automation.new",
+          "text": "Choose New automation. An automation raises the alert.",
+          "done": "visit",
+          "required_capabilities": [
+            "workflows.manage"
+          ]
+        },
+        {
+          "page": "automation.editor",
+          "control": "automation.nodes",
+          "text": "Add Device parameter, Compare and Alert, and connect them in that order. Select each one to choose the device, the limit and the alert’s title.",
+          "done": "manual"
+        },
+        {
+          "page": "automation.editor",
+          "control": "automation.save",
+          "text": "Save the draft. Nothing runs yet.",
+          "done": "click"
+        },
+        {
+          "page": "automation.editor",
+          "control": "automation.activate",
+          "text": "Try it on the Simulation tab first if you like. Then choose Activate, check the review and confirm.",
+          "done": "click"
+        }
+      ]
+    }
   ]
 }
 ---
@@ -66,6 +105,16 @@ Viewing requires device viewing permission. Response actions require their respe
 5. Add a comment with your findings.
 6. Continue checking the condition until the source reports it cleared.
 7. The bell beside **Assistant** and **Help** counts the alerts you were notified about as a recipient. Open it to see them, select one to open its alert, or choose **Mark all read**. Opening an alert from anywhere also marks it read.
+
+To add an alert of your own, build an automation that raises it (this needs permission to manage automations):
+
+1. Open **Automations** and choose **New automation**.
+2. Under **Nodes**, add **Device parameter**, **Compare** and **Alert**, and connect them in that order. Select each one to choose the device and its measurement, the limit, and the alert’s title.
+3. Choose **Save**. The draft does not run yet; the **Simulation** tab tries it with readings you type.
+4. Choose **Activate**, check the review, and confirm.
+5. Choose who is told in the [notification settings](/help/alert-notifications).
+
+Or describe the alert to the **Assistant**, which prepares the automation for your review.
 
 ## Offline alerts
 Every active device is watched for going offline. An offline alert opens after the device has been offline for 2 minutes without a break, and clears by itself once it has been back for 2 minutes. A device that drops and returns within 2 minutes raises no alert.

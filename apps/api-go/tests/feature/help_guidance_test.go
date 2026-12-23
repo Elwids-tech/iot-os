@@ -100,7 +100,7 @@ func Test_assistant_offers_a_tour_of_the_guides(t *testing.T) {
 	}
 
 	d.calls("search_guides", map[string]any{"query": "share a dashboard"})
-	if said := d.provider.results(1); !strings.Contains(said[len(said)-1], `"tours":[{"tour_id":"dashboards.share","title":"Share a dashboard"}]`) {
+	if said := d.provider.results(1); !strings.Contains(said[len(said)-1], `{"tour_id":"dashboards.share","title":"Share a dashboard"}`) {
 		t.Errorf("the guides answered %s", said[len(said)-1])
 	}
 	if latest().Tour != nil {

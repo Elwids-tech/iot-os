@@ -225,7 +225,7 @@ figures the platform calculated.
 
 ### PR 13, the first tours
 
-- [ ] T099 [US6] Write three tours, share a dashboard, add an alert and connect a device, in apps/api-go/resources/help/*.md, mark their controls with `data-guide`, and add the news for the assistant itself. Sharing a dashboard and the news came with PR 12
+- [x] T099 [US6] Write three tours, share a dashboard, add an alert and connect a device, in apps/api-go/resources/help/*.md, mark their controls with `data-guide`, and add the news for the assistant itself. Sharing a dashboard and the news came with PR 12
 - [ ] T100 [US6] Describe tours and news for writers in docs/features/assistant.md, rebuild, and run quickstart 17
 
 ## Phase 9: Polish and release
