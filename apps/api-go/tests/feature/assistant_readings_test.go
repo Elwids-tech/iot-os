@@ -115,6 +115,10 @@ func Test_assistant_reads_nothing_while_readings_are_off(t *testing.T) {
 	if used := value[bool](t, client, `select used is null from public.assistant_runs where id = ?::uuid`, reply.id); !used {
 		t.Error("the reply says it used readings")
 	}
+	// Whether it is on now goes with each message, as an earlier refusal is remembered.
+	if now := provider.added(0)["readings_now"]; now != "off" {
+		t.Errorf("the provider is told that readings are %v", now)
+	}
 	if refused := value[int](t, client, `select count(*)::int from public.assistant_activity where run_id = ?::uuid and reason = 'readings_off'`, reply.id); refused != 6 {
 		t.Errorf("%d refusals are kept", refused)
 	}
@@ -152,6 +156,9 @@ func Test_assistant_readings_of_earlier_replies(t *testing.T) {
 		said{calls: []called{{"get_device_health", map[string]any{"device_uuid": boardMeter}}}, in: 10, out: 5}, said{text: "It is online at 8.25 kW. [guide:none]", in: 10, out: 5})
 	again := said{text: "Go on. [guide:none]", in: 10, out: 5}
 	provider.writes(ask(t, admin, talk, "And now?", nil), again)
+	if now := provider.added(0)["readings_now"]; now != "on" {
+		t.Errorf("the provider is told that readings are %v", now)
+	}
 	if !strings.Contains(provider.raw[0], "8.25 kW") {
 		t.Error("while it is on, an earlier answer is not told")
 	}
