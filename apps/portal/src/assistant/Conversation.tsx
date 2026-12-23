@@ -28,6 +28,7 @@ import { FirmwareOfferCard } from "./content/FirmwareOffer"
 import { OnboardingWork } from "./content/OnboardingWork"
 import { ProfileSections } from "./content/ProfileSections"
 import { Questions } from "./content/Questions"
+import { keptInWords } from "./pageContext"
 import { useAssistant } from "./session"
 import { latestSubject, subjectsInOrder } from "./work"
 
@@ -112,7 +113,8 @@ export function Conversation({
                   </a>
                 ) : null
               })}
-              {run.subject_kind === "general" && run.help_answer && run.help_context && run.help_context.key !== "assistant" && (
+              {keptInWords(run.page_context) && <MessageFooter>{keptInWords(run.page_context)}</MessageFooter>}
+              {run.subject_kind === "general" && !keptInWords(run.page_context) && run.help_answer && run.help_context && run.help_context.key !== "assistant" && (
                 <MessageFooter>{run.help_context.title}</MessageFooter>
               )}
             </>

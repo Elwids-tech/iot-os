@@ -89,6 +89,7 @@ import { Samples } from "./Samples";
 import { AdapterOverview, connectionStatus } from "./Overview";
 import { SetupNext, StepMark, setupSteps, stepState } from "./SetupSteps";
 import { SourceChoice, SourceChooser } from "./SourceChooser";
+import { usePageContext } from "../assistant/pageContext";
 import { useAssistantActions } from "../assistant/session";
 import {
   CursorStartField,
@@ -310,6 +311,7 @@ function Existing() {
     queryFn: () => api.deviceAdapter(org, adapterUuid),
     refetchInterval: 3000,
   });
+  usePageContext(query.data ? { item: { kind: "adapter", uuid: query.data.uuid, name: query.data.name } } : null);
   if (!query.data)
     return (
       <>

@@ -15,6 +15,8 @@ import { cn } from "@iot-os/ui/lib/utils"
 import { ArrowUpIcon, FileTextIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react"
 import { RequestError } from "../components/forms"
 import { conversationCost, formatCost } from "./cost"
+import { AddToMessage, PageContextBar } from "./PageContextBar"
+import { thingKey } from "./pageContext"
 import { useAssistant } from "./session"
 import { latestSubject, type WorkKind } from "./work"
 
@@ -149,12 +151,20 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
           event.preventDefault()
           void session.send()
         }}
+        className="flex flex-col gap-1"
       >
+        <PageContextBar />
         <InputGroup className="rounded-xl">
           <InputGroupTextarea
             ref={box}
             aria-label="Message the assistant"
-            placeholder={evidence ? "Ask why a step, action or reading came out this way…" : placeholders[kind]}
+            placeholder={
+              evidence
+                ? "Ask why a step, action or reading came out this way…"
+                : kind === "general" && session.readings
+                  ? "Ask what is going on, or describe what you want set up…"
+                  : placeholders[kind]
+            }
             value={draft.text}
             rows={roomy ? 3 : 2}
             maxLength={8000}
@@ -179,6 +189,7 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
             >
               <PaperclipIcon />
             </Button>
+            <AddToMessage />
             <div className={cn("mr-auto flex min-w-0 flex-1 flex-wrap items-center gap-1.5 self-center text-meta font-normal")}>
               {attached && (
                 <Chip label="the open draft" onRemove={session.dropAttached}>
@@ -195,6 +206,15 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
                   {evidence.label}
                 </Chip>
               )}
+              {draft.mentions.map((thing) => (
+                <Chip
+                  key={thingKey(thing)}
+                  label={thing.name}
+                  onRemove={() => updateDraft({ mentions: draft.mentions.filter((one) => thingKey(one) !== thingKey(thing)) })}
+                >
+                  {thing.name}
+                </Chip>
+              ))}
               {chosen.map((source) => (
                 <Chip
                   key={source.id}
@@ -225,7 +245,7 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
         </InputGroup>
       </form>
       <p className="text-meta text-muted-foreground">
-        Never paste credentials here. What you ask, with its files and drafts, goes to{" "}
+        Never paste credentials here. What you ask, with its files and drafts{session.readings && " and what it looks up"}, goes to{" "}
         {availability?.provider.label ?? "the AI provider"}.
         {cost > 0 && <span className="tabular-nums"> · About {formatCost(cost)} so far</span>}
       </p>

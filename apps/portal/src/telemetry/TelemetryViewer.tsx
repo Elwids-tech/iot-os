@@ -49,6 +49,7 @@ import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { Checkbox } from "@iot-os/ui/components/checkbox"
 import { Message } from "@iot-os/ui/components/message"
 import JsonCode from "@iot-os/ui/components/json-code"
+import { usePageContext } from "../assistant/pageContext"
 import { useAssistantActions } from "../assistant/session"
 import { api } from "../lib/api"
 import { Choice, RequestError } from "../components/forms"
@@ -120,6 +121,15 @@ function Viewer() {
     retry: false,
   })
   const session = capture.data
+  const watched = gateways.data?.data.find((one) => one.uuid === gateway)
+  const source = device && sources.data?.data.find((one) => one.assigned_device_uuid === device)
+  usePageContext(
+    source
+      ? { item: { kind: "device", uuid: device, name: source.source_device_id || "Node metrics" } }
+      : watched
+        ? { item: { kind: "gateway", uuid: watched.uuid, name: watched.name } }
+        : null,
+  )
   useEffect(() => {
     if (session) {
       setGateway(session.scope.gateway_uuid)

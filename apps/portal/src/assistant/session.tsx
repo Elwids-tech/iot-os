@@ -16,10 +16,13 @@ import type {
   AssistantDetail,
   AssistantEvent,
   AssistantMessageInput,
+  AssistantNamedThing,
 } from "@iot-os/api-client"
 import { ApiError } from "@iot-os/api-client"
 import { api } from "../lib/api"
 import { usePanel } from "../panel/context"
+import { useAvailability } from "./availability"
+import { MENTION_LIMIT, PageStoreContext, pageStore, thingKey, toPageContext, visible as seenOf, type PageView } from "./pageContext"
 import { applyTextEvents } from "./state"
 import { followsPage, latestSubject, pageWork, type Evidence, type OpenEditor, type Work } from "./work"
 
@@ -37,8 +40,12 @@ type Draft = {
   evidence?: Evidence
   /** What the page would add to this conversation's messages, which the person took away. */
   dropped: string[]
+  /** What the person added to the next message. */
+  mentions: AssistantNamedThing[]
+  /** Stopped, or allowed again, and not yet saved with the conversation. */
+  sharing?: boolean
 }
-const emptyDraft: Draft = { text: "", sources: [], dropped: [] }
+const emptyDraft: Draft = { text: "", sources: [], dropped: [], mentions: [] }
 const NEW = "new"
 
 /** Work to start: in a new conversation, unless it only continues one. */
@@ -73,6 +80,16 @@ export type AssistantSession = {
   /** The open editor's automation, which goes with the next message. */
   attached: OpenEditor | null
   dropAttached: () => void
+  /** Whether it may look up readings, which then go to the AI provider. */
+  readings: boolean
+  /** What the next message says the page shows; nothing while it is not shared. */
+  seen: PageView
+  /** Leaves one part of the page out of this conversation. */
+  leaveOut: (key: string) => void
+  /** Whether this conversation sees the page beside it. */
+  sharing: boolean
+  share: (on: boolean) => Promise<void>
+  mention: (thing: AssistantNamedThing) => void
   busy: boolean
   uploading: boolean
   /** A reply is being written. */
@@ -203,6 +220,8 @@ export function AssistantProvider({
   const visible = fullPage || (panel.open && panel.tab === "ask")
   const [editors] = useState(editorStore)
   const editor = useSyncExternalStore(editors.subscribe, editors.get)
+  const [pages] = useState(pageStore)
+  const shown = useSyncExternalStore(pages.subscribe, pages.get)
 
   // Kept in the query cache, so an organization visited again still has them.
   const remembered = cache.getQueryData<{ selected: string | null; drafts: Record<string, Draft> }>(["assistant-session", org])
@@ -227,13 +246,7 @@ export function AssistantProvider({
   const [epoch, setEpoch] = useState(0)
   const [used, setUsed] = useState<string[]>([])
 
-  const availabilityQuery = useQuery({
-    queryKey: ["assistant", org, "availability"],
-    queryFn: () => api.assistantAvailability(org),
-    enabled: visible,
-    staleTime: 60000,
-    retry: false,
-  })
+  const availabilityQuery = useAvailability(org, visible)
   const availability = availabilityQuery.data
 
   const active = isActive(detail)
@@ -272,8 +285,12 @@ export function AssistantProvider({
       ? { value: { kind: "execution", id: Number(explained.evaluation_id) }, label: `Evaluation ${explained.evaluation_id}` }
       : null)
 
+  const sharing = draft.sharing ?? detail?.share_page ?? true
+  const readings = Boolean(availability?.enabled && availability.readings.enabled)
+  const seen = sharing && !fullPage ? seenOf(shown, { dropped: draft.dropped, readings }) : {}
+
   // What the callbacks below read, so one that waited for the server sees what is true then.
-  const now = { selected, detail, drafts, draft, about, attached, evidence, busy, uploading, active, queued, availability, fullPage, page, pathname: location.pathname }
+  const now = { selected, detail, drafts, draft, about, attached, evidence, seen, busy, uploading, active, queued, availability, fullPage, page, pathname: location.pathname }
   const current = useRef(now)
   current.current = now
   const operation = useRef(false)
@@ -422,7 +439,7 @@ export function AssistantProvider({
     }
     const body: Omit<AssistantMessageInput, "request_id"> = {
       text,
-      page_context: { page: at.page },
+      page_context: toPageContext(at.page, at.seen, at.draft.mentions),
       source_ids: at.draft.sources,
       ...(answers.length
         ? { answers, subject_id: input.subject }
@@ -441,10 +458,16 @@ export function AssistantProvider({
     await perform(async () => {
       try {
         conversation = await target(at.about)
+        if (at.draft.sharing !== undefined) {
+          // Saved before the message, so the server holds to it as well.
+          await api.shareAssistantPage(org, conversation, at.draft.sharing)
+          setDetail((detail) => (detail?.id === conversation ? { ...detail, share_page: at.draft.sharing! } : detail))
+          setDraft(conversation, (draft) => ({ ...draft, sharing: undefined }))
+        }
         await api.askAssistant(org, conversation, { request_id: requestId(signature), ...body })
         requests.current.delete(signature)
         if (at.draft.evidence) explanations.current.set(JSON.stringify(at.draft.evidence.value), conversation)
-        setDraft(conversation, (draft) => ({ ...draft, sources: [], work: undefined, evidence: undefined }))
+        setDraft(conversation, (draft) => ({ ...draft, sources: [], mentions: [], work: undefined, evidence: undefined }))
         await refresh()
       } catch (reason) {
         if (reason instanceof ApiError && reason.status === 409 && !answers.length) {
@@ -556,12 +579,37 @@ export function AssistantProvider({
       setDraft(selected ?? NEW, (draft) => ({
         ...draft,
         work: undefined,
-        dropped: suggested ? [...draft.dropped, workKey(suggested)] : draft.dropped,
+        // The page's own item goes with it: it is the same thing.
+        dropped: [
+          ...draft.dropped,
+          ...(suggested ? [workKey(suggested)] : []),
+          ...(shown.item && shown.item.uuid === about?.uuid ? [thingKey(shown.item)] : []),
+        ],
       })),
     evidence,
     dropEvidence: () => drop("evidence"),
     attached,
     dropAttached: () => drop("editor"),
+    readings,
+    seen,
+    leaveOut: (key) => setDraft(selected ?? NEW, (draft) => ({ ...draft, dropped: [...draft.dropped, key] })),
+    sharing,
+    share: async (on) => {
+      // At once here; a conversation that is not made yet keeps it for its first message.
+      const key = selected ?? NEW
+      setDraft(key, (draft) => ({ ...draft, sharing: on }))
+      if (!selected) return
+      await perform(async () => {
+        await api.shareAssistantPage(org, selected, on)
+        setDetail((detail) => (detail?.id === selected ? { ...detail, share_page: on } : detail))
+        setDraft(key, (draft) => ({ ...draft, sharing: undefined }))
+      })
+    },
+    mention: (thing) =>
+      setDraft(selected ?? NEW, (draft) => ({
+        ...draft,
+        mentions: [...draft.mentions.filter((one) => thingKey(one) !== thingKey(thing)), thing].slice(0, MENTION_LIMIT),
+      })),
     busy,
     uploading,
     active,
@@ -654,7 +702,9 @@ export function AssistantProvider({
   }, [fullPage])
   return (
     <ActionsContext.Provider value={actions}>
-      <SessionContext.Provider value={session}>{children}</SessionContext.Provider>
+      <PageStoreContext.Provider value={pages}>
+        <SessionContext.Provider value={session}>{children}</SessionContext.Provider>
+      </PageStoreContext.Provider>
     </ActionsContext.Provider>
   )
 }
