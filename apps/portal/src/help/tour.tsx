@@ -161,7 +161,10 @@ export function TourProvider({ org, organizationName, page, children }: { org: s
         : !here
           ? "This step is on another page."
           : missing
-            ? "This control is not on the page right now."
+            ? // A phone keeps all but one of a page's actions behind one button.
+              document.querySelector('[data-slot="page-header"] [aria-label="More actions"]')
+              ? "This control is not in view. Look under More actions (…) at the top."
+              : "This control is not on the page right now."
             : null
     marker = show && (
       <GuideMarker

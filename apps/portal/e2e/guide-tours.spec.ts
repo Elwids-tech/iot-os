@@ -286,3 +286,17 @@ test("the device guide's tour goes through adding a device, by its buttons alone
   expect(writes.filter((one) => !one.includes("/assistant/"))).toEqual([])
   expect(errors).toEqual([])
 })
+
+test("on a phone a step whose button is under More actions says so", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const tour = { ...written("alerts"), steps: written("alerts").steps.slice(-2) }
+  await setup(page, { tour, about: false })
+  await page.goto(`${base}/assistant/c-1`)
+  await page.getByRole("button", { name: "Show me" }).click()
+  await expect(page).toHaveURL(/\/automation\/new$/)
+  await expect(marked(page)).toHaveText("Save")
+  await marker(page, 1, 2).getByRole("button", { name: "Next" }).click()
+  await expect(marker(page, 2, 2)).toContainText("Look under More actions")
+  await page.getByRole("button", { name: "More actions" }).click()
+  await expect(marked(page)).toHaveText("Activate")
+})
