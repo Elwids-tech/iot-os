@@ -1,0 +1,433 @@
+package assistant
+
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+
+	"app/domain/access"
+	"app/domain/agents"
+	"app/domain/authorization"
+	"app/domain/dashboards"
+	"app/domain/devices"
+	"app/support/api"
+	"app/support/php"
+	"app/support/rules"
+)
+
+// The charts and comparisons below a reply (spec 045 US4). A chart is a dashboard panel
+// that is on no dashboard, checked as one. What is kept names devices, readings and a
+// period, never a reading (FR-026): the portal reads again, as the person who looks.
+
+const (
+	compareTool   = "compare"
+	showPanelTool = "show_panel"
+	// maxViews is how many charts and tables one reply may show.
+	maxViews       = 6
+	panelView      = "panel"
+	comparisonView = "comparison"
+)
+
+const (
+	compareExtra  = " The person sees its chart and its table below your answer, so do not repeat every figure."
+	titleText     = "What the chart and the table show, in a few words of the person's language, without figures."
+	showPanelText = "Show the person a chart of up to 8 readings below your answer. It reads the stored values itself, so call get_measurements or compare when you need the figures. compare shows its own chart: do not add the same one."
+)
+
+// shownPanels are the panels a reply may show: the ones that only show readings.
+var shownPanels = []string{"timeseries", "consumption", "state_history", "status", "table"}
+
+// viewToolsOf are the tools that show something. They read stored values, so the switch
+// for readings holds for them too.
+func viewToolsOf(a *workspaceReply) []tool {
+	description, schema := agents.ToolSchema("compare_measurements")
+	properties := object("title", object("description", titleText, "type", "string"))
+	inside, _ := schema.Values["properties"].(*php.Object)
+	for _, key := range inside.Keys {
+		properties.Set(key, inside.Values[key])
+	}
+	period := object("type", "object", "description", "Either from and to (ISO 8601), or preset for a period that ends now and moves on with time.",
+		"properties", object("from", object("type", "string", "format", "date-time"), "to", object("type", "string", "format", "date-time"),
+			"preset", object("type", "string", "enum", php.List{"1h", "6h", "24h", "7d", "30d"})))
+	source := object("type", "object", "properties", object("device_uuid", object("type", "string", "format", "uuid"),
+		"parameter_uuid", object("description", "A reading of that device, from get_device_health.", "type", "string", "format", "uuid")),
+		"required", php.List{"device_uuid", "parameter_uuid"})
+	kinds := php.List{}
+	for _, kind := range shownPanels {
+		kinds = append(kinds, kind)
+	}
+
+	return []tool{
+		{Name: compareTool, Description: description + compareExtra, Properties: properties, Required: php.List{"title", "series"},
+			Handle: a.reading(compareTool, a.compare)},
+		{Name: showPanelTool, Description: showPanelText, Required: php.List{"type", "sources", "title", "period"},
+			Properties: object("type", object("type", "string", "enum", kinds,
+				"description", "timeseries: numbers of one unit over time. consumption: how much up to 4 counters used in each bucket. state_history: on/off or named states over time. status: the latest values. table: values in rows."),
+				"sources", object("type", "array", "minItems", 1, "maxItems", 8, "items", source), "title", object("description", titleText, "type", "string"), "period", period),
+			Handle: a.reading(showPanelTool, a.showPanel)},
+	}
+}
+
+// compare answers finished figures, and shows their chart and table.
+func (a *workspaceReply) compare(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	if invalid := rules.Validate(arguments, [][2]string{{"title", "required|string|max:120"}}); invalid.Any() {
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+	result, refusal, err := devices.AgentComparison(ctx, in, arguments)
+	if err != nil || refusal != nil {
+		return nil, refusal, err
+	}
+	title := strings.TrimSpace(rules.String(arguments.Values["title"]))
+	read := comparisonRead(result.Data)
+	assumed := false
+	if result.Data.Values["limit"] != nil {
+		if assumed, err = a.assumed(ctx, result.Data.Values["limit"]); err != nil {
+			return nil, nil, err
+		}
+		result.Data.Set("limit_chosen_by", map[bool]string{true: "you: say so", false: "the person"}[assumed])
+	}
+	shown := php.List{}
+	show := func(kind, title string, definition, period *php.Object) error {
+		kept, err := a.keepView(ctx, kind, title, definition, period)
+		if kept {
+			shown = append(shown, object("kind", kind, "title", title))
+		}
+
+		return err
+	}
+	for _, chart := range read.charts(title) {
+		panel, problems, err := dashboards.Build(ctx, in.OrganizationID, chart.kind, chart.title, chart.readings, chart.settings)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(problems) > 0 {
+			// The table still shows it: a reading only an earlier profile had has no panel.
+			slog.InfoContext(ctx, "A comparison has no chart.", "run_id", a.run.ID, "problem", problems[0].Message)
+
+			continue
+		}
+		if err := show(panelView, chart.title, panel, chart.period); err != nil {
+			return nil, nil, err
+		}
+	}
+	definition, period := read.definition(assumed)
+	if err := show(comparisonView, title, definition, period); err != nil {
+		return nil, nil, err
+	}
+	result.Data.Set("shown_below_your_answer", shown)
+
+	return result, nil, nil
+}
+
+// showPanel shows one chart.
+func (a *workspaceReply) showPanel(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	if !in.Can(authorization.DeviceView) {
+		return nil, &devices.AgentRefusal{Denied: true}, nil
+	}
+	invalid := rules.Validate(arguments, [][2]string{
+		{"type", "required|in:" + strings.Join(shownPanels, ",")}, {"title", "required|string|max:120"},
+		{"sources", "required|array|min:1|max:8"}, {"sources.*", "array:device_uuid,parameter_uuid"},
+		{"sources.*.device_uuid", "required|uuid"}, {"sources.*.parameter_uuid", "required|uuid"},
+		{"period", "required|array:from,to,preset"}, {"period.preset", "nullable|in:1h,6h,24h,7d,30d"},
+		{"period.from", "required_without:period.preset|nullable|date"}, {"period.to", "required_without:period.preset|nullable|date"},
+	})
+	if invalid.Any() {
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+	given, _ := php.ObjectOf(arguments.Values["period"])
+	period := object("preset", given.Values["preset"])
+	if given.Values["preset"] == nil {
+		from, _ := rules.ParseTime(rules.String(given.Values["from"]))
+		to, _ := rules.ParseTime(rules.String(given.Values["to"]))
+		if now := date.Now(ctx); to.After(now) {
+			to = now
+		}
+		if !to.After(from) {
+			invalid.Add("period.to", "The period must start before now and end after it starts.")
+
+			return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+		}
+		period = span(from, to)
+	}
+	var readings []dashboards.Reading
+	var targets []string
+	for _, source := range values(arguments.Values["sources"]) {
+		reading := dashboards.Reading{Device: rules.String(lookup(source, "device_uuid")), Parameter: rules.String(lookup(source, "parameter_uuid"))}
+		readings, targets = append(readings, reading), append(targets, strings.ToLower(reading.Device))
+	}
+	title := strings.TrimSpace(rules.String(arguments.Values["title"]))
+	panel, problems, err := dashboards.Build(ctx, in.OrganizationID, rules.String(arguments.Values["type"]), title, readings, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(problems) > 0 {
+		for _, problem := range problems {
+			invalid.Add(problem.Field, problem.Message)
+		}
+
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+	kept, err := a.keepView(ctx, panelView, title, panel, period)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !kept {
+		invalid.Add("type", "This reply already shows "+strconv.Itoa(maxViews)+" charts and tables, the most it may.")
+
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+
+	return &devices.AgentResult{Data: object("shown_below_your_answer", php.List{object("kind", panelView, "title", title)}), Targets: targets}, nil, nil
+}
+
+// assumed is whether a limit is the assistant's own choice (FR-024): nobody wrote it.
+func (a *workspaceReply) assumed(ctx context.Context, limit php.Value) (bool, error) {
+	written, err := db.Select[string](ctx, `select prompt from public.assistant_runs where conversation_id = ?::uuid and prompt is not null`, a.conversation.ID)
+	if err != nil {
+		return false, err
+	}
+	value, _ := rules.Numeric(limit)
+	for _, prompt := range written {
+		for _, number := range numbersIn(prompt) {
+			if slices.ContainsFunc(number.readings, func(each numberRead) bool { return each.value == value }) {
+				return false, nil
+			}
+		}
+	}
+
+	return true, nil
+}
+
+/* ---------------------------------------------------------- what is shown */
+
+// comparedOne is one side of a comparison.
+type comparedOne struct {
+	device, deviceName, parameter, parameterName string
+	from, to                                     time.Time
+	zone                                         *time.Location
+}
+
+type comparedAll struct {
+	kind, bucket string
+	limit        php.Value
+	series       []comparedOne
+}
+
+// comparisonRead is what the figures were read from.
+func comparisonRead(data *php.Object) comparedAll {
+	all := comparedAll{kind: rules.String(data.Values["kind"]), limit: data.Values["limit"]}
+	if data.Values["bucket"] != nil {
+		all.bucket = rules.String(data.Values["bucket"])
+	}
+	for _, series := range values(data.Values["series"]) {
+		one := comparedOne{device: rules.String(lookup(series, "device", "uuid")), deviceName: rules.String(lookup(series, "device", "name")),
+			parameter: rules.String(lookup(series, "parameter", "uuid")), parameterName: rules.String(lookup(series, "parameter", "name")), zone: time.UTC}
+		one.from, _ = rules.ParseTime(rules.String(lookup(series, "from")))
+		one.to, _ = rules.ParseTime(rules.String(lookup(series, "to")))
+		if zone, err := time.LoadLocation(rules.String(lookup(series, "timezone"))); err == nil {
+			one.zone = zone
+		}
+		all.series = append(all.series, one)
+	}
+
+	return all
+}
+
+// onePeriod is whether readings are compared, rather than one reading's periods.
+func (c comparedAll) onePeriod() bool {
+	return !slices.ContainsFunc(c.series, func(one comparedOne) bool {
+		return !one.from.Equal(c.series[0].from) || !one.to.Equal(c.series[0].to)
+	})
+}
+
+type comparedChart struct {
+	kind, title string
+	readings    []dashboards.Reading
+	settings    *php.Object
+	period      *php.Object
+}
+
+// charts are the panels that draw the comparison: one for readings over one period and
+// for a period with the one just before it, else one for each period.
+func (c comparedAll) charts(title string) []comparedChart {
+	kind, settings := "timeseries", php.NewObject()
+	switch c.kind {
+	case "counter":
+		kind = "consumption"
+		if c.bucket != "" && c.bucket != "1y" {
+			settings.Set("bucket", c.bucket)
+		}
+	case "state":
+		kind = "state_history"
+	}
+	if c.onePeriod() {
+		chart := comparedChart{kind: kind, title: title, settings: settings, period: span(c.series[0].from, c.series[0].to)}
+		for _, one := range c.series {
+			chart.readings = append(chart.readings, dashboards.Reading{Device: one.device, Parameter: one.parameter})
+		}
+
+		return []comparedChart{chart}
+	}
+	inOrder := slices.Clone(c.series)
+	slices.SortStableFunc(inOrder, func(a, b comparedOne) int { return a.from.Compare(b.from) })
+	reading := []dashboards.Reading{{Device: inOrder[0].device, Parameter: inOrder[0].parameter}}
+	if len(inOrder) == 2 && kind == "timeseries" && inOrder[0].to.Equal(inOrder[1].from) && inOrder[0].to.Sub(inOrder[0].from) == inOrder[1].to.Sub(inOrder[1].from) {
+		period := span(inOrder[1].from, inOrder[1].to)
+		// The panel draws the period just before as fainter lines.
+		period.Set("previous", true)
+
+		return []comparedChart{{kind: kind, title: title, readings: reading, settings: settings, period: period}}
+	}
+	var charts []comparedChart
+	for _, one := range inOrder {
+		from, until := one.from.In(one.zone).Format("2 Jan 2006"), one.to.Add(-time.Second).In(one.zone).Format("2 Jan 2006")
+		dates := from
+		if until != from {
+			dates += " to " + until
+		}
+		charts = append(charts, comparedChart{kind: kind, title: runes(title, 118-len(dates)) + ", " + dates, readings: reading, settings: settings, period: span(one.from, one.to)})
+	}
+
+	return charts
+}
+
+// definition is what the table reads. Readings over one period take the view's; the
+// periods of one reading are each their own, and the view's is all of them.
+func (c comparedAll) definition(assumed bool) (definition, period *php.Object) {
+	one, from, to := c.onePeriod(), c.series[0].from, c.series[0].to
+	listed := php.List{}
+	for _, each := range c.series {
+		series := object("device_uuid", each.device, "device_name", each.deviceName, "parameter_uuid", each.parameter, "label", each.parameterName)
+		if !one {
+			series.Set("from", stamped(each.from))
+			series.Set("to", stamped(each.to))
+		}
+		listed = append(listed, series)
+		if each.from.Before(from) {
+			from = each.from
+		}
+		if each.to.After(to) {
+			to = each.to
+		}
+	}
+	definition = object("series", listed, "limit", c.limit, "limit_assumed", assumed, "bucket", nil)
+	if c.bucket != "" {
+		definition.Set("bucket", c.bucket)
+	}
+
+	return definition, span(from, to)
+}
+
+func stamped(at time.Time) string { return at.UTC().Format(time.RFC3339) }
+
+func span(from, to time.Time) *php.Object {
+	return object("from", stamped(from), "to", stamped(to))
+}
+
+// keepView keeps a view below the reply and tells the portal. The same one is kept once;
+// false says that the reply shows as many as it may.
+func (a *workspaceReply) keepView(ctx context.Context, kind, title string, definition, period *php.Object) (bool, error) {
+	kept, err := db.Select[struct{ Same bool }](ctx, `select kind = ? and definition - 'id' = ?::jsonb - 'id' and period = ?::jsonb as same
+		from public.assistant_views where run_id = ?::uuid`, kind, php.EncodeStored(definition, false), php.EncodeStored(period, false), a.run.ID)
+	if err != nil {
+		return false, err
+	}
+	if slices.ContainsFunc(kept, func(view struct{ Same bool }) bool { return view.Same }) {
+		return true, nil
+	}
+	if len(kept) >= maxViews {
+		return false, nil
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return false, err
+	}
+	if _, err := db.Exec(ctx, `insert into public.assistant_views (id, conversation_id, run_id, position, kind, title, definition, period, created_at)
+		values (?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?::jsonb, ?::jsonb, ?)`, id.String(), a.conversation.ID, a.run.ID, len(kept)+1, kind, title,
+		php.EncodeStored(definition, false), php.EncodeStored(period, false), date.Now(ctx).UTC().Truncate(time.Second)); err != nil {
+		return false, err
+	}
+
+	return true, emit(ctx, a.conversation.ID, &a.run.ID, "view", object("id", id.String()))
+}
+
+// viewsOf are the views of a conversation, in order. One that names a device the person
+// may not open now keeps its place and title, without what it showed.
+func viewsOf(ctx context.Context, in *access.Context, conversation string) (php.List, error) {
+	found, err := db.Select[struct {
+		ID         string
+		RunID      string
+		Kind       string
+		Title      string
+		Definition *string
+		Period     *string
+		Devices    []string
+		CreatedAt  *time.Time
+	}](ctx, `select v.id::text as id, v.run_id::text as run_id, v.kind, v.title, v.definition::text as definition, v.period::text as period, v.created_at,
+		array(select jsonb_path_query(v.definition, '$.**.device_uuid') #>> '{}') as devices
+		from public.assistant_views v join public.assistant_runs r on r.id = v.run_id
+		where v.conversation_id = ?::uuid order by r.created_at, r.id, v.position`, conversation)
+	if err != nil {
+		return nil, err
+	}
+	listed := php.List{}
+	if len(found) == 0 {
+		return listed, nil
+	}
+	var named []string
+	for _, view := range found {
+		named = append(named, view.Devices...)
+	}
+	open := []string{}
+	if in.Can(authorization.DeviceView) {
+		if open, err = db.Select[string](ctx, `select uuid::text from public.devices where organization_id = ? and uuid = any(?::uuid[])`, in.OrganizationID, named); err != nil {
+			return nil, err
+		}
+	}
+	for _, view := range found {
+		if slices.ContainsFunc(view.Devices, func(device string) bool { return !slices.Contains(open, device) }) {
+			view.Definition = nil
+		}
+		listed = append(listed, object("id", view.ID, "run_id", view.RunID, "kind", view.Kind, "title", view.Title,
+			"definition", decoded(view.Definition), "period", decoded(view.Period), "created_at", api.TimeOrNull(view.CreatedAt)))
+	}
+
+	return listed, nil
+}
+
+// usedComparison adds what a comparison read to what the reply says it used.
+func usedComparison(one *php.Object, data *php.Object) {
+	read := comparisonRead(data)
+	_, period := read.definition(false)
+	name := php.Value(read.series[0].parameterName)
+	if slices.ContainsFunc(read.series, func(each comparedOne) bool { return each.parameterName != read.series[0].parameterName }) {
+		name = nil
+	}
+	one.Set("reading", object("uuid", read.series[0].parameter, "name", name, "unit", data.Values["unit"]))
+	one.Set("from", period.Values["from"])
+	one.Set("to", period.Values["to"])
+	one.Set("kind", data.Values["kind"])
+	one.Set("bucket", data.Values["bucket"])
+}
+
+// comparing says what a comparison compares while it runs.
+func comparing(arguments php.Value) string {
+	var found []string
+	for _, series := range values(lookup(arguments, "series")) {
+		if device := strings.ToLower(rules.String(lookup(series, "device_uuid"))); !slices.Contains(found, device) {
+			found = append(found, device)
+		}
+	}
+	if len(found) < 2 {
+		return "Comparing periods"
+	}
+
+	return "Comparing " + strconv.Itoa(len(found)) + " devices"
+}

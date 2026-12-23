@@ -92,18 +92,25 @@ func readingToolsOf(a *workspaceReply) []tool {
 			required = php.List{}
 		}
 		tools = append(tools, tool{Name: each.name, Description: description, Properties: properties, Required: required,
-			Handle: func(ctx context.Context, arguments php.Value) (string, error) {
-				answer, err := a.read(ctx, each.name, each.run, arguments)
-				if err != nil {
-					// The model is told that it failed, and nothing of why.
-					return "", errors.New("the request failed; try again or name the page that shows it")
-				}
-
-				return answer, nil
-			}})
+			Handle: a.reading(each.name, each.run)})
 	}
 
 	return tools
+}
+
+var errReading = errors.New("the request failed; try again or name the page that shows it")
+
+// reading is a read as a tool's handler.
+func (a *workspaceReply) reading(name string, run reads) func(context.Context, php.Value) (string, error) {
+	return func(ctx context.Context, arguments php.Value) (string, error) {
+		answer, err := a.read(ctx, name, run, arguments)
+		if err != nil {
+			// The model is told that it failed, and nothing of why.
+			return "", errReading
+		}
+
+		return answer, nil
+	}
 }
 
 // read runs one tool as the person, with what they may do now.
@@ -152,7 +159,8 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 	if len(encoded) > maxReadCharacters {
 		return codedRefusal("too_large", "The result is too large. Narrow the request: a smaller limit, fewer readings or a shorter period."), nil
 	}
-	if on && name != listSitesTool {
+	// A chart reads as the person who looks at it: nothing of it is given to the model.
+	if on && name != listSitesTool && name != showPanelTool {
 		if err := a.used(ctx, name, arguments, result); err != nil {
 			return "", a.reported(ctx, name, err)
 		}
@@ -160,8 +168,6 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 
 	return encoded, nil
 }
-
-// reported logs why a read failed, which the model is not told.
 
 // reported logs why a read failed, which the model is not told.
 func (a *workspaceReply) reported(ctx context.Context, name string, err error) error {
@@ -231,10 +237,13 @@ func (a *workspaceReply) used(ctx context.Context, name string, arguments *php.O
 		}
 		one.Set("devices", devices)
 	}
-	if name == "get_measurements" {
+	switch name {
+	case "get_measurements":
 		if err := a.usedReading(ctx, one, arguments, result); err != nil {
 			return err
 		}
+	case compareTool:
+		usedComparison(one, result.Data)
 	}
 	_, err := db.Exec(ctx, `update public.assistant_runs set used = coalesce(used, '[]') || jsonb_build_array(?::jsonb)
 		where id = ?::uuid and jsonb_array_length(coalesce(used, '[]')) < ?`, php.EncodeStored(one, false), a.run.ID, maxUsed)

@@ -4,6 +4,8 @@ import (
 	"context"
 	_ "embed"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -36,6 +38,9 @@ const (
 
 // Past finishing of what a reply may cost or take, the model is told to finish.
 const finishing = 0.7
+
+// correctFigures asks for an answer without the figures nothing confirms.
+const correctFigures = "Platform note: no tool returned these figures: %s. Write your whole answer again, in the same language and with the same citations. Give a figure only as a tool returned it, or look it up now; leave the others out. A limit you suggest is no figure: say that it is a suggestion. Do not mention this note."
 
 const finishNow = "Platform note: this reply has used most of what it may cost or take. Answer now with what you have, without calling more tools, and say what you left out."
 
@@ -101,7 +106,7 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 	}
 	if a.unified() {
 		if a.conversation.Scope == "help" {
-			agent.Tools = append(agent.Tools, readingToolsOf(a)...)
+			agent.Tools = append(append(agent.Tools, readingToolsOf(a)...), viewToolsOf(a)...)
 		}
 		agent.Tools = append(agent.Tools, switchTool(a))
 	}
@@ -288,7 +293,7 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 
 		return a.flush(ctx, out, false)
 	}
-	taken, err := converse(ctx, chat{
+	talk := chat{
 		streaming: streaming{
 			generation: generation{Provider: provider, Model: a.model, Key: resolved.Key(provider), Instructions: instructions,
 				MaxTokens: agent.MaxTokens, Options: agent.Options, Timeout: agent.Timeout},
@@ -306,8 +311,12 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 				if c.Scope == "help" {
 					delta = a.cited.text(delta)
 				}
-				out.buffer += out.reply.add(message, delta)
+				shown := out.reply.add(message, delta)
 				a.answer = out.reply.text
+				if a.correcting {
+					return nil
+				}
+				out.buffer += shown
 
 				return a.flush(ctx, out, false)
 			},
@@ -315,7 +324,11 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 		},
 		Messages: messages, Decisions: decided, Waiting: waiting, Answered: kept.answerApprovals,
 		Until: a.until, Spent: a.spent(a.usage), Ended: func() bool { return a.next != nil },
-	})
+	}
+	if c.Scope == "help" && a.unified() {
+		talk.Recheck, talk.Restore = a.recheck(ctx, out, len(messages))
+	}
+	taken, err := converse(ctx, talk)
 	title := ""
 	if x.Prompt != nil {
 		title = *x.Prompt
@@ -362,11 +375,54 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 	return taken, a.waitFor(ctx, kept.conversation, taken.pending)
 }
 
+// recheck finds figures nothing confirms in a finished answer, and has the model write it
+// again once (FR-022). What the person saw stays on screen until the new one is complete.
+func (a *workspaceReply) recheck(ctx context.Context, out *streamed, earlier int) (check func([]chatMessage, bool) (string, error), restore func()) {
+	var before struct {
+		reply       assistantReply
+		answer      string
+		cited       []string
+		unconfirmed []string
+	}
+	check = func(messages []chatMessage, again bool) (string, error) {
+		doubted, err := db.Select[string](ctx, `select jsonb_array_elements_text(unconfirmed) from public.assistant_runs where conversation_id = ?::uuid and unconfirmed is not null`, a.conversation.ID)
+		if err != nil {
+			return "", err
+		}
+		a.unconfirmed = unconfirmedIn(a.answer, messages, earlier, doubted)
+		if len(a.unconfirmed) == 0 {
+			return "", nil
+		}
+		slog.InfoContext(ctx, "An answer gives figures nothing confirms.", "run_id", a.run.ID, "figures", len(a.unconfirmed), "again", again)
+		spent, passed := costOf(a.usage, a.model, a.resolved), time.Since(a.started)
+		if !again || spent > finishing*a.run.ReservedUSD || passed > time.Duration(finishing*float64(a.until.Sub(a.started))) {
+			return "", nil
+		}
+		if err := a.flush(ctx, out, true); err != nil {
+			return "", err
+		}
+		if err := emit(ctx, a.conversation.ID, &a.run.ID, "tool", object("name", "check_figures", "label", "Checking the figures")); err != nil {
+			return "", err
+		}
+		before.reply, before.answer, before.cited, before.unconfirmed = out.reply, a.answer, a.cited.ids, a.unconfirmed
+		out.reply, a.answer, a.cited.ids, a.cited.held, a.correcting = assistantReply{}, "", nil, "", true
+
+		return fmt.Sprintf(correctFigures, strings.Join(a.unconfirmed, ", ")), nil
+	}
+	restore = func() {
+		out.reply, a.answer, a.cited.ids, a.cited.held, a.unconfirmed = before.reply, before.answer, before.cited, "", before.unconfirmed
+	}
+
+	return check, restore
+}
+
 // complete ends the reply.
 func (a *workspaceReply) complete(ctx context.Context, out *streamed, taken *turnTaken) error {
 	x, c := a.run, a.conversation
 	if rest := a.cited.rest(); c.Scope == "help" && rest != "" {
-		out.buffer += rest
+		if !a.correcting {
+			out.buffer += rest
+		}
 		a.answer += rest
 	}
 	if err := a.flush(ctx, out, true); err != nil {
@@ -393,8 +449,16 @@ func (a *workspaceReply) complete(ctx context.Context, out *streamed, taken *tur
 		status = "awaiting_approval"
 	}
 	now := date.Now(ctx).UTC().Truncate(time.Second)
-	if _, err := db.Exec(ctx, `update public.assistant_runs set status = ?, answer = ?, usage = ?::json, finished_at = ?, updated_at = ? where id = ?::uuid`,
-		status, a.answer, php.EncodeStored(a.usage.array(), false), now, now, x.ID); err != nil {
+	var unconfirmed any
+	if len(a.unconfirmed) > 0 {
+		listed := php.List{}
+		for _, one := range a.unconfirmed {
+			listed = append(listed, one)
+		}
+		unconfirmed = php.EncodeStored(listed, false)
+	}
+	if _, err := db.Exec(ctx, `update public.assistant_runs set status = ?, answer = ?, unconfirmed = ?::jsonb, usage = ?::json, finished_at = ?, updated_at = ? where id = ?::uuid`,
+		status, a.answer, unconfirmed, php.EncodeStored(a.usage.array(), false), now, now, x.ID); err != nil {
 		return err
 	}
 	if err := touch(ctx, c.ID); err != nil {

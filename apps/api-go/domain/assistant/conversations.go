@@ -644,6 +644,7 @@ type run struct {
 	PageContext      *string
 	Evidence         *string
 	Used             *string
+	Unconfirmed      *string
 	SubjectID        *string
 	SubjectKind      *string
 }
@@ -651,7 +652,7 @@ type run struct {
 const runColumns = `id::text as id, conversation_id::text as conversation_id, request_id::text as request_id, status, prompt, source_ids::text as source_ids,
 	answer, usage::text as usage, cost_usd::float8 as cost_usd, reserved_usd::float8 as reserved_usd, error_code, error_message, started_at, created_at,
 	execution_context::text as execution_context, help_context::text as help_context, help_answer::text as help_answer,
-	page_context::text as page_context, evidence::text as evidence, used::text as used, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
+	page_context::text as page_context, evidence::text as evidence, used::text as used, unconfirmed::text as unconfirmed, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
 
 // decoded is an `array` cast: the column's JSON as PHP arrays, or null.
 func decoded(column *string) php.Value {
@@ -685,6 +686,11 @@ func runData(r *web.Request, c *conversation, x *run) (*php.Object, error) {
 			used = php.List{}
 		}
 		data.Set("used", used)
+		unconfirmed := values(decoded(x.Unconfirmed))
+		if unconfirmed == nil {
+			unconfirmed = php.List{}
+		}
+		data.Set("unconfirmed", unconfirmed)
 	}
 	if x.SubjectKind != nil && *x.SubjectKind != "general" || x.SubjectKind == nil && c.Scope != "help" {
 		return data, nil
@@ -809,6 +815,10 @@ func Show(r *web.Request) *web.Response {
 	if err != nil {
 		return failed(r, err)
 	}
+	shown, err := viewsOf(r, in, c.ID)
+	if err != nil {
+		return failed(r, err)
+	}
 	runList := php.List{}
 	for i := range runs {
 		data, err := runData(r, c, &runs[i])
@@ -872,6 +882,7 @@ func Show(r *web.Request) *web.Response {
 	data.Set("share_page", c.SharePage)
 	data.Set("subjects", subjects)
 	data.Set("runs", runList)
+	data.Set("views", shown)
 	data.Set("sources", sourceList)
 	data.Set("proposals", proposalList)
 	data.Set("onboarding_state", decoded(c.OnboardingState))
