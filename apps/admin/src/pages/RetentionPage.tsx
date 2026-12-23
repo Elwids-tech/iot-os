@@ -146,7 +146,7 @@ export function RetentionPage() {
   return (
     <>
       <PageHeader title="Retention" />
-      <div className="flex w-full max-w-3xl flex-col gap-8 p-4 md:p-6">
+      <div className="flex w-full max-w-3xl flex-col gap-8 p-4 md:p-(--page-gutter)">
         {Boolean(error) && (
           <Alert variant="destructive">
             <AlertTitle>Settings need attention</AlertTitle>

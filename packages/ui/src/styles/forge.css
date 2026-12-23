@@ -1,0 +1,93 @@
+/*
+ * The Forge shell (ADR-066): the parts of the sidebar and top bar that tokens cannot
+ * say. Everything else in the skin is a token in tokens.css. Unlayered, so these win
+ * over the components' own utilities; they apply from 768 px unless noted.
+ */
+[data-skin="forge"] [data-slot="sidebar-group-label"] {
+  color: var(--sidebar-foreground);
+  font-weight: 600;
+}
+
+/* The open page: a tint and an edge in the accent colour. */
+[data-skin="forge"] [data-slot="sidebar-menu-button"][data-active] {
+  background: color-mix(in srgb, var(--brand) 16%, var(--sidebar));
+  box-shadow: inset 2px 0 0 var(--brand);
+}
+
+/* Quiet outlines: their label names the button. Fields keep their 3:1 border. */
+[data-skin="forge"] :is([data-slot="button"][data-variant="outline"], [data-slot="shell-search"]):not(:hover, :focus-visible) {
+  border-color: var(--f-line-strong);
+}
+
+/* The chosen segment is a tint, so a filled accent stays the page's one primary action. */
+[data-skin="forge"] [data-slot="segmented-control-item"][data-state="on"] {
+  background: color-mix(in srgb, var(--brand) 22%, var(--sunken));
+  color: var(--foreground);
+}
+
+[data-skin="forge"] [data-slot="segmented-control-item"] > span {
+  opacity: 1;
+}
+
+@media (min-width: 768px) {
+  [data-skin="forge"] [data-slot="sidebar-wrapper"] {
+    --sidebar-width: 13rem !important;
+  }
+
+  [data-skin="forge"] [data-slot="sidebar-group"] {
+    padding-block: 0.25rem 0;
+  }
+
+  [data-skin="forge"] [data-slot="sidebar-content"] {
+    padding-block: 0.25rem 0.5rem;
+  }
+
+  [data-skin="forge"] [data-slot="sidebar-menu-button"] {
+    font-size: var(--text-xs);
+  }
+
+  /* The sidebar's head and the page header read as one bar: same height, one line under both,
+     and no divider between them. */
+  [data-skin="forge"] [data-slot="sidebar-header"] {
+    position: relative;
+    z-index: 1;
+    height: var(--bar-h);
+    margin-right: -1px;
+    padding-block: 0;
+    background: var(--sidebar);
+  }
+
+  /* The kit's smallest buttons are 24 px; compact spacing would take them under it (WCAG 2.5.8). */
+  [data-skin="forge"] :is([data-slot="button"], [data-slot="toggle-group-item"]):is([data-size="xs"], [data-size="icon-xs"]) {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+  }
+
+  /* Compact spacing would put a row's checkbox within 24 px of the next control (WCAG 2.5.8). */
+  [data-skin="forge"] :is([data-slot="table-head"], [data-slot="table-cell"]):has([role="checkbox"]) {
+    padding-right: 0.5rem;
+  }
+
+  /* The bell, Assistant and Help: equal squares on a hairline. */
+  [data-skin="forge"] [data-slot="shell-bar-tools"] > button {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 1px solid var(--border);
+  }
+
+  [data-skin="forge"] [data-slot="shell-bar-tools"] > button > span:not([aria-hidden]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* An unread count asks for attention, so it wears the critical colour. */
+  [data-skin="forge"] [data-slot="notification-bell"] > [aria-hidden="true"]:not(svg) {
+    background: var(--destructive);
+    color: var(--f-bg);
+  }
+}

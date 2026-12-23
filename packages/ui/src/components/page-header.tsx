@@ -7,6 +7,8 @@ import { Button } from "@iot-os/ui/components/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@iot-os/ui/components/popover"
 import { SidebarTrigger } from "@iot-os/ui/components/sidebar"
 import { PageHelpContext } from "@iot-os/ui/components/page-help"
+import { ShellBarContext } from "@iot-os/ui/components/shell-bar"
+import { useForge } from "@iot-os/ui/components/skin"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 
 // The app name comes from index.html <title>: "IoT OS" (portal) or "IoT OS Admin".
@@ -68,6 +70,8 @@ function MoreActions({ children }: { children: React.ReactNode }) {
  * Phones (under 768 px) get an app bar: menu, back, title and the help slot (bell,
  * Assistant, Help) on the first row, then meta and actions. One action stays in view,
  * the primary `Button` or else the first, and the rest go behind **More actions**.
+ * In the Forge skin, from 768 px, this row is the top bar: it also carries what the app
+ * passes in `ShellBarContext` (search, status, account).
  */
 export function PageHeader({
   title,
@@ -90,6 +94,8 @@ export function PageHeader({
 }) {
   const help = React.useContext(PageHelpContext)
   const phone = useIsMobile()
+  const shell = React.useContext(ShellBarContext)
+  const bar = useForge() ? shell : null
   const listed = phone ? actionList(actions) : []
   const keep = Math.max(0, listed.findIndex(isPrimary))
   const kept = listed[keep]
@@ -114,7 +120,7 @@ export function PageHeader({
     >
       <ChevronLeftIcon className="size-4" />
       <span className="sr-only">Back to </span>
-      <span className="max-md:sr-only">{back.label}</span>
+      <span className={cn("max-md:sr-only", bar && "@max-4xl/bar:sr-only")}>{back.label}</span>
     </Link>
   )
 
@@ -151,7 +157,7 @@ export function PageHeader({
 
   return (
     <header data-slot="page-header" className={cn("border-b", className)}>
-      <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 md:flex-nowrap md:px-6">
+      <div className="@container/bar flex min-h-[calc(var(--bar-h)-1px)] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 md:flex-nowrap md:px-(--page-gutter) forge:py-1">
         <SidebarTrigger className="-ml-1 md:hidden" />
         {back && (
           <>
@@ -159,25 +165,53 @@ export function PageHeader({
             <span aria-hidden="true" className="h-4 w-px bg-border max-md:hidden" />
           </>
         )}
-        <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight">
+        <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight forge:text-heading forge:tracking-normal forge:**:[input]:text-heading">
           {heading ?? title}
         </h1>
         {meta && (
-          // Gives way before the title does when the row is tight.
-          <div className="min-w-0 shrink-[8] truncate text-sm text-muted-foreground">
+          // Gives way before the title does when the row is tight. A status or a
+          // button in it ("Unsaved changes", the star) is never cut in the top bar.
+          <div
+            className={cn(
+              "min-w-0 shrink-[8] truncate text-sm text-muted-foreground forge:text-xs",
+              bar && "has-data-[slot=status-mark]:shrink-0 has-[button]:shrink-0",
+            )}
+          >
             {meta}
           </div>
         )}
-        {(actions || help) && (
+        {(actions || help || bar) && (
           // Wraps rather than widening the page when the actions outgrow a phone screen.
-          <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
+          <div
+            className={cn(
+              "ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2",
+              // The top bar takes what the title leaves, and its search gives way before the title does.
+              bar && "min-w-fit flex-1 flex-nowrap gap-2.5",
+            )}
+          >
+            {bar?.search}
+            {bar?.status}
             {actions}
-            {help?.trigger}
+            {bar ? (
+              <>
+                {help?.trigger && (
+                  <>
+                    <span aria-hidden="true" className="h-5 w-px bg-border" />
+                    <div data-slot="shell-bar-tools" className="flex items-center gap-2">
+                      {help.trigger}
+                    </div>
+                  </>
+                )}
+                {bar.account}
+              </>
+            ) : (
+              help?.trigger
+            )}
           </div>
         )}
       </div>
       {children && (
-        <div className="flex min-h-10 flex-wrap items-center gap-2 border-t px-4 py-1 md:px-6">
+        <div className="flex min-h-10 flex-wrap items-center gap-2 border-t px-4 py-1 md:px-(--page-gutter)">
           {children}
         </div>
       )}

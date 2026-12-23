@@ -7,6 +7,7 @@
 /* Self-hosted skin fonts. Browsers only download a face when a skin uses it. */
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/jetbrains-mono";
 @import "@fontsource/ibm-plex-sans/400.css";
 @import "@fontsource/ibm-plex-sans/500.css";
 @import "@fontsource/ibm-plex-sans/600.css";
@@ -20,6 +21,8 @@
 @import "@fontsource/michroma/400.css";
 
 @custom-variant dark (&:is(.dark *));
+/* The Forge skin, where a component's shape differs and a token cannot say it. */
+@custom-variant forge (&:is([data-skin="forge"] *));
 /*
  * The shared overlays (dialog, sheet, popover, menus, select, tooltip, accordion)
  * animate through data-open / data-closed. Radix only sets data-state, so map the
@@ -48,6 +51,7 @@
   --color-widget-series-2: var(--widget-series-2);
   --color-widget-series-3: var(--widget-series-3);
   --radius-widget: var(--widget-radius);
+  --radius-panel: var(--panel-radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -124,8 +128,8 @@
 /*
  * Two independent axes on <html>:
  *   class="dark"           light or dark colours (next-themes)
- *   data-skin="console | instrument | flight-deck"   fonts, shape, density, label case;
- *                          dark colours for flight deck. Set before paint by index.html.
+ *   data-skin="console | instrument | flight-deck | forge"   fonts, shape, density, label
+ *                          case; own colours for flight deck and forge. Set before paint by index.html.
  * Tailwind reads --font-sans and --font-mono directly (font-sans, font-mono, preflight).
  */
 :root {
@@ -133,6 +137,11 @@
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
   --radius: 4px;
+  /* Panels and dialogs; a skin may round them more than its controls. */
+  --panel-radius: calc(var(--radius) * 1.5);
+  /* Side padding of a page and height of the top bar, from 768 px. */
+  --page-gutter: 1.5rem;
+  --bar-h: 3.5rem;
   --panel-gap: 12px;
   --row-h: 36px;
   --label-transform: none;
@@ -279,9 +288,9 @@
  * Ink is the pure-black block above. Dusk lowers text contrast to a comfortable
  * 15:1 and raises surface, border and field contrast so structure is visible:
  * background < card < popover, hairline borders at 1.45:1, field borders at
- * 3:1 or better on their surface. Flight Deck keeps its own dark colours.
+ * 3:1 or better on their surface. Flight Deck and Forge keep their own dark colours.
  */
-.dark[data-palette="dusk"]:not([data-skin="flight-deck"]) {
+.dark[data-palette="dusk"]:not([data-skin="flight-deck"], [data-skin="forge"]) {
   --background: oklch(0.19 0.012 255);
   --foreground: oklch(0.93 0.008 255);
   --card: oklch(0.225 0.012 255);
@@ -373,4 +382,143 @@
   --sidebar-accent: #0e1317;
   --sidebar-border: #192026;
   --sidebar-ring: #3fd8ff;
+}
+
+/*
+ * Forge (ADR-066): soft grey surfaces that meet on hairlines, one accent (--brand) for
+ * selected, focused and the primary action, and colourful widgets in rounded cards.
+ * Its palettes are two attributes on <html>, so each theme keeps its own choice:
+ *   data-forge-dark="graphite" (default) | "slate" | "black"
+ *   data-forge-light="mist" (default) | "white"
+ * A palette sets the neutrals (--f-*); the block below maps them to the kit's names once.
+ * Text holds 4.5:1 and field borders 3:1 in all five (forge.test.ts).
+ */
+[data-skin="forge"] {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --panel-radius: 10px;
+  --widget-radius: 10px;
+  --panel-gap: 8px;
+  --row-h: 30px;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.125rem;
+  --text-heading: 0.8125rem;
+  --text-heading--line-height: 1.125rem;
+  --text-title: 1rem;
+  --text-code: 0.75rem;
+  --text-code--line-height: 1.125rem;
+
+  --f-bg: #f3f4f6;
+  --f-card: #fbfbfc;
+  --f-sunken: #eef0f3;
+  --f-raised: #ffffff;
+  --f-field: #fbfbfc;
+  --f-hover: #e7eaed;
+  --f-line: #d2d8de;
+  --f-line-strong: #b1bbc5;
+  --f-field-line: #7d8791;
+  --f-text: #20262c;
+  --f-muted: #56616c;
+  --brand: #5b47d6;
+  --brand-ink: #ffffff;
+  --success: #136c33;
+  --warning: #8a4309;
+  --info: #1f56c8;
+  --destructive: #b91c1c;
+
+  --background: var(--f-bg);
+  --foreground: var(--f-text);
+  --card: var(--f-card);
+  --card-foreground: var(--f-text);
+  --sunken: var(--f-sunken);
+  --popover: var(--f-raised);
+  --popover-foreground: var(--f-text);
+  --primary: var(--brand);
+  --primary-foreground: var(--brand-ink);
+  --secondary: var(--f-hover);
+  --secondary-foreground: var(--f-text);
+  --muted: var(--f-hover);
+  --muted-foreground: var(--f-muted);
+  --accent: color-mix(in srgb, var(--brand) 14%, var(--f-card));
+  --accent-foreground: var(--f-text);
+  --border: var(--f-line);
+  --input: var(--f-field-line);
+  --input-fill: var(--f-field);
+  --ring: var(--brand);
+  --sidebar: var(--f-bg);
+  --sidebar-foreground: var(--f-text);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--brand-ink);
+  --sidebar-accent: var(--f-hover);
+  --sidebar-accent-foreground: var(--f-text);
+  --sidebar-border: var(--f-line);
+  --sidebar-ring: var(--brand);
+  /* A card is told apart by its hairline; only layers that float have a shadow. */
+  --elevation-panel: 0 0 0 1px var(--border);
+}
+
+/* Compact density: controls 28 px, icons 14 px. Phones keep the 4 px unit for their 44 px targets. */
+@media (min-width: 768px) {
+  [data-skin="forge"] {
+    --spacing: 0.21875rem;
+    --page-gutter: 0.75rem;
+    --bar-h: 2.75rem;
+  }
+}
+
+[data-skin="forge"][data-forge-light="white"]:not(.dark) {
+  --f-bg: #ffffff;
+  --f-card: #f7f8fa;
+  --f-sunken: #f0f2f4;
+  --f-field: #ffffff;
+  --f-hover: #eceff2;
+  --f-line: #d8dee4;
+  --f-text: #161b20;
+  --f-muted: #5b6670;
+}
+
+.dark[data-skin="forge"] {
+  --f-bg: #15181c;
+  --f-card: #1c2025;
+  --f-sunken: #191d21;
+  --f-raised: #20252b;
+  --f-field: #101316;
+  --f-hover: #262c33;
+  --f-line: #2a3038;
+  --f-line-strong: #434c57;
+  --f-field-line: #6a747e;
+  --f-text: #dde1e5;
+  --f-muted: #98a1aa;
+  --brand: #8b7cf6;
+  --brand-ink: #0b0f13;
+  --success: #5fd08a;
+  --warning: #f0b93a;
+  --info: #6ba6f7;
+  --destructive: #f5726e;
+}
+
+.dark[data-skin="forge"][data-forge-dark="slate"] {
+  --f-bg: #0f1722;
+  --f-card: #162030;
+  --f-sunken: #131c29;
+  --f-raised: #1a2536;
+  --f-field: #0b121b;
+  --f-hover: #1f2c40;
+  --f-line: #233044;
+  --f-text: #dbe2ea;
+  --f-muted: #93a0b0;
+}
+
+.dark[data-skin="forge"][data-forge-dark="black"] {
+  --f-bg: #000000;
+  --f-card: #0a0d10;
+  --f-sunken: #070a0d;
+  --f-raised: #0e1216;
+  --f-field: #050709;
+  --f-hover: #151a1f;
+  --f-line: #1e262d;
+  --f-text: #f2f4f6;
+  --f-muted: #8a939b;
 }

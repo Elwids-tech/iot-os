@@ -8,6 +8,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       text: ["display", "title", "heading", "body", "meta", "code", "micro"],
+      radius: ["panel", "widget"],
     },
   },
 })

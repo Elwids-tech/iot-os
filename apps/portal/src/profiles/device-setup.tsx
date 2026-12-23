@@ -37,7 +37,7 @@ export function DeviceSetupBanner({
       ? withParam(returnTo, "profile", profile.uuid)
       : returnTo
   return (
-    <div className="px-4 pt-4 md:px-6">
+    <div className="px-4 pt-4 md:px-(--page-gutter)">
       <Alert
         className={
           "flex flex-wrap items-center gap-x-4 gap-y-2" +

@@ -26,7 +26,7 @@ export default function HomePage({ organizationName }: { organizationName: strin
   return (
     <>
       <PageHeader title="Home" meta={`What needs attention in ${organizationName}`} />
-      <div className="flex flex-col gap-6 p-4 md:p-6">
+      <div className="flex flex-col gap-6 p-4 md:p-(--page-gutter)">
         <RequestError error={overview.error} />
         <section aria-label="Summary" className="grid gap-3 max-sm:grid-cols-[repeat(2,minmax(0,1fr))] sm:grid-cols-2 xl:grid-cols-4">
           {data ? (

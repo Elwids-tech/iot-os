@@ -58,7 +58,7 @@ export function RolesList() {
 export default function RoleRoutes() {
   const { org, can, session } = useAdministration()
   if (session.isPending) return <Skeleton className="m-4 h-64 md:m-6" />
-  if (!can.roles_view) return <div className="p-4 md:p-6">{rolesUnavailable}</div>
+  if (!can.roles_view) return <div className="p-4 md:p-(--page-gutter)">{rolesUnavailable}</div>
   return (
     <Routes>
       <Route path="new" element={<RoleEditor key={org + "new"} org={org} />} />
@@ -147,7 +147,7 @@ function RoleEditorRoute({ org }: { org: string }) {
   const roles = useRoles(org)
   const role = roles.data?.find((item) => String(item.id) === roleId)
   if (roles.isPending) return <Skeleton className="m-4 h-64 md:m-6" />
-  if (roles.error) return <div className="p-4 md:p-6"><RequestError error={roles.error} /></div>
+  if (roles.error) return <div className="p-4 md:p-(--page-gutter)"><RequestError error={roles.error} /></div>
   if (!role)
     return (
       <>

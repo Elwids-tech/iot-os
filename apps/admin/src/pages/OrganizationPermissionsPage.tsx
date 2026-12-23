@@ -91,7 +91,7 @@ export function OrganizationPermissionsPage() {
     return (
       <>
         <PageHeader title="Available permissions" back={back} />
-        <div className="p-4 md:p-6">
+        <div className="p-4 md:p-(--page-gutter)">
           <Alert variant="destructive">
             <AlertCircleIcon />
             <AlertTitle>Could not load this organization</AlertTitle>
@@ -105,7 +105,7 @@ export function OrganizationPermissionsPage() {
     return (
       <>
         <PageHeader title="Available permissions" back={back} />
-        <div className="flex flex-col gap-3 p-4 md:p-6" aria-busy="true">
+        <div className="flex flex-col gap-3 p-4 md:p-(--page-gutter)" aria-busy="true">
           {Array.from({ length: 4 }, (_, index) => (
             <Skeleton key={index} className="h-10 w-full" />
           ))}
@@ -121,7 +121,7 @@ export function OrganizationPermissionsPage() {
         back={back}
         meta={`${ceiling.organization.name} · ${effective.size} of ${everything.size} permissions`}
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
+      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-(--page-gutter)">
         <p className="max-w-3xl text-body text-muted-foreground">
           Organization administrators can only grant permissions available here. Organization Admin always has exactly
           this set.
@@ -185,7 +185,7 @@ export function OrganizationPermissionsPage() {
         </Panel>
       </div>
 
-      <div ref={keepToastsAbove} className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-4 py-3 md:px-6">
+      <div ref={keepToastsAbove} className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-4 py-3 md:px-(--page-gutter)">
         <p className="mr-auto text-sm" aria-live="polite">
           {dirty ? (
             <>

@@ -141,7 +141,7 @@ export function TreeTable<T>(props: TreeTableProps<T>) {
     <Context.Provider value={context as unknown as TreeContext<never>}>
       <div
         data-slot="tree-table"
-        className={cn("overflow-x-auto rounded-xl bg-card shadow-panel", props.className)}
+        className={cn("overflow-x-auto rounded-panel bg-card shadow-panel", props.className)}
       >
         <table role="treegrid" aria-label={props.label} className="w-full text-body">
           <thead className="border-b bg-sunken text-meta text-muted-foreground">

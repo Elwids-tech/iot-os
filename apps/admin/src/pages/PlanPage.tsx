@@ -99,7 +99,7 @@ export function PlanPage() {
     return (
       <>
         <PageHeader title="Plan" back={back} />
-        <div className="p-4 md:p-6">
+        <div className="p-4 md:p-(--page-gutter)">
           {failure === "not_found" ? (
             <EmptyState
               icon={<LayersIcon />}
@@ -122,7 +122,7 @@ export function PlanPage() {
     return (
       <>
         <PageHeader title="Plan" back={back} />
-        <div className="flex flex-col gap-3 p-4 md:p-6" aria-busy="true">
+        <div className="flex flex-col gap-3 p-4 md:p-(--page-gutter)" aria-busy="true">
           {Array.from({ length: 4 }, (_, index) => (
             <Skeleton key={index} className="h-10 w-full" />
           ))}

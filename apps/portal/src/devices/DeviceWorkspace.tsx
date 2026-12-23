@@ -174,7 +174,7 @@ export function DeviceWorkspace() {
     return (
       <>
         <PageHeader title="Device" back={back} />
-        <div className="p-4 md:p-6">
+        <div className="p-4 md:p-(--page-gutter)">
           <Skeleton className="h-80 w-full" />
         </div>
       </>
@@ -183,7 +183,7 @@ export function DeviceWorkspace() {
     return (
       <>
         <PageHeader title="Device" back={back} />
-        <div className="flex flex-col items-start gap-3 p-4 md:p-6">
+        <div className="flex flex-col items-start gap-3 p-4 md:p-(--page-gutter)">
           <RequestError error={query.error} />
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => void query.refetch()}>

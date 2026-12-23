@@ -85,7 +85,7 @@ export function CollectionPage({
       <PageHeader title={title} meta={description} actions={actions} helpContext={helpContext}>
         {tabs}
       </PageHeader>
-      <div data-slot="collection-page" className={cn("flex min-w-0 flex-col gap-4 p-4 md:p-6", className)}>
+      <div data-slot="collection-page" className={cn("flex min-w-0 flex-col gap-4 p-4 md:p-(--page-gutter)", className)}>
         {filterRow}
         {notices}
         {children}

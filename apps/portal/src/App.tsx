@@ -75,6 +75,8 @@ import {
   SidebarRail,
   useSidebar,
 } from "@iot-os/ui/components/sidebar"
+import { ShellAccountButton, ShellBarContext, ShellClock, ShellSearch } from "@iot-os/ui/components/shell-bar"
+import { useForge } from "@iot-os/ui/components/skin"
 import { TooltipProvider } from "@iot-os/ui/components/tooltip"
 import {
   Dialog,
@@ -496,11 +498,11 @@ function Session() {
 function PageFallback() {
   return (
     <div aria-busy="true" aria-label="Loading page" role="status">
-      <div className="flex min-h-14 items-center gap-3 border-b px-4 py-2 md:px-6">
+      <div className="flex min-h-14 items-center gap-3 border-b px-4 md:min-h-(--bar-h) py-2 md:px-(--page-gutter)">
         <Skeleton className="h-5 w-36" />
         <Skeleton className="ml-auto h-8 w-24" />
       </div>
-      <div className="flex flex-col gap-3 p-4 md:p-6">
+      <div className="flex flex-col gap-3 p-4 md:p-(--page-gutter)">
         <div className="flex items-center gap-3">
           <Skeleton className="h-8 w-64" />
           <Skeleton className="h-8 w-28" />
@@ -566,7 +568,7 @@ function OrganizationLanding({
   return (
     <>
       <PageHeader title="Choose an organization" />
-      <div className="p-4 md:p-6">
+      <div className="p-4 md:p-(--page-gutter)">
         <OrganizationLinks organizations={organizations} ownsBillingAccount={ownsBillingAccount} />
       </div>
     </>
@@ -586,7 +588,7 @@ function WorkspaceUnavailable({
   return (
     <>
       <PageHeader title={onAddress ? "Not available at this address" : "Workspace unavailable"} />
-      <div className="flex flex-col gap-4 p-4 md:p-6">
+      <div className="flex flex-col gap-4 p-4 md:p-(--page-gutter)">
         <p className="text-muted-foreground">
           {onAddress
             ? "This organization cannot be opened at this address. Open it where you usually sign in."
@@ -780,6 +782,117 @@ function OrganizationHome({ organization, onNavigate, children }: { organization
   )
 }
 
+/** The person's own menu: appearance, notifications, security, other areas and signing out. */
+function AccountMenu({
+  user,
+  organization,
+  installApp,
+  onSignOut,
+  onLeaveImpersonation,
+  side,
+  align,
+  children,
+}: {
+  user: AuthenticatedUser
+  organization?: Organization
+  installApp: ReturnType<typeof useInstallApp>
+  onSignOut: () => void
+  onLeaveImpersonation: () => void
+  side: "top" | "bottom"
+  align: "start" | "end"
+  /** The button that opens it. */
+  children: ReactNode
+}) {
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+        <DropdownMenuContent side={side} align={align} className="min-w-56">
+          <DropdownMenuLabel className="truncate font-normal">
+            {user.email}
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <AppearanceMenuItems />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild>
+            <Link to={organization ? sectionPath(organization.uuid, "settings/my-notifications") : "/notifications"}><BellIcon />My notifications</Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <Link to={SECURITY_PATH}><KeyRoundIcon />Security</Link>
+          </DropdownMenuItem>
+          {user.capabilities.billing_accounts && (
+            <DropdownMenuItem asChild>
+              <Link to="/billing">
+                <WalletIcon />
+                Billing accounts
+              </Link>
+            </DropdownMenuItem>
+          )}
+          {user.capabilities.platform_administration && adminUrl && (
+            <DropdownMenuItem asChild>
+              <a href={adminUrl}>
+                <ShieldIcon />
+                Administration
+              </a>
+            </DropdownMenuItem>
+          )}
+          {installApp.visible && (
+            <DropdownMenuItem onSelect={installApp.install}>
+              <DownloadIcon />
+              Install app
+            </DropdownMenuItem>
+          )}
+          {user.impersonation && (
+            <DropdownMenuItem onSelect={onLeaveImpersonation}>
+              <VenetianMaskIcon />
+              Leave impersonation
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onSelect={onSignOut}>
+            <LogOutIcon />
+            Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {installApp.dialog}
+    </>
+  )
+}
+
+/** What needs attention in the organization. Home, the sidebar badges and the top bar share one request. */
+const useOverview = (organization?: Organization) =>
+  useQuery({
+    queryKey: ["overview", organization?.uuid],
+    queryFn: () => api.overview(organization?.uuid ?? ""),
+    enabled: Boolean(organization) && organization?.capabilities?.devices?.view !== false,
+    refetchInterval: 30000,
+  })
+
+/** The Forge top bar's status: how many alerts are active, and the time (ADR-066). */
+function ShellStatus({ organization }: { organization: Organization }) {
+  const active = useOverview(organization).data?.alerts?.active
+  return (
+    <span className="flex shrink-0 items-center gap-3">
+      {active !== undefined && (
+        <Link
+          to={sectionPath(organization.uuid, "alerts")}
+          className={cn(
+            "flex items-center gap-1.5 rounded-sm text-xs font-semibold whitespace-nowrap outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+            active ? "text-destructive" : "font-normal text-muted-foreground",
+          )}
+        >
+          <span aria-hidden="true" className={cn("size-1.5 rounded-full", active ? "bg-destructive" : "bg-success")} />
+          <span>
+            {active ? active.toLocaleString() : "No"}
+            <span className="@max-4xl/bar:sr-only"> active {active === 1 ? "alert" : "alerts"}</span>
+          </span>
+        </Link>
+      )}
+      <ShellClock />
+    </span>
+  )
+}
+
 function PortalSidebar({
   user,
   organization,
@@ -804,19 +917,30 @@ function PortalSidebar({
   onLeaveImpersonation: () => void
 }) {
   const location = useLocation()
-  const { setOpenMobile } = useSidebar()
+  const { setOpenMobile, isMobile } = useSidebar()
   const closeMobile = () => setOpenMobile(false)
   // Dashboards reopens the dashboard (or the library) the viewer was last on.
   const dashboards = useLastDashboardPath(user.id, organization?.uuid ?? "")
-  // Shared with the Home page so badges and the summary come from one request.
-  const overview = useQuery({
-    queryKey: ["overview", organization?.uuid],
-    queryFn: () => api.overview(organization?.uuid ?? ""),
-    enabled: Boolean(organization) && organization?.capabilities?.devices?.view !== false,
-    refetchInterval: 30000,
-  })
+  const overview = useOverview(organization)
   const unreadTickets = useSupportUnread(organization?.uuid)
   const installApp = useInstallApp()
+  // Forge (ADR-066) keeps navigation here and moves the rest to the top bar, except on phones.
+  const forge = useForge()
+  const bar = forge && !isMobile
+  const canSwitch = user.is_super_admin || user.organizations.length > 1
+  // Forge names the organization once: the switcher takes the header unless a logo is there.
+  const switcherInHeader = forge && canSwitch && !organization?.brand?.logo
+  const switcher = (icon?: ReactNode) => (
+    <OrganizationSwitcher
+      organizations={user.organizations}
+      current={organization}
+      icon={icon}
+      onChoose={(uuid) => {
+        onOrganization(uuid)
+        closeMobile()
+      }}
+    />
+  )
   const badges: Record<string, [number | undefined, string]> = {
     alerts: [overview.data?.alerts?.active_unacknowledged, "unacknowledged"],
     discovery: [overview.data?.discovery?.pending, "waiting"],
@@ -829,11 +953,16 @@ function PortalSidebar({
         {/* The organization's logo (spec 036) gets the whole header; moving between
             organizations is the switcher below, shown only when there is a choice. */}
         {/* A link to Home, as a logo usually is. */}
+        {switcherInHeader ? (
+          <nav aria-label="Organization" className="min-w-0">
+            {switcher(<Mark text={organization ? initials(organization.name, 1) : "?"} className="bg-primary text-primary-foreground" />)}
+          </nav>
+        ) : (
         <OrganizationHome organization={organization} onNavigate={closeMobile}>
           <Mark
             text={organization ? initials(organization.name, 1) : "?"}
             className={cn(
-              "bg-foreground text-micro text-background",
+              "bg-foreground text-micro text-background forge:bg-primary forge:text-primary-foreground",
               organization?.brand?.logo && "hidden group-data-[collapsible=icon]:grid",
             )}
           />
@@ -851,21 +980,11 @@ function PortalSidebar({
             </span>
           )}
         </OrganizationHome>
+        )}
       </SidebarHeader>
       <SidebarContent>
-        {(user.is_super_admin || user.organizations.length > 1) && (
-          <SidebarGroup className="pb-0">
-            <OrganizationSwitcher
-              organizations={user.organizations}
-              current={organization}
-              onChoose={(uuid) => {
-                onOrganization(uuid)
-                closeMobile()
-              }}
-            />
-          </SidebarGroup>
-        )}
-        {organization && (
+        {canSwitch && !switcherInHeader && <SidebarGroup className="pb-0">{switcher()}</SidebarGroup>}
+        {organization && !bar && (
           <SidebarGroup className="pb-0" role="search" aria-label="Workspace search">
             <SidebarMenu>
               <SidebarMenuItem>
@@ -968,12 +1087,12 @@ function PortalSidebar({
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarCollapse />
-          {organization && <SidebarMenuItem>
+          {organization && !bar && <SidebarMenuItem>
             <SidebarMenuButton tooltip="Help" aria-expanded={helpOpen} onClick={() => { onHelp(); closeMobile() }} className="text-muted-foreground hover:text-foreground">
               <BookOpenIcon /><span className="group-data-[collapsible=icon]:sr-only">Help</span>
             </SidebarMenuButton>
           </SidebarMenuItem>}
-          {organization && (
+          {organization && !bar && (
             <SidebarMenuItem>
               <SidebarMenuButton
                 tooltip="Assistant"
@@ -991,68 +1110,27 @@ function PortalSidebar({
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton
-                  tooltip={user.name}
-                  className="group-data-[collapsible=icon]:p-1.5!"
-                >
-                  <Mark text={initials(user.name)} className="bg-muted text-foreground" />
-                  <span className="truncate group-data-[collapsible=icon]:sr-only">
-                    {user.name}
-                  </span>
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="min-w-56">
-                <DropdownMenuLabel className="truncate font-normal">
-                  {user.email}
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <AppearanceMenuItems />
-                <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to={organization ? sectionPath(organization.uuid, "settings/my-notifications") : "/notifications"}><BellIcon />My notifications</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link to={SECURITY_PATH}><KeyRoundIcon />Security</Link>
-                </DropdownMenuItem>
-                {user.capabilities.billing_accounts && (
-                  <DropdownMenuItem asChild>
-                    <Link to="/billing">
-                      <WalletIcon />
-                      Billing accounts
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-                {user.capabilities.platform_administration && adminUrl && (
-                  <DropdownMenuItem asChild>
-                    <a href={adminUrl}>
-                      <ShieldIcon />
-                      Administration
-                    </a>
-                  </DropdownMenuItem>
-                )}
-                {installApp.visible && (
-                  <DropdownMenuItem onSelect={installApp.install}>
-                    <DownloadIcon />
-                    Install app
-                  </DropdownMenuItem>
-                )}
-                {user.impersonation && (
-                  <DropdownMenuItem onSelect={onLeaveImpersonation}>
-                    <VenetianMaskIcon />
-                    Leave impersonation
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={onSignOut}>
-                  <LogOutIcon />
-                  Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {installApp.dialog}
-          </SidebarMenuItem>
+          {!bar && <SidebarMenuItem>
+            <AccountMenu
+              user={user}
+              organization={organization}
+              installApp={installApp}
+              onSignOut={onSignOut}
+              onLeaveImpersonation={onLeaveImpersonation}
+              side="top"
+              align="start"
+            >
+              <SidebarMenuButton
+                tooltip={user.name}
+                className="group-data-[collapsible=icon]:p-1.5!"
+              >
+                <Mark text={initials(user.name)} className="bg-muted text-foreground" />
+                <span className="truncate group-data-[collapsible=icon]:sr-only">
+                  {user.name}
+                </span>
+              </SidebarMenuButton>
+            </AccountMenu>
+          </SidebarMenuItem>}
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
@@ -1113,6 +1191,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
       throw error
     }
   }
+  const requestSignOut = () => (dirty ? setLogoutConfirm(true) : void logout().catch(() => {}))
   const requestLeave = () => (dirty ? setLeaveConfirm(true) : void leaveImpersonation().catch(() => {}))
   useEffect(() => {
     if (!org) return
@@ -1148,17 +1227,18 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
       ) : null,
     [connection],
   )
+  const forge = useForge()
   const helpIntegration = useMemo(() => org ? {
     trigger: (
       <>
         {bellVisible && <AlertBell />}
         {!kiosk && (
           <>
-            <Button variant="ghost" size="sm" aria-expanded={assistantOpen} onClick={openAssistant}>
+            <Button variant="ghost" size="sm" title={forge ? "Assistant" : undefined} aria-expanded={assistantOpen} onClick={openAssistant}>
               <SparklesIcon data-icon="inline-start" />
               <span className="max-sm:sr-only">Assistant</span>
             </Button>
-            <Button variant="ghost" size="sm" aria-expanded={helpOpen} onClick={openHelp}>
+            <Button variant="ghost" size="sm" title={forge ? "Help" : undefined} aria-expanded={helpOpen} onClick={openHelp}>
               <BookOpenIcon data-icon="inline-start" />
               <span className="max-sm:sr-only">Help</span>
             </Button>
@@ -1168,7 +1248,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
     ),
     onContextChange: setHelpOverride,
     notice,
-  } : notice ? { trigger: null, onContextChange: setHelpOverride, notice } : null, [org?.uuid, bellVisible, assistantOpen, helpOpen, panel, notice, kiosk])
+  } : notice ? { trigger: null, onContextChange: setHelpOverride, notice } : null, [org?.uuid, bellVisible, assistantOpen, helpOpen, panel, notice, kiosk, forge])
 
   // ⌘K / Ctrl+K opens search from anywhere in the workspace.
   const [searchOpen, setSearchOpen] = useState(false)
@@ -1183,6 +1263,25 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [org])
+  const installApp = useInstallApp()
+  // The Forge top bar's contents; PageHeader shows them in that skin only. A kiosk shows a dashboard, not the shell.
+  const shellBar = kiosk ? null : {
+    search: org && <ShellSearch label="Search or jump to…" onClick={() => setSearchOpen(true)} />,
+    status: org && <ShellStatus organization={org} />,
+    account: (
+      <AccountMenu
+        user={user}
+        organization={org}
+        installApp={installApp}
+        onSignOut={requestSignOut}
+        onLeaveImpersonation={requestLeave}
+        side="bottom"
+        align="end"
+      >
+        <ShellAccountButton initials={initials(user.name)} name={user.name} />
+      </AccountMenu>
+    ),
+  }
   const palettePages = org
     ? [...navigationGroups.flatMap((group) => group.items), ...footerItems].filter(
         (item) => item.visible?.(org) ?? true,
@@ -1202,6 +1301,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
         />
       )}
       <PageHelpContext.Provider value={helpIntegration}>
+      <ShellBarContext.Provider value={shellBar}>
       <RuntimeStatusProvider org={org?.uuid}>
       <AlertBellProvider
         key={org?.uuid}
@@ -1220,9 +1320,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
           onHelp={openHelp}
           assistantOpen={assistantOpen}
           onAssistant={openAssistant}
-          onSignOut={() =>
-            dirty ? setLogoutConfirm(true) : void logout().catch(() => {})
-          }
+          onSignOut={requestSignOut}
           onLeaveImpersonation={requestLeave}
         />
         <SidebarInset
@@ -1234,7 +1332,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
         >
           <ImpersonationBanner user={user} leaving={leaving} onLeave={requestLeave} />
           {logoutError ? (
-            <div className="p-4 md:px-6">
+            <div className="p-4 md:px-(--page-gutter)">
               <RequestError error={logoutError} />
             </div>
           ) : null}
@@ -1298,6 +1396,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
       </SidebarProvider>
       </AlertBellProvider>
       </RuntimeStatusProvider>
+      </ShellBarContext.Provider>
       </PageHelpContext.Provider>
     </TooltipProvider>
   )

@@ -59,7 +59,7 @@ export function WorkspacePage({
           </div>
         )}
       </PageHeader>
-      <div data-slot="workspace-page" className={cn("flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6", className)}>
+      <div data-slot="workspace-page" className={cn("flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-(--page-gutter)", className)}>
         {notices}
         {children}
       </div>

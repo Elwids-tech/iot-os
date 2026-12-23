@@ -106,7 +106,7 @@ it runs in every app's lint.
 | --- | --- | --- |
 | Tokens | Surfaces (`background` canvas, `card` panel, `popover` raised, `sunken` inside a panel), elevation (`shadow-panel`, `shadow-raised`, `shadow-overlay`), type scale, layout widths (`max-w-reading`, `max-w-form`), motion durations, skins and palettes | [`src/styles/globals.css`](../../packages/ui/src/styles/globals.css) |
 | Primitives | shadcn/ui on Radix, style `radix-nova` | [`components.json`](../../packages/ui/components.json), `src/components` |
-| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `SegmentedControl`, `DurationPicker`, `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
+| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
 | Templates | `CollectionPage`, `EntityPage`, `InboxPage`, `WorkspacePage`, `SettingsPage`; `useUrlState` keeps search, filters, view and page in the URL | `src/templates`, `src/hooks` |
 
 `DataTable` (TanStack Table) gives pages, from column descriptions: saved views with
@@ -210,12 +210,22 @@ keep their layouts: change nothing at `md` and up for a phone fix.
 
 ## Look and feel
 
-- **Skins**: Console (Geist), Instrument (IBM Plex) and Flight Deck (B612), with
-  locally bundled fonts. Skin tokens set typography, spacing, row height and radius.
+- **Skins**: Console (Geist, the default), Instrument (IBM Plex), Flight Deck (B612)
+  and Forge (IBM Plex Sans with JetBrains Mono), with locally bundled fonts. Skin tokens set typography, spacing, row height and radius.
 - **Theme**: dark by default, respecting the saved light/dark/system choice. Dark has
   two palettes on a `data-palette` attribute: **Dusk** (default, soft blue-grey
   surfaces) and **Ink** (pure black). Skin and palette are pre-painted from
   `localStorage` in each app's `index.html`. Flight Deck keeps its own dark colours.
+- **Forge** ([ADR-066](../adr/ADR-066-forge-look-and-shell.md)) is the redesign, offered
+  beside the older skins until it is approved. Its palettes are Graphite, Slate and Black
+  (`data-forge-dark`) and Mist and White (`data-forge-light`). `--brand` colours what is
+  selected, focused and the primary action; use `primary`, never the variable, in pages.
+  From 768 px the spacing unit is 3.5 px, so write sizes with spacing utilities (`h-8`)
+  rather than rem values, and give a page `md:p-(--page-gutter)`. Panels and cards use
+  `rounded-panel`. `PageHeader` is the top bar: an app passes search, status and the
+  account menu through `ShellBarContext` (`shell-bar.tsx`), and phones keep the app bar
+  and the sidebar sheet. Shape that tokens cannot say is in `styles/forge.css`, or the
+  `forge:` variant. Check a shell change in Console and in Forge.
 - **Control grammar**: text entry (Input, Textarea, InputGroup) is an inset field
   with a 3:1 border; pickers (Select, SearchableSelect) share that field plus a
   divided chevron; buttons are never inset (outline is a transparent frame);

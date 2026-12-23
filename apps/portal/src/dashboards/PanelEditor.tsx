@@ -210,7 +210,7 @@ export function PanelEditor({
         }
       >
       </PageHeader>
-      <div className="grid gap-6 p-4 md:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+      <div className="grid gap-6 p-4 md:p-(--page-gutter) lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
         <div className="flex min-w-0 flex-col gap-6">
           {error && (
             <p role="status" className="text-sm text-muted-foreground">

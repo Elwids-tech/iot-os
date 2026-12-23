@@ -244,7 +244,8 @@ export function DeviceDirectory() {
           device.pipe?.hosted ? (
             <span className="text-muted-foreground">{hostedPipe(device)}</span>
           ) : device.candidate?.gateway ? (
-            <RefLink to={via(org, device.candidate.gateway).to}>
+            // The link is cut to the cell itself, so a long name never reaches under the row's menu.
+            <RefLink className="block truncate" to={via(org, device.candidate.gateway).to} title={via(org, device.candidate.gateway).label}>
               {via(org, device.candidate.gateway).label}
             </RefLink>
           ) : device.candidate ? (

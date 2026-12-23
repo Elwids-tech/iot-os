@@ -1,11 +1,12 @@
 import * as React from "react"
 
-export type Skin = "console" | "instrument" | "flight-deck"
+export type Skin = "console" | "instrument" | "flight-deck" | "forge"
 
 export const skins: { value: Skin; label: string }[] = [
   { value: "console", label: "Console" },
   { value: "instrument", label: "Instrument" },
   { value: "flight-deck", label: "Flight deck" },
+  { value: "forge", label: "Forge" },
 ]
 
 // index.html sets data-skin from this key before first paint; keep the two in sync.
@@ -43,6 +44,9 @@ export function useSkin() {
   if (!context) throw new Error("useSkin must be used within a SkinProvider.")
   return context
 }
+
+/** True in the Forge skin (ADR-066). Safe outside a SkinProvider, where it is false. */
+export const useForge = () => React.useContext(SkinContext)?.skin === "forge"
 
 /** Dashboard grid gap in px for the current skin, e.g. react-grid-layout margin={[gap, gap]}. */
 export function usePanelGap() {

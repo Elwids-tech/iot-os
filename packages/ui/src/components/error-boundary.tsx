@@ -94,7 +94,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, { error: unknown
     return this.props.fallback ? (
       this.props.fallback({ error, reset: this.reset })
     ) : (
-      <div className="flex flex-1 items-center justify-center p-4 md:p-6">
+      <div className="flex flex-1 items-center justify-center p-4 md:p-(--page-gutter)">
         <ErrorState error={error} onRetry={this.reset} className="max-w-lg" />
       </div>
     )

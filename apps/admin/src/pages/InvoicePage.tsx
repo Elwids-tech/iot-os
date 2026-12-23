@@ -271,7 +271,7 @@ export function InvoicePage() {
     return (
       <>
         <PageHeader title="Invoice" back={back} />
-        <div className="p-4 md:p-6">
+        <div className="p-4 md:p-(--page-gutter)">
           {failure === "not_found" ? (
             <EmptyState icon={<ReceiptTextIcon />} title="Invoice not found" description="A draft is deleted with its billing account. Go back to Invoices to find another." />
           ) : (
@@ -290,7 +290,7 @@ export function InvoicePage() {
     return (
       <>
         <PageHeader title="Invoice" back={back} />
-        <div className="flex flex-col gap-3 p-4 md:p-6" aria-busy="true">
+        <div className="flex flex-col gap-3 p-4 md:p-(--page-gutter)" aria-busy="true">
           {Array.from({ length: 4 }, (_, index) => (
             <Skeleton key={index} className="h-10 w-full" />
           ))}
@@ -572,7 +572,7 @@ export function InvoicePage() {
           </PanelContent>
         </Panel>
       </EntityPage>
-      <div ref={keepToastsAbove} className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-4 py-3 md:px-6">
+      <div ref={keepToastsAbove} className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-4 py-3 md:px-(--page-gutter)">
         <p className="mr-auto text-body" aria-live="polite">
           {draft ? (
             <>

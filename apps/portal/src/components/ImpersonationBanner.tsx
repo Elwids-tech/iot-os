@@ -10,7 +10,7 @@ import { VenetianMaskIcon } from "lucide-react"
 export function ImpersonationBanner({ user, leaving, onLeave }: { user: AuthenticatedUser; leaving: boolean; onLeave: () => void }) {
   if (!user.impersonation) return null
   return (
-    <div className="border-b px-4 py-3 md:px-6" role="status">
+    <div className="border-b px-4 py-3 md:px-(--page-gutter)" role="status">
       <Alert className="border-warning/40 bg-warning/5">
         <VenetianMaskIcon />
         <AlertTitle>You are impersonating {user.name}</AlertTitle>

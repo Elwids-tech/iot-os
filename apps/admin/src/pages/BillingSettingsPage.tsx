@@ -171,7 +171,7 @@ export function BillingSettingsPage() {
   return (
     <>
       <PageHeader title="Billing" />
-      <div className="flex w-full max-w-4xl flex-col gap-(--panel-gap) p-4 md:p-6">
+      <div className="flex w-full max-w-4xl flex-col gap-(--panel-gap) p-4 md:p-(--page-gutter)">
         {loadFailed ? (
           <Alert variant="destructive">
             <AlertCircleIcon />

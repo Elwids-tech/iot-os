@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { apiClient } from "../lib/api-client"
 import { usePolled } from "../hooks/use-polled"
 import { portalUrl, securitySettingsUrl } from "../lib/portal"
@@ -29,6 +29,8 @@ import {
   useSidebar,
 } from "@iot-os/ui/components/sidebar"
 import { ErrorBoundary } from "@iot-os/ui/components/error-boundary"
+import { ShellAccountButton, ShellBarContext } from "@iot-os/ui/components/shell-bar"
+import { useForge } from "@iot-os/ui/components/skin"
 import { AppearanceMenuItems } from "@iot-os/ui/components/theme-picker"
 import { TooltipProvider } from "@iot-os/ui/components/tooltip"
 import {
@@ -93,6 +95,49 @@ const initials = (name: string) => {
   ).toUpperCase()
 }
 
+/** The person's own menu: appearance, security and signing out. */
+function AccountMenu({
+  user,
+  isSigningOut,
+  onSignOut,
+  side,
+  align,
+  children,
+}: {
+  user: AuthenticatedUser
+  isSigningOut: boolean
+  onSignOut: () => void
+  side: "top" | "bottom"
+  align: "start" | "end"
+  /** The button that opens it. */
+  children: ReactNode
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent side={side} align={align} className="min-w-56">
+        <DropdownMenuLabel className="truncate font-normal">
+          {user.email}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <AppearanceMenuItems />
+        <DropdownMenuSeparator />
+        {/* A person's own sign-in security lives in the portal (spec 034). */}
+        <DropdownMenuItem asChild>
+          <a href={securitySettingsUrl}>
+            <KeyRoundIcon />
+            Security settings
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={isSigningOut} onSelect={onSignOut}>
+          <LogOutIcon />
+          {isSigningOut ? "Signing out…" : "Sign out"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function AdminSidebar({
   user,
   isSigningOut,
@@ -103,7 +148,9 @@ function AdminSidebar({
   onSignOut: () => void
 }) {
   const location = useLocation()
-  const { setOpenMobile } = useSidebar()
+  const { setOpenMobile, isMobile } = useSidebar()
+  // Forge (ADR-066) moves the account menu to the top bar, except on phones.
+  const bar = useForge() && !isMobile
   const awaiting = useAwaitingTickets(Boolean(user.capabilities.manage_tickets))
   const closeMobile = () => setOpenMobile(false)
   const groups = navigationGroups
@@ -191,45 +238,24 @@ function AdminSidebar({
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton
-                  tooltip={user.name}
-                  className="group-data-[collapsible=icon]:p-1.5!"
+          {!bar && <SidebarMenuItem>
+            <AccountMenu user={user} isSigningOut={isSigningOut} onSignOut={onSignOut} side="top" align="start">
+              <SidebarMenuButton
+                tooltip={user.name}
+                className="group-data-[collapsible=icon]:p-1.5!"
+              >
+                <span
+                  aria-hidden="true"
+                  className="grid size-5 shrink-0 place-items-center rounded-sm bg-muted text-micro font-semibold text-foreground"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="grid size-5 shrink-0 place-items-center rounded-sm bg-muted text-micro font-semibold text-foreground"
-                  >
-                    {initials(user.name)}
-                  </span>
-                  <span className="truncate group-data-[collapsible=icon]:sr-only">
-                    {user.name}
-                  </span>
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="min-w-56">
-                <DropdownMenuLabel className="truncate font-normal">
-                  {user.email}
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <AppearanceMenuItems />
-                <DropdownMenuSeparator />
-                {/* A person's own sign-in security lives in the portal (spec 034). */}
-                <DropdownMenuItem asChild>
-                  <a href={securitySettingsUrl}>
-                    <KeyRoundIcon />
-                    Security settings
-                  </a>
-                </DropdownMenuItem>
-                <DropdownMenuItem disabled={isSigningOut} onSelect={onSignOut}>
-                  <LogOutIcon />
-                  {isSigningOut ? "Signing out…" : "Sign out"}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
+                  {initials(user.name)}
+                </span>
+                <span className="truncate group-data-[collapsible=icon]:sr-only">
+                  {user.name}
+                </span>
+              </SidebarMenuButton>
+            </AccountMenu>
+          </SidebarMenuItem>}
         </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
@@ -246,24 +272,30 @@ export function AdminLayout({
 }) {
   const [isSigningOut, setIsSigningOut] = useState(false)
   const { pathname } = useLocation()
+  const signOut = () => {
+    setIsSigningOut(true)
+    void onSignOut()
+  }
+  const shellBar = {
+    account: (
+      <AccountMenu user={user} isSigningOut={isSigningOut} onSignOut={signOut} side="bottom" align="end">
+        <ShellAccountButton initials={initials(user.name)} name={user.name} />
+      </AccountMenu>
+    ),
+  }
 
   return (
     <TooltipProvider>
+      <ShellBarContext.Provider value={shellBar}>
       <SidebarProvider>
-        <AdminSidebar
-          user={user}
-          isSigningOut={isSigningOut}
-          onSignOut={() => {
-            setIsSigningOut(true)
-            void onSignOut()
-          }}
-        />
+        <AdminSidebar user={user} isSigningOut={isSigningOut} onSignOut={signOut} />
         <SidebarInset className="min-w-0">
           <ErrorBoundary resetKey={pathname}>
             <Outlet />
           </ErrorBoundary>
         </SidebarInset>
       </SidebarProvider>
+      </ShellBarContext.Provider>
     </TooltipProvider>
   )
 }

@@ -34,7 +34,7 @@ export function RuntimeStatusBanner() {
         ? [CloudOffIcon, "Live updates are delayed", "New readings and commands are delayed. Saved data and history still load, and updates resume automatically."]
         : [PauseCircleIcon, "Automations are paused", "Devices, live values, history and commands keep working, but automations aren't evaluating new readings, so they won't raise alerts or send commands. A platform administrator needs to resume automation processing."]
   return (
-    <div className="border-b px-4 py-3 md:px-6" role="status">
+    <div className="border-b px-4 py-3 md:px-(--page-gutter)" role="status">
       <Alert className="border-warning/40 bg-warning/5">
         <Icon />
         <AlertTitle>{title}</AlertTitle>

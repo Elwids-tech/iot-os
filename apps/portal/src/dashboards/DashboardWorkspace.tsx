@@ -909,7 +909,12 @@ export function DashboardWorkspace({
           void cache.invalidateQueries({ queryKey: [key, org] })
       }}
     >
-      {updated && <UpdatedAt org={org} timezone={view.timezone} />}
+      {updated && (
+        // While editing, Forge's top bar gives this room to "Unsaved changes".
+        <span className={cn("contents", draft && "md:forge:hidden")}>
+          <UpdatedAt org={org} timezone={view.timezone} />
+        </span>
+      )}
     </TimeControls>
   )
   if (kiosk)
@@ -987,7 +992,8 @@ export function DashboardWorkspace({
                 <StarIcon className={cn(saved.starred && "fill-warning text-warning")} />
               </Button>
             )}
-            <span className="truncate">
+            {/* Forge's top bar has no room for the count beside the time range. */}
+            <span className="truncate md:forge:hidden">
               {dashboard.folder ? `${dashboard.folder} · ` : ""}
               {panels}
             </span>
@@ -1120,7 +1126,7 @@ export function DashboardWorkspace({
         {phone && timeControls()}
       </PageHeader>
       <div className="flex min-w-0 flex-col lg:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-(--page-gutter)">
           {absoluteIssue && (
             <Alert>
               <AlertDescription>

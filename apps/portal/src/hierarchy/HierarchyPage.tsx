@@ -206,7 +206,7 @@ function PresetPrompt({ org, canManage, onCreate }: { org: string; canManage: bo
       Promise.all([refreshHierarchy(client, org), client.invalidateQueries({ queryKey: ["entity-presets", org] })]),
   })
   return (
-    <section aria-labelledby="preset-heading" className="flex flex-col gap-4 rounded-xl bg-card p-6 shadow-panel">
+    <section aria-labelledby="preset-heading" className="flex flex-col gap-4 rounded-panel bg-card p-6 shadow-panel">
       <div className="flex flex-col gap-1">
         <h2 id="preset-heading" className="text-heading">
           Start from a preset
