@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -144,6 +145,10 @@ func MeasurementComparison(r *web.Request) *web.Response {
 	}
 	result, refusal, err := compareReadings(r.Context(), in, input.JSON(r))
 	switch {
+	case errors.Is(err, errShape):
+		r.Report(err)
+
+		return api.Message(http.StatusServiceUnavailable, "The device runtime could not complete this request.")
 	case err != nil:
 		r.Report(err)
 
@@ -375,6 +380,10 @@ func (s *comparedSeries) readNumbers(ctx context.Context, organizationUUID strin
 		var one readingSummary
 		if err := readInto(field(answer, "data"), &one); err != nil {
 			return nil, err
+		}
+		// Checked here: the reads run beside each other, where a panic would end the process.
+		if one.Count > 0 && (one.Minimum == nil || one.Maximum == nil || one.LastAt == nil) {
+			return nil, errShape
 		}
 		if total == nil {
 			total = &one

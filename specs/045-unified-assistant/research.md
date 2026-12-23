@@ -95,9 +95,12 @@ faster while running, makes that differ from the average over time. The comparis
 both. The table shows the average of readings, so it agrees with a saved dashboard. When
 they differ by more than 5%, the answer gives the average over time too and says why.
 
-**To measure in PR 8**, with `tooling/measure-history-latency.py`: a month of one-second
-readings. The 25-second limit of range reads applies, and a range that is too slow is
-refused with "Choose a shorter range".
+**Measured in PR 8.** 30 days of one-second readings (2.6 million), split at a limit, took
+8.5 seconds with TimescaleDB 2.25 on compressed chunks, on an Apple M2 Max
+(`BenchmarkSummaryOfAMonth`, which replaces extending `tooling/measure-history-latency.py`:
+that tool measures ingestion). The 25-second limit of range reads applies, so a slower server
+or a longer period of such a reading is refused with "Choose a shorter range". Up to four
+series are read at once.
 
 **Alternatives considered.**
 - *Let the model calculate from points.* Forbidden by FR-022, and wrong often enough to

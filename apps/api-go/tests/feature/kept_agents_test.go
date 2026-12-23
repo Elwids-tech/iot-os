@@ -22,6 +22,10 @@ const tillsDevice = "f7fb88b1-015a-432f-9de4-e112720798f7"
 // connection is offered must be here.
 func aimed(d *drafting, device, site, dashboard string) map[string]map[string]any {
 	now := d.client.Now()
+	hour := func(ago time.Duration) map[string]any {
+		return map[string]any{"device_uuid": device, "parameter_uuid": "00000000-0000-4000-8000-0000000a0001",
+			"from": now.Add(-ago - time.Hour).Format(time.RFC3339), "to": now.Add(-ago).Format(time.RFC3339)}
+	}
 
 	return map[string]map[string]any{
 		"get_overview":              {},
@@ -30,12 +34,12 @@ func aimed(d *drafting, device, site, dashboard string) map[string]map[string]an
 		"list_alerts":               {"site_uuid": site, "device_uuid": device},
 		"get_device_health":         {"device_uuid": device},
 		"get_ingestion_diagnostics": {"device_uuid": device},
-		"get_measurements": {"device_uuid": device, "parameter_uuid": "00000000-0000-4000-8000-0000000a0001",
-			"from": now.Add(-time.Hour).Format(time.RFC3339), "to": now.Format(time.RFC3339)},
-		"list_dashboards": {"search": "iso-b"},
-		"get_dashboard":   {"dashboard_uuid": dashboard},
-		"save_dashboard":  {"name": "Changed", "dashboard_uuid": dashboard, "revision": 1, "document": noteDocument()},
-		"copy_dashboard":  {"source_dashboard_uuid": dashboard, "devices": []any{map[string]any{"device_uuid": device}}},
+		"get_measurements":          hour(0),
+		"compare_measurements":      {"series": []any{hour(time.Hour), hour(0)}},
+		"list_dashboards":           {"search": "iso-b"},
+		"get_dashboard":             {"dashboard_uuid": dashboard},
+		"save_dashboard":            {"name": "Changed", "dashboard_uuid": dashboard, "revision": 1, "document": noteDocument()},
+		"copy_dashboard":            {"source_dashboard_uuid": dashboard, "devices": []any{map[string]any{"device_uuid": device}}},
 	}
 }
 

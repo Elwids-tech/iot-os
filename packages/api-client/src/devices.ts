@@ -380,6 +380,58 @@ export type UnitCatalogue = {
   units: UnitDefinition[]
 }
 export type CounterBucket = "15m" | "1h" | "1d" | "1w" | "1mo" | "1y"
+/** What to compare, the baseline first: readings over one period, or one reading over several. */
+export type ComparisonQuery = {
+  series: Array<{ device_uuid: string; parameter_uuid: string; from: string; to: string }>
+  /** For numbers: split each series at this value. A value equal to it counts as above. */
+  limit?: number | null
+  /** For counters: a day when left out. */
+  bucket?: Exclude<CounterBucket, "15m"> | null
+}
+export type ComparisonFigure = {
+  /** `average`, `time_above`, `total`, `time_in:<value>` and so on. */
+  key: string
+  /** The name the device's profile gives a state. */
+  label?: string
+  /** The reading's unit, `s` for a duration, null for a count. */
+  unit: string | null
+  /** One for each series, null where it has none. */
+  values: Array<number | null>
+  /** For durations: each value in words, such as `4 d 5 h`. */
+  texts?: Array<string | null>
+  /** With two series: the second minus the first. */
+  difference?: number | null
+  difference_text?: string | null
+  /** Of the first value: null when that is zero or missing. */
+  difference_percent?: number | null
+}
+export type ComparisonNote = {
+  code: "time_zones_differ" | "range_shortened" | "low_coverage" | "averages_differ" | "partial_bucket" | "changes_not_counted"
+  /** The place of the series it is about, or null for all of them. */
+  series: number | null
+  message: string
+}
+/** Finished figures for two to four readings (spec 045). */
+export type MeasurementComparison = {
+  kind: "number" | "counter" | "state"
+  unit: string | null
+  limit: number | null
+  bucket: string | null
+  series: Array<{
+    device: { uuid: string; name: string }
+    parameter: { uuid: string; name: string }
+    from: string
+    to: string
+    timezone: string
+    covered_percent: number
+    last_reading_at: string | null
+    /** For counters. */
+    buckets?: Array<{ at: string; value: number; partial: boolean }>
+  }>
+  figures: ComparisonFigure[]
+  /** What to know before trusting the figures. */
+  notes: ComparisonNote[]
+}
 /** Counter consumption per calendar bucket. Days and months start in `timezone`. */
 export type CounterIncrease = {
   from: string
