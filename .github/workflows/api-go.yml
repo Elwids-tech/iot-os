@@ -6,7 +6,9 @@ on:
   workflow_call:
   workflow_dispatch:
   schedule:
-    - cron: '17 2 * * *'
+    # Just after midnight UTC: this run builds the day's template test database, and the
+    # day's other runs start from its copy (the steps around prepare-test-db below).
+    - cron: '7 0 * * *'
 permissions:
   contents: read
 jobs:
@@ -14,22 +16,12 @@ jobs:
     name: API (Go)
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    services:
-      timescaledb:
-        image: timescale/timescaledb:2.29.2-pg17
-        env:
-          POSTGRES_DB: api_go_ci
-          POSTGRES_USER: api_go_ci
-          POSTGRES_PASSWORD: api_go_ci
-          TIMESCALEDB_TELEMETRY: 'off'
-        ports: ['5432:5432']
-        # TCP, not the socket: the image's init server answers on the socket before the real server starts.
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U api_go_ci -d api_go_ci"
-          --health-interval 2s --health-timeout 5s --health-retries 30
     env:
       # The application is its own module, outside the repository's go.work.
       GOWORK: 'off'
+      # The server tooling/api-go/ci-database starts: a step, not a service, so that it
+      # can start from the files an earlier run kept.
+      TIMESCALEDB_IMAGE: timescale/timescaledb:2.29.2-pg17
       # A superuser: the template database, each test package's copy of it and the
       # application's role are created on this server.
       API_GO_TEST_DATABASE_URL: postgres://api_go_ci:api_go_ci@127.0.0.1:5432/api_go_ci?sslmode=disable
@@ -88,9 +80,40 @@ jobs:
       # command names the rest.
       - name: poppler-utils
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends poppler-utils
+      # Building the template takes about ten minutes, so a run that built it keeps the
+      # server's files and later runs start from them (tooling/api-go/ci-database). The
+      # copy is named by what the template is built from (the fingerprint
+      # prepare-test-db checks), by the day, because the recorded PHP answers fail the
+      # next day's dates (docs/dev/gotchas.md), and by the server's image. A copy kept
+      # by a run on main serves every pull request; one a pull request kept serves only
+      # that pull request. Whatever the server starts from, prepare-test-db still
+      # decides: it rebuilds a template that is missing or built from other sources.
+      - name: Name the template test database
+        id: template
+        run: |
+          fingerprint="$(go run ./tests/cmd/prepare-test-db --fingerprint)"
+          image="$(printf %s "$TIMESCALEDB_IMAGE" | tr -c 'A-Za-z0-9._-' '-')"
+          echo "key=api-go-template-$RUNNER_OS-$RUNNER_ARCH-$image-$(date -u +%F)-$fingerprint" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: template-cache
+        with:
+          path: ${{ runner.temp }}/api-go-db.tar
+          key: ${{ steps.template.outputs.key }}
+      - name: Start PostgreSQL
+        working-directory: .
+        run: tooling/api-go/ci-database start "$RUNNER_TEMP/api-go-db.tar"
       - name: Build the template test database
         working-directory: .
         run: tooling/api-go/prepare-test-db
+      - name: Pack the server's files for later runs
+        if: steps.template-cache.outputs.cache-hit != 'true'
+        working-directory: .
+        run: tooling/api-go/ci-database pack "$RUNNER_TEMP/api-go-db.tar"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.template-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/api-go-db.tar
+          key: ${{ steps.template.outputs.key }}
       - run: go test -count=1 ./...
       # The progress check (specs/041-laravel-go-api/contracts/conformance.md): fails on
       # an operation that is open and wrong and, in a pull request, on one that left

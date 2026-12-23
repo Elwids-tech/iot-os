@@ -1,0 +1,73 @@
+#!/usr/bin/env sh
+# The throwaway PostgreSQL server the Go API's suite runs on in CI (api-go.yml), as a
+# container whose files can be kept between runs.
+#
+# Building the template database takes about ten minutes, nearly all of it the PHP
+# application answering the recorder. So a run that built it packs the whole server's
+# files, and a later run starts its server from them: the template, the role
+# iot_api_go and the fingerprint prepare-test-db reads are all there, and
+# prepare-test-db finds the template up to date. The files are copied, not dumped and
+# restored, so the tests meet exactly the database that was built.
+#
+#   TIMESCALEDB_IMAGE=timescale/timescaledb:<tag> tooling/api-go/ci-database start [<tarball>]
+#   TIMESCALEDB_IMAGE=timescale/timescaledb:<tag> tooling/api-go/ci-database pack <tarball>
+#
+# start  starts the server on 127.0.0.1:5432, from the tarball's files when it exists
+# pack   stops the server, writes its files to the tarball and starts it again
+#
+# CI_DATABASE_PORT names another port, to try it beside a server of your own.
+#
+# The files are only good for the image that wrote them, and the recorded answers only
+# for the day they were made (docs/dev/gotchas.md): the workflow names its copy by both.
+set -eu
+
+image=${TIMESCALEDB_IMAGE:?set TIMESCALEDB_IMAGE to the image api-go.yml names}
+name=api-go-db
+port=${CI_DATABASE_PORT:-5432}
+data=/var/lib/postgresql/data
+
+# tar from the server's own image, as root: the files belong to its postgres user.
+files() {
+  docker run --rm --user root --entrypoint tar -v "$name:$data" -v "$(dirname "$tarball"):/tarball" "$image" -C "$data" "$1" "/tarball/$(basename "$tarball")" $2
+}
+
+start() {
+  docker run -d --name "$name" -p "127.0.0.1:$port:5432" \
+    -e POSTGRES_DB=api_go_ci -e POSTGRES_USER=api_go_ci -e POSTGRES_PASSWORD=api_go_ci -e TIMESCALEDB_TELEMETRY=off \
+    -v "$name:$data" "$image" >/dev/null
+  # TCP, not the socket: the image's init server answers on the socket before the real server starts.
+  for _ in $(seq 1 60); do
+    if docker exec "$name" pg_isready -h 127.0.0.1 -U api_go_ci -d api_go_ci >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "PostgreSQL did not start:" >&2
+  docker logs --tail 40 "$name" >&2
+  exit 1
+}
+
+command=${1:-}
+tarball=${2:-}
+case "$command" in
+  start)
+    docker volume create "$name" >/dev/null
+    if [ -n "$tarball" ] && [ -f "$tarball" ]; then
+      files -xpf ""
+      echo "started from the files in $tarball"
+    fi
+    start
+    ;;
+  pack)
+    [ -n "$tarball" ] || { echo "pack needs the tarball to write" >&2; exit 2; }
+    # A clean stop, so the files hold everything and need no recovery.
+    docker stop -t 60 "$name" >/dev/null
+    docker rm "$name" >/dev/null
+    files -cf .
+    start
+    ;;
+  *)
+    echo "usage: ci-database start [<tarball>] | pack <tarball>" >&2
+    exit 2
+    ;;
+esac

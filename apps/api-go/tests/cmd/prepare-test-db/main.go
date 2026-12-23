@@ -29,7 +29,20 @@ var seeders = []string{"PermissionSeeder", "DevicePermissionSeeder", "DeviceProf
 
 func main() {
 	force := flag.Bool("force", false, "rebuild the template even when it is up to date")
+	fingerprint := flag.Bool("fingerprint", false, "print what the template is built from, as one hash, and stop; it needs no server")
 	flag.Parse()
+
+	// CI keeps a built template between runs under this name (api-go.yml).
+	if *fingerprint {
+		sources, err := template.Fingerprint()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "prepare-test-db:", err)
+			os.Exit(1)
+		}
+		fmt.Println(sources)
+
+		return
+	}
 
 	if err := run(context.Background(), *force); err != nil {
 		fmt.Fprintln(os.Stderr, "prepare-test-db:", err)

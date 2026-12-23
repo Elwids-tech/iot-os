@@ -326,12 +326,21 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  e2e:
-    name: Portal and admin end-to-end (mocked API)
+  # The end-to-end specs took 11 to 14 minutes as one job, one suite after another. Each
+  # leg here is a job of its own, and the portal's mocked specs are split in two.
+  e2e-suites:
+    name: End-to-end (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: portal-1, name: portal 1 of 2, suite: portal, shard: 1/2 }
+          - { id: portal-2, name: portal 2 of 2, suite: portal, shard: 2/2 }
+          - { id: installable-admin, name: installable app and admin, suite: installable-admin }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -347,14 +356,17 @@ jobs:
           key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @iot-os/portal build
+      - if: matrix.suite == 'portal'
+        run: pnpm --filter @iot-os/portal build
       # No --with-deps, as in the docs job.
       - run: pnpm --filter @iot-os/portal exec playwright install --only-shell chromium
       - name: Run the specs that mock the API
+        if: matrix.suite == 'portal'
         working-directory: apps/portal
         env:
           STUDIO_BASE_URL: http://127.0.0.1:4173
           STUDIO_ARTIFACTS: ${{ runner.temp }}/playwright
+          SHARD: ${{ matrix.shard }}
         run: |
           pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/preview.log" 2>&1 &
           if ! timeout 60 sh -c 'until curl -fsS -o /dev/null http://127.0.0.1:4173/; do sleep 1; done'; then
@@ -362,27 +374,48 @@ jobs:
             exit 1
           fi
           # studio.spec.ts drives a live API, so it stays a local check. The config runs
-          # one worker for it; the mocked specs share no state, so they run in parallel.
-          pnpm exec playwright test --workers=100% --fully-parallel $(ls e2e/*.spec.ts | grep -v '^e2e/studio\.spec\.ts$')
+          # one worker for it; the mocked specs share no state, so they run in parallel
+          # and can be split between the two legs.
+          pnpm exec playwright test --workers=100% --fully-parallel --shard="$SHARD" $(ls e2e/*.spec.ts | grep -v '^e2e/studio\.spec\.ts$')
       # The installable app (spec 033): the config builds its own copy and serves it on
-      # 4174 with the service worker, which the mocked specs above block.
+      # 4174 with the service worker, which the mocked specs block.
       - name: Run the installable app specs
+        if: matrix.suite == 'installable-admin'
         working-directory: apps/portal
         env:
           STUDIO_ARTIFACTS: ${{ runner.temp }}/playwright
         run: pnpm exec playwright test -c playwright.pwa.config.ts
-      # Admin mocks every API call; its config starts a Vite dev server on 4174.
+      # Admin mocks every API call; its config starts a Vite dev server on 4174, after
+      # the installable app's server has gone.
       - name: Run the admin specs
+        if: matrix.suite == 'installable-admin'
         working-directory: apps/admin
         run: pnpm exec playwright test --workers=100%
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.id }}
           path: |
             ${{ runner.temp }}/playwright
             apps/admin/test-results
           retention-days: 7
+
+  # The check main's ruleset requires, under the name it knows: it passes when every
+  # leg above passed. always(), because a job that is skipped when one it needs failed
+  # would pass a required check; it is skipped only with the legs, when the change
+  # cannot affect them.
+  e2e:
+    name: Portal and admin end-to-end (mocked API)
+    needs: e2e-suites
+    if: always() && needs.e2e-suites.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.e2e-suites.result }}
+        run: |
+          echo "The end-to-end legs: $RESULT"
+          [ "$RESULT" = success ]
 
   adapters:
     name: Device adapters

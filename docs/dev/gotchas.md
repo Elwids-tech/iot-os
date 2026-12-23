@@ -606,6 +606,16 @@ Things that have cost time before. Add to this list when something surprises you
   deletion dates and by hours in consent code expiry (billing plans, billing changes,
   organization moves, consent; 12-20). Nothing changed in the code: rebuild with
   `prepare-test-db --force`.
+- **CI starts the Go suite's server from files an earlier run kept.** Building the
+  template takes about ten minutes, so `API (Go)` keeps the whole server's files in
+  the Actions cache (`tooling/api-go/ci-database`), named by the template's
+  fingerprint, the UTC day (the trap above) and the server's image. A run on `main`
+  keeps the copy every pull request starts from; the nightly run, just after midnight
+  UTC, builds the day's. So a pull request that changes the template's sources, and
+  the first run of a UTC day, still take the ten minutes. If a kept copy is ever
+  wrong, delete it (`gh cache list --key api-go-template`, `gh cache delete`) and the
+  next run builds it again. A job that starts before midnight UTC and tests after it
+  meets yesterday's answers: run it again.
 - **Every application the recorder boots stays in memory.** Booting Laravel again in
   one PHP process keeps about 2 MB of the application before, even after
   `gc_collect_cycles()` and clearing Eloquent's and the facades' statics; thousands of
