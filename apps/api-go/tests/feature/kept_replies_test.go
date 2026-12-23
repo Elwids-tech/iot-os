@@ -99,6 +99,9 @@ var (
 	repliesDisk     = regexp.MustCompile(`"[^"]*?assistant(\\*/)a6c0ffee`)
 )
 
+// repliesRecorded is the time the test's clock starts at, which the fixtures' times follow.
+var repliesRecorded time.Time
+
 // repliesNames gives what was made while answering the names the recording has for it.
 type repliesNames map[string]int
 
@@ -121,7 +124,7 @@ func (n repliesNames) of(text string) string {
 
 	return repliesMoment.ReplaceAllStringFunc(text, func(moment string) string {
 		at, err := time.Parse("2006-01-02T15:04:05", strings.Replace(moment[:19], " ", "T", 1))
-		if err == nil && time.Since(at).Abs() < 25*time.Hour {
+		if err == nil && (at.Sub(repliesRecorded).Abs() < 25*time.Hour || time.Since(at).Abs() < 25*time.Hour) {
 			return "<now>"
 		}
 
@@ -302,6 +305,7 @@ func repliesStart(t *testing.T) (*laraveltest.Client, *repliesServer) {
 	}
 	client, _ := tests.NewWithProviders(t, env)
 	server.client = client
+	repliesRecorded = tests.RecordedAt(t).UTC()
 	for path, content := range server.recording.Files {
 		written, err := base64.StdEncoding.DecodeString(content)
 		if err != nil {
