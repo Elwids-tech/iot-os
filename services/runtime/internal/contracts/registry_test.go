@@ -114,7 +114,7 @@ func TestAssertProducedNamesTheContractKeywordLocationAndMissingField(t *testing
 	entry := map[string]any{
 		"id": "device.applied.v1", "group": "event", "schema": "internal/events/device.applied.v1.schema.json",
 		"producer": "runtime", "consumer": "control_plane", "dedup": "uuid", "fences": []string{"generation"},
-		"live_check": "control_plane:events", "producer_tests": []string{"a_test.go"}, "consumer_tests": []string{"BTest.php"},
+		"live_check": "control_plane:events", "producer_tests": []string{"a_test.go"}, "consumer_tests": []string{"b_consumer_test.go"},
 	}
 	message := failure(func(t testing.TB) {
 		contractstest.AssertProduced(t, "internal/catalogue.schema.json", []any{entry})
@@ -473,7 +473,7 @@ func TestOpenAPIAndUncheckedDirectoriesAreSkipped(t *testing.T) {
 	tr := newTree(t)
 	relative := "alpha/v1/thing.schema.json"
 	tr.json(relative, counter(relative))
-	// contracts/openapi has its own gate (php artisan contract:check); these would not compile here.
+	// contracts/openapi has its own gate (tooling/contracts/check-openapi.mjs); these would not compile here.
 	tr.json("openapi/meta/supplement.schema.json", map[string]any{"$schema": "http://json-schema.org/draft-07/schema#", "$ref": "missing.json"})
 	tr.json("definitions/loose.schema.json", map[string]any{"$ref": "missing.json"})
 	registry := tr.load()

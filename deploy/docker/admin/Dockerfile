@@ -7,7 +7,6 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/portal/package.json apps/portal/package.json
 COPY packages/auth/package.json packages/auth/package.json
 COPY apps/admin/package.json apps/admin/package.json
-COPY apps/api/package.json apps/api/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 COPY packages/ui/package.json packages/ui/package.json
 COPY packages/workflow-editor/package.json packages/workflow-editor/package.json

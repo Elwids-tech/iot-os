@@ -24,7 +24,7 @@ import (
 )
 
 // An organization's agent access settings and its connections, and a person's own
-// (AgentAccessController and ConnectionController in apps/api/app/Domain/Agents/Http).
+// (AgentAccessController and ConnectionController).
 
 // noConnection is firstOrFail's answer for a connection that is not there.
 const noConnection = `No query results for model [App\Domain\Agents\Models\AgentConnection].`

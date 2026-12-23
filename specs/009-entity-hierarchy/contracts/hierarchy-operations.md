@@ -1,5 +1,9 @@
 # Hierarchy Operations: the in-process contract for other domains
 
+> Nothing called these operations, so they were removed with the PHP application
+> ([ADR-065](../../../docs/adr/ADR-065-php-retired.md)). This contract is what spec 038's
+> hierarchy proposal needs built in `apps/api-go/domain/entities`.
+
 What spec 038's hierarchy proposal (its research R16, pull request 8) and any later
 import call. PHP only, inside `apps/api`; no HTTP route in v1 ([research
 R13](../research.md#r13-hierarchy-operations-for-other-features-spec-038-research-r16)).

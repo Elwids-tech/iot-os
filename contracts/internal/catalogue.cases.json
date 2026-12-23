@@ -49,7 +49,7 @@
         "live_check": "control_plane:events",
         "producer_tests": [],
         "consumer_tests": [
-          "apps/api/tests/Feature/Domain/Devices/Contracts/RuntimeEventConsumerTest.php"
+          "apps/api-go/tests/feature/runtime_events_test.go"
         ]
       }
     ]
@@ -103,7 +103,7 @@
           "services/runtime/internal/storage/contracts_events_integration_test.go"
         ],
         "consumer_tests": [
-          "apps/api/tests/Feature/Domain/Devices/Contracts/RuntimeEventConsumerTest.php"
+          "apps/api-go/tests/feature/runtime_events_test.go"
         ]
       }
     ]
@@ -134,7 +134,7 @@
           "services/runtime/internal/storage/contracts_events_integration_test.go"
         ],
         "consumer_tests": [
-          "apps/api/tests/Feature/Domain/Devices/Contracts/RuntimeEventConsumerTest.php"
+          "apps/api-go/tests/feature/runtime_events_test.go"
         ]
       }
     ]
@@ -150,7 +150,7 @@
       {
         "id": "device.applied.v1",
         "group": "event",
-        "schema": "../apps/api/schema.schema.json",
+        "schema": "../apps/api-go/schema.schema.json",
         "producer": "runtime",
         "consumer": "control_plane",
         "dedup": "uuid",
@@ -165,7 +165,7 @@
           "services/runtime/internal/storage/contracts_events_integration_test.go"
         ],
         "consumer_tests": [
-          "apps/api/tests/Feature/Domain/Devices/Contracts/RuntimeEventConsumerTest.php"
+          "apps/api-go/tests/feature/runtime_events_test.go"
         ]
       }
     ]
@@ -195,7 +195,7 @@
           "services/runtime/internal/storage/contracts_events_integration_test.go"
         ],
         "consumer_tests": [
-          "apps/api/tests/Feature/Domain/Devices/Contracts/RuntimeEventConsumerTest.php"
+          "apps/api-go/tests/feature/runtime_events_test.go"
         ]
       }
     ]

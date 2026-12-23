@@ -1,12 +1,13 @@
 // Package help is the Help library of a member's organization (the PHP Help domain:
 // HelpCatalog, HelpAccess, HelpRetrieval and HelpController). The approved library ships
-// with the release: the pre-build step embeds apps/api/resources/help, and it is checked
+// with the release: the files in resources/help are embedded, and the library is checked
 // and rendered here once, as HelpCatalog::all does.
 package help
 
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,7 +19,7 @@ import (
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/util"
 
-	"app/internal/buildinfo"
+	source "app/resources/help"
 	"app/support/php"
 )
 
@@ -62,7 +63,11 @@ var requiredHeadings = []string{"purpose", "before-you-start", "steps", "expecte
 
 // contexts reads contexts.json, as HelpCatalog::contexts does.
 func contexts() (*php.Object, error) {
-	decoded, valid := php.Decode([]byte(buildinfo.Load().Help.Contexts))
+	raw, err := source.Files.ReadFile("contexts.json")
+	if err != nil {
+		return nil, err
+	}
+	decoded, valid := php.Decode(raw)
 	object, isObject := php.ObjectOf(decoded)
 	if !valid || !isObject {
 		return nil, errors.New("help: contexts.json is not a JSON object")
@@ -80,15 +85,23 @@ func load() (*library, error) {
 		return nil, err
 	}
 	lib := &library{Contexts: known, bySlug: map[string]*article{}}
-	for _, file := range buildinfo.Load().Help.Articles {
-		matches := front.FindStringSubmatch(file.Source)
+	files, err := fs.Glob(source.Files, "*.md")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range files {
+		source, err := source.Files.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		matches := front.FindStringSubmatch(string(source))
 		if matches == nil {
-			return nil, errors.New("Missing help metadata: " + file.File)
+			return nil, errors.New("Missing help metadata: " + name)
 		}
 		decoded, valid := php.Decode([]byte(matches[1]))
 		meta, isObject := php.ObjectOf(decoded)
 		if !valid || !isObject {
-			return nil, errors.New("help: invalid metadata: " + file.File)
+			return nil, errors.New("help: invalid metadata: " + name)
 		}
 		slug, _ := meta.Values["slug"].(string)
 		if !slugPattern.MatchString(slug) || lib.bySlug[slug] != nil {

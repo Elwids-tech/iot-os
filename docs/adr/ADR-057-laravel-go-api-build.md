@@ -1,6 +1,6 @@
 # ADR-057: The API May Be Built From a Laravel Go Application, One Build at a Time
 
-**Status:** Proposed
+**Status:** Accepted on 2026-12-22 and completed by [ADR-065](ADR-065-php-retired.md): PHP is removed
 **Date:** 2026-12-02
 **Relates to:** [ADR-002](ADR-002-laravel-control-plane.md),
 [ADR-003](ADR-003-go-data-plane.md),

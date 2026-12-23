@@ -62,48 +62,10 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]*")
 NAME = re.compile(r"[A-Za-z0-9_.:-]+")
 ROUTE = re.compile(r"(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) /?([^\s/]\S*)")
-SECTIONS = ("routes", "named_routes", "tables", "columns", "config", "unchanged", "may_change")
+SECTIONS = ("routes", "tables", "columns", "config", "unchanged", "may_change")
 
+# `deployment:probe` marks its answer with this and only reads. Python decides what passes.
 PROBE_PREFIX = "IOT-RELEASE-PROBE "
-# Runs in the API container (in a Go release, the PHP `migrate` tool) and only reads.
-# Python decides what passes.
-PROBE = r"""<?php
-require 'vendor/autoload.php';
-$app = require 'bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-$request = json_decode(base64_decode('REQUEST'), true);
-$router = app('router')->getRoutes();
-$routes = collect($router->getRoutes());
-$result = [
-    'routes' => array_map(fn ($route) => $routes->contains(fn ($candidate) => $candidate->uri() === $route[1] && in_array($route[0], $candidate->methods(), true)), $request['routes']),
-    'named_routes' => array_map(fn ($name) => $router->hasNamedRoute($name), $request['named_routes']),
-    'tables' => array_map(fn ($table) => Illuminate\Support\Facades\Schema::hasTable($table), $request['tables']),
-    'columns' => array_map(fn ($column) => Illuminate\Support\Facades\Schema::hasColumn($column[0], $column[1]), $request['columns']),
-    // Only whether each value matches leaves the container, so no setting is ever printed.
-    'config' => array_map(fn ($setting) => config($setting[0]) === $setting[1], $request['config']),
-    'counts' => array_map(function ($count) {
-        try {
-            $query = Illuminate\Support\Facades\DB::table($count['table']);
-            if ($count['where']) {
-                $query->where($count['where']);
-            }
-            return $query->count();
-        } catch (Throwable) {
-            return null;
-        }
-    }, $request['counts']),
-    'runtime' => null,
-];
-if ($request['runtime']) {
-    try {
-        Illuminate\Support\Facades\Cache::forget('devices.runtime-status');
-        $result['runtime'] = app(App\Domain\Devices\Services\RuntimeStatus::class)->current()['state'];
-    } catch (Throwable) {
-        $result['runtime'] = 'unknown';
-    }
-}
-echo PHP_EOL.'IOT-RELEASE-PROBE '.json_encode($result).PHP_EOL;
-"""
 
 
 def unique_path(parent, name):
@@ -161,7 +123,7 @@ def load_checks(paths, domain):
             raise ValueError(f"{path} is not valid JSON") from None
         if not isinstance(data, dict) or data.get("format") != 1:
             raise ValueError(f'{path} must be a JSON object with "format": 1')
-        unknown = sorted(set(data) - {"format", *SECTIONS})
+        unknown = sorted(set(data) - {"format", "named_routes", *SECTIONS})
         if unknown:
             raise ValueError(f"{path} has unknown sections: {', '.join(unknown)}")
         for route in data.get("routes", []):
@@ -169,8 +131,8 @@ def load_checks(paths, domain):
             if not match:
                 raise ValueError(f'{path}: routes are written "METHOD uri", not {route!r}')
             add("routes", [match[1], match[2]])
-        for name in names(path, "named_routes", data.get("named_routes", []), NAME):
-            add("named_routes", name)
+        if data.get("named_routes"):
+            print(f"{path}: named_routes are not checked any more; list them under routes as METHOD uri.", file=sys.stderr)
         for section in ("tables", "may_change"):
             for table in names(path, section, data.get(section, [])):
                 add(section, table)
@@ -247,13 +209,15 @@ def load_tooling(source):
 
 
 def probe(deployment, request):
-    """Ask the running API about routes, schema, settings, row counts and the runtime. Reads only."""
-    request = {"routes": [], "named_routes": [], "tables": [], "columns": [], "config": [], "counts": [], "runtime": False, **request}
-    # Base64 keeps names and values out of PHP syntax.
-    script = PROBE.replace("REQUEST", base64.b64encode(json.dumps(request).encode()).decode())
-    # A Go release keeps PHP only as its `migrate` tool, on the same database (spec 041).
-    where = ("run", "--rm", "--no-deps", "-T", "migrate") if getattr(deployment, "api_build", "php") == "go" else ("exec", "-T", "api")
-    output = deployment.compose(*where, "php", input=script, text=True, stdout=subprocess.PIPE).stdout
+    """Ask a release about routes, schema, settings, row counts and the runtime. Reads only.
+
+    It runs in a one-off container of the release's `migrate` service, whose database role
+    exists in every deployment, so a release can also be asked before it is deployed.
+    """
+    request = {"routes": [], "tables": [], "columns": [], "config": [], "counts": [], "runtime": False, **request}
+    # Base64 keeps names and values out of the command's syntax.
+    encoded = base64.b64encode(json.dumps(request).encode()).decode()
+    output = deployment.one_off("deployment:probe", "--request=" + encoded, text=True, stdout=subprocess.PIPE).stdout
     for line in reversed(output.splitlines()):
         if line.startswith(PROBE_PREFIX):
             return json.loads(line[len(PROBE_PREFIX):])
@@ -278,10 +242,17 @@ def preflight(deployment, expected):
 
 
 def capture(deployment, checks):
-    """Count key rows and read the runtime state in the running release."""
+    """Count key rows and read the runtime state while the running release still runs.
+
+    `deployment` is the release about to be shipped: its probe reads the same database and
+    asks the same runtime, whatever the running release can answer.
+    """
     counts = list(KEY_COUNTS)
     counts += [count for count in checks["unchanged"] if count not in counts]
-    result = probe(deployment, {"counts": counts, "runtime": True})
+    result = probe(deployment, {"counts": counts, "config": checks["config"], "runtime": True})
+    unknown = [key for (key, _), matches in zip(checks["config"], result["config"]) if matches is None]
+    if unknown:
+        raise ValueError("The release has no setting " + ", ".join(unknown) + "; correct config in the checks file")
     missing = [label(count) for count, value in zip(counts, result["counts"]) if value is None]
     if missing:
         raise ValueError("The running release cannot count " + ", ".join(missing) + "; list a table under unchanged only once it exists")
@@ -293,7 +264,6 @@ def capture(deployment, checks):
 def evaluate(checks, before, after):
     """Failures in a probe of the new release, compared with the counts taken before deploying."""
     failures = [f"Route {method} {uri} is missing" for (method, uri), found in zip(checks["routes"], after["routes"]) if not found]
-    failures += [f"Route {name} is missing" for name, found in zip(checks["named_routes"], after["named_routes"]) if not found]
     failures += [f"Table {table} is missing" for table, found in zip(checks["tables"], after["tables"]) if not found]
     failures += [f"Column {table}.{column} is missing" for (table, column), found in zip(checks["columns"], after["columns"]) if not found]
     failures += [f"Setting {key} does not have the expected value" for (key, _), matches in zip(checks["config"], after["config"]) if not matches]
@@ -305,7 +275,7 @@ def evaluate(checks, before, after):
 
 def verify(deployment, checks, before):
     """Check the deployed release. Returns failures and the runtime state."""
-    after = probe(deployment, {key: checks[key] for key in ("routes", "named_routes", "tables", "columns", "config")} | {"counts": before["counts"], "runtime": True})
+    after = probe(deployment, {key: checks[key] for key in ("routes", "tables", "columns", "config")} | {"counts": before["counts"], "runtime": True})
     failures = evaluate(checks, before, after)
     state = after["runtime"]
     if before["runtime"] == "operational":
@@ -362,12 +332,13 @@ def ship(args):
         unpack(archive, candidate)
         checks = load_checks([candidate / CHECKS, release_dir / "checks.json"], operations.env.get("DOMAIN", ""))
         # The release's own tooling validates the configuration before anything changes.
-        load_tooling(candidate).Deployment(env_path, manifest_path).validate()
+        shipping = load_tooling(candidate).Deployment(env_path, manifest_path)
+        shipping.validate()
         with operations.lock(LOCK_WAIT):
             # The installed tooling matches the running release's Compose files and images.
             running = load_tooling(source).Deployment(env_path, current_manifest)
             running_commit = preflight(running, args.expect_current)
-            before = capture(running, checks)
+            before = capture(shipping, checks)
             print("Running release " + running_commit[:12] + ": " + ", ".join(f"{label(count)} {value}" for count, value in zip(before["counts"], before["values"])) + f"; runtime {before['runtime']}.")
             if args.preflight:
                 print(f"Preflight passed for {application_commit[:12]}. Nothing was changed.")
@@ -410,7 +381,7 @@ def ship(args):
             deployment.restic(args.backup_env, "backup", *files, "--tag", SOURCE_TAG, "--tag", "source-" + source_commit[:12], stdout=subprocess.DEVNULL)
             if failures:
                 raise RuntimeError(f"Release {application_commit[:12]} is installed, but its checks failed:\n  " + "\n  ".join(failures))
-            checked = sum(len(checks[key]) for key in ("routes", "named_routes", "tables", "columns", "config"))
+            checked = sum(len(checks[key]) for key in ("routes", "tables", "columns", "config"))
             print(f"Shipped {application_commit[:12]}: {checked} release checks and {len(before['counts'])} row counts passed, runtime {state}.")
     finally:
         if not installed and candidate.exists():

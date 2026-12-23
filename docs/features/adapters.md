@@ -9,12 +9,7 @@ model is [ADR-010](../adr/ADR-010-per-tenant-adapter-runtimes.md), amended for w
 by [ADR-022](../adr/ADR-022-webhook-receiver.md); later protocols follow
 [ADR-023](../adr/ADR-023-protocol-connectors.md).
 
-Connectors that discover a site's structure, such as the OPC UA connector
-([spec 038](../../specs/038-opc-ua-connector/spec.md)), propose places in the
-organization's [hierarchy](hierarchy.md) through its hierarchy operations and never
-write its tables; the proposal is checked and applied with the same rules as the portal.
-
-Code: Laravel [`Domain/DeviceAdapters`](../../apps/api/app/Domain/DeviceAdapters);
+Code: API [`domain/adapters`](../../apps/api-go/domain/adapters);
 manager, webhook receiver and runtime [`services/adapters`](../../services/adapters); portal
 [`src/adapters`](../../apps/portal/src/adapters). Simulators:
 [`vendor_water_meter.py`, `vendor_env_sensor.py`](../dev/simulators-and-fixtures.md#vendor-mqtt-simulators-adapter-path),
@@ -57,7 +52,7 @@ under **Build → Device adapters** for users with `Device.manage`.
   against its source's last stored birth when the source has not announced itself
   since a restart ([devices](devices.md#configuration-and-activation)).
 - That edge node is the adapter's **gateway** record
-  ([`AdapterService::gateway`](../../apps/api/app/Domain/DeviceAdapters/Services/AdapterService.php),
+  (`adapterGateway` in [`deploy.go`](../../apps/api-go/domain/adapters/deploy.go),
   linked by `device_adapters.sparkplug_gateway_id`), created at the first deploy with
   the broker login the publisher uses. The data plane needs it: it identifies the
   source of every reading and its discovered sources hang off it. People never manage
@@ -92,7 +87,7 @@ under **Build → Device adapters** for users with `Device.manage`.
   device, and activating it again is refused naming that organization. Archiving a
   device, here or in the other organization, ends its installation, so the source can
   be activated again.
-- Laravel owns adapters, revisions, fixtures, credentials and discovery. It calls
+- The API owns adapters, revisions, fixtures, credentials and discovery. It calls
   the manager's private API from the `device-adapters` queue
   (`adapter-worker`); the runtime reports back to `POST /api/internal/adapters/events`
   with a per-tenant token.
@@ -218,10 +213,6 @@ reviewed point map instead of a decoder ([spec 038](../../specs/038-opc-ua-conne
 - **Failure reasons** a connection reports, with their fix: `unreachable`,
   `address_not_allowed`, `server_certificate_changed`, `client_certificate_untrusted`,
   `sign_in_refused`, `server_busy`, `clock_difference` and `timeout`.
-- **The assistant** browses and searches a connection's tree, reads current values and
-  proposes point maps (a change to the bound data source, or a new data source for a
-  published device type), checked like a saved map. It never sees secrets and cannot
-  accept a certificate, deploy or activate ([assistant](assistant.md)).
 - Discovery and Add device name an OPC UA source by its equipment, as the Devices tab
   does.
 
@@ -343,10 +334,9 @@ source, the decoder and the devices it feeds at a glance, each opening its tab
 when a saved draft is not live yet. The header names a source or publisher only
 when it is not connected.
 
-The **device onboarding assistant**
-([assistant](assistant.md#device-onboarding-assistant)) walks the same steps in the
-workspace panel: **Ask the assistant** beside the steps during setup, in the
-adapter's ⋯ menu once it is live, or the header **Assistant** on any adapter page.
+**Ask the assistant** is beside the steps during setup, in the adapter's ⋯ menu once it
+is live, and in the header of every adapter page, but the onboarding assistant's replies
+are [not built yet](assistant.md#device-onboarding-assistant).
 
 1. Create an adapter: pick a published profile and name the reusable device-type
    adapter. Once devices are active through it, the adapter can move only to another
@@ -361,9 +351,7 @@ adapter's ⋯ menu once it is live, or the header **Assistant** on any adapter p
    request with its credentials, checked with **Fetch now**.
 3. Capture samples: webhook deliveries, Fetch now records and discovered sources can
    be added to the fixtures in one click, with the input fields the decoder will see.
-4. Write the decoder, or let the onboarding assistant draft it from the samples and
-   documentation. Assistant changes are proposals you apply to the draft; the
-   assistant cannot deploy.
+4. Write the decoder.
 5. Test the exact revision. Only a revision that passed its test can be deployed.
    An adapter has one draft: saving edits it in place, and a change to its content
    clears its test result. Once a deployment uses the draft it is kept exactly as
@@ -390,8 +378,7 @@ adapter's ⋯ menu once it is live, or the header **Assistant** on any adapter p
    choice applies to the first activation only, and kept readings neither mark the
    device online nor trigger automations, which start after them. The same **Activate** appears
    wherever the source shows up: the adapter's Devices tab, **Discovery** and
-   **Add device** (which list it by serial, not by its `src-…` Sparkplug ID), and the
-   onboarding assistant once serials are waiting. Adapter sources never go through
+   **Add device** (which list it by serial, not by its `src-…` Sparkplug ID). Adapter sources never go through
    manual mapping: the device configuration page does not offer them, and the API
    refuses them for a device not activated through the adapter, so readings always
    keep their installation and adapter revision.
@@ -406,7 +393,7 @@ uses a source its gateway reported. Otherwise the menu says why and the API answ
 409. Deleting removes the runtime first (the flow, the tenant broker identities,
 the webhook route and the cursor, dedup and birth files), retires the gateway's
 platform broker identity, then deletes the adapter's records and its gateway in
-one transaction ([`AdapterService::delete`](../../apps/api/app/Domain/DeviceAdapters/Services/AdapterService.php)).
+one transaction ([`adapterwrites.go`](../../apps/api-go/domain/adapters/adapterwrites.go)).
 Presence and birth events never recreate an adapter gateway, so a death the
 publisher sends while stopping cannot bring it back.
 
@@ -445,7 +432,7 @@ function decode(input, helpers) {
   of a position. Return `observedAt` whenever the vendor gives one. A result older
   than the newest already published for that source is kept as history and never
   replaces the latest value; one older than the organization's telemetry retention is
-  refused. `php artisan adapters:timestamp-audit` lists deployed adapters whose
+  refused. `/app/api adapters:timestamp-audit` lists deployed adapters whose
   location devices are affected.
 - **Deduplication.** Results with `messageId` are stored once per adapter and source
   for 7 days or the last 100,000 identifiers, across restarts and redeployments.
@@ -512,7 +499,7 @@ Tests: `npm test --prefix services/adapters` (sandbox and flows). The integratio
 test (`npm run test:integration`) needs Node-RED 4.1.13 installed into
 `.local/adapter-tests` and Mosquitto on `PATH` (`MOSQUITTO_BIN` to override); it
 starts temporary brokers and Node-RED processes, checks both source paths and
-tenant isolation, and feeds captured packets through the Go Sparkplug parser.
+tenant isolation, and feeds captured packets through the runtime's Sparkplug parser.
 
 ## Operations
 
@@ -544,7 +531,7 @@ tenant containers and restart only those that were running
 ## API and permissions
 
 Under `/api/v1/organizations/{organization}/device-adapters`
-([routes](../../apps/api/app/Domain/DeviceAdapters/routes.php)): list, create,
+([routes](../../apps/api-go/routes/api.go)): list, create,
 read, update and delete adapters; `test`, `connection-test`, `deploy`; `candidates` and
 `candidates/{c}/activate`, and `candidates/activate` with `candidates/activations/{batch}`
 for up to 200 sources at once; `credentials` with `kit`, `rotate` and `revoke`;

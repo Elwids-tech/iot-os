@@ -22,8 +22,8 @@ import (
 )
 
 // A partner application acting for the person who connected it (ADR-033, level
-// `operate`): AuthenticatePartner and PartnerController
-// (apps/api/app/Domain/Integrations/Http). The person's token is checked by Person
+// `operate`): AuthenticatePartner and PartnerController.
+// The person's token is checked by Person
 // first; Partner decides whether the connection may act here, and the request then
 // runs as that person in that organization, every event it records naming the
 // application.

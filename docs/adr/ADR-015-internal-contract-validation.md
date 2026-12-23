@@ -1,6 +1,6 @@
 # ADR-015: Internal Contract Validation and Evolution
 
-**Status:** Accepted
+**Status:** Accepted; amended by [ADR-065](ADR-065-php-retired.md) (the control plane's validator is Go's)
 **Date:** 2026-10-11
 **Relates to:** [ADR-005](ADR-005-sparkplug-b-boundary.md), [ADR-014](ADR-014-control-plane-data-plane-http-integration.md)
 

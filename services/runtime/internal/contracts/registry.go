@@ -171,7 +171,7 @@ func Load(root string) (*Registry, error) {
 var versionDirectory = regexp.MustCompile(`^v[0-9]+$`)
 
 // checked mirrors the contract checker's discovery: contracts/openapi/ has its own
-// gate (`php artisan contract:check`), and contract schemas live under a v<N>/
+// gate (`tooling/contracts/check-openapi.mjs`), and contract schemas live under a v<N>/
 // directory or contracts/internal/.
 func checked(directory string) bool {
 	parts := strings.Split(directory, "/")

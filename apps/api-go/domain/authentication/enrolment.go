@@ -233,8 +233,8 @@ func StopTwoStep(r *web.Request) *web.Response {
 }
 
 // endSignInsElsewhere is EndSignIns::elsewhere: every sign-in of the person except the
-// browser asking. Its session and its kept sign-in stay; the person's other kept
-// sign-ins end, the push devices they carried go, and so do their other sessions, the
+// browser asking. Its session, its kept sign-in and its push stay; the person's other
+// kept sign-ins end, their other push devices go, and so do their other sessions, the
 // PHP application's and this build's.
 func endSignInsElsewhere(r *web.Request, ctx context.Context, user *User, reason string) error {
 	var kept *int64
@@ -246,9 +246,11 @@ func endSignInsElsewhere(r *web.Request, ctx context.Context, user *User, reason
 		where user_id = ? and ended_at is null and expires_at > ? and id is distinct from ?`, at, reason, user.ID, at, kept); err != nil {
 		return err
 	}
-	// A push device of this build's session would name its kept sign-in: this build
-	// registers none of its own yet.
-	if _, err := db.Exec(ctx, `delete from public.push_devices where user_id = ? and kept_sign_in_id is distinct from ?`, user.ID, kept); err != nil {
+	var keptID int64
+	if kept != nil {
+		keptID = *kept
+	}
+	if err := deletePushDevices(ctx, user.ID, func(device browserDevice) bool { return !device.of(r.Session().ID(), keptID) }); err != nil {
 		return err
 	}
 	if _, err := db.Exec(ctx, `delete from public.sessions where user_id = ?`, user.ID); err != nil {

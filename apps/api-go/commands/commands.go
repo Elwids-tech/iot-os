@@ -4,6 +4,9 @@ import laravel "go.laravel.com"
 
 var All = []laravel.Command{
 	&Claim{},
+	MigratePlatform{},
+	&SeedDemo{},
+	&StarterFixtures{},
 	&AutomationWorker{},
 	&PruneAlertNotifications{},
 	&ReleaseOverrides{},
@@ -39,6 +42,8 @@ var All = []laravel.Command{
 	&ActivateStaging{},
 	&QuarantineRestore{},
 	&PrepareSimulator{},
+	&Probe{},
+	&ReconcileNotifications{},
 	NewPrepareWaterMeterProfile(),
 	NewPrepareEnvironmentSensorProfile(),
 }

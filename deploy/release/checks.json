@@ -40,19 +40,17 @@
     "POST api/v1/sign-up/confirm",
     "GET api/v1/admin/sign-up-settings",
     "PUT api/v1/admin/sign-up-settings",
-    "GET api/v1/admin/sign-ups"
-  ],
-  "named_routes": [
-    "api.v1.admin.assistant-settings.show",
-    "api.v1.admin.assistant-settings.update",
-    "api.v1.admin.assistant-settings.keys.destroy",
-    "api.v1.admin.assistant-settings.test",
-    "api.v1.admin.billing-plans.index",
-    "api.v1.admin.billing.settings.show",
-    "api.v1.admin.billing.invoices.issue",
-    "api.v1.billing-accounts.usage.show",
-    "api.v1.billing-accounts.invoices.checkout.returned",
-    "stripe.webhook"
+    "GET api/v1/admin/sign-ups",
+    "GET api/v1/admin/assistant-settings",
+    "PUT api/v1/admin/assistant-settings",
+    "DELETE api/v1/admin/assistant-settings/keys/{provider}",
+    "POST api/v1/admin/assistant-settings/test",
+    "GET api/v1/admin/billing-plans",
+    "GET api/v1/admin/billing/settings",
+    "POST api/v1/admin/billing/invoices/{invoice}/issue",
+    "GET api/v1/billing-accounts/{billingAccount}/usage",
+    "POST api/v1/billing-accounts/{billingAccount}/invoices/{invoice}/checkout/returned",
+    "POST api/stripe/webhook"
   ],
   "tables": [
     "assistant_settings", "assistant_provider_keys",

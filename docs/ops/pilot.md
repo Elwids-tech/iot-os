@@ -61,6 +61,13 @@ name still connect. To retire it: move those devices to `mqtt.elwids.xyz`, remov
 DNS records. Note that the Waveshare USB bridge's `--allow-staging` option only
 accepts the legacy hostname ([hardware](../hardware/waveshare-audio-board.md#pilot-broker)).
 
+## API
+
+The pilot already runs the API of `apps/api-go`: it took over the database on
+2026-12-16. A release without the PHP application
+([ADR-065](../adr/ADR-065-php-retired.md)) therefore changes no application there and
+signs nobody out.
+
 ## Broker
 
 The pilot runs Mosquitto 2.0.22 with Dynamic Security and `broker-admin`
@@ -88,8 +95,8 @@ there is no cache), persists events locally and replays them to the API after
 recovery. `WATCHDOG_PRIVATE_IP` and `notifications_private_host` route those calls
 over WireGuard; TLS still verifies the API hostname.
 `reconcile_notifications.py` runs every minute on the application host to close
-service events orphaned by a monitoring restart. It is PHP: on a Go release it runs in
-the release's one-shot PHP container (`migrate`), because the API's has none.
+service events orphaned by a monitoring restart. It runs `/app/api
+notifications:reconcile` in a one-off container of the release's `migrate` service.
 
 Grafana is reached through an SSH tunnel to container addresses, which change after
 redeploys and reboots:
@@ -181,8 +188,8 @@ after a merge, the release waits for `main`'s CI on the commit (about 20 minutes
 then builds in about 5.
 
 ```sh
-python3 tooling/release/pilot_ship.py --api-build go            # asks before it ships
-python3 tooling/release/pilot_ship.py --api-build go --preflight-only   # stops before anything changes
+python3 tooling/release/pilot_ship.py                    # asks before it ships
+python3 tooling/release/pilot_ship.py --preflight-only   # stops before anything changes
 ```
 
 Where the pilot is stays out of the repository: put `PILOT_APP_HOST` (the ssh
@@ -194,10 +201,12 @@ It:
   that passed (state in `.local/pilot-ship/`); `--restart` forgets it;
 - dispatches a release or export job again when GitHub leaves it queued for three
   minutes (one export sat 14 minutes with a green status page);
-- stages the PHP way back next to a Go release
-  ([`stage_release.py`](../../tooling/release/pilot/stage_release.py)), takes the
-  `checks.json` from the running release and lists the migrations it ships, so add
-  their tables and columns before shipping;
+- stages the release
+  ([`stage_release.py`](../../tooling/release/pilot/stage_release.py)) with the
+  `checks.json` of the running release, and lists the migrations it ships, so add
+  their tables and columns before shipping. The way back is the running release, whose
+  folder and source stay on the host
+  ([going back](release.md#going-back-to-the-release-before));
 - keeps a hand-added route in `webhooks.Caddyfile` alive through the ship
   ([`keep_route.py`](../../tooling/release/pilot/keep_route.py)): `manage.py` renders
   that file again on every deploy and drops the route, and a source polling it stops
@@ -256,8 +265,8 @@ uses the release tooling next to it.
 
 The restore drill restores the latest checkpoint into a disposable internal
 TimescaleDB network (no ports, no outbound network), with the database roles a
-checkpoint can name created first, whichever build of the API took it. It runs
-`deployment:quarantine-restore`, verifies tables and migrations, and updates
+checkpoint can name created first. It runs
+`/app/api deployment:quarantine-restore`, verifies tables and migrations, and updates
 `iot_restore_verified_timestamp_seconds` only on success. Disaster recovery follows
 [release](release.md#backups-and-restore); `manage.py` refuses to restore against a
 live external database, so restore with `DATABASE_HOST=timescaledb` first, then

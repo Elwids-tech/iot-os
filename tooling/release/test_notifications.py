@@ -23,19 +23,17 @@ class NotificationsTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 notification_reconcile.reconcile(deployment)
         deployment.compose.assert_not_called()
-        deployment.php_tool.assert_not_called()
+        deployment.one_off.assert_not_called()
 
-    def test_reconcile_runs_php_where_the_release_keeps_it(self):
-        # A Go release's API container has no PHP, so the minute timer failed there.
+    def test_reconcile_names_the_incidents_still_reported(self):
         from manage import Deployment
-        for build, where in (("php", ("exec", "-T", "api")), ("go", ("run", "--rm", "--no-deps", "-T", "migrate"))):
-            deployment = MagicMock(api_build=build)
-            deployment.php_tool = lambda *args, **kwargs: Deployment.php_tool(deployment, *args, **kwargs)
-            deployment.compose.return_value.stdout = '{"reconciled":0}'
-            with self.subTest(build), patch.object(notification_reconcile, "active_keys", return_value=["a" * 64]):
+        deployment = MagicMock()
+        deployment.one_off = lambda *args, **kwargs: Deployment.one_off(deployment, *args, **kwargs)
+        deployment.compose.return_value.stdout = '{"reconciled":0}'
+        for keys, reported in ((["a" * 64, "b" * 64], "a" * 64 + "," + "b" * 64), ([], "")):
+            with patch.object(notification_reconcile, "active_keys", return_value=keys):
                 notification_reconcile.reconcile(deployment)
-                self.assertEqual((*where, "php"), deployment.compose.call_args.args)
-                self.assertIn("a" * 64, deployment.compose.call_args.kwargs["input"])
+            self.assertEqual(("run", "--rm", "--no-deps", "-T", "migrate", "/app/api", "notifications:reconcile", "--reported=" + reported), deployment.compose.call_args.args)
 
     def test_watchdog_probes_the_configured_domain(self):
         opened, dialed = [], []

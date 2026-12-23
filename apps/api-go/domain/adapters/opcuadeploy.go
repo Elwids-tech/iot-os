@@ -162,24 +162,95 @@ func carryCommands(ctx context.Context, a *adapterRow, definition *php.Object, a
 		return &errDeploy{"No query results for model [" + artifactClass + "]."}
 	}
 	artifact := artifacts[0]
-	collected, err := db.Select[struct {
-		ID            int64
-		UUID          string
-		Applied       *string
-		Candidate     *string
-		BirthRevision *int64
-		Metrics       *string
-	}](ctx, `select d.id, d.uuid::text as uuid, c.definition::text as applied, k.uuid::text as candidate, k.birth_revision, k.metrics::text as metrics
-		from public.devices d
-		left join public.device_configurations c on c.id = (select id from public.device_configurations where device_id = d.id and uuid = d.applied_configuration_uuid order by id limit 1)
-		left join public.device_discovery_candidates k on k.id = d.device_discovery_candidate_id
+	collected, err := db.Select[collectedDevice](ctx, collectedDevices+`
 		where d.id in (select i.device_id from public.device_installations i join public.device_adapter_candidates s on s.id = i.device_adapter_candidate_id
 			where s.device_adapter_id = ? and i.ended_at is null)
 		and d.organization_id = ? and d.lifecycle = 'active' and d.applied_configuration_uuid is not null order by d.id`, a.ID, a.OrganizationID)
 	if err != nil {
 		return err
 	}
-	profile := decoded(&artifact.Definition)
+	for _, device := range collected {
+		if err := carryDevice(ctx, a, device, artifact.UUID, decoded(&artifact.Definition), pointMap, actor); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// collectedDevice is a collected device with the configuration it runs and its source's
+// last birth.
+type collectedDevice struct {
+	ID            int64
+	UUID          string
+	Applied       *string
+	Candidate     *string
+	BirthRevision *int64
+	Metrics       *string
+}
+
+const collectedDevices = `select d.id, d.uuid::text as uuid, c.definition::text as applied, k.uuid::text as candidate, k.birth_revision, k.metrics::text as metrics
+		from public.devices d
+		left join public.device_configurations c on c.id = (select id from public.device_configurations where device_id = d.id and uuid = d.applied_configuration_uuid order by id limit 1)
+		left join public.device_discovery_candidates k on k.id = d.device_discovery_candidate_id`
+
+// carryAfterBirth is PointMaps::carryAfterBirth: a collected device whose source announced
+// a new birth, or whose deployment was applied, follows its data source's command points.
+// A deployment carries a device with the readings its last birth named, so a reading the
+// same revision adds is reported only after it.
+func carryAfterBirth(ctx context.Context, device int64) error {
+	rows, err := db.Select[struct {
+		AdapterID  int64
+		Revision   string
+		Definition string
+		CreatedBy  *int64
+	}](ctx, `select a.id as adapter_id, r.uuid::text as revision, r.definition::text as definition, r.created_by from public.devices d
+		join public.device_installations i on i.id = (select id from public.device_installations where device_id = d.id and ended_at is null order by id limit 1)
+		join public.device_adapter_candidates c on c.id = i.device_adapter_candidate_id
+		join public.device_adapters a on a.id = c.device_adapter_id
+		join public.device_adapter_revisions r on r.uuid = a.applied_revision_uuid
+		where d.id = ? and d.lifecycle = 'active' and d.applied_configuration_uuid is not null`, device)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	definition := decoded(&rows[0].Definition)
+	pointMap := get(get(definition, "source"), "point_map")
+	if text(get(get(definition, "source"), "type")) != "opcua" || len(mapCommands(pointMap)) == 0 {
+		return nil
+	}
+	artifacts, err := db.Select[struct{ UUID, Definition string }](ctx, `select uuid::text as uuid, definition::text as definition
+		from public.device_profile_artifacts where uuid = ?::uuid limit 1`, text(get(definition, "artifact_uuid")))
+	if err != nil || len(artifacts) == 0 {
+		return err
+	}
+	a, err := adapterByID(ctx, rows[0].AdapterID)
+	if err != nil || a == nil {
+		return err
+	}
+	collected, err := db.Select[collectedDevice](ctx, collectedDevices+` where d.id = ?`, device)
+	if err != nil || len(collected) == 0 {
+		return err
+	}
+	// Done for whoever deployed the revision, as the deployment's own carrying is; else
+	// for whoever saved it.
+	deployed, err := db.Select[int64](ctx, `select created_by from public.device_adapter_operations
+		where device_adapter_id = ? and revision_uuid = ?::uuid and status = 'applied' and created_by is not null order by id desc limit 1`, a.ID, rows[0].Revision)
+	if err != nil {
+		return err
+	}
+	var actor int64
+	if len(deployed) > 0 {
+		actor = deployed[0]
+	} else if rows[0].CreatedBy != nil {
+		actor = *rows[0].CreatedBy
+	}
+
+	return carryDevice(ctx, a, collected[0], artifacts[0].UUID, decoded(&artifacts[0].Definition), pointMap, actor)
+}
+
+// carryDevice is PointMaps::carryDevice: one device reconfigured for the command points as
+// an activation would configure it, or left as it is and logged when that is refused.
+func carryDevice(ctx context.Context, a *adapterRow, device collectedDevice, artifact string, profile, pointMap php.Value, actor int64) error {
 	parameters := map[string]bool{}
 	for _, parameter := range list(get(profile, "parameters")) {
 		parameters[text(get(parameter, "uuid"))] = true
@@ -188,74 +259,72 @@ func carryCommands(ctx context.Context, a *adapterRow, definition *php.Object, a
 	for _, key := range mapCommands(pointMap) {
 		commands[key] = true
 	}
-	for _, device := range collected {
-		if device.Applied == nil || device.Candidate == nil {
-			continue
+	if device.Applied == nil || device.Candidate == nil {
+		return nil
+	}
+	applied := decoded(device.Applied)
+	reported := map[string]bool{}
+	for _, metric := range list(decoded(device.Metrics)) {
+		if name, isText := get(metric, "name").(string); isText {
+			reported[name] = true
 		}
-		applied := decoded(device.Applied)
-		reported := map[string]bool{}
-		for _, metric := range list(decoded(device.Metrics)) {
-			if name, isText := get(metric, "name").(string); isText {
-				reported[name] = true
-			}
+	}
+	wanted := profileMappings(profile, reported, commands)
+	sameType := text(get(applied, "profile_artifact_uuid")) == artifact
+	if slices.Equal(commanding(list(get(applied, "mappings"))), commanding(wanted)) && (len(commands) == 0 || sameType) {
+		return nil
+	}
+	// Mappings a person chose are kept; a reading they have not mapped is added as an
+	// activation would.
+	kept := map[string]php.Value{}
+	for _, mapping := range list(get(applied, "mappings")) {
+		if parameter := text(get(mapping, "parameter_uuid")); parameters[parameter] {
+			kept[parameter] = mapping
 		}
-		wanted := profileMappings(profile, reported, commands)
-		sameType := text(get(applied, "profile_artifact_uuid")) == artifact.UUID
-		if slices.Equal(commanding(list(get(applied, "mappings"))), commanding(wanted)) && (len(commands) == 0 || sameType) {
-			continue
-		}
-		// Mappings a person chose are kept; a reading they have not mapped is added as an
-		// activation would.
-		kept := map[string]php.Value{}
-		for _, mapping := range list(get(applied, "mappings")) {
-			if parameter := text(get(mapping, "parameter_uuid")); parameters[parameter] {
-				kept[parameter] = mapping
-			}
-		}
-		mappings := php.List{}
-		for _, mapping := range wanted {
-			own, has := kept[text(get(mapping, "parameter_uuid"))]
-			if !has {
-				mappings = append(mappings, mapping)
+	}
+	mappings := php.List{}
+	for _, mapping := range wanted {
+		own, has := kept[text(get(mapping, "parameter_uuid"))]
+		if !has {
+			mappings = append(mappings, mapping)
 
-				continue
-			}
-			carried := php.NewObject()
-			if object, isArray := php.ObjectOf(own); isArray {
-				for _, key := range object.Keys {
-					switch key {
-					case "parameter_uuid", "metric", "conversion_mode", "ingress_conversion":
-						carried.Set(key, object.Values[key])
-					}
+			continue
+		}
+		carried := php.NewObject()
+		if object, isArray := php.ObjectOf(own); isArray {
+			for _, key := range object.Keys {
+				switch key {
+				case "parameter_uuid", "metric", "conversion_mode", "ingress_conversion":
+					carried.Set(key, object.Values[key])
 				}
 			}
-			if _, commanded := mapping.(*php.Object).Get("command_metric"); commanded {
-				carried.Set("command_metric", get(own, "metric"))
-			} else {
-				carried.Set("command_metric", nil)
-			}
-			mappings = append(mappings, carried)
 		}
-		draft := php.NewObject()
-		draft.Set("artifact_uuid", artifact.UUID)
-		draft.Set("candidate_uuid", *device.Candidate)
-		if device.BirthRevision != nil {
-			draft.Set("birth_revision", php.Int(*device.BirthRevision))
+		if _, commanded := mapping.(*php.Object).Get("command_metric"); commanded {
+			carried.Set("command_metric", get(own, "metric"))
 		} else {
-			draft.Set("birth_revision", nil)
+			carried.Set("command_metric", nil)
 		}
-		draft.Set("mappings", mappings)
-		if err := devices.CarryConfiguration(ctx, device.ID, actor, draft); err != nil {
-			refused := input.AnswerOf(err)
-			if refused == nil {
-				return err
-			}
-			// The reason as PHP logs it: the refusal's message.
-			body := string(refused.Body)
-			reason := text(get(decoded(&body), "message"))
-			slog.WarnContext(ctx, "A device keeps its configuration after its data source's command points changed.",
-				"adapter_uuid", a.UUID, "device_uuid", device.UUID, "reason", reason)
+		mappings = append(mappings, carried)
+	}
+	draft := php.NewObject()
+	draft.Set("artifact_uuid", artifact)
+	draft.Set("candidate_uuid", *device.Candidate)
+	if device.BirthRevision != nil {
+		draft.Set("birth_revision", php.Int(*device.BirthRevision))
+	} else {
+		draft.Set("birth_revision", nil)
+	}
+	draft.Set("mappings", mappings)
+	if err := devices.CarryConfiguration(ctx, device.ID, actor, draft); err != nil {
+		refused := input.AnswerOf(err)
+		if refused == nil {
+			return err
 		}
+		// The reason as PHP logs it: the refusal's message.
+		body := string(refused.Body)
+		reason := text(get(decoded(&body), "message"))
+		slog.WarnContext(ctx, "A device keeps its configuration after its data source's command points changed.",
+			"adapter_uuid", a.UUID, "device_uuid", device.UUID, "reason", reason)
 	}
 
 	return nil

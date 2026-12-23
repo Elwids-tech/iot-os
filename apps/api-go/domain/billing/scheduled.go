@@ -322,6 +322,12 @@ func endIfDue(ctx context.Context, account int64, asOf time.Time) (bool, error) 
 	return done, err
 }
 
+// EndTrialIfDue is Trials::endIfDue for the usage counts: overage counted between a
+// trial's end and the hourly run is priced on what follows the trial.
+func EndTrialIfDue(ctx context.Context, account int64, asOf time.Time) (bool, error) {
+	return endIfDue(ctx, account, asOf)
+}
+
 // RetentionWarnings is `billing:retention-warnings`: owners hear 7 days before a
 // shortened telemetry retention takes effect, once per organization and day. It
 // answers how many warnings went out.

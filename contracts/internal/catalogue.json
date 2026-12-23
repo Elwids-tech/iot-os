@@ -16,7 +16,7 @@
       "services/runtime/internal/storage/connectivity_integration_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Domain/Connectivity/ConnectivityProjectionTest.php"
+      "apps/api-go/tests/feature/shared_contracts_test.go"
     ]
   },
   {
@@ -32,7 +32,7 @@
     "reading": "tolerant",
     "live_check": "none",
     "producer_tests": [
-      "apps/api/tests/Feature/Domain/Connectivity/ConnectivityProjectionTest.php"
+      "apps/api-go/tests/feature/shared_contracts_test.go"
     ],
     "consumer_tests": [
       "services/runtime/internal/app/control_test.go"
@@ -52,7 +52,7 @@
     "reading": "tolerant",
     "live_check": "none",
     "producer_tests": [
-      "apps/api/tests/Feature/Domain/Connectivity/ConnectivityProjectionTest.php"
+      "apps/api-go/tests/feature/shared_contracts_test.go"
     ],
     "consumer_tests": [
       "services/runtime/internal/app/control_test.go"
@@ -75,7 +75,7 @@
       "services/runtime/internal/storage/usage_integration_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Domain/Billing/DataPointReportsTest.php"
+      "apps/api-go/tests/feature/shared_contracts_test.go"
     ]
   },
   {
@@ -94,7 +94,7 @@
       "services/runtime/internal/devices/stream_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Domain/Integrations/TelemetryStreamTest.php",
+      "apps/api-go/tests/feature/shared_contracts_test.go",
       "packages/integration-sdk/test/stream.test.mjs"
     ]
   },
@@ -112,7 +112,7 @@
       "services/runtime/internal/devices/stream_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Domain/Integrations/TelemetryStreamTest.php",
+      "apps/api-go/tests/feature/shared_contracts_test.go",
       "packages/integration-sdk/test/stream.test.mjs"
     ]
   },
@@ -130,7 +130,7 @@
       "services/runtime/internal/devices/stream_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Domain/Integrations/TelemetryStreamTest.php",
+      "apps/api-go/tests/feature/shared_contracts_test.go",
       "packages/integration-sdk/test/stream.test.mjs"
     ]
   },
@@ -145,11 +145,11 @@
     "reading": "tolerant",
     "live_check": "none",
     "producer_tests": [
-      "apps/api/tests/Feature/Domain/Integrations/TelemetryStreamTest.php",
+      "apps/api-go/tests/feature/shared_contracts_test.go",
       "services/runtime/internal/devices/stream_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Domain/Integrations/TelemetryStreamTest.php",
+      "apps/api-go/tests/feature/shared_contracts_test.go",
       "packages/integration-sdk/test/stream.test.mjs"
     ]
   },
@@ -164,11 +164,9 @@
     "reading": "tolerant",
     "live_check": "none",
     "producer_tests": [
-      "apps/api/tests/Feature/Support/Build/BuildInformationTest.php",
       "apps/api-go/tests/feature/build_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Support/Build/BuildInformationTest.php",
       "apps/api-go/tests/feature/build_test.go"
     ]
   },

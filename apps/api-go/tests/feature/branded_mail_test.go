@@ -12,8 +12,8 @@ import (
 )
 
 // Mail about an organization in its billing account's brand (spec 041, Part 17b; spec
-// 036, research R11), replayed in the order tooling/api-go/record/branded-mail.php asked
-// the PHP application: each mail sent is compared with PHP's, sender, recipient,
+// 036, research R11), replayed in the order the PHP application was
+// asked: each mail sent is compared with PHP's, sender, recipient,
 // subject, HTML and text. Portal addresses are on throughout: the recorder released the
 // account's own addresses, so the steps PHP took with them off are the same here.
 func Test_branded_mail(t *testing.T) {

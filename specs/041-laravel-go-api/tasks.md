@@ -245,7 +245,7 @@ As built in pull request 2b:
 
 ## Phase 3: A first slice, measured (pull request 3) — User Story 3 (P2)
 
-- [ ] T034 [US3] Organization context and membership middleware; the permission
+- [x] T034 [US3] Organization context and membership middleware; the permission
   constants with a test against the seeded `permissions` table; policy helpers that
   refuse what is not ported yet (staff access, impersonation); the review of the
   maintainers' permission port recorded in DEPENDENCIES.md (FR-009, FR-024)
@@ -558,7 +558,7 @@ Notes from building Phase 4:
 
 ## Phase 5: Organizations — User Story 4 (P2)
 
-- [ ] T051 [US4] Port Administration by the recipe (organizations, members,
+- [x] T051 [US4] Port Administration by the recipe (organizations, members,
   invitations, the admin routes)
 
   Part 5a ported an organization's context (`v1.organizations.context`, with the
@@ -638,14 +638,14 @@ Notes from building Phase 4:
   longer answer 500, and the contract lists the message-only 422 of an unconfirmed
   reduction. A change is queued in the outbox for the runtime; this build does not
   publish the outbox yet (T063), so the runtime hears of it once PHP's workers run.
-- [ ] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
-- [ ] T053 [P] [US4] Port Audit by the recipe
-- [ ] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the
+- [x] T052 [US4] Port Authorization by the recipe (roles, grants, scopes)
+- [x] T053 [P] [US4] Port Audit by the recipe
+- [x] T054 [US4] Port Shared, staff access and impersonation by the recipe; remove the
   Phase 3 refusals
 
 ## Phase 6: Places and reference — User Story 4 (P2)
 
-- [ ] T055 [US4] Port Entities by the recipe
+- [x] T055 [US4] Port Entities by the recipe
   Part 13b (#433) ported the hierarchy's types and presets: types listed (the Site type made
   on first use), made, changed and deleted with their rules and messages, and the
   built-in presets previewed and applied (a type name taken gets the preset's name in
@@ -681,7 +681,7 @@ Notes from building Phase 4:
   readings, which are unknown when the runtime cannot answer. A device's
   `parameters/{parameter}` is a parameter UUID, so the profile-parameter binding now
   applies only under `device-profiles/`.
-- [ ] T056 [P] [US4] Port Geospatial by the recipe
+- [x] T056 [P] [US4] Port Geospatial by the recipe
   Part 13a (#430) ported the portal's geofences, location bindings and map: geofences
   listed, read, saved and turned on in one request, their activation and events read
   and a failed device retried; a device's location binding listed and saved; the map
@@ -691,7 +691,7 @@ Notes from building Phase 4:
   does for `array:` rules with keys. The contract lists store's 409 and 422, update's
   422, retry's 409 and a location binding's message-only 422. Events at the same
   moment list the later recorded first, in PHP too (it had no tie-break).
-- [ ] T057 [P] [US4] Port Overview, Help and Connectivity by the recipe
+- [x] T057 [P] [US4] Port Overview, Help and Connectivity by the recipe
   Part 13h ports Help (3 operations: a section's page, the article list and search,
   an article). The pre-build step embeds `apps/api/resources/help`; the build checks
   the library as HelpCatalog does and renders it with goldmark, whose HTML matched
@@ -699,7 +699,7 @@ Notes from building Phase 4:
 
 ## Phase 7: Devices — User Story 4 (P2)
 
-- [ ] T058 [US4] Port Devices by the recipe (the rest of it, commands and overrides
+- [x] T058 [US4] Port Devices by the recipe (the rest of it, commands and overrides
   included)
 
   Part 8k opens device commands: the list, preparing, sending, confirming and
@@ -739,7 +739,7 @@ Notes from building Phase 4:
   configuration hash). Recording it found a 500 in PHP: a command metric the source
   never reported was read for its datatype; now the validation error it already
   earned. Next: discovery and onboarding (D3).
-- [ ] T059 [US4] Port DeviceProfiles by the recipe
+- [x] T059 [US4] Port DeviceProfiles by the recipe
   Part 12l-3a ports the studio's reads (`domain/profiles`): the profile list (every
   word of the search in the name, code, category or description; archived profiles
   only when asked for; with Device.view, how many unarchived devices use any of its
@@ -798,8 +798,8 @@ Notes from building Phase 4:
   approved and saved under the draft lock (or the profile made from an identity),
   audited, and the assistant asked to continue. As on PHP, the assistant's write does
   not record its identity change in the profile's activity.
-- [ ] T060 [P] [US4] Port Firmware by the recipe
-- [ ] T061 [US4] Device moves and their continuing job, with history following the
+- [x] T060 [P] [US4] Port Firmware by the recipe
+- [x] T061 [US4] Device moves and their continuing job, with history following the
   device as on PHP
 
   Part 13h ports the reads of device moves (3 operations): where a person may move an
@@ -844,11 +844,11 @@ Notes from building Phase 4:
 
 ## Phase 8: Runtime — User Story 4 (P2)
 
-- [ ] T062 [US4] The internal API the runtime and adapter manager call, tested against
+- [x] T062 [US4] The internal API the runtime and adapter manager call, tested against
   every case in contracts/internal (FR-008)
-- [ ] T063 [US4] Outbox, inbox ledgers, the control claim and their pruning, with the
+- [x] T063 [US4] Outbox, inbox ledgers, the control claim and their pruning, with the
   idempotency tests ported
-- [ ] T064 [US4] On a Go build: `./taskw devices:test` and the device verification
+- [x] T064 [US4] On a Go build: `./taskw devices:test` and the device verification
   scripts pass unedited (FR-021)
 
   Part 8a opened what the runtime needs to collect its work from this build (T062 and
@@ -954,7 +954,7 @@ Notes from building Phase 4:
 
 ## Phase 9: Adapters — User Story 4 (P2)
 
-- [ ] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked
+- [x] T065 [US4] Port DeviceAdapters by the recipe, with its encrypted secrets checked
   in both directions
   Part 13a ports what a person reads of an organization's data sources: the adapter
   list, profiles, one adapter with its revision and checklist, credentials, proposals,
@@ -1060,16 +1060,16 @@ Notes from building Phase 4:
   16d now redeploy as PHP does, and a data source still being deployed is followed up
   by the FollowWriteSwitches job. Moving a device an OPC UA adapter feeds, and a birth
   reconfiguring a collected device (PointMaps::carryAfterBirth), are still refused.
-- [ ] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
+- [x] T066 [US4] The `device-adapters` worker: deploy, activate sources, sync webhook
   routes, follow write switches
-- [ ] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
+- [x] T067 [US4] On a Go build: the HTTP adapter, OPC UA and webhook verification
   scripts pass unedited
 
 ## Phase 10: Automation and alerts — User Story 4 (P2)
 
-- [ ] T068 [US4] Port Automation by the recipe, with the `automation:work` command
+- [x] T068 [US4] Port Automation by the recipe, with the `automation:work` command
 - [x] T069 [US4] The `alerts` worker and alert emails (push is T070's)
-- [ ] T070 [US4] Port Notifications by the recipe; web push with a module chosen under
+- [x] T070 [US4] Port Notifications by the recipe; web push with a module chosen under
   the review rule, against the push subscriptions PHP stored (alert pushes and
   summaries are sent, Part 8j, on the standard library; the API is left)
 
@@ -1407,7 +1407,7 @@ Notes from building Phase 4:
   (broker, webhook or polling) and decoder tests where data sources are on. A runtime
   that cannot answer leaves the reading quality unknown; one that finds the request
   invalid refuses the call. Every tool in `contracts/agents/tools.json` now runs in Go.
-- [ ] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
+- [x] T077 [US4] Port Assistant by the recipe, with the `assistant` worker, provider
   keys and recovery; proposals still wait for a person's approval
   Part 12i ports the admin AI assistant page: the provider, model, spend limits and
   keys in effect (saved first, then the environment), saving them with the page's
@@ -1466,7 +1466,7 @@ Notes from building Phase 4:
 
 ## Phase 13: Money and growth — User Story 4 (P2)
 
-- [ ] T078 [US4] Port Billing by the recipe: accounts, plans, allowances, the payment
+- [x] T078 [US4] Port Billing by the recipe: accounts, plans, allowances, the payment
   provider and its webhooks, in test mode
   Part 13a ports the platform's billing catalog: tax rates, the operator's billing
   settings and plans (14 operations, `domain/billing`). A plan's allowances are
@@ -1782,11 +1782,13 @@ Notes from building Phase 4:
   host but APP_URL's, the runtime's calls among them; and a release's PHP role could not
   read this build's queue, so the way back failed.
 - [ ] T088 [US5] Seven days on a Go build with live devices, compared with the PHP
-  build's seven days before (SC-007)
-- [ ] T089 [US5] Write specs/041-laravel-go-api/switch-record.md and the operations
+  build's seven days before (SC-007). The trial has run on a deployment since 2026-12-16;
+  the comparison was not made before the owner's decision (T090).
+- [x] T089 [US5] Write specs/041-laravel-go-api/switch-record.md and the operations
   guide for the switch and the way back
-- [ ] T090 [US5] Give the switch record to the owner. The switch itself is their
-  decision and a pull request outside these tasks (FR-026, FR-028)
+- [x] T090 [US5] Give the switch record to the owner. The switch itself is their
+  decision and a pull request outside these tasks (FR-026, FR-028). Decided 2026-12-22:
+  [ADR-065](../../docs/adr/ADR-065-php-retired.md) removes the PHP application.
 
 ## Dependencies
 

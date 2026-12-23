@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/adapters/v1/opcua-request.v1.schema.json",
   "title": "OPC UA manager request",
-  "description": "What Laravel sends to each of the adapter manager's OPC UA routes (spec 038, specs/038-opc-ua-connector/contracts/manager-api.md): the connection, its secrets, the organization's private ranges and the platform's own ranges, plus what the route needs (parent and cursor for /opcua/browse, points for /opcua/read, root and text for /opcua/search). Producer: Connections in apps/api. Consumer: services/adapters/lib/opcua/routes.cjs.",
+  "description": "What the API sends to each of the adapter manager's OPC UA routes (spec 038, specs/038-opc-ua-connector/contracts/manager-api.md): the connection, its secrets, the organization's private ranges and the platform's own ranges, plus what the route needs (parent and cursor for /opcua/browse, points for /opcua/read, root and text for /opcua/search). Producer: the API (apps/api-go/domain/adapters/connection.go). Consumer: services/adapters/lib/opcua/routes.cjs.",
   "type": "object",
   "properties": {
     "connection": {

@@ -11,15 +11,13 @@ Passing tests and typechecks do not update what Docker serves.
 | --- | --- | --- |
 | TypeScript + Go static checks | `./taskw lint` | `pnpm lint` (turbo: `tsc` everywhere, plus the design-system guardrails in portal and admin) and `go vet ./...` |
 | TypeScript + Go tests | `./taskw test` | `pnpm test` (turbo: Vitest in portal, ui, charts; admin Playwright with a Vite dev server; integration-sdk and vertical-demo node tests) and `go test ./...` |
-| Laravel tests | `cd apps/api && php artisan test --compact` | Not part of `./taskw test`. Use `--filter=DashboardTest` etc. for one area. Responses are checked against the API contract ([below](#api-contract-checks)) |
-| API contract coverage | `cd apps/api && php artisan contract:coverage` | After a full `php artisan test`; reads the record the suite wrote |
-| Go only | `./taskw runtime:test` | |
-| Go build of the API | `tooling/api-go/prepare-test-db`, then `cd apps/api-go && GOWORK=off go test -count=1 ./...` | Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server with TimescaleDB. Not part of `./taskw test` ([below](#go-build-of-the-api)) |
-| Progress of the Go build | `node tooling/api-conformance.mjs --report` | After the Go tests. `--stack http://127.0.0.1:8001` probes a running build of either kind |
-| Speed and memory of the first slice | `node tooling/measure-api.mjs --targets php,octane`, switch to Go, `--targets go --write` | Builds and runs bench containers beside the dev stack; writes `specs/041-laravel-go-api/measurements.md` |
-| Leak test of a running build | `node tooling/verify-api-isolation.mjs --requests 10000` | Either build; reads seeded people's data, writes nothing ([below](#go-build-of-the-api)) |
+| Runtime only | `./taskw runtime:test` | |
+| API | `tooling/api-go/prepare-test-db`, then `cd apps/api-go && GOWORK=off go test -count=1 ./...` | Needs `API_GO_TEST_DATABASE_URL`, a superuser on a throwaway PostgreSQL server with TimescaleDB. Not part of `./taskw test` ([below](#the-api)) |
+| API static checks | `cd apps/api-go && gofmt -l . && GOWORK=off go vet ./...` | Not part of `./taskw lint`. `gofmt -l` must print nothing |
+| API contract | `node tooling/contracts/check-openapi.mjs` | The document is written by hand; `--write` puts it in its written form ([below](#the-api)) |
+| API conformance | `node tooling/api-conformance.mjs --report` | After the API's tests: every operation must be `correct`. `--stack http://127.0.0.1:8001` probes a running API |
+| Leak test of a running API | `node tooling/verify-api-isolation.mjs --requests 10000` | Reads seeded people's data, writes nothing ([below](#the-api)) |
 | Portal/admin only | `pnpm --filter @iot-os/portal lint`, `pnpm --filter @iot-os/portal test` | Same for `@iot-os/admin` |
-| Help articles | `cd apps/api && php artisan help:validate` | Also runs in API image builds |
 | Contracts | `.local/devices/python/bin/python tooling/verify-devices-contracts.py` | Schemas, fixtures, cases and catalogues ([contract checker](#contract-checker)) |
 | Contract checker tests | `python3 -m unittest discover -s tooling/contracts -p 'test_*.py'` | Needs `jsonschema==4.26.0` |
 | Release tooling | `python3 -m unittest discover -s tooling/release -p 'test_*.py'` | Needs PyYAML |
@@ -27,28 +25,28 @@ Passing tests and typechecks do not update what Docker serves.
 | Documentation links | `python3 tooling/docs/check_links.py` | Relative links and #anchors resolve (GitHub slug rules) and every doc is reachable from `docs/README.md`; tests in `tooling/docs/` |
 
 [CI](../../.github/workflows/ci.yml) runs on every pull request and on pushes to
-`main`: the API job (Pint, help articles, the API contract gates and the PHP suite
-on PostgreSQL with TimescaleDB), Go tests against TimescaleDB and NATS, the
-TypeScript typechecks, lint, unit tests and builds, the portal specs that mock the
-API, the adapter sandbox, and the Python tooling tests, contract checker and
-documentation link check. The end-to-end specs run as three jobs side by side (the
-portal's mocked specs in two halves, then the installable app with admin), and the
-required check `Portal and admin end-to-end (mocked API)` is a job that passes when
-all three did: main's ruleset names its checks, so a job it requires keeps its name
-when the work behind it is split. A pull request runs only the jobs its changes can affect
+`main`: the API's suite ([`api-go.yml`](../../.github/workflows/api-go.yml): `gofmt`,
+`go vet`, module drift, `govulncheck`, the contract check, its tests on PostgreSQL with
+TimescaleDB, conformance and an image build), the runtime's Go tests against TimescaleDB
+and NATS, the TypeScript typechecks, lint, unit tests and builds, the portal specs that
+mock the API, the adapter sandbox, and the Python tooling tests, contract checker and
+documentation link check. The API's suite also runs every night.
+
+The end-to-end specs run as three jobs side by side (the portal's mocked specs in two
+halves, then the installable app with admin). `main`'s ruleset names the checks it
+requires, so a required check keeps its name when the work behind it moves:
+`Portal and admin end-to-end (mocked API)` passes when those three jobs did, and
+`API (PostgreSQL)` when the API's suite did.
+
+A pull request runs only the jobs its changes can affect
 ([`changed_areas.py`](../../tooling/ci/changed_areas.py)). A push to `main` runs them
-all but the PHP suite and the simulator tests: each is skipped when nothing it checks
-has changed since the last commit where it passed on `main`; after a failed or cancelled
-run the next push runs it again, whatever that push changes. The Go build of the API
-([`api-go.yml`](../../.github/workflows/api-go.yml): gofmt, `go vet`, module drift,
-`govulncheck`, its tests on a database the PHP migrations prepared, the progress
-check and an image build) runs when a change touches the Go application, its tooling,
-its image or the claim both applications share, on every push to `main`, and every
-night. A pull request that changes the PHP application alone does not run it.
+all but the simulator tests, which are skipped when nothing they check has changed since
+the last commit where they passed on `main`; after a failed or cancelled run the next
+push runs them again, whatever that push changes.
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) runs on `v*`
 tags and manual dispatch. It runs CI only for what `main`'s CI has not already passed
 on the same commit
-([`ci_reuse.py`](../../tooling/release/ci_reuse.py): nothing, the Go build's suite
+([`ci_reuse.py`](../../tooling/release/ci_reuse.py): nothing, the API's suite
 alone, or all of CI for a commit not on `main`, a red run, or any doubt). While
 `main`'s CI on the commit is still running, it waits for that run, up to 40 minutes,
 instead of running the same suites beside it. Then come the live adapter protocol test
@@ -62,8 +60,8 @@ checks [`contracts/`](../../contracts/README.md) and prints counts per directory
 It finds every `*.schema.json` under a `v<N>/` directory or `contracts/internal/`
 and validates only files that have a schema beside them: `<stem>.fixture.json` and
 `<stem>.cases.json`. Fixtures without a schema (`expressions.fixture.json`,
-`conversions.fixture.json`, `simulation.expected.json`) are checked by the Go and
-PHP tests instead. For each schema it checks that:
+`conversions.fixture.json`, `simulation.expected.json`) are checked by the
+API's and the runtime's tests instead. For each schema it checks that:
 
 - the schema is Draft 2020-12, its `$id` is its path, and every `$ref` resolves;
 - the fixture validates against the closed schema; a schema with only `$defs` needs
@@ -88,163 +86,103 @@ checker at another checkout. Its unit tests are in
 
 ## Contract assertions
 
-The Go and PHP suites validate messages with the services' contract registries
-([contracts/README.md](../../contracts/README.md#validators-in-the-services)),
-always against the repository's `contracts/` directory. A contract is named by its
-catalogue id (`device.applied.v1`), its schema path (`devices/v1/command.schema.json`)
-or its `$id`.
+The API's and the runtime's tests validate messages with the services' contract
+registries ([contracts/README.md](../../contracts/README.md#validators-in-the-services)),
+always against the repository's `contracts/` directory. The runtime names a contract by
+its catalogue id (`device.applied.v1`), its schema path
+(`devices/v1/command.schema.json`) or its `$id`; the API by its schema path.
 
-| Need | Go (`internal/contracts/contractstest`) | PHP (`use Tests\Support\AssertsContracts;`) |
+| Need | Runtime (`internal/contracts/contractstest`) | API (`app/tests`) |
 | --- | --- | --- |
-| What a producer sends conforms to the closed schema | `contractstest.AssertProduced(t, id, value)` | `$this->assertProduced($id, $value)`, or `assertProducedJson($id, $body)` for a raw body |
-| Every example with its expected verdict | `contractstest.Cases(t, id)`: the fixture, then each case; `c.Accepted(contracts.Strict)` / `contracts.Tolerant` | `self::contractCases($id)`, keyed by name for a data provider; `$case->accepted(ContractMode::Strict)` |
-| Validate directly | `contractstest.Registry(t).Validate(id, value, mode)` | `(new ContractValidator)->validate($id, $value, $mode)` |
+| What a producer sends conforms to the closed schema | `contractstest.AssertProduced(t, id, value)` | `tests.AssertConforms(t, tests.SharedSchema(t, path), body)` |
+| Every example with its expected verdict | `contractstest.Cases(t, id)`: the fixture, then each case; `c.Accepted(contracts.Strict)` / `contracts.Tolerant` | `tests.AssertCases(t, schemaFile, casesFile)`, both under `contracts/internal` |
+| Validate directly | `contractstest.Registry(t).Validate(id, value, mode)` | `contracts.Load(dir, path)`, then `schema.Validate(value)` (`app/support/contracts`) |
 
 A failed producer assertion names the contract and each failing keyword and
-location, for example `required at /payload (missing generation)`. PHP values are
-judged by their JSON encoding, where an empty array is `[]`; assert a raw body when
-an empty object matters. A reader-code case (envelope family) counts as accepted by
-the schema: the envelope reader, not the schema, refuses it.
-[`registry_test.go`](../../services/runtime/internal/contracts/registry_test.go) and
-[`ContractValidatorTest`](../../apps/api/tests/Unit/Support/ContractValidatorTest.php)
-check every fixture and case in both modes on each side.
-Producer and consumer tests that use them live next to the code they exercise, for
-example [`DriftedControlMessageTest`](../../apps/api/tests/Feature/Domain/Devices/Contracts/DriftedControlMessageTest.php)
-(control messages Laravel writes) and
+location, for example `required at /payload (missing generation)`. A reader-code case
+(envelope family) counts as accepted by the schema: the envelope reader, not the schema,
+refuses it.
+[`registry_test.go`](../../services/runtime/internal/contracts/registry_test.go) checks
+every fixture and case in both modes. Producer and consumer tests live next to the code
+they exercise, for example
+[`shared_contracts_test.go`](../../apps/api-go/tests/feature/shared_contracts_test.go)
+(messages the API writes) and
 [`contracts_drift_test.go`](../../services/runtime/internal/app/contracts_drift_test.go)
 (the runtime decoding every accepted example).
 
-## Laravel
+## The API
 
-[`phpunit.xml`](../../apps/api/phpunit.xml) defaults to in-memory SQLite; the
-process environment can select PostgreSQL instead, as CI does. `tests/TestCase.php`
-refuses any database except SQLite `:memory:` or a PostgreSQL database whose name
-ends in `_test`, so tests never touch the development database. CI runs the suite
-on PostgreSQL with TimescaleDB and is authoritative: SQLite hides Postgres-only
-failures such as invalid-UUID casts ([gotchas](gotchas.md#data-and-api-contracts)).
-To run it the same way locally, start a throwaway database and point the suite at
-it:
-
-```sh
-docker run -d --rm --name api-test-pg --tmpfs /var/lib/postgresql/data \
-  -e POSTGRES_DB=iot_os_test -e POSTGRES_USER=iot_os_test -e POSTGRES_PASSWORD=iot_os_test \
-  -p 127.0.0.1:55432:5432 timescale/timescaledb:2.29.2-pg17
-cd apps/api && DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=55432 DB_DATABASE=iot_os_test \
-  DB_USERNAME=iot_os_test DB_PASSWORD=iot_os_test php artisan test --compact
-docker rm -f api-test-pg
-```
-
-AI providers are faked; no test spends provider credit.
-
-### API contract checks
-
-Every response the suite receives from an `/api/v1` or `/api/integration/v1` route
-is checked against [`contracts/openapi/openapi.json`](../reference/api.md#contract)
-(gate G4 in the
-[spec 001 CI gates](../../specs/001-openapi-contract/contracts/ci-gate.md)).
-`tests/TestCase.php` listens for `RequestHandled` and finds the operation from the
-route Laravel matched, so there is nothing to call in a test:
-
-- the status must be one the operation documents;
-- for an operation not on `contracts/openapi/pending-schemas.json`, documented
-  required headers (such as `Retry-After` on 429) must be present, documented headers
-  must match their schema (`Cache-Control` containing `no-store` on integration
-  responses), and the body must match the documented content type and JSON schema
-  (opis/json-schema, JSON Schema 2020-12; `../` references resolve into
-  `contracts/`). Pending operations get the status check only.
-
-A mismatch fails the test that made the request, naming the operation, status and
-JSON pointer:
-
-```text
-contract G4: GET /v1/organizations/{organization}/things/{thing} 200: /data/created_by: expected integer, got string
-  fix: correct the response in contracts/openapi/supplements/<domain>.yaml and run php artisan contract:export; ...
-```
-
-The platform's behaviour is the truth: fix the contract (a supplement, then
-`php artisan contract:export`) and add a row to the
-[drift log](../../specs/001-openapi-contract/drift-log.md); a platform bug is
-recorded for a separate change. A test that produces an undocumented response on
-purpose opts out with `#[WithoutContractCheck('reason')]`
-(`Tests\Support\Contract\WithoutContractCheck`) on the test method. The checks read
-the committed contract and never export it, so run `php artisan contract:export`
-first when you change a route or supplement. `Event::fake()` with no event list
-swallows `RequestHandled` and silently turns the checks off for that test; fake only
-the events the test asserts on.
-
-The suite also records each (operation, status) pair it checked, and each opt-out,
-in `apps/api/storage/framework/testing/contract-coverage.json` (git-ignored, emptied
-at the start of every run). `php artisan contract:coverage` then fails when a
-required pair was never checked: a 2xx for every fully described `api/v1`
-operation, and a 2xx, 401, 403 and 404 (plus 422 with input) for every integration
-operation once `scramble.contract.require_integration_coverage` is on. It prints the
-opt-outs with their reasons. Run it after the full suite; a filtered run records
-only what it ran.
-
-## Go build of the API
-
-The Laravel Go application in `apps/api-go` ([spec 041](../../specs/041-laravel-go-api/spec.md))
-is tested on the schema a stack has, and measured against the public contract.
+`apps/api-go` is tested on the schema a stack has, and held to the public contract.
 
 ```sh
 export API_GO_TEST_DATABASE_URL='postgres://<superuser>@127.0.0.1:<port>/postgres?sslmode=disable'
 tooling/api-go/prepare-test-db
 (cd apps/api-go && GOWORK=off go test -count=1 ./...)
-node --test tooling/api-go/operation-hash.test.mjs tooling/api-conformance.test.mjs
+node tooling/contracts/check-openapi.mjs
 node tooling/api-conformance.mjs --report
 ```
 
+A throwaway server, removed with everything in it when you stop it:
+
+```sh
+docker run -d --rm --name api-test-pg --tmpfs /var/lib/postgresql/data \
+  -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 timescale/timescaledb:2.29.2-pg17
+export API_GO_TEST_DATABASE_URL='postgres://postgres:postgres@127.0.0.1:55432/postgres?sslmode=disable'
+```
+
 - **The test database.** [`prepare-test-db`](../../tooling/api-go/prepare-test-db)
-  builds the template `api_go_template` on a throwaway server in seconds: the frozen
-  PHP answers with their schema and permissions (below), any PHP migration written
-  since, the runtime's migrations and the Go application's role. It needs PHP only when
-  a migration or a permission is newer than the frozen file, and does nothing when the
-  template already matches the checkout. Each test package copies it with
+  builds the template `api_go_template` in seconds: the recorded answers with their
+  schema (below), the platform's migrations, the runtime's schema and the API's role. It
+  needs Go and Node, and does nothing when the template already matches the checkout;
+  `--force` rebuilds it. Each test package copies it with
   `CREATE DATABASE ... TEMPLATE`. Never point it at a stack's server.
-- **The contract check.** Every response a test receives for an operation the build
-  serves is validated against `contracts/openapi/openapi.json`; a wrong body or an
-  undocumented status fails the test. Each response is also written to
-  `apps/api-go/storage/conformance/` (ignored by git).
-- **Frozen PHP answers.** A small cast of people and organizations, the requests sent
-  to the PHP application as them and each answer are in
-  `apps/api-go/tests/template/frozen.sql.gz`, a compressed `pg_dump`. A Go test replays
-  one (`browser.Replay("login.owner")` in `apps/api-go/tests/examples.go`) and fails
-  where the status, the headers a client acts on (cache, rate limit, cross-origin), the
-  cookie names or the body differ. The application under test is told it is the moment
-  they were recorded, so they do not age. A change to what PHP answers does not reach
-  these tests any more. [`record-examples.php`](../../tooling/api-go/record-examples.php)
-  is what asked PHP: `prepare-test-db --record` runs it again (about ten minutes, with
-  PHP and `pg_dump`) and writes the file anew. A new operation is built in Go only, and
-  its tests assert the answers themselves
-  ([ADR-060](../adr/ADR-060-new-work-in-the-go-build.md)). The mails PHP rendered are in
-  `apps/api-go/tests/feature/testdata/php`; `API_GO_RECORD_PHP=1` asks for them again.
-- **The progress check.** [`tooling/api-conformance.mjs`](../../tooling/api-conformance.mjs)
-  joins the contract, the routes outside it
-  (`contracts/openapi/unlisted-routes.json`), the gate list
-  (`apps/api-go/conformance/ported.json`) and that record
-  ([contract](../../specs/041-laravel-go-api/contracts/conformance.md)). Each operation
-  is `correct`, `wrong`, `behind` (its contract changed after it was ported, so it is
-  closed) or `not_ported`. `--report` exits 1 on any `wrong`; `--against <ref>` also
-  fails when an operation that was on the gate list at that commit is no longer
-  correct. For a route of the contract it also compares who must be signed in and the
-  rate limits, from the table the Go routes are registered from; an operation whose
-  response the contract does not describe yet needs a test that matched a recorded PHP
-  example; and one that still refuses a part (`not_yet` on the gate list) is reported
-  as partly served.
-- **A running build.** `node tooling/api-conformance.mjs --stack <url>` reads
+- **The contract check.** Every response a test receives is validated against
+  `contracts/openapi/openapi.json`; a wrong body or an undocumented status fails the
+  test. Each response is also written to `apps/api-go/storage/conformance/` (ignored by
+  git).
+- **The contract itself** is edited by hand, in the change that alters the API.
+  [`check-openapi.mjs`](../../tooling/contracts/check-openapi.mjs) holds the document to
+  its rules: one fixed order (`--write` applies it), every reference resolving, an
+  `operationId`, audience and known security scheme on each operation, and every success
+  body described to the last field unless the operation is marked
+  `x-schema-status: pending`. `--base origin/main`, as CI runs it on a pull request, also
+  refuses a new pending operation.
+- **Recorded answers.** A small cast of people and organizations, requests sent as them
+  and the answer to each are in `apps/api-go/tests/template/frozen.sql.gz`, a compressed
+  `pg_dump`. They were recorded from the PHP application before it was removed
+  ([ADR-065](../adr/ADR-065-php-retired.md)) and are what existing clients and stored
+  data rely on. A test replays one (`browser.Replay("login.owner")`) and fails where the
+  status, the headers a client acts on (cache, rate limit, cross-origin), the cookie
+  names or the body differ. The application under test is told it is the moment they were
+  recorded, so they do not age. Nothing records them again: when an answer is meant to
+  change, add an SQL file under
+  [`tests/template/changes`](../../apps/api-go/tests/template/changes/README.md). The
+  mails in `apps/api-go/tests/feature/testdata/php` are edited by hand in the same way.
+- **New behaviour** gets an ordinary test that says what it expects.
+- **Conformance.** [`tooling/api-conformance.mjs`](../../tooling/api-conformance.mjs)
+  joins the contract, the routes outside it (`contracts/openapi/unlisted-routes.json`),
+  the list of served operations (`apps/api-go/conformance/ported.json`) and the
+  responses the tests received
+  ([rules](../../specs/041-laravel-go-api/contracts/conformance.md)). `--report` exits 1
+  unless every operation is `correct`. One is `behind` when its contract changed after
+  its entry in `ported.json` was written, and the API then answers it with `501`: update
+  the code and its tests, then write the hash `--hash <operation>` prints into its entry.
+  `--against <ref>` also fails when an operation that was served at that commit no longer
+  is. For a route of the contract it also compares who must be signed in and the rate
+  limits with the table the routes are registered from.
+- **A running API.** `node tooling/api-conformance.mjs --stack <url>` reads
   `/health/build` and requests every operation without credentials: a closed one must
-  answer the not-available response, an open one anything else. Run it against both
-  builds after a switch; on a PHP build nothing may be closed. Writes to an open
+  answer the not-available response, an open one anything else. Writes to an open
   operation are not sent.
 - **The leak test.** `node tooling/verify-api-isolation.mjs --requests 10000` signs in
   two seeded people of different organizations, reads each one's devices and
   dashboards, and has each ask for the other's at least that many times, through the
-  other's organization and through their own (SC-006). Any 2xx for the other's data,
-  or any answer carrying one of the other's UUIDs it was not asked about, fails it. A
-  Go build that does not list dashboards yet needs them from an earlier PHP run:
-  `--save targets.json` there, `--targets targets.json` on the Go build.
+  other's organization and through their own. Any 2xx for the other's data, or any
+  answer carrying one of the other's UUIDs it was not asked about, fails it.
 
-## Go runtime
+AI providers are faked; no test spends provider credit.
+
+## Runtime
 
 `go test ./...` runs unit and contract tests. Database and broker integration
 tests skip unless `DEVICE_TEST_DATABASE_URL` and `DEVICE_TEST_NATS_URL` point at
@@ -273,15 +211,11 @@ Accessibility checks use axe; wait for animations to finish before scanning.
 ./taskw devices:test     # run everything, then tear down
 ./taskw devices:serve    # keep it running for manual review (Ctrl-C to stop)
 node tooling/test-devices.mjs --automation-only   # DAG automation path only
-node tooling/test-devices.mjs --automation-only --switch-to-go   # automations on the Go build
 ```
 
-`IOT_API_BUILD=go` serves the whole run from the Go build of the API (spec 041);
-`--switch-to-go` onboards the devices on PHP and switches to Go before the
-automation checks, the way a stack switches. Either needs `psql` on the `PATH`.
-The run's mail and browser pushes land in its own SMTP server and push service
-(`mail/` and `push/` in the printed directory), so the automation check follows its
-alert to the bell, the mailbox and a subscribed browser on either build.
+It needs `psql` on the `PATH`. The run's mail and browser pushes land in its own SMTP
+server and push service (`mail/` and `push/` in the printed directory), so the
+automation check follows its alert to the bell, the mailbox and a subscribed browser.
 
 [`tooling/test-devices.mjs`](../../tooling/test-devices.mjs) creates its own
 Compose project and database, provisions TLS and broker ACLs, starts the Sparkplug
@@ -305,34 +239,55 @@ Test accounts there are `shared.operator@example.test` and
 ## Profile Studio browser suite
 
 ```sh
-node tooling/test-profile-studio.mjs
+STUDIO_DATABASE_URL='postgres://<superuser>@127.0.0.1:<port>/studio_test?sslmode=disable' \
+  node tooling/test-profile-studio.mjs
 ```
 
-Creates a disposable SQLite database with isolated accounts, invitations and a
-500-parameter profile, starts an API on `127.0.0.1:8013` and a portal on
+`STUDIO_DATABASE_URL` is an empty database on a throwaway TimescaleDB server, as a
+superuser, with a name that ends in `studio_test`. The script needs Go and `psql`. It
+fills the database with isolated accounts, invitations and a 500-parameter profile
+(`demo:seed --studio`), starts an API on `127.0.0.1:8013` and a portal on
 `127.0.0.1:4173`, and runs the Studio Playwright suite. It refuses occupied
 ports and non-loopback hosts. Name `e2e/studio.spec.ts` to run only the suite that needs
-the live API. On the Go build of the API, set `IOT_API_BUILD=go` and
-`STUDIO_DATABASE_URL` to an empty database on a throwaway TimescaleDB server, with a
-name that ends in `studio_test`.
+the live API.
 
 ## Verification scripts
 
-`tooling/verify-*.mjs` and `verify-*.php` drive real flows against a running
+`tooling/verify-*.mjs` drive real flows against a running
 stack. Each refuses non-local targets and cleans up its own fixtures.
 
 | Script | Checks |
 | --- | --- |
-| `verify-devices.mjs`, `verify-devices-browser.mjs`, `verify-devices-recovery.mjs`, `verify-device-lifecycle.mjs`, `verify-telemetry.mjs`, `verify-automation.mjs` | Run by the disposable devices harness |
+| `verify-devices.mjs`, `verify-devices-browser.mjs`, `verify-devices-recovery.mjs`, `verify-device-lifecycle.mjs`, `verify-telemetry.mjs`, `verify-automation.mjs` | Run by the disposable devices harness. `verify-automation.mjs` takes an automation from its draft and simulation to activation, a device command, an alert and its delivery |
 | `verify-rgb-controls.mjs` | Two-way RGB controls on the local stack |
 | `verify-embedded-sdk.mjs` | A gateway full kit's desktop simulator with 500 devices: discovery, restart, bulk onboarding and its rebirth count, the gateway's own source, a command, offline ([embedded SDK](../features/embedded-sdk.md)). Needs `cc`, `cmake` and `unzip`; the devices harness runs it when they are present |
-| `verify-integration-sdk.php` + `verify-integration-sdk.mjs`, `verify-telemetry-sdk.mjs`, `verify-vertical-demo.mjs`, `verify-workflow-dashboard.mjs`, `verify-integration-ui.mjs` | Application access, SDK and dashboard panels. The PHP script runs in the API container, writes a private fixture to `/tmp/iot-sdk-fixture.json`, waits, and cleans up when you `touch /tmp/iot-sdk-release` in the container. `IOT_VERIFY_TELEMETRY=1` and `IOT_VERIFY_DASHBOARD=1` add fixtures. The fixture includes a temporary organization administrator with a random password; the Node scripts sign in as that person by session (`tooling/lib/portal-session.mjs`), because the portal API takes no personal bearer tokens. Run them from the repository root, `verify-integration-sdk.mjs` first (the others acknowledge the fixture's alert). `verify-integration-ui.mjs` needs `compose.webhook-verification.yml` for its webhook steps, and `verify-vertical-demo.mjs` needs a locally built `iot-os-vertical-demo` image. On the Go build of the API, run the PHP script in a one-off container of the PHP migration image, which the switch keeps: `docker compose <stack> run -d --no-deps --entrypoint sleep api-migrate 900` |
-| `verify-webhooks.mjs` | Webhook retries and signatures, with the `compose.webhook-verification.yml` sink. Uses the fixture of `verify-integration-sdk.php` |
-| `verify-workflow-drafts.php`, `verify-workflow-execution.php` | Workflow drafts, simulation and tenant isolation; geofence workflow activation, alerts and email into Mailpit. They call the PHP application in their own process. `-e VERIFY_API_URL=http://api:8000` sends the requests over HTTP to the API that serves the stack instead, signed in as a temporary person, so use it to check the Go build (from the one-off container above) |
+| `verify-integration-sdk.mjs`, `verify-telemetry-sdk.mjs`, `verify-vertical-demo.mjs`, `verify-workflow-dashboard.mjs`, `verify-integration-ui.mjs` | Application access, SDK and dashboard panels, on the records of the [SDK fixture](#the-sdk-fixture). Run them from the repository root, `verify-integration-sdk.mjs` first (the others acknowledge the fixture's alert). `verify-integration-ui.mjs` needs `compose.webhook-verification.yml` for its webhook steps, and `verify-vertical-demo.mjs` needs a locally built `iot-os-vertical-demo` image |
+| `verify-webhooks.mjs` | Webhook retries and signatures, with the `compose.webhook-verification.yml` sink, on the SDK fixture |
+| `verify-profile-migration.mjs` | Moving an organization's devices to a newer version of a profile: `SEED_PASSWORD=... node tooling/verify-profile-migration.mjs --organization <uuid> --profile <uuid>`; `--preview-only` changes nothing |
+| `verify-api-isolation.mjs` | One organization's people cannot read another's data ([above](#the-api)) |
 | `verify-http-adapters.mjs`, `verify-opcua.mjs` | Data sources: a webhook and a polled tracker service; the building simulator from browsing to readings, a batch of activations, its failures and recovery. On a stack seeded with other passwords set `SEED_PASSWORD` and `--email` |
-| `verify-integration-event-order.php` | Alert-event journal ordering under real Postgres concurrency |
 | `verify-workflow-components.mjs` | The data-injected workflow overview components render in a standalone host |
 
-Ops checks: `tooling/monitoring/verify.py` ([monitoring](../ops/monitoring.md))
+### The SDK fixture
+
+```sh
+cd apps/api-go
+DATABASE_URL='postgres://iot_os:iot_os_dev_only@127.0.0.1:15432/iot_os?sslmode=disable' \
+  GOWORK=off go run ./tests/cmd/sdk-fixture --dashboard
+```
+
+Makes a temporary organization with three devices, an automation with one active alert,
+and an administrator with a random password, in the database `DATABASE_URL` names (above,
+the development stack's with the defaults of `.env.example`; one on another machine is
+refused). `--telemetry` adds readings; `--dashboard` adds readings and a stopped
+automation whose stored state a panel can show. It writes the private file
+`/tmp/iot-sdk-fixture.json`, waits up to three minutes for `touch /tmp/iot-sdk-release`,
+and deletes what it made. The scripts sign in as that administrator by session
+(`tooling/lib/portal-session.mjs`), because the portal API takes no personal bearer
+tokens.
+
+## Ops checks
+
+`tooling/monitoring/verify.py` ([monitoring](../ops/monitoring.md))
 and `tooling/release/verify_local.py` / `verify_mosquitto.py`
 ([release](../ops/release.md)).

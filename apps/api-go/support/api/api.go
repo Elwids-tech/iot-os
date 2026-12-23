@@ -1,7 +1,7 @@
 // Package api is the response layer: the parts of an answer that every operation
 // shares with the PHP application and that a client can see (spec 041, research R11).
-// Each is compared with what the PHP application answers, recorded by
-// tooling/api-go/record-examples.php.
+// Each is compared with what the PHP application answered
+// before it was removed (ADR-065; docs/dev/testing.md).
 package api
 
 import (

@@ -1,0 +1,49 @@
+#!/usr/bin/env sh
+# Hands a stack's database from the PHP application to this one (ADR-065). ./taskw runs it
+# before `up`; it does nothing for a new database, or once the hand-over is done.
+#
+#   tooling/claim-api-database <docker compose arguments for the stack>
+#
+# The PHP application served local stacks until 2026-12, and a database it left names it as
+# its owner in the table api_build. This stops whatever still runs on it, brings the schema
+# and the API's role up to date and runs `api:claim`, which:
+#
+#   - waits for the stopped processes' heartbeats to go stale (up to a minute);
+#   - refuses while the PHP application has unfinished queued work, which nothing can
+#     finish any more: discard it by running again with IOT_API_CLAIM_CLEAR=1;
+#   - signs everyone out.
+set -eu
+
+# The owner, when the database is up and has one.
+owner=$(docker compose "$@" exec -T timescaledb sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select implementation from public.api_build where id = 1"' \
+  2>/dev/null | tr -d '[:space:]' || true)
+
+if [ "$owner" != php ]; then
+  exit 0
+fi
+
+echo "This database belongs to the PHP application, which has been removed: handing it over."
+
+running=$(docker compose "$@" ps --services --status running 2>/dev/null || true)
+to_stop=""
+for service in api automation-worker webhooks-worker default-worker alerts-worker assistant-worker scheduler adapter-worker; do
+  if printf '%s\n' "$running" | grep -Fxq "$service"; then
+    to_stop="$to_stop $service"
+  fi
+done
+if [ -n "$to_stop" ]; then
+  # shellcheck disable=SC2086
+  docker compose "$@" stop $to_stop
+fi
+
+# Each step names the one service it needs, so nothing else in the stack is touched.
+docker compose "$@" run --rm --no-deps --build api-migrate
+docker compose "$@" run --rm --no-deps api-role
+
+clear=""
+if [ -n "${IOT_API_CLAIM_CLEAR:-}" ]; then
+  clear="--clear"
+fi
+# shellcheck disable=SC2086
+docker compose "$@" run --rm --no-deps api /app/api api:claim --by=taskw --wait=60 $clear

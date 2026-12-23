@@ -1,7 +1,6 @@
 # Quickstart: Checking Profile Migration and Unit Correction
 
-Run against the dev stack on the Go build of the API
-([local setup](../../docs/dev/local-setup.md#choose-a-build-of-the-api)), with the
+Run against the dev stack ([local setup](../../docs/dev/local-setup.md)), with the
 device simulators up (`./taskw devices:up`). Each pull request rebuilds the containers
 it changes and runs its scenarios here; `tooling/verify-profile-migration.mjs` (added in
 PR 3, extended by later PRs) drives them through the API and prints each check.

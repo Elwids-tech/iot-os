@@ -1,7 +1,7 @@
 # Contracts
 
 Cross-language contracts: JSON Schemas with golden fixtures, the pinned Sparkplug
-protobuf, and shared catalogues. PHP, Go, TypeScript and Python tests read these
+protobuf, and shared catalogues. Go, TypeScript and Python tests read these
 files directly; there is no generated `packages/contracts` package. Each schema sits
 beside a `.fixture.json` that must validate against it (a schema holding only shared
 `$defs` needs none), and new or corrected contracts also have a `.cases.json` file of
@@ -9,28 +9,30 @@ valid and invalid examples.
 
 | Directory | Contract | Used by |
 | --- | --- | --- |
-| [`devices/v1`](devices/v1) | Activation, command, telemetry and configuration v1 schemas; expression-evaluator parity cases | Runtime contract tests, PHP/Go parity tests |
-| [`devices/v2`](devices/v2) | `device-configuration.v2` (adds incoming conversions); conversion parity cases | Laravel configuration snapshots, runtime |
+| [`devices/v1`](devices/v1) | Activation, command, telemetry and configuration v1 schemas; expression-evaluator parity cases | Runtime contract tests, API/runtime parity tests |
+| [`devices/v2`](devices/v2) | `device-configuration.v2` (adds incoming conversions); conversion parity cases | API configuration snapshots, runtime |
 | [`events/v1`](events/README.md) | `telemetry.committed.v1` | Runtime committed-telemetry feed and its consumers |
 | [`rules/v1`](rules/v1) | Workflow v1, `geofence-rule.v1` definition, state, transition, deployment, simulation request and expected trace | Geofence rules |
-| [`rules/v2`](rules/v2) | `automation-workflow.v2` DAG schema and a reference graph; `alert-limits`: golden graphs with the alert limits read from each, tested by the control plane's `DeploymentGraph` and probed on the runtime's evaluator (spec 037) | DAG automation, alert limits |
-| [`dashboards/v1`](dashboards/v1) | Panel suggestion parity cases: the **Add panel** ranking with its reasons, every panel type's incompatibility, new-source defaults, panel placement and the band colours for named tones | `PanelSuggestionsContractTest` (PHP), `suggest.test.ts` and `model.test.ts` (portal) |
-| [`push/v1`](push/v1) | `alert-push.v1`: the encrypted body of every push alert (spec 033) | `AlertPushPayload` and its tests (PHP), the portal's service worker formatter |
+| [`rules/v2`](rules/v2) | `automation-workflow.v2` DAG schema and a reference graph; `alert-limits`: golden graphs with the alert limits read from each, tested by the API's automation limits and probed on the runtime's evaluator (spec 037) | DAG automation, alert limits |
+| [`dashboards/v1`](dashboards/v1) | Panel suggestion parity cases: the **Add panel** ranking with its reasons, every panel type's incompatibility, new-source defaults, panel placement and the band colours for named tones | `suggest.test.ts` and `model.test.ts` (portal) |
+| [`push/v1`](push/v1) | `alert-push.v1`: the encrypted body of every push alert (spec 033) | The alerts worker's tests in the API, the portal's service worker formatter |
 | [`location/v1`](location/v1) | `location-binding.v1`, `location-fix.v1`, 30 location scenarios | Location resolver, geofences, integration API |
-| [`adapters/v1`](adapters/v1) | Decoder input/output, adapter source settings, webhook routing file, receiver reports, tenant runtime events, Fetch now results (spec 020); the OPC UA connector's requests and answers (spec 038); `command-result.v1`, what an adapter answers for a device command it was asked to write to a building's server, carried as the body of a Sparkplug data message (spec 040) | adapter services tests, Laravel adapter tests |
-| [`pointmaps/v1`](pointmaps/v1) | `point-map.v1`: for one device type, which point feeds each reading and which equipment it applies to; OPC UA addresses by namespace URI and path of names (spec 038). `point-map.v1.rules.json` holds the rules no schema states (unique keys and source ids, overrides and missing naming readings of the map, one way of addressing), checked by `tooling/verify-devices-contracts.py`, the connector library and `PointMaps` in the API. A reading may carry `command` (spec 040, ADR-056): limits or states, the reading that shows its state, and an override's automatic value; its rule cases may name what the `server` says about a point (writable, range, states), since a command is refused on a point the server does not mark writable and with limits wider than the server's | `services/adapters/lib/opcua`, `PointMaps` in `apps/api`, the portal's point map editor |
+| [`adapters/v1`](adapters/v1) | Decoder input/output, adapter source settings, webhook routing file, receiver reports, tenant runtime events, Fetch now results (spec 020); the OPC UA connector's requests and answers (spec 038); `command-result.v1`, what an adapter answers for a device command it was asked to write to a building's server, carried as the body of a Sparkplug data message (spec 040) | Adapter services tests, API adapter tests |
+| [`pointmaps/v1`](pointmaps/v1) | `point-map.v1`: for one device type, which point feeds each reading and which equipment it applies to; OPC UA addresses by namespace URI and path of names (spec 038). `point-map.v1.rules.json` holds the rules no schema states (unique keys and source ids, overrides and missing naming readings of the map, one way of addressing), checked by `tooling/verify-devices-contracts.py`, the connector library and `domain/adapters/pointmapcheck.go` in the API. A reading may carry `command` (spec 040, ADR-056): limits or states, the reading that shows its state, and an override's automatic value; its rule cases may name what the `server` says about a point (writable, range, states), since a command is refused on a point the server does not mark writable and with limits wider than the server's | `services/adapters/lib/opcua`, `domain/adapters` in `apps/api-go`, the portal's point map editor |
 | [`ingestion/v1`](ingestion/v1) | Canonical telemetry envelope family (`telemetry.envelope.v1`, `source.presence.v1`, `source.announcement.v1`, `ingestion.rejection.v1`), read strictly. Only the empty catalogue exists so far | Reference reader in the runtime, not wired into any live path |
-| [`internal`](internal) | Control-plane and runtime protocol: control messages, runtime events, delivery wrappers and the `/state` snapshot, read tolerantly. The catalogue and its schema exist; entries are added with each contract | Laravel and the Go runtime ([ADR-014](../docs/adr/ADR-014-control-plane-data-plane-http-integration.md)) |
+| [`internal`](internal) | Control-plane and runtime protocol: control messages, runtime events, delivery wrappers and the `/state` snapshot, read tolerantly. The catalogue and its schema exist; entries are added with each contract | The API and the runtime ([ADR-014](../docs/adr/ADR-014-control-plane-data-plane-http-integration.md)) |
 | [`definitions/device-profiles`](definitions/README.md) | Example compiled profile definitions | Simulator preparation, seeders, tests |
 | [`units/v1`](units/v1) | Unit catalogue (`units.json`) | Profile authoring (`GET /api/v1/units`) |
-| [`openapi`](openapi) | `openapi.json`, the OpenAPI 3.1 description of `/api/v1` and `/api/integration/v1`, generated by `php artisan contract:export`; hand-written `supplements/`; the shrink-only `pending-schemas.json` ([API surface](../docs/reference/api.md#contract)) | API CI gates, later the SDK and client-library types |
+| [`openapi`](openapi) | `openapi.json`, the OpenAPI 3.1 description of `/api/v1` and `/api/integration/v1`, edited by hand; `unlisted-routes.json`, the routes it leaves out and why ([the rules](#the-openapi-contract), [API surface](../docs/reference/api.md#contract)) | The API's conformance gate, the docs site, the SDK and client-library types |
+| [`agents`](agents) | `tools.json`, the tools an AI agent finds at `/mcp`, and `go-tools.json`, those declared outside it; edited by hand | The API's agent tests, the docs site |
+| [`firmware/v1`](firmware/v1) | Device brief and starter manifest, with the fixture profiles and settings that starters are built from (specs 026, 027) | API firmware tests, `tooling/firmware` |
 | [`sparkplug`](sparkplug) | Eclipse Tahu `sparkplug_b.proto` pinned in `upstream.json`, binary fixtures with `expected.json` | Runtime decoder, simulators ([Sparkplug](../docs/reference/sparkplug.md)) |
 
 Check them with `.local/devices/python/bin/python tooling/verify-devices-contracts.py`
-plus the Go and PHP test suites ([testing](../docs/dev/testing.md)). The checker
+plus the Go test suites ([testing](../docs/dev/testing.md)). The checker
 walks every `*.schema.json` under a `v<N>/` directory or `internal/`, so a new
 contract directory needs no script change. It skips `openapi/`, which
-`php artisan contract:check` checks ([ADR-016](../docs/adr/ADR-016-public-api-contract.md)). The rules below are recorded in
+has [its own check](#the-openapi-contract). The rules below are recorded in
 [ADR-015](../docs/adr/ADR-015-internal-contract-validation.md).
 
 ## Rules
@@ -155,17 +157,17 @@ as invalid), or when a listed test file does not exist or does not mention the i
 
 ## Validators in the services
 
-The runtime and the control plane each hold a registry of these contracts, built on
-the validators [ADR-015](../docs/adr/ADR-015-internal-contract-validation.md) names:
+The runtime holds a registry of these contracts; the control plane compiles the one it
+checks at run time, a saved point map ([ADR-015](../docs/adr/ADR-015-internal-contract-validation.md)):
 
 | Side | Code | Library | Contracts root |
 | --- | --- | --- | --- |
 | Runtime | [`internal/contracts`](../services/runtime/internal/contracts/registry.go) | `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3 | `IOT_CONTRACTS_PATH`, default `/contracts` (the runtime image copies `contracts/` there) |
-| Control plane | [`App\Support\Contracts`](../apps/api/app/Support/Contracts/ContractRegistry.php) | `opis/json-schema` 2.6.0 | `config('devices.contracts_path')`: the checkout locally, `/var/contracts` in images |
+| Control plane | [`support/contracts`](../apps/api-go/support/contracts/contracts.go) | the same | `IOT_CONTRACTS_PATH`: the checkout locally, `/var/contracts` in images |
 
-- Both load the two catalogues and the same schemas as the checker (every
+- The runtime loads the two catalogues and the same schemas as the checker (every
   `*.schema.json` under a `v<N>/` directory or `internal/`, never `openapi/`), and
-  resolve `$ref` across files by `$id`. A schema without `$id` gets its path.
+  resolves `$ref` across files by `$id`. A schema without `$id` gets its path.
 - A contract is named by its catalogue id, its schema path under `contracts/`, or
   its `$id`. `reading` comes from the catalogue; a schema no catalogue lists is read
   strictly under `ingestion/` and tolerantly elsewhere.
@@ -182,12 +184,37 @@ the validators [ADR-015](../docs/adr/ADR-015-internal-contract-validation.md) na
   a `pattern`.
 - A missing contracts root gives a disabled registry instead of an error. The
   runtime compiles every schema once at load and disables the registry, with the
-  reason, if one fails; the control plane parses each schema on first use and keeps
-  one registry per contracts root for the life of the PHP process.
-- Test helpers: `contractstest.AssertProduced` and `contractstest.Cases` in Go,
-  `Tests\Support\AssertsContracts` in PHP ([testing](../docs/dev/testing.md#contract-assertions)).
-  Nothing in the running services calls the registries yet; the live
+  reason, if one fails.
+- Test helpers: `contractstest.AssertProduced` and `contractstest.Cases` in the
+  runtime, `tests.SharedSchema` and `tests.AssertConforms` in the API ([testing](../docs/dev/testing.md#contract-assertions)).
+  Nothing in the running runtime calls the registry yet; the live
   log-and-count checks come with spec 002 PR 9.
+
+## The OpenAPI contract
+
+`openapi/openapi.json` is written by hand, in the change that alters an operation.
+[`check-openapi.mjs`](../tooling/contracts/check-openapi.mjs) checks it:
+
+```sh
+node tooling/contracts/check-openapi.mjs                      # valid, in order, every rule below
+node tooling/contracts/check-openapi.mjs --write              # put the files in order first
+node tooling/contracts/check-openapi.mjs --base origin/main   # and compare with a commit
+```
+
+- The API's tests hold every answer they receive to it, and
+  `node tooling/api-conformance.mjs` fails unless each operation has been seen to
+  succeed and to refuse
+  ([conformance](../specs/041-laravel-go-api/contracts/conformance.md)).
+- **Versions.** The integration API is `1.MINOR.PATCH`. The pull request that changes
+  an integration operation raises it: a new operation, field or value is a minor
+  version, a corrected description a patch. Nothing is removed or narrowed within v1,
+  so its answers allow properties a client does not know yet. Portal operations have no
+  such promise.
+- `x-schema-status: pending` marks an answer whose schema is not written. `--base`
+  refuses a new one; the list may only shrink.
+- `x-runtime-shaped` marks an answer the runtime writes and the API passes on as it is.
+- A request body may be at most 26 MiB; larger ones are refused with 413 before the
+  application sees them.
 
 ## Not contracts here
 
@@ -196,6 +223,6 @@ the validators [ADR-015](../docs/adr/ADR-015-internal-contract-validation.md) na
   payloads into Sparkplug ([overview](../docs/architecture/overview.md#what-was-not-built)).
 - **Definition activation.** There is no `definition.activated.v1` event; device
   configurations and workflow deployments carry their definitions inline through the
-  Laravel outbox ([ADR-014](../docs/adr/ADR-014-control-plane-data-plane-http-integration.md)).
-- **Integration events.** `integration-event.v1` is defined by the Laravel journal and
+  API's outbox ([ADR-014](../docs/adr/ADR-014-control-plane-data-plane-http-integration.md)).
+- **Integration events.** `integration-event.v1` is defined by the API's journal and
   the SDK's validators ([events](../docs/reference/events.md#integration-events)).

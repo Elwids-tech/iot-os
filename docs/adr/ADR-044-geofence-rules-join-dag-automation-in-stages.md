@@ -29,10 +29,10 @@ Less is duplicated than "two engines" suggests.
 | --- | --- |
 | Consumer, checkpoint, deduplication | One. `workflow-evaluator-v1` reads the committed stream; [`ConsumeRuleTelemetry`](../../services/runtime/internal/storage/rules.go) evaluates rules, then DAGs, and moves `rule_checkpoint` in one transaction. `rule_inputs` deduplicates for both |
 | Deployment fencing | One table, `rule_heads` (generation, operation, last outcome), used by both `DeployRule` and [`DeployDAG`](../../services/runtime/internal/storage/dag.go) |
-| Deployment outcome | One event, `workflow.deployment.v1`, and one handler, [`WorkflowDeploymentService::event`](../../apps/api/app/Domain/Automation/Services/WorkflowDeploymentService.php), which also handles `workflow.suspended.v1` for both |
-| Deployment pointers | One place, [`Workflow`](../../apps/api/app/Domain/Automation/Models/Workflow.php) (`deploymentRequested`, `deploymentSucceeded`, `deploymentRefused`, `executionSuspended`) |
+| Deployment outcome | One event, `workflow.deployment.v1`, and one handler, [`WorkflowDeploymentService::event`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Services/WorkflowDeploymentService.php), which also handles `workflow.suspended.v1` for both |
+| Deployment pointers | One place, [`Workflow`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Models/Workflow.php) (`deploymentRequested`, `deploymentSucceeded`, `deploymentRefused`, `executionSuspended`) |
 | Polygon geometry | One. The DAG node calls [`rules.SpatialCondition`](../../services/runtime/internal/rules/spatial.go) |
-| Alert episodes | One projector, [`AlertProjector::project`](../../apps/api/app/Domain/Automation/Services/AlertProjector.php), reached by two routes (below) |
+| Alert episodes | One projector, [`AlertProjector::project`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Services/AlertProjector.php), reached by two routes (below) |
 
 ### What is duplicated
 
@@ -45,7 +45,7 @@ Less is duplicated than "two engines" suggests.
 | Binding check | [`rules.CheckDevice`](../../services/runtime/internal/rules/deployment.go) | `checkDAGBindings`; differs in detail (see the table below) |
 | Timers | `TickRules`: when the consumer is idle, every enabled rule in every organization is loaded, compiled, stepped and its state rewritten, each second | `TickDAGs`: a stored `next_timer` per execution and a broker cutoff in `dag_clock` |
 | Compile endpoint | `POST /internal/workflows/compile` | The DAG compile and validate endpoints |
-| Laravel request | [`WorkflowDeploymentService::request`](../../apps/api/app/Domain/Automation/Services/WorkflowDeploymentService.php) | [`DagDeployment::request`](../../apps/api/app/Domain/Automation/Services/DagDeployment.php): the same idempotency, generation and applied-configuration checks, then grants |
+| Laravel request | [`WorkflowDeploymentService::request`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Services/WorkflowDeploymentService.php) | [`DagDeployment::request`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Services/DagDeployment.php): the same idempotency, generation and applied-configuration checks, then grants |
 | Permissions | `Device.view`, `Device.manage`, `Device.activate` | `Workflow.view`, `Workflow.manage`, `Workflow.activate` |
 
 The duplicated code is small: about 250 lines of Go in
@@ -73,8 +73,8 @@ reading the code; they are marked **(run)**.
 | Sustained evidence | `outside_for_seconds` (0 allowed), `minimum_samples`, `max_gap_seconds`; duplicate, out-of-order and historical fixes never count | `sustained.v1` has a duration of 1 to 86,400 s only. No sample count, no gap limit, no immediate mode |
 | An unknown fix during an episode | Pending evidence is dropped; the episode stays active until a fix is seen inside | `sustained.v1` restarts its clock after an unknown value, so its output goes false, the alert clears, and the same absence raises a second alert when the duration passes again **(run:** activated, cleared, activated for one continuous absence with one bad reading**)** |
 | Entered and exited | A second transition kind, `workflow.membership.v1`, on a direct inside-to-outside change or back | No such output. `action.event.v1` fires on true only, needs a cooldown of at least one second and journals `automation.triggered.v1` |
-| How an alert reaches Laravel | The transition is projected inside the runtime inbox transaction ([`WorkflowDeploymentService::event`](../../apps/api/app/Domain/Automation/Services/WorkflowDeploymentService.php)). It cannot expire | An intent is stored, then [`DagActions::tick`](../../apps/api/app/Domain/Automation/Services/DagActions.php) carries it out from `automation-worker`. It needs automations turned on in the organization, no emergency stop, the deploying user still holding `Workflow.activate`, and the worker reaching it within five minutes ([`intent`](../../services/runtime/internal/dag/evaluator.go)); otherwise it is cancelled or expires. An expired clear leaves an alert open |
-| Who deployed it | A person or an integration application; the application path passes no user ([`GeospatialController`](../../apps/api/app/Domain/Integrations/Http/GeospatialController.php)) | `DagDeployment::request` requires a user, and every action is re-authorized against that user |
+| How an alert reaches Laravel | The transition is projected inside the runtime inbox transaction ([`WorkflowDeploymentService::event`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Services/WorkflowDeploymentService.php)). It cannot expire | An intent is stored, then [`DagActions::tick`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Services/DagActions.php) carries it out from `automation-worker`. It needs automations turned on in the organization, no emergency stop, the deploying user still holding `Workflow.activate`, and the worker reaching it within five minutes ([`intent`](../../services/runtime/internal/dag/evaluator.go)); otherwise it is cancelled or expires. An expired clear leaves an alert open |
+| Who deployed it | A person or an integration application; the application path passes no user ([`GeospatialController`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Integrations/Http/GeospatialController.php)) | `DagDeployment::request` requires a user, and every action is re-authorized against that user |
 | Opt-in and stop | Always available; the emergency stop does not touch it | Off by default per organization (`automation_settings.enabled`); the stop cancels alerts too |
 | Binding check | A device that needs review suspends the rule as `binding_changed`; coordinates must be mapped, numeric, reporting, not derived | `device_review_required` is a separate reason; any mapped parameter of the right type and unit passes |
 | Cost per message | Rules are selected by device in SQL; one state update | Every enabled execution of the organization is loaded and decoded, then filtered by device in Go; each evaluation also writes a `dag_evaluations` row with its full trace. The compile cache holds 256 plans and is emptied when full |
@@ -88,12 +88,12 @@ And around the engine, in Laravel and the readers:
 | Dashboard workflow panels (`GET workflows/{w}/location-overview`) | [`workflow_overview.go`](../../services/runtime/internal/app/workflow_overview.go) reads the binding, geometry and state from `rule_executions` |
 | Rule execution (`GET workflows/{w}/execution`) | [`workflows.go`](../../services/runtime/internal/app/workflows.go) reads `rule_executions` |
 | Transition history (`GET workflows/{w}/transitions`) | `automation_transitions`, which DAG alerts do not write |
-| Geofence events and the integration events `geofence.entered.v1`, `geofence.exited.v1`, `geofence.wandering_started.v1`, `geofence.wandering_resolved.v1` | [`GeofenceEventJournal`](../../apps/api/app/Domain/Geospatial/Services/GeofenceEventJournal.php), called from the two v1 transition branches, using the transition's `id`, `event_id` and `occurred_at` |
-| Bulk assignment (up to 100 devices a save), activation batches, per-item retry | [`GeofenceService`](../../apps/api/app/Domain/Geospatial/Services/GeofenceService.php) builds the v1 graph and calls `WorkflowDeploymentService::request` per item |
+| Geofence events and the integration events `geofence.entered.v1`, `geofence.exited.v1`, `geofence.wandering_started.v1`, `geofence.wandering_resolved.v1` | [`GeofenceEventJournal`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Geospatial/Services/GeofenceEventJournal.php), called from the two v1 transition branches, using the transition's `id`, `event_id` and `occurred_at` |
+| Bulk assignment (up to 100 devices a save), activation batches, per-item retry | [`GeofenceService`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Geospatial/Services/GeofenceService.php) builds the v1 graph and calls `WorkflowDeploymentService::request` per item |
 | Integration API (`geofences`, `location-map/query`, abilities `geofences:read`, `geofences:activate`, `locations:read`) | The same service, with no user as actor |
 | Device moves | `GeofenceService::removeDevice` disables each assignment's workflow |
 | Listings | `Workflow::kind()` calls anything that is not v2 a geofence; `GET /workflows` lists v1 by default; only `automation` workflows can be archived |
-| Operations | The `workflow_executions` gauge counts `rule_executions` only ([`Operations.php`](../../apps/api/app/Support/Operations.php)) |
+| Operations | The `workflow_executions` gauge counts `rule_executions` only ([`Operations.php`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Support/Operations.php)) |
 
 So the `geofence.v1` node is the polygon test and nothing else. The fix
 resolution, the evidence policy, the episode that survives an unknown fix, the
@@ -212,7 +212,7 @@ so readings observed before the swap and consumed after it are not dropped as
 pre-activation evidence.
 
 **Open alerts follow.** An alert episode is keyed by deployment and episode number
-([`AlertProjector`](../../apps/api/app/Domain/Automation/Services/AlertProjector.php)).
+([`AlertProjector`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Services/AlertProjector.php)).
 When Laravel records a conversion deployment as succeeded it moves the workflow's
 open alerts from the replaced deployment to the new one, keeping their numbers. The
 carried episode counter continues, so the next clear finds its alert and the next

@@ -9,8 +9,7 @@ disagrees with it, fix the doc. New features follow Spec Kit
 
 ## Repository map
 
-- `apps/api` Laravel API and workers (`app/Domain/<Domain>`); `apps/portal`, `apps/admin` React apps
-- `apps/api-go` the Laravel Go build of the API: PHP stays the default build, but new features and operations are built here only (spec 041, ADR-057, ADR-060; [its rules](apps/api-go/AGENTS.md))
+- `apps/api-go` the API and its workers, Laravel Go (`domain/<name>`; ADR-065; [its rules](apps/api-go/AGENTS.md)); `apps/portal`, `apps/admin` React apps
 - `apps/docs` the platform's public landing page and developer docs (Astro, Starlight, GitHub Pages; ADR-021)
 - `services/runtime` Go runtime (Sparkplug, storage, rules, DAGs, commands); `services/adapters` adapter manager
 - `packages/ui` design-system kit; `packages/charts`, `api-client`, `workflow-editor`, `integration-sdk`
@@ -22,11 +21,10 @@ disagrees with it, fix the doc. New features follow Spec Kit
 
 - Prefix shell commands with `rtk`; use `rtk proxy` when unfiltered output is needed.
 - Setup: `./tooling/bootstrap`, `./taskw devices:setup`, `./taskw devices:up` (full stack); `./taskw doctor`.
-- Checks: `./taskw lint`, `./taskw test`, `cd apps/api && php artisan test --compact`,
+- Checks: `./taskw lint`, `./taskw test`,
   `pnpm --filter @iot-os/portal lint` (and admin), `./taskw devices:test`.
-- Go build of the API: `IOT_API_BUILD=go ./taskw devices:up`
-  ([choosing a build](docs/dev/local-setup.md#choose-a-build-of-the-api)); its checks run from
-  `apps/api-go` with `GOWORK=off`.
+- The API's checks run from `apps/api-go` with `GOWORK=off`, against a throwaway
+  PostgreSQL server ([commands](apps/api-go/AGENTS.md#commands)).
 - Rebuild one service, keeping the stack's env files and overlays:
   `rtk proxy docker compose --env-file .env --env-file .local/devices/devices.env -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml -f deploy/compose/compose.devices.yml up -d --build --no-deps <services>`
   ([which services](docs/dev/local-setup.md#rebuild-one-service)).
@@ -39,9 +37,8 @@ disagrees with it, fix the doc. New features follow Spec Kit
   Rebuild again after any subsequent implementation fix.
 - Every pull request goes through the gate in
   [.agents/skills/pr-gate/SKILL.md](.agents/skills/pr-gate/SKILL.md) before each
-  push and before it is merged. The gate sorts the change by the CI jobs it runs (a
-  Go-only change skips the PHP suite), runs those suites locally first, and merges
-  only when every required check has passed.
+  push and before it is merged. The gate sorts the change by the CI jobs it runs,
+  runs those suites locally first, and merges only when every required check has passed.
 - Preserve the user's unsaved browser edits when verifying rebuilt pages.
 - Use suitable shared shadcn components for each interaction. Search within a
   selector belongs in a searchable selector, not a separate search field paired

@@ -2,7 +2,6 @@ package feature_test
 
 import (
 	"encoding/json"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -61,37 +60,6 @@ func Test_assistant_message(t *testing.T) {
 		and not exists (select 1 from public.assistant_runs r where strpos(j.payload, r.id::text) > 0)`); lost != 0 {
 		t.Errorf("%d queued jobs name no reply", lost)
 	}
-}
-
-// A message citing an execution needs the automation timeline, which this build does
-// not serve yet: it says so, and queues nothing.
-func Test_assistant_message_execution_evidence_is_not_ported(t *testing.T) {
-	environment := map[string]string{"IOT_ADAPTERS_ENABLED": "false"}
-	for name, value := range conversationsEnvironment {
-		environment[name] = value
-	}
-	client := tests.NewWithEnv(t, environment)
-	var setup string
-	if err := json.Unmarshal(tests.Recorded(t, "assistant-messages.setup").Request.Body, &setup); err != nil {
-		t.Fatal(err)
-	}
-	exec(t, client, setup)
-	browser := tests.NewBrowser(t, client.Client)
-	browser.SignIn("admin@example.test")
-	organization := value[string](t, client, `select uuid::text from public.organizations where slug = 'acme-manufacturing'`)
-	device := value[string](t, client, `select d.uuid::text from public.devices d join public.organizations o on o.id = d.organization_id
-		where o.slug = 'acme-manufacturing' order by d.id limit 1`)
-	res := browser.Send(http.MethodPost, "/api/v1/organizations/"+organization+"/assistant/conversations/b5c0ffee-0000-4000-8000-0000000000c5/messages", map[string]any{
-		"request_id": "b5c0ffee-0000-4000-8000-000000000502", "text": "Why did it not fire?", "execution_id": 77,
-		"target": map[string]any{"name": "Pump watch", "draft_revision": 2, "workflow": map[string]any{
-			"schema_version": "automation-workflow.v2", "uuid": "b5c0ffee-0000-4000-8000-00000000f201", "version_uuid": nil, "organization_uuid": nil,
-			"bindings": []any{map[string]any{"role": "pump", "device_uuid": device}}, "nodes": []any{}, "edges": []any{},
-		}},
-	}, nil)
-	if res.Status != http.StatusNotImplemented || !strings.Contains(res.Body, assistant.ExecutionEvidence) {
-		t.Fatalf("a message citing an execution answered %d: %s", res.Status, res.Body)
-	}
-	client.AssertDatabaseCount("public.assistant_runs", 0)
 }
 
 // Until the Go worker writes a profile's replies, such a reply fails at once and gives

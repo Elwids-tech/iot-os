@@ -178,7 +178,7 @@ new configurations with no one opening them.
 
 ### Schema
 
-- [ ] T053 [US4] PHP migration apps/api/database/migrations/2026_12_21_000000_create_parameter_unit_corrections.php: `parameter_unit_corrections` per data-model.md (unique `uuid`, index on (`device_profile_id`, `parameter_uuid`, `sequence`)); foreign key from `device_profile_migrations.parameter_unit_correction_id`; re-run `tooling/api-go/prepare-test-db`
+- [ ] T053 [US4] Migration `2026_12_21_000000_create_parameter_unit_corrections` (dated later than the last one) in apps/api-go/database/platform/platform.go: `parameter_unit_corrections` per data-model.md (unique `uuid`, index on (`device_profile_id`, `parameter_uuid`, `sequence`)); foreign key from `device_profile_migrations.parameter_unit_correction_id`; re-run `tooling/api-go/prepare-test-db`
 
 ### Tests first
 
@@ -193,11 +193,11 @@ new configurations with no one opening them.
 - [ ] T059 [US5] Preview in apps/api-go/domain/profiles/corrections.go, reusing the migration preview (T026) for devices, automations and geofences
 - [ ] T060 [US4] Start and list operations; coverage messages through the device outbox; then start a migration run of kind `correction`
 - [ ] T061 [US4] Coverage on later activations in apps/api-go/domain/devices/configwrites.go
-- [ ] T062 [US4] Dashboard revisions with origin `correction` through `UpdateFor` (apps/api-go/domain/dashboards/agents.go); `checkSource` (definition.go:455-520) applies corrections so mixed panels stay valid; widen the `origin` enum in contracts/openapi/supplements/dashboards.yaml
+- [ ] T062 [US4] Dashboard revisions with origin `correction` through `UpdateFor` (apps/api-go/domain/dashboards/agents.go); `checkSource` (definition.go:455-520) applies corrections so mixed panels stay valid; widen the `origin` enum in contracts/openapi/openapi.json
 - [ ] T063 [US4] Rebinding with a unit change: `RebindInPlace` (T041) sets binding units and the `from` of conversion nodes fed by the parameter
-- [ ] T064 [US4] Integration event `parameter.unit_corrected.v1` in contracts/openapi/supplements/integration-events.yaml (enum, `oneOf`, discriminator) and its writer in apps/api-go/domain/profiles/corrections.go
+- [ ] T064 [US4] Integration event `parameter.unit_corrected.v1` in contracts/openapi/openapi.json (enum, `oneOf`, discriminator) and its writer in apps/api-go/domain/profiles/corrections.go
 - [ ] T065 [US4] Parameter update 422 text in apps/api-go/domain/profiles/parameters.go names "Correct the label" and "Convert new readings"
-- [ ] T066 [US4] Routes, `go_operations` in device-profiles.yaml, contract export, ported.json, activity catalogue codes, api-client methods and types
+- [ ] T066 [US4] Routes, operations in contracts/openapi/openapi.json (`check-openapi.mjs --write`), ported.json, activity catalogue codes, api-client methods and types
 - [ ] T067 [US4] Extend tooling/verify-profile-migration.mjs with Scenario 2 (including the offline device and the refused latitude); rebuild runtime and api-go and run it
 
 **Checkpoint**: corrections work through the API.
@@ -226,7 +226,7 @@ new configurations with no one opening them.
 - [ ] T074 [P] [US6] Go tests that the runtime's `convert.v1` table (services/runtime/internal/dag/evaluator.go:542-580) and the API's alert-limit table (apps/api-go/domain/devices/alertlimits.go:48) agree with contracts/units/v1/units.json for every unit they know
 - [ ] T075 [P] [US6] Feature test apps/api-go/tests/feature/dashboards_saving_test.go: `display_unit` accepted for the same quantity, 422 otherwise
 - [ ] T076 [US6] `packages/ui/lib/units.ts` importing contracts/units/v1/units.json: `convert`, `sameQuantity`, `unitsOf(quantity)`; story in apps/storybook if a component is added
-- [ ] T077 [US6] `display_unit` in the dashboard contract (contracts/openapi/supplements/dashboards.yaml) and `checkSource` (apps/api-go/domain/dashboards/definition.go); api-client type
+- [ ] T077 [US6] `display_unit` in the dashboard contract (contracts/openapi/openapi.json) and `checkSource` (apps/api-go/domain/dashboards/definition.go); api-client type
 - [ ] T078 [US6] Panel editor display-unit selector (searchable selector of the quantity's units) and conversion of values, axes, tooltips, limits, bands and gauge ranges in apps/portal/src/dashboards/ (panelData.ts, TimeSeriesPanel, gauge, stat); CSV export states the displayed unit
 - [ ] T079 [US6] Limits typed in a display unit are converted back before storing, in apps/portal/src/dashboards/alertLimits.ts
 - [ ] T080 [US6] Vitest for panels in apps/portal/src/dashboards/panelData.test.ts and alertLimits.test.ts; Playwright mocked spec apps/portal/e2e/display-units.spec.ts
@@ -238,9 +238,9 @@ new configurations with no one opening them.
 
 **Independent test**: quickstart Scenario 3 step 3.
 
-- [ ] T082 [US7] PHP migration apps/api/database/migrations/2026_12_22_000000_add_preferred_units_to_organizations.php: `organizations.preferred_units` jsonb nullable ("quantity → unit symbol"; null means none)
+- [ ] T082 [US7] Migration `2026_12_22_000000_add_preferred_units_to_organizations` (dated later than the last one) in apps/api-go/database/platform/platform.go: `organizations.preferred_units` jsonb nullable ("quantity → unit symbol"; null means none)
 - [ ] T083 [P] [US7] Feature test apps/api-go/tests/feature/preferred_units_test.go: read as a member, set with `Organization.update` (403 otherwise), validation against the catalogue's quantities and units, isolation between organizations
-- [ ] T084 [US7] Read and set operations in apps/api-go/domain/organizations (or the domain holding organization settings), `go_operations` in contracts/openapi/supplements/account.yaml, export, ported.json, api-client
+- [ ] T084 [US7] Read and set operations in apps/api-go/domain/organizations (or the domain holding organization settings), operations in contracts/openapi/openapi.json (`check-openapi.mjs --write`), ported.json, api-client
 - [ ] T085 [US7] New panels and agent dashboard drafts start with preferred units (apps/portal/src/dashboards/ and apps/api-go/domain/dashboards/agents.go)
 - [ ] T086 [US7] Preferred units in organization settings in apps/portal/src/settings/; lint, tests, rebuild, browser check
 

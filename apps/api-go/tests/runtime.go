@@ -12,14 +12,13 @@ import (
 	"testing"
 )
 
-// RuntimeToken is the token tooling/api-go/record-examples.php gives the PHP
-// application for the device runtime; the fake here expects the same.
+// RuntimeToken is the device runtime's token in the recorded requests; the fake here expects it.
 const RuntimeToken = "recorded-runtime-token-0123456789"
 
-// ManagerToken is the token it gives the adapter manager, which the same fake answers.
+// ManagerToken is the adapter manager's, which the same fake answers.
 const ManagerToken = "recorded-manager-token-0123456789"
 
-// BrokerAdminToken is broker-admin's token in tooling/api-go/record/firmware-kits.php.
+// BrokerAdminToken is broker-admin's token in the recorded requests.
 const BrokerAdminToken = "recorded-broker-token-0123456789"
 
 // Runtime is a fake device runtime. Before a recorded request is replayed it is told

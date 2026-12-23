@@ -7,9 +7,9 @@ it keeps the history of where everything was. Decided in
 [ADR-054](../adr/ADR-054-organization-hierarchy.md); built by
 [spec 009](../../specs/009-entity-hierarchy/spec.md).
 
-Code: Laravel [`Domain/Entities`](../../apps/api/app/Domain/Entities); portal
+Code: API [`domain/entities`](../../apps/api-go/domain/entities); portal
 [`src/hierarchy`](../../apps/portal/src/hierarchy). In-product help:
-[`resources/help/hierarchy.md`](../../apps/api/resources/help/hierarchy.md).
+[`resources/help/hierarchy.md`](../../apps/api-go/resources/help/hierarchy.md).
 
 ## Types, rules and presets
 
@@ -111,16 +111,6 @@ device placed there later is covered and one moved out leaves the next read; arc
 a scoped entity removes it from every scope. With `entities:read`, the integration API
 lists the hierarchy the application may see and the device read carries the device's
 place and points with their paths. See [grants by place](integrations.md#grants-by-place).
-
-## Other features
-
-Other domains build the hierarchy through PHP services, never its tables: reads with
-`HierarchyQueries`, single changes with `HierarchyOperations`, and checked or applied
-batches of up to 2,000 items, each with the same rules, locks, permissions and activity
-entries as the portal. The contract is
-[hierarchy operations](../reference/hierarchy-operations.md);
-the OPC UA connector ([spec 038](../../specs/038-opc-ua-connector/spec.md)) uses it to
-propose a building's places.
 
 ## API
 

@@ -9,7 +9,9 @@ import (
 
 	"go.laravel.com/db"
 
+	"app/domain/billing"
 	"app/support/api"
+	"app/support/rules"
 )
 
 // The runtime's usage.data_points.v1 reports (the PHP application's DataPointReports
@@ -28,31 +30,25 @@ func usageRefused(message string) error {
 	return &eventError{http.StatusUnprocessableEntity, "The usage.data_points.v1 payload is malformed: " + message}
 }
 
-// reportedTime reads a time the runtime wrote. The PHP application reads any text its
-// date parser knows; this build reads the forms the runtime writes and holds the
-// report for anything else, which the runtime then sends again.
+// reportedTime reads a time a report names, in any ISO 8601 form (rules.ParseTime). The
+// runtime writes RFC 3339 and the events' contracts allow nothing else; any other text can
+// never be processed, so its report is dead-lettered instead of being sent for ever.
 func reportedTime(value any) (time.Time, error) {
-	text, isText := value.(string)
-	if isText {
-		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999Z07:00", "2006-01-02T15:04:05.999999999", "2006-01-02 15:04:05.999999999"} {
-			if at, err := time.Parse(layout, text); err == nil {
-				// The database keeps whole seconds, as the PHP application writes them.
-				return at.UTC().Truncate(time.Second), nil
-			}
-		}
+	text, _ := value.(string)
+	at, valid := rules.ParseTime(text)
+	if !valid {
+		return time.Time{}, errMalformed
 	}
 
-	return time.Time{}, &laterPart{"a time in a form the runtime does not write"}
+	// The database keeps whole seconds, as the PHP application writes them.
+	return at.UTC().Truncate(time.Second), nil
 }
 
-// datable is the `date` rule for a value that is there: text or a number.
+// datable is the `date` rule for a value that is there.
 func datable(value any) bool {
-	switch value.(type) {
-	case string, float64:
-		return true
-	}
+	_, err := reportedTime(value)
 
-	return false
+	return err == nil
 }
 
 // present is the `required` rule.
@@ -280,6 +276,24 @@ func assignmentAt(ctx context.Context, account int64, at time.Time) (*planAssign
 	return &found[0], nil
 }
 
+// pricedAt is PlanAssignments::pricedAt: the assignment in force, except that a day
+// which began on a trial stays the trial's until the next 00:00 UTC (spec 029 FR-050).
+func pricedAt(ctx context.Context, account int64, at time.Time) (*planAssignment, error) {
+	priced, err := assignmentAt(ctx, account, at)
+	if err != nil || priced == nil || priced.Kind != "paid" {
+		return priced, err
+	}
+	dayStart, err := assignmentAt(ctx, account, at.UTC().Truncate(24*time.Hour))
+	if err != nil {
+		return nil, err
+	}
+	if dayStart != nil && dayStart.Kind != "paid" {
+		return dayStart, nil
+	}
+
+	return priced, nil
+}
+
 // addUsage is Usage::add: it counts a quantity of a monthly kind in the UTC month of
 // an instant and records what goes past the allowance as overage, against the plan
 // assignment whose prices apply. The account's row for the kind and month is locked,
@@ -337,25 +351,22 @@ func addUsage(ctx context.Context, account int64, sharer *usageSharer, kind stri
 		}
 	}
 	if over > 0 {
-		// The assignment in force, except that a day which began on a trial stays the
-		// trial's until the next 00:00 UTC (spec 029 FR-050).
-		priced, err := assignmentAt(ctx, account, at)
+		priced, err := pricedAt(ctx, account, at)
 		if err != nil {
 			return err
 		}
-		if priced != nil && priced.Kind == "paid" {
-			dayStart, err := assignmentAt(ctx, account, at.UTC().Truncate(24*time.Hour))
+		// Past a limited trial's end before the hourly run ended it: it ends now, so the
+		// overage goes to what follows (spec 029 FR-050).
+		if priced != nil && priced.Kind == "trial" && !priced.Ended && priced.TrialEndsAt != nil && !priced.TrialEndsAt.After(at) {
+			ended, err := billing.EndTrialIfDue(ctx, account, now)
 			if err != nil {
 				return err
 			}
-			if dayStart != nil && dayStart.Kind != "paid" {
-				priced = dayStart
+			if ended {
+				if priced, err = pricedAt(ctx, account, at); err != nil {
+					return err
+				}
 			}
-		}
-		// Past a limited trial's end before the hourly run ended it, the trial ends now:
-		// trials are not ported.
-		if priced != nil && priced.Kind == "trial" && !priced.Ended && priced.TrialEndsAt != nil && !priced.TrialEndsAt.After(at) {
-			return &laterPart{"overage past a trial's end"}
 		}
 		var assignment *int64
 		if priced != nil {
@@ -375,28 +386,10 @@ func addUsage(ctx context.Context, account int64, sharer *usageSharer, kind stri
 			}
 		}
 	}
-	// At 80% and at 100% of a limited allowance the account's owners are written to,
-	// once a month each (UsageThresholds): the billing emails are not ported, so a count
-	// that owes one is held.
-	if allowance == nil || count == 0 {
-		return nil
-	}
-	for _, percent := range []int64{80, 100} {
-		if count*100 < percent**allowance {
-			continue
-		}
-		owed, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.billing_account_owners where billing_account_id = ?)
-			and not exists (select 1 from public.billing_notices where billing_account_id = ? and kind = 'usage_threshold' and key = ?)`,
-			account, account, kind+":"+month[:7]+":"+strconv.FormatInt(percent, 10))
-		if err != nil {
-			return err
-		}
-		if owed {
-			return &laterPart{"a usage threshold email"}
-		}
-	}
-
-	return nil
+	// Owners hear at 80% and at 100% of a limited allowance once the count commits.
+	return db.AfterCommit(ctx, func(ctx context.Context) error {
+		return billing.CheckThresholds(ctx, account, kind, month, count, allowance)
+	})
 }
 
 // moveWatermark moves the watermark forward and records when the runtime last

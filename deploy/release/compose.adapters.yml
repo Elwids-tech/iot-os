@@ -29,18 +29,14 @@ services:
       IOT_BUILDING_WRITES_ENABLED: ${IOT_BUILDING_WRITES_ENABLED:-false}
   adapter-worker:
     image: ${API_IMAGE:?}
+    user: "33:33"
     environment:
       APP_ENV: ${DEPLOY_ENVIRONMENT:?}
       APP_KEY: ${APP_KEY:?}
       LOG_CHANNEL: stderr
-      DB_CONNECTION: pgsql
-      DB_HOST: ${DATABASE_HOST:-timescaledb}
-      DB_PORT: 5432
-      DB_DATABASE: iot
-      DB_USERNAME: iot_api
-      DB_PASSWORD: ${API_DB_PASSWORD:?}
+      DATABASE_URL: postgres://iot_api_go:${API_GO_DB_PASSWORD:?}@${DATABASE_HOST:-timescaledb}:5432/iot?sslmode=disable
       # The API's store (compose.yml): the API answers what this worker keeps there, and
-      # the Go build's default store is its own memory, not Laravel's `database`.
+      # the default store is the process's own memory.
       CACHE_STORE: database
       QUEUE_CONNECTION: database
       DEVICE_RUNTIME_URL: http://runtime:8081
@@ -50,7 +46,7 @@ services:
       DEVICE_MQTT_URL: ssl://mqtt.${DOMAIN:?}:8883
       DEVICE_MQTT_CA_FILE: /etc/ssl/certs/ca-certificates.crt
       <<: *adapter-env
-    command: [php, artisan, queue:work, --queue=device-adapters, --sleep=1, --tries=1, --timeout=180, --max-time=3600]
+    command: ["/app/api", "queue:work", "--queue=device-adapters", "--sleep=1", "--max-time=3600"]
     networks: [private]
     restart: unless-stopped
   adapter-manager:

@@ -17,12 +17,12 @@ This is a recoverable single-runtime deployment, **not high availability**.
 ## What a release contains
 
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) runs on a `v*`
-tag or manual dispatch. It runs the PHP, TypeScript lint, release-tooling, Go,
+tag or manual dispatch. It runs the API, runtime, TypeScript, release-tooling,
 adapter and Mosquitto checks (reusing what `main`'s CI already passed on the same
 commit, [testing](../dev/testing.md)), then builds and pushes eight images to GHCR: `api`,
 `api-web`, `portal`, `admin`, `runtime` (also contains `broker-admin` and
 `committed-consumer`), `simulator`, `adapter-manager` and `adapter-runtime`. The
-`single-node-release` artifact holds `release.json` (image digests) with
+`single-node-release` artifact holds `release.json` (image digests, manifest format 2) with
 `deploy/release`, `deploy/ansible` and `tooling/release`. `manage.py` accepts six
 images, or eight when adapters are enabled.
 
@@ -39,69 +39,38 @@ monitoring stack, one-off `migrate` and `runtime-migrate` jobs, and demo simulat
 `compose.adapters.yml` (`adapter-manager`, `adapter-worker` and `webhook-receiver`,
 all started whenever `IOT_ADAPTERS_ENABLED` is true).
 
-### The build of the API (spec 041)
+### The API and its database role
 
-A release runs the PHP API until the owner decides the switch to the
-[Laravel Go build](../../specs/041-laravel-go-api/spec.md) (FR-006, FR-026). A tag
-always releases PHP. A manual dispatch can ask for `api_build: go`, and
-[`tooling/release/api_build.py`](../../tooling/release/api_build.py) refuses it, before
-any image is built and again when the manifest is assembled, while
-[`specs/041-laravel-go-api/switch-record.md`](../../specs/041-laravel-go-api/data-model.md#switch-record-switch-recordmd-phase-14)
-is missing or incomplete. `manage.py validate` and `deploy` refuse a Go manifest the
-same way, before anything changes on the host.
+`api`, every worker, `scheduler`, `adapter-worker` and the one-off `migrate` job run one
+image, `api`, with different commands (`/app/api <command>`), as user 33. `api-web`
+(nginx) logs, limits and proxies every request to `api`; nothing goes round it. Private
+files are in `/app/storage/app/private` in the container, `STATE_DIR/app/private` on the
+host.
 
-One exception is the soak's trial
-([ADR-059](../adr/ADR-059-go-build-trial-on-a-deployment.md)): while the record holds an
-approved `## Trial`, a dispatch can assemble a Go release, and a deployment with
-`API_GO_TRIAL=true` in its environment file takes it. Deploy the PHP release of the same
-commit first: it is the way back. Its manifest is the Go one without `api_build` and
-`API_GO_IMAGE`.
+Three roles share the database `iot`:
 
-A Go release's `release.json` says `"api_build": "go"` and carries one more image,
-`API_GO_IMAGE` (from `deploy/docker/api-go/Dockerfile`). A manifest without
-`api_build` is a PHP release, so every earlier manifest stays what it was.
-[`compose.api-go.yml`](../../deploy/release/compose.api-go.yml) (and
-`compose.adapters.api-go.yml` with adapters) then runs `api`, every worker, the
-scheduler and `adapter-worker` from the Go image as user 33, with
-[`api-web.go.conf`](../../deploy/release/api-web.go.conf) proxying to it on port 8000.
-A release never mixes the two in the API family. The PHP image stays only as the
-one-shot `migrate` tool: the PHP migrations own the schema until the switch (FR-014),
-and the permission seeder, `devices:reprovision-broker`, `deployment:quarantine-restore`
-and the probes run there. The API's own commands (`deployment:staging`,
-`devices:prepare-simulator`, `deployment:activate-staging`, `branding:serving-name`)
-run in the Go `api` container as `/app/api <command>`, with the same options, lines and
-exit codes as artisan's; their private files go to `/app/storage/app/private`, the
-same host folder PHP writes as `/var/www/html/storage/app/private`.
+| Role | Owns | Used by |
+| --- | --- | --- |
+| `iot_api` | `public` | The `migrate` job (`platform:migrate`) and one-off maintenance commands |
+| `iot_api_go` | Its tables in the schema `api_go`: sessions, queue, cache | The running API and its workers. It reads and writes rows in `public` and `device_runtime` and cannot change either schema |
+| `iot_runtime` | `device_runtime` | The runtime |
 
-Every release, PHP's too, has the superuser create the schema `api_go` (owned by
-`iot_api`) before the migrations, as it does `pg_trgm`: spec 041's migration creates
-`api_go` only when it is missing, and `iot_api` may not create schemas. A new database
-gets it from `init-db.sql`. A deploy of a release with spec 041 from tooling older than
-this step stops in `migrate` with `permission denied for database iot`; on that host,
-once, run as the superuser in the database `iot`:
-
-```sql
-CREATE SCHEMA IF NOT EXISTS api_go AUTHORIZATION iot_api;
-```
-
-then reconcile and remove `DEPLOYMENT_INCOMPLETE` as for any stopped deploy, and deploy
-again.
-
-A Go release needs `API_GO_DB_PASSWORD` in the environment file: 64 hex characters
-(`openssl rand -hex 32`), kept with the other generated secrets. An external database
-must also admit the role: add the `iot_api_go` line of
+`iot_api_go` signs in with `API_GO_DB_PASSWORD` in the environment file: 64 hex
+characters, generated by `init`; add it to an older file with `openssl rand -hex 32`.
+Every deploy creates the role or brings its rights up to date
+([`api-go-role.sql`](../../deploy/release/api-go-role.sql)). An external database must
+admit it: add the `iot_api_go` line of
 [`pg_hba.pilot.conf`](../../deploy/release/pg_hba.pilot.conf) to the database host's
 `pg_hba.conf` and run `SELECT pg_reload_conf()`. `deploy` refuses before anything stops
-when it is missing. `deploy` creates the
-role `iot_api_go` after the migrations
-([`api-go-role.sql`](../../deploy/release/api-go-role.sql)), then runs the Go
-`api:claim` and the Go application's own `migrate` (its sessions, queue and cache
-tables in `api_go`) before it starts the API family, so no worker or scheduled minute
-starts without them. Deploying a PHP release over a Go one runs
-PHP's `api:claim` the same way (the way back). A deploy from PHP to PHP claims
-nothing, as before. The claim refuses while the other build has queued work: let it
-finish, or clear it as the switch's operations guide says (spec 041, T089), then
-remove `DEPLOYMENT_INCOMPLETE` and deploy again.
+when that line is missing.
+
+The API refuses to start on a database whose newest migration is not the one it was
+built with.
+
+A deployment whose database the PHP application still owns is taken over by its first
+deploy of a format 2 release: everyone is signed out, and the deploy stops if that
+application left queued work. Let the old release finish it, remove
+`DEPLOYMENT_INCOMPLETE` and deploy again.
 
 ## Private inputs
 
@@ -314,9 +283,9 @@ left, or has not been readable for an hour. **Portal addresses** marks the domai
 
    `certificates --dry-run` tests renewal without installing anything.
 6. Create the first administrator:
-   `php artisan deployment:administrator EMAIL --output=<new private file>` in the
-   API container (`/app/api deployment:administrator ...` in a Go release). It refuses
-   existing accounts.
+   `/app/api deployment:administrator EMAIL --output=<new private file>` in the API
+   container, with the file under `/app/storage/app/private`. It refuses existing
+   accounts and a file that is already there.
    For a demo staging environment only, `manage.py staging` creates two tenants,
    fixture accounts on `example.test`, simulators and the GPS dashboard.
 7. Take a backup immediately and test a restore on a disposable host before
@@ -324,10 +293,8 @@ left, or has not been readable for an hour. **Portal addresses** marks the domai
 
 `manage.py` needs Python 3.12+ and PyYAML on Linux and takes the operation lock for
 every command after `validate`, waiting up to 1800 s for another holder (45 s for
-`metrics`, which runs every minute) before failing. The application database role owns only the `public` schema; the
-runtime role owns `device_runtime`; the API can read runtime telemetry for
-operations metrics. The Postgres superuser is used only for initialization, backup
-and recovery jobs.
+`metrics`, which runs every minute) before failing. The Postgres superuser is used only
+for initialization, backup and recovery jobs.
 
 Commands: `init`, `passport-keys` (adds Passport keys to an existing environment
 file), `webpush-keys` (adds the push key pair to an existing environment file),
@@ -343,11 +310,33 @@ a separate job, stops the old runtime, and gates on readiness and public smoke
 checks. Until every gate passes, a `DEPLOYMENT_INCOMPLETE` marker blocks further
 deploys and backups; reconcile the actual images and schema before removing it.
 There is no automatic schema rollback. `previous-release.json` records the prior
-images: roll back by deploying it only when the schema is compatible; otherwise
-restore a checkpoint onto a replacement host.
+images ([going back](#going-back-to-the-release-before)).
 
-Never run `migrate:fresh`, demo seeders or `docker compose down -v` on a deployed
-environment.
+Never run `demo:seed` or `docker compose down -v` on a deployed environment.
+
+### Going back to the release before
+
+The way back is the older release, deployed with **its own source**: `ship.py` kept that
+beside the installed one as `source-before-<time>-<commit>`.
+
+1. Check that the schema has not moved on. Between the two commits, `git diff
+   --name-only <older> <running> -- apps/api-go/database/platform
+   services/runtime/internal/storage/schema.sql` must print nothing. When it prints
+   something, the older API may refuse to start: restore the checkpoint taken before the
+   upgrade onto a replacement host instead ([restore](#backups-and-restore)).
+2. Put the older source back in the installed source's place, since the host's timers run
+   from there, and keep the newer one beside it.
+3. From it, run `python3 tooling/release/manage.py deploy --env <env> --manifest
+   <the older release.json> --backup-env <backup.env>`. The older manifest is in that
+   release's directory and in `previous-release.json`.
+
+**To a release from before the PHP application was removed** (its `release.json` has no
+`"format": 2`): `manage.py` of a later release refuses such a manifest, so step 2 is not
+optional. The schema has not moved on while the newest name in `public.migrations` is
+`2026_12_21_000100_agent_connections_reach`. Go to the last release that ran the Go
+build of the API, with `API_GO_TRIAL=true` still in the environment file if it was a
+trial. Only from there deploy a PHP one: that release's tool hands the database back to PHP when it sees that
+the running release is a Go one, and a format 2 manifest does not tell it so.
 
 ### Changes people notice
 
@@ -404,9 +393,10 @@ In order, `ship.py`:
    `DEPLOYMENT_INCOMPLETE`, `BROKER_MIGRATION_INCOMPLETE` or `RESTORE_QUARANTINE`, a
    running release other than `--expect-current`, `IOT_STAGING_DEMO_ENABLED=true` or
    running demo simulators, and a running release with no super administrator.
-3. Counts rows in the running release: organizations, users, super administrators,
-   organization members, invitations, platform administrators, entities (places in
-   the hierarchy), devices and any `unchanged` tables. It also reads the runtime state. `--preflight` ends here.
+3. Counts rows in the running deployment, with a one-off container of the release being
+   shipped: organizations, users, super administrators, organization members,
+   invitations, platform administrators, entities (places in the hierarchy), devices and
+   any `unchanged` tables. It also reads the runtime state. `--preflight` ends here.
 4. Copies the environment and the private manifests to `before-<time>/` in the release
    directory, moves the installed source to a new `source-before-<time>-<old commit>`
    beside it, puts the new source in its place and deploys.
@@ -435,7 +425,6 @@ use this format, and every section is optional:
 {
   "format": 1,
   "routes": ["PUT api/v1/admin/platform-team/{user}"],
-  "named_routes": ["api.v1.admin.assistant-settings.show"],
   "tables": ["assistant_settings"],
   "columns": {"organization_invitations": ["grants_super_admin"]},
   "config": {"app.frontend_url": "https://app.{domain}", "agents.enabled": true},
@@ -446,17 +435,20 @@ use this format, and every section is optional:
 
 | Section | Passes when, after the deploy |
 | --- | --- |
-| `routes` | A route with this method and URI exists (the URI as `route:list` shows it) |
-| `named_routes` | A route with this name exists |
+| `routes` | A route with this method and URI exists: `METHOD api/v1/…`, with the contract's path parameters |
 | `tables`, `columns` | The table or column exists |
-| `config` | `config(key)` is identical (`===`) to the JSON value; `{domain}` stands for `DOMAIN`. Only match or mismatch leaves the container, never a value |
+| `config` | The API's setting of this name is identical to the JSON value; `{domain}` stands for `DOMAIN`. Only match or mismatch leaves the container, never a value. A name the release does not know stops the preflight |
 | `unchanged` | The row count, optionally filtered by `where` equality, is the one counted before deploying. Adds to the built-in counts above; the table must exist in the running release |
 | `may_change` | Never fails: rows of these tables are not compared, for a release whose migration changes them |
 
 The runtime must also be operational within a minute of the deploy if it was before.
-The checks run inside the API container and only read. Update the shipped file in the
-pull request that adds what it checks, and keep it short: rows that people change
-during a deploy (dashboards, alerts, telemetry) do not belong in `unchanged`.
+`named_routes`, in checks files written for older releases, is no longer checked and
+prints a warning: list those operations under `routes`.
+
+The checks run as `/app/api deployment:probe` in a one-off container and only read.
+Update the shipped file in the pull request that adds what it checks, and keep it short:
+rows that people change during a deploy (dashboards, alerts, telemetry) do not belong in
+`unchanged`.
 
 ## Backups and restore
 
@@ -479,12 +471,12 @@ Restore, never into the live state directory:
    --restore-dir <new dir>`. It refuses a non-empty state directory, cancels queued
    external side effects, disables webhooks, starts only the database and sets
    `RESTORE_QUARANTINE`, which blocks deploys. Before it loads the dump it creates
-   every database role a checkpoint can name, the Go build's `iot_api_go` included,
-   without a way to sign in; a Go release's next deploy gives that role its password.
-   The queued jobs it deletes are both builds': PHP's `public.jobs` and, on a
-   checkpoint taken under the Go build, its `api_go.jobs` (invoice charges, mail,
-   adapter deploys; delayed and reserved jobs too). Failed jobs, job batches and the
-   cache are kept: nothing runs them unless someone retries them.
+   every database role a checkpoint can name, `iot_api_go` included, without a way to
+   sign in; the next deploy gives that role its password. The queued jobs it deletes are
+   those of `api_go.jobs` (invoice charges, mail, adapter deploys; delayed and reserved
+   jobs too) and, in a checkpoint from before the PHP application was removed, of
+   `public.jobs`. Failed jobs, job batches and the cache are kept: nothing runs them
+   unless someone retries them. A checkpoint is restored with the release that took it.
 3. Check tenants, decryption, profiles, history, dashboards, stream checkpoints and
    broker identities. Review cancelled jobs and commands; never resend them
    automatically.
@@ -521,37 +513,35 @@ rehearsal including restore) and `tooling/release/verify_mosquitto.py`
 ## Telemetry streams and the API pool
 
 An application telemetry stream ([integrations](../features/integrations.md#the-telemetry-stream))
-occupies one PHP-FPM worker for up to `IOT_STREAM_LIFETIME_SECONDS` (default 3600).
-The release sizes the api container for that, in
-[`php-fpm.release.conf`](../../deploy/docker/api/php-fpm.release.conf) and
-[`compose.yml`](../../deploy/release/compose.yml):
+is one open request on the api container for up to `IOT_STREAM_LIFETIME_SECONDS`
+(default 3600). It holds no worker and no database connection of its own, so streams do
+not use up the capacity for other requests. What bounds them, in
+[`compose.yml`](../../deploy/release/compose.yml) and
+[`nginx.release.conf`](../../deploy/docker/api/nginx.release.conf):
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| `pm.max_children` | 24 | `IOT_STREAMS_MAX_OPEN` (10) streams plus 14 workers for requests |
-| `pm.start_servers`, `pm.min_spare_servers`, `pm.max_spare_servers` | 4, 2, 8 | Idle workers are cheap; streams are started on demand |
-| `request_terminate_timeout` | 0 | A stream ends on its lifetime, its re-check or a shutdown, not on a timer |
-| api `mem_limit` | 768 MiB | 24 workers at about 25 MiB each, plus opcache and the master |
-| `max_input_vars` | 2500 | A stream may name 1000 devices as `devices[]` |
-| nginx `fastcgi_read_timeout` | 150 s | Above the 60 s keepalive, so a quiet stream is not cut |
-| nginx `large_client_header_buffers` | 4 × 64 KiB | 1000 UUIDs in one query string |
+| `IOT_STREAMS_MAX_OPEN` | 10 | Open streams on the deployment |
+| `IOT_STREAMS_PER_ORGANIZATION` | 10 | Per organization |
+| `IOT_STREAMS_PER_APPLICATION` | 2 | Per application |
+| api `mem_limit` | 768 MiB | The API with its streams |
+| nginx `proxy_read_timeout` | 150 s | Above the 60 s keepalive, so a quiet stream is not cut |
+| nginx `proxy_buffering` | off | An event reaches the client when it is written |
+| nginx `large_client_header_buffers` | 4 × 64 KiB | A stream may name 1000 devices in one query string |
 
-To allow more open streams, raise `IOT_STREAMS_MAX_OPEN` and `pm.max_children`
-together (keep at least 14 workers for requests) and add about 25 MiB of `mem_limit`
-per worker; the per-application (`IOT_STREAMS_PER_APPLICATION`, 2) and
-per-organization (`IOT_STREAMS_PER_ORGANIZATION`, 10) limits are environment variables
-too. Record the api container's memory at the cap after the change, as spec 030's
-quickstart run 6 does.
+The three `IOT_STREAMS_…` limits and the lifetime are the API's defaults:
+`deploy/release/compose.yml` does not pass those variables on. To allow more open
+streams, add `IOT_STREAMS_MAX_OPEN` to the `api` service there and record the
+container's memory at the new cap, as spec 030's quickstart run 6 does.
 
-`iot_integration_streams_open{organization="<slug>"}` on `/internal/ops/metrics` is
-the number of open streams per organization (a session row not closed and touched
-within 90 s), `iot_integration_streams_open_total` their sum and
-`iot_integration_streams_limit` the deployment cap: when the total approaches the
-limit, new streams are refused with 429 and the pool is nearly full of streams. The
-admin app lists each organization's open streams (application, opened, last seen,
-devices, last position) under **Telemetry streams** in the organization's menu; the
-runtime's `GET /internal/status` adds `streams.open` and `streams.dropped` (subscribers
-closed for falling behind, which resume by catch-up).
+`iot_integration_streams_open{organization="<slug>"}` on `/internal/ops/metrics` is the
+number of open streams per organization (a session row not closed and touched within 90
+s), `iot_integration_streams_open_total` their sum and `iot_integration_streams_limit`
+the deployment cap: when the total approaches the limit, new streams are about to be
+refused with 429. The admin app lists each organization's open streams (application,
+opened, last seen, devices, last position) under **Telemetry streams** in the
+organization's menu; the runtime's `GET /internal/status` adds `streams.open` and
+`streams.dropped` (subscribers closed for falling behind, which resume by catch-up).
 
 **Runtime lock.** `GET /internal/status` reports `leadership`: `role`, the `epoch`
 (how many times the lock has changed hands), the holding `instance` and `since`. The
@@ -564,27 +554,19 @@ starts it again and devices announce again. A runtime started with
 
 ## The scheduler
 
-The `scheduler` container runs `php artisan schedule:work`
-([`routes/console.php`](../../apps/api/routes/console.php)). At the start of a minute
-it holds several PHP processes at once, each about 40 to 60 MiB: `schedule:work`, the
-`schedule:run` it starts, `overrides:release` in the background and the task being run.
-Its `mem_limit` is 384 MiB for that. At 128 MiB the kernel killed nearly every daily
-task on the pilot (12-02 to 12-04: pruning, invoices, payment reminders and the custom
-domain check), and the scheduler only printed `Killed`.
+The `scheduler` container runs `/app/api schedule:work`
+([`commands/schedule.go`](../../apps/api-go/commands/schedule.go)): one process that runs
+every task as a function, with a `mem_limit` of 384 MiB. A task that needs a lot of
+memory is therefore everyone's: when the kernel kills the process, Docker starts it again
+and every task running at that moment is lost.
 
-Every task with `withoutOverlapping` names how long its lock lasts: 10 minutes for
-tasks that run every minute or two, 30 for hourly ones and 120 for daily ones
-(`ScheduleLocksTest` keeps it so). A killed run never releases its lock, and Laravel's
-default of a day made a killed task skip every run until the same time the next day.
+Every task that must not overlap itself names how long its lock lasts, inside its own
+interval: 2 to 10 minutes for tasks that run every minute or two, 30 for hourly ones and
+120 for daily ones. A killed run never releases its lock, so the next runs are skipped
+until it lapses, two hours at most.
 
-To look for kills on a host: `docker logs <scheduler> 2>&1 | grep Killed` and
-`journalctl -k | grep "Memory cgroup out of memory"`. `php artisan schedule:list` in
-the scheduler container marks a task whose lock is held with **Has Mutex**. To free
-locks held by killed runs before they lapse, run `php artisan schedule:clear-cache`
-there, after checking no run is still going. A run cannot outlive its container, so
-right after the scheduler is recreated every held lock is stale. A lock keeps the
-expiry it was taken with: after the release that shortened them, 16 tasks on the pilot
-still waited on day-long locks until they were cleared.
+To look for kills on a host: `docker inspect --format '{{.RestartCount}} {{.State.OOMKilled}}'
+<scheduler>` and `journalctl -k | grep "Memory cgroup out of memory"`.
 
 ## Production
 

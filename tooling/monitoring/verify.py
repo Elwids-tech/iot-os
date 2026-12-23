@@ -31,14 +31,11 @@ def until(label, read, predicate, timeout=150):
     raise RuntimeError(f'Timed out: {label}')
 
 
-def api_php(code):
-    # docker exec stderr is separate from the container's main log stream.
-    # Capture the real Laravel formatter, then inject that synthetic record into
-    # the main container log. No request path or permanent app config is added.
-    preamble = "<?php require '/var/www/html/vendor/autoload.php'; $app = require '/var/www/html/bootstrap/app.php'; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); config(['logging.channels.stderr.handler_with.stream' => 'php://stdout']); "
-    result = compose('exec', '-T', 'api', 'php', input=preamble+code, text=True, capture_output=True)
-    compose('exec', '-T', 'api', 'sh', '-c', 'cat > /proc/1/fd/2', input=result.stdout, text=True, capture_output=True)
-    return result
+def api_log(level, message):
+    # A record in the API's own form (log/slog's text) in the container's main log stream,
+    # which docker exec's output is not part of.
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
+    compose('exec', '-T', 'api', 'sh', '-c', 'cat > /proc/1/fd/2', input=f'time={now} level={level} msg="{message}"\n', text=True, capture_output=True)
 
 
 def main():
@@ -101,7 +98,7 @@ def main():
             if error.code != 403:
                 raise
         evidence['checks'].append('unauthenticated metrics rejected with 403')
-        api_php("Illuminate\\Support\\Facades\\Log::info('monitoring_canary_"+run_id+" token:local-redaction-canary');")
+        api_log('INFO', 'monitoring_canary_'+run_id+' token:local-redaction-canary')
         query = '{environment="local",service="api"} |= "monitoring_canary_'+run_id+'"'
         logs = until('correlated redacted log', lambda: get('http://localhost:3100/loki/api/v1/query_range?query='+urllib.parse.quote(query))['data']['result'], bool)
         if 'local-redaction-canary' in json.dumps(logs):
@@ -111,7 +108,7 @@ def main():
             service_drill('automation-worker', 'WorkerStalled', {'worker': 'automation'}, 'automation')
             service_drill('api', 'ProbeFailed', {'instance': 'http://api:8000/health/ready'}, 'http://api:8000/health/ready')
             previous = {m['ID'] for m in messages('ServiceErrorLogs')}
-            api_php("Illuminate\\Support\\Facades\\Log::error('monitoring_verification_"+run_id+"', ['synthetic' => true]);")
+            api_log('ERROR', 'monitoring_verification_'+run_id)
             firing('ServiceErrorLogs', {'service': 'api'})
             result = {'service': 'api', 'alert': 'ServiceErrorLogs', 'synthetic': True}
             result['firing_email'] = email('ServiceErrorLogs', 'FIRING', previous, 'api')

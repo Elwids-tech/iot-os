@@ -326,7 +326,7 @@ sample against the fixture organization.
   - latest-telemetry.mjs
   - event-feed.mjs: checkpoint, then pages; stores the cursor atomically with its output; deduplicates by event `id`
   - webhook-verify.mjs: a local HTTP endpoint verifying the signature on the raw body with the SDK
-- [ ] T062 [US2] Create tooling/verify-docs-samples.mjs, reusing the fixture from tooling/verify-integration-sdk.php:
+- [ ] T062 [US2] Create tooling/verify-docs-samples.mjs, reusing the fixture from apps/api-go/tests/cmd/sdk-fixture:
   - create an application with `devices:read`, `telemetry:read`, `alerts:read` and `events:read` and issue a token
   - run each sample, asserting its output
   - send one signed test delivery to webhook-verify.mjs

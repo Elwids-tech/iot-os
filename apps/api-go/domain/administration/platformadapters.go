@@ -19,14 +19,13 @@ import (
 	"app/domain/audit"
 	"app/domain/authentication"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/php"
 	"app/support/settings"
 )
 
-// BuildingWritesRedeploy names what this build does not do yet: redeploying an
-// organization's connections when its building writes switch changes (spec 041).
-const BuildingWritesRedeploy = "building writes redeploy"
+// RedeployWrites redeploys the data sources that write to an organization's buildings.
+// Package adapters sets it, which this package cannot import.
+var RedeployWrites func(ctx context.Context, organization, actor int64) error
 
 // buildingWritesAnswer is the switch as the platform's page shows it.
 func buildingWritesAnswer(r *web.Request, enabled bool) *web.Response {
@@ -52,8 +51,8 @@ func PlatformBuildingWrites(r *web.Request) *web.Response {
 }
 
 // UpdatePlatformBuildingWrites turns an organization's building writes on or off
-// (`v1.admin.organizations.building-writes.update`). A change that would redeploy the
-// organization's connections with a write sign-in is refused by name, untouched.
+// (`v1.admin.organizations.building-writes.update`). A change redeploys the data sources
+// of its connections with a write sign-in, which gain or lose it with the switch.
 func UpdatePlatformBuildingWrites(r *web.Request) *web.Response {
 	organization, refused := bound(r)
 	if refused != nil {
@@ -76,14 +75,6 @@ func UpdatePlatformBuildingWrites(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if current != enabled {
-		writers, err := db.SelectOne[bool](r, `select exists (select 1 from public.adapter_connections
-			where organization_id = ? and write_identity is not null)`, organization.ID)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if writers {
-			return conformance.Refuse(BuildingWritesRedeploy, conformance.NotPorted)
-		}
 		action := "organization.building_writes_turned_off"
 		if enabled {
 			action = "organization.building_writes_turned_on"
@@ -94,10 +85,14 @@ func UpdatePlatformBuildingWrites(r *web.Request) *web.Response {
 				return err
 			}
 
-			return audit.Record(ctx, audit.Entry{
+			if err := audit.Record(ctx, audit.Entry{
 				Action: action, Organization: &organization.ID, Actor: &user.ID,
 				Subject: &audit.Subject{Type: php.Organization, ID: organization.ID, UUID: organization.UUID, Name: organization.Name},
-			})
+			}); err != nil {
+				return err
+			}
+
+			return RedeployWrites(ctx, organization.ID, user.ID)
 		})
 		if err != nil {
 			return web.Fail(err)

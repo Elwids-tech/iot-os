@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/openapi/unlisted-routes.schema.json",
   "title": "Routes outside the public contract",
-  "description": "Every route the PHP API serves that openapi.json does not describe. Written by php artisan contract:export and never edited by hand; CI fails when it is not a fresh export. With openapi.json it is the whole list another build of the API is measured against (spec 041).",
+  "description": "Every route the API serves that openapi.json does not describe: health checks, the internal routes of the runtime and the adapters, sign-in for agents. tooling/api-conformance.mjs fails when the API serves a route that is in neither file.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "routes"],
@@ -39,7 +39,7 @@
             "additionalProperties": { "type": "string" }
           },
           "middleware": {
-            "description": "The middleware the route declares: group names, aliases and class names with their parameters. A controller's own middleware is not listed, because it can depend on configuration.",
+            "description": "What the route's PHP predecessor declared, by its names. Only `web`, which says the route has a session, is still compared with the API; leave the list empty for a new route without one.",
             "type": "array",
             "items": { "type": "string" }
           }

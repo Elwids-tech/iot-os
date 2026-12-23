@@ -240,8 +240,8 @@ with status 2. A direct-device starter simulates the node's own metrics and refu
 ## Firmware starters
 
 A starter is a credential-free project for one target and one role, generated from
-published profile revisions by the API's `Firmware` domain
-([`app/Domain/Firmware`](../../apps/api/app/Domain/Firmware)). Signed-in members with
+published profile revisions by the API
+([`domain/firmware`](../../apps/api-go/domain/firmware)). Signed-in members with
 `DeviceProfile.view` download it from a profile's **Firmware** tab. The layout is the
 [starter layout contract](../../specs/027-firmware-starter-kits/contracts/starter-layout.md):
 
@@ -316,7 +316,7 @@ the manifest's `replaceable` paths and the manifest. CI runs that recipe from re
 to 2 of a fixture profile and checks the developer's files are unchanged.
 
 **Checks**:
-- `php artisan firmware:starter-fixtures --output=<dir>` builds every available target and
+- The API's `firmware:starter-fixtures --output=<dir>` builds every available target and
   role from [`contracts/firmware/fixtures/profiles`](../../contracts/firmware/fixtures/profiles)
   without a database; the `Firmware starters` CI job builds the Linux ones with `-Werror`,
   runs them to the missing-settings exit, builds the simulator inside them, and
@@ -338,7 +338,7 @@ to 2 of a fixture profile and checks the developer's files are unchanged.
   Toolchain 14.2.rel1 are cached by version. The script runs locally with
   `MCUXSDK_ROOT` and `ARMGCC_DIR` set.
 - `--golden` rewrites [`contracts/firmware/fixtures/expected`](../../contracts/firmware/fixtures/expected);
-  `GoldenOutputTest` compares the generator with it byte for byte. Review that diff when
+  `Test_firmware_golden_outputs` compares the generator with it byte for byte. Review that diff when
   the generator or the SDK headers change.
 - Feature tests cover the layout per target and role, tenant isolation, permissions,
   limits (`IOTOS_MAX_METRICS_PER_TYPE`, `IOTOS_MAX_DEVICE_TYPES`), determinism, a secret

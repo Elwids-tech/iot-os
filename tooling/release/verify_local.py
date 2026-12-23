@@ -38,7 +38,7 @@ def main():
     env.update({'DOMAIN': 'release.test', 'DEPLOY_ENVIRONMENT': 'staging', 'COMPOSE_PROJECT_NAME': project,
                 'STATE_DIR': str(directory/'state'), 'CONFIG_DIR': str(directory/'private'),
                 'APP_KEY': 'base64:'+base64.b64encode(secrets.token_bytes(32)).decode(),
-                'DEVICE_BROKER_ADMIN_TOKEN': secrets.token_hex(32), 'MOSQUITTO_ADMIN_PASSWORD': secrets.token_hex(32),
+                'API_GO_DB_PASSWORD': secrets.token_hex(32), 'DEVICE_BROKER_ADMIN_TOKEN': secrets.token_hex(32), 'MOSQUITTO_ADMIN_PASSWORD': secrets.token_hex(32),
                 'PASSKEYS_USER_HANDLE_SECRET': base64.b64encode(secrets.token_bytes(64)).decode(),
                 'IOT_STAGING_DEMO_ENABLED': 'true',
                 'MAIL_USERNAME': 'unused', 'MAIL_PASSWORD': 'unused', 'MAIL_FROM_ADDRESS': 'no-reply@example.test',
@@ -132,21 +132,23 @@ def main():
         call('up','-d','broker-admin')
         call('run','--rm','migrate')
         call('run','--rm','runtime-migrate')
-        call('run','--rm','migrate','php','artisan','db:seed','--class=PermissionSeeder','--force')
+        # The API's role and its own tables, as manage.py's claim makes them.
+        call('exec','-T','timescaledb','psql','-U','postgres','-d','iot','-v','ON_ERROR_STOP=1','-q','-c',(RELEASE/'api-go-role.sql').read_text().replace('__API_GO_DB_PASSWORD__', env['API_GO_DB_PASSWORD']))
+        call('run','--rm','--no-deps','-T','api','/app/api','migrate','--force')
         call('up','-d','api','api-web','portal','admin','default-worker','alerts-worker','assistant-worker','webhooks-worker','automation-worker','scheduler','runtime')
         wait('http://api-web/health/ready')
         wait('http://broker-admin:8082/health/ready')
-        print('Release API/PHP-FPM/runtime readiness passed.', flush=True)
-        call('exec','-T','api','php','artisan','deployment:staging','--output=/var/www/html/storage/app/private/accounts.json')
+        print('Release API/runtime readiness passed.', flush=True)
+        call('exec','-T','api','/app/api','deployment:staging','--output=/app/storage/app/private/accounts.json')
         for name, flag in [('meter',[]),('gps',['--gps'])]:
-            call('exec','-T','api','php','artisan','devices:prepare-simulator',*flag,'--broker=ssl://mqtt.release.test:8883','--ca=/certs/ca.pem','--output=/var/www/html/storage/app/private/'+name+'.json')
-            call('cp','api:/var/www/html/storage/app/private/'+name+'.json',str(directory/'simulator-config'/f'{name}.json'))
+            call('exec','-T','api','/app/api','devices:prepare-simulator',*flag,'--broker=ssl://mqtt.release.test:8883','--ca=/certs/ca.pem','--output=/app/storage/app/private/'+name+'.json')
+            call('cp','api:/app/storage/app/private/'+name+'.json',str(directory/'simulator-config'/f'{name}.json'))
         call('--profile','demo','up','-d','simulator','gps-simulator')
         time.sleep(12)
-        call('exec','-T','api','php','artisan','deployment:activate-staging')
+        call('exec','-T','api','/app/api','deployment:activate-staging')
         print('Five simulator devices and initial geofence activated with runtime acknowledgements.', flush=True)
-        call('exec','-T','api','php','artisan','deployment:staging','--output=/var/www/html/storage/app/private/repeated.json')
-        call('exec','-T','api','php','artisan','deployment:activate-staging')
+        call('exec','-T','api','/app/api','deployment:staging','--output=/app/storage/app/private/repeated.json')
+        call('exec','-T','api','/app/api','deployment:activate-staging')
         response = call('exec','-T','api','curl','--fail','--silent','-H','Authorization: Bearer '+env['IOT_METRICS_TOKEN'],'http://api-web/internal/ops/metrics',capture=True)
         assert 'iot_simulator_active_devices 5' in response
         private_write(directory/'metrics.txt',response)
@@ -168,7 +170,7 @@ def main():
                 private_write(directory/'restore-failure.log', result.stderr.decode())
                 raise RuntimeError('Isolated restore failed; see private evidence')
         call('exec','-T','restore-db','psql','-U','postgres','-d','iot','-v','ON_ERROR_STOP=1','-c','SELECT timescaledb_post_restore();')
-        call('run','--rm','-e','DB_HOST=restore-db','-e','DB_USERNAME=postgres','-e','DB_PASSWORD='+env['POSTGRES_PASSWORD'],'-e','IOT_RECOVERY_MODE=true','migrate','php','artisan','deployment:quarantine-restore')
+        call('run','--rm','-e','DATABASE_URL=postgres://postgres:'+env['POSTGRES_PASSWORD']+'@restore-db:5432/iot?sslmode=disable','-e','IOT_RECOVERY_MODE=true','migrate','/app/api','deployment:quarantine-restore')
         counts = call('exec','-T','restore-db','psql','-U','postgres','-d','iot','-At','-c','SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM devices), (SELECT count(*) FROM device_runtime.observations), (SELECT count(*) FROM jobs)',capture=True).strip().split('|')
         assert counts[0] == '7' and counts[1] == '5' and int(counts[2]) > 0 and counts[3] == '0', counts
         print('Independent Timescale restore and side-effect quarantine passed; accounts/devices/history preserved.', flush=True)
@@ -177,7 +179,7 @@ def main():
         call('start','api','runtime','default-worker','alerts-worker','assistant-worker','webhooks-worker','automation-worker','scheduler','simulator','gps-simulator')
         wait('http://api-web/health/ready')
         time.sleep(12)
-        call('exec','-T','api','php','artisan','deployment:activate-staging')
+        call('exec','-T','api','/app/api','deployment:activate-staging')
         print('Sparkplug reconnect after broker/runtime restart passed with runtime acknowledgements.', flush=True)
         private_write(directory/'result.json',json.dumps({'passed':True,'project':project,'at':time.time()}))
     finally:

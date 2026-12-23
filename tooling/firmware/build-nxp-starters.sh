@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds, with the MCUXpresso SDK 26.09.00 and the Arm GNU Toolchain 14.2 (spec 027 R11):
-#  - every NXP i.MX RT1050 starter that `php artisan firmware:starter-fixtures` wrote, as
+#  - every NXP i.MX RT1050 starter that the API's `firmware:starter-fixtures` wrote, as
 #    downloaded, so without connection settings;
 #  - a full kit: the direct relay starter with the golden connection settings in config/;
 #  - the SDK's own example, against the simulator's sample tables.

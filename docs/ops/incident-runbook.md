@@ -44,7 +44,7 @@ confirmed URLs and coverage to each environment's acceptance record:
 | Symptom | Inspect | Recover and close |
 | --- | --- | --- |
 | Site or API down | External probe, DNS/TLS, Caddy, API readiness, database and runtime health | Restore the failed layer; verify login, API readiness and the resolved external alert |
-| Database unavailable or disk low | Free space, the bounded Loki filesystem, database logs and connections, backup state, growth of the outbox and inbox ledgers | Preserve the database and cold broker state; add capacity, fix retention or prune processed ledger rows with `php artisan devices:prune-ledgers`. Never delete live database files. Verify reads, writes and fresh telemetry |
+| Database unavailable or disk low | Free space, the bounded Loki filesystem, database logs and connections, backup state, growth of the outbox and inbox ledgers | Preserve the database and cold broker state; add capacity, fix retention or prune processed ledger rows with `/app/api devices:prune-ledgers` in the API container. Never delete live database files. Verify reads, writes and fresh telemetry |
 | Worker or queue stalled | Worker heartbeat and logs, queue age, failed jobs, deploy/migration mismatch | Fix the cause or start the worker; watch the backlog drain. Review failed side effects before retrying them |
 | Telemetry stale | Applied generation and session, publisher connection, broker ACL and TLS, NATS consumers, runtime persistence | Confirm a fresh observation is stored and visible. Keep stale and unknown distinct from zero |
 | Stream full (`maximum bytes exceeded`) | Stream usage and limits, outbox backlog, consumer lag | Raise the budget within disk headroom or fix the stalled consumer; never purge streams or delete consumers to make room. Watch the outbox and the downstream replay drain |
@@ -76,7 +76,7 @@ alerts or trigger actions. After confirming the cause, and that no evaluable
 readings can be restored from a backup, accept the gap:
 
 ```sh
-docker compose exec api php artisan devices:recover-workflow-checkpoint --reason="NATS volume replaced during maintenance"
+docker compose exec api /app/api devices:recover-workflow-checkpoint --reason="NATS volume replaced during maintenance"
 ```
 
 The command refuses to act unless the runtime reports a lost checkpoint, asks for
@@ -111,7 +111,7 @@ Then reset, giving how you checked as the reason (it is kept in the activity log
   locked out), the server operator runs:
 
   ```sh
-  docker compose exec api php artisan auth:reset-two-step person@example.com --reason="Identity confirmed by a call to the number on file"
+  docker compose exec api /app/api auth:reset-two-step person@example.com --reason="Identity confirmed by a call to the number on file"
   ```
 
 The person is emailed. Check the activity log for `person.two_step_reset` with your
@@ -123,8 +123,7 @@ password and set up two-step again straight away.
 - Use `tooling/release/manage.py` with the actual private environment, manifest and
   backup files from the vault. Never paste expanded Compose configuration or secrets
   into incident records.
-- Never run `migrate:fresh`, `docker compose down -v`, demo seeders or an unreviewed
-  schema rollback on an environment holding customer data.
+- Never run `docker compose down -v`, `demo:seed` or an unreviewed schema rollback on an environment holding customer data.
 - Backups pause writers by design. Honour `DEPLOYMENT_INCOMPLETE` and
   `RESTORE_QUARANTINE`; reconcile the running release and schema before removing a
   marker.

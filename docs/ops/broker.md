@@ -17,8 +17,8 @@ available.
   ([`cmd/broker-admin`](../../services/runtime/cmd/broker-admin),
   [`internal/brokeradmin`](../../services/runtime/internal/brokeradmin)), listening on
   `broker-admin:8082` with `GET /health/ready` and `PUT /clients`
-  (`broker-admin health` is its container healthcheck). Laravel's
-  [`BrokerProvisioner`](../../apps/api/app/Domain/Devices/Services/BrokerProvisioner.php)
+  (`broker-admin health` is its container healthcheck). The API
+  ([`domain/broker`](../../apps/api-go/domain/broker/broker.go))
   sends it credentials and Sparkplug ACLs with `DEVICE_BROKER_ADMIN_TOKEN`; it
   validates the broker's TLS certificate and applies them over
   `$CONTROL/dynamic-security/v1`, which device clients cannot reach.
@@ -33,10 +33,10 @@ match concrete topics, so subscriptions such as `#` or `spBv1.0/#` are rejected.
 update disables the identity, replaces its role and password, and re-enables it
 last; a failure in between leaves it disabled, and a retry is idempotent.
 Reprovisioning disconnects affected clients; the runtime reconnects.
-`php artisan devices:reprovision-broker` reapplies every credential (deploy runs it
+`/app/api devices:reprovision-broker`, in the API container, reapplies every credential (deploy runs it
 after `broker-admin` is ready). broker-admin accepts only usernames that start with
 `host-`, `edge-`, `sim-host-`, `sim-edge-`, `sim-gps-edge-` or `sim-rgb-edge-`, which
-is what Laravel generates. The command carries on past an identity the broker
+is what the API generates. The command carries on past an identity the broker
 rejects, lists it and exits non-zero; such an identity, for example an old
 development gateway named `gateway-…`, needs new credentials.
 
@@ -46,7 +46,7 @@ crash can lose the latest broker state; Postgres and JetStream remain the durabl
 record. QoS 1 permits duplicates.
 
 There is no broker dashboard. Diagnose with `broker-admin` readiness, the `mqtt`
-logs and Laravel's provisioning status. Revoke a client with the plugin's
+logs and the API's provisioning status. Revoke a client with the plugin's
 `disableClient`; never give tenants a control client, management token or the
 plugin's state file.
 

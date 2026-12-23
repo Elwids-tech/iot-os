@@ -26,8 +26,7 @@ import (
 	"app/support/stateful"
 )
 
-// The PHP application's consent pages (ConsentController in
-// apps/api/app/Domain/Agents/Http): the portal's /connect page reads the request the
+// The PHP application's consent pages (ConsentController): the portal's /connect page reads the request the
 // person's browser is holding, then approves it for one of their organizations at an
 // access level, or denies it.
 

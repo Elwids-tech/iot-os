@@ -1,4 +1,4 @@
-// Turns an in-product help guide (apps/api/resources/help) into a docs page. The
+// Turns an in-product help guide (apps/api-go/resources/help) into a docs page. The
 // guide stays the single source: these pages are generated at build time.
 const FIELDS = ['contexts', 'keywords', 'questions', 'required_capabilities', 'revision', 'section', 'slug', 'summary', 'title']
 const SECTION_ORDER = [

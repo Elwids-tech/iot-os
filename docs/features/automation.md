@@ -1,6 +1,6 @@
 # Automation
 
-Automations evaluate committed telemetry in the Go runtime and act on it: raise an
+Automations evaluate committed telemetry in the runtime and act on it: raise an
 alert, emit an integration event, or send a device command. There are two engines
 ([ADR-011](../adr/ADR-011-dag-automation-in-go.md)):
 
@@ -11,8 +11,8 @@ alert, emit an integration event, or send a device command. There are two engine
 
 Alerts, notifications and the event log are in [alerts](alerts.md).
 
-Code: Laravel [`Domain/Automation`](../../apps/api/app/Domain/Automation) and
-[`Domain/Geospatial`](../../apps/api/app/Domain/Geospatial); runtime
+Code: API [`domain/devices`](../../apps/api-go/domain/devices) (`workflow*.go`) and
+[`domain/geospatial`](../../apps/api-go/domain/geospatial); runtime
 [`internal/dag`](../../services/runtime/internal/dag),
 [`internal/rules`](../../services/runtime/internal/rules),
 [`internal/location`](../../services/runtime/internal/location),
@@ -167,7 +167,7 @@ pending; the runtime acknowledges asynchronously. Retries must reuse the complet
 original request.
 
 A refused activation leaves the earlier execution running: the runtime stops it only
-when the new one starts. Laravel then makes that deployment the desired one again, so
+when the new one starts. The API then makes that deployment the desired one again, so
 its alerts, events and commands keep acting, the automation reads **applied** (or
 **suspended**), and the editor shows why the activation was refused. With nothing
 running before, the automation reads **failed** and runs nothing. Intents still
@@ -227,7 +227,7 @@ exceeding its sample buffer, also suspends the execution, and the runtime stores
 error's text as the reason
 ([`storage/dag.go`](../../services/runtime/internal/storage/dag.go)).
 
-The automation list and editor name the device that needs review. Laravel records a
+The automation list and editor name the device that needs review. The API records a
 suspension's `stopped_reason` as `binding_changed` or `device_review_required`. A
 suspended execution does not resume when its device's review clears; activate it
 again ([ADR-025](../adr/ADR-025-review-follows-current-birth.md)).
@@ -284,7 +284,7 @@ suppressed or triggered. Editing a draft never rewrites history. **Explain this 
 stored snapshot of that evaluation ([assistant](assistant.md#automation-assistant)).
 
 Actions leave the runtime as `automation.intent.v1` events.
-`automation-worker` ([`DagActions`](../../apps/api/app/Domain/Automation/Services/DagActions.php))
+`automation-worker` ([`automationworker.go`](../../apps/api-go/domain/devices/automationworker.go))
 re-checks the organization stop, the exact deployment, the deploying user's
 `Workflow.activate` and `Device.command`, grants, binding generation, deadlines
 and per-target limits, then:
@@ -295,7 +295,7 @@ and per-target limits, then:
 - **Event**: journals `automation.triggered.v1` for webhook subscribers.
 - **Command**: goes through the normal command pipeline. Just before dispatch the
   runtime re-checks approval with `POST /api/internal/devices/automation-command-check`;
-  if Laravel is unreachable it fails closed.
+  if the API is unreachable it fails closed.
 
 Command outcomes: accepted, dispatched, observed at target, failed, expired,
 uncertain. **Uncertain or timed-out delivery stops further automated commands to
@@ -322,7 +322,7 @@ FR-037). The organization context includes `capabilities.automation` (`view`,
 ### API
 
 Under `/api/v1/organizations/{organization}/workflows`
-([routes](../../apps/api/app/Domain/Automation/routes/api.php)):
+([routes](../../apps/api-go/routes/api.go)):
 
 | Endpoint | Purpose | Permission |
 | --- | --- | --- |
@@ -355,7 +355,7 @@ minimum or maximum is compared, `held_seconds` when the condition must hold firs
   has not answered, and a deactivated or archived automation give nothing; a change
   waiting over an applied deployment shows the applied limit. A suspended automation's
   rows have `state: suspended`: it is not checking.
-- [`DeploymentGraph`](../../apps/api/app/Domain/Automation/Services/DeploymentGraph.php)
+- [`alertlimits.go`](../../apps/api-go/domain/devices/alertlimits.go)
   walks the stored graph from each alert step to its conditions and from each
   condition to the one reading it compares. Nothing is asked of the runtime.
 - A limit that cannot be placed exactly on the reading's own value axis is **left
@@ -412,7 +412,7 @@ The runtime resolves one committed event at a time into a **location fix**
 devices with location bindings. Saving creates one activation batch: for each
 assignment, a v1 workflow named "{fence} — {device}" is compiled, saved and
 deployed; removed assignments are disabled
-([`GeofenceService`](../../apps/api/app/Domain/Geospatial/Services/GeofenceService.php)).
+([`geofences.go`](../../apps/api-go/domain/geospatial/geofences.go)).
 A saved geofence is always reported as saved: an item the runtime rejects, or that
 cannot be requested (its device or assignment is gone, or the runtime is
 unreachable), is marked failed with a diagnostic, the other items are still
@@ -472,5 +472,5 @@ stream's metadata, so NATS restarts and limit changes leave it continuous. If th
 stream is replaced or retention drops unevaluated readings, the runtime **pauses
 automation only** (devices, history and commands keep working), the portal shows
 "Automations are paused", and an operator must accept the gap with
-`php artisan devices:recover-workflow-checkpoint --reason="..."`
+`/app/api devices:recover-workflow-checkpoint --reason="..."`
 ([incident runbook](../ops/incident-runbook.md#workflow-checkpoint-recovery)).

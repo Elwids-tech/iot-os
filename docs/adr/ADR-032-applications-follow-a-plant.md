@@ -11,7 +11,7 @@ External applications read the platform by request. The integration API
 ([integrations](../features/integrations.md)) returns one device's latest values per
 call, history per device and parameter, and devices as `uuid`, `code`, `name`,
 `lifecycle`, `presence` and `last_seen_at`
-([`ReadController`](../../apps/api/app/Domain/Integrations/Http/ReadController.php)).
+([`ReadController`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Integrations/Http/ReadController.php)).
 Device parameters, sites, workflows, counter increase and state history are portal-only.
 The event feed and webhooks carry alert, geofence and automation events and no
 readings. An application is granted 1 to 100 devices of its organization and may make

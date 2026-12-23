@@ -1,4 +1,4 @@
-// Run against the fixture created by verify-integration-sdk.php.
+// Run while apps/api-go/tests/cmd/sdk-fixture waits (docs/dev/testing.md).
 import assert from 'node:assert/strict'
 import { readFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

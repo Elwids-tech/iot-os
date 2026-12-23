@@ -1,10 +1,7 @@
 package feature_test
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -14,24 +11,8 @@ import (
 	"app/tests"
 )
 
-// The PHP class names the database stores (support/php, research R12). The table is
-// compared with the PHP application's own classes and with what the prepared
-// database holds, which the PHP application wrote.
-
-func TestEveryClassInTheTableIsAClassOfThePHPApplication(t *testing.T) {
-	for _, class := range php.Classes {
-		relative, found := strings.CutPrefix(class, `App\`)
-		if !found {
-			t.Errorf("%s is not one of the PHP application's classes", class)
-
-			continue
-		}
-		file := filepath.Join(tests.Root(), "apps", "api", "app", filepath.FromSlash(strings.ReplaceAll(relative, `\`, "/"))+".php")
-		if _, err := os.Stat(file); err != nil {
-			t.Errorf("the PHP application has no class %s: %v", class, err)
-		}
-	}
-}
+// The PHP class names the database stores (support/php, research R12), compared with what
+// the prepared database holds, which the PHP application wrote.
 
 // The columns this build reads or writes a class name in. A port that touches another
 // adds it here, and the names it meets to the table.
@@ -62,9 +43,9 @@ func TestTheTableHasEveryClassThePreparedDatabaseNames(t *testing.T) {
 	}
 }
 
-// A permission this build asks for by a name the PHP application never seeded would
-// refuse everyone, silently.
-func TestEveryPermissionNamedHereIsOneThePHPApplicationSeeds(t *testing.T) {
+// A permission the application asks for and the database lacks would refuse everyone,
+// silently.
+func TestEveryPermissionNamedHereIsInTheDatabase(t *testing.T) {
 	client := tests.New(t)
 
 	seeded, err := db.Select[string](client.Context(), "select name from public.permissions where guard_name = 'web'")

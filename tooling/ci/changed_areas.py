@@ -9,19 +9,14 @@ It errs towards running: a path that matches no rule below runs everything, and 
 does a change to the shared contracts, the root toolchain files or ci.yml itself. A
 release (workflow_call) and anything that is not a pull request run everything.
 
-A push to main runs everything but the PHP suite, which is skipped when nothing it
-checks has changed since the last commit where it passed on main
-(tooling/ci/last_pass.py finds that commit, --since-api-passed gives the paths changed
-since). Comparing with that commit, not with the push before, means a red or cancelled
-suite is run again by the next push, whatever that push changes; so
-tooling/release/ci_reuse.py counts the skip as passed. Without --since-api-passed the
-suite runs.
+A push to main runs everything but the simulator tests, a step of the Tooling job, which
+are skipped when nothing they check has changed since the last commit where they passed on
+main (tooling/ci/last_pass.py finds that commit, --since-simulators-passed gives the paths
+changed since). Comparing with that commit, not with the push before, means red or
+cancelled tests are run again by the next push, whatever that push changes; so
+tooling/release/ci_reuse.py counts the skip as passed. Without the option they run.
 
-The simulator tests, a step of the Tooling job, follow the same rule on main with
---since-simulators-passed: the paths changed since the last commit where that step ran
-and passed.
-
-    git diff --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" [--since-api-passed FILE] [--since-simulators-passed FILE] [--output "$GITHUB_OUTPUT"]
+    git diff --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" [--since-simulators-passed FILE] [--output "$GITHUB_OUTPUT"]
 """
 from __future__ import annotations
 
@@ -46,12 +41,14 @@ EVERYTHING = re.compile(
 
 # path prefix (regex) -> areas it affects. Every rule that matches applies.
 RULES: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
-    # The public API and agent tool contracts: the PHP suite checks them, the docs
-    # publish them and the integration SDK's tests read them. The runtime skips them.
+    # The public API and agent tool contracts: the API answers by them, the docs publish
+    # them and the integration SDK's tests read them. The runtime skips them.
     (re.compile(r"^contracts/(openapi|agents)/"), ("api", "web", "docs")),
-    # The PHP suite reads firmware headers and starter targets, and the runtime's schema.
-    (re.compile(r"^apps/api/"), ("api", "starters")),
-    (re.compile(r"^apps/api/resources/help/"), ("docs",)),
+    (re.compile(r"^(apps/api-go/|tooling/(api-go/|api-conformance|contracts/check-openapi)|deploy/docker/api/|\.github/workflows/api-go\.yml$)"), ("api",)),
+    # The API builds the firmware starters, with its own PHP-shaped JSON (support/php).
+    (re.compile(r"^apps/api-go/(domain/firmware|support/php|commands/firmware)"), ("starters",)),
+    (re.compile(r"^apps/api-go/resources/help/"), ("docs",)),
+    # The API's tests read firmware headers and starter targets, and the runtime's schema.
     (re.compile(r"^firmware/(sdk|starters)/"), ("api",)),
     (re.compile(r"^firmware/"), ("starters",)),
     (re.compile(r"^firmware/sdk/"), ("sdk",)),
@@ -68,12 +65,12 @@ RULES: list[tuple[re.Pattern[str], tuple[str, ...]]] = [
 ]
 
 # Paths no job above reads. The Tooling job runs on every pull request anyway (links,
-# release and contract tooling), and the Go build of the API, the NXP firmware and the
-# other workflows have filters of their own.
+# release and contract tooling), and the NXP firmware and the other workflows have filters
+# of their own.
 NEUTRAL = re.compile(
     r"^("
     r"docs/|specs/|plan/|\.specify/|\.agents/|\.claude/"
-    r"|apps/api-go/|tooling/api-go/|tooling/api-conformance|deploy/|tooling/"
+    r"|deploy/|tooling/"
     r"|apps/storybook/|Taskfile\.yml$|taskw$"
     r"|\.github/"
     r"|[^/]+\.md$"
@@ -102,14 +99,12 @@ def decide(
     paths: list[str],
     event: str,
     ref: str = "",
-    since_api_passed: list[str] | None = None,
     since_simulators_passed: list[str] | None = None,
 ) -> dict[str, bool]:
     """For each area, whether its jobs run.
 
-    `since_api_passed` is the paths changed since the PHP suite last passed on main,
-    and `since_simulators_passed` those changed since the simulator tests last passed
-    there. Either is None when that commit is not known.
+    `since_simulators_passed` is the paths changed since the simulator tests last passed on
+    main, or None when that commit is not known.
     """
     everything = {area: True for area in AREAS}
     paths = _clean(paths)
@@ -117,8 +112,6 @@ def decide(
         return everything
     if event == "push" and ref == "refs/heads/main":
         run = dict(everything)
-        if since_api_passed is not None:
-            run["api"] = by_paths(_clean(since_api_passed))["api"]
         if since_simulators_passed is not None:
             run["simulators"] = by_paths(_clean(since_simulators_passed))["simulators"]
         return run
@@ -142,7 +135,6 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--event", required=True, help="github.event_name")
     parser.add_argument("--ref", default="", help="github.ref")
-    parser.add_argument("--since-api-passed", help="file of the paths changed since the PHP suite last passed on main")
     parser.add_argument("--since-simulators-passed", help="file of the paths changed since the simulator tests last passed on main")
     parser.add_argument("--output", help="append <area>=true|false lines to this file (GITHUB_OUTPUT)")
     arguments = parser.parse_args(argv)
@@ -150,7 +142,6 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdin.read().splitlines(),
         arguments.event,
         arguments.ref,
-        _lines(arguments.since_api_passed),
         _lines(arguments.since_simulators_passed),
     )
     lines = [f"{area}={'true' if result[area] else 'false'}" for area in AREAS]

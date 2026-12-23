@@ -1,5 +1,9 @@
 # Implementation Plan: Profile Migration and Unit Correction (Specs 042 and 043)
 
+> Written while the API had two builds. Since [ADR-065](../../docs/adr/ADR-065-php-retired.md)
+> there is one, in Go: migrations go in `apps/api-go/database/platform`, and operations in
+> `contracts/openapi/openapi.json`.
+
 **Branch**: `spec/unit-correction` | **Date**: 2026-12-19 | **Spec**:
 [spec 043](spec.md), with [spec 042](../042-migrate-devices-to-profile-version/spec.md)
 

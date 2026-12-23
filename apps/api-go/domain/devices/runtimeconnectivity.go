@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,6 +74,70 @@ func phpTruthy(value any) bool {
 	return true
 }
 
+// episodeSubject is the device, gateway or adapter an episode is about.
+type episodeSubject struct {
+	ID   int64
+	Name string
+}
+
+// textsOf is an array of text a payload names, blank ones left out.
+func textsOf(value any) ([]string, error) {
+	var items []any
+	switch value := value.(type) {
+	case []any:
+		items = value
+	case map[string]any:
+		for _, item := range value {
+			items = append(items, item)
+		}
+	default:
+		return nil, errMalformed
+	}
+	texts := []string{}
+	for _, item := range items {
+		text, err := bound(item)
+		if err != nil {
+			return nil, err
+		}
+		if text != nil {
+			texts = append(texts, text.(string))
+		}
+	}
+
+	return texts, nil
+}
+
+// hostedGateway is Pipes::hostedGateway: the gateway of another organization of the
+// billing account that an offline episode of the organization's hosted devices names. It
+// is found in its own organization, and only when every affected device is the hosted
+// organization's and reports through it, so an event can't reach a gateway that serves
+// none of them.
+func hostedGateway(ctx context.Context, organization int64, owner, connection, edge string, affected []string) ([]episodeSubject, error) {
+	if len(affected) == 0 {
+		return nil, nil
+	}
+	owners, err := db.Select[int64](ctx, `select id from public.organizations where uuid = ? and deleted_at is null limit 1`, owner)
+	if err != nil || len(owners) == 0 || owners[0] == organization {
+		return nil, err
+	}
+	same, err := SameBillingAccount(ctx, owners[0], organization)
+	if err != nil || !same {
+		return nil, err
+	}
+	listed, err := json.Marshal(affected)
+	if err != nil {
+		return nil, err
+	}
+
+	return db.Select[episodeSubject](ctx, `with named as (select distinct value::uuid as uuid from jsonb_array_elements_text(?::jsonb))
+		select g.id, g.name from public.sparkplug_gateways g join public.sparkplug_connections c on c.id = g.sparkplug_connection_id
+		where g.organization_id = ? and g.edge_node_id = ? and c.organization_id = ? and c.uuid = ? and not exists (
+			select 1 from named where not exists (select 1 from public.devices d
+				join public.device_discovery_candidates k on k.id = d.device_discovery_candidate_id
+				where d.uuid = named.uuid and d.organization_id = ? and k.sparkplug_gateway_id = g.id)) limit 1`,
+		string(listed), owners[0], edge, owners[0], connection, organization)
+}
+
 // connectivityEpisode applies one transition of an episode. It answers an unknown
 // reference when the organization has no such device, gateway or adapter: deleted
 // since, or another organization's.
@@ -111,15 +176,9 @@ func connectivityEpisode(ctx context.Context, p payload, event string, now time.
 	if !isArray {
 		return nil, errMalformed
 	}
-	switch p.or("affected_device_uuids", []any{}).(type) {
-	case []any, map[string]any:
-	default:
-		return nil, errMalformed
-	}
-	// A hosted organization's gateway episode is resolved through its billing account's
-	// pipes (spec 031, ADR-039): pipes are not ported.
-	if subject["pipe_organization_uuid"] != nil {
-		return nil, &laterPart{"a hosted gateway's episode"}
+	uuids, err := textsOf(p.or("affected_device_uuids", []any{}))
+	if err != nil {
+		return nil, err
 	}
 	kind, err := payload(subject).need("kind")
 	if err != nil {
@@ -134,24 +193,42 @@ func connectivityEpisode(ctx context.Context, p payload, event string, now time.
 
 		return text, nil
 	}
-	type found struct {
-		ID   int64
-		Name string
-	}
-	var subjects []found
+	var subjects []episodeSubject
 	var key string
-	switch kind {
-	case "device":
+	hosted := subject["pipe_organization_uuid"] != nil
+	switch {
+	case hosted:
+		// A hosted organization's gateway episode (spec 031, research R14) names the
+		// gateway's own organization. Its alert is the hosted organization's.
+		owner, isText := subject["pipe_organization_uuid"].(string)
+		if !isText {
+			return nil, errMalformed
+		}
+		connection, err := part("connection_uuid")
+		if err != nil {
+			return nil, err
+		}
+		edge, err := part("edge_node_id")
+		if err != nil {
+			return nil, err
+		}
+		key = "gateway:" + connection + "/" + edge + "@" + organization.UUID
+		if kind == "gateway" {
+			if subjects, err = hostedGateway(ctx, organization.ID, owner, connection, edge, uuids); err != nil {
+				return nil, err
+			}
+		}
+	case kind == "device":
 		device, err := part("device_uuid")
 		if err != nil {
 			return nil, err
 		}
 		key = "device:" + device
-		subjects, err = db.Select[found](ctx, `select id, name from public.devices where organization_id = ? and uuid = ? limit 1`, organization.ID, device)
+		subjects, err = db.Select[episodeSubject](ctx, `select id, name from public.devices where organization_id = ? and uuid = ? limit 1`, organization.ID, device)
 		if err != nil {
 			return nil, err
 		}
-	case "gateway":
+	case kind == "gateway":
 		edge, err := part("edge_node_id")
 		if err != nil {
 			return nil, err
@@ -161,19 +238,19 @@ func connectivityEpisode(ctx context.Context, p payload, event string, now time.
 			return nil, err
 		}
 		key = "gateway:" + connection + "/" + edge
-		subjects, err = db.Select[found](ctx, `select id, name from public.sparkplug_gateways where organization_id = ? and edge_node_id = ?
+		subjects, err = db.Select[episodeSubject](ctx, `select id, name from public.sparkplug_gateways where organization_id = ? and edge_node_id = ?
 			and sparkplug_connection_id in (select id from public.sparkplug_connections where organization_id = ? and uuid = ?) limit 1`,
 			organization.ID, edge, organization.ID, connection)
 		if err != nil {
 			return nil, err
 		}
-	case "source":
+	case kind == "source":
 		adapter, err := part("adapter_uuid")
 		if err != nil {
 			return nil, err
 		}
 		key = "source:" + adapter
-		subjects, err = db.Select[found](ctx, `select id, name from public.device_adapters where organization_id = ? and uuid = ? limit 1`, organization.ID, adapter)
+		subjects, err = db.Select[episodeSubject](ctx, `select id, name from public.device_adapters where organization_id = ? and uuid = ? limit 1`, organization.ID, adapter)
 		if err != nil {
 			return nil, err
 		}
@@ -265,37 +342,8 @@ func connectivityEpisode(ctx context.Context, p payload, event string, now time.
 		if err != nil {
 			return nil, err
 		}
-		affected, err := p.need("affected_device_uuids")
-		if err != nil {
+		if _, err := p.need("affected_device_uuids"); err != nil {
 			return nil, err
-		}
-		uuids := []string{}
-		collect := func(value any) error {
-			text, err := bound(value)
-			if err != nil {
-				return err
-			}
-			if text != nil {
-				uuids = append(uuids, text.(string))
-			}
-
-			return nil
-		}
-		switch affected := affected.(type) {
-		case []any:
-			for _, value := range affected {
-				if err := collect(value); err != nil {
-					return nil, err
-				}
-			}
-		case map[string]any:
-			for _, value := range affected {
-				if err := collect(value); err != nil {
-					return nil, err
-				}
-			}
-		default:
-			return nil, errMalformed
 		}
 		listed, err := json.Marshal(uuids)
 		if err != nil {
@@ -486,6 +534,51 @@ func recordEvent(ctx context.Context, n notice, now time.Time) (recorded, error)
 	}
 
 	return made[0], err
+}
+
+// CloseUnreportedIncidents resolves the active service incidents that are not among
+// reported and were last heard of more than two minutes ago, each with an event saying
+// its recovery was found afterwards. It returns how many it closed.
+func CloseUnreportedIncidents(ctx context.Context, reported []string, now time.Time) (int, error) {
+	closed := 0
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		clock := now.UTC().Format("2006-01-02 15:04:05")
+		open, err := db.Select[struct {
+			ID          int64
+			UUID        string
+			IncidentKey string
+			Severity    string
+			Title       string
+			Service     *string
+			Environment *string
+		}](ctx, `select id, uuid::text as uuid, incident_key, severity, title, service, environment from public.notification_events
+			where source = 'service' and active and last_seen_at < ?::timestamp - interval '2 minutes' order by id for update`, clock)
+		if err != nil {
+			return err
+		}
+		for _, event := range open {
+			if slices.Contains(reported, event.IncidentKey) {
+				continue
+			}
+			if _, err := db.Exec(ctx, `update public.notification_events set active = false, updated_at = ?::timestamp where id = ?`, clock, event.ID); err != nil {
+				return err
+			}
+			if _, err := db.Exec(ctx, `insert into public.notification_events (uuid, source, event_key, incident_key, severity, status, active, title, summary, service, environment,
+					occurred_at, last_seen_at, created_at, updated_at)
+				values (gen_random_uuid(), 'service', ?, ?, ?, 'resolved', false, ?, ?, ?, ?, ?::timestamp, ?::timestamp, ?::timestamp, ?::timestamp)
+				on conflict (event_key) do nothing`,
+				sha256Hex("service:reconciled:"+event.UUID), event.IncidentKey, event.Severity, event.Title,
+				"Monitoring no longer reports this incident. Recovery time was reconstructed during restart reconciliation.",
+				event.Service, event.Environment, clock, clock, clock, clock); err != nil {
+				return err
+			}
+			closed++
+		}
+
+		return nil
+	})
+
+	return closed, err
 }
 
 // nullable is an empty text as null.

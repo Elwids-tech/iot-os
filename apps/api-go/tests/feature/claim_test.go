@@ -17,8 +17,7 @@ import (
 )
 
 // `api:claim` and the process guard (spec 041, FR-005, FR-017, SC-010): one test per
-// row of specs/041-laravel-go-api/contracts/build.md, as
-// apps/api/tests/Feature/Support/Build/ClaimBuildTest.php has for the PHP application.
+// row of specs/041-laravel-go-api/contracts/build.md.
 
 func heartbeat(t testing.TB, client *laraveltest.Client, name string, age int64) {
 	t.Helper()

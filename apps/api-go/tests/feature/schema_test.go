@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"go.laravel.com/db"
 
-	"app/internal/buildinfo"
+	"app/database/platform"
 	"app/support/build"
 	"app/tests"
 )
@@ -67,17 +67,17 @@ func TestTheApplicationsOwnTablesLandInItsOwnSchema(t *testing.T) {
 	}
 }
 
-func TestItsMigrationRecordsAreNotThePHPApplications(t *testing.T) {
+func TestItsOwnTablesMigrationsAreRecordedApartFromThePlatforms(t *testing.T) {
 	client := tests.New(t)
 
 	client.AssertDatabaseCount("public.migrations", int(tests.AtStart(t).Migrations))
-	client.AssertDatabaseHas("public.migrations", map[string]any{"migration": buildinfo.Load().Schema})
+	client.AssertDatabaseHas("public.migrations", map[string]any{"migration": platform.Newest()})
 	if own := value[int64](t, client, "select count(*) from api_go.migrations"); own < 3 {
 		t.Fatalf("api_go.migrations holds %d rows", own)
 	}
 	// An unqualified name resolves to the application's own table first.
 	if unqualified := value[int64](t, client, "select count(*) from migrations where migration like '%create_api_build'"); unqualified != 0 {
-		t.Fatal("`migrations` resolved to the PHP application's table")
+		t.Fatal("`migrations` resolved to the platform's table")
 	}
 }
 
@@ -94,7 +94,7 @@ func TestItsRoleCannotChangeTheStructureOfPublic(t *testing.T) {
 			t.Errorf("%q succeeded", statement)
 		}
 	}
-	// Rows are another matter: it reads and writes them, as the PHP application does.
+	// Rows are another matter: it reads and writes them.
 	exec(t, client, "insert into public.operation_heartbeats (name, seen_at) values ('probe', 1)")
 	exec(t, client, "delete from public.operation_heartbeats where name = 'probe'")
 }
@@ -118,7 +118,7 @@ func TestANewerDatabaseStopsTheBuildAndSaysWhichSideIsNewer(t *testing.T) {
 	if !ok {
 		t.Fatalf("got %v", err)
 	}
-	if mismatch.Database != "2999_01_01_000000_from_a_later_commit" || mismatch.Build != buildinfo.Load().Schema {
+	if mismatch.Database != "2999_01_01_000000_from_a_later_commit" || mismatch.Build != platform.Newest() {
 		t.Fatalf("got %+v", mismatch)
 	}
 	if !strings.Contains(err.Error(), "the database is newer than this build") {
@@ -138,13 +138,13 @@ func TestAnOlderDatabaseStopsTheBuildAndSaysWhichSideIsNewer(t *testing.T) {
 	}
 }
 
-func TestADatabaseThePHPMigrationsHaveNotReachedStopsTheBuild(t *testing.T) {
+func TestADatabaseWithoutTheMigrationsStopsTheBuild(t *testing.T) {
 	client := tests.New(t)
 	exec(t, client, "delete from public.migrations")
 
 	err := build.Starting(client.Context(), "serve")
 
-	if err == nil || !strings.Contains(err.Error(), "has run no PHP migration") {
+	if err == nil || !strings.Contains(err.Error(), "has run no migration") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -158,8 +158,8 @@ func TestTheSchemaCheckIsForGuardedCommandsOnly(t *testing.T) {
 	}
 }
 
-// The tests run on what a stack runs on (FR-019): the PHP migrations, the permission
-// seeders and the runtime's migrations, hypertables included. Nothing is kept by hand.
+// The tests run on what a stack runs on (FR-019): the platform's migrations
+// and the runtime's, hypertables included.
 func TestTheTestDatabaseIsPreparedAsAStackIs(t *testing.T) {
 	client := tests.New(t)
 

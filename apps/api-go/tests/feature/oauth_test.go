@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
-	osexec "os/exec"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,8 +24,7 @@ import (
 // applications are given; access tokens are signed with a key pair the recording made,
 // whose halves this build is given too. A token is made while answering, so each one
 // this build issues is opened and held against the one PHP issued for the same
-// request, and PHP opens this build's (Go to PHP); this build redeems a refresh token
-// PHP issued (PHP to Go).
+// request; and this build redeems a refresh token PHP issued.
 
 type oauthKeyPair struct {
 	Private string `json:"private"`
@@ -212,61 +209,6 @@ func Test_passport_token(t *testing.T) {
 		_, claims := signed(t, php.Access, public)
 		if revoked := value[bool](t, client, "select revoked from public.oauth_access_tokens where id = $1", claims["jti"]); !revoked {
 			t.Error("the access token PHP issued is not revoked once refreshed")
-		}
-	})
-
-	t.Run("PHP opens what this build issued", func(t *testing.T) {
-		if len(made) == 0 {
-			t.Skip("no tokens issued")
-		}
-		tokens, err := json.Marshal(made)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pair, err := json.Marshal(keys)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Passport's own reading: lcobucci checks the signature and the times, league
-		// opens the refresh token with the key Passport gives it.
-		script := `require $argv[1];
-$keys = json_decode($argv[2]);
-$config = Lcobucci\JWT\Configuration::forAsymmetricSigner(new Lcobucci\JWT\Signer\Rsa\Sha256,
-    Lcobucci\JWT\Signer\Key\InMemory::plainText($keys->private), Lcobucci\JWT\Signer\Key\InMemory::plainText($keys->public));
-$constraints = [new Lcobucci\JWT\Validation\Constraint\SignedWith($config->signer(), $config->verificationKey()),
-    new Lcobucci\JWT\Validation\Constraint\LooseValidAt(new class implements Psr\Clock\ClockInterface { public function now(): DateTimeImmutable { return new DateTimeImmutable(); } })];
-$read = [];
-foreach (json_decode($argv[3]) as $token) {
-    $jwt = $config->parser()->parse($token->access_token);
-    $read[] = ['valid' => $config->validator()->validate($jwt, ...$constraints), 'jti' => $jwt->claims()->get('jti'),
-        'sub' => $jwt->claims()->get('sub'), 'aud' => $jwt->claims()->get('aud'), 'scopes' => $jwt->claims()->get('scopes'),
-        'refresh' => $token->refresh_token === '' ? null : json_decode(Defuse\Crypto\Crypto::decryptWithPassword($token->refresh_token,
-            base64_decode('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')), true)];
-}
-echo json_encode($read);`
-		command := osexec.Command("php", "-r", script, "--", filepath.Join(tests.Root(), "apps", "api", "vendor", "autoload.php"), string(pair), string(tokens))
-		out, err := command.Output()
-		if err != nil {
-			t.Fatalf("PHP failed: %v\n%s", err, out)
-		}
-		var read []struct {
-			Valid   bool           `json:"valid"`
-			ID      string         `json:"jti"`
-			Subject string         `json:"sub"`
-			Scopes  []any          `json:"scopes"`
-			Refresh map[string]any `json:"refresh"`
-		}
-		if err := json.Unmarshal(out, &read); err != nil {
-			t.Fatalf("%v: %s", err, out)
-		}
-		for i, token := range made {
-			_, claims := signed(t, token.Access, public)
-			if !read[i].Valid || read[i].ID != claims["jti"] || read[i].Subject != claims["sub"] {
-				t.Errorf("PHP reads token %d as %+v; it holds %v", i, read[i], claims)
-			}
-			if token.Refresh != "" && !reflect.DeepEqual(read[i].Refresh, opened(t, token.Refresh)) {
-				t.Errorf("PHP opens refresh token %d as %v", i, read[i].Refresh)
-			}
 		}
 	})
 

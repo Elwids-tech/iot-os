@@ -1,47 +1,60 @@
-FROM php:8.4.27-cli-bookworm AS vendor
+# syntax=docker/dockerfile:1
+# The API, its workers and its scheduler (apps/api-go, ADR-065): one binary, one image.
+# The target `api-web` is the web server a release puts in front of it.
+# Build context: the repository root, so the pre-build step can read the public contract.
 
+# The pre-build step: what the application embeds about the rest of the repository.
+FROM node:22-alpine AS prebuild
+WORKDIR /src
+COPY tooling/api-go/prebuild.mjs tooling/api-go/operation-hash.mjs tooling/api-go/
+# The contract refers to schemas in other contract folders, and they are part of an
+# operation's hash.
+COPY contracts contracts
+RUN node tooling/api-go/prebuild.mjs
+
+FROM golang:1.27.5-bookworm AS build
+# Its own module, outside the repository's go.work (research R2).
+ENV GOWORK=off CGO_ENABLED=0
+WORKDIR /src/apps/api-go
+COPY apps/api-go/go.mod apps/api-go/go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download && go mod verify
+COPY apps/api-go/ ./
+COPY --from=prebuild /src/apps/api-go/internal/buildinfo/buildinfo.json internal/buildinfo/buildinfo.json
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -o /out/api .
+
+FROM debian:bookworm-slim AS api
+# curl is for the stack's health check. file and poppler-utils (pdfinfo) read the
+# assistant's sources.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git libpq-dev libzip-dev unzip \
-    && docker-php-ext-install pdo_pgsql pcntl opcache bcmath \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+    && apt-get install -y --no-install-recommends ca-certificates curl tzdata file poppler-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 65532 --home-dir /app --shell /usr/sbin/nologin app
 
 WORKDIR /app
-COPY apps/api/composer.json apps/api/composer.lock ./
-RUN composer install \
-    --no-interaction \
-    --no-progress \
-    --no-scripts \
-    --prefer-dist \
-    --optimize-autoloader
-
-FROM php:8.4.27-cli-bookworm
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl libpq-dev poppler-utils libpng-dev libjpeg62-turbo-dev libwebp-dev \
-    && docker-php-ext-configure gd --with-jpeg --with-webp \
-    && docker-php-ext-install pdo_pgsql pcntl opcache bcmath gd \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /var/www/html
-COPY --from=vendor /app/vendor ./vendor
-COPY apps/api ./
-RUN php artisan help:validate
+COPY --from=build /out/api /app/api
+# The firmware starters and kits read the SDK, the starter templates and the contracts
+# at run time (IOT_FIRMWARE_PATH, IOT_CONTRACTS_PATH).
 COPY contracts /var/contracts
 COPY firmware/sdk /var/firmware/sdk
 COPY firmware/starters /var/firmware/starters
-COPY deploy/docker/api/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
-COPY deploy/docker/api/development.ini /usr/local/etc/php/conf.d/development.ini
+RUN mkdir -p storage/app storage/logs && chown -R app:app /app
+USER app
 
-RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views bootstrap/cache \
-    && chmod -R ug+rw storage bootstrap/cache
-
-# The development server is single-threaded per worker; an open telemetry stream
-# (spec 030) would otherwise block every other request. `artisan serve` honours the
-# worker count only with --no-reload (otherwise it warns and starts one server).
-ENV PHP_CLI_SERVER_WORKERS=8
+ENV APP_BASE_PATH=/app \
+    SERVER_HOST=0.0.0.0 \
+    SERVER_PORT=8000
 
 EXPOSE 8000
 
-CMD ["sh", "-lc", "php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=8000 --no-reload"]
+# Bring the application's own tables up to date, then serve. These are the housekeeping
+# tables in the schema `api_go` only; `platform:migrate` changes everything else, as the
+# role that owns the database (the services api-migrate and migrate).
+CMD ["sh", "-c", "/app/api migrate --force && exec /app/api serve"]
+
+FROM nginx:1.29-alpine AS api-web
+COPY deploy/docker/api/nginx.release.conf /etc/nginx/conf.d/default.conf
+
+# What a build without a target gives.
+FROM api

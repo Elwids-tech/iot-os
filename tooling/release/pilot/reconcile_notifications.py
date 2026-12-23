@@ -34,30 +34,8 @@ def active_keys(deployment):
 
 def reconcile(deployment):
     keys = active_keys(deployment)  # Fail closed before touching the database.
-    literal = json.dumps(json.dumps(keys))
-    php = """<?php
-require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
-$keys=json_decode(KEYS,true);
-$closed=Illuminate\\Support\\Facades\\DB::transaction(function()use($keys){
- $events=App\\Domain\\Notifications\\Models\\NotificationEvent::where('source','service')->where('active',true)->where('last_seen_at','<',now()->subMinutes(2))->lockForUpdate()->get();
- $closed=0;
- foreach($events as $event){
-  if(in_array($event->incident_key,$keys,true))continue;
-  $event->update(['active'=>false]);
-  App\\Domain\\Notifications\\Models\\NotificationEvent::firstOrCreate(['event_key'=>hash('sha256','service:reconciled:'.$event->uuid)],[
-   'uuid'=>(string)Illuminate\\Support\\Str::uuid(),'source'=>'service','incident_key'=>$event->incident_key,'severity'=>$event->severity,
-   'status'=>'resolved','active'=>false,'title'=>$event->title,'summary'=>'Monitoring no longer reports this incident. Recovery time was reconstructed during restart reconciliation.',
-   'service'=>$event->service,'environment'=>$event->environment,'occurred_at'=>now(),'last_seen_at'=>now(),
-  ]);
-  $closed++;
- }
- return $closed;
-});
-echo json_encode(['reconciled'=>$closed]);
-""".replace('KEYS', literal)
-    # The Go API's container has no PHP; `php_tool` knows where the release keeps it.
-    result = deployment.php_tool('php', input=php, text=True, stdout=subprocess.PIPE)
-    print(result.stdout)
+    # Its last line is {"reconciled": n}.
+    print(deployment.one_off('notifications:reconcile', '--reported=' + ','.join(keys), text=True, stdout=subprocess.PIPE).stdout)
 
 
 def main():

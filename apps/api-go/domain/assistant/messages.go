@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,9 +17,9 @@ import (
 	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
+	"app/domain/devices"
 	"app/domain/help"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
@@ -31,10 +32,6 @@ const (
 	maxDraftCharacters = 30000    // `assistant.max_draft_characters`
 	maxWorkflowBytes   = 262144   // DagAuthoring::MAX_WORKFLOW_BYTES
 )
-
-// ExecutionEvidence is the part of a message that cites an automation's execution: the
-// evidence comes from the automation timeline, which a later part ports.
-const ExecutionEvidence = "assistant execution evidence"
 
 // workerUnported is what a reply says when the worker stopped before it was written,
 // as a reply in a scope this build's worker does not write yet does: RunAssistant::failed's words.
@@ -169,9 +166,6 @@ func Message(r *web.Request) *web.Response {
 			return api.Message(http.StatusUnprocessableEntity, "Automation conversations use the current draft and authorized resources.")
 		}
 	}
-	if cites {
-		return conformance.Refuse(ExecutionEvidence, conformance.NotPorted)
-	}
 	var answers php.List
 	if given, isArray := php.ObjectOf(fields.Values["answers"]); isArray {
 		for _, key := range given.Keys {
@@ -179,6 +173,9 @@ func Message(r *web.Request) *web.Response {
 		}
 	}
 	plan := queuing{request: fields.Values["request_id"].(string), prompt: fields.Values["text"].(string), sources: sources, answers: answers, target: target}
+	if cites {
+		plan.evaluation = rules.String(execution)
+	}
 	if len(decisions.Keys) > 0 {
 		plan.decisions = decisions
 	}
@@ -375,6 +372,8 @@ type queuing struct {
 	answers         php.List
 	target          *php.Object
 	helpContext     *php.Object
+	// evaluation is the automation's execution the message cites, or "".
+	evaluation string
 }
 
 // queued is AssistantController::queueRun: under the conversation's lock, the reply for
@@ -484,6 +483,18 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			where id = ?::uuid`, stored, workflowID, stored, workflowID, now, c.ID); err != nil {
 			return err
 		}
+		var evidence any
+		if plan.evaluation != "" {
+			captured, answer, err := captureEvidence(ctx, &locked[0], workflowID, plan.evaluation)
+			if err != nil {
+				return err
+			}
+			if answer != nil {
+				refused = answer
+				return errRolledBack
+			}
+			evidence = php.EncodeStored(captured, false)
+		}
 		runID, err := uuid.NewV7()
 		if err != nil {
 			return err
@@ -499,10 +510,10 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 		if plan.helpContext != nil {
 			helpContext = php.EncodeStored(plan.helpContext, false)
 		}
-		created, err := db.Select[run](ctx, `insert into public.assistant_runs (id, conversation_id, request_id, prompt, source_ids, decisions, help_context,
-			reserved_usd, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?::json, ?::json, ?::json, ?, ?, ?)
+		created, err := db.Select[run](ctx, `insert into public.assistant_runs (id, conversation_id, request_id, prompt, source_ids, decisions, help_context, execution_context,
+			reserved_usd, created_at, updated_at) values (?::uuid, ?::uuid, ?::uuid, ?, ?::json, ?::json, ?::json, ?::json, ?, ?, ?)
 			returning `+strings.TrimSuffix(runColumns, ` from public.assistant_runs`),
-			runID.String(), c.ID, plan.request, plan.prompt, php.EncodeStored(sources, false), decisions, helpContext, reserved, now, now)
+			runID.String(), c.ID, plan.request, plan.prompt, php.EncodeStored(sources, false), decisions, helpContext, evidence, reserved, now, now)
 		if err != nil {
 			return err
 		}
@@ -536,6 +547,49 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 	}
 
 	return data, nil
+}
+
+// captureEvidence is ExecutionEvidence::capture: the execution a message cites as the
+// automation's timeline shows it now, each step and action named for the answer to cite,
+// kept with the reply. The person may still see automations: the conversation let them
+// in. Evidence too long is refused rather than cut, as a decisive step could be lost.
+func captureEvidence(ctx context.Context, c *conversation, workflow *int64, evaluation string) (*php.Object, *web.Response, error) {
+	if c.Scope != "automation" || workflow == nil {
+		return nil, api.Message(http.StatusUnprocessableEntity, "Select an execution from a saved workflow."), nil
+	}
+	named, err := db.SelectOne[struct {
+		UUID         string
+		Name         string
+		Organization string
+	}](ctx, `select w.uuid::text as uuid, w.name, o.uuid::text as organization from public.automation_workflows w
+		join public.organizations o on o.id = w.organization_id where w.id = ? and w.organization_id = ?`, *workflow, c.OrganizationID)
+	if err != nil {
+		return nil, nil, err
+	}
+	entry, refused, err := devices.Evaluation(ctx, c.OrganizationID, named.Organization, *workflow, named.UUID, evaluation)
+	if err != nil || refused != nil {
+		return nil, refused, err
+	}
+	entry.Set("citation", "[evaluation]")
+	for list, label := range map[string]string{"trace": "step", "actions": "action"} {
+		cited := php.List{}
+		for i, item := range arrayCast(entry.Values[list]) {
+			one, isArray := php.ObjectOf(item.Value)
+			if !isArray {
+				return nil, nil, errors.New("the execution's " + list + " are not a list of arrays")
+			}
+			one.Set("citation", "["+label+":"+strconv.Itoa(i+1)+"]")
+			cited = append(cited, php.Array(one))
+		}
+		entry.Set(list, cited)
+	}
+	captured := object("workflow_uuid", named.UUID, "workflow_name", named.Name,
+		"captured_at", date.Now(ctx).UTC().Format("2006-01-02T15:04:05-07:00"), "evaluation", php.Array(entry))
+	if len(php.EncodeStored(captured, false)) > maxContextCharacters {
+		return nil, api.Message(http.StatusUnprocessableEntity, "This execution contains too much evidence for the assistant. Inspect its node decisions in the timeline."), nil
+	}
+
+	return captured, nil, nil
 }
 
 // errRolledBack undoes what a transaction did before it refused.

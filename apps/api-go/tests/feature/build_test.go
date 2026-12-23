@@ -9,21 +9,20 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
+	"app/database/platform"
 	"app/support/build"
 	"app/support/conformance"
 	"app/tests"
 )
 
 // GET /health/build, contract api.build.v1 (spec 041,
-// specs/041-laravel-go-api/contracts/build.md). The PHP application's side of the
-// same contract is apps/api/tests/Feature/Support/Build/BuildInformationTest.php.
+// specs/041-laravel-go-api/contracts/build.md).
 
 const buildSchema = "build/api.build.v1.schema.json"
 
@@ -106,19 +105,8 @@ func TestItReportsTheContractAndSchemaItWasBuiltWith(t *testing.T) {
 		t.Errorf("contract %s; the committed document is %s (run node tooling/api-go/prebuild.mjs)", info.Contract, want)
 	}
 
-	entries, err := os.ReadDir(filepath.Join(tests.Root(), "apps", "api", "database", "migrations"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, entry := range entries {
-		if name, ok := strings.CutSuffix(entry.Name(), ".php"); ok {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	if newest := names[len(names)-1]; info.Schema != newest {
-		t.Errorf("schema %s; the newest PHP migration is %s (run node tooling/api-go/prebuild.mjs)", info.Schema, newest)
+	if info.Schema != platform.Newest() {
+		t.Errorf("schema %s; the newest migration is %s", info.Schema, platform.Newest())
 	}
 }
 

@@ -8,7 +8,7 @@ import (
 	"app/tests"
 )
 
-// replayHelp replays the Help library's recorded requests in order (tooling/api-go/record/help.php):
+// replayHelp replays the Help library's recorded requests in order:
 // those under `help.adapters.` in a deployment with data sources switched on, the rest
 // with them off.
 func replayHelp(t *testing.T) {

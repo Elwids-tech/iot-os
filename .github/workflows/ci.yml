@@ -14,9 +14,9 @@ jobs:
   # Which areas a pull request's changes can affect (tooling/ci/changed_areas.py). A job
   # whose area is untouched is skipped, and a skipped job passes its required check. A
   # path the script does not know, the shared contracts or this file run everything; so
-  # does a release. A push to main runs everything but the PHP suite and the simulator
-  # tests: each is skipped when nothing it checks has changed since the last commit
-  # where it passed on main.
+  # does a release. A push to main runs everything but the simulator tests, which are
+  # skipped when nothing they check has changed since the last commit where they passed
+  # on main.
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
@@ -41,136 +41,50 @@ jobs:
           # A pull request is checked out as its merge commit, and a push to main is
           # the merged commit: the first parent is what the change is compared with.
           fetch-depth: 2
-      # What has changed since the PHP suite last passed on main, not since the push
-      # before: a suite that failed or was cancelled is then run again by the next push,
-      # whatever that push changes. Any doubt leaves no file, and the suite runs. The
-      # simulator tests, a step of the Tooling job, have a last pass of their own.
+      # What has changed since the simulator tests, a step of the Tooling job, last passed
+      # on main, not since the push before: tests that failed or were cancelled are then run
+      # again by the next push, whatever that push changes. Any doubt leaves no file, and
+      # they run.
       - id: since
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          since() {
-            passed="$(python3 tooling/ci/last_pass.py --repository "$GITHUB_REPOSITORY" --job "$2" ${3:+--step "$3"})" || passed=""
-            echo "${3:-$2} last passed on main at: ${passed:-not known}"
-            if [ -n "$passed" ] && git fetch --no-tags --depth=1 origin "$passed" && git diff --no-renames --name-only "$passed" HEAD > "$RUNNER_TEMP/since-$1-passed"; then
-              echo "$1=$RUNNER_TEMP/since-$1-passed" >> "$GITHUB_OUTPUT"
-            fi
-          }
-          since api 'API (PostgreSQL)'
-          since simulators 'Tooling (Python)' 'Simulator tests'
+          passed="$(python3 tooling/ci/last_pass.py --repository "$GITHUB_REPOSITORY" --job 'Tooling (Python)' --step 'Simulator tests')" || passed=""
+          echo "The simulator tests last passed on main at: ${passed:-not known}"
+          if [ -n "$passed" ] && git fetch --no-tags --depth=1 origin "$passed" && git diff --no-renames --name-only "$passed" HEAD > "$RUNNER_TEMP/since-simulators-passed"; then
+            echo "simulators=$RUNNER_TEMP/since-simulators-passed" >> "$GITHUB_OUTPUT"
+          fi
       # --no-renames: a file moved out of an area still counts as a change to it.
       - id: changed
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          API: ${{ steps.since.outputs.api }}
           SIMULATORS: ${{ steps.since.outputs.simulators }}
-        run: git diff --no-renames --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" ${API:+--since-api-passed "$API"} ${SIMULATORS:+--since-simulators-passed "$SIMULATORS"} --output "$GITHUB_OUTPUT"
+        run: git diff --no-renames --name-only HEAD^1 HEAD | python3 tooling/ci/changed_areas.py --event "$EVENT" --ref "$REF" ${SIMULATORS:+--since-simulators-passed "$SIMULATORS"} --output "$GITHUB_OUTPUT"
 
-  api:
-    name: API (PostgreSQL)
+  # The API (apps/api-go): api-go.yml, which also runs every night. Every push to main
+  # runs it, so a release can reuse that run (tooling/release/ci_reuse.py).
+  api-go:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: ubuntu-latest
-    # The suite alone takes about 17-19 minutes; 20 cut it off (#348).
-    timeout-minutes: 30
-    services:
-      timescaledb:
-        image: timescale/timescaledb:2.29.2-pg17
-        env:
-          POSTGRES_DB: iot_os_test
-          POSTGRES_USER: iot_os_test
-          POSTGRES_PASSWORD: iot_os_test
-          TIMESCALEDB_TELEMETRY: 'off'
-        ports: ['5432:5432']
-        # TCP, not the socket: the image's init server answers on the socket before the real server starts.
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U iot_os_test -d iot_os_test"
-          --health-interval 2s --health-timeout 5s --health-retries 30
-    env:
-      # tests/TestCase.php accepts PostgreSQL only for a database whose name ends in _test.
-      DB_CONNECTION: pgsql
-      DB_HOST: 127.0.0.1
-      DB_PORT: 5432
-      DB_DATABASE: iot_os_test
-      DB_USERNAME: iot_os_test
-      DB_PASSWORD: iot_os_test
-    defaults:
-      run:
-        working-directory: apps/api
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-        with:
-          php-version: '8.4'
-          extensions: pdo_pgsql, pdo_sqlite, pcntl, bcmath, gd
-          coverage: none
-      - name: Locate the Composer cache
-        id: composer-cache
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-${{ hashFiles('apps/api/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-      - run: composer install --no-interaction --no-progress --prefer-dist
-      - name: Configure ephemeral test application key
-        shell: bash
-        run: |
-          test_key="$(php artisan key:generate --show)"
-          echo "::add-mask::$test_key"
-          printf 'APP_KEY=%s\n' "$test_key" >> "$GITHUB_ENV"
-      - run: vendor/bin/pint --test
-      - run: php artisan help:validate
-      # Public API contract (specs/001-openapi-contract): G1 export is fresh, G3 pending list only shrinks.
-      - run: git fetch --depth=1 origin main
-      - run: php artisan contract:export --check
-      # The AI agent tool catalogue (spec 004) is a public contract too.
-      - run: php artisan agents:tools --check
-      - run: php artisan contract:check --base=origin/main
-      # Every boot reads .env; without one, phpdotenv's silenced read still reaches Collision's
-      # printer and marks each test that boots the app as a warning (!). The job's env holds the settings.
-      - run: touch .env
-      # The suite checks every in-scope response against the contract (G4) and records what it checked.
-      - run: php artisan test --compact
-      - run: php artisan contract:coverage
+    uses: ./.github/workflows/api-go.yml
 
-  # The Laravel Go build of the API (spec 041) is checked on a pull request when the
-  # change touches the Go application, its tooling, its image or the claim both
-  # applications share; on every push to main, so a release can reuse main's run
-  # (tooling/release/ci_reuse.py); and every night (api-go.yml). A pull request that
-  # changes the PHP application alone does not run it: a contract or schema that moved
-  # shows on main, where an operation that fell behind is closed, not wrong.
-  api-go-changes:
-    name: API (Go) changes
+  # The API's required check, under the name the ruleset for main has. It runs even when
+  # the suite failed, since a skipped job would pass a required check; it is skipped only
+  # with the suite, when the change cannot affect it.
+  api:
+    name: API (PostgreSQL)
+    needs: api-go
+    if: always() && needs.api-go.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      run: ${{ steps.changed.outputs.run }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          # A pull request is checked out as its merge commit, and a push to main is
-          # the merged commit: the first parent is what the change is compared with.
-          fetch-depth: 2
-      - id: changed
-        env:
-          EVENT: ${{ github.event_name }}
+      - env:
+          RESULT: ${{ needs.api-go.result }}
         run: |
-          run=true
-          if [ "$EVENT" = pull_request ]; then
-            paths='^(apps/api-go/|tooling/api-go/|tooling/api-conformance|deploy/docker/api-go/|apps/api/app/Support/Build/|contracts/internal/build/|deploy/release/api-go-role\.sql$|\.github/workflows/(ci|api-go)\.yml$)'
-            if ! git diff --name-only HEAD^1 HEAD | grep -Eq "$paths"; then
-              run=false
-            fi
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-
-  api-go:
-    needs: api-go-changes
-    if: needs.api-go-changes.outputs.run == 'true'
-    uses: ./.github/workflows/api-go.yml
+          echo "The API suite: $RESULT"
+          [ "$RESULT" = success ]
 
   runtime:
     name: Runtime (Go)
@@ -515,35 +429,26 @@ jobs:
         # The NXP leg is its own workflow (firmware-nxp.yml): it fetches the MCUXpresso SDK, so
         # it runs only on firmware changes and nightly.
         leg: [linux, esp32, ai-assisted]
-    env:
-      # The fixtures command needs no database.
-      DB_CONNECTION: sqlite
-      DB_DATABASE: ':memory:'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          php-version: '8.4'
-          extensions: pdo_sqlite, bcmath
-          coverage: none
-      - name: Locate the Composer cache
-        id: composer-cache
-        working-directory: apps/api
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-${{ hashFiles('apps/api/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-      - run: composer install --no-interaction --no-progress --prefer-dist
-        working-directory: apps/api
-      # Every available target and role, from contracts/firmware/fixtures/profiles.
+          go-version-file: apps/api-go/go.mod
+          cache-dependency-path: apps/api-go/go.sum
+      # Every available target and role, from contracts/firmware/fixtures/profiles. The
+      # command needs no database.
       - name: Generate the fixture starters
-        working-directory: apps/api
+        working-directory: apps/api-go
+        env:
+          GOWORK: 'off'
         run: |
-          export APP_KEY="base64:$(openssl rand -base64 32)"
-          php artisan firmware:starter-fixtures --output="$GITHUB_WORKSPACE/.local/starters"
-          php artisan firmware:starter-fixtures --output="$GITHUB_WORKSPACE/.local/starters-r1" --revision=1
+          node ../../tooling/api-go/prebuild.mjs
+          go build -o "$RUNNER_TEMP/api" .
+          "$RUNNER_TEMP/api" firmware:starter-fixtures --output="$GITHUB_WORKSPACE/.local/starters"
+          "$RUNNER_TEMP/api" firmware:starter-fixtures --output="$GITHUB_WORKSPACE/.local/starters-r1" --revision=1
       # mbedTLS, pinned by hash in firmware/sdk/CMakeLists.txt.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: matrix.leg == 'linux'

@@ -6,12 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/santhosh-tekuri/jsonschema/v6"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
-	"app/support/conformance"
 	"app/tests"
 )
 
@@ -157,24 +155,6 @@ func Test_v1_auth_login_HandsAnUnconfirmedSignUpToTheBrowser(t *testing.T) {
 	stranger.Send(http.MethodGet, "/sanctum/csrf-cookie", nil, nil)
 	wrong := stranger.Send(http.MethodPost, login, map[string]any{"email": "pending@example.test", "password": "not-the-password"}, nil)
 	tests.Matches(t, "login.wrong-password", wrong)
-}
-
-func refusedAs(t *testing.T, schema *jsonschema.Schema, res *webtest.Response, part string) {
-	t.Helper()
-	if res.Status != http.StatusNotImplemented {
-		t.Fatalf("answered %d, not the not-available response: %s", res.Status, res.Body)
-	}
-	tests.AssertConforms(t, schema, res.Body)
-	var body conformance.NotAvailable
-	if err := json.Unmarshal([]byte(res.Body), &body); err != nil {
-		t.Fatal(err)
-	}
-	if body.Operation == nil || *body.Operation != part || body.Reason != conformance.NotPorted {
-		t.Fatalf("refused as %s, not as %q", res.Body, part)
-	}
-	if res.Header.Get("Cache-Control") != "no-store" {
-		t.Fatalf("the refusal may be cached: %q", res.Header.Get("Cache-Control"))
-	}
 }
 
 func Test_v1_auth_login_CountsTries(t *testing.T) {

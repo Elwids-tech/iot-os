@@ -11,6 +11,8 @@ DATABASE_HOST=timescaledb
 # Mosquitto's broker-admin token and admin password (ADR-019); init generates both.
 DEVICE_BROKER_ADMIN_TOKEN=
 MOSQUITTO_ADMIN_PASSWORD=
+# The password of the API's own database role; init generates it (openssl rand -hex 32).
+API_GO_DB_PASSWORD=
 ACME_EMAIL=
 MQTT_ACME_CHALLENGE=webroot
 MAIL_USERNAME=

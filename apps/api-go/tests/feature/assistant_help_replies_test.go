@@ -11,8 +11,8 @@ import (
 	"app/tests"
 )
 
-// helpRepliesEnvironment is the deployment tooling/api-go/record/assistant-help-replies.php
-// records the worker's Ask Help replies in.
+// helpRepliesEnvironment is the deployment the worker's Ask Help replies were
+// recorded in.
 var helpRepliesEnvironment = map[string]string{
 	"IOT_ASSISTANT_ENABLED": "true", "IOT_HELP_AI_ENABLED": "true", "IOT_ASSISTANT_PROVIDER": "openai",
 	"IOT_ASSISTANT_RUN_BUDGET_USD": "0.25", "IOT_ASSISTANT_DAILY_BUDGET_USD": "5",

@@ -10,8 +10,8 @@ import (
 
 // A device's own page and its edits (spec 041, T058, Part D1): showing a device in
 // detail, registering one, editing it and its place, archiving it, and one of its
-// lifecycle operations, replayed in the order the PHP application was asked
-// (tooling/api-go/record/devices-1-pages.php). A device registered here gets a UUID of
+// lifecycle operations, replayed in the order the PHP application was asked.
+// A device registered here gets a UUID of
 // its own, which stands in for PHP's from then on; what the requests left behind is
 // compared at the end.
 func Test_device_show_store_update_archive_operation(t *testing.T) {

@@ -4,7 +4,6 @@ x-ops: &ops
   IOT_METRICS_TOKEN: ${IOT_METRICS_TOKEN:?Run tooling/monitoring/local.py init}
   IOT_OPS_WORKERS: default,alerts,assistant,webhooks,automation
   IOT_OPS_EXPECTED_SIMULATORS: ${IOT_OPS_EXPECTED_SIMULATORS:-0}
-  LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
 
 x-monitor: &monitor
   restart: unless-stopped

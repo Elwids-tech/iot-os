@@ -4,12 +4,6 @@ Things that have cost time before. Add to this list when something surprises you
 
 ## Data and API contracts
 
-- **Validated wildcard arrays come back reordered.** `Validator::validate()` rebuilds
-  `fixtures.*.topic`, `fixtures.*.payload`… rule by rule, so items that have the first
-  rule's key come first: samples `[no topic, topic, topic]` came back keyed `1, 2, 0` and
-  were stored as a JSON object, which the adapter runtime refuses to test. Adapter
-  fixtures go through `FixtureList` (cast and `normalize`); restore the input order
-  (`ksort` then `array_values`) wherever a validated list is stored or sent on.
 - **A migration cannot create an extension in a release.** The release's application
   role (`iot_api`) has no `CREATE` on the database, so `CREATE EXTENSION` in a
   migration passes locally and in CI (superuser) and fails on a deployed host. Spec
@@ -18,106 +12,59 @@ Things that have cost time before. Add to this list when something surprises you
   `manage.py deploy`, which runs before the migrations. A schema is the same (spec
   041's `api_go`), and `CREATE SCHEMA IF NOT EXISTS` still fails without the right
   when the schema exists: check `pg_namespace` first in the migration.
-- **A development stack hides what a release forbids.** Faults of the Go build
-  showed only with a deployment's settings (12-15). The framework answers 400 to any host
-  but `APP_URL`'s once `APP_ENV` is not local, while the runtime calls the API by its
-  service name. And PHP's claim of the database reads tables the Go role owns: PHP is a
-  superuser in development and is not in a release, so the way back failed there only.
-  A third: `TRUSTED_PROXIES` is set only in a release and the Go build did not read it,
-  so every caller had the proxy's address: one sign-in limit for everybody, and `http`
-  links. Compare the settings of `deploy/release/compose.yml` with what is read.
-  A fourth: an external database's `pg_hba.conf` names each role, so it refused
-  `iot_api_go`; a database on the same host accepts any role and hides it.
-  Try such changes with `APP_ENV=staging` and the roles of `deploy/release`.
-- **PHP's mail escapes a link's `"` and `|` by its libxml's version.** The shipped image
-  writes `%22` and `%7C`, CI's PHP leaves them, as the Go build does. So
-  `TestNotificationMailsRenderAsInPHP` fails on a machine with an older libxml. No link
-  the platform sends has either.
+- **A development stack hides what a release forbids.** Four faults showed only with a
+  deployment's settings. The framework answers 400 to any host but `APP_URL`'s once
+  `APP_ENV` is not local, while the runtime calls the API by its service name. A one-off
+  command that runs as the database's owner meets tables another role owns: the owner is
+  a superuser in development and is not in a release. `TRUSTED_PROXIES` is set only in a
+  release; until the API read it, every caller had the proxy's address (one sign-in
+  limit for everybody, and `http` links). And an external database's `pg_hba.conf` names
+  each role, so it refused `iot_api_go`, while a database on the same host accepts any.
+  Compare the settings of `deploy/release/compose.yml` with what is read, and try such
+  changes with `APP_ENV=staging` and the roles of `deploy/release`.
 - **A rename breaks the deployment's own release checks.** `ship.py` counts key
   tables before and after, and a deployment's `checks.json` names tables and
   columns. When a migration renames one (spec 009: `sites` → `legacy_sites`,
   `integration_applications.site_uuids` → `entity_uuids`), list the old table
   under `may_change` for that release and fix the deployment's `checks.json`.
-- **A person's token does not open the portal API.** People reach `/api/v1` by Sanctum
-  session; the `User` model's `HasApiTokens` is Passport's, for agents on `/mcp` only
-  (spec 004). `$user->createToken()` needs a Passport personal access client and gives
-  a token the portal API answers `401`. Scripts sign in by session instead, as
+- **A person's token does not open the portal API.** People reach `/api/v1` by session;
+  a person's OAuth tokens are for agents on `/mcp` only (spec 004), and the portal API
+  answers them `401`. Scripts sign in by session instead, as
   `tooling/lib/portal-session.mjs` does.
 - **Users have no UUID.** The `users` table has no `uuid` column. Every API
   endpoint identifies users by integer id (`acknowledged_by`, `recipient_ids`,
   `created_by`, alert `assignee`, admin and organization member routes), so new
   user references in API contracts use `user_id`. See
   [ADR-013](../adr/ADR-013-integer-user-ids.md).
-- **Eloquent timestamps keep whole seconds.** Laravel writes `Y-m-d H:i:s` on
-  PostgreSQL too, so two writes in the same second tie. Comparing a "last read"
-  time with a "last activity" time misses activity in the second someone read;
-  support tickets count activity with sequence numbers instead
+- **Stored timestamps keep whole seconds.** `created_at`, `updated_at` and their like are
+  written as `Y-m-d H:i:s`, so two writes in the same second tie. Comparing a "last read"
+  time with a "last activity" time misses activity in the second someone read; support
+  tickets count activity with sequence numbers instead
   ([support](../features/support.md#history)).
-- **`create()` silently drops attributes outside `#[Fillable]`.** `User` does not
-  list `email_verified_at`, so `User::query()->create([..., 'email_verified_at' => now()])`
-  saves an unverified account without any error, and unverified members can never
-  be chosen as alert recipients. Use `forceCreate` or `forceFill` for attributes
-  that are deliberately not fillable. Seeders are unaffected: `db:seed` unguards
-  models.
-- **`User`'s `#[Fillable]` includes `is_super_admin`.** `User::create($request->all())`
-  or `fill($request->validated())` with a request that can carry extra keys would let
-  a caller make themselves a super administrator. Code that creates people from
-  public input (self sign-up, spec 035) sets each attribute with `forceFill` from
-  known values, never from the request array.
-- **A malformed uuid in a `where('uuid', …)` is a 500 on PostgreSQL.** A uuid column
-  rejects a non-uuid string (`22P02`) where SQLite simply finds nothing. Check
-  `Str::isUuid()` before querying with a value from a session, cookie or payload.
-- **PHP reads a multipart body only on POST.** A `PUT` or `PATCH` with
-  `multipart/form-data` reaches Laravel with no fields and no files, while a feature
-  test passes because the test client builds the request itself. Routes that take an
-  upload are `POST` (brand images and organization logos, spec 036).
-- **A resource of a model saved in the same request answers 201.** `JsonResource`
-  sets 201 when the model's `wasRecentlyCreated` is true, so a `PUT` whose first call
-  creates the row answers 201 once and 200 afterwards, and the contract check fails on
-  the 201. `Brands::save` clears the flag after the first save.
-- **PHPUnit runs on SQLite.** [`apps/api/phpunit.xml`](../../apps/api/phpunit.xml)
-  forces an in-memory SQLite database. SQLite never raises Postgres's `22P02`
-  invalid-UUID error, so a malformed id that would be a 500 on Postgres passes in
-  tests. Assert on the query log, or test against Postgres, when UUID parsing
-  matters.
-- **Under an AI agent, PHPUnit prints one line of JSON.** `laravel/pao` detects the
-  agent and replaces PHPUnit's output with a pass/fail summary, which hides
-  deprecations and warnings even with `--display-deprecations`. Set `PAO_DISABLE=1`
-  to see PHPUnit's own output.
-- **`status()` and `run()` are final on PHPUnit's `TestCase`.** A private helper with
-  either name in a test class is a fatal error before any test runs; name helpers for
-  what they build (`statusEvent()`, `startRun()`).
-- **Creating an `Organization` creates a billing account.** Every organization
-  belongs to exactly one billing account (spec 023), so the model's `creating` hook
-  makes one named after it unless `billing_account_id` is set, and `created` opens
-  its assignment. Tests that need organizations on one account use
-  `Organization::factory()->forBillingAccount($account)`. Quiet saves
-  (`saveQuietly`, `WithoutModelEvents` in `DatabaseSeeder`) skip the hook, so
-  `OrganizationSeeder` sets the account and assignment itself.
+- **A malformed uuid compared with a uuid column is a 500.** PostgreSQL rejects a
+  non-uuid string (`22P02`) instead of finding nothing. Check `api.IsUUID` before
+  querying with a value from a session, cookie or payload.
+- **Every organization needs a billing account when it is made.** An organization belongs
+  to exactly one billing account (spec 023): `billing_account_id` is required, and an
+  open row in `billing_account_assignments` records since when. Code or a test that
+  inserts into `organizations` writes both.
 - **A billing account's organization limit is an allowance, not a column.** Since
-  ADR-035 it is the `organizations` allowance: an override, else the account's plan,
-  else `config('billing.defaults.organizations')` (1). Read it with
-  `Allowances::value($account, AllowanceKind::Organizations)`, where `null` is unlimited.
-  `BillingAccountFactory::limit(n)` writes an override, so a test's limit survives any
-  plan it is given.
+  ADR-035 it is the `organizations` allowance: an override, else the account's plan, else
+  the default (1). Read it with `billing.AllowanceOf(ctx, account, "organizations")`,
+  where nil is unlimited. A test that needs a limit to survive any plan writes an
+  override.
 - **Putting an account on a plan that sets retention can need a retention
   confirmation.** Without a plan, organizations use the platform default (400 days
   unless set), so a plan with `retention_days` 90 shortens them: the API answers 409
   `retention` until `confirm_retention: true`, and writes 30-day floors. Tests that
   assign such a plan in setup must confirm it. Organization creation with `plan_uuid`
   confirms by itself, since a new account has no history.
-- **PostgreSQL refuses to drop a table that later tables reference.** A test that
-  reruns an old migration's `down()` and `up()` (as `BillingAccountBackfillTest`
-  does for spec 023) must first roll back the later migrations whose foreign keys
-  point at its tables, then reapply them. SQLite drops the table anyway, so only the
-  PostgreSQL job fails. The billing usage migration points at billing accounts and
-  plan assignments, so tests rerunning those roll it back first.
 - **Two history reads of different ranges don't share bucket edges.** The runtime's
   aggregate history picks its bucket width from the range and `max_points`, after
   clipping to the retention it is given, so a moved device's read and its
   predecessor's (spec 031) would bucket differently. Pass one `bucket_seconds` to both
-  (`EarlierReadings::bucketSeconds`). Validated query parameters are strings: cast
-  `limit`, `page_size` and `max_points` before arithmetic or typed calls.
+  (`bucketSeconds` in
+  `apps/api-go/domain/devices/readings.go`).
 - **A device holds its place in the device limit from acceptance, not from runtime
   confirmation.** `lifecycle` turns `active` only on `device.applied.v1`, but
   `limit_place_at` is set when the activation is accepted and cleared when a
@@ -142,84 +89,22 @@ Things that have cost time before. Add to this list when something surprises you
   The outbox row is no use for this: the relay updates it, so its `xmin` is the relay's.
   The storage consumer takes one message at a time, so anything added to the storing
   transaction delays every message behind it as well.
-- **A test that forks must not let the child close the parent's connection.** A
-  `pcntl_fork` child inherits the parent's open database sockets; its exit runs PDO's
-  destructor, which ends the parent's session mid-test. The `ForksProcesses` test trait
-  (`tests/Feature/Domain/Billing`) gives each child a connection of its own (`DB::setDefaultConnection` to a new name, never
-  `DB::purge()` of an inherited one), writes its result to a file and ends with
-  `posix_kill(getmypid(), SIGKILL)`. The rows the children read must be committed
-  through another connection, since `RefreshDatabase` keeps the default one in a
-  transaction they cannot see.
-- **On SQLite, changing a column rebuilds the table, and the rebuild clears
-  set-null keys that point at it.** Inside a migration's transaction foreign keys stay
-  on, so dropping the old table fires `ON DELETE SET NULL` in every child table.
-  The billing accounts migration makes `organizations.billing_account_id` required
-  before it creates `billing_account_assignments` for that reason. Production runs
-  PostgreSQL, but `contract:export` and the local suite migrate SQLite.
-- **Test requests lose a trailing `/`, even inside the query string.** Laravel's
-  test client trims `/` from the end of the whole URL, so `getJson('…/search?q=line2/')`
-  sends `q=line2`. Put another parameter after such a value (`?q=line2/&page=1`).
-- **`assertThrows` with a closure needs a `bool` back.** Laravel calls the closure
-  with the exception and treats its return value as the verdict, so
-  `fn (HttpException $e) => $this->assertSame(409, $e->getStatusCode())` fails with
-  "exception … was not thrown" even when it was. Return the comparison instead:
-  `fn (HttpException $e): bool => $e->getStatusCode() === 409`.
-- **Laravel rewrites JSON request bodies.** The default global `TrimStrings` and
-  `ConvertEmptyStringsToNull` middleware also clean JSON, so a posted `unit: ""`
-  arrives as `null` and `"Alarm "` as `"Alarm"`, in `$request->validate()` and
-  `$request->json()` alike. When a payload must round-trip byte for byte (the
-  automation assistant stores the editor's draft and the portal compares it with
-  its own), validate `json_decode($request->getContent(), true)` instead.
-- **Laravel's notifications stub stores `data` as text.** `make:notifications-table`
-  writes `$table->text('data')`, and PostgreSQL cannot run JSON path queries
-  (`where('data->organization_uuid', …)`) on text. The bell's migration makes it
-  `jsonb` ([spec 022](../../specs/022-alert-bell/plan.md)).
-- **A notification with a preset id goes to one notifiable.** Laravel keeps an id set
-  in the constructor for every notifiable, so `Notification::send($users, $one)` with
-  `AlertTransitionNotification` (UUIDv7 id) collides on the primary key. Create one
-  instance per person, as `AlertProjector` does.
-- **A queued notification cannot have a `$connection` property.** `Queueable` declares
-  `$connection` (the queue connection), so a constructor-promoted `string $connection`
-  is a fatal composition error the first time the class loads. Name it for what it is
-  (`$connectionName`).
-- **`contract:export` writes two files.** `contracts/openapi/unlisted-routes.json`
-  lists every route outside the public contract (`api/internal/*`, the health routes,
-  OAuth, MCP), and CI's `--check` fails when it is stale, so adding, renaming or
-  re-grouping such a route needs an export too. It records the middleware a route
-  declares, not a controller's own: the payment provider's webhook controller adds its
-  signature check only when a secret is configured, and the file must be the same on
-  every machine. For the same reason it leaves out the route Laravel Boost adds on a
-  developer's machine (`_boost/browser-logs`); a new development tool that registers
-  a route goes in `UnlistedRoutes::DEVELOPMENT_PREFIXES`.
-- **Never edit `contracts/openapi/openapi.json` by hand.** It is generated by
-  `cd apps/api && php artisan contract:export`; CI's `contract:export --check` fails on
-  any byte that a fresh export would not write. Change the code or a supplement in
-  `contracts/openapi/supplements/` and export again
-  ([API surface](../reference/api.md#contract)). Data files can change it too: the
-  target ids in `firmware/starters/targets.json` are the firmware-kit and starter request
-  enums, so a new target needs an export, and `./taskw lint` does not catch it.
-- **Generator pins change the contract.** `dedoc/scramble` is pinned exactly because a
-  new version infers differently and rewrites `openapi.json`. Upgrade it in a pull
-  request of its own that contains only the upgrade and the re-export.
-- **The export migrates its own database.** Scramble reads column types from the
-  schema, so `contract:export` migrates a temporary SQLite database in a child process
-  and never touches yours. It refuses to run with cached configuration
-  (`php artisan config:clear`). Run one export per process: a second export in the same
-  PHP process can lose parameters Scramble inferred from method calls.
-- **A new operation's response must be fully typed.** `contract:check` refuses open
-  schemas on operations that are not in `pending-schemas.json`, and Scramble types
-  `$collection->map(fn ($x) => [...])->values()` in a resource as `string` or `{}`. Move
-  the mapping into a private method with a `@return list<array{...}>` docblock and cast
-  `getKey()` (`(int)`), as `PlatformUserResource` does. Statuses from `abort_unless` are
-  not inferred; add them to the domain's supplement.
-- **PostgreSQL and SQLite serialise some values differently** (decimals, JSON key
-  order, booleans read back from raw queries). CI runs the suite on PostgreSQL and is
-  authoritative; describe what PostgreSQL returns in the contract, and check a
-  surprising local result against PostgreSQL before changing a schema. `jsonb` stores
-  object keys shortest first, so compare a decoded object with `assertEquals`, not
-  `assertSame`, which also compares key order (spec 024's tests failed only in CI).
-  To run tests on PostgreSQL locally, start a throwaway `timescale/timescaledb` container
-  and pass `DB_CONNECTION=pgsql` with a database whose name ends in `_test`.
+- **The API cleans JSON request bodies.** `input.JSON` and `input.All` trim every text and
+  turn a blank one into null, at any depth, so a posted `unit: ""` arrives as `null` and
+  `"Alarm "` as `"Alarm"`. Clients rely on it. Trimming takes every Unicode space and
+  invisible character, not just ASCII: a title of `"\u{2003}ab"` is `"ab"` and fails
+  `min:3`. When a payload must round-trip byte for byte (the automation assistant stores
+  the editor's draft and the portal compares it with its own), decode the body with
+  `php.Decode` instead.
+- **A route outside the public contract is listed by hand.**
+  `contracts/openapi/unlisted-routes.json` names every one (`api/internal/*`, the health
+  routes, OAuth, MCP) with its guards. Adding, renaming or re-grouping such a route
+  changes that file too: the conformance check fails on a route in neither file.
+- **`contracts/openapi/openapi.json` is edited by hand, in one fixed order.** Change it
+  with the code, then run `node tooling/contracts/check-openapi.mjs --write`
+  ([API surface](../reference/api.md#contract)). Data files can need a change to it too:
+  the target ids in `firmware/starters/targets.json` are the firmware-kit and starter
+  request enums, and `./taskw lint` does not catch a missing one.
 - **TimescaleDB's compression job deadlocks with statements that touch every
   chunk.** The policy job starts within seconds of `add_compression_policy` and ends
   each chunk by raising its lock to `ACCESS EXCLUSIVE`. A statement on the whole
@@ -236,30 +121,24 @@ Things that have cost time before. Add to this list when something surprises you
   silently becomes plain `Draft202012Validator` inside every other contract. The
   checker validates copies of the schemas without `$schema`; do the same in any new
   Python tooling that extends a validator.
-- **opis/json-schema is not standard by default.** Its plain `Validator` enables
-  opis extensions: `default` fills in data, so `required` silently skips any property
-  that has a default, and a `$ref` containing `{...}` is a URI template. Validate
-  contract data with `CompliantValidator` (as the API response checks in
-  `apps/api/tests/Support/Contract` do), and percent-encode `{` and `}` in JSON
-  pointers into OpenAPI paths.
 - **The runtime re-encodes device definitions.** `devices.Definition` and
   `devices.Mapping` use `omitempty`, so a definition the runtime sends on (the
   internal telemetry message) drops a null `ingress_conversion`, and Go reads an
   absent `conversion_mode` as `profile`. Write a contract for what each producer
   actually sends: configuration v2 makes both mapping fields optional for this
-  reason, and the GPS demo seeder's configurations omit both.
+  reason, and the GPS fixture's configurations omit both.
 - **`last_seen_at` means a packet arrived from the device.** The portal's freshness,
   the agents' `last_reading` check and `find_devices` all read it. A presence change
   that comes from the runtime's broker connection (restart, deploy, broker outage)
   must not set it: the runtime omits `last_seen_at` from that `device.presence.v1`,
-  and `RuntimeController` keeps the stored value. Until 2026-10 it sent the current
+  and the API keeps the stored value. Until 2026-10 it sent the current
   time, so every device on a connection looked freshly seen after each deploy.
 - **A rejected Sparkplug packet is one edge node's problem.** `sparkplug.Engine.Accept`
   drops only that edge node's session (sequence gap, bad alias, metric or datatype)
   or one device's (data before its DBIRTH), so the runtime's `rejectedPresence`
   reports unknown for those sources alone, once per device rather than once per
   packet while the edge waits for its rebirth. `connection.presence.v1` makes every
-  gateway and candidate on the connection unknown in Laravel; send it only when the
+  gateway and candidate on the connection unknown in the API; send it only when the
   broker connection is lost. Until 2026-10 every rejected packet sent it, so one edge
   needing a rebirth (after a runtime restart, say) blanked every device beside it.
 - **Any NBIRTH wipes the edge node's device registries.** `sparkplug.Engine.Accept`
@@ -278,166 +157,78 @@ Things that have cost time before. Add to this list when something surprises you
   reading of the mapped state shows the new value within 30 s. Firmware must publish
   the new state after applying a command.
 
-- **`User` holds Passport tokens, not Sanctum's.** Passport and Sanctum both define a
-  `HasApiTokens` trait with incompatible signatures, so a model can use only one,
-  even through a subclass. People hold agent tokens (Passport). Portal sessions and
-  integration application tokens still go through Sanctum. In tests, sign people in
-  with `actingAs()`, because `$user->createToken()` now needs a Passport
-  personal-access client.
-- **Every auth guard gets seeded permissions.** `PermissionSeeder` creates each
-  permission for every guard in `config('auth.guards')`, including Sanctum's runtime
-  `sanctum` guard. A new guard that carries no roles must be excluded there, as the
-  agent guard `mcp` is.
 - **PostgreSQL `jsonb` reorders object keys.** It stores keys shortest first, so
-  `{"critical":…,"warning":…,"info":…,"recovery":…}` comes back as
-  `info, warning, critical, recovery`. Code that returns a JSON column as an API object
-  with a fixed order (push levels) rebuilds it in that order
-  (`Preferences::push()`); `json` columns keep the text as written.
-- **`Http::fake()` keeps the first stub that matches.** Calling it again with another
-  status for the same URL pattern changes nothing. Tests that vary a push service's
-  answer register one stub that reads a property (`Tests\Support\PushFixtures::fakePushService`).
-  The recorder's Ask Help replies first recorded every job against the first job's
-  fake provider: a section that fakes again within one application swaps in a fresh
-  client first (`Http::swap(new HttpFactory(app('events')))`).
-- **JSON test requests send no cookies unless `withCredentials()`.** `postJson()` and
-  friends drop `withCookie()` values otherwise, so a "stateful" test request starts a
-  new session each time while an in-memory guard keeps the person signed in, and code
-  that compares session ids (push devices on sign-out) looks broken. `withHeaders()` and
-  `withCredentials()` also stay on for the rest of the test.
-- **Laravel's remember token is one per user.** `users.remember_token` holds one value
-  and `SessionGuard::logout()` cycles it, so Laravel's "remember me" cannot keep two
-  browsers signed in on their own or end one alone: signing out on a laptop would end
-  the phone's too. **Keep me signed in** uses `kept_sign_ins` and the `iot_kept` cookie
-  instead ([access](../features/access.md#keep-me-signed-in)); never pass `remember` to
-  `Auth::attempt()`.
-- **Middleware appended to the `api` group runs after `auth:sanctum` unless it is in
-  the priority list.** The router sorts a route's middleware by
-  `$middlewarePriority`, which moves `Authenticate` ahead of `SubstituteBindings` and
-  so ahead of anything appended after it. `ResumeKeptSignIn` is therefore also
-  prepended to the priority list before `AuthenticatesRequests` in
-  `bootstrap/app.php`; check the order with `Route::gatherRouteMiddleware()`.
-  The same sort puts `throttle` ahead of middleware listed before it: the passkey
-  routes list `EnsurePasskeysAvailable` first, yet their `404` still counts a try and
-  carries the limit's headers.
-- **A relation without `orderBy` lists rows in whatever order PostgreSQL finds them.**
-  An update writes a new row version, so after a rename the renamed row can move to
-  the end of a `belongsToMany` list. `User::organizations()` now orders by name, then
-  id; give any list a person sees an explicit order, or tests pass only until the
-  first update.
-- **`getJson()` and `postJson()` send no cookies unless `withCredentials()`.** Cookies
-  set with `withCookie()` reach only non-JSON requests by default. The test app also
-  keeps auth guards, the session store and queued cookies between requests in one
-  test: to act as a browser that lost its session, call `Auth::forgetGuards()`,
-  `flushSession()` and `Cookie::flushQueuedCookies()` (`KeptSignInTest::loseSession`).
-- **`withToken()` sticks for the rest of a test.** It sets a default header, so a later
-  request made with `actingAs()` still sends the old bearer token. Call
-  `withoutToken()` when switching from a token to a session within one test.
-- **Laravel AI sends provider options verbatim.** An agent's `providerOptions()` is
-  merged into the request body of whichever provider runs it, so OpenAI's `store`,
-  `reasoning` or `parallel_tool_calls` make an Anthropic request fail. Return each
-  provider's own options through `AssistantProvider::options()` (spec 010).
-- **Audit events go through `ActivityLog::record()`** (spec 024, ADR-028), into
-  `activity_log`; `device_audit_events` is gone. Query `event`, `subject_uuid`,
-  `causer_id` and `properties` (not `action`, `resource_uuid`, `actor_id`, `details`).
-  Pass the actor explicitly: the package would otherwise attribute a runtime callback
-  or job to whoever is signed in, so the recorder never lets it guess. `causer_id` has
-  no foreign key, so deleting a user keeps their events.
-- **A free-form object in a response fails `contract:check` (G3)** as an open schema.
-  The activity feed returns details as a list of `{key, value}` text pairs instead, and
-  its 200 body is described by hand in `contracts/openapi/supplements/activity.yaml`
-  because Scramble reads values taken from a DTO's array properties as strings.
-- **A resource value from a method call is exported as a string.** Scramble could not
-  infer `'certificate_expiring' => $addresses->certificateExpiring($address)` and wrote
-  `string`, so every test that read the resource failed G4 only after the next
-  `contract:export`. Give such a member a `@var` docblock (`@var bool`).
-- **Scramble reads `array:<keys>` as every key required.** Laravel's `array:a,b` only
-  limits which keys an array may have, but the export lists all of them under
-  `required`, so a request that leaves one out breaks the published schema. Where the
-  keys are optional, use `array` with `App\Support\Validation\OnlyKeys`, as
-  `PlanAllowanceRules` and `StoreOrganizationRequest` do. Two traps come with it:
-  - `validated()` rebuilds a plain `array` parent from its child keys, so an empty one
-    (`{}`) disappears. Where empty means something, such as a plan's complete set of
-    allowances, put it back (`PlanAllowanceRules::keepEmpty`).
-  - Rules that depend on the route (an override's bounds by kind) export as nonsense
-    (`minimum: 0, maximum: 0`), because the export reads `rules()` without a route.
-    Keep `rules()` literal and check the rest in `after()`.
-
-  Only responses are checked against the contract, so add a test that validates a
-  request body against its schema (`ContractDocument::validate`).
+  `{"critical":…,"warning":…,"info":…,"recovery":…}` comes back as `info, warning,
+  critical, recovery`. Code that returns a JSON column as an API object with a fixed
+  order (push levels) rebuilds it in that order; `json` columns keep the text as
+  written.
+- **"Remember me" is one row per browser, not a token on the user.** A single
+  `users.remember_token` cannot keep two browsers signed in on their own or end one
+  alone: signing out on a laptop would end the phone's too. **Keep me signed in** uses
+  `kept_sign_ins` and the `iot_kept` cookie instead
+  ([access](../features/access.md#keep-me-signed-in)).
+- **A query without `order by` lists rows in whatever order PostgreSQL finds them.** An
+  update writes a new row version, so after a rename the renamed row can move to the end
+  of the list. Give any list a person sees an explicit order, with the id last, or tests
+  pass only until the first update.
+- **Provider options go to the provider verbatim.** They are merged into the request body
+  of whichever provider runs, so OpenAI's `store`, `reasoning` or `parallel_tool_calls`
+  make an Anthropic request fail. Key each provider's own options by its name, as
+  `workflowOptions` in `domain/assistant/workflowagent.go` does (spec 010).
+- **Audit events go through `audit.Record`** (spec 024, ADR-028), into `activity_log`;
+  `device_audit_events` is gone. Query `event`, `subject_uuid`, `causer_id` and
+  `properties` (not `action`, `resource_uuid`, `actor_id`, `details`). Pass the actor
+  explicitly: a runtime callback or a job has nobody signed in. `causer_id` has no
+  foreign key, so deleting a user keeps their events.
 - **A deployment's `status` is never `applied`.** `automation_deployments.status` is
   `pending`, `succeeded` or `failed`; `applied` belongs to the workflow's and the
   device's `deployment_status`. Many test fixtures still seed deployments with
   `'status' => 'applied'`, which a real one never has, so a query that filters on it
   passes its tests and finds nothing on a real database (the integration location
   bindings did until this was fixed). Seed `succeeded` in new tests.
-- **Switching people inside one feature test keeps the first one on `sanctum`.** The
-  test application lives for the whole test, and Sanctum's request guard caches the
-  user it resolved. After `actingAs($first, 'web')`, a later `actingAs($second, 'web')`
-  sets the session guard, but routes behind `auth:sanctum` still see `$first` as
-  `$request->user()`. Sanctum's session hash check can also sign the second person out
-  (`401`). Before a request as someone else, call `$this->flushSession()` and
-  `$this->app['auth']->forgetGuards()`, as the `as()` helper in `RequireTwoStepTest`
-  does. In production every request gets a fresh guard.
-- **A new automation step draws no alert limit until `DeploymentGraph` learns it.**
-  The alert limits a dashboard draws are read from the stored graph by
-  `App\Domain\Automation\Services\DeploymentGraph`, a second reading of what the Go
-  evaluator does. It gives up on any step type it does not list, so a new step is
-  safe but silent. To make limits pass through it, add the case to
-  `contracts/rules/v2/alert-limits.fixture.json` first: the PHP test must return the
-  case's limits and, where the case has a `probe`, the Go test runs the evaluator at
-  and beside each limit. The unit table in `DeploymentGraph` is a copy of the
+- **A new automation step draws no alert limit until the API learns it.** The alert
+  limits a dashboard draws are read from the stored graph by `alertLimitsOf`
+  (`apps/api-go/domain/devices/alertlimits.go`), a second reading of what the runtime's
+  evaluator does. It gives up on any step type it does not list, so a new step is safe
+  but silent. To make limits pass through it, add the case to
+  `contracts/rules/v2/alert-limits.fixture.json` first: the API's `TestAlertLimitsFixture`
+  must return the case's limits and, where the case has a `probe`, the runtime's test
+  runs the evaluator at and beside each limit. The unit table there is a copy of the
   runtime's `convert`; the `converted` cases fail if they drift.
-- **`contract:export` before a new endpoint's tests pass.** Feature tests check each
-  response against `contracts/openapi/openapi.json`, so a test of a route that is not
-  exported yet fails with "the operation is not in the contract".
 - **An automation's alert is recorded by `automation-worker`, not `api`.** The runtime
-  posts the intent to the API, but `AutomationWorker` runs `DagActions::tick`, which
-  calls `AlertProjector`. Rebuild that worker to see a change to how alerts are
+  posts the intent to the API, but the worker projects it
+  (`domain/devices/automationworker.go`). Rebuild that worker to see a change to how alerts are
   recorded.
 - **An execution snapshot names its devices in one of two shapes.** A geofence rule's
   `automation_deployments.definition` has one `binding`; an automation built in the
   editor (`automation-workflow.v2`) has a `bindings` list, whose first entry can be a
   device it only commands. A query on `definition->binding->device_uuid` alone finds no
   automation, which hid every automation alert from integration applications. Read the
-  devices through `DeploymentGraph::readDeviceUuids()`, an alert's `devices()` or
-  `AlertQuery::device()`.
+  devices with `devices.ReadDevices`, or an alert's from `automation_alert_devices`.
 
 ## Scheduled tasks
 
-- **A killed scheduled task kept its overlap lock for a day.** `withoutOverlapping()`
-  with no argument holds its lock for 24 hours, and a run the kernel kills (out of
-  memory) or a restart cuts short never releases it. On the pilot the scheduler's
-  128 MiB limit killed nearly every daily task, so each ran at most once a day and
-  `branding:check-addresses`, due every two minutes, also ran once a day: a custom
-  domain whose record was in place stayed waiting (12-04). Give every lock a lapse
-  inside the task's interval (`ScheduleLocksTest`), and see
-  [the scheduler](../ops/release.md#the-scheduler) for its memory.
+- **A killed scheduled task keeps its overlap lock.** A run the kernel kills (out of
+  memory) or a restart cuts short never releases it, so the task skips every run until
+  the lock lapses. With locks of 24 hours, a scheduler short of memory once ran nearly
+  every daily task at most once a day, and `branding:check-addresses`, due every two
+  minutes, too: a custom domain whose record was in place stayed waiting (12-04). Give
+  every task in `apps/api-go/commands/schedule.go` an `Overlap` inside its own interval,
+  and see [the scheduler](../ops/release.md#the-scheduler) for its memory.
 
 ## Billing
 
-- **An allowance override has no key of its own.** `AllowanceOverride` sets
-  `$primaryKey = null`, so saving a model, or `updateOrCreate` on a row that exists,
-  writes `where billing_account_id = ?` and changes every kind of the account. Write
-  one with `upsert` on `billing_account_id, kind`, as `Allowances::override` does.
-- **Issued invoices and credit notes never change.** `Invoice` and `CreditNote` refuse
-  writes in `updating` once issued, except an invoice's `payment_status`. A correction is
-  a credit note; what is still owed is derived (`Invoice::outstanding()`), never stored.
+- **An allowance override has no id.** Its key is `billing_account_id, kind`: write one
+  with `insert ... on conflict (billing_account_id, kind)`, and never update with
+  `billing_account_id` alone, which changes every kind of the account.
+- **Issued invoices and credit notes never change,** except an invoice's
+  `payment_status`. A correction is a credit note; what is still owed is derived from
+  the invoice, its payments and its credit notes, never stored.
 - **Money is integers in minor units.** Never store or compute amounts as floats; use
-  `Billing\Support\Money` (half-up division, two-decimal display). Prices change only
+  `moneyDivide` in `apps/api-go/domain/billing` (rounds half up). Prices change only
   from the first day of a month, so tests set them while time is in the month before.
-- **Draft from the locked account row.** A caller's `BillingAccount` model can hold an
+- **Draft from the locked account row.** The account a caller has read can hold an
   old tax rate; the drafter re-reads the row under its lock before computing tax.
-- **`BillingAccount` uses Cashier's `Billable`, whose names clash with ours.** Our
-  `invoices()` relation hides Cashier's Stripe invoice list, and `charge()` and
-  `taxRates()` are Cashier's. Use `Payments` for card work, never Cashier's invoice,
-  subscription or charge helpers, which expect tables we do not create.
-- **Cashier needs PHP's `bcmath`.** Its `moneyphp/money` dependency requires the
-  extension, so `composer install` fails in an image or CI job without it. Both API
-  Dockerfiles and every `setup-php` step install it; add it to any new one.
-- **Stripe's fake HTTP client sees encoded parameters.** stripe-php turns booleans
-  into `'true'` and `'false'` before the client gets them, so `FakeStripe` assertions
-  compare strings. `Cashier::stripe()` makes a new client each call; the fake is
-  installed on `Stripe\ApiRequestor` and must be removed in `tearDown`.
 - **Stripe test keys live only in ignored files.** Put them in the main checkout's
   `.env` or a `.local/` env file the stack loads, never in the repository. Do not use
   the key the Stripe CLI keeps in its own config: it belongs to whatever account the
@@ -481,23 +272,15 @@ Things that have cost time before. Add to this list when something surprises you
 
 ## Local stack
 
-- **The default cache is files inside each container.** The stack runs
-  `CACHE_STORE=file`, so a value the API puts in the cache is not there for a queue
-  worker, and the other way round; tests use `array` and never notice. The database
-  store does not fix it alone: the cache prefix follows `APP_NAME`, which the api
-  container sets and the worker containers do not, so the keys differ. State a request
-  and a job share (a batch of activations, spec 038) goes in a table, or in
-  `Cache::build([... 'driver' => 'database', 'prefix' => '<its own>'])`.
-  The Go build keeps one cache table for every container, so it sets one prefix for all
-  of them (`configure` in `apps/api-go/bootstrap/app.go`). With the framework's default,
-  a batch of activations stayed "queued" for ever: the worker kept its results under
-  another key than the API read (12-15). A test that runs a job and reads its answer in
-  one process never sees it. The store is the other half: Laravel Go's default
-  `CACHE_STORE` is `memory`, not Laravel's `database`. On the pilot (12-18) the release
-  adapter worker set no `CACHE_STORE`, so under the Go build it kept a batch's progress
-  in its own memory and the batch stayed "queued" again. The Go port now pins the
-  database store as PHP's `ActivateSources` does, and every API worker in
-  `deploy/release` names the API's store (`test_release.py` checks it).
+- **What a request and a job share goes through one cache.** Every container of the API
+  has to name the same store (`CACHE_STORE=database`) and the same key prefix
+  (`configure` in `apps/api-go/bootstrap/app.go`). The framework's defaults are a store in
+  the process's memory and a prefix that follows `APP_NAME`. Each has once left a batch
+  of activations "queued" for ever: the worker kept its results where the API did not
+  read them (12-15, and 12-18 in a release whose adapter worker named no store). A test
+  that runs a job and reads its answer in one process never sees it. The batch's cache
+  now pins the database store (`activationCache`), and `test_release.py` checks that
+  every API worker names the API's store.
 - **The building simulator keeps its sign-in and certificates in a bind mount.**
   `compose.bms-simulator.yml` mounts `../../.local/devices`, relative to the compose
   files the stack was started with. Started from a worktree, its state lives in that
@@ -505,253 +288,150 @@ Things that have cost time before. Add to this list when something surprises you
   and password. Start it with the main checkout's compose files (or an override that
   mounts the main `.local/devices`), then accept the new certificate and set the
   connection's password from `.local/devices/bms-simulator.json`.
-- **A database belongs to one application.** The single row in `api_build` names the
-  owner, `php` unless a Go build of the API has claimed it
-  ([spec 041](../../specs/041-laravel-go-api/contracts/build.md), ADR-057). A PHP worker,
-  scheduler or `artisan serve` started on a database the Go application owns logs
-  `this database is claimed by go; run api:claim to change it` and exits, and `/up`,
-  `/health/ready` and `/health/build` fail. `php artisan api:claim --status` prints the
-  row; `php artisan api:claim` takes the database back, and refuses while the other
-  application has a process seen in the last 30 seconds or queued work of its own.
-  The check costs each long-running process one read every few seconds and one row in
-  `operation_heartbeats` named `build:php:<role>@<host>`; `migrate` and every other
-  one-off command run on any database.
-- **Each build has its own queue.** PHP's jobs are in `public.jobs`, the Go build's in
-  `api_go.jobs` (its search path puts `api_go` first, so its `jobs` is that table).
-  Anything that empties or reads "the queue" has to name both: until 12-17,
-  `deployment:quarantine-restore` deleted `public.jobs` only, so a checkpoint taken under
-  Go kept its invoice charges and mail for the workers to send after a restore.
-  `api_go.jobs` exists only once a Go build has migrated: check `to_regclass` first.
-- **Change the build with `IOT_API_BUILD`, not by adding the overlay to `up` by hand.**
-  `tooling/api-build` stops the other build and runs the claim first. A Go container
-  started on a database PHP owns exits with the same line, and the other way round;
-  that is the guard working, not a broken image. The Go services share one image
-  tag of their own (`<project>-api-go`), so building them never replaces the PHP
-  services' images.
-- **A Go build refuses what it has not ported, routes outside the contract included.**
-  Such an operation answers `501 not_available_in_this_build`. Since 12-15 none is left:
-  the Go build serves every operation and runs a stack with devices, so a 501 there means
-  an operation whose contract moved (the next point).
-- **Go cancels a request when its sender leaves; PHP finishes it.** A page reloaded while
-  a save was running stopped the save between its steps (12-15). `api.FinishWrites` takes
-  the sender's cancellation off every request that is not a read, so a handler may do
-  several steps in a row. Work a read starts and must finish needs
-  `context.WithoutCancel` itself.
-- **An operation is open on a Go build only while its hash matches.**
-  `apps/api-go/conformance/ported.json` records each ported operation's contract hash;
-  the pre-build step computes it again from `contracts/openapi/openapi.json` (and the
-  contract files it refers to). Change an operation's contract in PHP and the next Go
-  build closes it as `behind`, with no error anywhere: the progress report is where it
-  shows. `GET /up` and `GET /health/build` are on the list too, so changing those
-  routes' middleware in PHP closes the Go build's health check until the hash is
-  refreshed (`node tooling/api-conformance.mjs --hash "GET /up"`).
-- **The Go build's cross-origin answers are its own middleware.** The framework's
-  `HandleCORS` with no settings answers `/api` with `Access-Control-Allow-Origin: *`,
-  and a browser refuses that for a request with cookies: the portal showed "Try
-  again" on a Go build whose tests all passed, because no test sent an `Origin` and
-  looked at the answer. `apps/api-go/support/api/cors.go` reads `CORS_ALLOWED_ORIGINS`
-  as `apps/api/config/cors.php` does, and every recorded example is now compared for
-  those headers. Change the rules in both.
+- **A database the PHP application left has to be claimed.** The row in `api_build` names
+  the owner of the database. While it says `php`, the API and its workers exit with
+  `this database is claimed by php; run api:claim to change it`. `./taskw stack:up` and
+  `devices:up` do it
+  ([local setup](local-setup.md#a-database-the-php-application-left)); a plain
+  `docker compose up` does not. `/app/api api:claim --status` prints the row.
+- **The queue is `api_go.jobs`, and an old checkpoint may have a second one.** PHP's jobs
+  were in `public.jobs`. Anything that empties or reads "the queue" of a restored
+  database has to name both, as `deployment:quarantine-restore` does: with one left out,
+  a restored copy sends that queue's invoice charges and mail.
+- **Go cancels a request when its sender leaves.** A page reloaded while a save was
+  running stopped the save between its steps (12-15). `api.FinishWrites` takes the
+  sender's cancellation off every request that is not a read, so a handler may do several
+  steps in a row. Work a read starts and must finish needs `context.WithoutCancel` itself.
+- **An operation is open only while its contract's hash matches.**
+  `apps/api-go/conformance/ported.json` records each operation's hash; the pre-build step
+  computes it again from `contracts/openapi/openapi.json` (and the contract files it
+  refers to). Change an operation's contract without its entry and the next build answers
+  it `501` (`not_available_in_this_build`), with no error anywhere: `node
+  tooling/api-conformance.mjs --report` shows it as `behind`. `GET /up` and
+  `GET /health/build` are on the list too, so changing their guards in
+  `unlisted-routes.json` closes the health check. Print the new hash with
+  `node tooling/api-conformance.mjs --hash "GET /up"`.
+- **The API's cross-origin answers are its own middleware.** The framework's `HandleCORS`
+  with no settings answers `/api` with `Access-Control-Allow-Origin: *`, and a browser
+  refuses that for a request with cookies: the portal showed "Try again" although every
+  test passed, because no test sent an `Origin` and looked at the answer.
+  `apps/api-go/support/api/cors.go` applies `CORS_ALLOWED_ORIGINS`, and every replayed
+  answer is compared for those headers.
 - **A Go test client is not a browser on another origin.** The framework's test
   client sends `Sec-Fetch-Site: same-origin`, which passes the CSRF check without a
   token. `tests.NewBrowser` sends `same-site`, as the portal's browser does; use it
   for anything a page calls.
-- **The Go tests stop with "run tooling/api-go/prepare-test-db"** after a new PHP
-  migration, permission or runtime schema, or another frozen file: the template database
-  carries a fingerprint of the files it was built from. It takes seconds. A change to
-  what the PHP application answers no longer reaches these tests: its answers are frozen,
-  and only `prepare-test-db --record` asks it again (about ten minutes). When you do, do
-  not record a request to `GET /up`: it writes a heartbeat, and the
-  claim tests then see a PHP process that is still running. TimescaleDB keeps a worker connected to every database with the
-  extension, and a database with a connection cannot be copied, so the template has
-  its workers stopped and takes no connections; to look inside, connect to a test
-  package's copy (`api_go_test_<hash>`).
+- **The API's tests stop with "run tooling/api-go/prepare-test-db"** after a new
+  migration, permission or runtime schema, or a file under `tests/template/changes`: the
+  template database carries a fingerprint of the files it was built from. It takes
+  seconds. TimescaleDB keeps a worker connected to every database with the extension, and
+  a database with a connection cannot be copied, so the template has its workers stopped
+  and takes no connections; to look inside, connect to a test package's copy
+  (`api_go_test_<hash>`).
 - **A Go struct field named with a plural acronym does not scan its column.** The
   `db` package snake-cases field names, so `RoleIDs` looks for a column other than
   `role_ids` and stays empty without an error. Name the field plainly (`OfferedRoles`)
   and alias the column to match (`role_ids::text as offered_roles`).
-- **A role the Go tests make must have the id PHP gave it.** The application's
-  database role may not move a sequence; a test that needs `roles_id_seq` at the
-  recorded value sets it through `tests.AdminURL`, outside its transaction.
-- **A queued notification in the recorder leaves a job in the template.** A
-  notification that sets its own connection (the welcome mail goes on `alerts`) is
-  queued even with `QUEUE_CONNECTION=sync`, and the claim tests then see PHP's
-  unfinished work. A recorder section that sends one deletes the jobs it made.
-- **A recorder section's throttle counts outlive it.** Laravel keys `throttle:N,1` by the
-  person alone, so every limit shares one counter in the `cache` table, and a section
-  that moves `Carbon::setTestNow` leaves entries that a later section recording at an
-  earlier time still sees (its `X-RateLimit-Remaining` comes out one or more short). A
-  section that sends throttled requests deletes its people's `cache` rows when done,
-  as `record/firmware-starters.php` does.
-- **The recorder exits 0 when it throws.** Laravel's console exception handler takes
-  an uncaught exception in `tooling/api-go/record-examples.php`, prints it and leaves
-  the exit status at 0, so `prepare-test-db` only fails later with `schema
-  "api_go_test" does not exist`. Run the recorder by hand on a freshly migrated and
-  seeded scratch database to see the error (in zsh, pass the variables as an array:
-  `env $vars` does not split a string). The template keeps what the recorder left:
-  the Go tests start from the state after the last example, so a section that changes
-  a person (a password reset) puts them back before the next.
-- **The recorder's helpers are plain variables.** `$person`, `$organization` and the
-  other cast helpers in `record-examples.php` are closures in one global scope, so a
-  later top-level loop that reuses the name (`foreach (...) { $person = ...; }`) breaks
-  every section after it with `Call to undefined function` (12-13, the MCP token loop).
-  Name loop variables after what they hold.
-- **The Go tests' clock stands still.** What the PHP application answered is frozen
-  (`apps/api-go/tests/template/frozen.sql.gz`), and its answers hold times counted from
+- **A role the API's tests make must have the id of the recorded answer.** The
+  application's database role may not move a sequence; a test that needs `roles_id_seq` at
+  the recorded value sets it through `tests.AdminURL`, outside its transaction.
+- **The API tests' clock stands still.** The recorded answers
+  (`apps/api-go/tests/template/frozen.sql.gz`) hold times counted from
   when they were given: a retention date, the minutes left on a code. So the application
   under test is told it is that moment (`tests.RecordedAt`), until the test travels.
   Code that asks `time.Now()` for a date it stores or compares sees another day than the
   rows around it, and fails a while after it is written: use `date.Now(ctx)`, and keep
   `time.Now()` for measuring how long something took. In a test, use `client.Now()`;
   `now()` in the SQL that `exec` and `value` run is the test clock's too.
-- **Every application the recorder boots stays in memory.** Booting Laravel again in
-  one PHP process keeps about 2 MB of the application before, even after
-  `gc_collect_cycles()` and clearing Eloquent's and the facades' statics; thousands of
-  requests then run out of PHP's default 128 MB (12-09). CI never saw it, because
-  setup-php sets no memory limit. The recorder now flushes the application a request
-  booted before it boots the next (about 0.4 MB is still kept per request) and sets no
-  memory limit of its own: a fixed one lowers a machine whose limit is higher (Herd
-  sets 8 GB). Never keep a request's application for later: it is empty
-  once the next request boots.
-- **A recorder example name is global, and a later one replaces it silently.**
-  `alerts.setup`, `alerts.effects` and `workflows.effects` each belonged to an earlier
-  section when a new section recorded the same name; the earlier tests then failed
-  against the new section's answers (12-07). Grep the recorder for a prefix before
-  using it. A section must also put back what its requests change for everyone after
-  it: acknowledging an alert bumps `integration_streams.sequence`, so later journal
-  tests saw sequence 5 where PHP recorded 1. A fixture whose id an answer shows (a
-  deployment in the actions list) gets a fixed id, as the sequence has moved on by
-  the time a test replays the set-up.
-- **A recorder request at a set time in the past loses its own cookies.** Symfony's
-  `Cookie::isCleared()` asks the real clock, so with Carbon travelled back (the support
-  tickets section answers at fixed times) every fresh session cookie looked expired and
-  the next request got 419. The recorder's browser compares a cookie's expiry with
-  `now()` instead.
-- **A Go route that another route's constraint refuses is still that route's.**
+- **A route that another route's constraint refuses is still that route's.**
   `tickets/summary` sits beside `tickets/{ticket}`: the UUID constraint refused
-  `summary` and the Go build answered 404 before trying the literal route. A path is
+  `summary` and the API answered 404 before trying the literal route. A path is
   refused as malformed only when no route takes it.
-- **Laravel trims Unicode space, not just ASCII.** `TrimStrings` uses `Str::trim`,
-  which strips every `\s` under `/u` plus `Str::INVISIBLE_CHARACTERS`; a title of
-  `"\u{2003}ab"` is `"ab"` and fails `min:3`. The Go build's `input.Trimmed` does the
-  same.
-- **A Go handler that lifts the request limits is too late for the portal.** PHP takes
-  a JSON body of any number of fields (`max_input_vars` counts forms only); Laravel
-  Go allows 1000. On a request from the portal the session stack's CSRF check reads
-  `_token` from the body before the handler runs, so a workflow draft over 1000 fields
-  got 413 although its handler lifted the limit; replays with a token never showed
-  it. A route that takes large documents carries `LargeJSON: true` in
+
+- **A handler that lifts the request limits is too late for the portal.** The framework
+  allows 1000 fields in a JSON body. On a request from the portal the session stack's CSRF
+  check reads `_token` from the body before the handler runs, so a workflow draft over
+  1000 fields got 413 although its handler lifted the limit; replays with a token never
+  showed it. A route that takes large documents carries `LargeJSON: true` in
   `apps/api-go/routes/api.go`, which lifts the field limit first.
-- **The Go tests' memory session store cannot end other sessions.** Laravel Go's
+- **The API tests' memory session store cannot end other sessions.** The framework's
   `DestroyOtherSessions` works only with a store that indexes sessions by person (the
   database store, as the stack runs). A test of "ends the person's other sign-ins"
   runs with `SESSION_DRIVER=database` (`tests.NewWithEnv`), or it passes on nothing.
-- **Where a PHP refusal is made decides its headers, and the Go build has to say
-  so.** Laravel renders an exception at the middleware that threw it, so an answer
-  carries only what the middleware outside that point add. An unknown organization
-  (route binding) and a second step owed are refused before the no-store rule, and
-  keep `no-cache, private` for a signed-in person: in Go wrap such an answer in
-  `api.Early`. A path that fails a route constraint (`whereUuid`) is no route at all
-  in PHP, so it starts no session and sets no cookie: `routes.WellFormed` answers it
-  before the API's middleware. The recorded examples compare both.
-- **The Go build has no `array` mailer.** Laravel Go takes `smtp`, `log`, `ses`,
-  `resend` or `failover` and refuses to start on anything else. The disposable Devices
-  harness sends both builds' mail to its own SMTP server
+- **Where a refusal is made decides its headers.** An answer carries only what the
+  middleware outside the point of refusal add. An unknown organization and a second step
+  owed are refused before the no-store rule, and keep `no-cache, private` for a signed-in
+  person: wrap such an answer in `api.Early`. A path that fails a route constraint is no
+  route at all, so it starts no session and sets no cookie: `routes.WellFormed` answers it
+  before the API's middleware. The replayed answers compare both.
+- **The API has no mailer that only keeps mail in memory.** The framework takes `smtp`,
+  `log`, `ses`, `resend` or `failover` and refuses to start on anything else. The
+  disposable Devices harness sends mail to its own SMTP server
   (`tooling/lib/delivery-sinks.mjs`) and reads what lands in the run's `mail` folder.
 - **Removing a push browser signs that session out.** `DELETE
   /v1/notifications/push/devices/{device}` ends the sign-in it was turned on in (spec
   033, a lost phone), so a script that registered one from its own session removes it
   last.
-- **Two recorder blocks with the same example name overwrite each other silently.**
-  The recorder keeps examples in one array, so a second `notifications.effects` replaced
-  the first and the count fell by one. Prefix a part's names with its area
-  (`automations.notifications.*`) and watch the "recorded N examples" line.
-- **A list and a page of the same thing can differ in PHP, and the port keeps the
-  difference.** The device list loads a data source with six columns, so
-  `candidate.adapter.source_name` is always null there, while the device's own page
-  names OPC UA equipment. Record the PHP answer before porting a field from the code
-  that writes it.
+- **A list and a page of the same thing can differ, and clients see it.** The device
+  list's `candidate.adapter.source_name` is always null, while the device's own page names
+  OPC UA equipment. Such differences are part of the recorded answers: change one on
+  purpose, not while tidying.
 - **A Go test's settings come from `options.Env`, not `options.Config`.** The
   framework builds the application's services from `Env`; `tests.build` sets both
   from the same variables. Before pull request 3b only `Config` was set, so the
   services read the developer's environment, and only matching defaults hid it.
-- **PHP passes another service's JSON on only after a round trip through arrays.**
-  `{}` comes out as `[]`, `{"0":…,"1":…}` as a list, and large integers as floats.
-  Use `support/php` `Decode`/`Encode` in Go wherever PHP returns
-  `$response->json()`, or the answers differ.
+- **Another service's JSON is passed on through a round trip that changes it.** `{}`
+  comes out as `[]`, `{"0":…,"1":…}` as a list, and large integers as floats. Clients and
+  stored data have it that way, so use `support/php`'s `Decode` and `Encode` for such
+  answers, or they differ.
 - **`dashboards.defaults` is `json`, the other dashboard columns `jsonb`.** A `json`
-  column gives back the text as written, keys twice and all, and PHP keeps the last
+  column gives back the text as written, keys twice and all, and `php.Decode` keeps the last
   value at the first place; `jsonb` has already sorted and merged it. Read both as
-  text and decode them as PHP does.
+  text and decode them with it.
 - **An answer that holds "now" cannot match a recording.** List the field in the
-  example's `moments` (recorder) and the replay checks it holds a time instead.
-- **The API images' build context includes `apps/api/vendor`.** `.dockerignore` does
-  not leave it out, so `COPY apps/api ./` after `composer install` puts a checkout's
-  own vendor folder (with its dev packages) over the image's. CI builds from a clean
-  checkout; a local image built for measuring installs afresh after the copy.
+  example's `moments` and the replay checks it holds a time instead.
 - **`docker run --env-file` cannot carry a value over several lines** (the Passport
   keys). Pass `-e NAME` and give docker the value in its own environment.
 - **A container that reaches for the database as it starts needs the network first.**
-  `docker run` then `docker network connect` is too late for the Go build, which exits
+  `docker run` then `docker network connect` is too late for the API, which exits
   when it cannot resolve `timescaledb`: `docker create`, connect, then `docker start`.
 - **Go's HTTP client sends a GET again when a kept-alive connection drops with no
   answer.** A fake service that closes the connection to stand for "unreachable" is
   asked twice; `tests/runtime.go` refuses every try.
-- **Comparing the two builds on a live stack needs still data.** While the Go build
-  serves, no worker ingests runtime events, so `last_seen_at`, presence and "online"
-  drift from what the PHP build shows minutes later. Compare with those set aside,
-  or on the recorded examples.
-- **Both applications have tables named `jobs`, `sessions`, `cache`, `failed_jobs` and
-  `migrations`.** PHP's are in `public`, the Go application's in `api_go`, and the Go
-  role's search path is `api_go, public`, so an unqualified `jobs` in Go code is the
-  Go table. Name the schema when you mean PHP's (`public.jobs`). The search path is set
-  twice on purpose: on the connection (`Database.Init`) and on the role
-  (`tooling/api-go/role.sql`), because the framework's test connection
-  (`laraveltest` with `RefreshDatabase`) ignores `Database.Init` and would otherwise
-  try to create the housekeeping tables in `public`.
-- **Laravel Go's `crypt.Encrypt` is not PHP's `encrypt()`.** PHP serializes the value
-  before it encrypts it; Laravel Go writes JSON. A two-step secret or recovery codes
-  sealed one way do not open the other. Use `php.Serialize` with
-  `crypt.EncryptString` (as `domain/authentication/secrets.go` does) for anything
-  the PHP application reads with `decrypt()`.
-- **Laravel Go limits a JSON body as PHP limits a form.** The framework counts every
-  JSON member and list item against `MaxInputVars` (1000) and takes a body of 2 MiB;
-  PHP counts fields in forms only and takes a body up to `post_max_size` (26 MiB in
-  `deploy/docker/api/uploads.ini`), refusing a larger one with Laravel's
-  `ValidatePostSize` (413, `The POST data is too large.`) before authentication, on
-  every route. The Go build does the same in `api.PostSize`, a global middleware that
-  also lifts the body limit to 26 MiB; the field limit is lifted on routes marked
-  `LargeJSON` (above). A release's nginx refuses a body over 20 MiB first, for both
-  builds.
-- **Laravel Go's validation does not answer as PHP's does.** It binds `"true"` into a
-  `bool` (PHP's `boolean` refuses it), says "must be a list." for "must be an
-  array.", stops at a field's type (one message where PHP gives two) and has no
-  `required_without_all`, `required_if` or `prohibits`. Until the switch, validate
-  ported operations with `support/rules`, written with PHP's rule strings
-  ([research R11](../../specs/041-laravel-go-api/research.md#r11-matching-responses-exactly)).
-- **A controller that returns another controller's response gets a stray 200 in the
-  contract.** Scramble cannot see through `app(OtherController::class)->store(...)`,
-  so it documents 200 beside the 201 the other controller sends, and the Go
-  conformance report then wants a test that received 200. Have the inner method return
-  the payload and the outer one send the status (`WorkflowController::store`).
-- **An `auth:` guard runs before `throttle`, and then the throttle counts the person.**
-  Laravel's middleware priority puts authentication ahead of `throttle:240,1`, so a
-  partner route refuses a missing person's token with no rate-limit headers, and once
-  `auth:partner` has made the person the request's user the limit counts that person,
-  not the address. `AuthenticateApplication` is not an `auth:` guard: it runs after
-  the throttle and the organization's binding, so the integration reads count by
-  address (spec 041, Part 11d).
+- **`jobs`, `sessions`, `cache`, `failed_jobs` and `migrations` can exist twice.** The
+  API's are in `api_go`. Those in `public` are what the PHP application left, except
+  `public.migrations`, which records the platform's migrations. The API's search path is
+  `api_go, public`, so an unqualified name is its own table; name the schema when you mean
+  the other. The search path is set twice on purpose: on the connection (`Database.Init`)
+  and on the role (`tooling/api-go/role.sql`), because the framework's test connection
+  ignores `Database.Init` and would otherwise try to create the housekeeping tables in
+  `public`.
+- **Stored secrets are serialized the way PHP did.** The framework's `crypt.Encrypt`
+  writes JSON before it encrypts; the two-step secrets and recovery codes already stored
+  hold a PHP-serialized value. Sealed one way they do not open the other. Use
+  `php.Serialize` with `crypt.EncryptString`, as `domain/authentication/secrets.go` does.
+- **The framework limits a JSON body like a form.** It counts every JSON member and list
+  item against a limit of 1000 and takes a body of 2 MiB. `api.PostSize`, a global
+  middleware, raises the body limit to 26 MiB and refuses a larger one with 413 before
+  authentication, on every route; the field limit is lifted on routes marked `LargeJSON`
+  (above). A release's nginx refuses a body over 20 MiB first.
+- **The framework's validation does not speak the API's language.** It binds `"true"` into
+  a `bool`, says "must be a list." for "must be an array.", stops at a field's type (one
+  message where clients get two) and has no `required_without_all`, `required_if` or
+  `prohibits`. Validate with `support/rules`, whose rule strings and messages are the ones
+  on the wire.
+- **A guard for a person runs before the throttle, and then the throttle counts the
+  person.** A partner route refuses a missing person's token with no rate-limit headers,
+  and once the token has named the person the limit counts that person, not the address.
+  The integration API's application check runs after the throttle, so its reads count by
+  address.
 - **`apps/api-go` is outside `go.work`.** Run its `go` commands with `GOWORK=off`, and
-  run `node tooling/api-go/prebuild.mjs` first: `internal/buildinfo/buildinfo.json` is
-  ignored by git and nothing compiles without it. A stale one fails the schema check
-  rather than the build, so run the step again after pulling a PHP migration.
-  `./taskw lint` and `./taskw test` do not cover this module; CI's `API (Go)` job
-  does. That job does not run for a change to the PHP application alone, so a
-  migration or contract change that breaks the Go build shows in its nightly run.
-- **`api-migrate` runs the migrations on a full `up`; the PHP API still migrates when
-  it starts.** The one-shot service is the step both builds of the API share. The API
-  container's own `migrate` then finds nothing to do, and is what keeps
-  `up -d --build --no-deps api` applying a new migration.
+  run `node tooling/api-go/prebuild.mjs` first, again after a change to the contract:
+  `internal/buildinfo/buildinfo.json` is ignored by git and nothing compiles without it.
+  `./taskw lint` and `./taskw test` do not cover this module; CI's `API (Go)` job does.
+- **`up -d --build --no-deps api` does not migrate `public`.** The API's role cannot, so
+  after a new migration the API exits and says to run `api-migrate`. Name the one-shot
+  services with it: `up -d --build --no-deps api-migrate api-role api <workers>`.
 - **Containers build from source with no bind mounts.** A source edit does
   nothing to the served app until you rebuild the affected service
   ([local setup](local-setup.md#rebuild-one-service)).
@@ -762,25 +442,10 @@ Things that have cost time before. Add to this list when something surprises you
   shell's variables over `--env-file`, so an `OPENAI_API_KEY` exported in your
   profile silently replaces the one in `.env` on rebuild. Compare env hashes first and
   run compose with `env -u OPENAI_API_KEY` when they differ.
-- **The dev stack keeps sessions in files, so "sign out everywhere" is partial.** The
-  `api` service runs `SESSION_DRIVER=file` (`compose.app.yml`); the release uses
-  `database`. Ending a person's other sign-ins (password reset, turning two-step on
-  or off, new recovery codes, a two-step reset) deletes their `sessions` rows, which
-  only exist with the database driver. On the dev stack those changes end kept
-  sign-ins but leave a plain session in another browser signed in. Check "the other
-  browser is signed out" with a kept sign-in, or in a release-profile stack.
-- **Passkeys belong to the front ends' domain, not the API's.** `laravel/passkeys`
-  defaults the relying party ID to `APP_URL`'s host (`api.<domain>`), which browsers
-  refuse on `app.<domain>`; `config/fortify.php` sets it from `PASSKEYS_RP_ID` (the
-  release's `DOMAIN`), falling back to `FRONTEND_URL`'s host, and Fortify copies the
-  block into `passkeys.*` when it registers. Set `fortify.passkeys`, not a
-  `config/passkeys.php`, which Fortify overwrites. WebAuthn also refuses IP
-  addresses, so open the dev stack and the passkey specs on `localhost`, never
-  `127.0.0.1`.
-- **Fortify's own replay key is the code alone.** Its provider caches a used code
-  under the code, so two people with the same six digits in one window would refuse
-  each other's code; `PerUserTwoFactorProvider` keys it by secret and code instead.
-  Keep that binding when upgrading Fortify.
+- **Passkeys belong to the front ends' domain, not the API's.** The relying party ID comes
+  from `PASSKEYS_RP_ID` (the release's `DOMAIN`), else from `FRONTEND_URL`'s host: browsers
+  refuse the API's own host on `app.<domain>`. WebAuthn also refuses IP addresses, so open
+  the dev stack and the passkey specs on `localhost`, never `127.0.0.1`.
 - **Chrome's virtual authenticator answers passkey autofill on its own.** The
   sign-in pages ask for conditional-mediation suggestions as they open; a CDP virtual
   authenticator with `automaticPresenceSimulation` picks one at once, so the page signs
@@ -822,7 +487,7 @@ Things that have cost time before. Add to this list when something surprises you
 - **A new or reset broker volume has no device credentials.** Mosquitto keeps them
   in `mosquitto-data`; until they are reapplied every login fails and the runtime
   logs `MQTT connection pending`. `./taskw devices:up` runs
-  `php artisan devices:reprovision-broker`; run it in the `api` container after
+  `/app/api devices:reprovision-broker`; run it in the `api` container after
   recreating the volume by hand.
 - **A pinned image that leaves its registry breaks a fresh `up` for every service.**
   Compose pulls the stack's images in parallel and one failed pull aborts the
@@ -833,20 +498,16 @@ Things that have cost time before. Add to this list when something surprises you
   from the dev stack; for another image, `docker compose ... pull
   --ignore-pull-failures` names the missing one, and `up -d` with the other
   services listed starts the rest. Pin an image that is still published.
-- **Rebuilding `api` signs everyone out.** The dev API uses the `file` session
-  driver inside the container ([`compose.app.yml`](../../deploy/compose/compose.app.yml)).
-  This is expected, not a regression.
-- **The dev stack does not serve the API the way a release does.** Releases put
-  nginx ([`nginx.release.conf`](../../deploy/docker/api/nginx.release.conf)) in
-  front of PHP-FPM. Its dotfile rule (`location ~ /\.`) once returned 403 for
-  `/.well-known/oauth-*`, so agents could not discover sign-in on the pilot,
-  although every dev check passed. Paths the API must serve from a dot
-  directory need their own `^~` location; `manage.py smoke` checks agent
-  discovery when agents are on.
+- **The dev stack does not serve the API the way a release does.** Releases put nginx
+  ([`nginx.release.conf`](../../deploy/docker/api/nginx.release.conf)) in front of it. Its
+  dotfile rule once returned 403 for `/.well-known/oauth-*`, so agents could not discover
+  sign-in on the pilot, although every dev check passed. The rule now lets `/.well-known/`
+  through; a path the API serves from another dot directory needs the same, and
+  `manage.py smoke` checks agent discovery when agents are on.
 - **One event per request could not keep up with a 500-device gateway.** Until
   [ADR-031](../adr/ADR-031-batched-runtime-events.md) the runtime handed births, presence
   and device outcomes to the API one at a time (`devices-control-inbox`,
-  `MaxAckPending(1)`): 22 to 43 per second on the dev API (`php artisan serve`), while
+  `MaxAckPending(1)`): 22 to 43 per second on the dev API of that time, while
   500 simulated devices reporting every 10 s send 50 to 75. The backlog grew to 14,850
   events and activations reached the API minutes late. Events now go in ordered batches.
   Check the backlog with `curl -s "http://nats:8222/jsz?consumers=true"` from inside
@@ -871,15 +532,9 @@ Things that have cost time before. Add to this list when something surprises you
   scheduled backups failed with "[Errno 11] Resource temporarily unavailable".
   `BackupOverdue` stayed quiet because deploy checkpoints kept the backup metric
   fresh. Anything that takes the lock from a timer passes `Deployment.lock` a wait.
-- **A fresh worktree has no `apps/api/vendor` and no `.env`.** Clone the main
-  checkout's vendor directory (`cp -Rc`, never a symlink: Composer resolves
-  `__DIR__` through the link and autoloads the main checkout's `app/`), then
-  `composer dump-autoload`. Without `.env`, tests fail with "No application
-  encryption key"; run with a throwaway key:
-  `APP_KEY="base64:$(openssl rand -base64 32)" php artisan test --compact`.
-  The main checkout's vendor can lag its own `composer.lock`; if `package:discover`
-  fails with a missing class (such as `Laravel\Passport\Passport`), run
-  `composer install` in the worktree.
+- **A fresh worktree has no `.env`, `node_modules` or `buildinfo.json`.** Git ignores all
+  three. Run `./tooling/bootstrap`, `pnpm install --frozen-lockfile` and
+  `node tooling/api-go/prebuild.mjs` there first.
 - **`docker rm -f` keeps a container's anonymous volumes.** An image that declares
   a `VOLUME` (PostgreSQL, TimescaleDB) gets a new anonymous volume per container,
   and only `docker rm -v` removes it. The pilot restore drill left 2-3 GB per run
@@ -887,11 +542,10 @@ Things that have cost time before. Add to this list when something surprises you
   each one is a drill leftover (`PG_VERSION` in a volume no container uses).
 - **A database dump names roles it does not create.** `pg_dump` writes owners and
   grants but no roles, and `pg_restore --exit-on-error` stops at the first one its
-  target lacks. The first checkpoint taken after a Go build claimed the pilot's
-  database failed its restore drill at `GRANT USAGE ON SCHEMA public TO iot_api_go`,
+  target lacks. The first checkpoint that named `iot_api_go`
+  failed its restore drill at `GRANT USAGE ON SCHEMA public TO iot_api_go`,
   and `manage.py restore` would have stopped at the same place on a new host, whose
-  database has only the two roles of `init-db.sql`. The role stays in the dumps after
-  the way back to PHP. Every restore now creates the roles of `DATABASE_ROLES` first
+  database has only the two roles of `init-db.sql`. Every restore now creates the roles of `DATABASE_ROLES` first
   (`restore_roles_sql` in [`manage.py`](../../tooling/release/manage.py)); a release
   that adds a database role adds it there, and a test compares the two.
 - **A deploy recreates services in parallel unless `depends_on` orders them.**
@@ -958,7 +612,8 @@ Things that have cost time before. Add to this list when something surprises you
   `metrics` keep the values of that announcement, while each decoded sample updates
   the adapter candidate's `preview`. Values from before a device's installation also
   carry no installation stamp, so the runtime never stores them unless the activation
-  kept them (`keeps_last_readings`, `DeviceConfigurationService::lastReport`).
+  kept them (`keeps_last_readings`, `lastReport` in
+  `domain/devices/runtimestate.go`).
 
 - **Every deployed adapter is also a `SparkplugGateway`.** Its publisher's broker login
   and edge node live in a gateway record, so anything that lists or acts on gateways
@@ -1064,16 +719,16 @@ Things that have cost time before. Add to this list when something surprises you
 - **Models wrap one settings object in a list.** The profile assistant sent
   `validation_logic: [{engine, rule, diagnostic_code, message}]`; the review form
   showed every field, but the profile validator read the list as an object with none
-  of them and refused to save. `ProfileProposalService` now unwraps a one-item list
+  of them and refused to save. `unwrapSettings` (`domain/profiles/proposals.go`) now unwraps a one-item list
   of a parameter's settings and refuses longer ones with a message the model can act on.
 - **Assistant tools get verbose search queries.** Models pass sentences such as "GPS
   asset tracker location stream profile with fields lat lon" to search actions;
-  `OnboardingTools::find` matches any word and ranks by matches. Give each tool's
+  match any word and rank by matches. Give each tool's
   description the exact argument shapes, and keep results small: the per-reply
   budget (`IOT_ASSISTANT_RUN_BUDGET_USD`, 0.25 by default) is spent on context.
-- **In a release, reach the API at `http://api-web`, never `api:8000`.** The dev
-  stack's `api` serves HTTP on 8000; the release's `api` is php-fpm and `api-web`
-  (nginx) serves it on port 80. The release adapter overlay had copied the dev URLs,
+- **In a release, reach the API at `http://api-web`, never `api:8000`.** A
+  release's requests all go through `api-web` (nginx, port 80), which logs, limits and
+  proxies them; the dev stack has none. The release adapter overlay had copied the dev URLs,
   so the webhook receiver's delivery reports and the tenant runtimes' deploy
   acknowledgements were refused, while deliveries still got `202`: no samples, and
   no adapter could finish deploying on the pilot. `test_release.py` now checks every
@@ -1110,7 +765,7 @@ Things that have cost time before. Add to this list when something surprises you
   restore a smaller set.
 - **A refused device activation broke every automation bound to the device.** A
   device had one generation. Each activation request advanced it, refused or not, and
-  bindings, telemetry and Laravel's checks all compared against it. On the pilot, a
+  bindings, telemetry and the API's checks all compared against it. On the pilot, a
   polled tracker's apply was refused as offline. The device moved from generation 1
   to 2 with the same configuration, and its automation failed `binding_changed` until
   it was saved again. Bindings now use the applied generation
@@ -1131,7 +786,7 @@ Things that have cost time before. Add to this list when something surprises you
   publisher announces every known source when it reconnects.
 - **A backfill could leave a new source in Discovery as `src-<hash>`.** The Reporter
   drops reports while four are in flight, and the preview report is what tells
-  Laravel the vendor's serial for a Sparkplug source. A tracker with one record in a
+  the API the vendor's serial for a Sparkplug source. A tracker with one record in a
   large backfill lost its only preview. A source's first preview is now queued and
   retried like run reports; later previews may still be dropped.
 
@@ -1225,7 +880,7 @@ Things that have cost time before. Add to this list when something surprises you
   platform certificate's notice `expires_at: "2026-12-20T00:00:00Z"` and expected
   "expires soon"; from that midnight the portal said "has expired" and main went red.
   A date the page compares with now is relative to `Date.now()`.
-- **`page.request` is not the signed-in browser to Sanctum.** It shares the
+- **`page.request` is not the signed-in browser to the API.** It shares the
   context's cookies but sends no `Origin` or `Referer`, so the API treats it as a
   stateless client and answers 401, for an invoice PDF say. Click the link and wait
   for the `download` event instead, or send `Referer` with the app's origin.
@@ -1259,9 +914,8 @@ Things that have cost time before. Add to this list when something surprises you
 - **`e2e/studio.spec.ts` needs a live API** at `STUDIO_API_URL` (default
   `127.0.0.1:8013`, started by `tooling/test-profile-studio.mjs`). Against
   `vite preview` alone it fails with "Failed to fetch". CI skips it, so it
-  drifts: run `node tooling/test-profile-studio.mjs` after changing the studio.
-  In a worktree, run `composer install` in `apps/api` first. A vendor copied from
-  another checkout can lack a package, and every save then fails with a 500.
+  drifts: run `node tooling/test-profile-studio.mjs` after changing the studio
+  ([testing](testing.md#profile-studio-browser-suite)).
 - **Mocked days are not 24 hours long.** A mock that steps `from + n * 86400000`
   across a daylight saving change lands an hour off the site's midnight, so a
   reading can fall into the previous day. The consumption test in
@@ -1346,11 +1000,11 @@ Things that have cost time before. Add to this list when something surprises you
   as "Automation assistant tool refused".
 - **OpenAI can send one reply twice.** A Responses stream can hold two output messages
   with the same text in one step, and the SDK's combined `text` joins them with no
-  separator. `RunAssistant` builds the reply with `AssistantReply`, one paragraph per
+  separator. `RunAssistant` builds the reply with `assistantReply`, one paragraph per
   provider message, and leaves out a message that repeats an earlier one.
 - **Show models the shape, not just the field names.** Given only field descriptions,
   models sent a parameter's `ingress_conversion` as a list three times and gave up.
-  An example object in `ProfileKnowledge` fixed it.
+  An example object in what the assistant is told (`profileKnowledge`) fixed it.
 - **Adapter readings skip a profile's ingress conversion.** Activation maps adapter
   devices with `conversion_mode: none`, so a profile's `ingress_conversion` does nothing
   for them and the decoder must return the profile's units. A WM-300 profile drafted with
@@ -1362,13 +1016,12 @@ Things that have cost time before. Add to this list when something surprises you
   rewrites the rest as `changes.N.values.<field>`. `evidenceTargets` also pairs old
   pointers with the one item nothing else names, which covers proposals saved before
   that change.
-- **libmagic versions disagree on CSV.** A source is taken when finfo's type matches its
-  extension, and the type is stored. PHP 8.4's bundled libmagic calls a two-line
-  `a,b\n1,2\n` CSV, but the `file` command of Debian bookworm (5.44) and trixie (5.46)
-  calls it plain text, and macOS's (5.41) also misreads JSON. The Go build ports
-  libmagic's JSON, CSV and text checks from PHP's copy (`support/finfo`) and asks
-  `file` only for the rest. The test compares it with what PHP's finfo said about
-  some 130 contents, recorded by `tooling/api-go/record/assistant-sources.php`.
+- **libmagic versions disagree on CSV.** A source is taken when its detected type matches
+  its extension, and the type is stored. The `file` command of Debian bookworm (5.44) and
+  trixie (5.46) calls a two-line `a,b\n1,2\n` plain text, and macOS's (5.41) also
+  misreads JSON. The API therefore has its own JSON, CSV and text checks
+  (`support/finfo`) and asks `file` only for the rest. The test compares them with some
+  130 recorded contents.
 
 ## UI
 
@@ -1540,7 +1193,7 @@ The portal is a progressive web app (spec 033,
   `apps/portal/src/pwa/personal-state.ts` removes the `localStorage` keys listed as
   personal and keeps the per-browser ones (theme, skin, bell sound, table layout). A
   new key goes in one of its two lists.
-- **A service worker can't register a rotated push subscription.** Sanctum's SPA
+- **A service worker can't register a rotated push subscription.** The API's session
   routes need the `XSRF-TOKEN` cookie echoed as a header, which a worker can't read,
   so `pushsubscriptionchange` in `src/sw.ts` only subscribes again. The page notices
   the new endpoint at its next start (`sync()` in `src/pwa/push.ts`) and registers it.
@@ -1595,7 +1248,7 @@ The portal is a progressive web app (spec 033,
   read optional secrets (`DOCS_DENYLIST`) treat `""` as unset.
 - **Help guides never name the product.** The release checks that a build with
   another product name no longer shows the configured one, reading the guides in
-  `apps/api/resources/help` from the checkout. Main's CI reads them at
+  `apps/api-go/resources/help` from the checkout. Main's CI reads them at
   `DOCS_HOSTED_REF`, so a literal product name in a changed guide passes CI and
   fails the release. Run `DOCS_HOSTED_REF= DOCS_SOURCES=worktree node
   scripts/check-docs.mjs rename` in `apps/docs` after changing a guide.
@@ -1648,15 +1301,16 @@ The portal is a progressive web app (spec 033,
   is a project file, not a replaceable one, so it only locates the folders and includes
   `sdk/ports/esp-idf/component.cmake`. A source list written there would miss files a
   later SDK adds.
-- **ZIP times have no time zone.** Phar writes each entry's DOS time as the server's
-  UTC wall clock, and unzip tools read it as local time, so a starter unpacked west of
+- **ZIP times have no time zone.** Each entry's DOS time is written as the server's UTC
+  wall clock, and unzip tools read it as local time, so a starter unpacked west of
   UTC held files hours in the future. CMake then sees its inputs newer than the build
   and regenerates forever (`build.ninja still dirty after 100 tries` with `idf.py`).
-  `FirmwareArchive` stamps every entry a day back, which is in the past in every zone.
-- **Download endpoints share one throttle per person.** `throttle:10,1` keys on the user,
-  not the route, so onboarding provisioning, connection kits, firmware starters,
-  settings and kits all count against the same ten a minute. Feature tests that download
-  many archives turn off `ThrottleRequests`; `StarterTest` checks the limit once.
+  `zipped` (`domain/firmware/handlers.go`) is given a time a day back, which is in the past in every zone.
+- **Download endpoints share one throttle per person.** The ten a minute are counted by
+  the person, not the route (`personTenLimit` in `apps/api-go/routes/api.go`), so
+  onboarding provisioning, connection kits, firmware starters, settings and kits all
+  count against the same ten. A test that downloads many archives spreads them over
+  people or minutes.
 - **MCUXpresso SDK 26.x has no `armgcc/build_*.sh` scripts.** Projects are
   "freestanding": a `CMakeLists.txt` that includes `cmake/extension/mcux.cmake` before
   `project()` and the SDK's `CMakeLists.txt` after it, a `prj.conf` merged after the
@@ -1684,86 +1338,50 @@ The portal is a progressive web app (spec 033,
   one whose device's birth is live hands that state on instead of asking for a rebirth
   (spec 026 research R19). Test bulk paths against the SDK simulator, not only the
   Python one.
-- **`php artisan serve` is single-threaded per worker, and honours
-  `PHP_CLI_SERVER_WORKERS` only with `--no-reload`.** An open telemetry stream
-  (spec 030) holds its worker for up to an hour, so the development api image sets
-  `PHP_CLI_SERVER_WORKERS=8` (`deploy/compose/compose.app.yml` and the api
-  Dockerfile) and starts the server with `--no-reload`; without the flag Laravel
-  warns once in the container log and starts a single server, and one `curl -N` on
-  the stream then blocks every other request, including the portal's, until the
-  stream ends. A relay notices a client that left only at its next write (the next
-  reading or the 60 s keepalive), so a worker stays busy that long after the
-  client's `curl` exits. The development server also hands a connection that arrives
-  while another is being accepted to the same worker, so of ten streams opened at the
-  same instant one or two wait until that worker's stream ends: open streams one at a
-  time against `php artisan serve`, and measure capacity against the release's
-  PHP-FPM pool, which gives each request an idle child (`docs/ops/release.md`).
 - **The runtime's 10-second write deadline is lifted for the stream handler only.**
   `telemetryStreamHTTP` calls `http.NewResponseController(w).SetWriteDeadline(time.Time{})`;
   every other handler keeps the server's `WriteTimeout`. A new long-lived handler
   must do the same or its connection is cut after ten seconds, and `main.go` must keep
   the `BaseContext` tied to the signal context so the stream ends on shutdown before
   `runtime.Close()` runs.
-- **Array union keeps the left side.** `$defaults + $overrides` in PHP keeps the
-  default where both name the key, so a fixture helper written that way ignores its
-  overrides and a header helper written that way never lets a test change `Accept`.
-  Spread (`[...$defaults, ...$overrides]`) or `array_merge` when the override must win.
-  JavaScript arrow functions have a cousin: a closure `use ($index)` and an arrow
-  `fn () => $index` capture by value, so a scripted stream whose `eof` reads a counter
-  it did not take by reference never ends.
 - **pymodbus data blocks are 1-based.** `ModbusSequentialDataBlock.getValues` receives
   the register number plus one, so a block that starts at 0 answers every read one
   register late. `tooling/hardware/modbus_simulator.py` starts its block at 1.
 - **Adapter installations end.** Since spec 031, archiving a device ends its open
   `device_installations` row (`ended_reason = archived`) and a move ends it as `moved`;
-  only one installation per adapter source may be open (a partial unique index), and
-  `AdapterCandidate::installation()` returns the open one. Code that counts every
-  installation (`AdapterService::inUse`) still sees ended ones, so an adapter that ever
-  fed a device can't be deleted. Deploy bindings send open installations only, so a
-  source stops reaching an archived device at the adapter's next deploy.
+  only one installation per adapter source may be open (a partial unique index). Read the
+  open one with `ended_at is null`. Code that counts every installation (`inUse` in
+  `domain/adapters`) still sees ended ones, so an adapter that ever fed a device can't be
+  deleted. Deploy bindings send open installations only, so a source stops reaching an
+  archived device at the adapter's next deploy.
 - **Profile parameter UUIDs are global.** `profile_parameters.uuid` is unique across
   every profile, so a profile version can't be shared with another organization by
-  reference. `ProfileCopier` rebuilds it there and keeps a `parameter_map` from the
+  reference. `profiles.CopyInto` rebuilds it there and keeps a `parameter_map` from the
   source's UUIDs to the copy's; anything that names parameters (mappings, dashboard
   panels, automation bindings) must be rewritten through that map. Copies of one
   source profile reuse one target profile and its parameter rows by key, so a later
   version keeps the same UUIDs.
 - **A hosted device's records name another organization's pipe.** A configuration
   snapshot of a device on another organization's adapter carries that adapter's
-  connection, edge node and adapter UUIDs, which the runtime needs. `DeviceView` strips
-  them from the snapshot for hosted devices; a new view of configurations or
+  connection, edge node and adapter UUIDs, which the runtime needs. The device's page
+  strips them from the snapshot (`view(hosted)` in `domain/devices/detail.go`); a new view of configurations or
   installations must do the same (spec 031, ADR-039).
 - **`vendor_water_meter.py` exits when its broker session drops.** Every adapter
   deploy, including the one an activation or a device move requests, restarts the
   tenant's hardware-facing session, and the simulator raises "The client is not
   currently connected" instead of reconnecting. For anything longer than one deploy, run
   it in a restart loop (`while true; do …; sleep 1; done`).
-- **Never build a portal link from `config('app.frontend_url')` for something an
-  address serves.** Since spec 036 a billing account's people open the portal on its
-  own address. `PortalAddresses::url()` gives an address's URL (the platform's portal
-  URL with the host swapped) and `mainFor()` the account's main address. Use
-  `PortalLinks` (`forOrganization`, `forRequest`, `platform`): it is the one place that
-  decides a link's host.
+- **Never build a portal link from `FRONTEND_URL` for something an address serves.** Since
+  spec 036 a billing account's people open the portal on its own address. `domain/branding`
+  decides a link's host: `MainURL` for a billing account's main address, `PortalAt` for the
+  request that caused the link, `PortalURL` for a given address.
 - **Queued mail has no request.** A message whose link follows the request (password
-  reset, security notices) keeps `PortalLinks::origin()` when it is constructed and
-  passes it to `at()` when the worker builds the mail. Reading the request in `toMail`
-  gives the platform's address every time.
-- **`request()` in a queue worker lives as long as the worker.** `Brands::forOrganization`
-  memoises on the request, which is right for one HTTP request and stale for hours in
-  a worker. Text written in a job (mail through `MailBrand`, assistant prompts through
-  `Brands::nameFor`) reads the brand fresh instead.
-- **Never put a view under `resources/views/vendor`.** `.gitignore` and
-  `.dockerignore` both ignore every folder named `vendor`, so `vendor:publish` output
-  is neither committed nor in the image, and tests on the working tree still pass. The
-  branded mail templates live in `resources/views/mail`.
-- **A mail component of ours replaces only itself.** `mail.markdown.paths` lists
-  `resources/views/mail`; Laravel still finds every component not there in the
-  framework. Keep our `message` and `layout` identical to the
-  framework's when no brand is passed: `BrandedMailTest` compares the bytes, so a
-  framework upgrade that changes its templates fails there and the copies are updated.
-- **The manifest in `config/branding.php` is a copy of the portal build's.** Change
-  `apps/portal/vite.config.ts` and that file together; `PortalBootstrapTest` compares
-  them when both are checked out.
+  reset, security notices) takes `branding.PortalAt` and `branding.MailBrandAt` when it is
+  queued and carries them in the job. Asking for them in the worker gives the platform's
+  address every time.
+- **The manifest in `domain/branding/bootstrap.go` is a copy of the portal build's.**
+  Change `apps/portal/vite.config.ts` and that file together;
+  `Test_v1_portal_manifest_IsThePortalBuilds` compares them.
 - **Headless Chromium reports `Notification.permission` as `denied`.** The portal then
   treats push as blocked and `PushSync` does nothing. A browser test of push stubs the
   permission (`e2e/push-settings.spec.ts`, `e2e/branded-address.spec.ts`).
@@ -1774,43 +1392,25 @@ The portal is a progressive web app (spec 033,
   account's address, the platform's name elsewhere). `PageHeader` reads the app's name
   from `document.title` when its module loads, which is after the bootstrap. A test
   that mocks `runtime-config.js` decides the title.
-- **`ApplyPortalAddress` changes configuration for one request.** For a request from a
-  portal address it adds the address to `sanctum.stateful` and `passkeys.allowed_origins`.
-  On an address's own host it clears `session.domain` and the cookie jar's default
-  domain (queued cookies such as the kept sign-in take that default, not
-  `session.domain`), and on a custom domain it also replaces `sanctum.stateful`,
-  `passkeys.relying_party_id` and `passkeys.allowed_origins` with the host. That is
-  safe on php-fpm, where every request starts from the files. Octane (ADR-038) must
-  reset configuration and the cookie jar between requests, and its pull request has to
-  test this. Tests that send several requests through one application call
-  `PortalAddressFixtures::newRequest()` between them for the same reason.
-- **Every operation open on the Go build did not mean a portal address was served.**
-  The gate list counts operations. A request that came to or from a billing account's
-  address was refused by a middleware of its own, so the report said `correct` 554
-  times while a custom domain answered every call with `not_available_in_this_build`
-  (found on the first day of the Go trial, 12-16; fixed in spec 041's Part 18). The
-  release's smoke check passed, because it only asked for `runtime-config.js` there. It
-  now asks the API as the page of an unclaimed name does and expects `421`. Before a
-  build goes to a deployment with `PORTAL_ADDRESSES=on`, open an address, not only the
-  platform's own portal.
+- **A portal address changes settings for one request.** `branding.ApplyAddress` works out
+  which address a request came from. On an address's own host the session, kept sign-in
+  and CSRF cookies belong to that host, and on a custom domain so do the passkeys' relying
+  party and the allowed origins. Read them with `settings.From(ctx)`, which carries the
+  request's own, never from settings kept from start-up, which every request shares.
+- **Conformance does not say that a portal address is served.** It counts operations. A
+  middleware that refused requests from a billing account's address left the report at
+  `correct` for every operation while a custom domain answered every call with `501`
+  (12-16). The release's smoke check now asks the API as the page of an unclaimed name does
+  and expects `421`. After a change there, open an address, not only the platform's own
+  portal.
 - **The Go framework puts the session's domain on every cookie that names none.** A
   custom domain's cookies must be the host's alone, and a response cannot ask for "no
   domain" once `SESSION_DOMAIN` is set. So `bootstrap/app.go` gives the framework no
   session domain, and `branding.ApplyAddress` adds `SESSION_DOMAIN` to each cookie
   except at an address that is a site of its own. A middleware that sets a cookie must
   run inside it.
-- **An uncaught exception in `tooling/api-go/record-examples.php` exits 0.** Laravel's
-  handler prints it and the script ends without writing the examples, so
-  `prepare-test-db` goes on and fails later with `schema "api_go_test" does not exist`.
-  Run the recorder by hand on a scratch database to see what it threw.
-- **Passkey settings are read from `passkeys.*`, not `fortify.passkeys.*`.** Fortify
-  copies its `passkeys` block into `passkeys.*` once, when it registers. Changing
-  `fortify.passkeys.allowed_origins` at run time does nothing.
-- **Laravel's test client keeps the last host.** After a request to an absolute URL, a
-  relative one goes to the same host. Tests that move between a custom domain and the
-  platform's hosts give every request its full URL.
-- **Every signed-in route can answer `403 not_available_here`.** `EnsurePortalAccess`
-  runs after `auth:sanctum` on a portal address. The portal treats it like a lost
+- **Every signed-in route can answer `403 not_available_here`.** The
+  check of who may use a portal address runs on every request, not only at sign-in. The portal treats it like a lost
   session; other clients of the session API should too.
 - **The portal image compiles with ES2022 only; the local toolchain is more lenient.**
   `apps/portal/tsconfig.json` sets `lib` to ES2022, but on a developer machine an
@@ -1855,7 +1455,7 @@ The portal is a progressive web app (spec 033,
   A deployment carries each collected device to the revision's command points with the
   readings its last birth named, and the adapter announces the new reading only when it
   starts again on the revision. Devices therefore also follow at each birth from an
-  adapter (`PointMaps::carryAfterBirth`, after the runtime batch commits). Before that, a
+  adapter (`carryAfterBirth` in `domain/adapters`, after the runtime batch commits). Before that, a
   device on the new device type had no mapping for the new point and nothing to
   command.
 - **That birth can arrive while the deployment's own carrying is still pending.** The
@@ -1864,7 +1464,7 @@ The portal is a progressive web app (spec 033,
   pending deployment to finish") and no other birth is coming. On the local stack this
   happened every time, and the devices never became commandable. A collected device is
   therefore carried once more when its deployment is applied
-  (`RuntimeController`, `device.applied.v1`); one that already follows is left alone.
+  (`device.applied.v1`); one that already follows is left alone.
 - **Carrying devices moves them to a new generation, and automations bound to them are
   suspended** (`binding_changed`). Rebinding to the applied configuration and generation
   and activating again is what the editor's "pick the device again" does;
@@ -1876,10 +1476,6 @@ The portal is a progressive web app (spec 033,
 - **The integration SDK's `detail` is empty on a debug stack.** It reads at most 16 KB
   of a refused write's body, and a local stack with `APP_DEBUG` on adds a trace that is
   longer, so a 404 there has no `detail`. A release answers with the message alone.
-- **The API job's limit is 30 minutes.** The PostgreSQL suite alone took about 17–19
-  minutes by the end of spec 040, and the 20-minute limit cancelled #348's first run
-  partway through. `contract:coverage` runs after it and fails a new operation whose
-  2xx no feature test calls successfully.
 
 ## OPC UA client (node-opcua)
 
@@ -1921,14 +1517,9 @@ The portal is a progressive web app (spec 033,
   answer HTTP 200 with `{ reason, message, fix }` when a server cannot be reached, so
   the API can pass the reason on as a 422 (or, for `test`, record it on the connection).
   Only bad requests are manager errors.
-- **A named rate limiter must say what it counts by.** `contract:export` reads the key's
-  prefix (before the first `:`) and refuses one without `ip`, `user`, `email`,
-  `organization` or `application` in it. The `opcua-browse` limiter keys
-  `opcua-browse-organization:<org>:<connection>`. Throttling runs before route-model
-  binding, so a limiter sees route parameters as strings as often as models.
 - **A point map's reading needs `unit` even when it has none.** The contract requires
   the key with `null` for booleans, states and text; leaving it out fails the schema
-  with "Missing unit". `PointMaps::suggest` always sets it.
+  with "Missing unit". `suggestReadings` always sets it.
 - **Declared type is narrower than "the same kind of equipment".** The simulator's zone
   boxes declare three types (with reheat, cooling only, core), so similar-by-type finds
   8 of the 14; matching point names or a tag pattern finds all 14. A tag pattern counts
@@ -1939,9 +1530,9 @@ The portal is a progressive web app (spec 033,
   20–24 °C there would mark a setpoint of 26 °C, set at the building, as an invalid
   reading. A command point's limits go on the device type as display hints (`min`,
   `max`, `options`) and are enforced when a command is prepared, against the deployed
-  point map (`BuildingWrites::ensure`, spec 040).
-- **A command in a point map is never an empty object.** PHP decodes `{}` to an empty
-  array and encodes it again as `[]`, which fails the contract's `type: object`. The
+  point map (spec 040).
+- **A command in a point map is never an empty object.** `support/php` decodes `{}` to an
+  empty list and encodes it again as `[]`, as stored maps have it, which fails the contract's `type: object`. The
   contract requires `state_key` in every command (the reading's own key by default), so
   a true or false command still has a member.
 - **An older tenant runtime answers for the manager without knowing about writing.** The
@@ -1966,7 +1557,7 @@ The portal is a progressive web app (spec 033,
   asked for.** Two changes in quick succession found the second redeployment refused
   ("Wait for the current deployment") while the first had already read the old state:
   the adapter was left without the write sign-in although every switch was on.
-  `BuildingWrites::redeploy` therefore queues `FollowWriteSwitches` for a data source
+  `redeployWrites` therefore queues `FollowWriteSwitches` for a data source
   that is being deployed.
 - **A control on a collected point was disabled as stale most of the time.** The portal
   let a state count as current for 30 seconds, and a steady point is reported once every
@@ -1992,10 +1583,10 @@ The portal is a progressive web app (spec 033,
   the API went through (found in spec 040's automation check). In the development stack the scheduler also
   needs the runtime's address and token, which `compose.devices.yml` gives it.
 - **An alert that is not an automation's is not therefore an offline alert.**
-  `Device::openConnectivityAlerts` took every open alert whose kind was not `workflow`,
+  The device directory took every open alert whose kind was not `workflow`,
   so the first other kind (`override_unreleased`, spec 040) would have shown its device
-  as offline in the directory. It now names the connectivity kinds
-  (`Alert::CONNECTIVITY`); a new kind is added there only if it means "not heard from".
+  as offline there. It now names the connectivity kinds
+  (`openAlert` in `domain/devices/index.go`); a new kind is added there only if it means "not heard from".
 - **An override is opened by an observed command, never by a sent one**, and the list
   closes one whose point reads automatic again. It compares the reading's receipt time
   with the override's last change, both on the platform's clock, because the time a
@@ -2004,22 +1595,13 @@ The portal is a progressive web app (spec 033,
   is unique on `(resource_uuid, type)`, so `command.status.v1`, which a command reaches
   several times, names each status as its own resource (a UUIDv5 of the command and the
   status); the command's own UUID is in `data.command_uuid`.
-- **A new Passport guard must be left out of the permission seeding.** `PermissionSeeder`
-  and the permission backfills create permissions for every guard in `auth.guards` except
-  the ones they name; the `partner` guard (spec 040) was added to `mcp` there. Both use the
-  person's web-guard roles.
-- **Validated input drops an array whose members have rules and none is present.**
-  `'readings.*.command' => 'sometimes|array'` beside `readings.*.command.limits` returned
-  no `command` at all for a true or false command sent as `{}`. The device-type route
-  keeps it through its `state_key` rule.
 - **A command that waits must wait on the application's clock.** `overrides:release`
-  compared an override's due time (`now()`) with `microtime(true)`: under a test's
+  compared an override's due time (the application's clock) with the machine's: under a test's
   frozen clock, once the real day passed the frozen one, the due time was "inside the
-  wait" yet never due, and the suite spun forever (12-01). It now uses `now()` for both
-  and stops when waiting did not bring the clock to the due time.
-- **`inet_pton` is not the same everywhere.** PHP on macOS reads `010.0.0.0/8` and
-  `fe80::1%eth0` as addresses; Linux (glibc and musl) reads neither, and Go's
-  `netip` refuses both. `Connections::parseRange` refuses them itself so the answer
-  does not depend on where PHP runs (12-06). IPv4-mapped IPv6 addresses are a second
-  trap: the adapter service reads `::ffff:127.0.0.1` as IPv4 but `::ffff:7f00:1` as
-  IPv6. `::ffff:0:0/96` is never reachable in both the API and the adapter service.
+  wait" yet never due, and the suite spun forever (12-01). It now uses `date.Now(ctx)` for
+  both and stops when waiting did not bring the clock to the due time.
+- **Libraries do not agree on what an address is.** Some read `010.0.0.0/8` and
+  `fe80::1%eth0` as addresses; `parseRange` (`domain/administration/platformadapters.go`)
+  refuses both. IPv4-mapped IPv6 addresses are a second trap: the adapter service reads
+  `::ffff:127.0.0.1` as IPv4 but `::ffff:7f00:1` as IPv6. `::ffff:0:0/96` is never
+  reachable in both the API and the adapter service.

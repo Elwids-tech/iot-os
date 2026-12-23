@@ -9,19 +9,32 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
 	"app/domain/audit"
-	"app/domain/authentication"
 	"app/domain/organizations"
 	"app/support/api"
-	"app/support/conformance"
+	"app/support/input"
 	"app/support/php"
 )
 
-// AssistantRecovery names what this build does not do yet: releasing the reservations
-// of assistant replies whose worker stopped, which a deletion check does first (spec 041).
-const AssistantRecovery = "assistant recovery"
+// RecoverAssistant releases the reservations of an organization's assistant replies
+// whose worker stopped; package assistant, which imports this one, sets it.
+var RecoverAssistant func(ctx context.Context, organization int64) error
+
+// BlockingTables are the tables that keep an organization from being deleted.
+func BlockingTables() []string {
+	var tables []string
+	for _, blocker := range deletionBlockers {
+		tables = append(tables, blocker.tables...)
+	}
+
+	return tables
+}
+
+// errNoAssistant is a deletion check in a build without package assistant.
+var errNoAssistant = errors.New("the assistant is not part of this build")
 
 // DeletionEntry is OrganizationDeletionEntryResource: one kind of data and how much of it.
 type DeletionEntry struct {
@@ -49,9 +62,6 @@ var deletionBlockers = []deletionBlocker{
 	{"geofences", "Geofences", []string{"geofences", "geofence_assignments", "geofence_activation_batches", "geofence_events"}},
 }
 
-// errAssistantRecovery stops a deletion check that would have to recover assistant runs.
-var errAssistantRecovery = errors.New(AssistantRecovery)
-
 // blockersOf is OrganizationDeletion::blockers: what keeps the organization from
 // being deleted, the kinds with none left out.
 func blockersOf(ctx context.Context, organization int64) ([]DeletionEntry, error) {
@@ -69,20 +79,11 @@ func blockersOf(ctx context.Context, organization int64) ([]DeletionEntry, error
 		}
 		entries = append(entries, DeletionEntry{blocker.key, blocker.label, count})
 	}
-	// Reserved runs older than five minutes would be recovered first, which this build
-	// does not do; younger ones are counted as they are.
-	reserved, err := db.Select[bool](ctx, `select run.created_at < ? from public.assistant_runs run
-		join public.assistant_conversations conversation on conversation.id = run.conversation_id
-		where conversation.organization_id = ? and run.reserved_usd > 0`, date.Now(ctx).UTC().Add(-5*time.Minute), organization)
+	reserved, err := reservedRuns(ctx, organization)
 	if err != nil {
 		return nil, err
 	}
-	for _, stale := range reserved {
-		if stale {
-			return nil, errAssistantRecovery
-		}
-	}
-	entries = append(entries, DeletionEntry{"assistant_runs", "Assistant replies in progress", len(reserved)})
+	entries = append(entries, DeletionEntry{"assistant_runs", "Assistant replies in progress", reserved})
 	hosted, err := hostedDevices(ctx, organization)
 	if err != nil {
 		return nil, err
@@ -90,6 +91,28 @@ func blockersOf(ctx context.Context, organization int64) ([]DeletionEntry, error
 	entries = append(entries, DeletionEntry{"hosted_devices", "Devices hosted across organizations", hosted})
 
 	return nonZero(entries), nil
+}
+
+// reservedRuns counts the assistant replies in progress. Those whose worker stopped
+// release their reservations first; live ones keep theirs.
+func reservedRuns(ctx context.Context, organization int64) (int, error) {
+	count := func() (int, error) {
+		return db.SelectOne[int](ctx, `select count(*) from public.assistant_runs run
+			join public.assistant_conversations conversation on conversation.id = run.conversation_id
+			where conversation.organization_id = ? and run.reserved_usd > 0`, organization)
+	}
+	reserved, err := count()
+	if err != nil || reserved == 0 {
+		return 0, err
+	}
+	if RecoverAssistant == nil {
+		return 0, errNoAssistant
+	}
+	if err := RecoverAssistant(ctx, organization); err != nil {
+		return 0, err
+	}
+
+	return count()
 }
 
 // hostedDevices counts Pipes::crossings: its devices on other organizations' pipes, by
@@ -175,9 +198,6 @@ func PlatformOrganizationDeletion(r *web.Request) *web.Response {
 		return refused
 	}
 	blockers, err := blockersOf(r, organization.ID)
-	if errors.Is(err, errAssistantRecovery) {
-		return conformance.Refuse(AssistantRecovery, conformance.NotPorted)
-	}
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -213,7 +233,8 @@ func DeletePlatformOrganization(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	slug := deepTrimmed(authentication.Fields(r)["slug"])
+	// The admin app sends the slug in the query, as the contract says; a body may too.
+	slug, _ := input.All(r).Get("slug")
 	text, isText := slug.(string)
 	switch {
 	case slug == nil:
@@ -228,6 +249,7 @@ func DeletePlatformOrganization(r *web.Request) *web.Response {
 		return api.Refused("slug", "Type the organization's slug exactly to confirm.")
 	}
 
+	var conversations []string
 	err := db.Transaction(r, func(ctx context.Context) error {
 		locked, err := db.Select[int64](ctx, `select id from public.organizations where id = ? and deleted_at is null for update`, organization.ID)
 		if err != nil {
@@ -243,6 +265,9 @@ func DeletePlatformOrganization(r *web.Request) *web.Response {
 		if len(blockers) > 0 {
 			return blockedDeletion{blockers}
 		}
+		if conversations, err = db.Select[string](ctx, `select id::text from public.assistant_conversations where organization_id = ?`, organization.ID); err != nil {
+			return err
+		}
 
 		return deleteOrganization(ctx, *organization, user.ID)
 	})
@@ -250,12 +275,16 @@ func DeletePlatformOrganization(r *web.Request) *web.Response {
 	switch {
 	case errors.As(err, &blocked):
 		return web.JSON(map[string]any{"message": blocked.Error(), "blockers": blocked.blockers}).WithStatus(http.StatusConflict)
-	case errors.Is(err, errAssistantRecovery):
-		return conformance.Refuse(AssistantRecovery, conformance.NotPorted)
 	case errors.Is(err, errOrganizationGone):
 		return api.Message(http.StatusNotFound, "No query results for model ["+php.Organization+"] "+strconv.FormatInt(organization.ID, 10))
 	case err != nil:
 		return web.Fail(err)
+	}
+	// The files people gave the assistant, once the rows are gone for good.
+	for _, conversation := range conversations {
+		if err := storage.Use("local").DeleteDirectory(r, "assistant/"+conversation); err != nil {
+			return web.Fail(err)
+		}
 	}
 
 	return web.NoContent()
@@ -264,8 +293,6 @@ func DeletePlatformOrganization(r *web.Request) *web.Response {
 var errOrganizationGone = errors.New("organization gone")
 
 // deleteOrganization is the body of OrganizationDeletion::delete once nothing blocks.
-// The assistant's files live with the PHP build's storage, which this build does not
-// hold, so there are none to remove here.
 func deleteOrganization(ctx context.Context, organization organizations.Organization, actor int64) error {
 	now := date.Now(ctx).UTC().Truncate(time.Second)
 	connections, err := db.Select[struct {

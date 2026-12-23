@@ -84,14 +84,13 @@ the image and does not expand SDK HTTP-origin permissions.
 `pnpm --filter @iot-os/vertical-demo test` checks adaptation, independent failures
 and device association. Typecheck and build verify the portable boundary.
 
-For the live browser check, run `tooling/verify-integration-sdk.php` inside the API
-container with `IOT_VERIFY_TELEMETRY=1`, copy its private fixture JSON to the host,
-and run `node tooling/verify-vertical-demo.mjs` while it waits. Build the image
+For the live browser check, make [the SDK fixture](../../docs/dev/testing.md#the-sdk-fixture)
+with `--telemetry` and run `node tooling/verify-vertical-demo.mjs` while it waits. Build the image
 first. The verifier issues a temporary scoped token, starts its own container on
 port 5180, checks valid and incomplete evidence, acknowledgement, denied device
 access, revocation, origin restrictions, mobile layout and accessibility, then
-removes the container and private files. Release the PHP fixture by touching
-`/tmp/iot-sdk-release` inside the API container, and remove the host fixture JSON.
+removes the container and private files. Release the fixture with
+`touch /tmp/iot-sdk-release`; it then deletes what it made.
 Human credentials are used only by the verifier to provision/revoke the scoped
 application; the sample receives only the machine token.
 

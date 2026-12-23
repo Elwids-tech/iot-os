@@ -22,7 +22,7 @@ ignored `.local/` directory. **Run only one publisher per gateway identity.**
 Prepare credentials and the matching example profiles from the API container. The
 command is restricted to local/testing environments, is additive, and never
 replaces existing profiles or accounts
-([`PrepareDeviceSimulator`](../../apps/api/app/Console/Commands/PrepareDeviceSimulator.php)):
+([`simulator.go`](../../apps/api-go/commands/simulator.go)):
 
 ```sh
 devices_compose() {
@@ -30,7 +30,7 @@ devices_compose() {
     -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml \
     -f deploy/compose/compose.devices.yml "$@"
 }
-devices_compose exec -T api php artisan devices:prepare-simulator \
+devices_compose exec -T api /app/api devices:prepare-simulator \
   --organization=acme-manufacturing --output=/tmp/devices-simulator.json \
   --broker=ssl://localhost:8883 --ca="$PWD/.local/devices/certs/ca.crt"
 devices_compose cp api:/tmp/devices-simulator.json .local/devices/simulator.json
@@ -53,7 +53,7 @@ need to be mapped and activated in the portal
 `--meters <count>` also announces `count` water meters, `meter-001` onwards, as
 downstream devices of the same gateway, each with `flow_rate` (L/min) and
 `total_volume` (L) as Doubles, matching the profile that
-`php artisan devices:prepare-water-meter-profile` publishes. Each meter reports
+`/app/api devices:prepare-water-meter-profile` publishes. Each meter reports
 once every 10 seconds, a tenth of them each second. The simulator prints
 `Rebirth requested (N since start)` for every rebirth the platform asks for, which
 is how a bulk onboarding run's rebirths are counted
@@ -105,20 +105,20 @@ can take over this device identity.
 ### GPS trackers
 
 `--gps` on the prepare command creates the GPS fixture
-([`GpsUseCaseSeeder`](../../apps/api/database/seeders/GpsUseCaseSeeder.php)): a
+([`gpsfixture.go`](../../apps/api-go/commands/gpsfixture.go)): a
 latitude/longitude/accuracy profile, a gateway, three trackers (`gps-tracker`,
 `gps-tracker-2`, `gps-tracker-3`), one fence around Calgary demo coordinates
 with a draft geofence workflow per tracker, and a dashboard with coordinates,
 history, location and alert panels. Run the simulator with `--gps`; the trackers
 follow phase-offset routes across the fence and publish a paired fix every second.
 Devices start deactivated so fresh births arrive first: activate each device, then
-**Save and activate** in the geofence editor. The seeder is idempotent and never
+**Save and activate** in the geofence editor. The command is idempotent and never
 replaces existing geometry, deployments or layout.
 
 ### Water meter
 
 ```sh
-cd apps/api && php artisan devices:prepare-water-meter-profile --organization=acme-manufacturing
+devices_compose exec -T api /app/api devices:prepare-water-meter-profile --organization=acme-manufacturing
 ```
 
 Pick **Water meter (simulator)** in **Devices → Add device**, extract the
@@ -222,7 +222,7 @@ adapters** ([adapters](../features/adapters.md)).
 | [`vendor_water_meter.py`](../../tooling/simulators/vendor_water_meter.py) | Water meter with `serial`, `flow_ml_min`, `total_ml` | serial `WM-1042`, topic `meters/WM-1042/telemetry`, persistent total |
 | [`vendor_env_sensor.py`](../../tooling/simulators/vendor_env_sensor.py) | Temperature/humidity sensor with radio and battery diagnostics, epoch-second `ts` | serial `ENV-0042`, topic `sensors/<serial>/telemetry` |
 
-`php artisan devices:prepare-environment-sensor-profile` adds a published profile
+`/app/api devices:prepare-environment-sensor-profile` adds a published profile
 for the environment sensor (no device or credentials). Both scripts take `--kit`,
 `--serial`, `--topic`, `--interval` and `--count`.
 
@@ -599,13 +599,16 @@ the other simulator tests.
 
 ## Seeders
 
-| Seeder | What it creates | Notes |
+Run each as `/app/api <command>` in the API container.
+
+| Command | What it creates | Notes |
 | --- | --- | --- |
-| `DatabaseSeeder` | Demo platform roles, two organizations (Acme Manufacturing, Northstar Utilities) and demo accounts | **New, empty development database only.** It updates its example accounts, so never use it as an upgrade |
-| `DevicePermissionSeeder`, `DeviceProfilePermissionSeeder`, `PermissionSeeder` | Additive permission records and default grants | Safe on an existing database; reconcile restricted organizations |
-| `SchneiderThreePhaseEnergyMeterSeeder` | A **draft** generic three-phase meter profile in `acme-manufacturing`: 31 parameters, six groups, three calculations, one disabled alarm suggestion | Refuses production; not in `DatabaseSeeder`; never overwrites a profile with the same code. Confirm registers, scaling and sign conventions against the real meter before publishing |
-| `GpsUseCaseSeeder` | GPS fixture above | Local/testing only; run through `devices:prepare-simulator --gps` |
-| `StudioBrowserSeeder` | Isolated accounts and a 500-parameter profile for the Profile Studio browser suite | Used by `tooling/test-profile-studio.mjs` |
+| `demo:seed` | Two organizations (Acme Manufacturing, Northstar Utilities) and a demo account for each built-in role | **New, empty development database only.** Refuses production. Running it again puts its accounts' names, passwords and roles back, so never use it as an upgrade |
+| `demo:seed --studio` | Isolated accounts, invitations and a 500-parameter profile for the Profile Studio browser suite | Run by `tooling/test-profile-studio.mjs` on its own database |
+| `devices:prepare-simulator` | The Sparkplug simulator's gateway, profiles and private configuration; `--rgb-controls` and `--gps` choose the fixtures above | Local, testing or an enabled staging demo only; additive |
+| `devices:prepare-water-meter-profile`, `devices:prepare-environment-sensor-profile` | A published example profile | The same environments; no device or credentials |
+
+Permissions and the built-in roles need no seeding: the migrations write them.
 
 Demo accounts (local only, password `password`): `super-admin@example.test`,
 `platform-admin@example.test`, `shared.operator@example.test` (member of both
@@ -616,13 +619,13 @@ organizations), `acme.moderator@example.test`, `acme.member@example.test`,
 
 Executable schemas and golden fixtures sit beside each contract and are checked by
 [`tooling/verify-devices-contracts.py`](../../tooling/verify-devices-contracts.py),
-the Go tests and the PHP tests. See [contracts/README.md](../../contracts/README.md).
+and by the API's and the runtime's tests. See [contracts/README.md](../../contracts/README.md).
 
 | Fixture | Used for |
 | --- | --- |
 | `contracts/sparkplug/fixtures/*.bin` + `expected.json` | Sparkplug B decoding (NBIRTH, DBIRTH, DDATA with aliases, DCMD, NDEATH) |
-| `contracts/devices/v1/expressions.fixture.json` | PHP/Go calculation-evaluator parity |
-| `contracts/devices/v2/conversions.fixture.json` | PHP/Go incoming-conversion parity |
+| `contracts/devices/v1/expressions.fixture.json` | The same calculations in the API and the runtime |
+| `contracts/devices/v2/conversions.fixture.json` | The same incoming conversions in the API and the runtime |
 | `contracts/location/v1/scenarios.fixture.json` | 30 location-fix scenarios (fresh, stale, historical, provenance, accuracy, reconnect, duplicates) |
 | `contracts/rules/v1/simulation.*` | Geofence evaluator trace |
 | `contracts/rules/v2/workflow.fixture.json` | Reference DAG: joined temperature/pressure windows, an alert and a pump-stop command |

@@ -2,7 +2,6 @@ package devicemoves
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -36,11 +35,6 @@ import (
 func init() {
 	moves.Continue = Continue
 }
-
-// errOPCUAInstalled is a predecessor an OPC UA adapter came to feed while the move
-// waited: its redeployment is not in this build (AdapterMoves), so the move fails as a
-// cutover that can't complete.
-var errOPCUAInstalled = errors.New("a device of the move reports through an OPC UA adapter, which this build does not redeploy")
 
 // lockedMove is a move as the cutover reads it under its lock.
 type lockedMove struct {
@@ -461,13 +455,6 @@ func makeSuccessor(ctx context.Context, row moveDevice, device predecessor, targ
 			from public.device_adapter_candidates c join public.device_adapters a on a.id = c.device_adapter_id where c.id = ?`, ended[0].CandidateID)
 		if err != nil {
 			return nil, nil, err
-		}
-		opcua, err := adapters.RedeploysOPCUA(ctx, source.AdapterID)
-		if err != nil {
-			return nil, nil, err
-		}
-		if opcua {
-			return nil, nil, errOPCUAInstalled
 		}
 		if _, err := db.Exec(ctx, `insert into public.device_installations (uuid, organization_id, device_id, device_adapter_candidate_id, adapter_revision_uuid,
 			manufacturer_serial, started_at, keeps_last_readings, created_by, created_at, updated_at) values (?, ?, ?, ?, ?::uuid, ?, ?, false, ?, ?, ?)`,

@@ -31,19 +31,18 @@ services:
     environment:
       IOT_BUILDING_WRITES_ENABLED: ${IOT_BUILDING_WRITES_ENABLED:-false}
   adapter-worker:
+    # The image of compose.app.yml's services.
+    image: ${COMPOSE_PROJECT_NAME:-iot-os-dev}-api
     build:
       context: ../..
       dockerfile: deploy/docker/api/Dockerfile
+      target: api
     environment:
       APP_ENV: local
       APP_KEY: ${IOT_API_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
       LOG_CHANNEL: stderr
-      DB_CONNECTION: pgsql
-      DB_HOST: timescaledb
-      DB_PORT: 5432
-      DB_DATABASE: ${IOT_POSTGRES_DATABASE:-iot_os}
-      DB_USERNAME: ${IOT_POSTGRES_USER:-iot_os}
-      DB_PASSWORD: ${IOT_POSTGRES_PASSWORD:-iot_os_dev_only}
+      DATABASE_URL: postgres://iot_api_go:${IOT_API_GO_DB_PASSWORD:-iot_api_go_dev_only}@timescaledb:5432/${IOT_POSTGRES_DATABASE:-iot_os}?sslmode=disable
+      CACHE_STORE: database
       QUEUE_CONNECTION: database
       DEVICE_RUNTIME_URL: http://runtime:8081
       DEVICE_RUNTIME_TOKEN: ${DEVICE_RUNTIME_TOKEN:?}
@@ -52,7 +51,7 @@ services:
       DEVICE_BROKER_ADMIN_URL: http://broker-admin:8082
       DEVICE_BROKER_ADMIN_TOKEN: ${DEVICE_BROKER_ADMIN_TOKEN:?}
       <<: *adapter-env
-    command: [php, artisan, queue:work, --queue=device-adapters, --sleep=1, --tries=1, --timeout=180, --max-time=3600]
+    command: ["/app/api", "queue:work", "--queue=device-adapters", "--sleep=1", "--max-time=3600"]
     volumes:
       - ${DEVICE_CERT_DIR:?}/ca.crt:/certs/ca.crt:ro
     networks: [internal]

@@ -3,14 +3,14 @@
 Organizations build dashboards of panels over device data, location and alerts,
 with their own permissions and per-dashboard sharing.
 
-Code: Laravel [`Domain/Dashboards`](../../apps/api/app/Domain/Dashboards)
-(validation: [`DashboardDefinition`](../../apps/api/app/Domain/Dashboards/Services/DashboardDefinition.php),
-access: [`DashboardAccess`](../../apps/api/app/Domain/Dashboards/Services/DashboardAccess.php));
+Code: API [`domain/dashboards`](../../apps/api-go/domain/dashboards)
+(validation: [`definition.go`](../../apps/api-go/domain/dashboards/definition.go),
+access: `abilities` in [`show.go`](../../apps/api-go/domain/dashboards/show.go));
 portal [`src/dashboards`](../../apps/portal/src/dashboards) (panel registry:
 [`registry.tsx`](../../apps/portal/src/dashboards/registry.tsx), suggestions:
 [`suggest.ts`](../../apps/portal/src/dashboards/suggest.ts)); charts
 [`packages/charts`](../../packages/charts). Help:
-[`resources/help/dashboards.md`](../../apps/api/resources/help/dashboards.md).
+[`resources/help/dashboards.md`](../../apps/api-go/resources/help/dashboards.md).
 
 ## Library
 
@@ -80,9 +80,8 @@ Suggestions are deterministic and follow the profile: a parameter's
 and enum parameters suggest Status then State history; colours suggest Colour
 history; a numeric parameter with a range suggests a gauge (display range, else
 validation limits, else 0–100 for `%`; never for counters); several same-unit
-numbers suggest one Time series. A chart never mixes units. The server has the same
-rules (`PanelSuggestions`, `DashboardLayout`) for the dashboard assistant, pinned to
-the portal's by
+numbers suggest one Time series. A chart never mixes units. The rules
+are pinned by
 [`panel-suggestions.fixture.json`](../../contracts/dashboards/v1/panel-suggestions.fixture.json).
 
 Edits stay in a local draft. **Apply to dashboard** changes the draft; only **Save
@@ -152,8 +151,6 @@ A `status` panel draws one tile per reading
   chosen size does not fit, and which value is too long.
 - **History only where it shows.** The panel asks for history when it has room for the
   trend or the line, and shares the chart panels' cache.
-- **Go build only** ([ADR-060](../adr/ADR-060-new-work-in-the-go-build.md)). The PHP build refuses a dashboard
-  that uses one of these settings; a dashboard on the defaults saves on both.
 
 ### Latest values versus history
 
@@ -255,11 +252,6 @@ The API filters the library, returns each dashboard's `access` and the viewer's
 `abilities` (`edit`, `share`, `delete`; an archived dashboard has no `edit` or
 `share`), and answers 403 for a dashboard you cannot open. The organization context includes `capabilities.dashboards`.
 
-The migration that introduced these permissions copied existing grants:
-`Device.view` → `Dashboard.view`, `Device.manage` → `Dashboard.create` and
-`Dashboard.manage`, including custom roles, direct grants and restricted
-ceilings ([`DashboardPermissionBackfill`](../../apps/api/app/Domain/Dashboards/Services/DashboardPermissionBackfill.php)).
-
 ## API
 
 Under `/api/v1/organizations/{organization}`:
@@ -281,11 +273,11 @@ Under `/api/v1/organizations/{organization}`:
 
 Updates send the full editable document with the current `revision`. Tags (up to
 10) and folder are optional. Sources and workflow references must belong to the
-organization. Every save goes through `SaveDashboard` after
-`DashboardDefinition::validateDocument`, which also checks documents that are not
+organization. Every save ([`saving.go`](../../apps/api-go/domain/dashboards/saving.go)) goes through
+`checkDocument`, which also checks documents that are not
 saved yet. Each version records its `origin`: null for a person's save, `assistant`
 for a dashboard assistant proposal (**Version history** shows "Created with the
-assistant"), and `agent` reserved for agent drafts.
+assistant"), and `agent` for a save by a person's AI agent ([agents](agents.md#dashboards)).
 
 Public links and server-resolved kiosk displays are not built
 ([roadmap](../roadmap.md#next)).

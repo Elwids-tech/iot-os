@@ -2,14 +2,12 @@ package template
 
 import (
 	"bufio"
-	"bytes"
 	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -17,51 +15,40 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The PHP application's side of the template, frozen: the schemas `public`, `api_go` and
+// What the PHP application answered, frozen when it was removed (ADR-065): the schemas `public`, `api_go` and
 // `api_go_test` as pg_dump writes them, compressed. It holds the PHP migrations' tables,
 // the permission rows, the recorder's cast and every recorded answer. It was taken before
 // the runtime's migrations, so it holds no hypertable and loads into any server.
+//
+// Nothing writes it again. An answer that is meant to change is changed by a file in
+// changes/, and new behaviour is tested by a test that says what it expects.
 const frozenFile = "frozen.sql.gz"
 
 func frozenPath() string {
 	return filepath.Join(Root(), "apps", "api-go", "tests", "template", frozenFile)
 }
 
-// extensions are what the PHP migrations install; a dump of chosen schemas leaves them out.
+// extensions are what the schema needs; a dump of chosen schemas leaves them out.
 var extensions = []string{"pg_trgm"}
 
-// Freeze writes the frozen file from the database at url.
-//
-// API_GO_TEST_PG_DUMP names the program when it is not `pg_dump` on the path, with its
-// arguments, such as `docker exec api-go-db pg_dump -U postgres`; the database's name is
-// then added in place of the URL, which a container may not reach.
-func Freeze(ctx context.Context, url string) error {
-	command, database := []string{"pg_dump"}, url
-	if set := strings.Fields(os.Getenv("API_GO_TEST_PG_DUMP")); len(set) > 0 {
-		command, database = set, Name
-	}
-	command = append(command, "--no-owner", "--no-privileges", "--schema=public", "--schema=api_go", "--schema=api_go_test", "--dbname="+database)
-	var written, problems bytes.Buffer
-	dump := exec.CommandContext(ctx, command[0], command[1:]...)
-	dump.Stdout, dump.Stderr = &written, &problems
-	if err := dump.Run(); err != nil {
-		return fmt.Errorf("pg_dump: %w\n%s", err, problems.String())
-	}
-
-	// No name and no time in the header: the same dump gives the same file.
-	var packed bytes.Buffer
-	writer, err := gzip.NewWriterLevel(&packed, gzip.BestCompression)
+// Change runs the files of changes/, in the order of their names: each is SQL that changes
+// recorded answers, beside the change to the application it belongs to (changes/README.md).
+func Change(ctx context.Context, conn *pgx.Conn) error {
+	files, err := filepath.Glob(filepath.Join(Root(), "apps", "api-go", "tests", "template", "changes", "*.sql"))
 	if err != nil {
 		return err
 	}
-	if _, err := writer.Write(written.Bytes()); err != nil {
-		return err
-	}
-	if err := writer.Close(); err != nil {
-		return err
+	for _, file := range files {
+		sql, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		if _, err := conn.PgConn().Exec(ctx, string(sql)).ReadAll(); err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(file), err)
+		}
 	}
 
-	return os.WriteFile(frozenPath(), packed.Bytes(), 0o644)
+	return nil
 }
 
 // copyIn is the statement a table's rows follow in a dump.

@@ -13,26 +13,6 @@ import (
 // installs a successor on its predecessor's adapter source in the cutover, and the
 // adapters it touched are redeployed once after the commit.
 
-// RedeploysOPCUA is whether redeploying the adapter after a move would deploy an OPC UA
-// data source, which device moves do not do in this build yet: AdapterService::
-// redeployOnce leaves a failed or never deployed adapter alone, and redeploys the
-// running revision of any other.
-func RedeploysOPCUA(ctx context.Context, adapterID int64) (bool, error) {
-	found, err := db.Select[struct {
-		Status  string
-		Applied *string
-	}](ctx, `select status, applied_revision_uuid::text as applied from public.device_adapters where id = ?`, adapterID)
-	if err != nil || len(found) == 0 || found[0].Status == "failed" || found[0].Applied == nil {
-		return false, err
-	}
-	revision, err := revisionByUUID(ctx, adapterID, *found[0].Applied)
-	if err != nil || revision == nil {
-		return false, err
-	}
-
-	return text(get(get(decoded(&revision.Definition), "source"), "type")) == "opcua", nil
-}
-
 // RedeployOnce is AdapterService::redeployOnce, called after the commit: each adapter
 // once with its running revision, so its publisher stamps the installations a move
 // ended and started. A paused adapter stays paused; a failed or never deployed one is
@@ -59,8 +39,7 @@ func RedeployOnce(ctx context.Context, adapterIDs []int64, actor int64) error {
 		}
 		made, err := operation(ctx, adapter.ID, action, actor, adapter.Applied, "")
 		var refusal *answer
-		var missing *notPorted
-		if errors.As(err, &refusal) || errors.As(err, &missing) {
+		if errors.As(err, &refusal) {
 			slog.WarnContext(ctx, "An adapter was not redeployed.", "adapter_uuid", adapter.UUID, "reason", err.Error())
 
 			continue

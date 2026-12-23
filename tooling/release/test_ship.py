@@ -66,7 +66,9 @@ class Host:
         self.deploy = MagicMock()
         # What the API reports: every probe gets the same counts unless a test changes them.
         self.counts = None
+        # What it reports instead once the release is deployed.
         self.after = {}
+        self.probed = []
         self.runtime = ["operational"]
 
     def args(self, **overrides):
@@ -95,9 +97,10 @@ class Host:
 
     def probe(self, deployment, request):
         counts = [self.counts if self.counts is not None else 3 for _ in request.get("counts", [])]
-        result = {key: [True] * len(request.get(key, [])) for key in ("routes", "named_routes", "tables", "columns", "config")}
+        result = {key: [True] * len(request.get(key, [])) for key in ("routes", "tables", "columns", "config")}
         result.update(counts=counts, runtime=self.runtime.pop(0) if len(self.runtime) > 1 else self.runtime[0])
-        if deployment.tooling == STAGED:
+        self.probed.append(deployment)
+        if len(self.probed) > 1:
             for key, value in self.after.items():
                 result[key] = value(request) if callable(value) else value
         return result
@@ -132,10 +135,12 @@ class ShipTests(unittest.TestCase):
         self.assertEqual(RUNNING, (previous / "tooling/release/manage.py").read_text())
         self.assertTrue(previous.name.endswith("-" + RUNNING[:7]))
         self.assertEqual([], host.siblings("source-candidate-"))
-        # Validated with the staged tooling, counted with the running one, deployed with the installed one.
+        # Validated and asked with the staged tooling, checked against the running one,
+        # deployed with the installed one.
         staged, running, deployed = host.deployments
         self.assertEqual((STAGED, RUNNING, STAGED), (staged.tooling, running.tooling, deployed.tooling))
         staged.validate.assert_called_once_with()
+        self.assertEqual([staged, deployed], host.probed)
         self.assertEqual(host.source, deployed.source)
         self.assertEqual(host.release / "release.json", deployed.manifest)
         host.deploy.assert_called_once_with(deployed, "backup.env")
@@ -185,6 +190,11 @@ class ShipTests(unittest.TestCase):
         # Checkpoint retention forgets snapshots by project tag; it must never reach these.
         self.assertNotIn("iot-test", arguments)
 
+    def with_an_unknown_setting(self, host):
+        (host.release / "checks.json").write_text(json.dumps({"format": 1, "config": {"app.no_such": 1}}))
+        original = host.probe
+        host.probe = lambda deployment, request: {**original(deployment, request), "config": [None if key == "app.no_such" else True for key, _ in request["config"]]}
+
     def test_refusals_change_nothing(self):
         cases = {
             "an incomplete deployment": (lambda host: (host.config / "DEPLOYMENT_INCOMPLETE").write_text(""), {}, "DEPLOYMENT_INCOMPLETE"),
@@ -195,6 +205,7 @@ class ShipTests(unittest.TestCase):
             "running simulators": (lambda host: host.running.extend(["api", "gps-simulator"]), {}, "gps-simulator"),
             "no super administrator": (lambda host: setattr(host, "counts", 0), {}, "no super administrator"),
             "a table the running release lacks": (self.without_dashboards, {}, "cannot count dashboards"),
+            "a setting the release does not have": (self.with_an_unknown_setting, {}, "no setting app.no_such"),
             "an invalid configuration": (lambda host: setattr(host, "load_tooling", self.failing_validation(host)), {}, "Invalid domain"),
         }
         for case, (arrange, overrides, message) in cases.items():
@@ -211,7 +222,7 @@ class ShipTests(unittest.TestCase):
 
     @staticmethod
     def without_dashboards(host):
-        host.probe = lambda deployment, request: {"counts": [None if count["table"] == "dashboards" else 3 for count in request["counts"]], "runtime": "operational"}
+        host.probe = lambda deployment, request: {"counts": [None if count["table"] == "dashboards" else 3 for count in request["counts"]], "config": [], "runtime": "operational"}
 
     def failing_validation(self, host):
         load = host.load_tooling
@@ -354,7 +365,7 @@ class CheckFileTests(unittest.TestCase):
     def test_checks_files_merge_and_name_the_domain(self):
         with tempfile.TemporaryDirectory() as temp:
             shipped = self.write(temp, "shipped.json", {
-                "format": 1, "routes": ["PUT /api/v1/admin/platform-team/{user}"], "named_routes": ["api.v1.admin.assistant-settings.show"],
+                "format": 1, "routes": ["PUT /api/v1/admin/platform-team/{user}"], "named_routes": ["ignored.since.then"],
                 "tables": ["assistant_settings"], "columns": {"organization_invitations": ["grants_super_admin"]},
                 "config": {"app.frontend_url": "https://app.{domain}", "agents.enabled": True},
                 "unchanged": ["dashboards", {"table": "users", "where": {"is_super_admin": True}}], "may_change": ["devices"]})
@@ -395,19 +406,18 @@ class CheckFileTests(unittest.TestCase):
 class ProbeTests(unittest.TestCase):
     def test_probe_sends_its_request_as_data_and_reads_the_marked_line(self):
         request = {"config": [["app.name", "$app {$x} '\\"]], "counts": [ship.SUPER_ADMINISTRATORS]}
-        result = {"routes": [], "named_routes": [], "tables": [], "columns": [], "config": [True], "counts": [1], "runtime": None}
+        result = {"routes": [], "tables": [], "columns": [], "config": [True], "counts": [1], "runtime": None}
         deployment = MagicMock()
-        deployment.compose.return_value = SimpleNamespace(stdout="Deprecated: noise\n\n" + ship.PROBE_PREFIX + json.dumps(result) + "\n")
+        deployment.one_off.return_value = SimpleNamespace(stdout="Pulling: noise\n\n" + ship.PROBE_PREFIX + json.dumps(result) + "\n")
         self.assertEqual(result, ship.probe(deployment, request))
-        self.assertEqual(("exec", "-T", "api", "php"), deployment.compose.call_args.args)
-        script = deployment.compose.call_args.kwargs["input"]
-        self.assertNotIn("$app {$x}", script)
-        encoded = script.split("base64_decode('")[1].split("')")[0]
-        sent = json.loads(base64.b64decode(encoded))
+        command, option = deployment.one_off.call_args.args
+        self.assertEqual("deployment:probe", command)
+        self.assertNotIn("$app {$x}", option)
+        sent = json.loads(base64.b64decode(option.removeprefix("--request=")))
         self.assertEqual(request["config"], sent["config"])
         self.assertEqual([], sent["routes"])
         self.assertFalse(sent["runtime"])
-        deployment.compose.return_value = SimpleNamespace(stdout="PHP Fatal error\n")
+        deployment.one_off.return_value = SimpleNamespace(stdout="panic\n")
         with self.assertRaisesRegex(RuntimeError, "no release check result"):
             ship.probe(deployment, request)
 

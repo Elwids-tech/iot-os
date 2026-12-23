@@ -14,7 +14,7 @@ survive both.
 
 1. **Say where in-memory state comes back from.** New state held in the process
    carries a comment naming what rebuilds it after a takeover: PostgreSQL,
-   JetStream, Laravel's state response or a Sparkplug birth. If nothing does, store
+   JetStream, the API's state response or a Sparkplug birth. If nothing does, store
    it.
 2. **Key by connection or by organization.** State, rows, subjects and locks on the
    ingest side (sessions, storage hand-off, commands, connectivity, captures) are
@@ -34,7 +34,7 @@ survive both.
    SQL alone can be served by any runtime. One that reads the process's memory can
    be served only by the runtime that owns the device's connection, so it takes the
    device or the connection in its request.
-6. **A fan-out event names what it speaks for.** An event that makes Laravel update
+6. **A fan-out event names what it speaks for.** An event that makes the API update
    many rows (the heartbeat, connection presence) carries the connections it covers,
    so that one runtime's event never vouches for another's devices.
 7. **The per-device mutex is not a fence.** `lockDevice` orders work inside one

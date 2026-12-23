@@ -32,7 +32,7 @@ General automation is a typed directed acyclic graph, workflow v2
   semantics), saved scenarios, permissions (`Workflow.view`, `Workflow.manage`,
   `Workflow.activate`, plus `Device.command` for command grants), immutable
   deployment snapshots with exact-value command grants, and action
-  authorization ([`Domain/Automation`](../../apps/api/app/Domain/Automation)).
+  authorization ([`Domain/Automation`](https://github.com/Elwids-tech/iot-os/tree/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation)).
 - **Go owns** compilation, evaluation on the committed telemetry stream, windows,
   timers, state and the evaluation timeline. State, timers and action intents
   commit before the broker message is acknowledged.
@@ -44,7 +44,7 @@ General automation is a typed directed acyclic graph, workflow v2
   false) with an organization-wide emergency stop.
 
 Workflow v1 remains only because geofences use it:
-[`GeofenceService`](../../apps/api/app/Domain/Geospatial/Services/GeofenceService.php)
+[`GeofenceService`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Geospatial/Services/GeofenceService.php)
 builds one v1 workflow and deployment per geofence assignment. v1 can also still
 be created through the API, but no portal screen authors it. v1 is legacy and
 will be retired by moving geofences onto v2 (the `geofence.v1` DAG node already

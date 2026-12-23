@@ -129,7 +129,8 @@ Grouped by area. Links point at the decision or doc that explains the item.
   maps its points to devices with a point map instead of a decoder, and collects
   through the existing adapter path; first from the tenant runtime, then from an
   on-site agent. Its last step proposes entities and placements from the server's
-  structure through the [hierarchy's operations](reference/hierarchy-operations.md).
+  structure ([hierarchy](features/hierarchy.md)); the operations it needs are yet to be
+  built in the API.
 - **Building networks and stories** ([spec 039](../specs/039-building-stories/spec.md)):
   the simulated building's pipes, ducts and cables with meters on them, and scripted
   stories (a riser leak, a basement flood, a fire, a power outage) that say what the
@@ -137,14 +138,14 @@ Grouped by area. Links point at the decision or doc that explains the item.
 - **Migrate devices to a new profile version**
   ([spec 042](../specs/042-migrate-devices-to-profile-version/spec.md)): after
   publishing, one confirmed action moves the devices on older versions to the new one,
-  carrying their automations along. Drafted; deferred until the Go build of the API is
-  the switch (spec 041).
+  carrying their automations along. Drafted; it waited for the switch to the Go API (spec 041),
+  which is done.
 - **Agent connections across organizations**
   ([spec 044](../specs/044-agents-across-organizations/spec.md),
   [ADR-063](adr/ADR-063-agent-connections-across-organizations.md), proposed): one agent
   connection works in every organization its person can open, super administrators
   included, naming the organization in each call; each organization keeps its switch and
-  can stop an agent there. Go build only.
+  can stop an agent there.
 - **Correct a parameter's unit, and display units**
   ([spec 043](../specs/043-correct-parameter-units/spec.md),
   [ADR-061](adr/ADR-061-correct-a-published-unit.md), proposed): fix a published unit
@@ -214,7 +215,7 @@ Grouped by area. Links point at the decision or doc that explains the item.
   Grants by site, the batch latest read and the stream shipped in November 2026
   ([the telemetry stream](features/integrations.md#the-telemetry-stream)). Two
   follow-ups once streams multiply: a dedicated streaming process (the relay holds one
-  PHP-FPM worker per stream for up to an hour; move it out of the pool behind the same
+  request open per stream for up to an hour; move it out of the API behind the same
   authentication), and multi-instance fan-out (the runtime's broadcaster is
   in-process; a second runtime instance needs the fan-out behind a JetStream consumer
   with a stored committed-sequence mapping so resume keeps working).

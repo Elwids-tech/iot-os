@@ -17,7 +17,7 @@ import (
 
 // A billing account's trial, for platform staff (spec 029 US8): starting one, changing
 // its end or plan, ending it now and turning it into the paid plan. Each answers the
-// account's page. Trials::endDue, the hourly run, is not ported here.
+// account's page. Trials::endDue, the hourly run, is in scheduled.go.
 
 // replaceAssignment is PlanAssignments::replace: it closes the open assignment and opens
 // the next at one instant, and rechecks the device limit when the plan changes.

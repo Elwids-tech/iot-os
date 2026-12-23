@@ -21,7 +21,6 @@ import (
 	"app/domain/authorization"
 	"app/domain/broker"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/input"
 	"app/support/manager"
 	"app/support/php"
@@ -177,18 +176,9 @@ func operation(ctx context.Context, adapterID int64, action string, actor int64,
 	return made, err
 }
 
-// notPorted carries a refusal of what this build does not do out of a transaction.
-type notPorted struct{ operation string }
-
-func (n *notPorted) Error() string { return n.operation + " are not available in this build" }
-
-// operated answers an operation's error: a refusal as PHP's message, a part this build
-// does not do as such, anything else as a failure.
+// operated answers an operation's error: a refusal as PHP's message, anything else as a
+// failure.
 func operated(err error) *web.Response {
-	var missing *notPorted
-	if errors.As(err, &missing) {
-		return conformance.Refuse(missing.operation, conformance.NotPorted)
-	}
 	var refusal *answer
 	if errors.As(err, &refusal) {
 		return api.Message(refusal.status, refusal.message)

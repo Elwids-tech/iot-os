@@ -19,8 +19,7 @@ import (
 )
 
 // What a partner application does for the person who connected it (ADR-033): send a
-// command, read one, acknowledge an alert, through the services the portal uses
-// (apps/api/app/Domain/Integrations/Http/PartnerController.php). The application's
+// command, read one, acknowledge an alert, through the services the portal uses (PartnerController). The application's
 // grant has been checked by the caller.
 
 // applicationCommandRules are PartnerController::send's: the configuration and the

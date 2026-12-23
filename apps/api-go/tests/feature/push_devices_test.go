@@ -159,6 +159,8 @@ func Test_v1_push_devices(t *testing.T) {
 			if err != nil {
 				t.Fatalf("push %d does not decrypt: %v", i, err)
 			}
+			// The portal's service worker reads the same contract, alert-push.v1.
+			tests.AssertConforms(t, tests.SharedSchema(t, "push/v1/alert-push.v1.schema.json"), string(text))
 			var payload map[string]any
 			if err := json.Unmarshal(text, &payload); err != nil {
 				t.Fatal(err)

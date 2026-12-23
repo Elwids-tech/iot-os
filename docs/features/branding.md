@@ -7,14 +7,14 @@ This page covers brands, logos, the allowances that turn them on, portal address
 (names under the platform's domain and custom domains), and what follows the brand out
 of the portal: mail, links, the installed app and push.
 
-Code: [`app/Domain/Branding`](../../apps/api/app/Domain/Branding)
-([`Brands`](../../apps/api/app/Domain/Branding/Services/Brands.php),
-[`BrandImages`](../../apps/api/app/Domain/Branding/Services/BrandImages.php),
-[`PortalAddresses`](../../apps/api/app/Domain/Branding/Services/PortalAddresses.php),
-[`PortalAccess`](../../apps/api/app/Domain/Branding/Services/PortalAccess.php),
-[`PortalLinks`](../../apps/api/app/Domain/Branding/Services/PortalLinks.php),
-[`MailBrand`](../../apps/api/app/Domain/Branding/Services/MailBrand.php),
-[`PortalBootstrap`](../../apps/api/app/Domain/Branding/Services/PortalBootstrap.php)), the kit's
+Code: API [`domain/brands`](../../apps/api-go/domain/brands) (changing
+[brands](../../apps/api-go/domain/brands/brands.go) and
+[addresses](../../apps/api-go/domain/brands/addresses.go)) and
+[`domain/branding`](../../apps/api-go/domain/branding) (what follows them:
+[images](../../apps/api-go/domain/branding/images.go),
+[requests](../../apps/api-go/domain/branding/addresses.go),
+[mail](../../apps/api-go/domain/branding/mail.go) and
+[the portal's start](../../apps/api-go/domain/branding/bootstrap.go)), the kit's
 [`BrandMark`](../../packages/ui/src/components/brand-mark.tsx),
 [`ImageField`](../../packages/ui/src/components/image-field.tsx) and
 [`BrandEditor`](../../packages/ui/src/components/brand-editor.tsx). Routes and shapes
@@ -31,7 +31,7 @@ A brand is **in effect** only while the account's `branding` allowance is on and
 a product name. Turning the allowance off keeps the saved brand and takes it out of
 effect; turning it back on shows it again.
 
-What the portal shows for an organization (`Brands::forOrganization`, the `brand`
+What the portal shows for an organization (the `brand`
 member of the organization in `GET /api/v1/me` and the organization context):
 
 1. the organization's own logo, with its own dark logo or none;
@@ -62,7 +62,7 @@ brand's while it is in effect and null otherwise.
 - A replaced or removed image is still served for a day, for pages already open, then
   `branding:prune-assets` (daily, 04:20 UTC) deletes it and its files. The same run
   removes files whose billing account or organization was deleted.
-- Images are uploaded with `POST`: PHP reads a multipart body only on POST.
+- Images are uploaded with `POST`, as a multipart form.
 
 ## Allowances
 
@@ -105,12 +105,12 @@ inside the portal at the platform's own address.
   change: staff see the address in its own state with `serving` false, and both they
   and the owners see the day it is given up (`releases_at`, 30 days after the scheduled
   check first found the allowance off;
-  [`PortalAddresses::sweepAllowances`](../../apps/api/app/Domain/Branding/Services/PortalAddresses.php)).
+  `sweepAllowances` in [`scheduled.go`](../../apps/api-go/domain/brands/scheduled.go)).
   An allowance that returns and goes again starts a new 30 days.
 - **Restoring** a suspended name serves at once. A restored custom domain is checked
   there and then: it is `active` again, as a new activation, if its record is still in
   place, and `waiting_dns` with a new 7 days if not
-  ([`PortalAddresses::restore`](../../apps/api/app/Domain/Branding/Services/PortalAddresses.php)).
+  (`PlatformRestore` in [`addresses.go`](../../apps/api-go/domain/brands/addresses.go)).
 - An account's addresses are released when it is deleted or its last organization
   moves away.
 
@@ -118,7 +118,7 @@ inside the portal at the platform's own address.
 
 An account with the `custom_domain` allowance (and `branding`) can also serve the
 portal on one domain of its own, such as `portal.example.org`
-([`PortalAddresses::claimDomain`](../../apps/api/app/Domain/Branding/Services/PortalAddresses.php)).
+(`claimDomain` in [`addresses.go`](../../apps/api-go/domain/brands/addresses.go)).
 
 - **Claiming.** The host must be a subdomain: at least three labels, not an address
   literal and not under the platform's domain (`422 bare_domain`, `host_invalid`,
@@ -140,10 +140,9 @@ portal on one domain of its own, such as `portal.example.org`
 - **Checks.** `branding:check-addresses` runs every two minutes: every waiting domain
   each run, every serving one every 15 minutes. An owner's **Check now** looks at once,
   at most once a minute for each address (`429 checked_recently`). A check only reads
-  DNS, through the [`DnsResolver`](../../apps/api/app/Domain/Branding/Contracts/DnsResolver.php)
-  contract. One good check brings an unreachable domain back.
+  DNS (`pointsHere`). One good check brings an unreachable domain back.
 - **Main address.** The domain while it is `active`, else the name, else the
-  platform's portal address (`PortalAddresses::mainFor`). An unreachable domain keeps
+  platform's portal address (`MainAddress`). An unreachable domain keeps
   serving, since its certificate and sessions are still good, but is no longer main.
 - **Holding.** A removed domain that had served is held for 30 days against other
   accounts (`host_held`); its own account can ask again at once and gets a new record.
@@ -167,7 +166,7 @@ portal on one domain of its own, such as `portal.example.org`
 - **Certificate watch.** The proxy renews a certificate about a month before it
   expires. Each check of a serving domain also asks the proxy, inside the deployment,
   for the certificate it serves under the domain's name
-  ([`CertificateReader`](../../apps/api/app/Domain/Branding/Contracts/CertificateReader.php))
+  (`certificateExpiry`)
   and keeps when it expires. That handshake is also what makes the proxy obtain or
   renew a certificate nobody has visited lately. A read that fails keeps the last
   known date. With 14 days or less left, or once it has expired, the owner sees a
@@ -213,7 +212,7 @@ tab, sets the tab icon and draws the brand's logo or name while the app loads.
 
 ### Who gets in
 
-On an account's address ([`PortalAccess`](../../apps/api/app/Domain/Branding/Services/PortalAccess.php)):
+On an account's address ([`address.go`](../../apps/api-go/domain/authentication/address.go)):
 
 - Sign-in succeeds only for people who belong to an organization of that account, and
   for people with a platform role. Anyone else gets *This account cannot sign in at
@@ -236,7 +235,7 @@ reaches. Membership stays the only way into an organization.
 
 ### How a request finds its address
 
-[`ApplyPortalAddress`](../../apps/api/app/Domain/Branding/Http/Middleware/ApplyPortalAddress.php)
+`ApplyAddress` ([`addresses.go`](../../apps/api-go/domain/branding/addresses.go))
 runs before anything else. A name's portal calls the platform's API host across
 origins, so the browser's `Origin` names the address; the session cookie and passkeys
 of the platform's domain already cover it. A custom domain's portal calls the API on
@@ -256,14 +255,13 @@ platform's portal. With no brand in effect nothing differs from before brands ex
 
 ### Links
 
-[`PortalLinks`](../../apps/api/app/Domain/Branding/Services/PortalLinks.php) is the one
-place that decides the host of a link:
+What a link is for decides its host:
 
-| Method | For | Opens on |
+| Code | For | Opens on |
 | --- | --- | --- |
-| `forOrganization` | Alerts, invitations, the welcome, support tickets | The account's main address |
-| `forRequest`, or `origin()` then `at()` in queued mail | Password reset, security notices | The address the request came from |
-| `platform` | Invoices, payment and usage mail, staff invitations, sign-up | The platform's portal |
+| `MainURL` ([`addresses.go`](../../apps/api-go/domain/branding/addresses.go)) | Alerts, invitations, the welcome, support tickets | The account's main address |
+| `PortalAt` ([`mail.go`](../../apps/api-go/domain/branding/mail.go)) | Password reset, security notices | The address the request came from |
+| The platform's address (`FRONTEND_URL`) | Invoices, payment and usage mail, staff invitations, sign-up | The platform's portal |
 
 Queued mail has no request when a worker builds it. A message that follows the request
 keeps `origin()` (the address's host) when it is made and gives it to `at()` when it is
@@ -275,18 +273,18 @@ the organization's context (`GET organizations/{organization}/context`) answers
 `portal_url`, null when the account has no address, and the portal then keeps the
 address it is on ([`portal-origin.ts`](../../apps/portal/src/lib/portal-origin.ts)).
 
-Links for AI agents (`Agents\Mcp\PortalUrls`) stay on the platform's portal: agents
+Links for AI agents stay on the platform's portal: agents
 connect on the platform's domain.
 
 ### Mail
 
-[`MailBrand`](../../apps/api/app/Domain/Branding/Services/MailBrand.php) carries the
+`MailBrand` ([`mail.go`](../../apps/api-go/domain/branding/mail.go)) carries the
 product name, a logo and the support link. With a brand:
 
 - the sender's display name is the product name; the sending address stays `MAIL_FROM_ADDRESS`;
 - notification mail (invitation, welcome, password reset, security notices) shows the
   logo, or the name, in its header and the support link in its footer, through the
-  message templates in `resources/views/mail`;
+  message templates in [`support/mailmessage`](../../apps/api-go/support/mailmessage);
 - the alert and support ticket mails are plain text: their sender and links follow the brand;
 - subjects and greetings that named the platform name the product.
 
@@ -298,12 +296,12 @@ the platform's portal: the operator is the party that bills. So do the platform 
 copy of ticket mail and invitations to administer the platform. Sign-up mail is the
 platform's, since sign-up is closed on every address.
 
-Without a brand each mail is byte for byte what Laravel's own templates give
-(`BrandedMailTest` compares them).
+[`branded_mail_test.go`](../../apps/api-go/tests/feature/branded_mail_test.go) checks each mail's
+sender, subject, HTML and text.
 
 ### Product name in text
 
-`Brands::nameFor($organization)` is the product's name in text written for an
+The API uses the product's name (`brandName`) in text written for an
 organization: assistant prompts and the comments and README of generated firmware
 files. Portal copy takes it from `useProductName()`
 ([`product-name.ts`](../../apps/portal/src/lib/product-name.ts)), which reads the
@@ -320,8 +318,8 @@ icon paths (`/pwa-64x64.png`, `/pwa-192x192.png`, `/pwa-512x512.png`,
 ([paths and caching](../reference/branding-api.md#what-a-host-learns-before-the-portal-starts)):
 
 - the manifest is the build's own with `name` and `short_name` from the brand
-  (`config/branding.php` keeps a copy of the build's manifest; a test compares it with
-  `apps/portal/vite.config.ts`);
+  (`manifestOf` in [`bootstrap.go`](../../apps/api-go/domain/branding/bootstrap.go) keeps a copy of the
+  build's manifest; a test compares it with `apps/portal/vite.config.ts`);
 - each icon path answers the brand's icon in that size. A brand without an icon gets
   the platform's own file: the API answers `204` with `X-Accel-Redirect`, and the
   web server sends the file from `/platform-files/`, which nothing outside can ask for;
@@ -391,14 +389,15 @@ account carry the host. A custom domain's checks add `.activated`, `.unreachable
 The account's owners are mailed when a domain request lapses, when a serving domain's
 DNS record goes missing (with the record to put back), and when an address is given up
 after 30 days without its allowance
-([`PortalAddressMail`](../../apps/api/app/Domain/Branding/Mail/PortalAddressMail.php)).
+(`portalAddress` in [`notices.go`](../../apps/api-go/domain/billing/notices.go)).
 It is plain text and sent as the platform, like billing mail, once for each time it
 happens: the billing notice ledger is keyed by the address and the moment. An owner
 without a verified address gets none.
 
 ## Settings
 
-Brands and logos need no setting. Portal addresses read, in `config/branding.php`:
+Brands and logos need no setting. Portal addresses read, in
+[`settings.go`](../../apps/api-go/support/settings/settings.go):
 
 | Setting | Meaning |
 | --- | --- |
@@ -425,7 +424,7 @@ page and the code are right:
   days at the first check after the upgrade.
 - Owners are told of a lapsed request and an unreachable domain by mail only. There is
   no notification inside the portal beyond what the billing page shows.
-- Mail templates are in `resources/views/mail`, not `views/vendor`, which neither git
-  nor the image build includes. Tests are under `tests/Feature/Domain/Branding`. There
-  is no service provider. Images are uploaded with `POST`. Sign-up mail carries the
-  platform's name.
+- Mail templates are in `support/mailmessage`. Tests are `brands_test.go`,
+  `portal_addresses_test.go`, `branded_mail_test.go` and `kept_branding_test.go` in
+  [`tests/feature`](../../apps/api-go/tests/feature). Images are uploaded with `POST`. Sign-up mail
+  carries the platform's name.

@@ -133,12 +133,8 @@ try:
     sql("SELECT timescaledb_post_restore();")
     env = read_env(root / "environment")
     env.update(
-        DB_CONNECTION="pgsql",
         APP_ENV="staging",
-        DB_HOST=container,
-        DB_PORT="5432",
-        DB_DATABASE="iot",
-        DB_USERNAME="postgres",
+        DATABASE_URL=f"postgres://postgres@{container}:5432/iot?sslmode=disable",
         DATABASE_HOST="timescaledb",
         IOT_RECOVERY_MODE="true",
         LOG_CHANNEL="stderr",
@@ -154,9 +150,9 @@ try:
             "--memory",
             "384m",
             *arguments,
-            images["API_IMAGE"],
-            "php",
-            "artisan",
+            # A checkpoint of a release before ADR-065 has this application beside PHP's.
+            images.get("API_GO_IMAGE") or images["API_IMAGE"],
+            "/app/api",
             "deployment:quarantine-restore",
         ],
         check=True,

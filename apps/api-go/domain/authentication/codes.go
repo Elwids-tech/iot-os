@@ -3,8 +3,8 @@ package authentication
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/md5"
 	"crypto/sha1"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
@@ -20,8 +20,8 @@ import (
 // Authenticator codes as the PHP application checks them (Fortify's provider on
 // pragmarx/google2fa): RFC 6238 with SHA-1, six digits and 30-second steps, one step
 // either side accepted. A code is used once: the step it was accepted at is kept in the
-// cache for a minute under the code itself, and the same code is then accepted only at
-// a later step. As in PHP the key is the code, not the person.
+// cache for a minute under the person's secret and the code, and the same code is then
+// accepted only at a later step. The same six digits of someone else are not refused.
 const (
 	codeStep   = 30
 	codeWindow = 1
@@ -35,8 +35,8 @@ func verifyCode(ctx context.Context, secret, code string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("two-step secret: %w", err)
 	}
-	sum := md5.Sum([]byte(code))
-	cacheKey := "fortify.2fa_codes." + hex.EncodeToString(sum[:])
+	sum := sha256.Sum256([]byte(secret + "|" + code))
+	cacheKey := "two_step.used_codes." + hex.EncodeToString(sum[:])
 	used, seen, err := cache.Get[int64](ctx, cacheKey)
 	if err != nil {
 		return false, err

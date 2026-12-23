@@ -51,14 +51,6 @@ const (
 	WorkflowActivate = "Workflow.activate"
 )
 
-// Names is every permission this build names, for the test against the seeded table.
-var Names = []string{
-	PlatformAccess, PlatformManageOrganizations, PlatformManageRetention, PlatformResetTwoStep,
-	DeviceView, DeviceManage, DeviceConnections, DeviceActivate, DeviceCommand, DeviceMove, DeviceWriteAccess, DeviceReleaseOverride,
-	DashboardView, DashboardCreate, DashboardManage,
-	WorkflowView, WorkflowManage, WorkflowActivate,
-}
-
 const guard = "web"
 
 // Held is the permissions a person holds, by organization id.

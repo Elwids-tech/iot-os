@@ -9,8 +9,8 @@ import (
 	"app/tests"
 )
 
-// assistantEnvironment is the deployment tooling/api-go/record/assistant-settings.php
-// records the admin AI assistant page in.
+// assistantEnvironment is the deployment the admin AI assistant page was
+// recorded in.
 var assistantEnvironment = map[string]string{
 	"IOT_ASSISTANT_ENABLED": "true", "IOT_HELP_AI_ENABLED": "false",
 	"IOT_ASSISTANT_PROVIDER": "openai", "IOT_ASSISTANT_DAILY_BUDGET_USD": "5", "IOT_ASSISTANT_RUN_BUDGET_USD": "0.25",

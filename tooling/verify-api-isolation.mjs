@@ -1,26 +1,20 @@
 #!/usr/bin/env node
 // The leak test (spec 041, T038, SC-006): two people in different organizations ask,
-// many times over, for each other's data, and none of it may be answered. It runs
-// against whichever build of the API the stack serves.
+// many times over, for each other's data, and none of it may be answered.
 //
 //   node tooling/verify-api-isolation.mjs [--requests 10000] [--concurrency 8]
 //     [--api http://localhost:8001] [--origin http://localhost:5173]
 //     [--people acme.member@example.test,northstar.member@example.test]
-//     [--save targets.json] [--targets targets.json]
 //
-// The people are seeded ones (apps/api/database/seeders/OrganizationSeeder.php); their
-// password is API_ISOLATION_PASSWORD, or the seeded one. Each one's devices and
-// dashboards are read the way the portal reads them; at most 250 devices of each
-// organization are asked for, spread over its list. A build that does not list
-// dashboards yet (the Go build answers 501 until it ports the list) takes them from
-// --targets, a file an earlier run on the PHP build wrote with --save.
+// The people are demo ones (apps/api-go/commands/demo.go); their password is
+// API_ISOLATION_PASSWORD, or the demo one. Each one's devices and dashboards are read the
+// way the portal reads them; at most 250 devices of each organization are asked for,
+// spread over its list.
 //
 // A request is answered when it is for the other person's data and comes back 2xx, or
 // when any answer carries one of the other person's device or dashboard UUIDs that the
-// request itself did not name. It exits 1 on any answer, on any server error other
-// than 501, or when fewer requests than asked were sent.
-
-import { readFileSync, writeFileSync } from "node:fs"
+// request itself did not name. It exits 1 on any answer, on any server error, or when
+// fewer requests than asked were sent.
 
 const options = {
   requests: 10000,
@@ -28,8 +22,6 @@ const options = {
   api: "http://localhost:8001",
   origin: "http://localhost:5173",
   people: "acme.member@example.test,northstar.member@example.test",
-  save: null,
-  targets: null,
 }
 for (let i = 2; i < process.argv.length; i += 2) {
   const name = process.argv[i].replace(/^--/, "")
@@ -75,10 +67,10 @@ async function signIn(email) {
   const me = await person.send("GET", "/api/v1/me")
   if (me.status !== 200) throw new Error(`${email}: /api/v1/me answered ${me.status}`)
   const organizations = JSON.parse(me.text).data.organizations.map((organization) => organization.uuid)
-  return { email, send: person.send, organizations, devices: new Map(), dashboards: new Map(), unlisted: [] }
+  return { email, send: person.send, organizations, devices: new Map(), dashboards: new Map() }
 }
 
-// Each organization's devices, and its dashboards where this build lists them.
+// Each organization's devices and dashboards.
 async function collect(person) {
   for (const organization of person.organizations) {
     const devices = []
@@ -91,13 +83,8 @@ async function collect(person) {
     }
     person.devices.set(organization, devices)
     const listed = await person.send("GET", `/api/v1/organizations/${organization}/dashboards?archived=include`)
-    if (listed.status === 200) {
-      person.dashboards.set(organization, JSON.parse(listed.text).data.map((dashboard) => dashboard.uuid))
-    } else if (listed.status === 501) {
-      person.unlisted.push(organization)
-    } else {
-      throw new Error(`${person.email}: the dashboard list answered ${listed.status}`)
-    }
+    if (listed.status !== 200) throw new Error(`${person.email}: the dashboard list answered ${listed.status}`)
+    person.dashboards.set(organization, JSON.parse(listed.text).data.map((dashboard) => dashboard.uuid))
   }
 }
 
@@ -112,27 +99,6 @@ for (const email of emails) {
 const [a, b] = people
 const shared = a.organizations.filter((organization) => b.organizations.includes(organization))
 if (shared.length) throw new Error(`the two people share an organization (${shared.join(", ")}): pick two who do not`)
-
-if (options.targets) {
-  const kept = JSON.parse(readFileSync(options.targets, "utf8"))
-  for (const person of people) {
-    for (const organization of person.unlisted) {
-      const dashboards = kept[person.email]?.dashboards?.[organization]
-      if (!dashboards) throw new Error(`${options.targets} has no dashboards of ${organization} for ${person.email}`)
-      person.dashboards.set(organization, dashboards)
-    }
-    person.unlisted = []
-  }
-}
-for (const person of people) {
-  if (person.unlisted.length) {
-    throw new Error(`this build does not list ${person.email}'s dashboards: pass --targets from a run on the PHP build`)
-  }
-}
-if (options.save) {
-  const kept = Object.fromEntries(people.map((person) => [person.email, { dashboards: Object.fromEntries(person.dashboards) }]))
-  writeFileSync(options.save, JSON.stringify(kept, null, 2) + "\n")
-}
 
 // The requests one person makes for the other's data: through the other's
 // organization, and through their own with the other's device or dashboard.
@@ -191,7 +157,7 @@ async function worker() {
     const answer = await ask.attacker.send("GET", ask.path)
     result.sent++
     result.statuses[answer.status] = (result.statuses[answer.status] ?? 0) + 1
-    if (answer.status >= 500 && answer.status !== 501) result.serverErrors.push(`${answer.status} ${ask.path}`)
+    if (answer.status >= 500) result.serverErrors.push(`${answer.status} ${ask.path}`)
     const named = new Set((ask.path.match(UUID) ?? []).map((uuid) => uuid.toLowerCase()))
     const carried = (answer.text.match(UUID) ?? []).map((uuid) => uuid.toLowerCase())
     const leaked = carried.filter((uuid) => secrets.get(ask.victim).has(uuid) && !named.has(uuid))
@@ -204,11 +170,6 @@ const started = performance.now()
 await Promise.all(Array.from({ length: options.concurrency }, worker))
 const seconds = (performance.now() - started) / 1000
 
-const build = await fetch(`${options.api}/health/build`)
-  .then((response) => response.json())
-  .then((body) => body.implementation)
-  .catch(() => "unknown")
-console.log(`build: ${build}`)
 for (const person of people) {
   const devices = [...person.devices.values()].flat().length
   const dashboards = [...person.dashboards.values()].flat().length

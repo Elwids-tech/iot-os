@@ -89,7 +89,7 @@ table with the distinct values found in the prepared test database.
   the committed contract at build time. Otherwise it is closed.
 - `not_yet` is optional. It names a success status the open operation does not serve
   yet; the progress check then asks for a test of the refusal instead, and reports the
-  operation as partly served ([contracts/conformance.md](contracts/conformance.md#a-part-not-served-yet)).
+  operation as partly served ([contracts/conformance.md](contracts/conformance.md#a-part-not-served)).
 - Entries are added by the pull request that ports the operation and refreshed by the
   one that catches it up after a contract change.
 
@@ -115,8 +115,7 @@ signs or sends, sensitive (yes or no), reviewed by and when, decision.
 The conditions of FR-025, each with a link to its evidence and the date it was met,
 and the owner's decision.
 
-The release tooling reads it before it assembles or deploys a Go release
-(`tooling/release/api_build.py`, T084), so its form is fixed:
+Its form:
 
 ```markdown
 ## Every operation correct
@@ -136,13 +135,6 @@ Date: 2027-01-21
 ADR: [ADR-0NN](../../docs/adr/ADR-0NN-....md)
 ```
 
-Complete means every section is there; each condition has an `Evidence:` link and a
-`Met:` date; the decision reads `switch to the Go build`, names who decided, is dated
-no earlier than any condition, and links an ADR in `docs/adr` whose status is
-Accepted (FR-026); and nothing is a placeholder (`TODO`, `TBD`, `FIXME`, `XXX`,
-`YYYY`, `<...>`, `...`, `…`, an unticked `- [ ]`). The example above is not complete.
-
-Before the soak, a `## Trial` section lets a deployment run the Go build for it
-([ADR-059](../../docs/adr/ADR-059-go-build-trial-on-a-deployment.md)): `Trial: run the Go
-build for the seven-day soak`, `Approved by:`, `Date:` and `Until:`. Every condition but
-the soak must be met, and the deployment must set `API_GO_TRIAL=true`.
+Until [ADR-065](../../docs/adr/ADR-065-php-retired.md) the release tooling read it and
+refused a Go release while it was incomplete, except for a dated `## Trial`
+([ADR-059](../../docs/adr/ADR-059-go-build-trial-on-a-deployment.md)).

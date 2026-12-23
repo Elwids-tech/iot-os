@@ -51,7 +51,7 @@ def entry(contract_id, schema_path, **changes):
         "reading": "tolerant",
         "live_check": "control_plane:events",
         "producer_tests": ["services/runtime/producer_test.go"],
-        "consumer_tests": ["apps/api/tests/ConsumerTest.php"],
+        "consumer_tests": ["apps/api-go/tests/feature/consumer_test.go"],
     }
     value.update(changes)
     return value
@@ -161,7 +161,7 @@ class Discovery(unittest.TestCase):
 
     def test_the_openapi_directory_is_left_to_its_own_gate(self):
         # contracts/openapi/ holds the HTTP API description and schemas for its tooling
-        # files; `php artisan contract:check` checks them, not this script.
+        # files; tooling/contracts/check-openapi.mjs checks them, not this script.
         tree = Tree(self)
         tree.json("openapi/meta/supplement.schema.json", {"type": "object"})
         tree.json("openapi/meta/supplement.cases.json", {"cases": []})
@@ -360,7 +360,7 @@ class Catalogue(unittest.TestCase):
         )
         if tests:
             tree.text("services/runtime/producer_test.go", 'AssertProduced(t, "thing.counted.v1", event)\n')
-            tree.text("apps/api/tests/ConsumerTest.php", "$this->contractCases('thing.counted.v1');\n")
+            tree.text("apps/api-go/tests/feature/consumer_test.go", "sharedCases(t, \"thing.counted.v1\")\n")
         tree.json("internal/catalogue.json", [entry("thing.counted.v1", self.STEM + ".schema.json", **changes)])
         return tree
 
@@ -410,7 +410,7 @@ class Catalogue(unittest.TestCase):
         errors = tree.errors()
         self.assertEqual(2, len(errors), errors)
         self.assertTrue(any("services/runtime/producer_test.go" in e for e in errors), errors)
-        self.assertTrue(any("apps/api/tests/ConsumerTest.php" in e for e in errors), errors)
+        self.assertTrue(any("apps/api-go/tests/feature/consumer_test.go" in e for e in errors), errors)
 
     def test_listed_test_files_must_mention_the_id(self):
         tree = self.build()
@@ -435,7 +435,7 @@ class Catalogue(unittest.TestCase):
     def test_the_file_stem_must_be_the_id(self):
         tree = self.build(id="thing.renamed.v1")
         tree.text("services/runtime/producer_test.go", "thing.renamed.v1\n")
-        tree.text("apps/api/tests/ConsumerTest.php", "thing.renamed.v1\n")
+        tree.text("apps/api-go/tests/feature/consumer_test.go", "thing.renamed.v1\n")
         self.assert_one_error(tree, "thing.renamed.v1", "stem")
 
     def test_the_catalogue_reading_decides_how_cases_are_judged(self):

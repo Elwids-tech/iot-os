@@ -2,15 +2,14 @@
 -- form of tooling/api-go/role.sql, for its roles (iot_api owns `public` and `api_go`,
 -- iot_runtime owns `device_runtime`) and its database `iot`.
 --
--- manage.py runs it as postgres before the Go build's claim, only for a Go release,
--- with __API_GO_DB_PASSWORD__ replaced by the generated password. Safe to run again.
+-- manage.py runs it as postgres before `api:claim`, with __API_GO_DB_PASSWORD__ replaced by the generated password. Safe to run again.
 --
 --   api_go          create and change its own tables (sessions, queue, cache, migrations)
 --   public          read and write rows; nothing on structure
 --   device_runtime  read and write rows; nothing on structure
 --
--- And the way back (FR-027): PHP's claim, as iot_api, reads this build's queue and
--- heartbeats and deletes its sessions, in tables iot_api_go owns.
+-- iot_api may read and clear them too: the way back to a release that still had PHP needs
+-- it, where its claim reads this application's queue and heartbeats and ends its sessions.
 
 DO $$
 BEGIN

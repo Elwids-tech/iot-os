@@ -5,6 +5,7 @@ import (
 	"go.laravel.com/routing"
 
 	"app/domain/agents"
+	"app/domain/authentication"
 	"app/support/stateful"
 )
 
@@ -23,7 +24,7 @@ func Agents(route *routing.Router, cfg *config.Config) {
 	route.Middleware(agents.Deployment{Any: true}, agents.TokenLimit, agents.Resource{}).Post("/oauth/token", agents.Token)
 	// A person approves a client in their browser: the session starts once the
 	// deployment is known to offer it (RequireAgentAccess:any, then `web`).
-	route.Middleware(agents.Deployment{Any: true}, stateful.Session{}, agents.Resource{}, agents.SetUpFirst{}).
+	route.Middleware(agents.Deployment{Any: true}, stateful.Session{}, agents.Resource{}, authentication.Personal{}, agents.SetUpFirst{}).
 		Get("/oauth/authorize", agents.Authorize).Name("passport.authorizations.authorize")
 
 	// The MCP endpoint (Mcp::oauthRoutes + Mcp::web): JSON-RPC over POST, behind the

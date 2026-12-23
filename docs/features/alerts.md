@@ -6,15 +6,15 @@ or gateway goes offline ([offline alerts](#offline-alerts)). The **Alerts** inbo
 them with acknowledgement, assignment, comments and email delivery status. The
 **Event log** also records service monitoring alerts and watchdog failures.
 
-Code: [`AlertController`](../../apps/api/app/Domain/Automation/Http/Controllers/AlertController.php),
-[`AlertProjector`](../../apps/api/app/Domain/Automation/Services/AlertProjector.php),
-[`ConnectivityProjector`](../../apps/api/app/Domain/Automation/Services/ConnectivityProjector.php),
-[`DeliverAlertEmail`](../../apps/api/app/Domain/Automation/Jobs),
-[`Domain/Notifications`](../../apps/api/app/Domain/Notifications); runtime
+Code: API [`alerts.go`](../../apps/api-go/domain/devices/alerts.go),
+[`runtimeworkflows.go`](../../apps/api-go/domain/devices/runtimeworkflows.go) (automation alerts),
+[`runtimeconnectivity.go`](../../apps/api-go/domain/devices/runtimeconnectivity.go) (offline alerts),
+[`alertdelivery.go`](../../apps/api-go/domain/devices/alertdelivery.go) (email),
+[`notifications.go`](../../apps/api-go/domain/devices/notifications.go); runtime
 [`internal/app/connectivity.go`](../../services/runtime/internal/app/connectivity.go);
 portal [`src/alerts`](../../apps/portal/src/alerts). Help:
-[`alerts.md`](../../apps/api/resources/help/alerts.md),
-[`alert-notifications.md`](../../apps/api/resources/help/alert-notifications.md).
+[`alerts.md`](../../apps/api-go/resources/help/alerts.md),
+[`alert-notifications.md`](../../apps/api-go/resources/help/alert-notifications.md).
 
 ## Episodes
 
@@ -27,7 +27,7 @@ it cleared (`cleared_at`).
   geofence or offline transition that is the runtime inbox's transaction. A DAG alert
   action is first stored as an intent in the inbox transaction; the automation worker
   projects it shortly after, in its own transaction
-  ([`DagActions`](../../apps/api/app/Domain/Automation/Services/DagActions.php)).
+  ([`automationworker.go`](../../apps/api-go/domain/devices/automationworker.go)).
   Replayed runtime events cannot create a second alert or a second email.
 - **Acknowledgement** records the first actor and time and is idempotent. It does
   not clear the condition or stop notifications. Several alerts can be
@@ -96,7 +96,7 @@ Every alert has a `kind` and a `severity`:
 | `device_offline` | Device offline | The runtime, for one device ([offline alerts](#offline-alerts)) |
 | `gateway_offline` | Gateway offline | The runtime, for a gateway and the devices behind it |
 | `connection_lost` | Connection lost | Reserved for a lost vendor broker or failing vendor API; nothing raises it yet |
-| `override_unreleased` | Override not released | Laravel, when the platform's release of an [override](devices.md#overrides) at the end of its duration did not arrive; `warning`, about one device, cleared when the override ends |
+| `override_unreleased` | Override not released | The API, when the platform's release of an [override](devices.md#overrides) at the end of its duration did not arrive; `warning`, about one device, cleared when the override ends |
 
 Offline alerts ([spec 018](../../specs/018-device-offline-alerts/spec.md)) have no
 workflow and name a device, gateway or adapter instead. `automation_alert_devices`
@@ -282,7 +282,7 @@ otherwise the event changes nothing.
   gateway, it stays open for that device.
 - **Transitions.** The runtime writes each opened, cleared or stopped transition with
   its outbox event in one transaction (`device.connectivity.v1`,
-  [events](../reference/events.md#runtime-events-go--laravel)). The control plane
+  [events](../reference/events.md#runtime-events-runtime--api)). The control plane
   deduplicates the event and keys the alert by `episode_key` (`<subject>#<episode>`):
   an `opened` it already has is ignored, and a `cleared` or `stopped` whose `opened`
   never arrived records a historical alert.
@@ -307,7 +307,7 @@ grants.
 - One activation email per episode and recipient; recovery is optional. No
   reminders, escalation, cooldowns, SMS or push. Alerts past the
   [alert allowance](#alert-allowance) are emailed too.
-- The plain-text email ([`AlertEmail`](../../apps/api/app/Domain/Automation/Mail/AlertEmail.php))
+- The plain-text email ([`alertdelivery.go`](../../apps/api-go/domain/devices/alertdelivery.go))
   names the organization and the bound device and links to the alert, the automation
   and **Settings → Notifications** under `FRONTEND_URL`, so the recipient can
   acknowledge from the portal in one click.
@@ -369,8 +369,8 @@ first, 20 at a time with **Show older**: automation, device, **Activated** or
 - **Retention**: notifications are removed after 90 days, read or not. The alerts
   themselves stay on the Alerts page.
 
-Code: [`AlertInbox`](../../apps/api/app/Domain/Automation/Services/AlertInbox.php),
-[`AlertTransitionNotification`](../../apps/api/app/Domain/Automation/Notifications/AlertTransitionNotification.php);
+Code: API [`bell.go`](../../apps/api-go/domain/devices/bell.go) and `notifyRecipients` in
+[`alertdelivery.go`](../../apps/api-go/domain/devices/alertdelivery.go);
 portal [`src/alerts/bell`](../../apps/portal/src/alerts/bell); kit
 [`NotificationBell`](../../packages/ui/src/components/notification-bell.tsx).
 
@@ -399,7 +399,7 @@ while the deployment has a push key (`WEBPUSH_VAPID_*`,
 - **Before each send** the job repeats the email checks (membership, verification,
   device view, subscription, execution, an activation not already cleared), then the
   person's push level and organization switch, through the shared
-  [`AlertRecipientCheck`](../../apps/api/app/Domain/Automation/Services/AlertRecipientCheck.php).
+  `checkRecipient` ([`alertdelivery.go`](../../apps/api-go/domain/devices/alertdelivery.go)).
 - **Delivery**: one encrypted push per device through the browser vendor's push
   service, on the `alerts` queue. `sent` means at least one push service accepted it;
   per-device results are the delivery's history rows. No answer, 429 or 5xx is retried
@@ -415,9 +415,8 @@ while the deployment has a push key (`WEBPUSH_VAPID_*`,
   `Topic` per alert (or organization for a summary) lets a push service replace an
   undelivered push with the next one.
 
-Code: [`DeliverAlertPush`](../../apps/api/app/Domain/Automation/Jobs/DeliverAlertPush.php),
-[`DeliverPushSummary`](../../apps/api/app/Domain/Notifications/Jobs/DeliverPushSummary.php),
-[`PushSender`](../../apps/api/app/Domain/Notifications/Services/PushSender.php).
+Code: API [`alertpush.go`](../../apps/api-go/domain/devices/alertpush.go),
+[`pushdevices.go`](../../apps/api-go/domain/devices/pushdevices.go).
 
 ### In the portal
 
@@ -477,7 +476,7 @@ and watchdog events and their email columns are for super administrators.
   `/api/internal/notifications/watchdog-preferences`, caches them, and replays its
   locally stored events to `/api/internal/notifications/watchdog` after an outage
   ([pilot](../ops/pilot.md#monitoring-and-watchdog)).
-- `php artisan notifications:backfill` imports existing workflow history without
+- `/app/api notifications:backfill` imports existing workflow history without
   sending mail.
 
 Do not run both the webhook receiver and direct SMTP from Alertmanager; release
@@ -512,7 +511,7 @@ A device's offline state is on `GET devices` (`offline_alert`) and `GET
 devices/{device}/connectivity` ([devices](devices.md#offline-detection)).
 
 Each delivery the platform records for a recipient also writes one alert notification
-for that person (Laravel database notifications, `type` `alert`), in the same
+for that person (the `notifications` table, `type` `alert`), in the same
 transaction and whatever their email preferences. The `alert-notifications` operations
 only ever read or change the signed-in person's own; someone who is not a current
 member with `Device.view` (a visiting super administrator, a member without device view)

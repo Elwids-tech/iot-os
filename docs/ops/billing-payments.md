@@ -32,8 +32,10 @@ unsigned request with 403. Subscribe the endpoint to exactly these events:
 - `payment_intent.payment_failed`
 - `payment_method.detached`
 
-`php artisan cashier:webhook --url=https://api.<domain>/api/stripe/webhook` creates an
-endpoint with those events. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+Create the endpoint in Stripe's dashboard (**Developers → Webhooks**) with that URL and
+those events, and the API version named in
+[`stripe.go`](../../apps/api-go/support/stripe/stripe.go). Copy its signing secret
+into `STRIPE_WEBHOOK_SECRET`.
 
 Each event is acted on once: its id goes into `billing_provider_events`, which
 `billing:prune` empties after 30 days, past Stripe's three-day redelivery window.
@@ -62,8 +64,7 @@ To turn card payments on:
 1. Put the test-mode keys in the main checkout's root `.env`, which git ignores (or a
    `.local/` env file the stack loads), and recreate the API-image services
    ([rebuild one service](../dev/local-setup.md#rebuild-one-service)). The containers
-   get their environment only from the env files the stack starts with:
-   `apps/api/.env` is for running the API outside Docker, and the stack never reads it.
+   get their environment only from the env files the stack starts with.
 2. Forward Stripe's events to the local API with the Stripe CLI:
 
    ```bash

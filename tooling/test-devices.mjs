@@ -25,9 +25,7 @@ const ports = {
   push: 18087,
 }
 const children = []
-// The background processes by name, and those stopped on purpose (a build switch).
-const named = new Map()
-const stopped = new Set()
+const names = new Set()
 let baseEnv = { ...process.env }
 let dockerStarted = false
 let cleaning = false
@@ -93,9 +91,9 @@ function background(name, command, args, options = {}) {
     { mode: 0o600 },
   )
   children.push(child)
-  named.set(name, child)
+  names.add(name)
   child.on("exit", (code) => {
-    if (!cleaning && !stopped.has(child))
+    if (!cleaning)
       console.error(`${name} exited (${code}); see ${directory}/${name}.log`)
   })
   return child
@@ -120,7 +118,7 @@ async function cleanup() {
     } catch {}
   }
   // The recovery check restarts services itself and writes their new ids here.
-  for (const name of named.keys()) {
+  for (const name of names) {
     try {
       process.kill(-JSON.parse(readFileSync(join(directory, `${name}-process.json`), "utf8")).pid, "SIGTERM")
     } catch {}
@@ -133,68 +131,38 @@ async function cleanup() {
       "--remove-orphans",
     ]).catch(console.error)
 }
-// The build of the API to check (spec 041): PHP by default, or the Laravel Go build with
-// IOT_API_BUILD=go. The PHP migrations and seeders prepare the database either way; the
-// Go build then claims it, as tooling/api-build does on a stack, and serves the same port.
-const apiBuild = process.env.IOT_API_BUILD || "php"
-if (!["php", "go"].includes(apiBuild)) {
-  console.error(`IOT_API_BUILD is '${apiBuild}'; it must be php or go.`)
-  process.exit(2)
-}
-// With --switch-to-go the device checks run on PHP, which onboards the devices, and
-// the Go build then claims the database for the automation checks (spec 041, T071):
-// the switch a stack makes, with everyone signed out.
-const switchToGo = process.argv.includes("--switch-to-go")
-if (switchToGo && apiBuild !== "php") {
-  console.error("--switch-to-go starts on the PHP build; leave IOT_API_BUILD unset.")
-  process.exit(2)
-}
-async function stopBackground(...names) {
-  await Promise.all(names.map((name) => new Promise((resolve) => {
-    const child = named.get(name)
-    if (!child || child.exitCode !== null) return resolve()
-    stopped.add(child)
-    child.once("exit", resolve)
-    try {
-      process.kill(-child.pid, "SIGTERM")
-    } catch {
-      resolve()
-    }
-  })))
-}
-async function startGoApi(apiEnv, secrets) {
-  console.log("Building and starting the Go build of the API…")
-  const goDirectory = join(root, "apps/api-go")
-  const owner = `postgres://devices_test:${secrets.DEVICE_TEST_DB_PASSWORD}@127.0.0.1:${ports.postgres}/iot_devices_test?sslmode=disable`
+/** Builds the API, prepares its database as a stack does, and starts it with its workers. */
+async function startApi(apiEnv, secrets) {
+  console.log("Building the API; migrating and seeding the disposable database…")
+  const cwd = join(root, "apps/api-go")
+  const address = `127.0.0.1:${ports.postgres}/iot_devices_test?sslmode=disable`
+  const owner = `postgres://devices_test:${secrets.DEVICE_TEST_DB_PASSWORD}@${address}`
   const password = randomBytes(18).toString("hex")
-  // The Go application's own role: rows in `public`, structure in `api_go` only.
+  const binary = join(directory, "api")
+  await run(process.execPath, ["tooling/api-go/prebuild.mjs"])
+  await run("go", ["build", "-o", binary, "."], { cwd, env: { ...baseEnv, GOWORK: "off" } })
+  const env = { ...apiEnv, DATABASE_URL: `postgres://iot_api_go:${password}@${address}` }
+  const command = (args, environment = env) => run(binary, args, { cwd, env: environment })
+  await command(["platform:migrate"], { ...apiEnv, DATABASE_URL: owner })
+  // The application's own role: rows in `public`, structure in `api_go` only.
   await run("sh", ["tooling/api-go/ensure-db-role"], {
     env: { ...baseEnv, DATABASE_URL: owner, API_GO_DB_PASSWORD: password },
   })
-  await run(process.execPath, ["tooling/api-go/prebuild.mjs"])
-  const binary = join(directory, "api-go")
-  await run("go", ["build", "-o", binary, "."], {
-    cwd: goDirectory,
-    env: { ...baseEnv, GOWORK: "off" },
-  })
-  const goEnv = {
-    ...apiEnv,
-    DATABASE_URL: `postgres://iot_api_go:${password}@127.0.0.1:${ports.postgres}/iot_devices_test?sslmode=disable`,
-    // PHP's value names its driver; here it would name a connection that does not exist.
-    DB_CONNECTION: "",
-    SESSION_DRIVER: "database",
-    CACHE_STORE: "database",
-    QUEUE_CONNECTION: "database",
-    SERVER_HOST: "127.0.0.1",
-    SERVER_PORT: String(ports.api),
-  }
-  await run(binary, ["api:claim", "--by=devices-test", "--wait=60"], { cwd: goDirectory, env: goEnv })
-  await run(binary, ["migrate", "--force"], { cwd: goDirectory, env: goEnv })
-  background("api", binary, ["serve"], { cwd: goDirectory, env: goEnv })
+  await command(["migrate", "--force"])
+  await command(["demo:seed"])
+  await command([
+    "devices:prepare-simulator",
+    `--output=${directory}/simulator.json`,
+    `--broker=ssl://localhost:${ports.mqtt}`,
+    `--ca=${secrets.DEVICE_CERT_DIR}/ca.crt`,
+  ])
+  // The embedded SDK check puts its meters on this profile.
+  await command(["devices:prepare-water-meter-profile"])
+  background("api", binary, ["serve"], { cwd, env })
   await waitFor(`http://127.0.0.1:${ports.api}/up`)
-  background("automation-worker", binary, ["automation:work"], { cwd: goDirectory, env: goEnv })
-  background("alerts-worker", binary, ["queue:work", "--queue=alerts", "--sleep=1", "--max-time=3600"], { cwd: goDirectory, env: goEnv })
-  background("default-worker", binary, ["queue:work", "--queue=default", "--sleep=1", "--max-time=3600"], { cwd: goDirectory, env: goEnv })
+  background("automation-worker", binary, ["automation:work"], { cwd, env })
+  background("alerts-worker", binary, ["queue:work", "--queue=alerts", "--sleep=1", "--max-time=3600"], { cwd, env })
+  background("default-worker", binary, ["queue:work", "--queue=default", "--sleep=1", "--max-time=3600"], { cwd, env })
 }
 process.on("SIGINT", () => cleanup().then(() => process.exit(0)))
 process.on("SIGTERM", () => cleanup().then(() => process.exit(0)))
@@ -249,21 +217,11 @@ try {
     APP_DEBUG: "false",
     APP_KEY: "base64:" + randomBytes(32).toString("base64"),
     APP_URL: `http://127.0.0.1:${ports.api}`,
-    APP_CONFIG_CACHE: join(directory, "config.php"),
-    APP_SERVICES_CACHE: join(directory, "services.php"),
-    APP_PACKAGES_CACHE: join(directory, "packages.php"),
-    APP_ROUTES_CACHE: join(directory, "routes.php"),
-    APP_EVENTS_CACHE: join(directory, "events.php"),
-    DB_URL: "",
-    DB_CONNECTION: "pgsql",
-    DB_HOST: "127.0.0.1",
-    DB_PORT: String(ports.postgres),
-    DB_DATABASE: "iot_devices_test",
-    DB_USERNAME: "devices_test",
-    DB_PASSWORD: secrets.DEVICE_TEST_DB_PASSWORD,
     SESSION_DRIVER: "database",
-    CACHE_STORE: "array",
-    QUEUE_CONNECTION: "sync",
+    CACHE_STORE: "database",
+    QUEUE_CONNECTION: "database",
+    SERVER_HOST: "127.0.0.1",
+    SERVER_PORT: String(ports.api),
     // Mail goes to the harness's own SMTP server, and push is on with a key pair made
     // for this run: verify-automation follows an alert to the mailbox and a browser.
     MAIL_MAILER: "smtp",
@@ -290,48 +248,7 @@ try {
     JSON.stringify(environment, null, 2),
     { mode: 0o600 },
   )
-  const apiDirectory = join(root, "apps/api")
-  console.log("Migrating and seeding the disposable database…")
-  await run("php", ["artisan", "migrate", "--force"], {
-    cwd: apiDirectory,
-    env: apiEnv,
-  })
-  await run("php", ["artisan", "db:seed", "--force"], {
-    cwd: apiDirectory,
-    env: apiEnv,
-  })
-  await run(
-    "php",
-    [
-      "artisan",
-      "devices:prepare-simulator",
-      `--output=${directory}/simulator.json`,
-      `--broker=ssl://localhost:${ports.mqtt}`,
-      `--ca=${secrets.DEVICE_CERT_DIR}/ca.crt`,
-    ],
-    { cwd: apiDirectory, env: apiEnv },
-  )
-  // The embedded SDK check puts its meters on this profile.
-  await run("php", ["artisan", "devices:prepare-water-meter-profile"], { cwd: apiDirectory, env: apiEnv })
-  if (apiBuild === "go") await startGoApi(apiEnv, secrets)
-  else {
-    background(
-      "api",
-      "php",
-      [
-        "artisan",
-        "serve",
-        "--host=127.0.0.1",
-        `--port=${ports.api}`,
-        "--no-reload",
-      ],
-      { cwd: apiDirectory, env: apiEnv },
-    )
-    await waitFor(`http://127.0.0.1:${ports.api}/up`)
-    background("automation-worker", "php", ["artisan", "automation:work", "--max-time=3600"], { cwd: apiDirectory, env: apiEnv })
-    background("alerts-worker", "php", ["artisan", "queue:work", "alerts", "--queue=alerts", "--sleep=1", "--timeout=30", "--max-time=3600"], { cwd: apiDirectory, env: apiEnv })
-    background("default-worker", "php", ["artisan", "queue:work", "database", "--queue=default", "--sleep=1", "--timeout=60", "--max-time=3600"], { cwd: apiDirectory, env: apiEnv })
-  }
+  await startApi(apiEnv, secrets)
   console.log("Checking protocol, storage, retention, and recovery contracts…")
   const runtimeTest = await run("go", ["test", "-race", "-p", "1", "./..."], {
     cwd: join(root, "services/runtime"),
@@ -428,11 +345,6 @@ try {
       ["tooling/verify-devices.mjs", join(directory, "environment.json")],
       { stdio: "inherit" },
     )
-    if (switchToGo) {
-      console.log("Switching the API to the Go build…")
-      await stopBackground("api", "automation-worker", "alerts-worker", "default-worker")
-      await startGoApi(environment.apiEnv, secrets)
-    }
     await run(process.execPath, ["tooling/verify-automation.mjs", join(directory, "environment.json")], { stdio: "inherit" })
     if (!process.argv.includes("--automation-only")) await run(
       process.execPath,

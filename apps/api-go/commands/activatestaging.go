@@ -55,7 +55,7 @@ func (*ActivateStaging) Run(ctx context.Context, c *console.Console) error {
 	return commandError(activateStaging(ctx, c))
 }
 
-// commandError is how an artisan command shows an abort: its message.
+// commandError shows an abort as its message.
 func commandError(err error) error {
 	if answer := input.AnswerOf(err); answer != nil {
 		decoded, _ := php.Decode(answer.Body)

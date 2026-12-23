@@ -7,13 +7,14 @@ records the justification in its Complexity Tracking table or proposes an ADR.
 
 ## Core Principles
 
-### I. Laravel owns intent; Go executes
+### I. The control plane owns intent; the runtime executes
 
-Laravel owns definitions, authorization, AI orchestration and every public API. The Go
-runtime executes activated definitions and MUST NOT serve end users or external
-applications. Clients (portal, admin, SDK, assistant) talk only to Laravel, never to
-the database, NATS, the broker or the runtime. Laravel MUST NOT ingest telemetry or
-evaluate rules; Go MUST NOT ask Laravel how to process an individual telemetry message.
+The control plane, the Laravel API, owns definitions, authorization, AI orchestration
+and every public API. The runtime executes activated definitions and MUST NOT serve end
+users or external applications. Clients (portal, admin, SDK, assistant) talk only to the
+API, never to the database, NATS, the broker or the runtime. The API MUST NOT ingest
+telemetry or evaluate rules; the runtime MUST NOT ask it how to process an individual
+telemetry message.
 
 *Rationale:* clear ownership, and telemetry keeps flowing while the control plane is
 down. *Source:* ADR-002, ADR-003, ADR-014.
@@ -40,7 +41,7 @@ Two crossings are allowed, only between organizations of one billing account and
 only as ADR-039 defines them: a *hosted device* reports through a pipe (an adapter or
 gateway) that another organization owns, and a moved device may read its
 predecessor's readings when the person who moved it chose so. Each side sees only
-what ADR-039 lists, Laravel decides every crossing, and each crossing MUST have tests
+what ADR-039 lists, the API decides every crossing, and each crossing MUST have tests
 proving that organizations outside the account, and members of only one side, see
 nothing more. A billing account by itself still grants no access.
 
@@ -57,7 +58,7 @@ Public HTTP API changes MUST update `packages/api-client` in the same pull reque
 once the OpenAPI description exists (roadmap), they MUST update it and pass its drift
 check. New user references in API contracts use the integer `user_id`.
 
-*Rationale:* PHP, Go and TypeScript agree without sharing code.
+*Rationale:* the API, the runtime and the TypeScript clients agree without sharing code.
 *Source:* contracts/README.md, tooling/verify-devices-contracts.py, ADR-013.
 
 ### V. AI proposes, people approve
@@ -117,7 +118,7 @@ docs/dev/simulators-and-fixtures.md.
 
 ## Engineering Constraints
 
-- **Stack:** Laravel 13 on PHP 8.4 (Sanctum, Laravel AI), Go 1.27, React 19 with
+- **Stack:** Laravel Go for the API (ADR-065), Go 1.27, React 19 with
   TanStack Query and shadcn/ui on Radix through `@iot-os/ui`, ECharts through
   `packages/charts`, PostgreSQL 17 with TimescaleDB, NATS JetStream inside the
   runtime, Sparkplug B over MQTT/TLS on Mosquitto, the only broker (ADR-019); the
@@ -161,4 +162,4 @@ expanding one, PATCH for wording. Reviewers and `/speckit-plan` check new work
 against these principles; violations are either fixed or justified in the plan's
 Complexity Tracking table.
 
-**Version**: 2.0.0 | **Ratified**: 2026-10-11 | **Last Amended**: 2026-12-22
+**Version**: 2.1.0 | **Ratified**: 2026-10-11 | **Last Amended**: 2026-12-22

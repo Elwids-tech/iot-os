@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { everything, probe, regressions, report, skipFilter, summary, testPrefix } from './api-conformance.mjs'
+import { everything, probe, regressions, report, summary } from './api-conformance.mjs'
 
 // What the Go application declares for the fixture's routes: nothing guards them.
 const OPEN = [
@@ -284,6 +284,41 @@ test("either token: an operation that takes an application's or a person's carri
   ])
 })
 
+test('an integration operation: a test must have received each refusal it is written against', () => {
+  const { input } = fixture()
+  Object.assign(input.document.paths['/v1/status'].get, {
+    'x-audience': 'integration',
+    parameters: [{ name: 'at', in: 'query', required: true, schema: { type: 'string' } }],
+  })
+  const hashes = Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash]))
+  port(input, hashes, 'status.show')
+  input.routes = [{ methods: ['GET'], uri: '/api/v1/status', middleware: [] }]
+  const received = (status) => ({ test: 'T', operation: 'status.show', status, result: 'validated' })
+  input.records = [received(200), received(401), received(404)]
+
+  assert.deepEqual(state(report(input), 'status.show').problems, [
+    'no test received the refusal 403, which other software is written against',
+    'no test received the refusal 422, which other software is written against',
+  ])
+
+  input.records.push(received(403), received(422))
+  assert.equal(state(report(input), 'status.show').state, 'correct')
+})
+
+test('a route in neither the contract nor the list beside it is named', () => {
+  const { input } = fixture()
+  input.routes = [
+    { methods: ['GET', 'HEAD'], uri: '/up', middleware: [] },
+    { methods: ['GET', 'HEAD'], uri: '/api/v1/things/{id}', middleware: [] },
+    { methods: ['POST'], uri: '/api/v1/things', middleware: [] },
+    { methods: ['GET'], uri: '/api/{fallback...}', middleware: [] },
+  ]
+  const result = report(input)
+
+  assert.deepEqual(result.unnamed, ['POST /api/v1/things'])
+  assert.match(summary(result), /POST \/api\/v1\/things is neither in the contract nor in/)
+})
+
 test('without the recorded guards no operation of the contract is correct', () => {
   const { input, hashes } = fixture()
   port(input, hashes, 'status.show')
@@ -311,7 +346,7 @@ test('a refusal, an expected failure and a match are no statuses of the contract
   assert.deepEqual(row.evidence.statuses, { 200: 'validated' })
 })
 
-test('wrong: a response that is not described yet must have matched a recorded PHP example', () => {
+test('wrong: a response that is not described yet must have matched a recorded example', () => {
   const { input, hashes } = fixture()
   input.document.paths['/v1/status'].get['x-schema-status'] = 'pending'
   Object.assign(hashes, Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash])))
@@ -321,14 +356,14 @@ test('wrong: a response that is not described yet must have matched a recorded P
 
   const row = state(report(input), 'status.show')
   assert.equal(row.evidence.example, 'missing')
-  assert.match(row.problems[0], /no test matched a 200 with a recorded PHP example/)
+  assert.match(row.problems[0], /no test matched a 200 with a recorded example/)
 
   input.records.push({ test: 'T', operation: 'status.show', status: 200, result: 'matched' })
   assert.equal(state(report(input), 'status.show').state, 'correct')
   assert.equal(state(report(input), 'status.show').evidence.example, 'matched')
 })
 
-test('a route outside the contract has a session where the PHP application gives it one', () => {
+test('a route outside the contract has a session where unlisted-routes.json gives it one', () => {
   const { input } = fixture()
   input.unlisted.push({ id: 'cookie', name: 'cookie', methods: ['GET', 'HEAD'], path: '/cookie', where: {}, middleware: ['web'] })
   const hashes = Object.fromEntries(everything(input).map((entry) => [entry.id, entry.hash]))
@@ -342,8 +377,8 @@ test('a route outside the contract has a session where the PHP application gives
     { test: 'T', operation: 'GET /up', kind: 'unlisted', status: 200, result: 'unchecked' },
   ]
 
-  assert.match(state(report(input), 'cookie').problems[0], /GET \/cookie has no session in the Go application and has one in the PHP application/)
-  assert.match(state(report(input), 'GET /up').problems[0], /has a session in the Go application and none in the PHP application/)
+  assert.match(state(report(input), 'cookie').problems[0], /GET \/cookie has no session in the application and unlisted-routes\.json gives it one/)
+  assert.match(state(report(input), 'GET /up').problems[0], /has a session in the application and unlisted-routes\.json gives it none/)
 
   input.routes[0].middleware = ['go.laravel.com/middleware.StartSession']
   input.routes[1].middleware = []
@@ -388,7 +423,6 @@ test('behind: the contract changed after it was ported', () => {
 
   assert.equal(state(result, 'status.show').state, 'behind')
   assert.equal(result.totals.behind, 1)
-  assert.equal(skipFilter(result), '^(Test_status_show_)')
   assert.match(summary(result), /behind: status\.show/)
 })
 
@@ -428,7 +462,7 @@ test('without the recorded route list nothing is correct', () => {
   assert.match(row.problems[0], /run the Go tests first/)
 })
 
-test('regressions: on the gate list before and not correct now, unless allowed', () => {
+test('regressions: served before and not correct now, unless allowed', () => {
   const { input, hashes } = fixture()
   const earlier = { operations: { 'status.show': { contract: hashes['status.show'] }, 'things.gone': { contract: 'x' } } }
 
@@ -441,16 +475,6 @@ test('regressions: on the gate list before and not correct now, unless allowed',
   assert.deepEqual(regressions(report(input), earlier, ['status.show', 'things.gone']), [])
 })
 
-test('regressions: an operation whose contract moved can be let through', () => {
-  const { input, hashes } = fixture()
-  port(input, hashes, 'status.show')
-  const earlier = structuredClone(input.ported)
-  input.document.paths['/v1/status'].get.responses[200].description = 'changed'
-
-  assert.deepEqual(regressions(report(input), earlier), [{ id: 'status.show', state: 'behind' }])
-  assert.deepEqual(regressions(report(input), earlier, [], true), [])
-})
-
 test('the summary counts by domain and explains what is wrong', () => {
   const { input, hashes } = fixture()
   port(input, hashes, 'status.show')
@@ -461,11 +485,6 @@ test('the summary counts by domain and explains what is wrong', () => {
   assert.match(text, /Things\s+0\s+0\s+0\s+2/)
   assert.match(text, /\(outside the contract\)\s+0\s+0\s+0\s+1/)
   assert.match(text, /wrong: status\.show \(GET \/v1\/status\)/)
-})
-
-test('a test name comes from the operation id', () => {
-  assert.equal(testPrefix('v1.me.two-step.store'), 'Test_v1_me_two_step_store_')
-  assert.equal(testPrefix('GET /health/build'), 'Test_GET_health_build_')
 })
 
 const notAvailable = { status: 501, body: JSON.stringify({ code: 'not_available_in_this_build' }) }
@@ -506,24 +525,6 @@ test('probing a Go build: a closed operation that answers, and an open one that 
   assert.equal(result.problems.length, 4)
   assert.match(result.problems.join('\n'), /status\.show\) is open and answered the not-available response/)
   assert.match(result.problems.join('\n'), /things\.destroy\) is closed and answered 404/)
-})
-
-test('probing a PHP build: nothing is closed, and only reads are sent', async () => {
-  const { input } = fixture()
-  const sent = []
-  const request = async (method, url) => {
-    sent.push(method)
-    if (url.endsWith('/health/build')) {
-      return { status: 200, body: JSON.stringify({ implementation: 'php', owner: 'php', operations: { open: 3, total: 3 } }) }
-    }
-    return { status: 401, body: '{"message":"Unauthenticated."}' }
-  }
-
-  const result = await probe('http://php.test', input, request)
-
-  assert.deepEqual(result.problems, [])
-  assert.deepEqual(result.counts, { closed: 0, open: 3, skipped: 1 })
-  assert.ok(sent.every((method) => method === 'GET'))
 })
 
 test('probing a build that does not own its database stops', async () => {

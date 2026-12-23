@@ -13,7 +13,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
 
-	"app/internal/buildinfo"
+	"app/database/platform"
 )
 
 // Guarded lists the commands that serve requests or do background work. Anything else,
@@ -152,16 +152,16 @@ func StopUsing(with func(line string)) {
 // SchemaMismatch says the database was not prepared from the commit this build was
 // made from.
 type SchemaMismatch struct {
-	// Database is the newest PHP migration the database has run, or "" for none.
+	// Database is the newest migration of `public` the database has run, or "" for none.
 	Database string
-	// Build is the newest PHP migration this build was made for.
+	// Build is the newest migration this build was made for.
 	Build string
 }
 
 func (e *SchemaMismatch) Error() string {
 	switch {
 	case e.Database == "":
-		return fmt.Sprintf("this build of the API was made for schema %s, and the database has run no PHP migration: run the api-migrate step first", e.Build)
+		return fmt.Sprintf("this build of the API was made for schema %s, and the database has run no migration: run the api-migrate step first", e.Build)
 	case e.Database > e.Build:
 		return fmt.Sprintf("the database is newer than this build of the API (database %s, build %s): rebuild the Go API from the commit that migrated the database", e.Database, e.Build)
 	default:
@@ -169,10 +169,10 @@ func (e *SchemaMismatch) Error() string {
 	}
 }
 
-// CheckSchema compares the newest PHP migration the database has run with the one the
-// pre-build step embedded (FR-016).
+// CheckSchema compares the newest migration of `public` the database has run with the
+// newest this build has (FR-016).
 func CheckSchema(ctx context.Context) error {
-	built := buildinfo.Load().Schema
+	built := platform.Newest()
 	newest := ""
 	if exists, err := tableExists(ctx, "public.migrations"); err != nil {
 		return err

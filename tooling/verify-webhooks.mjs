@@ -45,4 +45,4 @@ for(const line of lines){
 }
 await call(path+'/disable','POST',{revision:config.revision})
 assert.equal((await call(path)).enabled,false)
-console.log('PASS live webhook worker: 503 retry → 204 acceptance, stable delivery identity/body, PHP/Node HMAC verification, tamper rejection, private secret and disable.')
+console.log('PASS live webhook worker: 503 retry → 204 acceptance, stable delivery identity/body, API/Node HMAC verification, tamper rejection, private secret and disable.')

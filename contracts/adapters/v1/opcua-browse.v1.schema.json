@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/adapters/v1/opcua-browse.v1.schema.json",
   "title": "OPC UA browse page",
-  "description": "What /opcua/browse answers: up to 200 children of a node and a cursor for the next page, or a problem. Producer: services/adapters/lib/opcua/browse.cjs. Consumer: Connections in apps/api.",
+  "description": "What /opcua/browse answers: up to 200 children of a node and a cursor for the next page, or a problem. Producer: services/adapters/lib/opcua/browse.cjs. Consumer: the API (apps/api-go/domain/adapters/connection.go).",
   "type": "object",
   "properties": {
     "items": {

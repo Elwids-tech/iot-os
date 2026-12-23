@@ -22,7 +22,8 @@ simulator speaks OPC UA, and the point map has no contract or editor ("specified
 the first typed connector", [spec 021](../021-data-first-onboarding/spec.md) US8).
 
 The entity hierarchy is spec 009 (built; [hierarchy](../../docs/features/hierarchy.md),
-called through [hierarchy operations](../../docs/reference/hierarchy-operations.md)). It
+called through its [operations](../009-entity-hierarchy/contracts/hierarchy-operations.md),
+which went with the PHP application and must be built again in Go first). It
 is independent of any protocol and
 already has a Buildings preset (Site → Building → Floor → Zone → Room) and the placement
 of a device or a single parameter at any entity.

@@ -107,6 +107,26 @@ func redeployWrites(ctx context.Context, connection int64, state string, actor i
 	return uuids, nil
 }
 
+// redeployOrganizationWrites redeploys, after the organization's building writes switch
+// was turned, the data sources of each connection with a write sign-in: they gain or lose
+// it with the switch.
+func redeployOrganizationWrites(ctx context.Context, organization, actor int64) error {
+	connections, err := db.Select[struct {
+		ID    int64
+		State string
+	}](ctx, `select id, state from public.adapter_connections where organization_id = ? and write_identity is not null order by id`, organization)
+	if err != nil {
+		return err
+	}
+	for _, connection := range connections {
+		if _, err := redeployWrites(ctx, connection.ID, connection.State, actor, 0); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // FollowWriteSwitches is the PHP job of that name on the device-adapters queue: the data
 // sources that were being deployed when a writing switch was turned or the write sign-in
 // changed, deployed again.

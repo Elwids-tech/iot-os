@@ -1,7 +1,7 @@
 -- The Go API's database role (spec 041, FR-014, FR-015).
 --
--- Run it as the role that owns the database, in that database, after the PHP
--- migrations (they create the schema `api_go`). It is safe to run again.
+-- Run it as the role that owns the database, in that database, after
+-- `platform:migrate` (it creates the schema `api_go`). It is safe to run again.
 -- tooling/api-go/ensure-db-role runs it and then sets the role's password.
 --
 -- What the role may do:
@@ -9,7 +9,7 @@
 --   public          read and write rows; nothing on structure
 --   device_runtime  read and write rows; nothing on structure
 --
--- Tables the PHP and runtime migrations create later are covered by the default
+-- Tables the platform and runtime migrations create later are covered by the default
 -- privileges below, as long as the same owner role runs those migrations.
 
 DO $$
