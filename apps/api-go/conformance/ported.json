@@ -1322,7 +1322,7 @@
       "ported_in": "458"
     },
     "assistant.events": {
-      "contract": "sha256:2da0121dd436364e75e538b472e26cf9b7aa069134e49c0b0aba3f9a6db1aa71",
+      "contract": "sha256:84c248397904859bf235c809ef11ccffae7381fbc4874d6f3aa4dc27c20f9dc3",
       "ported_in": "458"
     },
     "assistant.cancel": {
@@ -1330,7 +1330,7 @@
       "ported_in": "458"
     },
     "assistant.message": {
-      "contract": "sha256:ee5e1f1f6c50a7129313e86d75b0a15f786696ee8e889dc838b0619beb281eba",
+      "contract": "sha256:bd16f76a509f1f592bc3955e5411ba949e98a4aba2039e8974af850ea436eac4",
       "ported_in": "459"
     },
     "assistant.upload": {

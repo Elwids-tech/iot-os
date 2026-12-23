@@ -166,7 +166,7 @@ func savedSamples(fixtures php.List, characters int) php.List {
 // pendingProposals is OnboardingProposals::pending: the conversation's proposals that
 // wait for the person. A change made against an older draft cannot apply.
 func pendingProposals(ctx context.Context, c *conversation, adapter *adapters.Source) (php.List, error) {
-	rows, err := db.Select[adapterProposalRow](ctx, `select `+adapterProposalColumns+` where conversation_id = ?::uuid and `+ofSubject+` and status = 'pending' order by created_at limit 20`, c.ID, c.SubjectID)
+	rows, err := db.Select[adapterProposalRow](ctx, `select `+adapterProposalColumns+` where conversation_id = ?::uuid and `+ofSubject+` and status = 'pending' order by created_at, id limit 20`, c.ID, c.SubjectID)
 	if err != nil {
 		return nil, err
 	}

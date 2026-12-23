@@ -29,8 +29,11 @@ and:
 | `work` | `{kind, uuid?}`: the task the person chose |
 | `subject_id` | the subject `answers` belong to |
 | `draft` | the editor's automation; today's `target` |
-| `evidence` | `{kind: "execution", id}` or `{kind: "capture", capture_uuid, message_id}`; the server fetches it, and text the browser sends is not trusted |
+| `evidence` | `{kind: "execution", id}` or `{kind: "capture", capture_uuid, message_id}`; the server fetches it, and text the browser sends is not trusted. One that is not kept, or is another organization's, is refused in the runtime's words: 422 for a capture, 503 for an execution |
 | `page_context` | `page` (required), and in step 2 the [other fields](../data-model.md#page-context) with UUIDs only |
+
+A message with `page_context` as text is one of today's portal, until PR 5: it stays on what
+the conversation last worked on, and gets neither `switch_work` nor the new events.
 
 `page_context` is ignored except for `page` when `share_page` is false. 422 for a list over
 its limit. An item the person cannot open is dropped without a word in the response.
@@ -38,7 +41,7 @@ its limit. An item the person cannot open is dropped without a word in the respo
 ## Events (steps 1 and 3)
 
 The stream gains `subject` `{id, kind}` when the work is chosen or switched; `tool`
-`{name, label}` when one starts, with a label such as "Comparing 2 devices"; `view`
+`{name, label}` when a tool starts, with a label such as "Comparing 2 devices"; `view`
 `{id}` as soon as a chart is stored; and `dashboard` `{uuid, revision, created}`.
 
 ## Settings (step 2)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"go.laravel.com/web"
 
@@ -162,6 +163,13 @@ type chat struct {
 	Waiting []toolCall
 	// Answered writes what the decided calls answered before the reply goes on.
 	Answered func(ctx context.Context, results []toolOutcome) error
+	// Until is when the reply's time is up. What is under way then is stopped.
+	Until time.Time
+	// Spent is told what the reply used after each step. It answers what to tell the model
+	// with its tools' results, if anything, or why the reply stops.
+	Spent func(used usage) (string, error)
+	// Ended is whether a tool ended this conversation, for the reply to go on in another.
+	Ended func() bool
 }
 
 // validDecisions is validateApproval: the calls of the latest turn that have no result,
@@ -252,13 +260,19 @@ func (c *chat) tick() error {
 
 // converse runs the reply. What it did is returned with a failure too, so it can be
 // remembered.
-func converse(ctx context.Context, c chat) (*turnTaken, error) {
+func converse(outer context.Context, c chat) (*turnTaken, error) {
+	ctx, cancel := context.WithDeadline(outer, c.Until)
+	defer cancel()
 	config, name, path, headers, err := streamedBy(ctx, c.streaming)
 	if err != nil {
 		return nil, stopping(err)
 	}
 	taken := &turnTaken{provider: name, model: c.Model, decisions: c.Decisions}
 	failed := func(err error) (*turnTaken, error) {
+		var stopped stoppedBy
+		if ctx.Err() != nil && outer.Err() == nil && !errors.As(err, &stopped) {
+			err = errOutOfTime
+		}
 		taken.failure = err
 		if len(taken.steps) > 0 {
 			taken.model = taken.steps[len(taken.steps)-1].Model
@@ -327,12 +341,19 @@ func converse(ctx context.Context, c chat) (*turnTaken, error) {
 		if result.StartModel != "" {
 			taken.model = result.StartModel
 		}
+		note, err := c.Spent(taken.usage)
+		if err != nil {
+			return failed(stopping(err))
+		}
 		if err := c.run(ctx, taken, done, step+1 >= c.MaxSteps); err != nil {
 			return failed(err)
 		}
 		messages = append(slices.Clone(messages), chatMessage{Role: roleAssistant, Text: result.Text, Calls: result.Calls, Replay: result.Replay})
 		if len(done.Results) > 0 {
-			messages = append(messages, chatMessage{Role: roleTool, Results: done.Results})
+			messages = append(messages, chatMessage{Role: roleTool, Results: done.Results, Note: note})
+		}
+		if c.Ended() {
+			break
 		}
 		if len(taken.pending) > 0 {
 			if err := c.tick(); err != nil {

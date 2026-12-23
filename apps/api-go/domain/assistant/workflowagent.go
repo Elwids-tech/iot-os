@@ -25,15 +25,16 @@ var workflowOptions = map[string]*php.Object{
 	"anthropic": object("output_config", object("effort", "low"), "max_tokens", php.Int(8000), "tool_choice", object("type", "auto", "disable_parallel_tool_use", true)),
 }
 
-// workflowHistory is WorkflowAssistant::messages: the conversation's six latest other
-// replies, oldest first, whatever became of them, each cut to 4,000 characters; a
-// reply about a recorded execution is marked as not current evidence.
-func workflowHistory(ctx context.Context, conversation, current string) ([]turn, error) {
-	prior, err := db.Select[run](ctx, `select `+runColumns+` where conversation_id = ?::uuid and id <> ?::uuid order by created_at desc limit 6`, conversation, current)
+// workflowMessages is WorkflowAssistant::messages: the six latest other replies about the
+// automation, oldest first, whatever became of them, each cut to 4,000 characters; a reply
+// about a recorded execution is marked as not current evidence.
+func (a *workspaceReply) workflowMessages(ctx context.Context, _ string) ([]chatMessage, error) {
+	prior, err := db.Select[run](ctx, `select `+runColumns+` where conversation_id = ?::uuid and `+ofSubject+` and id <> ?::uuid order by created_at desc limit 6`,
+		a.conversation.ID, a.conversation.SubjectID, a.run.ID)
 	if err != nil {
 		return nil, err
 	}
-	var turns []turn
+	var messages []chatMessage
 	for i := len(prior) - 1; i >= 0; i-- {
 		x := &prior[i]
 		reference := ""
@@ -48,13 +49,17 @@ func workflowHistory(ctx context.Context, conversation, current string) ([]turn,
 		if x.Prompt != nil {
 			prompt = *x.Prompt
 		}
-		turns = append(turns, turn{"user", reference + runes(prompt, 4000)})
+		messages = append(messages, chatMessage{Role: roleUser, Text: reference + runes(prompt, 4000)})
 		if x.Answer != nil && *x.Answer != "" && *x.Answer != "0" {
-			turns = append(turns, turn{"assistant", runes(*x.Answer, 4000)})
+			messages = append(messages, chatMessage{Role: roleAssistant, Text: runes(*x.Answer, 4000)})
 		}
 	}
 
-	return turns, nil
+	return messages, nil
+}
+
+func (a *workspaceReply) workflowInstructions(ctx context.Context, c *conversation, brand string) (string, error) {
+	return workflowPrompt(ctx, brand, a.run, c)
 }
 
 // runes is mb_substr($text, 0, $n).

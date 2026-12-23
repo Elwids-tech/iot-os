@@ -21,25 +21,39 @@ import (
 	"app/support/settings"
 )
 
-// The profile and device onboarding replies (RunAssistant with ProfileAssistant or
-// OnboardingAssistant): streamed as an automation reply is, over a conversation the
-// provider's messages of are remembered, with tools that read the workspace and make
-// proposals. Saving a profile section waits for a person: the reply stops there, and
+// A reply of the assistant, whatever it works on: streamed to the person a quarter of a
+// second at a time, with tools that read the workspace and make proposals. The kind of
+// work picks the prompt, the tools and the limits. A reply may go on with other work once
+// (switching.go). Saving a profile section waits for a person: the reply stops there, and
 // their decision starts the next one.
 
-// workspaceReply is one profile or onboarding reply the worker writes.
+// replyTime is what a reply has for everything it does, and settling what is left of its
+// job then, for the reply to say that it ran out of time.
+const (
+	replyTime = 105 * time.Second
+	settling  = 15 * time.Second
+)
+
+// Past finishing of what a reply may cost or take, the model is told to finish.
+const finishing = 0.7
+
+const finishNow = "Platform note: this reply has used most of what it may cost or take. Answer now with what you have, without calling more tools, and say what you left out."
+
+// workspaceReply is one reply the worker writes.
 type workspaceReply struct{ automationReply }
 
-// workspaceAgent is what differs between the two assistants.
+// workspaceAgent is what differs between the kinds of work.
 type workspaceAgent struct {
-	// Class names the agent on the remembered messages.
+	// Class names the agent on the remembered messages. The automation assistant has none:
+	// it is given the text of earlier replies instead, and remembers nothing.
 	Class     string
 	MaxSteps  int
 	MaxTokens int
 	Timeout   time.Duration
 	Options   map[string]*php.Object
 	Tools     []tool
-	// Messages are the remembered messages the provider is given.
+	// Messages are the earlier messages the provider is given. The conversation it
+	// remembers them in is "" until there is one.
 	Messages func(ctx context.Context, conversation string) ([]chatMessage, error)
 	// Instructions are the prompt in the account's name and the workspace's data.
 	Instructions func(ctx context.Context, c *conversation, brand string) (string, error)
@@ -58,22 +72,49 @@ var (
 )
 
 func (a *workspaceReply) agent() (*workspaceAgent, error) {
+	var agent *workspaceAgent
+	remembered := func(limit int, read func(context.Context, string, int) ([]chatMessage, error)) func(context.Context, string) ([]chatMessage, error) {
+		return func(ctx context.Context, conversation string) ([]chatMessage, error) {
+			if conversation == "" {
+				return nil, nil
+			}
+
+			return read(ctx, conversation, limit)
+		}
+	}
 	switch a.conversation.Scope {
+	case "help":
+		agent = &workspaceAgent{Class: generalClass, MaxSteps: 10, MaxTokens: 3000, Timeout: 90 * time.Second,
+			Options: onboardingOptions, Tools: []tool{guidesTool(a)}, Messages: a.generalMessages, Instructions: a.generalInstructions}
 	case "profile":
-		return &workspaceAgent{Class: `App\Domain\Assistant\Agents\ProfileAssistant`, MaxSteps: 5, MaxTokens: 1800, Timeout: 90 * time.Second,
-			Options: profileOptions, Tools: []tool{profileTool(a), applyTool(a)}, Messages: profileMessages, Instructions: a.profileInstructions}, nil
+		agent = &workspaceAgent{Class: `App\Domain\Assistant\Agents\ProfileAssistant`, MaxSteps: 5, MaxTokens: 1800, Timeout: 90 * time.Second,
+			Options: profileOptions, Tools: []tool{profileTool(a), applyTool(a)}, Messages: remembered(24, profileMessages), Instructions: a.profileInstructions}
 	case "onboarding":
-		return &workspaceAgent{Class: `App\Domain\Assistant\Agents\OnboardingAssistant`, MaxSteps: 12, MaxTokens: 3000, Timeout: 150 * time.Second,
+		agent = &workspaceAgent{Class: `App\Domain\Assistant\Agents\OnboardingAssistant`, MaxSteps: 12, MaxTokens: 3000, Timeout: 90 * time.Second,
 			Options: onboardingOptions, Tools: []tool{onboardingTool(a), profileTool(a), applyTool(a)},
-			Messages: func(ctx context.Context, conversation string) ([]chatMessage, error) {
-				return rememberedMessages(ctx, conversation, 16)
-			}, Instructions: a.onboardingInstructions}, nil
+			Messages: remembered(16, rememberedMessages), Instructions: a.onboardingInstructions}
+	case "automation":
+		agent = &workspaceAgent{MaxSteps: 8, MaxTokens: 8000, Timeout: 90 * time.Second, Options: workflowOptions, Tools: []tool{workflowTool(&a.automationReply)},
+			Messages: a.workflowMessages, Instructions: a.workflowInstructions}
+	default:
+		return nil, errors.New("Unknown assistant scope.")
+	}
+	if a.unified() {
+		agent.Tools = append(agent.Tools, switchTool(a))
+	}
+	for i := range agent.Tools {
+		agent.Tools[i] = a.recorded(agent.Tools[i])
 	}
 
-	return nil, errors.New("Unknown assistant scope.")
+	return agent, nil
 }
 
-// write is RunAssistant::handle for a profile or onboarding reply the worker has claimed.
+// unified is whether the message came from the assistant that covers every kind of work
+// (spec 045). Until PR 5 the portal's four assistants still send theirs, and each of them
+// can show only its own kind.
+func (a *workspaceReply) unified() bool { return a.run.PageContext != nil }
+
+// write writes the reply the worker has claimed, and settles what it cost.
 func (a *workspaceReply) write(ctx context.Context) error {
 	if failure := a.reply(ctx); failure != nil {
 		if err := a.fail(ctx, failure); err != nil {
@@ -84,17 +125,20 @@ func (a *workspaceReply) write(ctx context.Context) error {
 	return finish(ctx, a.run.ID, costOf(a.usage, a.model, a.resolved))
 }
 
-// reply streams the answer, or says why it stopped.
+// streamed is the reply's text on its way to the person.
+type streamed struct {
+	reply     assistantReply
+	buffer    string
+	lastFlush time.Time
+}
+
+// reply writes the answer, or says why it stopped.
 func (a *workspaceReply) reply(ctx context.Context) error {
-	x, c := a.run, a.conversation
-	in, refused, err := workerAccess(ctx, c)
-	if err != nil {
-		return err
+	a.started = time.Now()
+	a.until = a.started.Add(replyTime)
+	if ends, set := ctx.Deadline(); set && ends.Add(-settling).Before(a.until) {
+		a.until = ends.Add(-settling)
 	}
-	if refused != nil {
-		return errors.New("the conversation's person may no longer use it: " + string(refused.Body))
-	}
-	ctx = access.With(ctx, in)
 	resolved, err := Resolve(ctx)
 	if err != nil {
 		return err
@@ -103,37 +147,106 @@ func (a *workspaceReply) reply(ctx context.Context) error {
 	if !resolved.Configured() {
 		return errors.New("Assistant unavailable.")
 	}
-	provider, model := resolved.Provider(), resolved.Model()
-	a.model = model
-	if err := emit(ctx, c.ID, &x.ID, "status", object("status", "running")); err != nil {
-		return err
-	}
-	agent, err := a.agent()
-	if err != nil {
-		return err
-	}
-	stored, err := db.Select[*string](ctx, `select decisions::text from public.assistant_runs where id = ?::uuid`, x.ID)
+	a.model = resolved.Model()
+	stored, err := db.Select[*string](ctx, `select decisions::text from public.assistant_runs where id = ?::uuid`, a.run.ID)
 	if err != nil || len(stored) == 0 {
 		return cmpErr(err)
 	}
 	decided := decisionsOf(decoded(stored[0]))
+	out := &streamed{lastFlush: time.Now()}
+	for first := true; ; first = false {
+		taken, err := a.converse(ctx, out, decided, first)
+		if err != nil {
+			return err
+		}
+		if a.next == nil {
+			return a.complete(ctx, out, taken)
+		}
+		a.conversation, a.next, decided = a.next, nil, nil
+	}
+}
+
+func (a *workspaceReply) flush(ctx context.Context, out *streamed, all bool) error {
+	if out.buffer == "" || !all && time.Since(out.lastFlush) < flushEvery {
+		return nil
+	}
+	if !all {
+		if _, err := db.Exec(ctx, `update public.assistant_runs set answer = ?, updated_at = ? where id = ?::uuid`, a.answer, date.Now(ctx).UTC().Truncate(time.Second), a.run.ID); err != nil {
+			return err
+		}
+	}
+	if err := emit(ctx, a.conversation.ID, &a.run.ID, "text_delta", object("delta", out.buffer)); err != nil {
+		return err
+	}
+	out.buffer, out.lastFlush = "", time.Now()
+
+	return nil
+}
+
+// spent is what the steps so far cost, held to what the reply reserved.
+func (a *workspaceReply) spent(before usage) func(usage) (string, error) {
+	told := false
+
+	return func(used usage) (string, error) {
+		a.usage = used
+		if len(before.each) > 0 {
+			a.usage = before.add(used)
+		}
+		cost := costOf(a.usage, a.model, a.resolved)
+		if cost > a.run.ReservedUSD {
+			return "", errRunBudget
+		}
+		if told || cost < finishing*a.run.ReservedUSD && time.Since(a.started) < time.Duration(finishing*float64(a.until.Sub(a.started))) {
+			return "", nil
+		}
+		told = true
+
+		return finishNow, nil
+	}
+}
+
+// converse is the reply as far as it goes in one kind of work: to its end, to a call that
+// waits for a person, or to other work.
+func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *decisions, first bool) (*turnTaken, error) {
+	x, c := a.run, a.conversation
+	in, refused, err := workerAccess(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if refused != nil {
+		return nil, errors.New("the conversation's person may no longer use it: " + string(refused.Body))
+	}
+	ctx = access.With(ctx, in)
+	provider, resolved := a.resolved.Provider(), a.resolved
+	if first {
+		if err := emit(ctx, c.ID, &x.ID, "status", object("status", "running")); err != nil {
+			return nil, err
+		}
+	}
+	if c.Scope == "help" && !settings.From(ctx).Assistant.HelpEnabled {
+		return nil, errors.New("Ask Help unavailable.")
+	}
+	agent, err := a.agent()
+	if err != nil {
+		return nil, err
+	}
 	prompt := &chatMessage{Role: roleUser}
 	if x.Prompt != nil {
 		prompt.Text = *x.Prompt
 	}
 	if prompt.Files, err = a.attached(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	if err := a.running(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	kept := &memory{agent: agent.Class, user: c.UserID}
-	var messages []chatMessage
-	if c.SDKConversationID != nil && *c.SDKConversationID != "" {
+	if agent.Class != "" && c.SDKConversationID != nil {
 		kept.conversation = *c.SDKConversationID
-		if messages, err = agent.Messages(ctx, kept.conversation); err != nil {
-			return err
-		}
+	}
+	messages, err := agent.Messages(ctx, kept.conversation)
+	if err != nil {
+		return nil, err
 	}
 	// The provider's own output goes back only to the provider that wrote it.
 	name := onDemandName(settings.From(ctx).Assistant.Providers[provider], resolved.Key(provider))
@@ -144,53 +257,42 @@ func (a *workspaceReply) reply(ctx context.Context) error {
 	}
 	var waiting []toolCall
 	if decided == nil {
+		said, err := a.context(ctx, c)
+		if err != nil {
+			return nil, err
+		}
+		prompt.Text += said
 		messages = append(messages, *prompt)
 	} else {
 		prompt = nil
 		if waiting, err = validDecisions(messages, agent.Tools, decided); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	brand, err := brandName(ctx, c.OrganizationID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	instructions, err := agent.Instructions(ctx, c, brand)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	var reply assistantReply
-	buffer, lastFlush := "", time.Now()
-	flush := func() error {
-		if buffer == "" || time.Since(lastFlush) < flushEvery {
-			return nil
-		}
-		if _, err := db.Exec(ctx, `update public.assistant_runs set answer = ?, updated_at = ? where id = ?::uuid`, a.answer, date.Now(ctx).UTC().Truncate(time.Second), x.ID); err != nil {
-			return err
-		}
-		if err := emit(ctx, c.ID, &x.ID, "text_delta", object("delta", buffer)); err != nil {
-			return err
-		}
-		buffer, lastFlush = "", time.Now()
-
-		return nil
-	}
 	tick := func() error {
 		if err := a.running(ctx); err != nil {
 			return err
 		}
 
-		return flush()
+		return a.flush(ctx, out, false)
 	}
 	taken, err := converse(ctx, chat{
 		streaming: streaming{
-			generation: generation{Provider: provider, Model: model, Key: resolved.Key(provider), Instructions: instructions,
+			generation: generation{Provider: provider, Model: a.model, Key: resolved.Key(provider), Instructions: instructions,
 				MaxTokens: agent.MaxTokens, Options: agent.Options, Timeout: agent.Timeout},
 			Tools: agent.Tools, MaxSteps: agent.MaxSteps,
 			// Each provider step (text, tool call, more text) starts a new paragraph.
 			Step: func() error {
-				reply.step()
+				out.reply.step()
 
 				return tick()
 			},
@@ -198,14 +300,18 @@ func (a *workspaceReply) reply(ctx context.Context) error {
 				if err := a.running(ctx); err != nil {
 					return err
 				}
-				buffer += reply.add(message, delta)
-				a.answer = reply.text
+				if c.Scope == "help" {
+					delta = a.cited.text(delta)
+				}
+				out.buffer += out.reply.add(message, delta)
+				a.answer = out.reply.text
 
-				return flush()
+				return a.flush(ctx, out, false)
 			},
 			Tick: tick,
 		},
 		Messages: messages, Decisions: decided, Waiting: waiting, Answered: kept.answerApprovals,
+		Until: a.until, Spent: a.spent(a.usage), Ended: func() bool { return a.next != nil },
 	})
 	title := ""
 	if x.Prompt != nil {
@@ -213,44 +319,71 @@ func (a *workspaceReply) reply(ctx context.Context) error {
 	}
 	if err != nil {
 		var stopped stoppedBy
-		if !errors.As(err, &stopped) && taken != nil && (len(taken.steps) > 0 || decided != nil) {
+		if errors.As(err, &stopped) {
+			return nil, err
+		}
+		if agent.Class != "" && taken != nil && (len(taken.steps) > 0 || decided != nil) {
 			// The turn is remembered as far as it got, so the next reply knows of it.
 			if kept.open(ctx, prompt, title) == nil {
-				if remembered := kept.remember(ctx, taken); remembered != nil {
-					return errors.Join(err, remembered)
+				remembered := kept.remember(ctx, taken)
+				if remembered == nil && a.unified() && c.SDKConversationID == nil {
+					// The first reply on this work: the next one finds it here.
+					remembered = a.waitFor(ctx, kept.conversation, nil)
+				}
+				if remembered != nil {
+					return nil, errors.Join(err, remembered)
 				}
 			}
 		}
 
-		return err
+		return nil, err
 	}
-	// StreamEnd: what the reply used, held to what it reserved.
 	if err := a.running(ctx); err != nil {
-		return err
+		return nil, err
 	}
-	a.usage = taken.usage
-	if costOf(a.usage, model, resolved) > x.ReservedUSD {
-		return errRunBudget
+	// What was said before the work changed belongs to the work it changed to. Only a
+	// turn that answered a call is finished where the call was made.
+	if agent.Class == "" || a.next != nil && decided == nil {
+		return taken, nil
 	}
-	if err := flush(); err != nil {
-		return err
+	if err := a.flush(ctx, out, false); err != nil {
+		return nil, err
 	}
 	if err := kept.open(ctx, prompt, title); err != nil {
-		return err
+		return nil, err
 	}
 	if err := kept.remember(ctx, taken); err != nil {
-		return err
+		return nil, err
 	}
-	if err := a.waitFor(ctx, kept.conversation, taken.pending); err != nil {
-		return err
+
+	return taken, a.waitFor(ctx, kept.conversation, taken.pending)
+}
+
+// complete ends the reply.
+func (a *workspaceReply) complete(ctx context.Context, out *streamed, taken *turnTaken) error {
+	x, c := a.run, a.conversation
+	if rest := a.cited.rest(); c.Scope == "help" && rest != "" {
+		out.buffer += rest
+		a.answer += rest
 	}
-	if buffer != "" {
-		if err := emit(ctx, c.ID, &x.ID, "text_delta", object("delta", buffer)); err != nil {
-			return err
-		}
+	if err := a.flush(ctx, out, true); err != nil {
+		return err
 	}
 	if err := a.running(ctx); err != nil {
 		return err
+	}
+	if c.Scope == "help" {
+		// Which guides the answer may name is the person's own access.
+		in, refused, err := workerAccess(ctx, c)
+		if err != nil {
+			return err
+		}
+		if refused != nil {
+			return errors.New("the conversation's person may no longer use it: " + string(refused.Body))
+		}
+		if err := a.cite(access.With(ctx, in)); err != nil {
+			return err
+		}
 	}
 	status := "completed"
 	if len(taken.pending) > 0 {
@@ -392,8 +525,8 @@ func sourceByID(ctx context.Context, conversation, id string) (*source, error) {
 
 // profileMessages is ProfileAssistant::messages: as many of the latest messages as fit
 // the context, without earlier files and the provider's own output.
-func profileMessages(ctx context.Context, conversation string) ([]chatMessage, error) {
-	for limit := 24; limit >= 2; limit -= 2 {
+func profileMessages(ctx context.Context, conversation string, most int) ([]chatMessage, error) {
+	for limit := most; limit >= 2; limit -= 2 {
 		messages, err := rememberedMessages(ctx, conversation, limit)
 		if err != nil {
 			return nil, err

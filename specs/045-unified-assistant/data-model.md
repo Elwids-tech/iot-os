@@ -45,7 +45,7 @@ A conversation is open to its creator in its organization. Nothing else is asked
 | --- | --- | --- |
 | both | `subject_id` uuid | FK, delete with the subject; backfilled. Nullable until PR 5, so an older release can still write if a deployment goes back |
 | `assistant_runs` | `page_context` jsonb, null | What the message was sent with, resolved ([below](#page-context)) |
-| `assistant_runs` | `evidence` jsonb, null | A captured sample or automation run; replaces `execution_context` for new rows |
+| `assistant_runs` | `evidence` jsonb, null | A captured sample, as `{kind, capture_uuid, message_id, sample}` without its raw bytes. An automation run stays in `execution_context`, which the portal reads |
 
 Adapter proposals (`domain/assistant/adapterproposals.go`) gain `subject_id` the same
 way, but set null on delete: a proposal outlives its conversation on the data source's page.

@@ -56,6 +56,8 @@ type chatMessage struct {
 	Replay         php.List
 	ReplayProvider php.Value
 	Results        []toolOutcome
+	// Note is what the platform tells the model with its tools' results. It is not kept.
+	Note string
 }
 
 const (
@@ -158,9 +160,15 @@ func providerMessages(ctx context.Context, provider, instructions string, storeO
 				results = append(results, toolResult(provider, call, result.text()))
 			}
 			if provider == "anthropic" {
+				if m.Note != "" {
+					results = append(results, object("type", "text", "text", m.Note))
+				}
 				out = append(out, object("role", roleUser, "content", results))
 			} else {
 				out = append(out, results...)
+				if m.Note != "" {
+					out = append(out, object("role", "system", "content", m.Note))
+				}
 			}
 		default:
 			if len(m.Replay) > 0 {

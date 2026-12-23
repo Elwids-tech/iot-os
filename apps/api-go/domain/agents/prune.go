@@ -18,7 +18,7 @@ const unusedClientHours = 24
 // Prune is `agents:prune` (PruneAgents): agents register a new Passport client for
 // every connection, so an authorization-code client nobody connected is removed after a
 // day, unless a partner application waits on it (ADR-033); activity older than the
-// deployment keeps (IOT_AGENTS_ACTIVITY_DAYS) goes; an open proposal past its time
+// deployment keeps (IOT_AGENTS_ACTIVITY_DAYS) goes, the portal assistant's too; an open proposal past its time
 // expires.
 func Prune(ctx context.Context) (clients, activity, proposals int64, err error) {
 	now := date.Now(ctx).UTC().Truncate(time.Second)
@@ -32,6 +32,13 @@ func Prune(ctx context.Context) (clients, activity, proposals int64, err error) 
 		now.AddDate(0, 0, -settings.From(ctx).AgentActivityDays))); err != nil {
 		return
 	}
+	// What the portal's assistant did is kept as long.
+	assistant, err := affected(db.Exec(ctx, `delete from public.assistant_activity where created_at < ?`,
+		now.AddDate(0, 0, -settings.From(ctx).AgentActivityDays)))
+	if err != nil {
+		return
+	}
+	activity += assistant
 	proposals, err = affected(db.Exec(ctx, `update public.agent_proposals set status = 'expired', updated_at = ?
 		where status = 'open' and expires_at < ?`, now, now))
 

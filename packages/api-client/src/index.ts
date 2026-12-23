@@ -3180,6 +3180,10 @@ export class ApiClient {
   }) {
     return this.data<import("./assistant").AssistantRun>(this.assistantPath(org, id, "/messages"), "POST", input)
   }
+  /** Asks the assistant that covers every kind of work; the server chooses what the reply is about (spec 045). */
+  askAssistant(org: string, id: string, input: import("./assistant").AssistantMessageInput) {
+    return this.data<import("./assistant").AssistantRun>(this.assistantPath(org, id, "/messages"), "POST", input)
+  }
   assistantConversations(org: string) {
     return this.data<import("./assistant").AssistantConversation[]>(
       this.assistantPath(org, undefined, "/conversations"),
