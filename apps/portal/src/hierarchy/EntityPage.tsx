@@ -133,7 +133,7 @@ export default function EntityRecord() {
           </>
         }
         tabs={
-          <TabsList variant="line" aria-label="Entity sections" className="justify-start px-1">
+          <TabsList variant="boxed" aria-label="Entity sections">
             {Object.entries(tabs).map(([value, label]) => (
               <TabsTrigger key={value} value={value} className="flex-none">
                 {label}

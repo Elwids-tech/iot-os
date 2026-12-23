@@ -65,7 +65,7 @@ To onboard many sources of one type behind one gateway at once (this needs both 
 
 1. Open **Connect → Discovery** and filter by the gateway. Search to narrow the sources if needed.
 2. Select sources, or choose **Select all N matching** to select every matching source across pages. Sources that already have a device cannot be selected.
-3. Choose **Onboard selected**, pick a published profile, and set the device names, for example `Meter {device_id}`. Check the preview and the match summary: sources missing a metric the profile needs are skipped.
+3. Choose **Bulk actions**, then **Onboard selected**, pick a published profile, and set the device names, for example `Meter {device_id}`. Check the preview and the match summary: sources missing a metric the profile needs are skipped.
 4. Choose **Onboard**. The run panel shows each source's progress. Devices become active once the runtime confirms them.
 5. If some sources failed, choose **Retry failed**. Skipped sources need their own setup or a different profile.
 
@@ -94,7 +94,7 @@ For a gateway, open it from **Gateways** and choose **Firmware** (or **Firmware*
 ## Expected result
 The directory shows one status per device, from its lifecycle, configuration and presence. The device workspace provides applied configuration and latest data.
 
-**Filters** narrows the list by status (such as Online or Offline), lifecycle, profile and site. Archived devices are hidden by default; the list footer says how many, and **Show** (or Lifecycle **All**) includes them.
+The tabs above the list show **All**, **Online**, **Offline** and **Needs setup** devices, each with its count. **Filters** narrows the list by the other statuses, place, lifecycle and profile. **Group by** gathers the rows of the page by status, profile, gateway or place; a group's box selects its devices. Archived devices are hidden by default; the list footer says how many, and **Show** (or Lifecycle **All**) includes them.
 
 While an offline alert is open for a device, the list and the device page show it as **Offline** with the cause, such as “missed check-in” or “offline because gateway *name* is offline”, even if its connection still looks online. The **Offline alert** status filter lists only those devices. [Read the alerts guide](/help/alerts#offline-alerts).
 

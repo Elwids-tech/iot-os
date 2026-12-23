@@ -6,7 +6,6 @@ import { DropdownMenuItem } from "@iot-os/ui/components/dropdown-menu"
 import { DurationPicker } from "@iot-os/ui/components/duration-picker"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
-import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
 import { Status } from "@iot-os/ui/components/status-mark"
 import { formatDateTime } from "@iot-os/ui/lib/format"
 import { CollectionPage } from "@iot-os/ui/templates/collection-page"
@@ -166,12 +165,15 @@ export function OverridesPage() {
             <DropdownMenuItem onSelect={() => setReleasing(o)}>Release to automatic</DropdownMenuItem>
           ) : null
         }
-        toolbar={
-          <SegmentedControl aria-label="Which overrides" value={state} onValueChange={(next) => setState(next as "open" | "ended")}>
-            <SegmentedControlItem value="open">Out of automatic</SegmentedControlItem>
-            <SegmentedControlItem value="ended">Ended</SegmentedControlItem>
-          </SegmentedControl>
-        }
+        views={{
+          label: "Which overrides",
+          value: state,
+          options: [
+            { value: "open", label: "Out of automatic" },
+            { value: "ended", label: "Ended" },
+          ],
+          onChange: (next) => setState(next as "open" | "ended"),
+        }}
         empty={
           <EmptyState
             inset

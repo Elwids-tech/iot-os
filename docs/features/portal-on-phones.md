@@ -28,7 +28,7 @@ Code: portal [`src/alerts`](../../apps/portal/src/alerts),
 | Home | Compact summary tiles, two to a row, so **Needs attention** is near the top; panels below in one column. |
 | Alerts | One stacked row per alert or source: title, device, state and time. **Filters** opens every filter in a sheet (below). Titles wrap to two lines. With manage access, selecting rows brings up **Acknowledge selected** in a bar at the bottom of the screen. |
 | Alert detail | **Acknowledge alert** in a bar at the bottom of the screen, one tap away while reading. The assignee picker is full width and the facts read as label and value rows. Email deliveries are cards with the recipient, status and attempts, and **Retry email** on a failed one. A link to an alert that is gone, or that you can no longer see, says *This alert isn't available* and nothing more. |
-| Devices | Cards, with search and **Filters** above them. |
+| Devices | Cards, with the status tabs, search and **Filters** above them. |
 | Device detail | Status and last seen in the header, then the latest readings with their age, then the device's alerts, then location, details, connectivity, installation, dashboards it is used in and recent commands. |
 | Dashboards | The list as cards. |
 | A dashboard | Panels in one column, in the order they read on a computer (top to bottom, then left to right). Each kind keeps a readable height: stat panels 3 rows, charts and maps 6, tables and alert lists 8. A wide table scrolls sideways inside its panel. **Time range** opens every time control in one popover, as on a computer: quick ranges, a custom range, stepping, compare, time zone and refresh. On a phone it has a row of its own under the title. |

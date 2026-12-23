@@ -25,12 +25,10 @@ const tabs: Record<InboxTab, string> = {
  */
 export function Inbox({
   tab,
-  filters,
   header = true,
   children,
 }: {
   tab: InboxTab;
-  filters?: ReactNode;
   header?: boolean;
   children: ReactNode;
 }) {
@@ -54,18 +52,18 @@ export function Inbox({
               </Button>
             ) : null
           }
-        >
-          <div className="-mx-1 w-full overflow-x-auto scrollbar-none">
-            <TabsList variant="line" className="justify-start px-1" aria-label="Alert views">
-              {(Object.keys(tabs) as InboxTab[]).map((value) => (
-                <TabsTrigger key={value} value={value} className="flex-none">
-                  {tabs[value]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-          {filters}
-        </PageHeader>
+        />
+      )}
+      {header && (
+        <div className="flex px-4 pt-4 md:px-(--page-gutter) md:pt-(--page-gutter)">
+          <TabsList variant="boxed" aria-label="Alert views">
+            {(Object.keys(tabs) as InboxTab[]).map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {tabs[value]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
       )}
       <TabsContent value={tab} className="flex flex-col text-base">
         {children}

@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from "@iot-os/ui/components/tabs"
 const meta: Meta<typeof SegmentedControl> = { title: "Components/SegmentedControl", component: SegmentedControl }
 export default meta
 
-/** A list filter or table view: one of a few, with optional counts. The selected segment is primary. */
+/** A value out of a few, with optional counts. The selected segment is primary. */
 export const Filter: StoryObj = {
   render: function Render() {
     const [value, setValue] = React.useState("all")
@@ -46,12 +46,12 @@ export const Disabled: StoryObj = {
   ),
 }
 
-/** The two looks: an underline swaps what you see; a filled segment picks a value. The panel switch in the middle is tabs drawn as segments. */
+/** The two looks: boxed tabs swap what you see; a filled segment picks a value. The panel switch in the middle is tabs drawn as segments. */
 export const Roles: StoryObj = {
   render: () => (
     <div className="flex flex-col items-start gap-6">
       <Tabs defaultValue="overview">
-        <TabsList variant="line" aria-label="Device sections">
+        <TabsList variant="boxed" aria-label="Device sections">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="readings">Readings</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>

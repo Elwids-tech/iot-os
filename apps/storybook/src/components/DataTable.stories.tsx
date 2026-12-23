@@ -86,7 +86,15 @@ function Fleet({ rows = fleet, hideArchived = false }: { rows?: FixtureDevice[];
         { id: "site", label: "Site", options: [...new Set(rows.map((d) => d.site).filter(Boolean))].map((s) => ({ value: s!, label: s! })), value: sites, onChange: setSites, match: (d, value) => value.includes(d.site ?? "") },
       ]}
       groups={[
-        { id: "gateway", label: "Gateway", value: (d) => d.gateway },
+        {
+          id: "gateway",
+          label: "Gateway",
+          value: (d) => d.gateway,
+          note: (devices) => {
+            const offline = devices.filter((d) => d.presence === "offline").length
+            return offline ? <span className="text-destructive">{offline} offline</span> : null
+          },
+        },
         { id: "profile", label: "Profile", value: (d) => d.profile },
         { id: "site", label: "Site", value: (d) => d.site },
       ]}
@@ -109,9 +117,7 @@ function Fleet({ rows = fleet, hideArchived = false }: { rows?: FixtureDevice[];
       selectable
       exportName="devices"
       bulkActions={({ ids, clear }) => (
-        <Button variant="outline" size="sm" onClick={clear}>
-          Archive {ids.length}
-        </Button>
+        <DropdownMenuItem onSelect={clear}>Archive {ids.length}</DropdownMenuItem>
       )}
       rowActions={() => (
         <>
@@ -126,10 +132,10 @@ function Fleet({ rows = fleet, hideArchived = false }: { rows?: FixtureDevice[];
 }
 
 /**
- * Every Filament-style feature on loaded rows: saved views with counts, search,
- * icon toolbar buttons named by tooltips (Filters with chips, Group, Columns, and a
- * page's own `ToolbarButton` with a count), sorting, selection with Select all and
- * Export CSV, row actions, a summary row and client paging.
+ * Every Filament-style feature on loaded rows: view tabs with counts; Group by, search,
+ * and icon buttons named by tooltips (Filters with chips, Columns, and a page's own
+ * `ToolbarButton` with a count); sorting, selection with Select all and Bulk actions
+ * (Export CSV included), row actions, a summary row and client paging.
  */
 export const AllFeatures: StoryObj = { render: () => <Fleet /> }
 
@@ -248,9 +254,7 @@ function ServerSources() {
         },
       }}
       bulkActions={({ ids }) => (
-        <Button size="sm" onClick={() => setSelection([])}>
-          Onboard {ids.length}
-        </Button>
+        <DropdownMenuItem onSelect={() => setSelection([])}>Onboard {ids.length}</DropdownMenuItem>
       )}
     />
   )

@@ -32,7 +32,7 @@ export function EntityPage({
   actions?: React.ReactNode
   /** Status marks under the title: lifecycle, presence, configuration, freshness. */
   status?: React.ReactNode
-  /** A TabsList; keep to five tabs or fewer. */
+  /** A boxed TabsList above the content; keep to five tabs or fewer. */
   tabs?: React.ReactNode
   helpContext?: string
   notices?: React.ReactNode
@@ -60,22 +60,18 @@ export function EntityPage({
         actions={actions}
         helpContext={helpContext}
       >
-        {(status || tabs) && (
-          <div className="flex w-full min-w-0 flex-col">
-            {status && (
-              <div
-                data-slot="entity-status"
-                // Phones let a long mark wrap rather than widen the page (large text).
-                className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 py-1 text-body max-md:[&_[data-slot=status-mark]]:whitespace-normal"
-              >
-                {status}
-              </div>
-            )}
-            {tabs && <div className="-mx-1 w-full overflow-x-auto scrollbar-none">{tabs}</div>}
+        {status && (
+          <div
+            data-slot="entity-status"
+            // Phones let a long mark wrap rather than widen the page (large text).
+            className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 py-1 text-body max-md:[&_[data-slot=status-mark]]:whitespace-normal"
+          >
+            {status}
           </div>
         )}
       </PageHeader>
       <div data-slot="entity-page" className={cn("flex min-w-0 flex-col gap-4 p-4 md:p-(--page-gutter)", className)}>
+        {tabs}
         {notices}
         {rail ? (
           <div className="grid items-start gap-(--panel-gap) xl:grid-cols-[minmax(0,1fr)_var(--rail-width)]">

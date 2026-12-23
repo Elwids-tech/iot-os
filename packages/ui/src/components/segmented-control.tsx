@@ -5,9 +5,9 @@ import { ToggleGroup, ToggleGroupItem } from "@iot-os/ui/components/toggle-group
 import { cn } from "@iot-os/ui/lib/utils"
 
 /**
- * One choice out of a few, shown side by side: a list filter (All, Active, Cleared), a time range,
- * a table view, an option in a form. The selected segment carries the primary colour, as the
- * selected tab does. Use `Tabs` when the choice swaps the content of a page or panel.
+ * One choice out of a few, shown side by side: a time range, an option in a form, a filter in a
+ * toolbar of its own. The selected segment carries the primary colour. Use `Tabs` when the choice
+ * swaps the content of a page or panel, and a DataTable's `views` for the saved views of a list.
  *
  * With its track the control is as tall as an input, so it lines up in toolbars and forms.
  * Pressing the selected segment keeps it selected.

@@ -570,7 +570,7 @@ for (const viewport of viewports) {
       await expectShellReachable(page)
       await page.getByRole("button", { name: "Filters", exact: true }).click()
       const sheet = page.getByRole("dialog", { name: "Filter devices" })
-      for (const filter of ["Status", "Lifecycle"]) await expect(sheet.getByRole("combobox", { name: filter })).toBeVisible()
+      for (const filter of ["Other statuses", "Lifecycle"]) await expect(sheet.getByRole("combobox", { name: filter })).toBeVisible()
       await expectPhoneFit(page)
       expect(state.errors).toEqual([])
     })

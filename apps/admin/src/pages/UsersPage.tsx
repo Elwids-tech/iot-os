@@ -66,16 +66,14 @@ export function UsersPage({ currentUser }: { currentUser: AuthenticatedUser }) {
           </Button>
         }
         tabs={
-          <div className="-mx-1 w-full overflow-x-auto scrollbar-none">
-            <TabsList variant="line" className="justify-start px-1" aria-label="User views">
-              <TabsTrigger value="users" className="flex-none">
-                People
-              </TabsTrigger>
-              <TabsTrigger value="invitations" className="flex-none">
-                Invitations
-              </TabsTrigger>
-            </TabsList>
-          </div>
+          <TabsList variant="boxed" aria-label="User views">
+            <TabsTrigger value="users">
+              People
+            </TabsTrigger>
+            <TabsTrigger value="invitations">
+              Invitations
+            </TabsTrigger>
+          </TabsList>
         }
       >
         <TabsContent value="users" className="min-w-0">

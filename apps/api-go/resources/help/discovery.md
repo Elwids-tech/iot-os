@@ -41,7 +41,7 @@ A gateway must be connected and reporting its source information. Registration r
 4. Register it as a device or associate it with the intended device through its configuration.
 5. Review mappings before activation.
 
-To onboard many sources of one gateway with the same profile, filter by that gateway, select the sources (or **Select all N matching**), and choose **Onboard selected**. The [devices guide](/help/devices) has the steps.
+To onboard many sources of one gateway with the same profile, filter by that gateway, select the sources (or **Select all N matching**), and choose **Bulk actions**, then **Onboard selected**. The [devices guide](/help/devices) has the steps.
 
 ## Expected result
 The source is associated with the intended device and profile after registration and configuration. Discovery itself does not activate devices; bulk onboarding requests activation for each device it creates, and a device is active once the runtime confirms it.

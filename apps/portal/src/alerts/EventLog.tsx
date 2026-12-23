@@ -5,12 +5,10 @@ import { RefreshCwIcon } from "lucide-react";
 import type { NotificationEvent, NotificationEventSource } from "@iot-os/api-client";
 import { Button } from "@iot-os/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@iot-os/ui/components/card";
-import { FilterBar, FilterSearch } from "@iot-os/ui/components/filter-bar";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@iot-os/ui/components/sheet";
 import { StatusMark } from "@iot-os/ui/components/status-mark";
-import { DataTable } from "@iot-os/ui/components/data-table";
+import { DataTable, ToolbarButton } from "@iot-os/ui/components/data-table";
 import { EmptyState } from "@iot-os/ui/components/empty-state";
-import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control";
 import { formatDateTime } from "@iot-os/ui/lib/format";
 import { api } from "../lib/api";
 import { RequestError } from "../components/forms";
@@ -55,59 +53,7 @@ export function EventLogPage() {
   }
   const summary = events.data?.summary;
   return (
-    <Inbox
-      tab="events"
-      filters={
-        <FilterBar>
-          <SegmentedControl
-            aria-label="Event state"
-            value={status}
-            onValueChange={(value) => value && filter({ status: value })}
-          >
-            <SegmentedControlItem value="all">All</SegmentedControlItem>
-            <SegmentedControlItem value="active">Active</SegmentedControlItem>
-            <SegmentedControlItem value="cleared">Cleared</SegmentedControlItem>
-          </SegmentedControl>
-          <SegmentedControl
-            aria-label="Event type"
-            value={source}
-            onValueChange={(value) => value && filter({ source: value })}
-          >
-            <SegmentedControlItem value="all">All types</SegmentedControlItem>
-            {(Object.keys(eventSources) as NotificationEventSource[]).map((key) => (
-              <SegmentedControlItem key={key} value={key}>
-                {eventSources[key]}
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-          <SegmentedControl
-            aria-label="Severity"
-            value={severity}
-            onValueChange={(value) => value && filter({ severity: value })}
-          >
-            <SegmentedControlItem value="all">All severities</SegmentedControlItem>
-            {severities.map((level) => (
-              <SegmentedControlItem key={level} value={level}>
-                {labels[level]}
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-          <FilterSearch
-            label="Search events"
-            placeholder="Search events or services…"
-            value={search}
-            onChange={(event) => filter({ search: event.target.value })}
-          />
-          <div className="ml-auto flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">Updates every 15 seconds</span>
-            <Button variant="outline" size="sm" onClick={() => void events.refetch()} disabled={events.isFetching}>
-              <RefreshCwIcon data-icon="inline-start" />
-              Refresh
-            </Button>
-          </div>
-        </FilterBar>
-      }
-    >
+    <Inbox tab="events">
       <div className="flex flex-col gap-6 p-4 md:p-(--page-gutter)">
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {severities.map((level) => (
@@ -223,6 +169,46 @@ export function EventLogPage() {
             },
           ]}
           error={events.error ? <RequestError error={events.error} /> : undefined}
+          search={{
+            label: "Search events",
+            placeholder: "Search events or services…",
+            value: search,
+            onChange: (value) => filter({ search: value }),
+          }}
+          filters={[
+            {
+              id: "state",
+              label: "State",
+              options: [
+                { value: "active", label: "Active" },
+                { value: "cleared", label: "Cleared" },
+              ],
+              value: status === "all" ? [] : [status],
+              onChange: (value) => filter({ status: value[0] ?? "" }),
+            },
+            {
+              id: "type",
+              label: "Type",
+              options: (Object.keys(eventSources) as NotificationEventSource[]).map((key) => ({ value: key, label: eventSources[key] })),
+              value: source === "all" ? [] : [source],
+              onChange: (value) => filter({ source: value[0] ?? "" }),
+            },
+            {
+              id: "severity",
+              label: "Severity",
+              options: severities.map((level) => ({ value: level, label: labels[level] })),
+              value: severity === "all" ? [] : [severity],
+              onChange: (value) => filter({ severity: value[0] ?? "" }),
+            },
+          ]}
+          toolbar={
+            <ToolbarButton
+              icon={<RefreshCwIcon />}
+              label="Refresh"
+              onClick={() => void events.refetch()}
+              disabled={events.isFetching}
+            />
+          }
           filtered={source !== "all" || severity !== "all" || status !== "all" || Boolean(search)}
           onReset={() => filter({ source: "", severity: "", status: "", search: "" })}
           pagination={{

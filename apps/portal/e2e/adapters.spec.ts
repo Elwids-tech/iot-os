@@ -1775,7 +1775,8 @@ test("an OPC UA data source's waiting equipment is activated together, with unce
   await expect(table.getByText("Uncertain", { exact: true })).toBeVisible();
   await expect(table.getByText("21.4 °C")).toBeVisible();
   await page.getByRole("checkbox", { name: "Select all" }).check();
-  await page.getByRole("button", { name: "Activate 2" }).click();
+  await page.getByRole("button", { name: "Bulk actions" }).click();
+  await page.getByRole("menuitem", { name: "Activate 2" }).click();
   await expect(page.getByText("2 devices activated.")).toBeVisible();
   await expect(table.getByRole("link", { name: "L03-VAV-2" })).toHaveAttribute("href", `/organizations/${org}/devices/${device}/overview`);
   expect(requests.find((r) => r.path.endsWith("/candidates/activate"))?.body).toEqual({ sources: sources().map((s) => ({ candidate_uuid: s.uuid })) });

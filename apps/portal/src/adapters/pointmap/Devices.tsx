@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AdapterActivationBatch, AdapterCandidate, DeviceAdapter } from "@iot-os/api-client";
-import { Button } from "@iot-os/ui/components/button";
+import { DropdownMenuItem } from "@iot-os/ui/components/dropdown-menu";
 import { DataTable, type DataColumn } from "@iot-os/ui/components/data-table";
 import { RelativeTime } from "@iot-os/ui/components/freshness";
 import { Status } from "@iot-os/ui/components/status-mark";
@@ -135,10 +135,10 @@ export function OpcuaDevices({ org, adapter, canActivate }: { org: string; adapt
         bulkActions={({ rows, clear }) => {
           const ready = rows.filter(waiting);
           return (
-            <Button size="sm" disabled={busy || !ready.length} onClick={() => void activate(ready, clear)}>
+            <DropdownMenuItem disabled={busy || !ready.length} onSelect={() => void activate(ready, clear)}>
               <PowerIcon />
               {busy ? "Activating…" : `Activate ${ready.length}`}
-            </Button>
+            </DropdownMenuItem>
           );
         }}
         refreshSeconds={5}

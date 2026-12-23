@@ -174,7 +174,7 @@ choose the sources; nothing is onboarded automatically.
    source matching the filter and search, so the selection spans pages. Sources
    that already have a device, are being set up, are ignored, come through an
    adapter, or are the gateway's own source cannot be selected.
-2. **Onboard selected** opens a dialog: a published profile, a name pattern
+2. **Bulk actions → Onboard selected** opens a dialog: a published profile, a name pattern
    (`{device_id}` is required; `{gateway}` and `{n}`, the source's place in the
    sorted selection, are optional) with a preview, and a match summary that flags
    sources whose birth lacks a metric the profile needs. A run takes at most 500
@@ -297,7 +297,7 @@ move up to 100 devices from one to the other
 [ADR-039](../adr/ADR-039-hosted-devices-and-moves.md)). There is no acceptance step:
 holding the permission in both organizations is the consent.
 
-**In the portal**, select devices in **Devices** and choose **Move to organization**,
+**In the portal**, select devices in **Devices** and choose **Bulk actions → Move to organization**,
 or choose **Move to organization…** in a device's menu. Four steps follow:
 
 1. **Where to**: the other organizations of the billing account where you can move
