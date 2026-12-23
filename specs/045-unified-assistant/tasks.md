@@ -127,14 +127,14 @@ an activated device, with an unrelated question in the middle of one.
 
 ### PR 6, API
 
-- [ ] T047 [P] [US3] Switch test in apps/api-go/tests/feature/assistant_readings_test.go: off by default; every reading tool answers `readings_off` before a query; `find_devices` has no presence or last seen; the recorded provider request holds no reading, state or alert; onboarding samples, files, captures and executions still work; switching off stops the next call of a running reply (SC-006)
-- [ ] T048 [P] [US3] Context test in apps/api-go/tests/feature/assistant_page_context_test.go: "selected at most 20", "filters at most 10, values at most 120 characters", "mentions at most 10", 422 over a limit, items of another organization dropped, only `page` used when `share_page` is false, and names sent as data
-- [ ] T049 [US3] Same-answer test in apps/api-go/tests/feature/assistant_readings_test.go: each shared tool gives the assistant and an agent equal `data` for equal arguments (FR-014)
-- [ ] T050 [US3] Migration for `organizations.assistant_readings_enabled` (default false) and `assistant_readings_changed_at` in apps/api-go/database/platform/platform.go
-- [ ] T051 [US3] `PUT assistant/readings`, audited as `assistant.readings_enabled` or `assistant.readings_disabled`, and `readings: {enabled, may_change}` in the settings answer, in apps/api-go/domain/assistant/readings.go, settings.go and routes/api.go, after `setSwitch` in domain/agents/access.go (depends on T050)
-- [ ] T052 [US3] Resolve and store page context in apps/api-go/domain/assistant/context.go and put it in the last user message from messages.go and general.go
-- [ ] T053 [US3] The step 2 tools of [contracts/assistant-tools.md](contracts/assistant-tools.md) in apps/api-go/domain/assistant/generaltools.go, calling the functions of domain/devices/agenttools.go and measurements.go, with the untrusted-data sentence, "at most 60,000 characters", and what each call used (depends on T051, T052)
-- [ ] T054 [P] [US3] contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/assistant.ts for settings, `page_context` and what an answer used
+- [x] T047 [P] [US3] Switch test in apps/api-go/tests/feature/assistant_readings_test.go: off by default; every reading tool answers `readings_off` before a query; `find_devices` has no presence or last seen; the recorded provider request holds no reading, state or alert; onboarding samples, files, captures and executions still work; switching off stops the next call of a running reply (SC-006)
+- [x] T048 [P] [US3] Context test in apps/api-go/tests/feature/assistant_page_context_test.go: "selected at most 20", "filters at most 10, values at most 120 characters", "mentions at most 10", 422 over a limit, items of another organization dropped, only `page` and `mentions` used when `share_page` is false, and names sent as data
+- [x] T049 [US3] Same-answer test in apps/api-go/tests/feature/assistant_readings_test.go: each shared tool gives the assistant and an agent equal `data` for equal arguments (FR-014)
+- [x] T050 [US3] Migration for `organizations.assistant_readings_enabled` (default false) and `assistant_readings_changed_at` in apps/api-go/database/platform/platform.go
+- [x] T051 [US3] `PUT assistant/readings`, audited as `assistant.readings_enabled` or `assistant.readings_disabled`, and `readings: {enabled, may_change}` in the settings answer, in apps/api-go/domain/assistant/readings.go, settings.go and routes/api.go, after `setSwitch` in domain/agents/access.go (depends on T050)
+- [x] T052 [US3] Resolve and store page context in apps/api-go/domain/assistant/context.go and put it in the last user message from messages.go and general.go
+- [x] T053 [US3] The step 2 tools of [contracts/assistant-tools.md](contracts/assistant-tools.md) in apps/api-go/domain/assistant/generaltools.go, calling the functions of domain/devices/agenttools.go and measurements.go, with the untrusted-data sentence, "at most 60,000 characters", and what each call used (depends on T051, T052)
+- [x] T054 [P] [US3] contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/assistant.ts for settings, `page_context` and what an answer used
 
 ### PR 7, portal
 

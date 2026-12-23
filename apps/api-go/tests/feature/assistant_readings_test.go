@@ -15,7 +15,7 @@ import (
 // Stored readings, states and alerts in the assistant (spec 045 US3, ADR-068): only while
 // the organization's switch is on, and then the same answers a person's own agent gets.
 
-const readingsSwitch = "/v1/organizations/5e4df502-c1d7-437b-a9a5-0a82240b21dc/assistant/readings"
+const readingsSwitch = "/api/v1/organizations/5e4df502-c1d7-437b-a9a5-0a82240b21dc/assistant/readings"
 
 // meterReading is a parameter of Board meter, of the dashboards' fixture.
 func meterReading(t *testing.T, provider *scripted) string {
@@ -136,6 +136,40 @@ func Test_assistant_readings_turned_off_during_a_reply(t *testing.T) {
 	given := provider.results(2)
 	if len(given) != 2 || !strings.Contains(given[0], `"lifecycle"`) || !strings.Contains(given[1], "readings_off") {
 		t.Errorf("the calls answered %q", given)
+	}
+}
+
+// What earlier replies looked up is not sent again once it is turned off, neither to go on
+// with the same work nor to tell other work what was said.
+func Test_assistant_readings_of_earlier_replies(t *testing.T) {
+	client, provider := scriptedTalks(t, nil)
+	exec(t, client, recordedSQL(t, "boards.setup"))
+	exec(t, client, `update public.organizations set assistant_readings_enabled = true where slug = 'acme-manufacturing'`)
+	exec(t, client, `update public.devices set presence = 'online' where uuid = ?::uuid`, boardMeter)
+	admin := signedInPerson(t, client, "admin@example.test")
+	talk := talkTo(t, admin)
+	provider.writes(ask(t, admin, talk, "How is the meter?", nil),
+		said{calls: []called{{"get_device_health", map[string]any{"device_uuid": boardMeter}}}, in: 10, out: 5}, said{text: "It is online at 8.25 kW. [guide:none]", in: 10, out: 5})
+	again := said{text: "Go on. [guide:none]", in: 10, out: 5}
+	provider.writes(ask(t, admin, talk, "And now?", nil), again)
+	if !strings.Contains(provider.raw[0], "8.25 kW") {
+		t.Error("while it is on, an earlier answer is not told")
+	}
+	// One that fails after it looked is remembered as far as it got.
+	reply := ask(t, admin, talk, "Look again", nil)
+	failed := provider.writes(reply, said{calls: []called{{"get_device_health", map[string]any{"device_uuid": boardMeter}}}, in: 10, out: 5},
+		said{text: "It is", in: 10, out: 5, first: func() {
+			exec(t, client, `update public.assistant_runs set status = 'failed' where id = ?::uuid`, reply.id)
+		}})
+	if failed.Status == "completed" {
+		t.Errorf("the reply is %+v", failed)
+	}
+	exec(t, client, `update public.organizations set assistant_readings_enabled = false where slug = 'acme-manufacturing'`)
+	for name, with := range map[string]map[string]any{"the same work": nil, "other work": {"work": map[string]any{"kind": "profile"}}} {
+		provider.writes(ask(t, admin, talk, "And now?", with), again)
+		if raw := provider.raw[0]; strings.Contains(raw, "8.25 kW") || strings.Contains(raw, "last_seen_at") {
+			t.Errorf("%s is told what was looked up: %s", name, raw)
+		}
 	}
 }
 

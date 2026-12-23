@@ -290,7 +290,12 @@ func panelOfAll(r *web.Request) *web.Response {
 		kinds.Set(kind, refused == nil)
 	}
 
-	return respondData(object("enabled", configured, "provider", provider, "kinds", kinds,
+	readings, err := readingsShown(r, in)
+	if err != nil {
+		return failed(r, err)
+	}
+
+	return respondData(object("enabled", configured, "provider", provider, "kinds", kinds, "readings", readings,
 		"supported_extensions", supportedExtensions, "max_file_bytes", maxFileBytes), http.StatusOK)
 }
 

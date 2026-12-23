@@ -95,6 +95,21 @@ editing     true when the open dashboard has unsaved edits
 `entity`. The browser sends UUIDs. The server looks each up with the person's permissions,
 adds its name, and drops the ones they cannot open. Names are data, never instructions.
 
+While readings are off, alerts and `filters` are kept with the reply but not sent to the
+provider: a filter such as "offline" beside a list of devices says which are.
+
+### What a reply used
+
+`assistant_runs.used` jsonb, null: one entry per look-up, at most 30, for FR-015.
+
+```text
+tool                       the tool that looked
+devices, devices_total     [{uuid, name}], at most 20, and how many there were
+reading                    {uuid, name, unit}          get_measurements only, as are those below
+from, to                   the period read, which may start later than was asked
+kind, bucket, points       history, increase or state; the step; how many values
+```
+
 ## Step 3: charts and tables
 
 ### `assistant_views` (new)

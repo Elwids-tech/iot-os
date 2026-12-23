@@ -475,6 +475,10 @@ func Test_assistant_settings_of_every_kind(t *testing.T) {
 		if !body.Data.Enabled || body.Data.Provider.Label == "" || body.Data.Files == 0 || len(body.Data.Kinds) != 4 {
 			t.Errorf("%s is told %s", email, res.Body)
 		}
+		// Readings are off until someone who may update the organization turns them on.
+		if want := fmt.Sprintf(`"readings":{"enabled":false,"may_change":%v}`, email == "admin@example.test"); !strings.Contains(res.Body, want) {
+			t.Errorf("%s is told of readings %s", email, res.Body)
+		}
 		may := []string{}
 		for _, kind := range []string{"general", "onboarding", "profile", "automation"} {
 			if body.Data.Kinds[kind] {
