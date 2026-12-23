@@ -33,7 +33,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 8,
+  "revision": 9,
   "summary": "A registered device connects a discovered source to a published profile and an organization-owned configuration.",
   "questions": [
     "How do I register a device?",

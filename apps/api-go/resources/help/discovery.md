@@ -20,7 +20,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "**Discovery** shows sources and metrics found through connected gateways so you can review them before registration or mapping.",
   "questions": [
     "How do I turn a discovered source into a device?",
