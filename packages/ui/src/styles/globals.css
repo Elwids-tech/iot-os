@@ -138,6 +138,12 @@
   mask-image: linear-gradient(to bottom, black calc(100% - 1.5rem), transparent);
 }
 
+/* The control a guided step marks (components/guide-marker.tsx). */
+[data-guide-marked] {
+  outline: 2px solid var(--primary) !important;
+  outline-offset: 3px;
+}
+
 /*
  * Reduced motion: collapse every animation and transition to a single frame.
  * Near-zero rather than zero so animationend/transitionend still fire for

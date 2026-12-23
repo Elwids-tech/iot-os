@@ -1,5 +1,6 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { helpContextForPath } from "./context";
+import { helpContextForPath, pageAddress } from "./context";
 
 describe("Help context", () => {
   it("resolves task context without including private resource identifiers", () => {
@@ -72,5 +73,26 @@ describe("Help context", () => {
       helpContextForPath("/organizations/private-org/unknown/private-id"),
     ).toBe("getting-started");
     expect(helpContextForPath("/organizations")).toBe("getting-started");
+  });
+});
+
+const guides = new URL("../../../api-go/resources/help/", import.meta.url);
+
+describe("Where a tour's pages are", () => {
+  it("opens every page the guides' tours name, or the list to choose from", () => {
+    const pages = readdirSync(guides)
+      .filter((file) => file.endsWith(".md"))
+      .flatMap((file) => JSON.parse(readFileSync(new URL(file, guides), "utf8").split(/^---$/m)[1]).tours ?? [])
+      .flatMap((tour: { steps: { page: string }[] }) => tour.steps.map((step) => step.page));
+    expect(pages.length).toBeGreaterThan(0);
+    for (const page of new Set<string>(pages)) {
+      expect(helpContextForPath(pageAddress("org", page, "item")!.path), page).toBe(page);
+      const { path, choose } = pageAddress("org", page)!;
+      expect(choose !== undefined || helpContextForPath(path) === page, page).toBe(true);
+    }
+  });
+  it("knows no address for a step of an editor", () => {
+    expect(pageAddress("org", "device-profiles.parameters.basics", "item")).toBeNull();
+    expect(pageAddress("org", "dashboards.panel")).toBeNull();
   });
 });

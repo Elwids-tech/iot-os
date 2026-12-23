@@ -23,12 +23,48 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "Dashboards combine device readings, history, location, controls, and workflow information in one view.",
   "questions": [
     "How do I add a chart to a dashboard?",
     "What is the dashed line labelled with an automation on my chart?",
-    "Why is my graph empty?"
+    "Why is my graph empty?",
+    "How do I share a dashboard?"
+  ],
+  "tours": [
+    {
+      "id": "dashboards.share",
+      "title": "Share a dashboard",
+      "steps": [
+        {
+          "page": "dashboards.workspace",
+          "control": "dashboard.share",
+          "text": "Choose Share.",
+          "done": "click",
+          "required_capabilities": [
+            "dashboards.share"
+          ]
+        },
+        {
+          "page": "dashboards.workspace",
+          "control": "dashboard.share.access",
+          "text": "Choose who can open it: everyone in the organization, or only the people and roles you add.",
+          "done": "manual"
+        },
+        {
+          "page": "dashboards.workspace",
+          "control": "dashboard.share.people",
+          "text": "Add a person or a role, and say whether they may view or edit it.",
+          "done": "manual"
+        },
+        {
+          "page": "dashboards.workspace",
+          "control": "dashboard.share.save",
+          "text": "Save the sharing.",
+          "done": "click"
+        }
+      ]
+    }
   ]
 }
 ---
@@ -36,7 +72,7 @@
 Dashboards combine device readings, history, location, controls, and workflow information in one view.
 
 ## Before you start
-You need device viewing permission. Creating or changing a saved dashboard requires device management permission.
+You need permission to view dashboards. Making one needs permission to create dashboards. Changing one needs edit access to it, and sharing it is for the person who made it and for people who manage dashboards.
 
 ## Steps
 1. Open **Dashboards** and choose a dashboard or create one.
@@ -44,6 +80,7 @@ You need device viewing permission. Creating or changing a saved dashboard requi
 3. Arrange and resize panels. Use **Time range** at the top of the dashboard to choose the period for historical panels.
 4. Choose **Save** to keep dashboard changes.
 5. Return to viewing mode to monitor data. Use the dashboard library for reusable dashboards and panels.
+6. Choose **Share** to let other people open it. Choose who can open it, add people or roles with view or edit access, and save.
 
 ## Alert limits on charts
 A time series panel draws the value at which a running automation raises an alert on the reading it shows, labelled with the automation’s name, for example “Pump safety > 25 °C”. The line comes from the automation, so it moves when the automation is changed and activated, and goes when the automation is turned off. It is separate from the panel’s own **Thresholds**, which only colour the panel.

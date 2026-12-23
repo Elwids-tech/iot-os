@@ -95,6 +95,23 @@ tools, runs) and [`domain/help`](../../apps/api-go/domain/help); portal
 [`src/assistant`](../../apps/portal/src/assistant), [`src/help`](../../apps/portal/src/help);
 guides [`resources/help`](../../apps/api-go/resources/help).
 
+### Shown on the page
+
+A guide can hold tours: ordered steps, each with a page and a control on it. The assistant
+offers one with `offer_tour`, by an id from a guide the person may read, and the guide itself
+offers it too. **Show me** opens the page and marks each control in turn
+([`tour.tsx`](../../apps/portal/src/help/tour.tsx),
+[`guide-marker.tsx`](../../packages/ui/src/components/guide-marker.tsx)). The person does
+every step: a tour never presses a control, fills a form or saves, and never pulls back
+someone who leaves the page. A control that is not there leaves the written step with nothing
+marked, and a step the person may not do names the permission.
+
+A guide can also hold news. It waits under **New on this page** on the **This page** tab,
+with its count, until the person opens or dismisses it, once per person
+(`help_news_seen`), or until its last day. The rules both must meet are in the
+[contract](../../specs/045-unified-assistant/contracts/guides.md); the portal's `lint` fails
+when a tour names a control that no `data-guide` marks.
+
 ## Safety rules
 
 These hold for every kind of work:

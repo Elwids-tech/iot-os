@@ -35,6 +35,7 @@ var toolLabels = map[string]string{
 	getDashboardTool:            "Reading the dashboard",
 	saveDashboardTool:           "Working on the dashboard",
 	unmetToolName:               "Noting what is missing",
+	tourToolName:                "Finding what to show",
 
 	profileToolName:                       "Working on the device profile",
 	profileToolName + ".schema":           "Checking what a profile can hold",

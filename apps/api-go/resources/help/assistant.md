@@ -18,7 +18,7 @@
     "draft"
   ],
   "required_capabilities": [],
-  "revision": 6,
+  "revision": 7,
   "summary": "The **assistant** answers questions about the portal and prepares device setups, profiles and automations for your review, all in one conversation. The guides explain each page without AI.",
   "questions": [
     "Can the assistant change my device?",
@@ -26,6 +26,18 @@
     "Who can open a dashboard the assistant saved?",
     "What happens when AI is unavailable?",
     "Can I use the assistant from any page?"
+  ],
+  "news": [
+    {
+      "id": "2026-12-one-assistant",
+      "contexts": [
+        "getting-started",
+        "dashboards"
+      ],
+      "title": "One assistant, with charts and dashboards",
+      "text": "Ask it to compare devices or periods, and to keep the answer as a dashboard only you can open until you share it.",
+      "until": "2027-03-31"
+    }
   ]
 }
 ---
@@ -44,7 +56,8 @@ AI must be enabled on the server and have remaining allowance. Reading guides an
 6. Review each proposal before you apply it. An automation goes to the editor's draft with **Use this draft**, or with **Open in the editor** from another page; save and activate it there.
 7. Choose **Open full page** or **Dock beside the page** to move the conversation. Your draft and a reply being written stay with it.
 8. Search **Conversations** to find an earlier one. Rename or delete the open one under **Conversation actions**. Choose **Stop** to end a reply.
-9. Choose **Help** at the top of any page for its guide, or **All guides** to search.
+9. Choose **Help** at the top of any page for its guide and what is **New on this page**, or **All guides** to search.
+10. When an answer offers **Show me**, choose it to be taken to the page. The portal marks each control in turn, and you do the step yourself. Press Escape or choose **Stop** to end it.
 
 ## Expected result
 Answers about the portal come from the approved guides and link to them. Proposals wait for your review; a message saying yes does not authorize publication, activation, or commands. Your conversations are private to you.

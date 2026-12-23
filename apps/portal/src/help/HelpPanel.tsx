@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import type { DeviceDetail, HelpArticle, HelpArticleSummary } from "@iot-os/api-client";
+import type { DeviceDetail, HelpArticle, HelpArticleSummary, HelpNews, HelpPage } from "@iot-os/api-client";
 import { Button } from "@iot-os/ui/components/button";
 import { Badge } from "@iot-os/ui/components/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/tabs";
@@ -42,6 +42,7 @@ import { RequestError } from "../components/forms";
 import { api } from "../lib/api";
 import { usePanel, type Guide, type PanelTab } from "../panel/context";
 import { newTicketPath, supportPath } from "../support/model";
+import { ShowMe } from "./tour";
 
 
 function ArticleReader({
@@ -85,6 +86,16 @@ function ArticleReader({
           Guide revision {article.revision}
         </span>
       </div>
+      {article.tours?.length > 0 && (
+        <ul aria-label="Shown on the page" className="mb-5 flex flex-col divide-y rounded-lg border">
+          {article.tours.map((tour) => (
+            <li key={tour.id} className="flex items-center gap-3 px-3 py-2">
+              <span className="min-w-0 flex-1 text-body">{tour.title}</span>
+              <ShowMe tour={tour} variant="outline" />
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex flex-col gap-5">
         {article.chunks.map((chunk) => (
           <section
@@ -144,6 +155,50 @@ function GuideList({
         </section>
       ))}
     </div>
+  );
+}
+
+/** What is new on this page, until the person opens or dismisses it (spec 045, FR-037). */
+function NewHere({ org, news, onOpen }: { org: string; news: HelpNews[]; onOpen: (target: Guide) => void }) {
+  const cache = useQueryClient();
+  const seen = useMutation({
+    mutationFn: (id: string) => api.helpNewsSeen(org, id),
+    // Gone at once; if it could not be kept, it is offered again another time.
+    onMutate: (id) =>
+      cache.setQueriesData<HelpPage>({ queryKey: ["help", org, "page"] }, (page) =>
+        page && { ...page, news: page.news.filter((item) => item.id !== id) },
+      ),
+  });
+  return (
+    <section aria-label="New on this page" className="max-h-1/2 shrink-0 overflow-y-auto border-b p-4">
+      <h3 className="skin-label mb-2 text-meta font-medium text-muted-foreground">New on this page</h3>
+      <ul className="flex flex-col gap-4">
+        {news.map((item) => (
+          <li key={item.id} className="flex flex-col gap-2">
+            <div>
+              <p className="text-body font-medium">{item.title}</p>
+              <p className="text-body text-muted-foreground">{item.text}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {item.tour && <ShowMe tour={item.tour} onStart={() => seen.mutate(item.id)} />}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  seen.mutate(item.id);
+                  onOpen({ slug: item.guide });
+                }}
+              >
+                Read the guide
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => seen.mutate(item.id)}>
+                Dismiss
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -313,6 +368,7 @@ export default function HelpPanel({
     enabled: open,
     staleTime: 60000,
   });
+  const news = page.data?.news ?? [];
   const articles = useQuery({
     queryKey: ["help", org, "articles", debouncedSearch],
     queryFn: () => api.helpArticles(org, debouncedSearch),
@@ -366,7 +422,10 @@ export default function HelpPanel({
         <div className="border-b px-3 pt-1.5">
           <TabsList variant="line" className="justify-start *:flex-none" aria-label="Assistant views">
             {!fullPage && <TabsTrigger value="ask">Ask</TabsTrigger>}
-            <TabsTrigger value="page">This page</TabsTrigger>
+            <TabsTrigger value="page">
+              This page
+              {news.length > 0 && <Badge variant="secondary">{news.length} new</Badge>}
+            </TabsTrigger>
             <TabsTrigger value="guides">All guides</TabsTrigger>
           </TabsList>
         </div>
@@ -395,6 +454,7 @@ export default function HelpPanel({
             <Ask viewedProfile={viewedProfile} page={page.data?.title} questions={page.data?.articles[0]?.questions ?? []} />
           ) : tab === "page" ? (
             <div className="flex min-h-0 flex-1 flex-col">
+              {news.length > 0 && <NewHere org={org} news={news} onOpen={setGuide} />}
               {page.isPending || (page.data && overview.isPending) ? (
                 <Skeleton className="m-4 h-40" />
               ) : page.error || overview.error ? (

@@ -127,6 +127,8 @@ export type AssistantRun = {
   /** Figures of the answer that match nothing the platform calculated. */
   unconfirmed?: string[]
   feature_request?: AssistantFeatureRequest | null
+  /** A tour of the guides the answer offers, or null. */
+  tour?: import("./help").HelpTour | null
   /** The recorded evaluation it explains. */
   execution?: AssistantExecution | null
   /** Of a reply about using the portal: the page it was asked on, and the guides it read. */

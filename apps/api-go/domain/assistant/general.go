@@ -280,7 +280,12 @@ func (a *workspaceReply) searchGuides(ctx context.Context, arguments php.Value) 
 		return "", err
 	}
 
-	return php.EncodeFlags(object("note", valuesAreData, "excerpts", found), true, true), nil
+	tours, err := help.Tours(excerpts)
+	if err != nil {
+		return "", err
+	}
+
+	return php.EncodeFlags(object("note", valuesAreData, "excerpts", found, "tours", tours), true, true), nil
 }
 
 // codedRefusal is what a tool answers when it refuses.
