@@ -42,7 +42,7 @@ var goCatalogueJSON []byte
 // toolOrder is PlatformServer::TOOLS, the order tools are listed in, then this build's
 // own tools.
 var toolOrder = []string{"get_overview", "find_devices", "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts", "list_sites",
-	"list_dashboards", "get_dashboard", "save_dashboard", "copy_dashboard", listOrganizations}
+	"list_dashboards", "get_dashboard", "save_dashboard", "copy_dashboard", "compare_measurements", listOrganizations}
 
 // agentTool is one tool as tools/list shows it, and the access level it needs.
 type agentTool struct {

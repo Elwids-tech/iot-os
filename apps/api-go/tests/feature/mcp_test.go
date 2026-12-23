@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -229,7 +230,13 @@ func withGoTools(t *testing.T) func(name string, body []byte) []byte {
 		}
 		result, _ := answer["result"].(map[string]any)
 		tools, _ := result["tools"].([]any)
-		result["tools"] = append(tools, more...)
+		tools = append(tools, more...)
+		// This one asks for three a page from the seventh, and the read tools now go on past it.
+		if name == "mcp.tools.last" && len(tools) > 3 {
+			tools = tools[:3]
+			result["nextCursor"] = base64.StdEncoding.EncodeToString([]byte(`{"offset":9}`))
+		}
+		result["tools"] = tools
 		changed, err := json.Marshal(answer)
 		if err != nil {
 			t.Fatal(err)

@@ -181,6 +181,78 @@
             "permission": "Dashboard.create"
         },
         {
+            "name": "compare_measurements",
+            "title": "Compare Measurements",
+            "description": "Compare 2 to 4 readings over one period, or one reading over 2 to 4 periods. Answers finished figures, so nothing needs calculating: for numbers the average, lowest and highest, and with a limit the time above and below it, the averages on each side and how often it rose above; for counters the total and the average, highest and lowest bucket; for states the time in each. Two series also give the difference and percentage, the second against the first. All must be of one unit and one kind. Read the notes before drawing a conclusion: they say when a series covers little of its period or two averages differ.",
+            "inputSchema": {
+                "properties": {
+                    "series": {
+                        "description": "What to compare, the baseline first.",
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 4,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "device_uuid": {
+                                    "format": "uuid",
+                                    "type": "string"
+                                },
+                                "parameter_uuid": {
+                                    "description": "A reading of that device, from get_device_health.",
+                                    "format": "uuid",
+                                    "type": "string"
+                                },
+                                "from": {
+                                    "description": "Range start (ISO 8601).",
+                                    "format": "date-time",
+                                    "type": "string"
+                                },
+                                "to": {
+                                    "description": "Range end (ISO 8601). The end itself is not included.",
+                                    "format": "date-time",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "device_uuid",
+                                "parameter_uuid",
+                                "from",
+                                "to"
+                            ]
+                        }
+                    },
+                    "limit": {
+                        "description": "For numbers: split each series at this value, in the reading's own unit. A value equal to it counts as above. Tell the person when you chose it yourself.",
+                        "type": "number"
+                    },
+                    "bucket": {
+                        "description": "For counters: the calendar bucket, in each device's own time zone. A day when left out.",
+                        "enum": [
+                            "1h",
+                            "1d",
+                            "1w",
+                            "1mo",
+                            "1y"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "series"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Compare Measurements",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Device.view"
+        },
+        {
             "name": "list_organizations",
             "title": "List Organizations",
             "description": "The organizations this connection may work in now, with the person's permissions in each, and those the person can open where agent access is off. Offered only on a connection to all of a person's organizations: name one with organization_uuid in every other call.",

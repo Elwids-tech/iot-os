@@ -569,6 +569,28 @@ order; a delta across a unit change is not counted; `partial` marks buckets that
 extend past the range. Calculations in a buffered batch use only that batch's
 inputs.
 
+### Comparing readings
+
+`POST measurements/comparison` compares two to four readings over one period, or one
+reading over two to four periods, and answers finished figures with the difference and
+percentage of the second against the first (spec 045,
+[`comparison.go`](../../apps/api-go/domain/devices/comparison.go)). Everything compared has
+one unit and one kind:
+
+| Kind | Figures |
+| --- | --- |
+| Number | Average of the readings, average over time, lowest and highest; with a `limit`, the time above and below it, the average on each side, and how often the reading rose above it |
+| Counter | Total, and the average, highest and lowest `bucket` (a day unless asked), cut in each device's own time zone |
+| State | Time in each state, and the number of changes |
+
+A value holds until the next one, or for three times the usual spacing when the next is later
+than that, so a pause counts neither above nor below a limit. A value equal to the limit
+counts as above. `notes` say what to know first: devices in different time zones, a period
+older than the readings kept, readings for less than 90% of a period, the two averages more
+than 5% apart, a first or last bucket cut by the period (in the total only), and states that
+changed too often to count. It is limited to 30 a minute for each person, apart from every
+other limit. The runtime reads each series once, in `GET /internal/measurements/summary`.
+
 ## Sites, tags and attributes
 
 Devices are placed in the organization's [hierarchy](hierarchy.md) (**Devices →
@@ -790,6 +812,7 @@ Organization routes are under `/api/v1/organizations/{organization}`
 | `devices/{d}/configuration`, `mapping-suggestions`, `validate` | Draft, suggestions, validation |
 | `devices/{d}/activate`, `deactivate`, `lifecycle`, `operations/{op}` | Acknowledged configuration and lifecycle operations |
 | `devices/{d}/measurements/latest`, `history`, `records`, `state-history`, `increase` | Latest values, aggregated and raw history, state timelines, counter consumption |
+| `measurements/comparison` | [Comparing readings](#comparing-readings) |
 | `devices/{d}/commands`, `commands/send`, `commands/{c}/confirm`, `cancel` | Command log and sending |
 | `overrides` (`state=open\|ended`), `devices/{d}/overrides`, `devices/{d}/overrides/release`, `settings/override-duration` | [Overrides](#overrides): what is out of automatic, releasing, the duration offered first |
 | `sparkplug-connections`, `gateways` (`kind=gateway\|adapter`), `discovery-candidates` | Sources and discovery review |

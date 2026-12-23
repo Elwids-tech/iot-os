@@ -130,6 +130,11 @@ var personSixtyLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(60, "user", 
 // messageLimit is sending the assistant a message, `throttle:20,1`, on the same counter.
 var messageLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(20, "user", personKey)}}
 
+// comparisonLimit is comparing readings, thirty a minute on a counter of its own: on the
+// person's one counter, opening a page of charts would use up their messages to the
+// assistant.
+var comparisonLimit = api.Throttle{Rules: []api.Rule{api.PerMinute(30, "user", func(r *web.Request) string { return "comparison:" + personKey(r) })}}
+
 // Operations is every operation this build has a route for. A route here is open only
 // once its operation is on the gate list (conformance/ported.json); everything else
 // in the contract is answered by the gate before a route is looked for.
@@ -423,6 +428,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/records", Handler: devices.MeasurementRecords, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/state-history", Handler: devices.MeasurementStateHistory, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/increase", Handler: devices.MeasurementIncrease, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/measurements/comparison", Handler: devices.MeasurementComparison, SignedIn: true, Organization: true, Throttle: &comparisonLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/overview", Handler: devices.Overview, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/connectivity", Handler: devices.DeviceConnectivity, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices", Handler: devices.StoreDevice, SignedIn: true, Organization: true},

@@ -14,7 +14,9 @@ import type {
   HistoryRecordsPage,
   StateHistory,
   CounterBucket,
+  ComparisonQuery,
   CounterIncrease,
+  MeasurementComparison,
   UnitCatalogue,
   Site,
   SiteInput,
@@ -2743,6 +2745,12 @@ export class ApiClient {
     return this.data<CounterIncrease>(
       this.devicePath(org, id) + "/measurements/increase?" + search,
       "GET", undefined, signal,
+    )
+  }
+  /** Two to four readings over one period, or one reading over several (spec 045). It changes nothing. */
+  compareMeasurements(org: string, query: ComparisonQuery, signal?: AbortSignal) {
+    return this.data<MeasurementComparison>(
+      `/api/v1/organizations/${encodeURIComponent(org)}/measurements/comparison`, "POST", query, signal,
     )
   }
   /** The device's offline-alert settings and what the runtime knows about its connectivity (spec 018). */

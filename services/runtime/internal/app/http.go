@@ -86,6 +86,7 @@ func (a *Application) Handler() http.Handler {
 	internal.HandleFunc("GET /internal/measurements/records", a.historyRecordsHTTP)
 	internal.HandleFunc("GET /internal/measurements/state-history", a.stateHistoryHTTP)
 	internal.HandleFunc("GET /internal/measurements/increase", a.counterIncreaseHTTP)
+	internal.HandleFunc("GET /internal/measurements/summary", a.summaryHTTP)
 	internal.HandleFunc("GET /internal/status", a.statusHTTP)
 	internal.HandleFunc("GET /internal/connectivity", a.connectivityHTTP)
 	internal.HandleFunc("POST /internal/rules/checkpoint/rebaseline", a.rebaselineRules)
@@ -597,6 +598,44 @@ func (a *Application) counterIncreaseHTTP(w http.ResponseWriter, r *http.Request
 		return
 	}
 	respond(w, 200, map[string]any{"data": increase})
+}
+
+// summaryHTTP reports one numeric reading over a range as sums and counts, split at a
+// limit when one is given, for comparisons (spec 045).
+func (a *Application) summaryHTTP(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	from, to, rangeError := historyWindow(q)
+	var limit *float64
+	if raw := q.Get("limit"); raw != "" {
+		value, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsInf(value, 0) || math.IsNaN(value) {
+			rangeError = errors.New("invalid limit")
+		}
+		limit = &value
+	}
+	if rangeError != nil {
+		respond(w, 422, map[string]string{"message": "invalid summary request"})
+		return
+	}
+	if !to.After(from) {
+		respond(w, 200, map[string]any{"data": storage.Summary{From: from, To: to}})
+		return
+	}
+	summary, err := a.Store.Summary(r.Context(), q.Get("organization_uuid"), q.Get("device_uuid"), q.Get("parameter_uuid"), from, to, limit)
+	if err != nil {
+		if errors.Is(err, storage.ErrUnitChanged) {
+			respond(w, 422, map[string]string{"message": err.Error()})
+			return
+		}
+		a.Logger.Warn("summary query failed", "error", err)
+		if storage.IsQueryTimeout(err) {
+			respond(w, 504, map[string]string{"message": rangeTooSlow})
+			return
+		}
+		respond(w, 503, map[string]string{"message": "the measurement summary is unavailable"})
+		return
+	}
+	respond(w, 200, map[string]any{"data": summary})
 }
 
 func sameUnit(a, b *string) bool {

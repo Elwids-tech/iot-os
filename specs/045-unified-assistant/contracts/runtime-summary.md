@@ -50,33 +50,43 @@ otherwise use up the message limit. POST because the request is a document; it c
  "limit": 8, "bucket": "1d"}
 ```
 
-- 2 to 4 series: different devices over one period, or one device over two periods.
+- 2 to 4 series: readings over one period, or one reading of one device over several. The same
+  reading and period twice is refused.
 - All of one unit and one kind (number, counter or state), or 422 naming the ones that
-  differ. `limit` is for numbers, `bucket` for counters.
-- Buckets start where the device's day starts, in its site's time zone.
+  differ. `limit` is for numbers, `bucket` (`1h`, `1d`, `1w`, `1mo`, `1y`; a day when left
+  out) for counters. More than 400 buckets in a series is refused.
+- Buckets start where the device's day starts, in its own time zone.
 - A device the person may not see gives the answer of one that does not exist: 404.
 
 ```json
 {"data": {
-  "kind": "number", "unit": "kW", "limit": 8,
+  "kind": "number", "unit": "kW", "limit": 8, "bucket": null,
   "series": [{"device": {"uuid": "…", "name": "…"}, "parameter": {"uuid": "…", "name": "Active power"},
      "from": "…", "to": "…", "timezone": "Europe/London", "covered_percent": 99.9,
      "last_reading_at": "…"}],
   "figures": [
     {"key": "average", "unit": "kW", "values": [14.2, 11.6], "difference": -2.6, "difference_percent": -18.3},
-    {"key": "average_over_time", "unit": "kW", "values": [14.2, 11.6], "difference": -2.6, "difference_percent": -18.3}],
-  "notes": [{"code": "time_zones_differ", "message": "…"}]}}
+    {"key": "time_above", "unit": "s", "values": [50400, 30000], "texts": ["14 h", "8 h 20 min"],
+     "difference": -20400, "difference_text": "-5 h 40 min", "difference_percent": -40.5}],
+  "notes": [{"code": "low_coverage", "series": 1, "message": "…"}]}}
 ```
 
 Figure keys:
 
 | Kind | Keys |
 | --- | --- |
-| number | `average`, `average_over_time`, `lowest`, `highest`; with a limit `time_above`, `time_below`, `average_above`, `average_below`, `times_above` |
-| counter | `total`, `average_per_bucket`, `highest_bucket`, `lowest_bucket`, and `buckets` with each one's start |
-| state | `time_in:<value>` for each value, `changes` |
+| number | `average`, `average_over_time`, `lowest`, `highest`; with a limit `time_above`, `time_below`, `average_above`, `average_below`, `times_above` (how often it rose above) |
+| counter | `total`, `average_per_bucket`, `highest_bucket`, `lowest_bucket`; the buckets themselves are in each series, as `buckets` |
+| state | `time_in:<value>` for each value, with its `label`; `changes` |
 
-`difference` is given for two series, second minus first, and is null when either value is
-missing. Percent is null when the first value is zero. Notes: `time_zones_differ`,
-`low_coverage` (a series covers less than 90%), `averages_differ` (the two by more than 5%),
-`range_shortened` (older than the readings kept), `partial_bucket`.
+- `difference` is given for two series, second minus first, and is null when either value is
+  missing. Percent is null when the first value is zero.
+- Durations are in seconds with `texts` in words, so nobody has to convert them.
+- Values from 100 up have two decimals, smaller ones four significant digits, percentages one
+  decimal. Differences are taken before rounding.
+- A bucket cut by the period counts in the total only, unless every bucket is cut.
+- `last_reading_at` is null for a state, whose history gives times in each state, not readings.
+- Notes, each with the place of the series it is about or null for all: `time_zones_differ`,
+  `low_coverage` (readings for less than 90% of the period so far), `averages_differ` (the two
+  by more than 5%), `range_shortened` (older than the readings kept), `partial_bucket`,
+  `changes_not_counted` (a state that changed too often for its timeline to be complete).
