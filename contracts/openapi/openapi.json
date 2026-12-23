@@ -22045,7 +22045,7 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "x-schema-status": "pending",
-        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content."
+        "description": "A conversation with its messages, files, proposals and `subjects`. It opens for the person it belongs to; a subject they may no longer use has `allowed: false`, no target and no state, and its proposals come without their content. Each proposal names its subject in `subject_id`."
       },
       "delete": {
         "operationId": "assistant.destroy",
@@ -23412,7 +23412,8 @@
                 "automation",
                 "help",
                 "adapter",
-                "onboarding"
+                "onboarding",
+                "all"
               ]
             }
           }
@@ -23448,7 +23449,8 @@
         ],
         "x-audience": "organization",
         "x-organization-scoped": true,
-        "x-schema-status": "pending"
+        "x-schema-status": "pending",
+        "description": "Whether the assistant answers here, its provider and the files it takes. `scope=all` adds `kinds`: which of `general`, `onboarding`, `profile` and `automation` it may do for this person. Another scope answers for that kind alone."
       }
     },
     "/v1/organizations/{organization}/bulk-onboardings/{run}": {

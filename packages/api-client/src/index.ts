@@ -3157,6 +3157,10 @@ export class ApiClient {
   helpMessage(org: string, id: string, input: { request_id: string; text: string; page_context: string }) {
     return this.data<import("./help").HelpRun>(this.assistantPath(org, id, "/messages"), "POST", input)
   }
+  /** The assistant for every kind of work (spec 045). */
+  assistantAvailability(org: string) {
+    return this.data<import("./assistant").AssistantAvailability>(this.assistantPath(org, undefined, "/settings?scope=all"))
+  }
   assistantSettings(org: string) {
     return this.data<import("./assistant").AssistantSettings>(
       this.assistantPath(org, undefined, "/settings"),

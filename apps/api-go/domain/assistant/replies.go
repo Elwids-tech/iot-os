@@ -226,7 +226,7 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 			return nil, err
 		}
 	}
-	if c.Scope == "help" && !settings.From(ctx).Assistant.HelpEnabled {
+	if c.Scope == "help" && x.Evidence == nil && !settings.From(ctx).Assistant.HelpEnabled {
 		return nil, errors.New("Ask Help unavailable.")
 	}
 	agent, err := a.agent()

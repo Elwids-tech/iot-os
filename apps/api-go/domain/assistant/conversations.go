@@ -265,7 +265,34 @@ func provided(r *web.Request) (*php.Object, bool, error) {
 const maxFileBytes = php.Int(10240 * 1024)
 
 // Panel is `assistant.settings`: whether the assistant answers, and what it may do.
-func Panel(r *web.Request) *web.Response { return panelOrList(r, true) }
+func Panel(r *web.Request) *web.Response {
+	if api.Query(r)["scope"] == "all" {
+		return panelOfAll(r)
+	}
+
+	return panelOrList(r, true)
+}
+
+// panelOfAll says whether the assistant answers here, and which kinds of work it may do for
+// this person (spec 045).
+func panelOfAll(r *web.Request) *web.Response {
+	provider, configured, err := provided(r)
+	if err != nil {
+		return failed(r, err)
+	}
+	in := access.In(r.Context())
+	kinds := object("general", settings.From(r).Assistant.HelpEnabled)
+	for _, kind := range []string{"onboarding", "profile", "automation"} {
+		_, _, refused, err := opening(r, in, kind, nil)
+		if err != nil {
+			return failed(r, err)
+		}
+		kinds.Set(kind, refused == nil)
+	}
+
+	return respondData(object("enabled", configured, "provider", provider, "kinds", kinds,
+		"supported_extensions", supportedExtensions, "max_file_bytes", maxFileBytes), http.StatusOK)
+}
 
 // Index is `assistant.index`: the person's conversations, latest first. `scope=all` is
 // every one of them, whatever it covers, with search and pages (spec 045); another scope,
@@ -286,6 +313,9 @@ type after struct {
 	At string `json:"at"`
 	ID string `json:"id"`
 }
+
+// untitled is what a conversation is called until something is asked in it.
+const untitled = "New conversation"
 
 // listAll is one list of the person's conversations: `query` searches their titles and
 // messages, `subject_kind` and `subject_uuid` find the ones about a thing.
@@ -459,7 +489,7 @@ func startsWith(fields *php.Object) *web.Response {
 	if kind == "general" {
 		kind = "help"
 		if fields.Values["title"] == nil {
-			fields.Set("title", "New conversation")
+			fields.Set("title", untitled)
 		}
 	}
 	fields.Set("scope", kind)
@@ -762,6 +792,14 @@ func Show(r *web.Request) *web.Response {
 
 		return !may[*subject]
 	}
+	// A proposal an older release made has no subject of its own: it is the conversation's.
+	subjectOr := func(subject *string) string {
+		if subject == nil {
+			return c.SubjectID
+		}
+
+		return *subject
+	}
 	runs, err := runsOf(r, c.ID)
 	if err != nil {
 		return failed(r, err)
@@ -816,7 +854,8 @@ func Show(r *web.Request) *web.Response {
 		}
 		proposalList = append(proposalList, object("id", p.ID, "section", p.Section, "summary", p.Summary, "status", p.Status,
 			"draft_revision", p.DraftRevision, "content_hash", p.ContentHash, "changes", decoded(p.Changes), "before", decoded(p.Before),
-			"evidence", decoded(p.Evidence), "diagnostics", decoded(p.Diagnostics), "result", decoded(p.Result), "created_at", stampOrNull(p.CreatedAt)))
+			"evidence", decoded(p.Evidence), "diagnostics", decoded(p.Diagnostics), "result", decoded(p.Result), "created_at", stampOrNull(p.CreatedAt),
+			"subject_id", subjectOr(p.SubjectID)))
 	}
 	data := c.data()
 	if held(nil) {
@@ -832,7 +871,7 @@ func Show(r *web.Request) *web.Response {
 	data.Set("proposals", proposalList)
 	data.Set("onboarding_state", decoded(c.OnboardingState))
 	if onboards {
-		list, err := adapterProposals(r, c, held)
+		list, err := adapterProposals(r, c, held, subjectOr)
 		if err != nil {
 			return failed(r, err)
 		}
@@ -849,7 +888,7 @@ func Show(r *web.Request) *web.Response {
 
 // adapterProposals is OnboardingProposals::list: the person's adapter proposals in the
 // conversation, oldest first, fifty at most.
-func adapterProposals(ctx context.Context, c *conversation, held func(*string) bool) (php.List, error) {
+func adapterProposals(ctx context.Context, c *conversation, held func(*string) bool, subjectOr func(*string) string) (php.List, error) {
 	found, err := db.Select[struct {
 		UUID            string
 		Kind            string
@@ -885,7 +924,8 @@ func adapterProposals(ctx context.Context, c *conversation, held func(*string) b
 		list = append(list, object("uuid", p.UUID, "kind", p.Kind, "name", p.Name, "artifact_uuid", p.ArtifactUUID, "code", p.Code,
 			"source", decoded(p.Source), "fixtures", decoded(p.Fixtures), "removed_fixtures", decoded(p.RemovedFixtures), "summary", p.Summary,
 			"evidence", decoded(p.Evidence), "content_hash", p.ContentHash, "draft_revision", p.DraftRevision, "status", p.Status,
-			"adapter_uuid", p.AdapterUUID, "adapter_name", p.AdapterName, "created_at", api.TimeOrNull(p.CreatedAt)))
+			"adapter_uuid", p.AdapterUUID, "adapter_name", p.AdapterName, "created_at", api.TimeOrNull(p.CreatedAt),
+			"subject_id", subjectOr(p.SubjectID)))
 	}
 
 	return list, nil

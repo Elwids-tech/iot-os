@@ -767,7 +767,7 @@ export function FetchNow({
                 <AlertTitle>Fetch now limit reached</AlertTitle>
                 <AlertDescription>
                   Fetch now runs at most 6 times a minute per adapter, shared with
-                  the onboarding assistant. Try again in a minute.
+                  the assistant. Try again in a minute.
                 </AlertDescription>
               </Alert>
             ) : (

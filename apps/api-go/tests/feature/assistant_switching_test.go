@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -153,6 +154,85 @@ func Test_assistant_reply_changes_work_once(t *testing.T) {
 		if kept := value[string](t, client, `select outcome || ' ' || reason from public.assistant_activity where run_id = ?::uuid`, reply.id); kept != "refused "+each.code {
 			t.Errorf("%s: kept as %s", name, kept)
 		}
+	}
+}
+
+// Onboarding waits while something else is asked (spec 045 US2): its questions, its proposal
+// and what it remembers stay as they were, and the proposal then applies.
+func Test_assistant_onboarding_waits_for_a_question_about_the_portal(t *testing.T) {
+	client, provider := scriptedTalks(t, nil)
+	admin := signedInPerson(t, client, "admin@example.test")
+	talk := talkTo(t, admin)
+	artifact := value[string](t, client, `select a.uuid::text from public.device_profile_artifacts a join public.device_profiles p on p.id = a.device_profile_id
+		join public.organizations o on o.id = p.organization_id where o.uuid = '5e4df502-c1d7-437b-a9a5-0a82240b21dc' and a.status = 'active' order by a.id desc limit 1`)
+	onboards := func(action, arguments string) called {
+		return called{"OnboardingTools", map[string]any{"action": action, "arguments_json": arguments}}
+	}
+	provider.writes(ask(t, admin, talk, "We have WM-200 water meters", map[string]any{"work": map[string]any{"kind": "onboarding"}}),
+		said{calls: []called{onboards("propose_adapter", `{"mode":"create","name":"WM-200 meters","artifact_uuid":"`+artifact+`","source":{"type":"platform","topics":["meters/+/telemetry"]},"summary":"A data source for the meters"}`)}, in: 10, out: 5},
+		said{calls: []called{onboards("ask_questions", `{"questions":[{"id":"units","prompt":"Which unit is the flow in?","required":true,"options":["L/min"]}]}`)}, in: 10, out: 5},
+		said{text: "Is the flow in litres?", in: 10, out: 5})
+	kept := func() string {
+		return value[string](t, client, `select coalesce(s.state::text, '-') || ' ' || coalesce(s.sdk_conversation_id::text, '-') || ' ' || coalesce(s.device_adapter_id::text, '-') || ' ' ||
+			(select string_agg(p.uuid::text || p.status || p.content_hash, ',') from public.device_adapter_proposals p where p.subject_id = s.id)
+			from public.assistant_subjects s where s.conversation_id = ?::uuid and s.kind = 'onboarding'`, talk)
+	}
+	before := kept()
+	if !strings.Contains(before, "Which unit is the flow in?") || !strings.Contains(before, "pending") {
+		t.Fatalf("onboarding left %s", before)
+	}
+
+	left := provider.writes(ask(t, admin, talk, "How do I share a dashboard?", map[string]any{"work": map[string]any{"kind": "general"}}), said{text: "Open **Share**.", in: 10, out: 5})
+	if left.Kind != "general" || left.Status != "completed" {
+		t.Errorf("the question left %+v", left)
+	}
+	if after := kept(); after != before {
+		t.Errorf("after the question onboarding is\n%s\nnot\n%s", after, before)
+	}
+
+	subject := value[string](t, client, `select id::text from public.assistant_subjects where conversation_id = ?::uuid and kind = 'onboarding'`, talk)
+	left = provider.writes(ask(t, admin, talk, "Which unit is the flow in?\nL/min", map[string]any{"subject_id": subject, "answers": []any{map[string]any{"id": "units", "answer": "L/min"}}}),
+		said{text: "Then review the data source.", in: 10, out: 5})
+	if left.Kind != "onboarding" {
+		t.Errorf("the answer left %+v", left)
+	}
+	// It goes on where it was, told of the question in between.
+	if asked := provider.raw[0]; !strings.Contains(asked, "We have WM-200 water meters") || !strings.Contains(asked, "Is the flow in litres?") || !strings.Contains(asked, "How do I share a dashboard?") {
+		t.Errorf("onboarding went on with %s", asked)
+	}
+
+	var proposal struct{ UUID, Hash string }
+	if _, err := fmt.Sscan(value[string](t, client, `select uuid::text || ' ' || content_hash from public.device_adapter_proposals where conversation_id = ?::uuid`, talk), &proposal.UUID, &proposal.Hash); err != nil {
+		t.Fatal(err)
+	}
+	answers(t, admin.Send(http.MethodPost, acmeTalks+"/"+talk+"/adapter-proposals/"+proposal.UUID+"/decision",
+		map[string]any{"action": "apply", "content_hash": proposal.Hash, "request_id": "a5c0ffee-0000-4000-8000-0000000002e1"}, nil), http.StatusOK, `"applied"`, "WM-200 meters")
+	if about := value[string](t, client, `select a.name from public.assistant_subjects s join public.device_adapters a on a.id = s.device_adapter_id where s.id = ?::uuid`, subject); about != "WM-200 meters" {
+		t.Errorf("onboarding is about %s", about)
+	}
+}
+
+// A conversation goes by its first question, until a person names it.
+func Test_assistant_conversation_goes_by_its_first_question(t *testing.T) {
+	client, provider := scriptedTalks(t, nil)
+	admin := signedInPerson(t, client, "admin@example.test")
+	called := func(talk string) string {
+		return value[string](t, client, `select title from public.assistant_conversations where id = ?::uuid`, talk)
+	}
+	talk := talkTo(t, admin)
+	provider.writes(ask(t, admin, talk, "How do I share a dashboard with the people who only work the night shift at the plant?\nThanks", nil), said{text: "Open **Share**.", in: 10, out: 5})
+	if name := called(talk); name != "How do I share a dashboard with the people who only work the night…" {
+		t.Errorf("the conversation is called %q", name)
+	}
+	provider.writes(ask(t, admin, talk, "And with everyone?", nil), said{text: "Choose **Everyone**.", in: 10, out: 5})
+	if name := called(talk); !strings.HasPrefix(name, "How do I share") {
+		t.Errorf("a later question renamed it to %q", name)
+	}
+	named := talkTo(t, admin)
+	answers(t, admin.Send(http.MethodPatch, acmeTalks+"/"+named, map[string]any{"title": "New conversation"}, nil), http.StatusOK)
+	provider.writes(ask(t, admin, named, "How do I invite someone?", nil), said{text: "Open **Members**.", in: 10, out: 5})
+	if name := called(named); name != "New conversation" {
+		t.Errorf("a person's name became %q", name)
 	}
 }
 

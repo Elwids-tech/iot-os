@@ -91,6 +91,13 @@ func Test_assistant_general_reply_when_help_is_off(t *testing.T) {
 	if reply := ask(t, admin, talk, "How do I share?", nil); reply.status != http.StatusServiceUnavailable || !strings.Contains(reply.body, "Ask Help is unavailable") {
 		t.Errorf("a question answered %d: %s", reply.status, reply.body)
 	}
+	// A captured sample is explained all the same, as the telemetry viewer always could.
+	const capture, sample = "a5c0ffee-0000-4000-8000-00000000ca01", "a5c0ffee-0000-4000-8000-00000000ca02"
+	provider.captures[capture+" 5e4df502-c1d7-437b-a9a5-0a82240b21dc"] = `{"data":{"samples":[{"id":"` + sample + `","topic":"line/1"}]}}`
+	about := map[string]any{"evidence": map[string]any{"kind": "capture", "capture_uuid": capture, "message_id": sample}}
+	if left := provider.writes(ask(t, admin, talk, "Why was this rejected?", about), said{text: "It was too old.", in: 10, out: 5}); left.Status != "completed" || left.Answer != "It was too old." {
+		t.Errorf("a sample's question left %+v", left)
+	}
 	left := provider.writes(ask(t, admin, talk, "Add a group", map[string]any{"work": map[string]any{"kind": "profile", "uuid": meterProfile}}),
 		said{calls: []called{{"switch_work", map[string]any{"kind": "general", "reason": "A question."}}}, in: 10, out: 5}, said{text: "Which group?", in: 10, out: 5})
 	if left.Status != "completed" || left.Kind != "profile" || !strings.Contains(provider.raw[1], `\"code\":\"permission\"`) {

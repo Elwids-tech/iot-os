@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
+import { mockAssistant, mockRun, openConversation } from "./assistant-mock"
 
 // The assistant's firmware offer card (spec 027 US5), against a mocked API.
 const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a"
@@ -22,13 +23,7 @@ const targets = [
   { id: "linux", name: "Linux or macOS", kind: "built", roles: ["direct", "gateway"], toolchain: "CMake 3.31" },
   { id: "esp32-esp-idf", name: "ESP32 (ESP-IDF)", kind: "built", roles: ["direct", "gateway"], toolchain: "ESP-IDF v5.4.1" },
 ]
-const run = {
-  id: "r-1", request_id: "q-1", status: "completed", prompt: "I want to write ESP32 firmware for the water meter.",
-  answer: "Here is a starter for the Water meter on ESP32.", source_ids: [], usage: null, cost_usd: 0.01,
-  error_code: null, error_message: null, created_at: ago(120),
-}
-
-async function setup(page: Page, { enabled = true, role = "direct" } = {}) {
+async function setup(page: Page, { enabled = true, role = "direct", kind = "profile" as "profile" | "onboarding" } = {}) {
   const state = { errors: [] as string[], starters: [] as Record<string, unknown>[] }
   page.on("pageerror", (error) => state.errors.push(error.message))
   page.on("console", (message) => {
@@ -45,10 +40,6 @@ async function setup(page: Page, { enabled = true, role = "direct" } = {}) {
     },
   }
   const offer = { profile_uuid: profileId, target: "esp32-esp-idf", role, at: ago(100) }
-  const conversation = (scope: "profile" | "onboarding") => ({
-    id: `c-${scope}`, title: "Water meter firmware", scope, profile_uuid: scope === "profile" ? profileId : null,
-    profile_name: scope === "profile" ? "Water meter" : null, adapter_uuid: null, updated_at: ago(100),
-  })
   await page.route("**/api/**", async (route) => {
     const request = route.request(),
       url = new URL(request.url()),
@@ -66,25 +57,6 @@ async function setup(page: Page, { enabled = true, role = "direct" } = {}) {
     if (path.endsWith("/context")) return json({ data: context })
     if (path.endsWith("/help/page"))
       return json({ data: { key: url.searchParams.get("context"), title: "Help", overview: "help", articles: [] } })
-    if (path.endsWith("/assistant/settings")) {
-      const scope = url.searchParams.get("scope")
-      return json({
-        data: scope === "help"
-          ? { enabled }
-          : { enabled, provider: { label: "OpenAI" }, capabilities, schema: {}, supported_extensions: [], max_file_bytes: 100000 },
-      })
-    }
-    if (path.endsWith("/assistant/conversations"))
-      return json({ data: [conversation(url.searchParams.get("scope") === "onboarding" ? "onboarding" : "profile")] })
-    const scope = path.endsWith("/assistant/conversations/c-profile") ? "profile" : path.endsWith("/assistant/conversations/c-onboarding") ? "onboarding" : null
-    if (scope)
-      return json({
-        data: {
-          ...conversation(scope), runs: [run], sources: [], proposals: [], adapter_proposals: [],
-          onboarding_state: { firmware_offer: offer }, cursor: 0,
-        },
-      })
-    if (path.endsWith("/events")) return json({ data: { events: [], active: false } })
     if (path.endsWith("/firmware/targets")) return json({ data: targets })
     if (path.endsWith("/firmware/starters") && request.method() === "POST") {
       state.starters.push(request.postDataJSON())
@@ -100,22 +72,30 @@ async function setup(page: Page, { enabled = true, role = "direct" } = {}) {
     if (path.endsWith("/device-adapters")) return json({ data: [], tenant: null, capabilities: context.capabilities.devices })
     return page1([])
   })
+  await mockAssistant(page, {
+    enabled,
+    conversations: [
+      {
+        id: "c-1", title: "Water meter firmware", kind, updated_at: ago(100),
+        profile_uuid: kind === "profile" ? profileId : null, profile_name: kind === "profile" ? "Water meter" : null,
+        runs: [mockRun("r-1", "I want to write ESP32 firmware for the water meter.", "Here is a starter for the Water meter on ESP32.", { created_at: ago(120) })],
+        detail: () => ({ state: { firmware_offer: offer } }),
+      },
+    ],
+  })
   return state
 }
 
-async function openConversation(page: Page, region: string) {
-  await page.locator('[data-slot="page-header"]').first().getByRole("button", { name: "Assistant", exact: true }).click()
-  const chat = page.getByRole("complementary", { name: "Assistant", exact: true }).getByRole("region", { name: region })
-  await chat.getByRole("combobox", { name: "Conversation" }).click()
-  await page.getByRole("option", { name: "Water meter firmware" }).click()
-  await expect(chat.getByText("Here is a starter for the Water meter on ESP32.")).toBeVisible()
-  return chat
+async function openOffer(page: Page) {
+  const panel = await openConversation(page, "Water meter firmware")
+  await expect(panel.getByText("Here is a starter for the Water meter on ESP32.")).toBeVisible()
+  return panel
 }
 
-test("the profile assistant's card downloads the starter in one press", async ({ page }) => {
+test("the firmware card in a profile's conversation downloads the starter in one press", async ({ page }) => {
   const state = await setup(page)
   await page.goto(`${base}/device-profiles/${profileId}`)
-  const chat = await openConversation(page, "Profile assistant")
+  const chat = await openOffer(page)
 
   await expect(chat.getByText("ESP32 (ESP-IDF) starter for Water meter")).toBeVisible()
   const download = page.waitForEvent("download")
@@ -124,14 +104,14 @@ test("the profile assistant's card downloads the starter in one press", async ({
   expect(state.starters).toEqual([{ target: "esp32-esp-idf", role: "direct", node_artifact_uuid: artifactId }])
   await expect(chat.getByRole("status").filter({ hasText: "Downloaded." })).toBeVisible()
   await page.waitForFunction(() => document.getAnimations().length === 0)
-  expect((await new AxeBuilder({ page }).include('[aria-label="Profile assistant"]').analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).include('[role="region"][aria-label="Conversation"]').analyze()).violations).toEqual([])
   expect(state.errors).toEqual([])
 })
 
-test("the onboarding assistant's card builds a gateway starter behind the health profile", async ({ page }) => {
-  const state = await setup(page, { role: "gateway" })
+test("the firmware card in an onboarding conversation builds a gateway starter behind the health profile", async ({ page }) => {
+  const state = await setup(page, { role: "gateway", kind: "onboarding" })
   await page.goto(`${base}/devices/onboard`)
-  const chat = await openConversation(page, "Onboarding assistant")
+  const chat = await openOffer(page)
 
   await expect(chat.getByText("ESP32 (ESP-IDF) starter for Water meter")).toBeVisible()
   await expect(chat).toContainText("For a gateway that reads devices of this profile")
@@ -145,7 +125,7 @@ test("the onboarding assistant's card builds a gateway starter behind the health
 test("nothing is offered while the assistant is disabled", async ({ page }) => {
   const state = await setup(page, { enabled: false })
   await page.goto(`${base}/device-profiles/${profileId}`)
-  const chat = await openConversation(page, "Profile assistant")
+  const chat = await openOffer(page)
 
   await expect(chat.getByText("Assistant unavailable")).toBeVisible()
   await expect(chat.getByText("ESP32 (ESP-IDF) starter for Water meter")).toHaveCount(0)

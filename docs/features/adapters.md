@@ -338,9 +338,8 @@ source, the decoder and the devices it feeds at a glance, each opening its tab
 when a saved draft is not live yet. The header names a source or publisher only
 when it is not connected.
 
-The **device onboarding assistant**
-([assistant](assistant.md#device-onboarding-assistant)) walks the same steps in the
-workspace panel: **Ask the assistant** beside the steps during setup, in the
+The **assistant**
+([onboarding](assistant.md#device-onboarding)) walks the same steps beside the page: **Ask the assistant** beside the steps during setup, in the
 adapter's ⋯ menu once it is live, or the header **Assistant** on any adapter page.
 
 1. Create an adapter: pick a published profile and name the reusable device-type
@@ -356,7 +355,7 @@ adapter's ⋯ menu once it is live, or the header **Assistant** on any adapter p
    request with its credentials, checked with **Fetch now**.
 3. Capture samples: webhook deliveries, Fetch now records and discovered sources can
    be added to the fixtures in one click, with the input fields the decoder will see.
-4. Write the decoder, or let the onboarding assistant draft it from the samples and
+4. Write the decoder, or let the assistant draft it from the samples and
    documentation. Assistant changes are proposals you apply to the draft; the
    assistant cannot deploy.
 5. Test the exact revision. Only a revision that passed its test can be deployed.
@@ -386,7 +385,7 @@ adapter's ⋯ menu once it is live, or the header **Assistant** on any adapter p
    device online nor trigger automations, which start after them. The same **Activate** appears
    wherever the source shows up: the adapter's Devices tab, **Discovery** and
    **Add device** (which list it by serial, not by its `src-…` Sparkplug ID), and the
-   onboarding assistant once serials are waiting. Adapter sources never go through
+   assistant once serials are waiting. Adapter sources never go through
    manual mapping: the device configuration page does not offer them, and the API
    refuses them for a device not activated through the adapter, so readings always
    keep their installation and adapter revision.

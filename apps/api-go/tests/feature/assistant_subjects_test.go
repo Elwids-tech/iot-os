@@ -63,6 +63,7 @@ type shownTalk struct {
 	Runs             []struct{ Prompt, Answer string }
 	Proposals        []struct {
 		ID, Status, Summary string
+		SubjectID           string `json:"subject_id"`
 		Changes             []any
 		Before              any
 	}
@@ -221,6 +222,13 @@ func Test_assistant_subjects_open_for_their_person_only(t *testing.T) {
 		answers(t, viewer.Send(sent.method, acmeTalks+"/"+profileTalk+sent.path, sent.body, nil), http.StatusNotFound)
 		elsewhere := strings.Replace(acmeTalks, "5e4df502-c1d7-437b-a9a5-0a82240b21dc", "273b9281-7968-4d18-bac3-c5c9c9bedf5b", 1)
 		answers(t, admin.Send(sent.method, elsewhere+"/"+profileTalk+sent.path, sent.body, nil), http.StatusNotFound)
+	}
+
+	// Each proposal names its own work.
+	for _, each := range openTalk(t, admin, profileTalk).Proposals {
+		if mine := each.Summary == "Alert on the pump"; mine != (each.SubjectID == secondSubject) || !mine && each.SubjectID != profileTalk {
+			t.Errorf("the proposal %q belongs to %s", each.Summary, each.SubjectID)
+		}
 	}
 
 	// Without the subject's permission what was said stays, and nothing it held is shown.
@@ -444,5 +452,47 @@ func Test_v1_admin_organizations_destroy_DeletesWhatSubjectsRemember(t *testing.
 	answers(t, signedInPerson(t, client, "manager@example.test").Send(http.MethodDelete, doomedConfirmed, nil, nil), http.StatusNoContent)
 	if left := value[int](t, client, `select (select count(*) from public.agent_conversations where title = 'Doomed') + (select count(*) from public.agent_conversation_messages where agent = 'x')`); left != 0 {
 		t.Errorf("%d remembered conversations and messages are left", left)
+	}
+}
+
+// The assistant for every kind of work says which of them it may do for the person.
+func Test_assistant_settings_of_every_kind(t *testing.T) {
+	kinds := func(client *laraveltest.Client, email string) string {
+		t.Helper()
+		res := signedInPerson(t, client, email).Send(http.MethodGet, strings.TrimSuffix(acmeTalks, "/conversations")+"/settings?scope=all", nil, nil)
+		answers(t, res, http.StatusOK)
+		var body struct {
+			Data struct {
+				Enabled  bool
+				Provider struct{ Label string }
+				Kinds    map[string]bool
+				Files    int64 `json:"max_file_bytes"`
+			}
+		}
+		if err := json.Unmarshal([]byte(res.Body), &body); err != nil {
+			t.Fatal(err)
+		}
+		if !body.Data.Enabled || body.Data.Provider.Label == "" || body.Data.Files == 0 || len(body.Data.Kinds) != 4 {
+			t.Errorf("%s is told %s", email, res.Body)
+		}
+		may := []string{}
+		for _, kind := range []string{"general", "onboarding", "profile", "automation"} {
+			if body.Data.Kinds[kind] {
+				may = append(may, kind)
+			}
+		}
+
+		return strings.Join(may, " ")
+	}
+	client := assistantTalks(t)
+	if may := kinds(client, "admin@example.test"); may != "general onboarding profile automation" {
+		t.Errorf("an administrator may: %s", may)
+	}
+	if may := kinds(client, "viewer@example.test"); may != "general" {
+		t.Errorf("a viewer may: %s", may)
+	}
+	exec(t, client, `update public.automation_settings set enabled = false`)
+	if may := kinds(client, "admin@example.test"); may != "general onboarding profile" {
+		t.Errorf("with automations off an administrator may: %s", may)
 	}
 }

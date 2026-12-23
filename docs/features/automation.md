@@ -281,7 +281,7 @@ evaluation of the period reduced to each step's status and `out` value, at most
 that evaluation (`GET {w}/timeline/{evaluation}`): its trigger (telemetry or timer),
 deployed generation and revision, inputs, outputs and why steps were false, unknown,
 suppressed or triggered. Editing a draft never rewrites history. **Explain this execution** opens the assistant on a
-stored snapshot of that evaluation ([assistant](assistant.md#automation-assistant)).
+stored snapshot of that evaluation ([assistant](assistant.md#automations)).
 
 Actions leave the runtime as `automation.intent.v1` events.
 `automation-worker` ([`automationworker.go`](../../apps/api-go/domain/devices/automationworker.go))

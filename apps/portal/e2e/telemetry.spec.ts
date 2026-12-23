@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
+import { mockAssistant, mockRun } from "./assistant-mock"
 const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a",
   id = "11111111-1111-4111-8111-111111111111",
   gateway = "22222222-2222-4222-8222-222222222222",
@@ -128,18 +129,6 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
         ],
         meta: { current_page: 1, last_page: 1, total: 1 },
       })
-    if (p.endsWith("/diagnose"))
-      return json({
-        data: {
-          explanation: "The applied offset adds 0.8 °C.",
-          evidence_ids: [sampleId],
-          sample_ids: [sampleId],
-          suggested_review:
-            "Confirm the reference temperature before changing the offset.",
-          next_check: "Compare against a reference thermometer.",
-          changes_applied: false,
-        },
-      })
     if (p.endsWith("/telemetry-captures")) {
       if (m === "POST") {
         started = true
@@ -166,6 +155,10 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
       data: [],
       meta: { total: 0, current_page: 1, last_page: 1 },
     })
+  })
+  const { requests } = await mockAssistant(page, {
+    onMessage: (_, asked) =>
+      mockRun("r-1", asked.text, "The applied offset adds 0.8 °C. Confirm the reference temperature first."),
   })
   await page.goto(`/organizations/${org}/telemetry`)
   await expect(
@@ -198,19 +191,16 @@ test("capture, filtering, stage evidence, AI review, suspension and export", asy
     page.getByRole("cell", { name: "× 1 + 0.8", exact: true }),
   ).toBeVisible()
   await page.getByRole("tab", { name: "AI troubleshoot", exact: true }).click()
-  await page
-    .getByLabel("Ask about this sample", { exact: true })
-    .fill("Why is the stored temperature higher?")
-  await page.getByRole("button", { name: "Analyze", exact: true }).click()
-  await expect(page.getByText("The applied offset adds 0.8 °C.")).toBeVisible()
-  await page.getByRole("button", { name: "Review suggested change" }).click()
-  await expect(
-    page.getByRole("link", { name: "Open device configuration" }),
-  ).toHaveAttribute(
-    "href",
-    `/organizations/${org}/devices/${device}/configuration`,
-  )
-  await page.getByRole("button", { name: "Dismiss", exact: true }).click()
+  await page.getByLabel("Question", { exact: true }).fill("Why is the stored temperature higher?")
+  await page.getByRole("button", { name: "Ask", exact: true }).click()
+  // The question goes to the one conversation, with a reference to the sample and none of its content.
+  const assistant = page.getByRole("complementary", { name: "Assistant", exact: true })
+  await expect(assistant.getByText(/The applied offset adds 0.8 °C\./)).toBeVisible()
+  expect(requests.find((r) => r.path.endsWith("/messages"))?.body).toMatchObject({
+    text: "Why is the stored temperature higher?",
+    evidence: { kind: "capture", capture_uuid: id, message_id: sampleId },
+  })
+  await assistant.getByRole("button", { name: "Close assistant" }).click()
   await page.getByRole("button", { name: "Suspend…", exact: true }).click()
   await page.getByRole("button", { name: "Suspend until capture ends" }).click()
   await expect(
