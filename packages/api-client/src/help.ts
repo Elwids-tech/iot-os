@@ -15,12 +15,33 @@ export type HelpArticleSummary = {
 };
 export type HelpArticle = HelpArticleSummary & {
   chunks: { id: string; title: string; html: string }[];
+  tours: HelpTour[];
+};
+/** One step of a tour: `control` is a `data-guide` in the portal, on the page of a Help context. */
+export type HelpTourStep = {
+  page: string;
+  control: string;
+  text: string;
+  /** The person presses the control, the next step's page opens, or they press Next. */
+  done: "click" | "visit" | "manual";
+  /** What they need permission for, in words, when they may not do this step. */
+  needs: string | null;
+};
+export type HelpTour = { id: string; title: string; steps: HelpTourStep[] };
+/** Something new on a page, shown until the person opens or dismisses it. */
+export type HelpNews = {
+  id: string;
+  title: string;
+  text: string;
+  guide: string;
+  tour: HelpTour | null;
 };
 export type HelpPage = {
   key: string;
   title: string;
   overview: string;
   articles: HelpArticleSummary[];
+  news: HelpNews[];
 };
 export type HelpCitation = {
   citation_id: string;

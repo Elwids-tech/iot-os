@@ -3150,6 +3150,10 @@ export class ApiClient {
   helpArticle(org: string, slug: string) {
     return this.data<import("./help").HelpArticle>(`/api/v1/organizations/${encodeURIComponent(org)}/help/articles/${encodeURIComponent(slug)}`)
   }
+  /** Something new on a page was opened or dismissed: this person is not shown it again. */
+  helpNewsSeen(org: string, id: string) {
+    return this.request<void>(`/api/v1/organizations/${encodeURIComponent(org)}/help/news/${encodeURIComponent(id)}/seen`, { method: "POST" })
+  }
   helpSettings(org: string) {
     return this.data<{ enabled: boolean }>(this.assistantPath(org, undefined, "/settings?scope=help"))
   }

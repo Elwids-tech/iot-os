@@ -1237,6 +1237,10 @@
       "contract": "sha256:3b402b8a9c868377799e6fa7eae07c1e43af94ab795a82ece2d9e4a659ab08b7",
       "ported_in": "443"
     },
+    "helpNews.seen": {
+      "contract": "sha256:e9c0accc76f4a7a7da92178c64540acb2d24dd3318748ba4160632f6c404e51d",
+      "ported_in": "589"
+    },
     "adminTicket.index": {
       "contract": "sha256:b5c8c89024bec690318cd5d5c9135bc103ed79e62c5dd9b0e8a64e137afd09bf",
       "ported_in": "445"

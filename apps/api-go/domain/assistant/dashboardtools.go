@@ -90,6 +90,7 @@ func dashboardToolsOf(a *workspaceReply) []tool {
 					"type", "array", "maxItems", 10, "items", object("type", "string"))),
 			Handle: a.onDashboards(saveDashboardTool, a.saveDashboard)},
 		unmetTool(a),
+		tourTool(a),
 	}
 }
 

@@ -38,6 +38,8 @@ type article struct {
 	Contexts []string
 	Required []string
 	Chunks   []chunk
+	Tours    []*Tour
+	News     []news
 	// Markdown is the body after the metadata, headings included.
 	Markdown string
 }
@@ -48,6 +50,7 @@ type library struct {
 	Contexts *php.Object
 	Articles []*article
 	bySlug   map[string]*article
+	tours    map[string]*Tour
 }
 
 var front = regexp.MustCompile(`(?s)\A---\n(.*?)\n---\n(.*)\z`)
@@ -56,14 +59,14 @@ var linkPattern = regexp.MustCompile(`\]\(([^)]+)\)`)
 var helpLink = regexp.MustCompile(`^/help/([a-z][a-z0-9-]*)(?:#([a-z0-9-]+))?$`)
 
 // capabilityNames are those an article may require (HelpCatalog::all).
-var capabilityNames = []string{"devices.view", "devices.manage", "profiles.view", "workflows.view", "adapters.manage"}
+var capabilityNames = []string{"devices.view", "devices.manage", "profiles.view", "workflows.view", "workflows.manage", "adapters.manage", "dashboards.share"}
 
 // requiredHeadings every article answers.
 var requiredHeadings = []string{"purpose", "before-you-start", "steps", "expected-result", "troubleshooting", "related-guides"}
 
 // contexts reads contexts.json, as HelpCatalog::contexts does.
-func contexts() (*php.Object, error) {
-	raw, err := source.Files.ReadFile("contexts.json")
+func contexts(files fs.FS) (*php.Object, error) {
+	raw, err := fs.ReadFile(files, "contexts.json")
 	if err != nil {
 		return nil, err
 	}
@@ -77,20 +80,20 @@ func contexts() (*php.Object, error) {
 }
 
 // catalog is HelpCatalog::all, read once.
-var catalog = sync.OnceValues(load)
+var catalog = sync.OnceValues(func() (*library, error) { return load(source.Files) })
 
-func load() (*library, error) {
-	known, err := contexts()
+func load(guides fs.FS) (*library, error) {
+	known, err := contexts(guides)
 	if err != nil {
 		return nil, err
 	}
-	lib := &library{Contexts: known, bySlug: map[string]*article{}}
-	files, err := fs.Glob(source.Files, "*.md")
+	lib := &library{Contexts: known, bySlug: map[string]*article{}, tours: map[string]*Tour{}}
+	files, err := fs.Glob(guides, "*.md")
 	if err != nil {
 		return nil, err
 	}
 	for _, name := range files {
-		source, err := source.Files.ReadFile(name)
+		source, err := fs.ReadFile(guides, name)
 		if err != nil {
 			return nil, err
 		}
@@ -136,6 +139,9 @@ func load() (*library, error) {
 			}
 		}
 		a := &article{Slug: slug, Meta: meta, Contexts: lists["contexts"], Required: lists["required_capabilities"], Chunks: chunks, Markdown: matches[2]}
+		if err := lib.guidance(a); err != nil {
+			return nil, err
+		}
 		lib.Articles = append(lib.Articles, a)
 		lib.bySlug[slug] = a
 	}
@@ -172,6 +178,9 @@ func load() (*library, error) {
 		if lib.bySlug[overview] == nil || !slices.Contains(lib.bySlug[overview].Contexts, key) {
 			return nil, errors.New("Missing help overview mapping: " + key)
 		}
+	}
+	if err := lib.checkNews(); err != nil {
+		return nil, err
 	}
 
 	return lib, nil

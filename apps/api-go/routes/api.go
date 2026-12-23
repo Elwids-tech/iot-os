@@ -168,6 +168,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/page", Handler: help.Page, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles", Handler: help.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles/{slug}", Handler: help.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/help/news/{id}/seen", Handler: help.Seen, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/context", Handler: administration.Context, SignedIn: true, Organization: true},
 	// The administration routes bind the organization and authorize in the handler, as
 	// the PHP controllers do: platform staff who manage organizations reach any of them.

@@ -40222,6 +40222,58 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/help/news/{id}/seen": {
+      "post": {
+        "operationId": "helpNews.seen",
+        "tags": [
+          "Help"
+        ],
+        "summary": "Keep that the person opened or dismissed something new on a page",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The id of the news in the guides. One the person may not read returns 404.",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Kept. It is not shown to this person again."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/help/page": {
       "get": {
         "operationId": "help.page",
