@@ -22,6 +22,14 @@ var toolLabels = map[string]string{
 	switchToolName: "Changing to the right work",
 	applyToolName:  "Saving the approved section",
 
+	"get_overview":              "Checking what needs attention",
+	findDevicesTool:             "Looking for devices",
+	"get_device_health":         "Reading the device's state",
+	"get_measurements":          "Reading past values",
+	"get_ingestion_diagnostics": "Checking how data arrives",
+	"list_alerts":               "Looking for alerts",
+	listSitesTool:               "Looking for sites",
+
 	profileToolName:                       "Working on the device profile",
 	profileToolName + ".schema":           "Checking what a profile can hold",
 	profileToolName + ".read_target":      "Reading the profile",

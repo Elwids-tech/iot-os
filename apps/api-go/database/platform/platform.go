@@ -23,10 +23,14 @@ import (
 // later than Baseline's, and a migration that has been released is never edited.
 var All = []db.Migration{
 	{Name: "2026_12_23_000100_assistant_subjects", Run: script(assistantSubjects)},
+	{Name: "2026_12_23_000200_assistant_readings", Run: script(assistantReadings)},
 }
 
 //go:embed 2026_12_23_000100_assistant_subjects.sql
 var assistantSubjects string
+
+//go:embed 2026_12_23_000200_assistant_readings.sql
+var assistantReadings string
 
 // script is a migration written in SQL.
 func script(statements string) func(context.Context) error {

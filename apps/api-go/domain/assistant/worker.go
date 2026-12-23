@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"app/domain/access"
 	"app/domain/branding"
 	"app/domain/help"
 	"app/support/php"
@@ -100,6 +101,12 @@ func priceOf(model string, resolved *Resolved) Model {
 
 // visibleAnswer is whether HelpAnswers::visible shows an earlier reply's answer.
 func visibleAnswer(ctx context.Context, x *run) (bool, error) {
+	if x.Used != nil {
+		// What it looked up is not sent again once that is turned off (ADR-068).
+		if on, err := readingsOn(ctx, access.In(ctx).OrganizationID); err != nil || !on {
+			return false, err
+		}
+	}
 	helpContext, _ := php.ObjectOf(decoded(x.HelpContext))
 	key, _ := helpContext.Values["key"].(string)
 	answer, isArray := php.ObjectOf(decoded(x.HelpAnswer))

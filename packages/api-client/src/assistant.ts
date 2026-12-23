@@ -87,6 +87,8 @@ export type AssistantRun = {
   /** What the reply worked on, of a message sent with an `AssistantPageContext`. */
   subject_id?: string
   subject_kind?: AssistantSubjectKind
+  page_context?: AssistantKeptPageContext
+  used?: AssistantUsed[]
   /** The recorded evaluation it explains. */
   execution?: AssistantExecution | null
   /** Of a reply about using the portal: the page it was asked on, and the guides it read. */
@@ -179,14 +181,45 @@ export type AssistantEvent = {
     label?: string
   }
 }
-/** Where a message is sent from. What the person may not open is ignored. */
-export type AssistantPageContext = {
-  page: string
-  item?: {
-    kind: "device" | "gateway" | "profile" | "adapter" | "automation" | "alert" | "dashboard" | "entity"
-    uuid: string
-  } | null
+export type AssistantThing = {
+  kind: "device" | "gateway" | "profile" | "adapter" | "automation" | "alert" | "dashboard" | "entity"
+  uuid: string
 }
+export type AssistantNamedThing = AssistantThing & { name: string }
+type AssistantPageView<Thing> = {
+  item?: Thing | null
+  /** At most 20; `selected_total` says how many there are. */
+  selected?: Thing[] | null
+  selected_total?: number | null
+  range?: { from?: string | null; to?: string | null; preset?: string | null } | null
+  /** At most 10, with values of at most 120 characters. */
+  filters?: Record<string, string> | null
+  /** What the person added to the message, at most 10. Sent even when the page is not shared. */
+  mentions?: Thing[] | null
+  /** The open dashboard has changes that are not saved. */
+  editing?: boolean | null
+}
+/** Where a message is sent from. What the person may not open is left out by the server. */
+export type AssistantPageContext = AssistantPageView<AssistantThing> & { page: string }
+/** The same as it was kept with the reply, with the names of things. */
+export type AssistantKeptPageContext = AssistantPageView<AssistantNamedThing> & {
+  page: { key: string; title: string }
+}
+/** What a reply looked up, for the person to see. Never a value. */
+export type AssistantUsed = {
+  tool: string
+  /** At most 20; `devices_total` says how many there were. */
+  devices?: { uuid: string; name: string }[]
+  devices_total?: number
+  reading?: { uuid: string; name: string | null; unit: string | null }
+  from?: string
+  to?: string
+  kind?: "history" | "increase" | "state"
+  points?: number
+  bucket?: string | null
+}
+/** Whether stored readings, states and alerts may go to the AI provider (ADR-068). */
+export type AssistantReadings = { enabled: boolean; may_change: boolean }
 /** What a message asks about; the server reads it itself. */
 export type AssistantEvidence =
   | { kind: "execution"; id: number }
@@ -211,6 +244,7 @@ export type AssistantAvailability = {
   enabled: boolean
   provider: AssistantProviderRef
   kinds: Record<Exclude<AssistantSubjectKind, "dashboard">, boolean>
+  readings: AssistantReadings
   supported_extensions: string[]
   max_file_bytes: number
 }

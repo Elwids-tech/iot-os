@@ -22618,7 +22618,7 @@
                               "object",
                               "null"
                             ],
-                            "description": "What is open on the page: what a new conversation is about, when it is a profile, an adapter or an automation the person may open. Ignored when the conversation's `share_page` is false.",
+                            "description": "What is open on the page: what a new conversation is about, when it is a profile, an adapter or an automation the person may open.",
                             "properties": {
                               "kind": {
                                 "type": "string",
@@ -22642,11 +22642,137 @@
                               "kind",
                               "uuid"
                             ]
+                          },
+                          "selected": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "maxItems": 20,
+                            "description": "What is selected on the page.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "device",
+                                    "gateway",
+                                    "profile",
+                                    "adapter",
+                                    "automation",
+                                    "alert",
+                                    "dashboard",
+                                    "entity"
+                                  ]
+                                },
+                                "uuid": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "uuid"
+                              ]
+                            }
+                          },
+                          "selected_total": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0,
+                            "description": "How many are selected, when that is more than `selected` holds."
+                          },
+                          "range": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "The period the page shows.",
+                            "properties": {
+                              "from": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "to": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "preset": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 40
+                              }
+                            }
+                          },
+                          "filters": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "maxProperties": 10,
+                            "description": "The page's filters, by names of at most 60 characters.",
+                            "additionalProperties": {
+                              "type": "string",
+                              "maxLength": 120
+                            }
+                          },
+                          "mentions": {
+                            "type": [
+                              "array",
+                              "null"
+                            ],
+                            "maxItems": 10,
+                            "description": "What the person added to the message themselves.",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "device",
+                                    "gateway",
+                                    "profile",
+                                    "adapter",
+                                    "automation",
+                                    "alert",
+                                    "dashboard",
+                                    "entity"
+                                  ]
+                                },
+                                "uuid": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "uuid"
+                              ]
+                            }
+                          },
+                          "editing": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether the open dashboard has changes that are not saved."
                           }
                         },
                         "required": [
                           "page"
-                        ]
+                        ],
+                        "description": "Things are named by UUID. The server adds their names, and leaves out what the person may not open without saying so. While the conversation's `share_page` is false, only `page` and `mentions` are used."
                       }
                     ]
                   },
@@ -23385,6 +23511,102 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/assistant/readings": {
+      "put": {
+        "operationId": "assistant.readings",
+        "summary": "Allow the assistant to look up stored readings, or stop it",
+        "tags": [
+          "Assistant"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean",
+                          "description": "Whether the assistant may look up stored readings, states and alerts, which then go to the AI provider."
+                        },
+                        "may_change": {
+                          "type": "boolean",
+                          "description": "Whether this person may turn it on or off."
+                        }
+                      },
+                      "required": [
+                        "enabled",
+                        "may_change"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "description": "What it looks up goes to the AI provider, so it is off until someone who may update the organization turns it on (ADR-068). Turning it off stops the next look-up of a reply under way. Each change is audited."
+      }
+    },
     "/v1/organizations/{organization}/assistant/settings": {
       "get": {
         "operationId": "assistant.settings",
@@ -23450,7 +23672,7 @@
         "x-audience": "organization",
         "x-organization-scoped": true,
         "x-schema-status": "pending",
-        "description": "Whether the assistant answers here, its provider and the files it takes. `scope=all` adds `kinds`: which of `general`, `onboarding`, `profile` and `automation` it may do for this person. Another scope answers for that kind alone."
+        "description": "Whether the assistant answers here, its provider and the files it takes. `scope=all` adds `kinds`: which of `general`, `onboarding`, `profile` and `automation` it may do for this person; and `readings`: whether stored readings, states and alerts may go to the AI provider (`enabled`), and whether this person may change that (`may_change`). Another scope answers for that kind alone."
       }
     },
     "/v1/organizations/{organization}/bulk-onboardings/{run}": {
