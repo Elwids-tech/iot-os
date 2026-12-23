@@ -1,0 +1,126 @@
+# Data Model: One Assistant for the Whole Portal (Spec 045)
+
+Migrations go in `apps/api-go/database/platform`. No telemetry table changes. Each delivery
+step adds only its own tables.
+
+## Step 1: conversations and subjects
+
+### `assistant_subjects` (new)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid | Primary key |
+| `conversation_id` | uuid | FK, delete with the conversation |
+| `kind` | varchar(16) | `general`, `profile`, `onboarding`, `automation`, `dashboard` |
+| `device_profile_id`, `device_adapter_id`, `automation_workflow_id`, `dashboard_id` | bigint, null | FK, set null on delete. `onboarding` may hold a profile and an adapter; the others at most their own |
+| `had_target` | boolean | True once a target was set, so a deleted target differs from none yet |
+| `state` | jsonb, null | Today's `onboarding_state` |
+| `sdk_conversation_id` | uuid, null | Remembered messages, as today |
+| `last_used_at` | timestamp | Which subject the conversation last worked on |
+| timestamps | | |
+
+Rules:
+- One `general` subject per conversation (unique index where `kind = 'general'`).
+- At most one subject per target in a conversation.
+- A target is set at creation or once later, when the thing is made. It never changes after.
+- Permissions are the ones each scope has today, checked for the subject on every reply,
+  decision and tool call. `dashboard` needs the view ability, and edit to save.
+- A subject the person may no longer use keeps its text. Its proposals cannot be applied.
+
+### `assistant_conversations` (changed)
+
+| Column | Change |
+| --- | --- |
+| `share_page` | new boolean, default true (FR-010) |
+| `titled_by_person` | new boolean, default false; a renamed conversation keeps its title |
+| `scope`, `device_profile_id`, `device_adapter_id`, `automation_workflow_id`, `onboarding_state`, `sdk_conversation_id`, `sdk_pending_approvals` | read by nothing after PR 2. A row made with the old request fields keeps writing them, one made without writes `scope = 'help'`; dropped one release after PR 5 |
+
+A conversation is open to its creator in its organization. Nothing else is asked for.
+
+### `assistant_runs`, `assistant_proposals` (changed)
+
+| Table | Column | Notes |
+| --- | --- | --- |
+| both | `subject_id` uuid | FK, delete with the subject; backfilled. Nullable until PR 5, so an older release can still write if a deployment goes back |
+| `assistant_runs` | `page_context` jsonb, null | What the message was sent with, resolved ([below](#page-context)) |
+| `assistant_runs` | `evidence` jsonb, null | A captured sample or automation run; replaces `execution_context` for new rows |
+
+Adapter proposals (`domain/assistant/adapterproposals.go`) gain `subject_id` the same way.
+
+### `assistant_activity` (new)
+
+One row per tool call (FR-040), shaped like `agent_activity`: `run_id`, `organization_id`,
+`user_id`, `tool`, `targets` (at most 20 UUIDs), `outcome` (`answered`, `refused`, `failed`),
+`reason`, `duration_ms`, `created_at`. No arguments and no results. Pruned with
+`agent_activity`, after the same number of days. Kept when a conversation is deleted
+(`run_id` set null).
+
+### Migration
+
+1. Create the table and the nullable columns.
+2. Insert one subject per conversation: `help` becomes `general`; other scopes keep their
+   kind, target, state and memory.
+3. Set `subject_id` on every reply and proposal.
+4. In PR 5, backfill rows an older release wrote meanwhile, then add the not-null constraints.
+
+A `general` subject for other old conversations is made when first needed. The migration's
+test counts conversations, replies, files and pending proposals before and after (SC-008).
+
+## Step 2: readings and page context
+
+### `organizations` (changed)
+
+`assistant_readings_enabled` boolean, default false; `assistant_readings_changed_at`
+timestamp, null. A change writes `assistant.readings_enabled` or
+`assistant.readings_disabled` to the audit log.
+
+### Page context
+
+Stored on the reply, not in a table of its own:
+
+```text
+page        key and title from the help contexts
+item        {kind, uuid, name} or null      the item open on the page
+selected    [{kind, uuid, name}], at most 20; selected_total
+range       {from, to, preset} or null
+filters     {name: value}, at most 10, values at most 120 characters
+mentions    [{kind, uuid, name}], at most 10  added by the person
+editing     true when the open dashboard has unsaved edits
+```
+
+`kind` is `device`, `gateway`, `profile`, `adapter`, `automation`, `alert`, `dashboard` or
+`entity`. The browser sends UUIDs. The server looks each up with the person's permissions,
+adds its name, and drops the ones they cannot open. Names are data, never instructions.
+
+## Step 3: charts and tables
+
+### `assistant_views` (new)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid | Primary key |
+| `conversation_id`, `run_id` | uuid | FK, delete with them |
+| `position` | smallint | Order below the reply |
+| `kind` | varchar(16) | `panel` or `comparison` |
+| `title` | varchar(120) | |
+| `definition` | jsonb | `panel`: one checked panel document. `comparison`: series, limit, bucket |
+| `period` | jsonb | `{from, to}`, or `{preset}` |
+| `created_at` | timestamp | |
+
+At most 6 per reply. A definition names devices, readings and settings, and never holds a
+reading. A changed period on screen is not stored.
+
+## Step 4: dashboards
+
+- `dashboard_revisions.origin` takes `assistant` (the column exists).
+- `assistant_proposals.section` takes `dashboard_change` (saved on confirmation) and
+  `dashboard_panels` (given to the editor). Both go `pending` → `applied`, `dismissed` or
+  `superseded`, and `draft_revision` holds the dashboard's revision.
+- `assistant_unmet_requests` (new): `day`, `category`, `count`, unique on the first two,
+  pruned after 400 days. Categories: `cross_device_total`, `grouping`, `ranking`, `formula`,
+  `custom_visualization`, `sharing_or_kiosk`, `other`.
+
+## Step 5: guidance
+
+`help_news_seen` (new): `user_id`, `news_id` varchar(80), `seen_at`; primary key on the first
+two. News and tours themselves are in the guides.

@@ -193,7 +193,6 @@ Grouped by area. Links point at the decision or doc that explains the item.
 - **Kiosk displays and public links** that show a published revision through
   server-resolved queries.
 - **Server-side panel queries** instead of per-panel client polling.
-- **Dashboard assistant** to draft panels and dashboards.
 
 ### Integrations
 
@@ -222,10 +221,13 @@ Grouped by area. Links point at the decision or doc that explains the item.
 
 ### Assistant
 
-- A scope registry and generic conversation target instead of per-scope branches; a
-  per-tool-call audit table; per-organization budgets.
-- New read-only tool families: operations investigator (device status, recent
-  measurements, alert episodes), dashboard drafts, geofences and sites.
+- **One assistant for the whole portal** ([spec 045](../specs/045-unified-assistant/spec.md)):
+  one conversation history, page context, answers from past readings, device comparison
+  with charts, dashboards saved from the conversation, and guidance on the page. It
+  replaces the unbuilt part of [spec 019](../specs/019-dashboard-assistant/spec.md).
+- Per-organization budgets.
+- Calculated and cross-device panels (running time, totals, rankings), which spec 045
+  leaves out.
 
 ### UI
 
