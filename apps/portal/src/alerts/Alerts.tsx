@@ -572,7 +572,7 @@ function AlertsPage() {
   return (
     <Inbox tab="alerts" header={!narrowDetail || denied}>
       {denied ? (
-        <div className="p-4 md:p-6">
+        <div className="p-4 md:p-(--page-gutter)">
           <DeviceEmpty
             title="Alerts unavailable"
             description="You need device viewing access in this organization."
@@ -806,7 +806,7 @@ function AlertsSummary() {
     })),
   });
   return (
-    <section aria-labelledby="alerts-summary" className="flex max-w-3xl flex-col gap-4 p-4 md:p-6">
+    <section aria-labelledby="alerts-summary" className="flex max-w-3xl flex-col gap-4 p-4 md:p-(--page-gutter)">
       <h2 id="alerts-summary" className="text-heading">
         Summary
       </h2>
@@ -1865,7 +1865,7 @@ function AlertDetail({
           back={{ to: back, label: "Alerts" }}
         />
       )}
-      <section aria-label="Alert detail" className="min-w-0 p-4 md:p-6">
+      <section aria-label="Alert detail" className="min-w-0 p-4 md:p-(--page-gutter)">
         {body}
       </section>
     </>

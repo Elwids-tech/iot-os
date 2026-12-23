@@ -106,7 +106,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
           label: "Device profiles",
         }}
       />
-      <div className="flex flex-col gap-4 p-4 md:p-6">{body}</div>
+      <div className="flex flex-col gap-4 p-4 md:p-(--page-gutter)">{body}</div>
     </>
   )
   if (organization.error)
@@ -158,7 +158,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       }}
     >
       {Boolean(refreshError) && (
-        <div className="p-4 md:px-6">
+        <div className="p-4 md:px-(--page-gutter)">
           <RequestError
             error={
               new Error(

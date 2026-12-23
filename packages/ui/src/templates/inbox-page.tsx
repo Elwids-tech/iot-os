@@ -56,7 +56,7 @@ export function InboxPage({
       )}
       <div
         data-slot="inbox-page"
-        className={cn("flex min-w-0 flex-1 flex-col gap-4", !narrowDetail && "p-4 md:p-6", className)}
+        className={cn("flex min-w-0 flex-1 flex-col gap-4", !narrowDetail && "p-4 md:p-(--page-gutter)", className)}
       >
         {!narrowDetail && toolbar && (
           <div data-slot="inbox-toolbar" className="flex flex-wrap items-center gap-2">

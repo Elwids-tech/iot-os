@@ -27,7 +27,7 @@ export function SettingsPage({
       <PageHeader title={title} helpContext={helpContext} />
       <div
         data-slot="settings-page"
-        className={cn("grid min-w-0 gap-4 p-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-6 md:p-6", className)}
+        className={cn("grid min-w-0 gap-4 p-4 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-6 md:p-(--page-gutter)", className)}
       >
         <ViewsRail label="Settings sections" items={sections} />
         <div className="flex min-w-0 flex-col gap-4">{children}</div>

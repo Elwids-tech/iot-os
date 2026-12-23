@@ -147,7 +147,7 @@ export function NewRolePage() {
         meta={organization ? organization.name : undefined}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
+      <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-(--page-gutter)">
         <Panel>
           <PanelHeader>
             <PanelTitle>Details</PanelTitle>
@@ -253,7 +253,7 @@ export function NewRolePage() {
 
       <div
         ref={keepToastsAbove}
-        className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-4 py-3 md:px-6"
+        className="sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-background px-4 py-3 md:px-(--page-gutter)"
       >
         <p className="mr-auto text-sm text-muted-foreground" aria-live="polite">
           {organization

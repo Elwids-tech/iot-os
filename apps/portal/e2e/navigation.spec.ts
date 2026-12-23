@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright"
 import { test, expect, type Page } from "@playwright/test"
 
 const organization = "08b842d4-dbe9-44b7-a82f-8409bf31401a"
@@ -280,6 +281,55 @@ test("user menu changes theme and skin, then signs out", async ({ page }) => {
   await page.getByRole("button", { name: "Operator" }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("the Forge skin moves search, alerts, Help and the account menu to the top bar", async ({ page }) => {
+  const { errors } = await setup(page, { unacknowledgedAlerts: 3 })
+  await page.goto(`/organizations/${organization}/settings/general`)
+  const html = page.locator("html")
+  const header = page.locator("[data-slot=page-header]")
+  await expect(header.getByRole("button", { name: /Search or jump to/ })).toHaveCount(0)
+  await page.getByRole("radiogroup", { name: "Skin" }).getByRole("radio", { name: "Forge" }).click()
+  await expect(html).toHaveAttribute("data-skin", "forge")
+
+  // The top bar carries them, and the sidebar keeps navigation only.
+  const sidebar = page.locator("[data-slot=sidebar-container]")
+  await expect(header.getByRole("button", { name: "Assistant" })).toBeVisible()
+  await expect(header.getByRole("button", { name: "Help" })).toBeVisible()
+  await expect(sidebar.getByRole("button", { name: /Search or jump to|Assistant|Help|Operator/ })).toHaveCount(0)
+  await expect(sidebar.getByRole("link", { name: "Alerts 3 unacknowledged" })).toBeVisible()
+  await header.getByRole("button", { name: /Search or jump to/ }).click()
+  await expect(page.getByRole("dialog", { name: "Search or jump to" })).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  // Each theme keeps its own palette, before the first paint too.
+  await page.getByRole("radiogroup", { name: "Dark palette" }).getByRole("radio", { name: "Slate" }).click()
+  await page.getByRole("radiogroup", { name: "Light palette" }).getByRole("radio", { name: "White" }).click()
+  await page.reload()
+  await expect(html).toHaveAttribute("data-skin", "forge")
+  await expect(html).toHaveAttribute("data-forge-dark", "slate")
+  await expect(html).toHaveAttribute("data-forge-light", "white")
+
+  for (const theme of ["Dark", "Light"]) {
+    await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: theme }).click()
+    // Colours fade between themes; axe reads them mid-way otherwise.
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)))
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  }
+
+  // Phones keep the app bar, and the sidebar sheet holds what the top bar does.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(header.getByRole("button", { name: /Account|Search or jump to/ })).toHaveCount(0)
+  await header.getByRole("button", { name: "Toggle Sidebar" }).click()
+  await expect(page.getByRole("dialog", { name: "Sidebar" }).getByRole("button", { name: "Operator" })).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await header.getByRole("button", { name: "Account: Operator" }).click()
+  await page.getByRole("menuitemradio", { name: "Console" }).click()
+  await expect(html).toHaveAttribute("data-skin", "console")
+  await expect(sidebar.getByRole("button", { name: "Operator" })).toBeVisible()
   expect(errors).toEqual([])
 })
 

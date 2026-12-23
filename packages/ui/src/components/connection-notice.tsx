@@ -24,7 +24,7 @@ function ConnectionNotice({
       data-slot="connection-notice"
       role="status"
       className={cn(
-        "flex items-start gap-2 border-t bg-warning/10 px-4 py-2 text-meta text-foreground md:px-6",
+        "flex items-start gap-2 border-t bg-warning/10 px-4 py-2 text-meta text-foreground md:px-(--page-gutter)",
         className,
       )}
       {...props}

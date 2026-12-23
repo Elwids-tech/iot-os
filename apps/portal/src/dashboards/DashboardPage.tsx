@@ -35,7 +35,7 @@ export function DashboardPage({ org, id }: { org: string; id?: string }) {
     return (
       <>
         <PageHeader title="Dashboards" />
-        <div className="p-4 md:p-6">
+        <div className="p-4 md:p-(--page-gutter)">
           <EmptyState
             icon={<LockIcon />}
             title="You can't open dashboards"
@@ -94,7 +94,7 @@ function DashboardDetail({
         title="Dashboard"
         back={{ to: dashboardPath(org), label: "Dashboards" }}
       />
-      <div className="flex flex-col items-start gap-4 p-4 md:p-6">
+      <div className="flex flex-col items-start gap-4 p-4 md:p-(--page-gutter)">
         {query.isPending ? (
           <Skeleton className="h-80 w-full" />
         ) : denied ? (

@@ -3,7 +3,8 @@ import * as React from "react"
 /**
  * Dark palette: which set of dark colours applies when the theme is dark.
  * Dusk is a soft blue-grey with visible surfaces; Ink is pure black for OLED
- * screens and high-contrast preference. Light mode ignores the palette.
+ * screens and high-contrast preference. Light mode ignores the palette, and the
+ * Forge skin has palettes of its own (forge-palette.tsx).
  */
 export type Palette = "dusk" | "ink"
 
@@ -69,7 +70,7 @@ function useThemeColorSync() {
     const observer = new MutationObserver(sync)
     observer.observe(root, {
       attributes: true,
-      attributeFilter: ["class", "data-skin", "data-palette", "style"],
+      attributeFilter: ["class", "data-skin", "data-palette", "data-forge-dark", "data-forge-light", "style"],
     })
     return () => observer.disconnect()
   }, [])

@@ -36,6 +36,8 @@ const perBrowser = {
   "iot-os.alert-bell.sound": "off",
   "iot-skin": "instrument",
   "iot-palette": "ink",
+  "iot-forge-dark": "slate",
+  "iot-forge-light": "white",
   theme: "dark",
   "iot-dashboard-rail": "true",
   "iot-table:devices:page-size": "50",

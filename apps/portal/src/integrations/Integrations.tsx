@@ -124,7 +124,7 @@ export default function IntegrationRoutes() {
     return (
       <>
         <PageHeader title="Integrations" />
-        <div className="p-4 md:p-6">{blocked}</div>
+        <div className="p-4 md:p-(--page-gutter)">{blocked}</div>
       </>
     );
   return (

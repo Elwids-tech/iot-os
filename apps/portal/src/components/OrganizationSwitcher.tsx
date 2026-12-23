@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Building2Icon, ChevronsUpDownIcon } from "lucide-react"
 import type { Organization } from "@iot-os/api-client"
 import {
@@ -20,10 +20,13 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@iot-os/ui/comp
 export function OrganizationSwitcher({
   organizations,
   current,
+  icon,
   onChoose,
 }: {
   organizations: Organization[]
   current?: Organization
+  /** In place of the building icon, such as the organization's mark. */
+  icon?: ReactNode
   onChoose: (uuid: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -40,7 +43,7 @@ export function OrganizationSwitcher({
               aria-haspopup="dialog"
               className="font-medium"
             >
-              <Building2Icon className="text-muted-foreground" />
+              {icon ?? <Building2Icon className="text-muted-foreground" />}
               <span className="truncate group-data-[collapsible=icon]:sr-only">{label}</span>
               <ChevronsUpDownIcon className="ml-auto text-muted-foreground group-data-[collapsible=icon]:hidden" />
             </SidebarMenuButton>

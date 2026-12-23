@@ -15,7 +15,7 @@ export default function NotificationCenter() {
   if (org) return <Navigate replace to={legacyNotificationPath(org, params)} />
   return <>
     <PageHeader title="My notifications" />
-    <div className="flex flex-col gap-6 p-4 md:p-6"><MyNotifications /></div>
+    <div className="flex flex-col gap-6 p-4 md:p-(--page-gutter)"><MyNotifications /></div>
   </>
 }
 

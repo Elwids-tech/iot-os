@@ -75,7 +75,7 @@ export function EntityPage({
           </div>
         )}
       </PageHeader>
-      <div data-slot="entity-page" className={cn("flex min-w-0 flex-col gap-4 p-4 md:p-6", className)}>
+      <div data-slot="entity-page" className={cn("flex min-w-0 flex-col gap-4 p-4 md:p-(--page-gutter)", className)}>
         {notices}
         {rail ? (
           <div className="grid items-start gap-(--panel-gap) xl:grid-cols-[minmax(0,1fr)_var(--rail-width)]">

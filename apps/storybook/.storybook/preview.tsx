@@ -2,6 +2,7 @@ import "@iot-os/ui/globals.css"
 
 import type { Decorator, Preview } from "@storybook/react-vite"
 import { MemoryRouter } from "react-router-dom"
+import { isForgeDark, isForgeLight } from "@iot-os/ui/components/forge-palette"
 import { PaletteProvider } from "@iot-os/ui/components/palette"
 import { SkinProvider } from "@iot-os/ui/components/skin"
 import { TooltipProvider } from "@iot-os/ui/components/tooltip"
@@ -12,7 +13,10 @@ const withAppearance: Decorator = (Story, context) => {
   const html = document.documentElement
   html.classList.toggle("dark", theme === "dark")
   html.style.colorScheme = theme === "dark" ? "dark" : "light"
-  html.dataset.palette = palette
+  // Forge has palettes of its own; the older skins fall back to Dusk for them.
+  html.dataset.palette = palette === "ink" ? "ink" : "dusk"
+  html.dataset.forgeDark = isForgeDark(palette) ? palette : "graphite"
+  html.dataset.forgeLight = isForgeLight(palette) ? palette : "mist"
   html.dataset.skin = skin
   return (
     <MemoryRouter>
@@ -44,7 +48,7 @@ const preview: Preview = {
       },
     },
     palette: {
-      description: "Dark palette",
+      description: "Palette (Graphite to White are Forge's)",
       toolbar: {
         title: "Palette",
         icon: "paintbrush",
@@ -52,6 +56,11 @@ const preview: Preview = {
         items: [
           { value: "dusk", title: "Dusk" },
           { value: "ink", title: "Ink" },
+          { value: "graphite", title: "Graphite" },
+          { value: "slate", title: "Slate" },
+          { value: "black", title: "Black" },
+          { value: "mist", title: "Mist (light)" },
+          { value: "white", title: "White (light)" },
         ],
       },
     },
@@ -65,6 +74,7 @@ const preview: Preview = {
           { value: "console", title: "Console" },
           { value: "instrument", title: "Instrument" },
           { value: "flight-deck", title: "Flight deck" },
+          { value: "forge", title: "Forge" },
         ],
       },
     },

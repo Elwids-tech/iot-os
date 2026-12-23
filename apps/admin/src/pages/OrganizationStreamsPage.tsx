@@ -95,7 +95,7 @@ export function OrganizationStreamsPage() {
   return (
     <>
       <PageHeader title="Telemetry streams" back={back} />
-      <div className="flex flex-col gap-4 p-4 md:p-6">
+      <div className="flex flex-col gap-4 p-4 md:p-(--page-gutter)">
         {loadError ? (
           <Alert variant="destructive">
             <AlertCircleIcon />

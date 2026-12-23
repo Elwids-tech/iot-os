@@ -1057,6 +1057,29 @@ test("opens the mobile Sidebar and closes it after navigation", async ({ page })
   await expect(page.getByRole("dialog")).toBeHidden()
 })
 
+test("the Forge skin moves the account menu to the top bar", async ({ page }) => {
+  await mockApi(page)
+  await page.addInitScript(() => localStorage.setItem("iot-skin", "forge"))
+  await page.goto("/organizations")
+
+  await expect(page.locator("html")).toHaveAttribute("data-skin", "forge")
+  const header = page.locator("[data-slot=page-header]")
+  const sidebar = page.locator("[data-slot=sidebar-container]")
+  const account = header.getByRole("button", { name: `Account: ${superAdmin.name}` })
+  await expect(account).toBeVisible()
+  await expect(sidebar.getByRole("button", { name: superAdmin.name })).toHaveCount(0)
+  await account.click()
+  await expect(page.getByRole("menuitemradio", { name: "Forge" })).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  // Phones keep the account menu in the sidebar sheet.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(account).toHaveCount(0)
+  await header.getByRole("button", { name: "Toggle Sidebar" }).click()
+  await expect(page.getByRole("dialog").getByRole("button", { name: superAdmin.name })).toBeVisible()
+})
+
 test("manages role permissions by group and preserves changes until saving", async ({ page }) => {
   await mockApi(page)
   await page.goto("/roles")

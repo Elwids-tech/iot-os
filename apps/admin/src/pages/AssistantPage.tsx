@@ -231,7 +231,7 @@ export function AssistantPage() {
   return (
     <>
       <PageHeader title="AI assistant" />
-      <div className="flex w-full max-w-3xl flex-col gap-6 p-4 md:p-6">
+      <div className="flex w-full max-w-3xl flex-col gap-6 p-4 md:p-(--page-gutter)">
         {Boolean(error) && (
           <Alert variant="destructive">
             <AlertTitle>Settings need attention</AlertTitle>

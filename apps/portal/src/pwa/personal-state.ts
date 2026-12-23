@@ -25,9 +25,11 @@ export const PERSONAL_KEYS: readonly (string | RegExp)[] = [
 export const PER_BROWSER_KEYS: readonly (string | RegExp)[] = [
   // alerts/bell/chime.ts: the bell's sound switch.
   "iot-os.alert-bell.sound",
-  // @iot-os/ui skin.tsx, palette.tsx and next-themes.
+  // @iot-os/ui skin.tsx, palette.tsx, forge-palette.tsx and next-themes.
   "iot-skin",
   "iot-palette",
+  "iot-forge-dark",
+  "iot-forge-light",
   "theme",
   // dashboards/DashboardWorkspace.tsx: whether the dashboard list rail is open.
   "iot-dashboard-rail",
