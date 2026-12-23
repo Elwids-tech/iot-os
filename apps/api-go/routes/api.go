@@ -981,6 +981,8 @@ var shapes = map[string]*regexp.Regexp{
 	"{preset}": regexp.MustCompile(`^[a-z_]+$`),
 	// A Help article's slug.
 	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
+	// A piece of the guides' news.
+	"{id}": regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,79}$`),
 	// An AI provider the assistant lists (`whereIn('provider', ...)`).
 	"{provider}": regexp.MustCompile(`^(openai|anthropic)$`),
 	// An allowance kind and an overridable price.

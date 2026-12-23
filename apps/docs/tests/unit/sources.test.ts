@@ -156,6 +156,12 @@ describe('convertGuide', () => {
     expect(() => convertGuide(guide({ ...front, extra: true }), settings)).toThrow('unknown fields extra')
   })
 
+  it('leaves out what only the portal shows: tours and news', () => {
+    const page = convertGuide(guide({ ...front, tours: [], news: [] }), settings)
+    expect(Object.keys(page.frontmatter)).not.toContain('tours')
+    expect(Object.keys(page.frontmatter)).not.toContain('news')
+  })
+
   it('fails on a missing field', () => {
     const { summary: _summary, ...rest } = front
     expect(() => convertGuide(guide(rest), settings)).toThrow('missing summary')
