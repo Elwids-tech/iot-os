@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   configurationProfile,
@@ -141,12 +142,31 @@ function HistoryChart({
   )
 }
 
-export default function HistorySection({
+/** A link's reading and period: `?parameter=…&from=…&to=…`, as the assistant's charts give. */
+function askedFor(params: URLSearchParams) {
+  const parameter = params.get("parameter") ?? "",
+    from = Date.parse(params.get("from") ?? ""),
+    to = Date.parse(params.get("to") ?? "")
+  return {
+    parameter,
+    window: to > from ? { from: new Date(from).toISOString(), to: new Date(to).toISOString() } : null,
+  }
+}
+
+export default function HistorySection(props: { org: string; device: DeviceDetail }) {
+  const asked = askedFor(useSearchParams()[0])
+  // Another link to the same device starts it again.
+  return <History key={JSON.stringify(asked)} {...props} asked={asked} />
+}
+
+function History({
   org,
   device,
+  asked,
 }: {
   org: string
   device: DeviceDetail
+  asked: ReturnType<typeof askedFor>
 }) {
   const parameters = useMemo(() => {
     const map = new Map()
@@ -157,10 +177,16 @@ export default function HistorySection({
       typeof configurationProfile
     >["parameters"]
   }, [device.configurations])
-  const [parameter, setParameter] = useState(parameters[0]?.uuid ?? "")
-  const [preset, setPreset] = useState("24")
-  const [window, setWindow] = useState(() => range(24))
-  const [custom, setCustom] = useState({ from: "", to: "" })
+  const [parameter, setParameter] = useState(
+    (parameters.find((item) => item.uuid === asked.parameter) ?? parameters[0])?.uuid ?? "",
+  )
+  const [preset, setPreset] = useState(asked.window ? "custom" : "24")
+  const [window, setWindow] = useState(() => asked.window ?? range(24))
+  const [custom, setCustom] = useState(() =>
+    asked.window
+      ? { from: localInput(asked.window.from), to: localInput(asked.window.to) }
+      : { from: "", to: "" },
+  )
   const named = presets.find((item) => item.value === preset)?.label
   usePageContext({ range: { ...window, preset: named, label: named ?? periodLabel(window.from, window.to) } })
   const queryClient = useQueryClient()

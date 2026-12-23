@@ -129,7 +129,7 @@ export function Conversation({
       at,
       content: (
         <Reply>
-          <Answer run={run} />
+          <Answer run={run} views={detail?.views?.filter((view) => view.run_id === run.id)} />
           {(run.status === "queued" || run.status === "running") && <Thinking>{doing(run, activity)}</Thinking>}
           {run.status === "completed" && !run.answer && (
             <Marker>

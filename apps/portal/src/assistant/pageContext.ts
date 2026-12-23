@@ -39,10 +39,10 @@ export const filterKey = (name: string) => `filter:${name}`
 export const RANGE_KEY = "range"
 
 /** A fixed period, for a page whose own words are only "custom". */
-export function periodLabel(from: string, to: string) {
+export function periodLabel(from: string, to: string, timeZone?: string) {
   const at = (iso: string) =>
-    new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-  return `${at(from)} to ${at(to)}`
+    new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone })
+  return `${at(from)} to ${at(to)}${timeZone ? ` ${timeZone}` : ""}`
 }
 
 /* ------------------------------------------------------------------ the open page */

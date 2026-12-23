@@ -14,6 +14,8 @@ const steps: Record<string, string> = { "15m": "15 minutes", "1h": "hour", "1d":
 
 function what({ tool, reading, kind, bucket }: AssistantUsed) {
   if (!reading) return looked[tool] ?? "Stored data"
+  if (tool === "compare")
+    return `Comparison of ${reading.name ?? "readings"}${reading.unit ? ` (${reading.unit})` : ""}${bucket ? ` for each ${steps[bucket] ?? bucket}` : ""}`
   const name = `${reading.name ?? "A reading"}${reading.unit ? ` (${reading.unit})` : ""}`
   if (kind === "increase") return `Increase of ${name}${bucket ? ` for each ${steps[bucket] ?? bucket}` : ""}`
   return kind === "state" ? `Time in each state of ${name}` : `Past values of ${name}`
