@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Run the simulator tests, one process per test class, several at a time.
+"""Run the simulator tests in processes of their own, several at a time.
 
 `python -m unittest discover` runs them in one process, and most of their time is one
 processor simulating a building's day: six to nine minutes in CI. This finds the same
 tests, gives each test class a process of its own and runs as many at once as the
-machine has processors. A class that fails prints its whole output.
+machine has processors. In the files that simulate whole days every test gets its own
+process, because one class of them took as long as all the rest together. A process
+that fails prints its whole output.
 
 It fails when the processes together ran a different number of tests than discovery
 found, so a class that ran nothing cannot pass unseen.
@@ -29,29 +31,39 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-# These hold the long tests: starting them first keeps the longest class from being
-# the last one to start.
-SLOW_FIRST = ("test_bms_physics", "test_bms_scenarios", "test_bms_controls", "test_bms_server")
+# These simulate whole days: each of their tests gets a process of its own. They share
+# no set-up beyond building the model, which takes about a second.
+ONE_TEST_EACH = ("test_bms_physics", "test_bms_scenarios", "test_bms_controls")
+
+# These hold the long tests: starting them first keeps the longest from being the last
+# one to start.
+SLOW_FIRST = (*ONE_TEST_EACH, "test_bms_server")
 
 RAN = re.compile(r"^Ran (\d+) tests? in ", re.MULTILINE)
 
 
-def classes(suite: unittest.TestSuite) -> dict[str, int]:
-    """Each test class of the suite as `module.Class`, with how many tests it holds."""
+def units(suite: unittest.TestSuite, one_test_each: tuple[str, ...] = ONE_TEST_EACH) -> dict[str, int]:
+    """What each process runs, with how many tests it holds.
+
+    A test class as `module.Class`, or one test as `module.Class.test` in the modules
+    of `one_test_each`.
+    """
     found: dict[str, int] = {}
     for entry in suite:
         if isinstance(entry, unittest.TestSuite):
-            for name, count in classes(entry).items():
+            for name, count in units(entry, one_test_each).items():
                 found[name] = found.get(name, 0) + count
         else:
             kind = type(entry)
             name = f"{kind.__module__}.{kind.__qualname__}"
+            if kind.__module__ in one_test_each:
+                name += f".{entry._testMethodName}"
             found[name] = found.get(name, 0) + 1
     return found
 
 
 def ordered(names: list[str]) -> list[str]:
-    """The classes of the slow modules first, the rest in name order."""
+    """What the slow modules hold first, the rest in name order."""
     def rank(name: str) -> tuple[int, str]:
         module = name.split(".", 1)[0]
         return (SLOW_FIRST.index(module) if module in SLOW_FIRST else len(SLOW_FIRST), name)
@@ -63,7 +75,7 @@ def ran(output: str) -> int:
     return sum(int(count) for count in RAN.findall(output))
 
 
-def run_class(name: str, directory: Path) -> tuple[str, int, str, float]:
+def run_unit(name: str, directory: Path) -> tuple[str, int, str, float]:
     started = time.monotonic()
     done = subprocess.run(
         [sys.executable, "-m", "unittest", name],
@@ -79,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     directory = arguments.directory.resolve()
 
-    found = classes(unittest.TestLoader().discover(str(directory), pattern="test_*.py"))
+    found = units(unittest.TestLoader().discover(str(directory), pattern="test_*.py"))
     broken = sorted(name for name in found if name.startswith("unittest."))
     if broken or not found:
         print("The tests could not be loaded. See why with:", file=sys.stderr)
@@ -91,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     total = 0
     jobs = max(1, arguments.jobs)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        running = [pool.submit(run_class, name, directory) for name in ordered(list(found))]
+        running = [pool.submit(run_unit, name, directory) for name in ordered(list(found))]
         for finished in as_completed(running):
             name, code, output, seconds = finished.result()
             count = ran(output)

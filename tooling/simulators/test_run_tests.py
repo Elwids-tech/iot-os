@@ -69,6 +69,18 @@ class RunTestsTest(unittest.TestCase):
         code, printed = run({})
         self.assertEqual(code, 1, printed)
 
+    def test_a_module_of_long_tests_gets_a_process_for_each_test(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "test_sample_long.py").write_text(textwrap.dedent(PASSING), encoding="utf-8")
+            suite = unittest.TestLoader().discover(directory, pattern="test_*.py")
+            del sys.modules["test_sample_long"]
+        self.assertEqual(run_tests.units(suite, ("test_sample_long",)), {
+            "test_sample_long.FirstTest.test_one": 1,
+            "test_sample_long.FirstTest.test_two": 1,
+            "test_sample_long.SecondTest.test_three": 1,
+        })
+        self.assertEqual(run_tests.units(suite, ()), {"test_sample_long.FirstTest": 2, "test_sample_long.SecondTest": 1})
+
     def test_the_slow_modules_start_first(self):
         names = ["test_gps_route.A", "test_bms_server.B", "test_bms_physics.C", "test_alpha.D"]
         self.assertEqual(run_tests.ordered(names), ["test_bms_physics.C", "test_bms_server.B", "test_alpha.D", "test_gps_route.A"])
