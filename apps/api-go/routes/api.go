@@ -251,6 +251,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/admin/organizations/{organization}/deletion", Handler: administration.PlatformOrganizationDeletion, SignedIn: true},
 	{Method: http.MethodDelete, Path: "/v1/admin/organizations/{organization}", Handler: administration.DeletePlatformOrganization, SignedIn: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/settings", Handler: assistant.Panel, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/assistant/readings", Handler: assistant.UpdateReadings, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations", Handler: assistant.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/assistant/conversations", Handler: assistant.Store, SignedIn: true, Organization: true, Throttle: &conversationLimit},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/assistant/conversations/{conversation}", Handler: assistant.Show, SignedIn: true, Organization: true},

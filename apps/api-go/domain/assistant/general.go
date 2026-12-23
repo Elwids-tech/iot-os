@@ -134,6 +134,13 @@ func (a *workspaceReply) context(ctx context.Context, c *conversation) (string, 
 		data.Set("evidence", evidence)
 	}
 	if a.unified() {
+		on, err := readingsOn(ctx, c.OrganizationID)
+		if err != nil {
+			return "", err
+		}
+		if open := pageFor(decoded(a.run.PageContext), on); len(open.Keys) > 0 {
+			data.Set("on_page", open)
+		}
 		work, earlier, err := a.elsewhere(ctx, c)
 		if err != nil {
 			return "", err

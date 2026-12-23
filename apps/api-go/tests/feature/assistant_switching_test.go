@@ -109,7 +109,7 @@ func Test_assistant_reply_changes_work_once(t *testing.T) {
 	if left.Status != "completed" || left.Kind != "profile" || left.Target == nil || *left.Target != meterProfile || left.Answer != "Which unit?" {
 		t.Errorf("the reply is %+v", left)
 	}
-	if first, then := provider.tools(0), provider.tools(1); first != "search_guides switch_work" || then != "ProfileAssistantTools ApplyProfileSection switch_work" {
+	if first, then := provider.tools(0), provider.tools(1); first != generalTools || then != "ProfileAssistantTools ApplyProfileSection switch_work" {
 		t.Errorf("the tools were %s, then %s", first, then)
 	}
 	// The other work is told what was said, never what its tools were asked or answered.

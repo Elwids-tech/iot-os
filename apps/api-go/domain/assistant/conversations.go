@@ -608,6 +608,7 @@ type run struct {
 	HelpAnswer       *string
 	PageContext      *string
 	Evidence         *string
+	Used             *string
 	SubjectID        *string
 	SubjectKind      *string
 }
@@ -615,7 +616,7 @@ type run struct {
 const runColumns = `id::text as id, conversation_id::text as conversation_id, request_id::text as request_id, status, prompt, source_ids::text as source_ids,
 	answer, usage::text as usage, cost_usd::float8 as cost_usd, reserved_usd::float8 as reserved_usd, error_code, error_message, started_at, created_at,
 	execution_context::text as execution_context, help_context::text as help_context, help_answer::text as help_answer,
-	page_context::text as page_context, evidence::text as evidence, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
+	page_context::text as page_context, evidence::text as evidence, used::text as used, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
 
 // decoded is an `array` cast: the column's JSON as PHP arrays, or null.
 func decoded(column *string) php.Value {
@@ -643,6 +644,12 @@ func runData(r *web.Request, c *conversation, x *run) (*php.Object, error) {
 	if x.PageContext != nil {
 		data.Set("subject_id", textOrNull(x.SubjectID))
 		data.Set("subject_kind", textOrNull(x.SubjectKind))
+		data.Set("page_context", decoded(x.PageContext))
+		used := values(decoded(x.Used))
+		if used == nil {
+			used = php.List{}
+		}
+		data.Set("used", used)
 	}
 	if x.SubjectKind != nil && *x.SubjectKind != "general" || x.SubjectKind == nil && c.Scope != "help" {
 		return data, nil

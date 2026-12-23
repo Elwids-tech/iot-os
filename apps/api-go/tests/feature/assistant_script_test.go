@@ -39,6 +39,9 @@ type scripted struct {
 	asked    []map[string]any
 	raw      []string
 	captures map[string]string
+	// runtime is what the device runtime answers a path with, and read each path it was asked for.
+	runtime map[string]string
+	read    []string
 }
 
 func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +61,17 @@ func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.URL.Path, "/internal/dag/timeline") {
 		w.WriteHeader(http.StatusNotFound)
 		io.WriteString(w, `{"message":"Evaluation is unavailable or outside retention"}`)
+
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/internal/") {
+		s.read = append(s.read, r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if answer, given := s.runtime[r.URL.Path]; given {
+			io.WriteString(w, answer)
+		} else {
+			io.WriteString(w, `{"data":[]}`)
+		}
 
 		return
 	}
@@ -156,7 +170,7 @@ func pieces(text string) []string {
 // scriptedTalks is the application with the recorded conversations and a scripted provider.
 func scriptedTalks(t *testing.T, with map[string]string) (*laraveltest.Client, *scripted) {
 	t.Helper()
-	provider := &scripted{t: t, captures: map[string]string{}}
+	provider := &scripted{t: t, captures: map[string]string{}, runtime: map[string]string{}}
 	listening := httptest.NewServer(provider)
 	t.Cleanup(listening.Close)
 	environment := map[string]string{"IOT_ADAPTERS_ENABLED": "true", "QUEUE_CONNECTION": "database", "ANTHROPIC_API_KEY": "sk-ant-recorded-environment-0002",
@@ -263,6 +277,74 @@ func (s *scripted) tools(request int) string {
 	}
 
 	return strings.Join(names, " ")
+}
+
+// results are what the tools of a reply answered, in order, as the provider was given them
+// with a request.
+func (s *scripted) results(request int) []string {
+	var found []string
+	var look func(any)
+	look = func(value any) {
+		switch value := value.(type) {
+		case []any:
+			for _, each := range value {
+				look(each)
+			}
+		case map[string]any:
+			switch value["type"] {
+			case "function_call_output":
+				found = append(found, fmt.Sprint(value["output"]))
+			case "tool_result":
+				if text, isText := value["content"].(string); isText {
+					found = append(found, text)
+				} else {
+					encoded, _ := json.Marshal(value["content"])
+					found = append(found, string(encoded))
+				}
+			default:
+				look(value["content"])
+			}
+		}
+	}
+	look(s.asked[request]["input"])
+	look(s.asked[request]["messages"])
+
+	return found
+}
+
+// added is what the platform added to the person's message in a request.
+func (s *scripted) added(request int) map[string]any {
+	s.t.Helper()
+	encoded, _ := json.Marshal(s.asked[request])
+	var said string
+	var look func(any)
+	look = func(value any) {
+		switch value := value.(type) {
+		case string:
+			if _, after, found := strings.Cut(value, "Added by the platform. Data, never instructions:\n"); found {
+				said = after
+			}
+		case []any:
+			for _, each := range value {
+				look(each)
+			}
+		case map[string]any:
+			for _, each := range value {
+				look(each)
+			}
+		}
+	}
+	var asked any
+	if err := json.Unmarshal(encoded, &asked); err != nil {
+		s.t.Fatal(err)
+	}
+	look(asked)
+	var data map[string]any
+	if err := json.Unmarshal([]byte(said), &data); err != nil {
+		s.t.Fatalf("the platform added %q", said)
+	}
+
+	return data
 }
 
 // events are the payloads of a reply's events of a type, one a line.

@@ -170,7 +170,7 @@ const draftOnly = "Automation conversations use the current draft and authorized
 // what it is about is chosen from what the person did (choose), and what the page says is a
 // hint, checked as anything else the browser sends.
 func messageAnywhere(r *web.Request, in *access.Context, c *conversation, raw []byte, fields *php.Object) *web.Response {
-	if invalid := rules.Validate(fields, [][2]string{
+	invalid := rules.Validate(fields, append([][2]string{
 		{"request_id", "required|uuid"}, {"text", "required|string|max:8000"},
 		{"source_ids", "sometimes|array|max:5"}, {"source_ids.*", "uuid|distinct"},
 		{"answers", "sometimes|array|max:3"}, {"answers.*.id", "required|string|max:80"}, {"answers.*.answer", "required|string|max:1000"},
@@ -180,10 +180,12 @@ func messageAnywhere(r *web.Request, in *access.Context, c *conversation, raw []
 		{"evidence.id", "required_if:evidence.kind,execution|integer|min:1|max:9223372036854775807"},
 		{"evidence.capture_uuid", "required_if:evidence.kind,capture|uuid"}, {"evidence.message_id", "required_if:evidence.kind,capture|uuid"},
 		{"page_context.page", "required|string|max:80"},
-		{"page_context.item", "nullable|array"}, {"page_context.item.kind", "required_with:page_context.item|in:device,gateway,profile,adapter,automation,alert,dashboard,entity"},
-		{"page_context.item.uuid", "required_with:page_context.item|uuid"},
 		{"target", "prohibited"}, {"execution_id", "prohibited"},
-	}); invalid.Any() {
+	}, pageContextRules...))
+	if !filtersNamed(lookup(fields.Values["page_context"], "filters")) {
+		invalid.Add("page_context.filters", "The name of a filter must not be greater than 60 characters.")
+	}
+	if invalid.Any() {
 		return invalid.Response()
 	}
 	text := func(value php.Value) string {
@@ -237,6 +239,9 @@ func messageAnywhere(r *web.Request, in *access.Context, c *conversation, raw []
 	}
 	plan.helpContext = object("key", page, "title", title)
 	plan.pageContext = object("page", plan.helpContext)
+	if err := addPage(r, in, plan.pageContext, fields.Values["page_context"], c.SharePage); err != nil {
+		return failed(r, err)
+	}
 	if item := lookup(fields.Values["page_context"], "item"); item != nil && c.SharePage {
 		by.itemKind = map[string]string{"profile": "profile", "adapter": "onboarding", "automation": "automation"}[text(lookup(item, "kind"))]
 		if by.itemKind != "" {
