@@ -397,7 +397,10 @@ In order, `ship.py`:
    shipped: organizations, users, super administrators, organization members,
    invitations, platform administrators, entities (places in the hierarchy), devices and
    any `unchanged` tables. It also reads the runtime state. `--preflight` ends here.
-4. Copies the environment and the private manifests to `before-<time>/` in the release
+4. Silences every alert in Alertmanager until step 5 ends, whether the ship succeeds
+   or fails (at most 90 minutes if the ship is killed); a silence that cannot be added
+   or ended is reported and never stops the ship.
+   Copies the environment and the private manifests to `before-<time>/` in the release
    directory, moves the installed source to a new `source-before-<time>-<old commit>`
    beside it, puts the new source in its place and deploys. A file that the running
    containers mount and the new source no longer has is kept in it, because the

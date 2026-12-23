@@ -479,8 +479,11 @@ and watchdog events and their email columns are for super administrators.
 - `/app/api notifications:backfill` imports existing workflow history without
   sending mail.
 
-Do not run both the webhook receiver and direct SMTP from Alertmanager; release
-tooling switches to the webhook route when the token is configured.
+Release tooling switches Alertmanager to the webhook route when the token is
+configured. Only the few alerts that mean the API cannot take alerts (API or database
+host down, notification delivery failing) also go by direct SMTP
+([monitoring](../ops/monitoring.md#notifications)); every other alert goes only
+through the notification center, which applies the operator's preferences.
 
 ## API
 

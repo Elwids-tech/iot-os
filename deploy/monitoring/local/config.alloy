@@ -55,9 +55,10 @@ loki.process "containers" {
   stage.labels {
     values = { level = "" }
   }
-  // Do not index request, tenant or device IDs. Never log secrets at the producer.
+  // Do not index request, tenant or device IDs. Never log secrets at the producer;
+  // this mask only catches the common names they leak under.
   stage.replace {
-    expression = "(?i)(?:authorization|password|api_key|token)[\\\" :=]+([^\\\"\\n,}]+)"
+    expression = "(?i)(?:authorization|cookie|password|passwd|secret|session|api[_-]?key|token)[\\\" :=]+([^\\\"\\n,}]+)"
     replace = "[REDACTED]"
   }
   forward_to = [loki.write.local.receiver]

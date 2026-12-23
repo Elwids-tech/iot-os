@@ -25,7 +25,11 @@ steps are in the [incident runbook](incident-runbook.md).
   unresolved automated-command targets, suspended DAGs, timer delay, consumer health,
   JetStream stream capacity and live versus unmanaged consumer backlog, and
   persisted simulator freshness (`IOT_OPS_EXPECTED_SIMULATORS`, default 0, so absent
-  simulators are not an alert).
+  simulators are not an alert). `iot_observations_newest_received_timestamp_seconds`
+  is when the newest reading of any device was stored (read from
+  `device_runtime.latest`, never the observations table); release monitoring raises
+  `TelemetryIngestionStalled` when none has been stored for 30 minutes. A deployment
+  that has never stored a reading reports 0 and does not alert.
 - **Runtime status**: `GET /internal/status` on the runtime (bearer token) reports
   consumer health, a lost workflow checkpoint and `dead_letters` (messages moved to
   `IOT_DEAD_LETTERS`, see [events](../reference/events.md#nats-jetstream)). The API
@@ -33,6 +37,9 @@ steps are in the [incident runbook](incident-runbook.md).
   warns while it is above zero.
 - **Logs**: Alloy collects only this Compose project's containers, normalizes JSON
   and logfmt severity, and keeps tenant, device and request IDs out of index labels.
+  It masks values after `authorization`, `cookie`, `password`, `secret`, `session`,
+  `api_key`/`x-api-key` and `token`; that is a backstop, so never log secrets at the
+  producer.
   Loki's ruler evaluates error-log and missing-canary rules and sends them to the same
   Alertmanager; Grafana displays rules and logs but sends no notifications itself.
 - **Host**: memory, disk (deduplicated by device, writable filesystems only), OOM
@@ -54,7 +61,16 @@ increases alert; uncertain command targets need explicit reconciliation.
 
 When `NOTIFICATION_INGEST_TOKEN` is set, Alertmanager posts to the API instead of
 sending SMTP directly, so incidents also appear in the portal event log
-([alerts](../features/alerts.md#monitoring-ingest)). Do not run both routes.
+([alerts](../features/alerts.md#monitoring-ingest)). The API is then part of the
+alert path, so the alerts that mean it cannot take alerts also go by SMTP to
+`ALERT_EMAIL`: `ScrapeFailed` for the API or the database host, `ProbeFailed` for API
+readiness, and `MonitoringNotificationsFailed`. Only those go both ways; while the API
+is up they arrive twice, once from each route.
+
+`ship.py` silences every alert while a release ships and ends the silence when the
+ship finishes or fails, so alerts still firing afterwards notify at once. The silence
+lasts at most 90 minutes if the ship is killed. The database-host watchdog and the
+outside heartbeats are not silenced.
 
 ## Local monitoring
 
@@ -104,14 +120,17 @@ Same-host monitoring cannot report a dead host. Configure:
 
 - An **external HTTPS monitor** on `https://api.<DOMAIN>/health/ready` and the
   portal, alerting the operator.
-- `MONITORING_HEARTBEAT_URL`: the monitoring timer pings it every minute only when
-  probes, scrapes, inventory, rule evaluation, recent SMTP and the log canary are
-  healthy. Set the provider deadline to five minutes.
+- `MONITORING_HEARTBEAT_URL`: `elwids-monitoring-heartbeat.timer` pings it every
+  minute only when probes, scrapes, inventory, rule evaluation, recent SMTP and the
+  log canary are healthy. Set the provider deadline to five minutes. A ship withholds
+  it too, so expect the provider to report while a release ships.
 - `BACKUP_HEARTBEAT_URL`: pinged only after an off-host backup, retention and
   service restart succeed. Set the deadline to 26 hours.
 
 Test missed-heartbeat notifications. The pilot also has an independent database-host
-watchdog ([pilot](pilot.md#monitoring-and-watchdog)).
+watchdog ([pilot](pilot.md#monitoring-and-watchdog)); give it its own heartbeat
+(`heartbeat_url` in `watchdog.json`), so a dead database host, which also takes the
+API and its alerts down, is noticed outside Hetzner.
 
 ### JetStream capacity
 

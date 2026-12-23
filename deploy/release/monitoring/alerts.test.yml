@@ -102,3 +102,35 @@ tests:
             exp_annotations: {summary: "The certificate for portal address portal.example.org expires in less than 14 days or could not be read"}
           - exp_labels: {severity: critical, environment: staging, job: api, instance: "api-web:80", host: unread.example.org}
             exp_annotations: {summary: "The certificate for portal address unread.example.org expires in less than 14 days or could not be read"}
+  - name: readings that keep arriving do not alert
+    interval: 1m
+    input_series:
+      - series: iot_observations_newest_received_timestamp_seconds{environment="staging",job="api",instance="api-web:80"}
+        values: 0+60x60
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: TelemetryIngestionStalled
+        exp_alerts: []
+  - name: a deployment that has never stored a reading does not alert
+    interval: 1m
+    input_series:
+      - series: iot_observations_newest_received_timestamp_seconds{environment="staging",job="api",instance="api-web:80"}
+        values: 0+0x60
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: TelemetryIngestionStalled
+        exp_alerts: []
+  - name: readings that stop arriving alert after 30 minutes and 10 more
+    interval: 1m
+    input_series:
+      - series: iot_observations_newest_received_timestamp_seconds{environment="staging",job="api",instance="api-web:80"}
+        values: 60+0x60
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TelemetryIngestionStalled
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: TelemetryIngestionStalled
+        exp_alerts:
+          - exp_labels: {environment: staging, job: api, instance: "api-web:80", severity: critical}
+            exp_annotations: {summary: "No device reading has been stored for more than 30 minutes"}

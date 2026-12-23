@@ -72,6 +72,8 @@ class Host:
         self.runtime = ["operational"]
         # Files of the installed source that the running containers mount.
         self.mounted = []
+        self.silences = []
+        self.alertmanager_error = None
 
     def args(self, **overrides):
         return SimpleNamespace(**{"env": str(self.env), "backup_env": "backup.env", "source": str(self.source), "release_dir": str(self.release),
@@ -107,10 +109,17 @@ class Host:
                 result[key] = value(request) if callable(value) else value
         return result
 
+    def amtool(self, project, *args):
+        self.silences.append((project, args[:2], len(self.deploy.call_args_list)))
+        if self.alertmanager_error:
+            raise self.alertmanager_error
+        return "silence-1" if args[1] == "add" else ""
+
     def ship(self, **overrides):
         output = io.StringIO()
         with patch.object(ship, "load_tooling", side_effect=self.load_tooling), patch.object(ship, "probe", side_effect=self.probe), \
-                patch.object(ship, "mounted_files", return_value=[Path(name) for name in self.mounted]), patch.object(ship.time, "sleep"), contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                patch.object(ship, "mounted_files", return_value=[Path(name) for name in self.mounted]), patch.object(ship.time, "sleep"), \
+                patch.object(ship, "amtool", side_effect=self.amtool), contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             try:
                 ship.ship(self.args(**overrides))
             finally:
@@ -147,6 +156,33 @@ class ShipTests(unittest.TestCase):
         self.assertEqual(host.release / "release.json", deployed.manifest)
         host.deploy.assert_called_once_with(deployed, "backup.env")
         self.assertIn("Shipped " + STAGED[:12], host.output)
+
+    def test_alerts_are_silenced_around_the_deploy_and_unsilenced_after(self):
+        host = self.host()
+        host.ship()
+        # Added before the deploy ran, expired after it.
+        self.assertEqual([("iot-test", ("silence", "add"), 0), ("iot-test", ("silence", "expire"), 1)], host.silences)
+        self.assertIn("Alerts are silenced while the release ships (silence-1)", host.output)
+
+    def test_the_silence_ends_when_the_deploy_fails(self):
+        host = self.host()
+        host.deploy.side_effect = RuntimeError("deploy failed")
+        with self.assertRaises(RuntimeError):
+            host.ship()
+        self.assertEqual([("silence", "add"), ("silence", "expire")], [call[1] for call in host.silences])
+
+    def test_a_preflight_silences_nothing(self):
+        host = self.host()
+        host.ship(preflight=True)
+        self.assertEqual([], host.silences)
+
+    def test_monitoring_that_cannot_be_silenced_never_stops_a_ship(self):
+        host = self.host()
+        host.alertmanager_error = ship.subprocess.CalledProcessError(1, "amtool")
+        host.ship()
+        self.assertIn("Could not silence alerts", host.output)
+        self.assertIn("Shipped " + STAGED[:12], host.output)
+        host.deploy.assert_called_once()
 
     def test_ship_installs_a_source_that_containers_not_running_as_root_can_read(self):
         # main() sets umask 077; Grafana (uid 472) mounts a directory from the source.

@@ -117,9 +117,10 @@ Timers ([`install_operation_timers.py`](../../tooling/release/pilot/install_oper
 | Timer | Schedule |
 | --- | --- |
 | `elwids-metrics.timer` | Every minute |
+| `elwids-monitoring-heartbeat.timer` | Every minute, at 30 seconds: pings `MONITORING_HEARTBEAT_URL` only while monitoring is healthy |
 | `elwids-backup.timer` | 08:00 UTC plus up to five minutes jitter |
 | `elwids-certificates.timer` | 09:00 and 21:00 UTC plus jitter |
-| `elwids-watchdog.timer` (database host) | Every minute |
+| `elwids-watchdog.timer` (database host) | Every minute; pings `heartbeat_url` from `watchdog.json` after every run |
 | `elwids-firewall.service` | Reapplies Docker ingress rules when Docker starts |
 
 Planned deploys and backups can fire alerts; use short, explicit silences rather
@@ -276,8 +277,10 @@ copying the database while the old runtime still commands devices is unsafe.
 
 ## Open gaps
 
-- Monitoring outside Hetzner (both hosts share a provider) and the external
-  heartbeat and backup-heartbeat monitors are not configured.
+- Monitoring outside Hetzner (both hosts share a provider): the heartbeat URLs are in
+  the environment, but nothing pinged `MONITORING_HEARTBEAT_URL` until the
+  monitoring-heartbeat timer, and the watchdog has no `heartbeat_url` yet. Rerun
+  `install_operation_timers.py` after the next ship and confirm each provider check.
 - No agreed recovery point objective; daily checkpoints can lose about 24 hours.
 - Real client hardware: enrollment, telemetry, command acknowledgement and
   invitations under client roles.

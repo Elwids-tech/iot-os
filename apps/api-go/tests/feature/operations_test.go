@@ -155,7 +155,7 @@ func TestTheMetricsCountRequestsQueuesAndWorkers(t *testing.T) {
 	if oldest, _ := strconv.Atoi(lines[`iot_queue_oldest_seconds{queue="alerts"}`]); oldest < 89 || oldest > 120 {
 		t.Errorf("the oldest alerts job is %d seconds old", oldest)
 	}
-	for _, name := range []string{"iot_failed_jobs", "iot_device_outbox_pending", "iot_postgres_connections", `iot_runtime_outbox_pending{stream="outbox"}`, "iot_dag_suspended"} {
+	for _, name := range []string{"iot_failed_jobs", "iot_device_outbox_pending", "iot_postgres_connections", `iot_runtime_outbox_pending{stream="outbox"}`, "iot_dag_suspended", "iot_observations_newest_received_timestamp_seconds"} {
 		if _, reported := lines[name]; !reported {
 			t.Errorf("%s is not reported", name)
 		}
