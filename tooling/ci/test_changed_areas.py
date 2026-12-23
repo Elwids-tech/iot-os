@@ -36,6 +36,21 @@ class ChangedAreasTest(unittest.TestCase):
     def test_main_runs_the_php_suite_when_its_last_pass_is_not_known(self):
         self.assertEqual(on_main(["apps/api-go/x.go"], None), set(AREAS))
 
+    def test_main_skips_the_simulator_tests_when_nothing_they_check_changed_since_they_passed(self):
+        for since in ([], ["apps/api/routes/api.php", "docs/a.md", "tooling/release/ship.py"]):
+            run = decide(["docs/a.md"], "push", "refs/heads/main", None, since)
+            self.assertEqual({area for area, runs in run.items() if runs}, set(AREAS) - {"simulators"}, since)
+
+    def test_main_runs_the_simulator_tests_for_what_they_check_or_an_unknown_last_pass(self):
+        for since in (["tooling/simulators/bms/physics.py"], ["contracts/sparkplug/sparkplug_b.proto"], [".github/workflows/ci.yml"], ["something-new/file.txt"], None):
+            self.assertTrue(decide(["docs/a.md"], "push", "refs/heads/main", [], since)["simulators"], since)
+
+    def test_main_decides_the_php_suite_and_the_simulator_tests_apart(self):
+        run = decide(["docs/a.md"], "push", "refs/heads/main", ["apps/api/routes/api.php"], ["docs/a.md"])
+        self.assertEqual((run["api"], run["simulators"]), (True, False))
+        run = decide(["docs/a.md"], "push", "refs/heads/main", ["docs/a.md"], ["tooling/simulators/gps_route.py"])
+        self.assertEqual((run["api"], run["simulators"]), (False, True))
+
     def test_only_main_reads_the_paths_since_the_suite_passed(self):
         self.assertEqual({area for area, run in decide(["docs/a.md"], "push", "refs/heads/release", []).items() if run}, set(AREAS))
         self.assertEqual({area for area, run in decide(["apps/portal/src/a.tsx"], "pull_request", "refs/pull/1/merge", ["apps/api/x.php"]).items() if run}, {"web"})

@@ -37,9 +37,9 @@ required check `Portal and admin end-to-end (mocked API)` is a job that passes w
 all three did: main's ruleset names its checks, so a job it requires keeps its name
 when the work behind it is split. A pull request runs only the jobs its changes can affect
 ([`changed_areas.py`](../../tooling/ci/changed_areas.py)). A push to `main` runs them
-all but the PHP suite, which is skipped when nothing it checks has changed since the
-last commit where it passed on `main`; after a failed or cancelled run the next push
-runs it again, whatever that push changes. The Go build of the API
+all but the PHP suite and the simulator tests: each is skipped when nothing it checks
+has changed since the last commit where it passed on `main`; after a failed or cancelled
+run the next push runs it again, whatever that push changes. The Go build of the API
 ([`api-go.yml`](../../.github/workflows/api-go.yml): gofmt, `go vet`, module drift,
 `govulncheck`, its tests on a database the PHP migrations prepared, the progress
 check and an image build) runs when a change touches the Go application, its tooling,

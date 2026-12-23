@@ -15,7 +15,8 @@ left to check:
 
 The PHP suite's filter skips it on main only when nothing it checks has changed since
 the last commit where it passed there (tooling/ci/changed_areas.py), so a skipped PHP
-suite in a green run counts as passed.
+suite in a green run counts as passed. The simulator tests, a step of the Tooling job,
+are skipped on main by the same rule.
 
 A release dispatched right after a merge used to find main's CI for the commit still
 running, call that ``full`` and run the same suites a second time beside it (26 minutes
