@@ -4,10 +4,10 @@ import type { FirmwareOffer } from "@iot-os/api-client"
 import { ActionCard } from "@iot-os/ui/components/action-card"
 import { Button } from "@iot-os/ui/components/button"
 import { CpuIcon, DownloadIcon } from "lucide-react"
-import { api } from "../lib/api"
-import { saveArchive } from "../lib/download"
-import { profileStarter, useFirmwareTargets } from "../lib/firmware"
-import { RequestError } from "../components/forms"
+import { api } from "../../lib/api"
+import { saveArchive } from "../../lib/download"
+import { profileStarter, useFirmwareTargets } from "../../lib/firmware"
+import { RequestError } from "../../components/forms"
 
 /**
  * A firmware starter the assistant offered (spec 027 US5). Pressing it downloads the starter

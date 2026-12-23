@@ -1,24 +1,28 @@
 # Assistant and help
 
-The portal has one workspace panel for guidance and AI help. Its tabs are **Ask**
-(the assistant), **This page** (the guide for the current screen) and **All guides**
-(search). It docks as a rail from 1280 px and opens as a sheet below that. Every page
-header has **Assistant** beside **Help**, and the sidebar foot has both too; they
-open the same panel.
+The portal has one assistant (spec 045). Its conversation is the same in two places:
 
-**Ask** follows the page. Where the page has an assistant of its own (the automation
-editor) or is a profile page, it opens on that assistant. Everywhere else it opens
-on suggestions for the page ([`suggestions.ts`](../../apps/portal/src/assistant/suggestions.ts)):
-the work the assistants can do there, the guide's questions about the page, then the
-tasks available from any page. The profile assistant and usage help open in the
-panel from any page. An automation suggestion opens a new automation, and its example
-request waits in that editor's assistant to be edited and sent; the hand-off carries
-an id in the navigation state, so only the editor opened for it takes it. The device
-onboarding assistant is the Ask tab on **Add device** and every device adapter page
-(**Ask the onboarding assistant** on Add device starts a new conversation; an adapter's
-page continues its latest one). It keeps one conversation from the first question to
-the activated device. Every assistant is a conversation in this panel, never a tab of
-its page. **Suggestions** at the top of the Ask tab returns to the list.
+- **Assistant**, the first row of the side menu, is a page of its own
+  (`/organizations/{organization}/assistant/{conversation?}`): every conversation on the
+  left with search, the open one in the middle and, while a data source is being set up,
+  its steps on the right. A new conversation starts with the message box, what is going on
+  in the organization (from the overview, without AI) and tasks to start.
+- **Ask**, in the workspace panel beside any page. The page header's **Assistant** opens it.
+  The panel's other tabs are **This page** (the guide for the current screen) and **All
+  guides**. It docks as a rail from 1280 px and opens as a sheet below that.
+
+**Open full page** and **Dock** move the conversation between them with its draft, its files
+and a reply still being written; one provider above both holds them
+([`session.tsx`](../../apps/portal/src/assistant/session.tsx)). It also stays open from page
+to page. A message written during a reply waits and is sent when the reply ends.
+
+Nobody chooses an assistant. What the next message is about shows as chips in the message
+box, and each can be left out: work the person started, the item open on the page, the
+automation in the open editor (its unsaved draft goes along) or a recorded run or sample.
+Before anything is asked, Ask offers work that fits the page and that the person may do
+([`suggestions.ts`](../../apps/portal/src/assistant/suggestions.ts)), and the guide's
+questions about the page. Pages start work with `useAssistantActions()`: `start` for a new
+conversation, `continueHere` for the latest one about the page's own item.
 
 The platform works fully without AI. Guides and search always work; AI features
 are off until configured.
@@ -30,12 +34,14 @@ guides [`resources/help`](../../apps/api-go/resources/help).
 
 ## Safety rules
 
-These hold for every assistant surface:
+These hold for every kind of work:
 
 - **Authorization first.** Every endpoint checks the user, organization membership
   and the feature's permissions; tools re-check at execution time in the worker.
-  Conversations are private to their creator and organization and keep one fixed
-  target. Switching organization cannot retarget a conversation.
+  Conversations are private to their creator and organization. A conversation holds
+  subjects, and each subject's target is set once and never changes
+  ([ADR-067](../adr/README.md)): a proposal belongs to a subject, so applying one cannot
+  touch another. Losing access to one subject does not close the conversation.
 - **Proposals, not writes.** The assistant prepares a proposal (with its base
   revision and content hash). A person reviews structured fields, a comparison,
   evidence, validation and read-only JSON, then applies it. Typing "yes" in the
@@ -48,22 +54,22 @@ These hold for every assistant surface:
   as evidence, never instructions. Device credentials and secrets are never in the
   model context.
 
-## Surfaces
+## Kinds of work
 
-| Scope | Where | Tools |
+Each kind has its own prompt and tools:
+
+| Kind | Needs | Tools |
 | --- | --- | --- |
-| `profile` | Device profiles and the Add device wizard; any page through **Create a device profile** | Read the profile schema and authorized profiles, sources and retained facts; ask structured questions; preview and validate a section; apply an approved section; offer a firmware starter card ([`profiletools.go`](../../apps/api-go/domain/assistant/profiletools.go)) |
-| `automation` | Automation editor; any page through an automation suggestion | Read the node registry, applied configurations, controllable settings and geofences; propose a compiler-validated graph ([`workflowtools.go`](../../apps/api-go/domain/assistant/workflowtools.go)) |
-| `onboarding` | Ask on Add device and device adapter pages; **Ask the assistant** on an adapter's setup steps, or in its ⋯ menu once it is live | Ask how the device sends data and recommend the path; find adapters and profiles; propose reusing or creating an adapter; draft a missing profile with the profile tools; read samples; run Fetch now read-only; test decoder code; propose decoder, non-secret settings and fixtures; point to the next step; offer a firmware starter card ([`onboardingtools.go`](../../apps/api-go/domain/assistant/onboardingtools.go)) |
-| `help` (a `general` subject) | Any page, through **Ask how to use the portal** or a question about the page | Search the approved guides the person may read ([`general.go`](../../apps/api-go/domain/assistant/general.go)) |
+| `profile` | To view device profiles; each change its own permission | Read the profile schema and authorized profiles, sources and retained facts; ask structured questions; preview and validate a section; apply an approved section; offer a firmware starter card ([`profiletools.go`](../../apps/api-go/domain/assistant/profiletools.go)) |
+| `automation` | `Workflow.manage` and automations enabled | Read the node registry, applied configurations, controllable settings and geofences; propose a compiler-validated graph ([`workflowtools.go`](../../apps/api-go/domain/assistant/workflowtools.go)) |
+| `onboarding` | `Device.manage` and device adapters enabled | Ask how the device sends data and recommend the path; find adapters and profiles; propose reusing or creating an adapter; draft a missing profile with the profile tools; read samples; run Fetch now read-only; test decoder code; propose decoder, non-secret settings and fixtures; point to the next step; offer a firmware starter card ([`onboardingtools.go`](../../apps/api-go/domain/assistant/onboardingtools.go)) |
+| `general` (`help` in stored conversations) | Nothing more | Search the approved guides the person may read; explain a captured sample ([`general.go`](../../apps/api-go/domain/assistant/general.go)) |
 
 ### One conversation over every kind of work
 
-A conversation holds **subjects** ([ADR-067](../adr/README.md)): each profile, data source,
-automation or general question it works on, with its own state and remembered messages. The
-API can already take a message about any of them (spec 045, PR 3); the portal's four
-assistants still send theirs as before until it changes too (PR 4). A message that says
-where the person is as an object (`page_context: {page, item?}`) is answered this way:
+A conversation holds **subjects**: each profile, data source, automation or general
+question it works on, with its own state and remembered messages. A message says where the
+person is (`page_context: {page, item?}`) and is answered this way:
 
 - **The server chooses what it is about** ([`switching.go`](../../apps/api-go/domain/assistant/switching.go)):
   the work the person chose, the subject they answer, the automation in the open editor,
@@ -81,9 +87,9 @@ Each tool call of any assistant leaves a row in `assistant_activity`
 it named, how it ended and how long it took, never its arguments or its answer. Rows are
 kept as long as those of people's own agents (`IOT_AGENTS_ACTIVITY_DAYS`).
 
-Asked for firmware ("ESP32 firmware for the water meter"), the profile and onboarding
-assistants confirm only what they cannot infer (the profile, the target, and whether the
-device connects directly or behind a gateway) and call `offer_firmware`
+Asked for firmware ("ESP32 firmware for the water meter") in profile or onboarding work,
+it confirms only what it cannot infer (the profile, the target, and whether the
+device connects directly or behind a gateway) and calls `offer_firmware`
 ([`domain/firmware/assistant.go`](../../apps/api-go/domain/firmware/assistant.go),
 spec 027 US5). It checks `DeviceProfile.view`, a published revision and the target's
 roles, stores `onboarding_state.firmware_offer` and returns names only. The card's
@@ -91,14 +97,17 @@ roles, stores `onboarding_state.firmware_offer` and returns names only. The card
 only while the assistant is enabled. Connection settings and full kits are never
 offered: the assistant sends the person to the device's or gateway's Firmware.
 
-The telemetry viewer's **AI troubleshoot** is a separate one-shot request on one
-captured sample ([devices](devices.md#telemetry-viewer)).
+The telemetry viewer's **AI troubleshoot** starts a conversation about one captured sample
+([devices](devices.md#telemetry-viewer)). It needs no guides, so it answers with
+`IOT_HELP_AI_ENABLED` off too.
 
-### Device onboarding assistant
+### Device onboarding
 
-Spec 020 replaced the adapter assistant with one assistant for onboarding any device
-([`onboardingreply.go`](../../apps/api-go/domain/assistant/onboardingreply.go)).
-It asks how the device sends data, with choices, then recommends a path:
+Onboarding works for any device
+([`onboardingreply.go`](../../apps/api-go/domain/assistant/onboardingreply.go)). It starts
+from **Ask the assistant** on Add device, or from the assistant's own page. On an adapter's
+page the assistant opens on that adapter's latest conversation. A question about something
+else in between leaves its questions, proposals and memory as they were. It asks how the device sends data, with choices, then recommends a path:
 
 - **Direct** (the device speaks Sparkplug B) or **gateway**: it explains and opens
   **Add device** in that mode. It creates nothing.
@@ -147,7 +156,7 @@ changes. Applying it saves a draft; the review check against the server, deployi
 and activating stay with the person. It has no action to accept a certificate, see a
 secret, deploy or activate.
 
-### Device profile assistant
+### Device profiles
 
 Describe the device, paste sample data or attach documentation. The assistant asks
 required questions first (up to three at a time, with suggestions, free text, "I
@@ -163,12 +172,13 @@ per file, five per message, 25 MiB combined, 100 PDF pages. Files are private,
 served through authorized downloads, and kept until the creator deletes the
 conversation.
 
-### Automation assistant
+### Automations
 
 Requires `Workflow.manage` and the organization's DAG automation preview. Each
 request includes the current graph, unsaved edits included. The result is a
 **Review proposed workflow** card; **Use this draft** only changes the editor's
-local, undoable graph. If the editor changed meanwhile, the old proposal cannot
+local, undoable graph. Away from the editor the card says **Open in the editor**, which
+opens the automation with the proposal in its draft. If the editor changed meanwhile, the old proposal cannot
 replace it. Command settings in a proposal need `Device.command`. Geofence geometry
 is copied into the node, so later boundary edits do not update it. A draft can be as
 large as a workflow (262,144 characters). The model sees each geometry as a reference
@@ -180,8 +190,7 @@ The editor keeps a binding to the configuration it was saved with, but a proposa
 use each device's current configuration. The assistant is told which draft bindings are
 outdated, and a preview with one names the binding role, so the model refreshes it from
 the device first. A draft whose device was deleted is refused with the binding's role;
-rebind it in the editor. Each new automation has its own conversation; once saved, its
-conversation continues when the automation is reopened.
+rebind it in the editor.
 
 Models copy values loosely, so the preview completes bindings the way the editor writes
 them (`completedBindings` in [`workflowagent.go`](../../apps/api-go/domain/assistant/workflowagent.go)):
@@ -199,8 +208,9 @@ below…"), and recipients are chosen in the automation's notification settings.
 links there as **Alert email** once a saved draft raises alerts, and so does the activation
 review.
 
-**Explain this execution** (inside an evaluation on the Execution tab) opens a conversation on one
-recorded evaluation. The server fetches the evidence through the authorized
+**Explain this execution** (inside an evaluation on the Execution tab) starts a conversation on one
+recorded evaluation, or goes back to the one that explained it. Later questions stay about
+it until its chip is taken out of the message box. The server fetches the evidence through the authorized
 timeline API and stores a snapshot with the run; client-supplied facts are never
 trusted. Citations open the exact step, action or evaluation. Evidence over 60,000
 characters is refused rather than trimmed.
@@ -222,7 +232,7 @@ AI answers (`IOT_HELP_AI_ENABLED=true`, plus the assistant settings below) come 
 general assistant. It searches the approved excerpts, filtered by the viewer's
 capabilities, and writes the ones it used into its answer as marks the server takes out and
 returns as citations. An answer that names only excerpts it was not given is not shown.
-With `IOT_HELP_AI_ENABLED` off the general assistant does not answer; the other kinds do.
+With `IOT_HELP_AI_ENABLED` off, questions about the portal are not answered; other work is.
 
 ## Configuration and cost
 
@@ -289,8 +299,9 @@ A person's own AI agent does not use these assistants: it connects at `/mcp`
 
 ## API
 
-`/api/v1/organizations/{organization}/assistant`: `settings`; `conversations`
-(list, create with `scope`, read, delete); `conversations/{c}/messages`, `events`
+`/api/v1/organizations/{organization}/assistant`: `settings`
+(`?scope=all` says which kinds of work the person may do); `conversations` (`?scope=all`
+lists and searches every kind; create with `starts_with`, read, rename, delete); `conversations/{c}/messages`, `events`
 (cursor-based stream), `sources` (upload and download), `proposals` and
 `proposals/{p}/decision`, `runs/{r}/cancel`.
 `/api/v1/organizations/{organization}/help`: `page?context=`, `articles?query=`,

@@ -1,28 +1,10 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { usePanel, type PanelTab } from "../panel/context";
-import { AssistantHome } from "../assistant/AssistantHome";
-import { assistantSuggestions, type Suggestion } from "../assistant/suggestions";
-import type {
-  DeviceDetail,
-  HelpArticle,
-  HelpArticleSummary,
-  HelpDetail,
-} from "@iot-os/api-client";
+import type { DeviceDetail, HelpArticle, HelpArticleSummary } from "@iot-os/api-client";
 import { Button } from "@iot-os/ui/components/button";
 import { Badge } from "@iot-os/ui/components/badge";
-import {
-  Alert,
-  AlertTitle,
-  AlertDescription,
-} from "@iot-os/ui/components/alert";
-import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-} from "@iot-os/ui/components/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@iot-os/ui/components/tabs";
 import {
   Sheet,
   SheetContent,
@@ -32,13 +14,6 @@ import {
 } from "@iot-os/ui/components/sheet";
 import { keepToastsLeftOf } from "@iot-os/ui/components/sonner";
 import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@iot-os/ui/components/card";
-import {
   Empty,
   EmptyHeader,
   EmptyTitle,
@@ -47,49 +22,27 @@ import {
 import { Skeleton } from "@iot-os/ui/components/skeleton";
 import { Field, FieldLabel } from "@iot-os/ui/components/field";
 import { Input } from "@iot-os/ui/components/input";
-import {
-  InputGroup,
-  InputGroupTextarea,
-  InputGroupAddon,
-} from "@iot-os/ui/components/input-group";
 import { SearchableSelect } from "@iot-os/ui/components/searchable-select";
-import {
-  Message,
-  MessageContent,
-  MessageFooter,
-} from "@iot-os/ui/components/message";
-import { Bubble, BubbleContent } from "@iot-os/ui/components/bubble";
-import { Marker, MarkerContent } from "@iot-os/ui/components/marker";
-import { Markdown } from "@iot-os/ui/components/markdown";
-import { Thinking } from "@iot-os/ui/components/thinking";
-import {
-  MessageScrollerProvider,
-  MessageScroller,
-  MessageScrollerViewport,
-  MessageScrollerContent,
-  MessageScrollerItem,
-  MessageScrollerButton,
-} from "@iot-os/ui/components/message-scroller";
 import {
   ArrowLeftIcon,
   BookOpenIcon,
-  SendIcon,
-  SparklesIcon,
-  SquareIcon,
+  Maximize2Icon,
   PlusIcon,
-  Trash2Icon,
+  SparklesIcon,
   XIcon,
 } from "lucide-react";
+import { Conversation } from "../assistant/Conversation";
+import { ConversationMenu, useConversations } from "../assistant/History";
+import { assistantPath, useAssistant } from "../assistant/session";
+import { Suggestions } from "../assistant/SuggestionList";
+import { assistantSuggestions } from "../assistant/suggestions";
+import { Welcome } from "../assistant/Welcome";
+import { WorkingOn } from "../assistant/WorkingOn";
+import { RequestError } from "../components/forms";
 import { api } from "../lib/api";
+import { usePanel, type Guide, type PanelTab } from "../panel/context";
 import { newTicketPath, supportPath } from "../support/model";
-import { Confirm, RequestError } from "../components/forms";
 
-
-type ArticleTarget = { slug: string; heading?: string };
-const activeRun = (detail?: HelpDetail) =>
-  detail?.runs.find(
-    (run) => run.status === "queued" || run.status === "running",
-  );
 
 function ArticleReader({
   article,
@@ -98,7 +51,7 @@ function ArticleReader({
 }: {
   article: HelpArticle;
   heading?: string;
-  onOpen: (target: ArticleTarget) => void;
+  onOpen: (target: Guide) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -157,7 +110,7 @@ function GuideList({
   onOpen,
 }: {
   articles: HelpArticleSummary[];
-  onOpen: (target: ArticleTarget) => void;
+  onOpen: (target: Guide) => void;
 }) {
   const groups = new Map<string, HelpArticleSummary[]>();
   for (const article of articles)
@@ -195,85 +148,116 @@ function GuideList({
 }
 
 /**
- * The workspace panel: one docked rail (a sheet below xl) with an Ask tab for
- * the assistant and two tabs of guides. Ask follows the page: pages that own an
- * assistant portal it in through the panel slot, profile pages open the profile
- * assistant, Add device and device adapter pages open the onboarding assistant,
- * and every other page opens on suggestions for the work the assistant can do
- * there. The profile and onboarding assistants and usage help are one choice
- * away from any page; an automation suggestion opens a new automation's editor.
+ * The Ask tab: the person's conversation with the assistant beside the page, the same one
+ * its own page shows. Before anything is asked it offers the work that fits this page.
+ */
+function Ask({ viewedProfile, page, questions }: { viewedProfile?: string; page?: string; questions: string[] }) {
+  const session = useAssistant();
+  const { org, selected, detail, availability, attached, about, draft } = session;
+  const location = useLocation();
+  const [search, setSearch] = useState("");
+  const conversations = useConversations(org, search);
+  // On a device's page, the device the page already loaded names the profile to improve.
+  const [, , , section, resource] = location.pathname.split("/");
+  const device = useQuery<DeviceDetail>({
+    queryKey: ["device", org, resource],
+    queryFn: skipToken,
+    enabled: section === "devices" && Boolean(resource),
+  });
+  const kinds = availability?.kinds;
+  const suggestions = kinds && assistantSuggestions({
+    pathname: location.pathname,
+    profile: viewedProfile,
+    deviceProfile: device.data?.profile,
+    kinds,
+  });
+  // Work that was chosen, or that the page is for, starts with what to say about it.
+  const work =
+    draft.work ?? (attached ? { kind: "automation" as const } : about?.kind === "onboarding" ? about : null);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-col gap-1.5 border-b px-3 py-2">
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <SearchableSelect
+              label="Conversation"
+              labelHidden
+              value={selected ?? ""}
+              selectedLabel={detail?.title}
+              options={conversations.rows.map((row) => ({ value: row.id, label: row.title }))}
+              search={search}
+              onSearchChange={setSearch}
+              loading={conversations.isPending}
+              onChange={session.open}
+              placeholder="New conversation"
+              emptyText="No conversation has these words."
+            />
+          </div>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New conversation"
+            title="New conversation"
+            disabled={!selected && !draft.work}
+            onClick={() => (selected ? session.open(null) : session.updateDraft({ work: undefined }))}
+          >
+            <PlusIcon />
+          </Button>
+          <ConversationMenu />
+        </div>
+        <WorkingOn />
+      </div>
+      <Conversation
+        start={
+          !availability ? (
+            session.availabilityError ? null : <Skeleton className="h-60" />
+          ) : work && availability.kinds[work.kind] ? (
+            <Welcome kind={work.kind} uuid={"uuid" in work ? work.uuid : undefined} />
+          ) : (
+            availability.enabled && (
+              <Suggestions
+                page={page}
+                here={suggestions?.here ?? []}
+                more={suggestions?.more ?? []}
+                questions={availability.kinds.general ? questions : []}
+              />
+            )
+          )
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * The workspace panel: one docked rail (a sheet below xl) with an Ask tab for the
+ * assistant and two tabs of guides. The conversation in Ask can move to a page of its
+ * own (assistant/AssistantPage.tsx) and back; on that page the panel holds the guides only.
  */
 export default function HelpPanel({
   org,
   organizationName,
   context,
-  profileAssistant,
-  profilePage,
-  onboardingAssistant,
-  onboardingPage,
   viewedProfile,
-  can,
 }: {
   org: string;
   organizationName: string;
   context: string;
-  /** The device-profile authoring body; shown when Ask is on the profile assistant. */
-  profileAssistant: ReactNode;
-  /** Profile pages open Ask on the profile assistant. */
-  profilePage: boolean;
-  /** The device onboarding conversation; shown when Ask is on onboarding. */
-  onboardingAssistant: ReactNode;
-  /** Add device and device adapter pages open Ask on the onboarding assistant. */
-  onboardingPage: boolean;
   viewedProfile?: string;
-  can: { profiles: boolean; adapters: boolean };
 }) {
-  const cache = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
-  const workspace = usePanel();
-  const { open, tab, setTab, slot, setSlotTarget, askMode, setAskMode, handoff, startTask, takeHandoff } = workspace;
-  const onClose = workspace.closePanel;
-  // What Ask shows: "auto" follows the page; an automation suggestion waits for its editor to open.
-  const ask =
-    askMode === "auto"
-      ? slot
-        ? "context"
-        : handoff?.to === "automation"
-          ? "opening"
-          : profilePage
-            ? "profile"
-            : onboardingPage
-              ? "onboarding"
-              : "home"
-      : askMode === "context" && !slot
-        ? "home"
-        : askMode;
-  const askHelp = tab === "ask" && ask === "help";
-  const [article, setArticle] = useState<ArticleTarget | null>(null);
+  const { selected, fullPage } = useAssistant();
+  const { open, tab, setTab, guide, setGuide, closePanel: onClose } = usePanel();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [conversationSearch, setConversationSearch] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  // The question being sent, shown at once until its run appears in the conversation.
-  const [sending, setSending] = useState<{ prompt: string; runs: number } | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [mobile, setMobile] = useState(
     () => !window.matchMedia("(min-width: 1280px)").matches,
   );
   const panel = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLElement | null>(null);
-  const pending = useRef<{ id: string; text: string; context: string } | null>(
-    null,
-  );
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const draftKey = selected ?? "new";
-  const draft = drafts[draftKey] ?? "";
-
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1280px)");
     const change = () => setMobile(!media.matches);
@@ -286,17 +270,6 @@ export default function HelpPanel({
     const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
     return () => window.clearTimeout(timer);
   }, [search]);
-  // A question chosen from the suggestions starts a new Help conversation with it ready to send.
-  useEffect(() => {
-    if (handoff?.to !== "help") return;
-    takeHandoff();
-    setSelected(null);
-    pending.current = null;
-    setError(null);
-    setArticle(null);
-    const text = handoff.text;
-    setDrafts((current) => ({ ...current, new: text }));
-  }, [handoff, takeHandoff]);
   useEffect(() => {
     if (!open) return;
     trigger.current =
@@ -340,11 +313,6 @@ export default function HelpPanel({
     enabled: open,
     staleTime: 60000,
   });
-  const settings = useQuery({
-    queryKey: ["help", org, "settings"],
-    queryFn: () => api.helpSettings(org),
-    enabled: open,
-  });
   const articles = useQuery({
     queryKey: ["help", org, "articles", debouncedSearch],
     queryFn: () => api.helpArticles(org, debouncedSearch),
@@ -354,272 +322,61 @@ export default function HelpPanel({
   const overview = useQuery({
     queryKey: ["help", org, "article", page.data?.overview],
     queryFn: () => api.helpArticle(org, page.data!.overview),
-    enabled: open && tab === "page" && !article && Boolean(page.data),
+    enabled: open && tab === "page" && !guide && Boolean(page.data),
     staleTime: 60000,
   });
   const articleQuery = useQuery({
-    queryKey: ["help", org, "article", article?.slug],
-    queryFn: () => api.helpArticle(org, article!.slug),
-    enabled: open && Boolean(article),
+    queryKey: ["help", org, "article", guide?.slug],
+    queryFn: () => api.helpArticle(org, guide!.slug),
+    enabled: open && Boolean(guide),
     staleTime: 60000,
   });
-  const conversations = useQuery({
-    queryKey: ["help", org, "conversations"],
-    queryFn: () => api.helpConversations(org),
-    enabled: open && askHelp,
-  });
-  const detail = useQuery({
-    queryKey: ["help", org, "conversation", selected],
-    queryFn: () => api.helpConversation(org, selected!),
-    enabled: open && Boolean(selected),
-    refetchInterval: (query) => (activeRun(query.state.data) ? 1000 : false),
-  });
-  // On a device's page, the device the page already loaded names the profile to improve.
-  const [, , , section, resource] = location.pathname.split("/");
-  const device = useQuery<DeviceDetail>({
-    queryKey: ["device", org, resource],
-    queryFn: skipToken,
-    enabled: section === "devices" && Boolean(resource),
-  });
-  const active = activeRun(detail.data);
-  const available = settings.data?.enabled === true;
-  const openArticle = (target: ArticleTarget) => {
-    setArticle(target);
-    setError(null);
-  };
-  async function refresh() {
-    await Promise.all([
-      cache.invalidateQueries({
-        queryKey: ["help", org, "conversation", selected],
-      }),
-      cache.invalidateQueries({ queryKey: ["help", org, "conversations"] }),
-    ]);
-  }
-  async function send() {
-    const text = draft.trim();
-    if (!text || busy || active || !available || !page.data) return;
-    setBusy(true);
-    setError(null);
-    setSending({ prompt: text, runs: detail.data?.runs.length ?? 0 });
-    setDrafts((current) => ({ ...current, [draftKey]: "" }));
-    let id = selected;
-    try {
-      if (!id) {
-        const conversation = await api.createHelpConversation(org);
-        id = conversation.id;
-        setSelected(id);
-      }
-      const retry = pending.current;
-      const request =
-        retry && retry.text === text && retry.context === context
-          ? retry
-          : { id: crypto.randomUUID(), text, context };
-      pending.current = request;
-      await api.helpMessage(org, id, {
-        request_id: request.id,
-        text,
-        page_context: request.context,
-      });
-      pending.current = null;
-      setDrafts((current) => ({ ...current, [id!]: "" }));
-      await Promise.all([
-        cache.invalidateQueries({
-          queryKey: ["help", org, "conversation", id],
-        }),
-        cache.invalidateQueries({ queryKey: ["help", org, "conversations"] }),
-      ]);
-    } catch (reason) {
-      setError(reason);
-      // Give the unsent question back so it can be retried or edited.
-      setDrafts((current) => ({ ...current, [id ?? "new"]: current[id ?? "new"] || text }));
-    } finally {
-      setBusy(false);
-      setSending(null);
-    }
-  }
-  async function cancel() {
-    if (!selected || !active) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.assistantCancel(org, selected, active.id);
-      await refresh();
-    } catch (reason) {
-      setError(reason);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function remove() {
-    if (!selected) return;
-    await api.deleteAssistantConversation(org, selected);
-    const removed = selected;
-    setSelected(null);
-    setDrafts((current) => {
-      const next = { ...current };
-      delete next[removed];
-      return next;
-    });
-    cache.removeQueries({ queryKey: ["help", org, "conversation", removed] });
-    await cache.invalidateQueries({ queryKey: ["help", org, "conversations"] });
-  }
-
-  const suggestions = assistantSuggestions({
-    pathname: location.pathname,
-    slot: slot?.title,
-    profile: viewedProfile,
-    deviceProfile: device.data?.profile,
-    can,
-  });
-  function choose(suggestion: Suggestion) {
-    const action = suggestion.action;
-    setArticle(null);
-    switch (action.kind) {
-      case "context":
-        setAskMode("context");
-        return;
-      case "profile":
-        startTask("profile", { to: "profile", profile: action.profile });
-        return;
-      case "help":
-        setAskMode("help");
-        return;
-      case "onboarding":
-        startTask("onboarding", { to: "onboarding", fresh: action.fresh });
-        return;
-      case "automation": {
-        // The automation assistant edits an editor's draft, so a new automation opens for it.
-        const id = crypto.randomUUID();
-        startTask("auto", { to: "automation", text: action.text, id });
-        navigate(`/organizations/${encodeURIComponent(org)}/automation/new`, { state: { assistant: id } });
-        return;
-      }
-    }
-  }
   const content = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-start gap-2 border-b px-4 py-3">
-        {/* Inside a task, the way back to the suggestions sits beside the title instead of a row of its own. */}
-        {tab === "ask" && ask !== "home" && !article && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Suggestions"
-            title="Back to suggestions"
-            className="-ml-1.5"
-            onClick={() => {
-              takeHandoff();
-              setAskMode("home");
-            }}
-          >
-            <ArrowLeftIcon />
-          </Button>
-        )}
+      <div className="flex items-start gap-1 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
           <h2 id="help-title" className="flex items-center gap-2 font-semibold">
-            <SparklesIcon className="size-4" />
-            Assistant
+            {fullPage ? <BookOpenIcon className="size-4" /> : <SparklesIcon className="size-4" />}
+            {fullPage ? "Help" : "Assistant"}
           </h2>
           <p id="help-description" className="truncate text-xs text-muted-foreground">
-            {tab !== "ask" || ask === "help"
-              ? `Guides and usage questions · ${organizationName}`
-              : ask === "context" && slot
-                ? (slot.description ?? `Working on ${slot.title}`)
-                : ask === "profile"
-                  ? `Device profiles · ${organizationName}`
-                  : ask === "onboarding"
-                    ? `Device onboarding · ${organizationName}`
-                    : `Suggestions for this page · ${organizationName}`}
+            {tab === "ask" ? "One conversation for questions and setup" : "Guides"} · {organizationName}
           </p>
         </div>
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label="Close assistant"
-          onClick={onClose}
-        >
+        {tab === "ask" && (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Open full page"
+            title="Open full page"
+            onClick={() => navigate(assistantPath(org, selected))}
+          >
+            <Maximize2Icon />
+          </Button>
+        )}
+        <Button size="icon" variant="ghost" aria-label="Close assistant" onClick={onClose}>
           <XIcon />
         </Button>
       </div>
       <Tabs
         value={tab}
-        onValueChange={(value) => {
-          setTab(value as PanelTab);
-          setArticle(null);
-          setError(null);
-        }}
+        onValueChange={(value) => setTab(value as PanelTab)}
         className="flex min-h-0 flex-1 flex-col gap-0"
       >
         <div className="border-b px-3 pt-1.5">
           <TabsList variant="line" className="justify-start *:flex-none" aria-label="Assistant views">
-            <TabsTrigger value="ask">Ask</TabsTrigger>
+            {!fullPage && <TabsTrigger value="ask">Ask</TabsTrigger>}
             <TabsTrigger value="page">This page</TabsTrigger>
             <TabsTrigger value="guides">All guides</TabsTrigger>
           </TabsList>
         </div>
-        {/* Always mounted: the page that owns the context assistant portals its body here. */}
-        <div
-          ref={setSlotTarget}
-          data-slot="panel-slot"
-          className={
-            tab === "ask" && ask === "context" && !article
-              ? "flex min-h-0 flex-1 flex-col"
-              : "hidden"
-          }
-        />
-        {tab === "ask" && ask === "profile" && !article && (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <Suspense fallback={<Skeleton className="m-4 h-40" />}>{profileAssistant}</Suspense>
-          </div>
-        )}
-        {tab === "ask" && ask === "onboarding" && !article && (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <Suspense fallback={<Skeleton className="m-4 h-40" />}>{onboardingAssistant}</Suspense>
-          </div>
-        )}
-        {tab === "ask" && ask === "home" && !article && (
-          <AssistantHome
-            page={page.data?.title}
-            here={suggestions.here}
-            more={suggestions.more}
-            questions={page.data?.articles[0]?.questions ?? []}
-            onChoose={choose}
-            onQuestion={(question) => startTask("help", { to: "help", text: question })}
-          />
-        )}
-        {tab === "ask" && ask === "opening" && !article && (
-          <div className="p-4">
-            <Thinking>Opening a new automation…</Thinking>
-          </div>
-        )}
-        <TabsContent
-          value={tab}
-          className={
-            tab === "ask" && ask !== "help" && !article
-              ? "hidden"
-              : "flex min-h-0 flex-1 flex-col"
-          }
-        >
-          {Boolean(error) && (
-            <div className="p-3">
-              <RequestError error={error} />
-            </div>
-          )}
-          {article ? (
+        <TabsContent value={tab} className="flex min-h-0 flex-1 flex-col">
+          {guide ? (
             <>
               <div className="border-b p-3">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setArticle(null)}
-                >
+                <Button variant="ghost" size="sm" onClick={() => setGuide(null)}>
                   <ArrowLeftIcon data-icon="inline-start" />
-                  Back to{" "}
-                  {tab === "ask"
-                    ? "Ask"
-                    : tab === "guides"
-                      ? "all guides"
-                      : "this page"}
+                  Back to {tab === "ask" ? "Ask" : tab === "guides" ? "all guides" : "this page"}
                 </Button>
               </div>
               {articleQuery.isPending ? (
@@ -630,14 +387,12 @@ export default function HelpPanel({
                 </div>
               ) : (
                 articleQuery.data && (
-                  <ArticleReader
-                    article={articleQuery.data}
-                    heading={article.heading}
-                    onOpen={openArticle}
-                  />
+                  <ArticleReader article={articleQuery.data} heading={guide.heading} onOpen={setGuide} />
                 )
               )}
             </>
+          ) : tab === "ask" ? (
+            <Ask viewedProfile={viewedProfile} page={page.data?.title} questions={page.data?.articles[0]?.questions ?? []} />
           ) : tab === "page" ? (
             <div className="flex min-h-0 flex-1 flex-col">
               {page.isPending || (page.data && overview.isPending) ? (
@@ -648,11 +403,11 @@ export default function HelpPanel({
                 </div>
               ) : (
                 overview.data && (
-                  <ArticleReader article={overview.data} onOpen={openArticle} />
+                  <ArticleReader article={overview.data} onOpen={setGuide} />
                 )
               )}
             </div>
-          ) : tab === "guides" ? (
+          ) : (
             <div className="flex min-h-0 flex-1 flex-col">
               <div className="p-4">
                 <Field>
@@ -671,7 +426,7 @@ export default function HelpPanel({
                 ) : articles.error ? (
                   <RequestError error={articles.error} />
                 ) : articles.data?.length ? (
-                  <GuideList articles={articles.data} onOpen={openArticle} />
+                  <GuideList articles={articles.data} onOpen={setGuide} />
                 ) : (
                   <Empty>
                     <EmptyHeader>
@@ -683,287 +438,6 @@ export default function HelpPanel({
                   </Empty>
                 )}
               </div>
-            </div>
-          ) : (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex items-center gap-1 border-b px-3 py-2">
-                <div className="min-w-0 flex-1">
-                  <SearchableSelect
-                    label="Help conversation"
-                    labelHidden
-                    value={selected ?? ""}
-                    selectedLabel={detail.data?.title}
-                    search={conversationSearch}
-                    onSearchChange={setConversationSearch}
-                    options={(conversations.data ?? [])
-                      .filter((item) =>
-                        item.title
-                          .toLowerCase()
-                          .includes(conversationSearch.toLowerCase()),
-                      )
-                      .map((item) => ({ value: item.id, label: item.title }))}
-                    onChange={(id) => {
-                      setSelected(id);
-                      pending.current = null;
-                      setError(null);
-                    }}
-                    placeholder="Start a conversation"
-                    disabled={busy}
-                  />
-                </div>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="New Help conversation"
-                  title="New conversation"
-                  disabled={busy}
-                  onClick={() => {
-                    setSelected(null);
-                    pending.current = null;
-                    setError(null);
-                  }}
-                >
-                  <PlusIcon />
-                </Button>
-                {selected && (
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label="Delete Help conversation"
-                    title="Delete conversation"
-                    disabled={busy || Boolean(active)}
-                    onClick={() => setDeleteOpen(true)}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                )}
-              </div>
-              {(settings.error || conversations.error || detail.error) && (
-                <div className="p-3">
-                  <RequestError
-                    error={
-                      settings.error || conversations.error || detail.error
-                    }
-                  />
-                </div>
-              )}
-              {settings.data && !available && (
-                <div className="p-3">
-                  <Alert>
-                    <AlertTitle>Usage help unavailable</AlertTitle>
-                    <AlertDescription>
-                      You can still read and search the guides. AI answers are
-                      unavailable on this server right now.
-                    </AlertDescription>
-                  </Alert>
-                </div>
-              )}
-              <div className="min-h-0 flex-1">
-                <MessageScrollerProvider key={selected ?? "new"} autoScroll>
-                  <MessageScroller>
-                    <MessageScrollerViewport>
-                      <MessageScrollerContent className="p-4">
-                        {!detail.data?.runs.length && !sending && (
-                          <MessageScrollerItem messageId="welcome">
-                            <Card>
-                              <CardHeader>
-                                <CardTitle>How can I use this page?</CardTitle>
-                                <CardDescription>
-                                  Ask a usage question. Answers cite approved
-                                  guides and use your page context.
-                                </CardDescription>
-                              </CardHeader>
-                              <CardContent className="flex flex-col gap-2">
-                                {(
-                                  page.data?.articles[0]?.questions ?? [
-                                    "How do I get started?",
-                                  ]
-                                ).map((question) => (
-                                  <Button
-                                    key={question}
-                                    variant="outline"
-                                    className="h-auto justify-start whitespace-normal text-left"
-                                    onClick={() =>
-                                      setDrafts((current) => ({
-                                        ...current,
-                                        [draftKey]: question,
-                                      }))
-                                    }
-                                  >
-                                    {question}
-                                  </Button>
-                                ))}
-                              </CardContent>
-                            </Card>
-                          </MessageScrollerItem>
-                        )}
-                        {detail.data?.runs.flatMap((run) => [
-                          <MessageScrollerItem
-                            key={`${run.id}-question`}
-                            messageId={`${run.id}-question`}
-                            scrollAnchor
-                          >
-                            <Message align="end">
-                              <MessageContent>
-                                <Bubble align="end" variant="tinted">
-                                  <BubbleContent className="whitespace-pre-wrap">
-                                    {run.prompt}
-                                  </BubbleContent>
-                                </Bubble>
-                                {run.help_context?.title && (
-                                  <MessageFooter>{run.help_context.title}</MessageFooter>
-                                )}
-                              </MessageContent>
-                            </Message>
-                          </MessageScrollerItem>,
-                          <MessageScrollerItem
-                            key={`${run.id}-answer`}
-                            messageId={`${run.id}-answer`}
-                          >
-                            <Message>
-                              <MessageContent>
-                                {run.status === "completed" && run.answer && (
-                                  <Bubble variant="ghost">
-                                    <BubbleContent>
-                                      <Markdown>{run.answer}</Markdown>
-                                    </BubbleContent>
-                                  </Bubble>
-                                )}
-                                {run.help_answer?.citations.map((citation) => (
-                                  <Button
-                                    key={citation.citation_id}
-                                    variant="link"
-                                    className="h-auto justify-start whitespace-normal px-0 text-left"
-                                    onClick={() =>
-                                      openArticle({
-                                        slug: citation.slug,
-                                        heading: citation.heading,
-                                      })
-                                    }
-                                  >
-                                    {citation.title} · {citation.heading_title}
-                                  </Button>
-                                ))}
-                                {(run.status === "running" ||
-                                  run.status === "queued") && (
-                                  <Thinking>
-                                    {run.status === "queued"
-                                      ? "Waiting for Help…"
-                                      : "Reading the guides…"}
-                                  </Thinking>
-                                )}
-                                {run.status === "cancelled" && (
-                                  <Marker>
-                                    <MarkerContent>
-                                      Help response stopped.
-                                    </MarkerContent>
-                                  </Marker>
-                                )}
-                                {run.error_message && (
-                                  <Alert>
-                                    <AlertTitle>
-                                      Response unavailable
-                                    </AlertTitle>
-                                    <AlertDescription>
-                                      {run.error_message}
-                                    </AlertDescription>
-                                  </Alert>
-                                )}
-                              </MessageContent>
-                            </Message>
-                          </MessageScrollerItem>,
-                        ])}
-                        {selected && detail.isPending && !sending && (
-                          <MessageScrollerItem messageId="loading">
-                            <Skeleton className="h-24" />
-                          </MessageScrollerItem>
-                        )}
-                        {sending &&
-                          (detail.data?.runs.length ?? 0) === sending.runs && (
-                            <MessageScrollerItem messageId="sending" scrollAnchor>
-                              <div className="flex flex-col gap-4">
-                                <Message align="end">
-                                  <MessageContent>
-                                    <Bubble align="end" variant="tinted">
-                                      <BubbleContent className="whitespace-pre-wrap">
-                                        {sending.prompt}
-                                      </BubbleContent>
-                                    </Bubble>
-                                  </MessageContent>
-                                </Message>
-                                <Message>
-                                  <MessageContent>
-                                    <Thinking>Sending…</Thinking>
-                                  </MessageContent>
-                                </Message>
-                              </div>
-                            </MessageScrollerItem>
-                          )}
-                      </MessageScrollerContent>
-                    </MessageScrollerViewport>
-                    <MessageScrollerButton />
-                  </MessageScroller>
-                </MessageScrollerProvider>
-              </div>
-              <form
-                className="flex flex-col gap-2 border-t px-3 py-3"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void send();
-                }}
-              >
-                <p className="text-meta text-muted-foreground">
-                  About {page.data?.title ?? "this page"}
-                </p>
-                <Field>
-                  <FieldLabel className="sr-only" htmlFor="help-question">
-                    Ask a usage question
-                  </FieldLabel>
-                  <InputGroup>
-                    <InputGroupTextarea
-                      id="help-question"
-                      placeholder="Ask how to use the system…"
-                      maxLength={8000}
-                      value={draft}
-                      onChange={(event) =>
-                        setDrafts((current) => ({
-                          ...current,
-                          [draftKey]: event.target.value,
-                        }))
-                      }
-                      disabled={busy}
-                    />
-                    <InputGroupAddon align="block-end" className="justify-end">
-                      {active ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => void cancel()}
-                        >
-                          <SquareIcon data-icon="inline-start" />
-                          Stop
-                        </Button>
-                      ) : (
-                        <Button
-                          type="submit"
-                          size="sm"
-                          disabled={
-                            busy || !available || !page.data || !draft.trim()
-                          }
-                        >
-                          <SendIcon data-icon="inline-start" />
-                          Ask
-                        </Button>
-                      )}
-                    </InputGroupAddon>
-                  </InputGroup>
-                </Field>
-                <p className="text-meta text-muted-foreground">
-                  Answers come from the guides; your data and unsaved edits stay out.
-                </p>
-              </form>
             </div>
           )}
         </TabsContent>
@@ -982,14 +456,6 @@ export default function HelpPanel({
           Your tickets
         </Link>
       </nav>
-      <Confirm
-        open={deleteOpen}
-        title="Delete this Help conversation?"
-        description="Its questions and answers will be permanently removed."
-        action="Delete conversation"
-        onClose={() => setDeleteOpen(false)}
-        onConfirm={remove}
-      />
     </div>
   );
 
@@ -1008,7 +474,7 @@ export default function HelpPanel({
           <SheetHeader className="sr-only">
             <SheetTitle>Assistant</SheetTitle>
             <SheetDescription>
-              Guides and usage questions for {organizationName}
+              Your conversation and the guides for {organizationName}
             </SheetDescription>
           </SheetHeader>
           {content}

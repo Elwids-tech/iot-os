@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { mockAssistant, mockRun, openConversation, type MockConversation } from "./assistant-mock";
 
 const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a";
 const id = "10000000-0000-4000-8000-000000000001";
@@ -996,96 +997,61 @@ test("an adapter that devices use cannot be deleted and says why", async ({ page
   expect(errors).toEqual([]);
 });
 
-test("the onboarding assistant works in the workspace panel beside the workbench", async ({
+test("the assistant continues an adapter's conversation in the panel beside the workbench", async ({
   page,
 }) => {
-  const { errors, requests } = await setup(page, false, "webhook");
+  const { errors } = await setup(page, false, "webhook");
   const empty = (r: any) =>
     r.fulfill({ contentType: "application/json", body: JSON.stringify({ data: [] }) });
   await page.route("**/deliveries**", empty);
   await page.route("**/candidates", empty);
-  const conversation = {
-    id: "c-1",
-    title: "Water meters",
-    scope: "onboarding",
-    adapter_uuid: id,
-    profile_uuid: null,
-    profile_name: null,
-    updated_at: minutes(5),
-  };
   let applied = false;
-  const detail = () => ({
-    ...conversation,
-    runs: [
+  const { requests: sent } = await mockAssistant(page, {
+    conversations: [
       {
-        id: "r-1",
-        request_id: "q-1",
-        status: "completed",
-        prompt: "Draft the decoder from the captured samples.",
-        answer: "I proposed a decoder that reads the flow rate.",
-        source_ids: [],
-        usage: null,
-        cost_usd: 0.01,
-        error_code: null,
-        error_message: null,
-        created_at: minutes(3),
-      },
-    ],
-    sources: [],
-    proposals: [],
-    adapter_proposals: [
-      {
-        uuid: "p-1",
-        kind: "change",
-        name: null,
-        artifact_uuid: null,
-        code: "function decode(input) {return {sourceDeviceId:input.payload.serial,metrics:[{name:'flow_rate',value:input.payload.flow_ml_min/1000}]};}",
-        source: null,
-        fixtures: [{ topic: "meters/fixed/telemetry", payload: { serial: "WM-1042", flow_ml_min: 12000 } }],
-        summary: "Read the flow rate in litres per minute",
-        evidence: [],
-        content_hash: "hash-1",
-        draft_revision: 1,
-        status: applied ? "applied" : "pending",
+        id: "c-1",
+        title: "Water meters",
+        kind: "onboarding",
         adapter_uuid: id,
-        adapter_name: "Manufacturer water meter",
-        created_at: minutes(2),
+        runs: [mockRun("r-1", "Draft the decoder from the captured samples.", "I proposed a decoder that reads the flow rate.")],
+        detail: () => ({
+          target_name: "Manufacturer water meter",
+          adapter_proposals: [
+            {
+              uuid: "p-1",
+              kind: "change",
+              name: null,
+              artifact_uuid: null,
+              code: "function decode(input) {return {sourceDeviceId:input.payload.serial,metrics:[{name:'flow_rate',value:input.payload.flow_ml_min/1000}]};}",
+              source: null,
+              fixtures: [{ topic: "meters/fixed/telemetry", payload: { serial: "WM-1042", flow_ml_min: 12000 } }],
+              summary: "Read the flow rate in litres per minute",
+              evidence: [],
+              content_hash: "hash-1",
+              draft_revision: 1,
+              status: applied ? "applied" : "pending",
+              adapter_uuid: id,
+              adapter_name: "Manufacturer water meter",
+              created_at: minutes(2),
+            },
+          ],
+          state: applied
+            ? { next_step: { step: "secret", message: "Create a secret and paste it into the vendor cloud.", adapter_uuid: id, at: minutes(0) } }
+            : null,
+        }),
       },
     ],
-    onboarding_state: applied
-      ? { next_step: { step: "secret", message: "Create a secret and paste it into the vendor cloud.", adapter_uuid: id, at: minutes(0) } }
-      : null,
-    cursor: 0,
-  });
-  await page.route("**/assistant/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    const data = (value: unknown) =>
-      route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: value }) });
-    if (route.request().method() === "POST") {
-      requests.push({ path, body: route.request().postDataJSON() });
+    decide: () => {
       applied = true;
-      return data({ status: "applied", adapter: null, run: null, notice: null });
-    }
-    if (path.endsWith("/settings"))
-      return data({ enabled: true, provider: { label: "OpenAI" }, supported_extensions: [], max_file_bytes: 1 });
-    if (path.endsWith("/conversations")) return data([conversation]);
-    if (path.endsWith("/conversations/c-1")) return data(detail());
-    return data([]);
+      return { status: "applied", adapter: null, run: null, notice: null };
+    },
   });
-  await page.route("**/help/page**", (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({ data: { key: "adapters", title: "Device adapters", overview: "adapters", articles: [] } }),
-    }),
-  );
   await page.goto(base + "/" + id);
   // The assistant is a conversation in the panel, not a tab of the workbench.
   await expect(page.getByRole("tab", { name: "Assistant" })).toHaveCount(0);
   await page.getByRole("button", { name: "More adapter actions" }).click();
   await page.getByRole("menuitem", { name: "Ask the assistant" }).click();
-  const chat = page
-    .getByRole("complementary", { name: "Assistant", exact: true })
-    .getByRole("region", { name: "Onboarding assistant" });
+  const chat = page.getByRole("complementary", { name: "Assistant", exact: true });
   await expect(chat).toContainText("I proposed a decoder that reads the flow rate.");
   await expect(chat).toContainText("Change the adapter draft");
   await chat.getByRole("button", { name: "Review", exact: true }).click();
@@ -1095,7 +1061,7 @@ test("the onboarding assistant works in the workspace panel beside the workbench
   await expect(review.getByText("1 test sample to add")).toBeVisible();
   await review.getByRole("button", { name: "Apply to draft" }).click();
   await expect(review).toBeHidden();
-  expect(requests.find((r) => r.path.endsWith("/adapter-proposals/p-1/decision"))?.body).toMatchObject({
+  expect(sent.find((r) => r.path.endsWith("/adapter-proposals/p-1/decision"))?.body).toMatchObject({
     action: "apply",
     content_hash: "hash-1",
   });
@@ -1107,103 +1073,26 @@ test("the onboarding assistant works in the workspace panel beside the workbench
   expect(errors).toEqual([]);
 });
 
-type Conversation = { id: string; title: string; adapter_uuid: string | null; detail: () => Record<string, unknown> };
-const assistantRun = (id: string, prompt: string, answer: string | null, status = "completed", at = minutes(5)) => ({
-  id,
-  request_id: `q-${id}`,
-  status,
-  prompt,
-  answer,
-  source_ids: [],
-  usage: null,
-  cost_usd: 0.01,
-  error_code: null,
-  error_message: null,
-  created_at: at,
-});
-
-/** The onboarding assistant's API: conversations whose details the test changes as it goes. */
-async function onboardingAssistant(
-  page: Page,
-  requests: { path: string; body: any }[],
-  conversations: Conversation[],
-  decide: (path: string, body: any) => unknown = () => ({ status: "applied", adapter: null, run: null, notice: null }),
-) {
-  await page.route("**/help/page**", (route) =>
-    route.fulfill({
-      contentType: "application/json",
-      body: JSON.stringify({ data: { key: "adapters", title: "Device adapters", overview: "adapters", articles: [] } }),
-    }),
-  );
-  await page.route("**/assistant/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    const data = (value: unknown, status = 200) =>
-      route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ data: value }) });
-    if (route.request().method() === "POST") {
-      const body = route.request().postDataJSON();
-      requests.push({ path, body });
-      if (path.endsWith("/messages")) return data(assistantRun("r-sent", body.text, null, "queued"), 202);
-      return data(decide(path, body));
-    }
-    if (path.endsWith("/settings"))
-      return data({ enabled: true, provider: { label: "OpenAI" }, supported_extensions: [], max_file_bytes: 1 });
-    // The list as it was loaded: bindings made since then show only in each conversation's detail.
-    if (path.endsWith("/conversations"))
-      return data(
-        conversations.map(({ id, title, adapter_uuid }) => ({
-          id, title, scope: "onboarding", adapter_uuid, profile_uuid: null, profile_name: null, updated_at: minutes(5),
-        })),
-      );
-    const conversation = conversations.find((item) => path.endsWith(`/conversations/${item.id}`));
-    if (conversation)
-      return data({
-        id: conversation.id,
-        title: conversation.title,
-        scope: "onboarding",
-        adapter_uuid: conversation.adapter_uuid,
-        profile_uuid: null,
-        profile_name: null,
-        updated_at: minutes(5),
-        sources: [],
-        proposals: [],
-        adapter_proposals: [],
-        onboarding_state: null,
-        cursor: 0,
-        ...conversation.detail(),
-      });
-    return data([]);
-  });
-}
-
-/** Opens Ask from the page header and picks a conversation from the panel's list. */
-async function openConversation(page: Page, title: string) {
-  await page.locator('[data-slot="page-header"]').first().getByRole("button", { name: "Assistant", exact: true }).click();
-  const chat = page
-    .getByRole("complementary", { name: "Assistant", exact: true })
-    .getByRole("region", { name: "Onboarding assistant" });
-  await chat.getByRole("combobox", { name: "Conversation" }).click();
-  await page.getByRole("option", { name: title }).click();
-  return chat;
-}
-
 test("applying a proposal and activating from the chat keep the same conversation across pages", async ({ page }) => {
-  const { errors, requests, current } = await setup(page);
+  const { errors, current } = await setup(page);
   let applied = false;
-  const older: Conversation = {
+  const older: MockConversation = {
     id: "c-1",
     title: "Older meters",
+    kind: "onboarding",
     adapter_uuid: id,
-    detail: () => ({ runs: [assistantRun("r-old", "An older setup.", "The older conversation.")] }),
+    detail: () => ({ runs: [mockRun("r-old", "An older setup.", "The older conversation.")] }),
   };
-  const setupConversation: Conversation = {
+  const setupConversation: MockConversation = {
     id: "c-2",
     title: "WM-200 water meters",
+    kind: "onboarding",
     adapter_uuid: null,
     detail: () => ({
       adapter_uuid: applied ? id : null,
       runs: [
-        assistantRun("r-1", "We bought WM-200 water meters that publish JSON to our broker.", "I proposed a new adapter for them."),
-        ...(applied ? [assistantRun("r-2", "I created this adapter draft. Continue onboarding.", "Next I will test the decoder with your sample.", "completed", minutes(1))] : []),
+        mockRun("r-1", "We bought WM-200 water meters that publish JSON to our broker.", "I proposed a new adapter for them."),
+        ...(applied ? [mockRun("r-2", "I created this adapter draft. Continue onboarding.", "Next I will test the decoder with your sample.", { created_at: minutes(1) })] : []),
       ],
       adapter_proposals: [
         {
@@ -1214,9 +1103,12 @@ test("applying a proposal and activating from the chat keep the same conversatio
       ],
     }),
   };
-  await onboardingAssistant(page, requests, [setupConversation, older], () => {
-    applied = true;
-    return { status: "applied", adapter: current(), run: null, notice: null };
+  const { requests } = await mockAssistant(page, {
+    conversations: [setupConversation, older],
+    decide: () => {
+      applied = true;
+      return { status: "applied", adapter: current(), run: null, notice: null };
+    },
   });
   await page.goto(base);
   const chat = await openConversation(page, "WM-200 water meters");
@@ -1238,23 +1130,26 @@ test("applying a proposal and activating from the chat keep the same conversatio
 });
 
 test("optional questions never block, and Escape closes only the answer picker", async ({ page }) => {
-  const { errors, requests } = await setup(page);
-  await onboardingAssistant(page, requests, [
-    {
-      id: "c-3",
-      title: "Meters",
-      adapter_uuid: null,
-      detail: () => ({
-        runs: [assistantRun("r-1", "We have new water meters.", "A few details first.")],
-        onboarding_state: {
-          questions: [
-            { id: "transport", prompt: "How does the meter send data?", required: true, options: ["Its own JSON over MQTT", "Sparkplug B"] },
-            { id: "units", prompt: "Which unit is the flow in?", required: false, options: ["L/min", "m³/h"] },
-          ],
-        },
-      }),
-    },
-  ]);
+  const { errors } = await setup(page);
+  const { requests: sent } = await mockAssistant(page, {
+    conversations: [
+      {
+        id: "c-3",
+        title: "Meters",
+        kind: "onboarding",
+        adapter_uuid: null,
+        detail: () => ({
+          runs: [mockRun("r-1", "We have new water meters.", "A few details first.")],
+          state: {
+            questions: [
+              { id: "transport", prompt: "How does the meter send data?", required: true, options: ["Its own JSON over MQTT", "Sparkplug B"] },
+              { id: "units", prompt: "Which unit is the flow in?", required: false, options: ["L/min", "m³/h"] },
+            ],
+          },
+        }),
+      },
+    ],
+  });
   await page.goto(base);
   const chat = await openConversation(page, "Meters");
   const panel = page.getByRole("complementary", { name: "Assistant", exact: true });
@@ -1279,7 +1174,7 @@ test("optional questions never block, and Escape closes only the answer picker",
   // The optional question is unanswered and does not hold the card.
   await expect(next).toBeEnabled();
   await next.click();
-  await expect.poll(() => requests.find((r) => r.path.endsWith("/conversations/c-3/messages"))?.body.answers).toEqual([
+  await expect.poll(() => sent.find((r) => r.path.endsWith("/conversations/c-3/messages"))?.body.answers).toEqual([
     { id: "transport", answer: "Its own JSON over MQTT" },
     { id: "units", answer: "Skip for now" },
   ]);
@@ -1287,30 +1182,33 @@ test("optional questions never block, and Escape closes only the answer picker",
 });
 
 test("a message written while the assistant answers is sent when the answer ends", async ({ page }) => {
-  const { errors, requests } = await setup(page);
+  const { errors } = await setup(page);
   let running = true;
-  await onboardingAssistant(page, requests, [
-    {
-      id: "c-4",
-      title: "Meters",
-      adapter_uuid: null,
-      detail: () => ({
-        runs: [assistantRun("r-1", "I dismissed this proposal. Help me adjust it.", running ? null : "What should change?", running ? "running" : "completed")],
-      }),
-    },
-  ]);
+  const { requests: sent } = await mockAssistant(page, {
+    conversations: [
+      {
+        id: "c-4",
+        title: "Meters",
+        kind: "onboarding",
+        adapter_uuid: null,
+        detail: () => ({
+          runs: [mockRun("r-1", "I dismissed this proposal. Help me adjust it.", running ? null : "What should change?")],
+        }),
+      },
+    ],
+  });
   await page.goto(base);
   const chat = await openConversation(page, "Meters");
   await expect(chat.getByRole("button", { name: "Stop" })).toBeVisible();
-  const composer = chat.getByLabel("Message the onboarding assistant");
+  const composer = chat.getByLabel("Message the assistant");
   await composer.fill("The topic is meters/WM-2001/telemetry.");
   await composer.press("Enter");
   await expect(composer).toHaveValue("");
   await expect(chat).toContainText("Sends when the assistant finishes.");
-  expect(requests.some((r) => r.path.endsWith("/messages"))).toBe(false);
+  expect(sent.some((r) => r.path.endsWith("/messages"))).toBe(false);
   running = false;
   await expect
-    .poll(() => requests.find((r) => r.path.endsWith("/conversations/c-4/messages"))?.body.text, { timeout: 15000 })
+    .poll(() => sent.find((r) => r.path.endsWith("/conversations/c-4/messages"))?.body.text, { timeout: 15000 })
     .toBe("The topic is meters/WM-2001/telemetry.");
   await expect(chat).not.toContainText("Sends when the assistant finishes.");
   expect(errors).toEqual([]);
@@ -1320,18 +1218,21 @@ test("the assistant publishes the profile it drafted once checks pass, then hand
   const { errors, requests } = await setup(page);
   const drafted = "50000000-0000-4000-8000-000000000001";
   let published = false;
-  await onboardingAssistant(page, requests, [
-    {
-      id: "c-5",
-      title: "Tank sensors",
-      adapter_uuid: null,
-      detail: () => ({
-        profile_uuid: drafted,
-        profile_name: "Tank level sensor",
-        runs: [assistantRun("r-1", "Draft a profile for our tank level sensors.", "I saved every section of the profile draft.")],
-      }),
-    },
-  ]);
+  const { requests: sent } = await mockAssistant(page, {
+    conversations: [
+      {
+        id: "c-5",
+        title: "Tank sensors",
+        kind: "onboarding",
+        adapter_uuid: null,
+        detail: () => ({
+          profile_uuid: drafted,
+          profile_name: "Tank level sensor",
+          runs: [mockRun("r-1", "Draft a profile for our tank level sensors.", "I saved every section of the profile draft.")],
+        }),
+      },
+    ],
+  });
   await page.route(`**/device-profiles/${drafted}**`, async (route) => {
     const path = new URL(route.request().url()).pathname;
     const data = (value: unknown) =>
@@ -1370,7 +1271,7 @@ test("the assistant publishes the profile it drafted once checks pass, then hand
   });
   await chat.getByRole("button", { name: "Continue setup" }).click();
   await expect
-    .poll(() => requests.find((r) => r.path.endsWith("/conversations/c-5/messages"))?.body.text)
+    .poll(() => sent.find((r) => r.path.endsWith("/conversations/c-5/messages"))?.body.text)
     .toBe("I published Tank level sensor version 1.");
   expect(errors).toEqual([]);
 });

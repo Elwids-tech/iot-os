@@ -1,0 +1,209 @@
+import { useEffect, useState } from "react"
+import { Link, useParams } from "react-router-dom"
+import { useQuery } from "@tanstack/react-query"
+import type { OrganizationOverview } from "@iot-os/api-client"
+import { Button } from "@iot-os/ui/components/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@iot-os/ui/components/card"
+import { PageHeader } from "@iot-os/ui/components/page-header"
+import { Skeleton } from "@iot-os/ui/components/skeleton"
+import { StatusMark } from "@iot-os/ui/components/status-mark"
+import { formatAge } from "@iot-os/ui/lib/format"
+import { cn } from "@iot-os/ui/lib/utils"
+import { ArrowRightIcon, HistoryIcon, PanelRightIcon } from "lucide-react"
+import { api } from "../lib/api"
+import { Composer } from "./Composer"
+import { SetupProgress } from "./content/SetupProgress"
+import { Conversation } from "./Conversation"
+import { ConversationMenu, History } from "./History"
+import { useAssistant } from "./session"
+import { suggestionIcons, useSuggestion } from "./SuggestionList"
+import { startTasks } from "./suggestions"
+import { Welcome } from "./Welcome"
+import { WorkingOn } from "./WorkingOn"
+import { latestSubject } from "./work"
+
+/**
+ * The assistant on a page of its own (spec 045): every conversation on the left, the open
+ * one in the middle and, while a data source is being set up, its steps on the right. It is
+ * the same conversation that docks beside any other page.
+ */
+export default function AssistantPage() {
+  const { conversation } = useParams()
+  const session = useAssistant()
+  const { detail, selected, sending, queued, draft, dock } = session
+  // Phones and narrow windows show the list or the conversation, not both.
+  const [listing, setListing] = useState(false)
+  useEffect(() => {
+    if ((conversation ?? null) !== session.selected) session.open(conversation ?? null)
+  }, [conversation])
+
+  const latest = latestSubject(detail)
+  const setup = latest?.kind === "onboarding" && latest.target && latest.allowed && !latest.removed ? latest : null
+  const fresh = !selected && !sending && !queued
+  return (
+    <>
+      <PageHeader title="Assistant" />
+      <div className="flex min-h-0 flex-1">
+        <History
+          className={cn("shrink-0 border-r lg:flex lg:w-64", listing ? "flex w-full" : "hidden")}
+          onOpen={(id) => {
+            session.open(id)
+            setListing(false)
+          }}
+        />
+        <div className={cn("min-h-0 min-w-0 flex-1 flex-col lg:flex", listing ? "hidden" : "flex")}>
+          <div className={cn("flex items-start gap-2 px-4 py-2", fresh ? "lg:hidden" : "border-b")}>
+            <Button variant="outline" size="icon-sm" className="lg:hidden" aria-label="All conversations" title="All conversations" onClick={() => setListing(true)}>
+              <HistoryIcon />
+            </Button>
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-center">
+              {!fresh && <h2 className="truncate text-heading">{detail?.title ?? "New conversation"}</h2>}
+              {/* The steps stand beside the conversation where there is room, and in this line where there is not. */}
+              {setup ? (
+                <>
+                  <div className="xl:hidden"><WorkingOn /></div>
+                  <div className="max-xl:hidden"><WorkingOn steps={false} /></div>
+                </>
+              ) : (
+                <WorkingOn />
+              )}
+            </div>
+            <Button variant="ghost" size="icon-sm" className="max-md:hidden" aria-label="Dock beside the page" title="Dock beside the page you came from" onClick={dock}>
+              <PanelRightIcon />
+            </Button>
+            <ConversationMenu />
+          </div>
+          {fresh && !draft.work && !draft.evidence ? <Start /> : (
+            <Conversation wide start={draft.work ? <Welcome kind={draft.work.kind} uuid={draft.work.uuid} /> : null} />
+          )}
+        </div>
+        {setup && (
+          <aside aria-label="Setup steps" className="hidden w-72 shrink-0 flex-col border-l xl:flex">
+            <SetupProgress subject={setup} />
+          </aside>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** A new conversation: the question, what is going on now, and work to start. */
+function Start() {
+  const { org, organizationName, availability, availabilityError } = useAssistant()
+  const choose = useSuggestion()
+  // The same facts as Home, without asking the assistant.
+  const overview = useQuery({ queryKey: ["overview", org], queryFn: () => api.overview(org), refetchInterval: 30000 })
+  const now = overview.data ? rightNow(overview.data, `/organizations/${encodeURIComponent(org)}`) : []
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-6 md:py-12">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <h2 className="text-display">What can I help with?</h2>
+            <p className="text-body text-muted-foreground">
+              Ask how something works, or describe what you want set up in {organizationName}. I draft changes for your
+              review; nothing is saved, activated or sent without you.
+            </p>
+          </div>
+          <Composer roomy />
+        </div>
+        {now.length > 0 && (
+          <section aria-label={`Right now in ${organizationName}`} className="flex flex-col gap-2.5">
+            <h3 className="skin-label text-meta font-medium text-muted-foreground">Right now in {organizationName}</h3>
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              {now.map((item) => (
+                <Link key={item.id} to={item.to} className="group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Card size="sm" className="h-full transition-colors group-hover:bg-muted/40">
+                    <CardHeader>
+                      <CardTitle className="flex items-start gap-2">
+                        <span className="mt-0.5"><StatusMark tone={item.tone} /></span>
+                        <span className="line-clamp-2">{item.title}</span>
+                      </CardTitle>
+                      <CardDescription>{item.text}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="mt-auto flex items-center gap-1 text-meta font-medium text-primary">
+                      {item.action}
+                      <ArrowRightIcon className="size-3.5" />
+                    </CardContent>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+        {availability?.enabled ? (
+          <section aria-label="Or start with" className="flex flex-col gap-1">
+            <h3 className="skin-label text-meta font-medium text-muted-foreground">Or start with</h3>
+            <div className="grid gap-x-4 sm:grid-cols-2">
+              {startTasks(availability.kinds).map((item) => {
+                const ItemIcon = suggestionIcons[item.icon]
+                return (
+                  <Button
+                    key={item.id}
+                    variant="ghost"
+                    className="h-auto justify-start gap-3 rounded-none border-0 border-b border-border px-2 py-2.5 text-left whitespace-normal"
+                    onClick={() => choose(item)}
+                  >
+                    <ItemIcon className="text-muted-foreground" />
+                    <span className="min-w-0">
+                      <span className="block text-body font-medium">{item.title}</span>
+                      <span className="block text-meta font-normal text-muted-foreground">{item.description}</span>
+                    </span>
+                  </Button>
+                )
+              })}
+            </div>
+          </section>
+        ) : (
+          !availability && !availabilityError && <Skeleton className="h-40" />
+        )}
+      </div>
+    </div>
+  )
+}
+
+type Fact = { id: string; tone: "critical" | "warning"; title: string; text: string; action: string; to: string }
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** Up to three things that wait for someone, the most pressing first. */
+function rightNow(data: OrganizationOverview, base: string): Fact[] {
+  const facts: Fact[] = data.alerts.latest_active
+    .filter((alert) => !alert.acknowledged)
+    .map((alert) => ({
+      id: alert.uuid,
+      tone: "critical",
+      title: alert.workflow_name ?? "Alert",
+      text: [alert.device_name, alert.activated_at && `active for ${formatAge(alert.activated_at)}`].filter(Boolean).join(" · "),
+      action: "See the alert",
+      to: `${base}/alerts/${alert.uuid}`,
+    }))
+  const stopped = (data.automations.failed ?? 0) + (data.automations.suspended ?? 0)
+  if (data.devices.offline)
+    facts.push({
+      id: "offline",
+      tone: "critical",
+      title: count(data.devices.offline, "device is offline", "devices are offline"),
+      text: "Its connection closed, or it stopped checking in.",
+      action: "See the devices",
+      to: `${base}/devices`,
+    })
+  if (stopped)
+    facts.push({
+      id: "automations",
+      tone: "warning",
+      title: count(stopped, "automation is not running", "automations are not running"),
+      text: "It failed or was suspended.",
+      action: "See the automations",
+      to: `${base}/automation`,
+    })
+  if (data.discovery.pending)
+    facts.push({
+      id: "discovery",
+      tone: "warning",
+      title: count(data.discovery.pending, "new data source", "new data sources"),
+      text: "Seen arriving, not yet set up.",
+      action: "See what arrived",
+      to: `${base}/discovery`,
+    })
+  return facts.slice(0, 3)
+}

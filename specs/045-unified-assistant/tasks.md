@@ -87,15 +87,15 @@ again in one history.
 
 ### PR 4, portal: one conversation
 
-- [ ] T031 [P] [US1] apps/portal/e2e/assistant.spec.ts, mocked API, axe after animations settle: three kinds in one conversation, search, rename, delete, full page to docked and back with a draft and a running reply kept, tasks hidden without permission, assistant switched off, and phone width
-- [ ] T032 [US1] One provider for the open conversation, draft and stream in apps/portal/src/assistant/session.tsx, used by apps/portal/src/panel/context.tsx in place of `askMode` and the slot
-- [ ] T033 [P] [US1] Take the content renderers out of apps/portal/src/assistant/AssistantPanel.tsx, src/help/HelpPanel.tsx and src/automation/WorkflowAssistant.tsx into apps/portal/src/assistant/content/: Questions, ProfileProposal, AutomationProposal, Citations, FirmwareOffer
-- [ ] T034 [US1] apps/portal/src/assistant/Conversation.tsx: messages, content, what it is working on, cost, stop, attachments, and a message box that names the provider and what is sent to it (depends on T032, T033)
-- [ ] T035 [US1] apps/portal/src/assistant/AssistantPage.tsx with the list, search and start page; route `organizations/:organizationUuid/assistant/:conversation?` and the first side menu row in apps/portal/src/App.tsx (depends on T034)
-- [ ] T036 [US1] The Ask tab with **Open full page** and **Dock** in apps/portal/src/help/HelpPanel.tsx, keeping **This page**, **All guides** and the support links (depends on T034)
-- [ ] T037 [US1] The automation editor registers its draft and how to apply one, in apps/portal/src/automation/Automation.tsx; "Explain this run" and the telemetry viewer's question send `evidence`, in apps/portal/src/telemetry/TelemetryViewer.tsx (depends on T034)
-- [ ] T038 [US1] Remove AssistantPanel.tsx and WorkflowAssistant.tsx from apps/portal/src, and point src/profiles/ParameterEditor.tsx and the suggestions of src/assistant/suggestions.ts at `work` (depends on T036, T037)
-- [ ] T039 [US1] Update docs/features/assistant.md: one assistant, subjects, history, limits, and the target rule of ADR-067
+- [x] T031 [P] [US1] apps/portal/e2e/assistant.spec.ts, mocked API, axe after animations settle: three kinds in one conversation, search, rename, delete, full page to docked and back with a draft and a running reply kept, tasks hidden without permission, assistant switched off, and phone width
+- [x] T032 [US1] One provider for the open conversation, draft and stream in apps/portal/src/assistant/session.tsx, used by apps/portal/src/panel/context.tsx in place of `askMode` and the slot
+- [x] T033 [P] [US1] Take the content renderers out of apps/portal/src/assistant/AssistantPanel.tsx, src/help/HelpPanel.tsx and src/automation/WorkflowAssistant.tsx into apps/portal/src/assistant/content/: Questions, ProfileProposal, AutomationProposal, Citations, FirmwareOffer
+- [x] T034 [US1] apps/portal/src/assistant/Conversation.tsx: messages, content, what it is working on, cost, stop, attachments, and a message box that names the provider and what is sent to it (depends on T032, T033)
+- [x] T035 [US1] apps/portal/src/assistant/AssistantPage.tsx with the list, search and start page; route `organizations/:organizationUuid/assistant/:conversation?` and the first side menu row in apps/portal/src/App.tsx (depends on T034)
+- [x] T036 [US1] The Ask tab with **Open full page** and **Dock** in apps/portal/src/help/HelpPanel.tsx, keeping **This page**, **All guides** and the support links (depends on T034)
+- [x] T037 [US1] The automation editor registers its draft and how to apply one, in apps/portal/src/automation/Automation.tsx; "Explain this run" and the telemetry viewer's question send `evidence`, in apps/portal/src/telemetry/TelemetryViewer.tsx (depends on T034)
+- [x] T038 [US1] Remove AssistantPanel.tsx and WorkflowAssistant.tsx from apps/portal/src, and point src/profiles/ParameterEditor.tsx and the suggestions of src/assistant/suggestions.ts at `work` (depends on T036, T037)
+- [x] T039 [US1] Update docs/features/assistant.md: one assistant, subjects, history, limits, and the target rule of ADR-067
 
 PR 4 also holds T040 to T045. It is released when Phase 4 passes.
 
@@ -106,11 +106,11 @@ PR 4 also holds T040 to T045. It is released when Phase 4 passes.
 **Independent test**: quickstart 2: a vendor API, a webhook, Sparkplug B and OPC UA each reach
 an activated device, with an unrelated question in the middle of one.
 
-- [ ] T040 [P] [US2] Write today's acceptance cases of the four assistants as a table in specs/045-unified-assistant/checklists/parity.md, each with the test or quickstart step that proves it (SC-001)
-- [ ] T041 [P] [US2] In apps/api-go/tests/feature/assistant_switching_test.go: a usage question between two onboarding messages leaves state, questions, memory and the pending proposal as they were, and the proposal then applies
-- [ ] T042 [US2] Move the checklist mapping, questions, adapter proposal and resume from apps/portal/src/adapters/OnboardingAssistant.tsx to apps/portal/src/assistant/content/, and remove the old file (depends on T034)
-- [ ] T043 [US2] Show the adapter page's own setup steps beside a full-page onboarding conversation in apps/portal/src/assistant/AssistantPage.tsx, and as a collapsed line when docked (depends on T042)
-- [ ] T044 [US2] Start and continue onboarding through `work` in apps/portal/src/adapters/Routes.tsx and src/devices/DeviceOnboarding.tsx; adapt apps/portal/e2e/onboarding.spec.ts, assistant-firmware.spec.ts and onboarding-firmware.spec.ts without dropping a check (depends on T042)
+- [x] T040 [P] [US2] Write today's acceptance cases of the four assistants as a table in specs/045-unified-assistant/checklists/parity.md, each with the test or quickstart step that proves it (SC-001)
+- [x] T041 [P] [US2] In apps/api-go/tests/feature/assistant_switching_test.go: a usage question between two onboarding messages leaves state, questions, memory and the pending proposal as they were, and the proposal then applies
+- [x] T042 [US2] Move the checklist mapping, questions, adapter proposal and resume from apps/portal/src/adapters/OnboardingAssistant.tsx to apps/portal/src/assistant/content/, and remove the old file (depends on T034)
+- [x] T043 [US2] Show the adapter page's own setup steps beside a full-page onboarding conversation in apps/portal/src/assistant/AssistantPage.tsx, and as a collapsed line when docked (depends on T042)
+- [x] T044 [US2] Start and continue onboarding through `work` in apps/portal/src/adapters/Routes.tsx and src/devices/DeviceOnboarding.tsx; adapt apps/portal/e2e/onboarding.spec.ts, assistant-firmware.spec.ts and onboarding-firmware.spec.ts without dropping a check (depends on T042)
 - [ ] T045 [US2] Rebuild `portal` and the API family, run quickstart 1 to 5, look at each screen in light, dark and phone width, and complete checklists/parity.md. Anything that fails blocks the release
 
 **Checkpoint, MVP**: one assistant replaces four. Release PR 2, 3 and 4 together.

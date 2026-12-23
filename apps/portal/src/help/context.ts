@@ -5,6 +5,8 @@ export function helpContextForPath(pathname: string): string {
   if (root === "billing") return "billing.branding";
   if (root !== "organizations") return "getting-started";
   switch (section) {
+    case "assistant":
+      return "assistant";
     case "devices":
       return resource
         ? `devices.${({ data: "measurements", control: "controls" } as Record<string, string>)[tab] ?? (["overview", "measurements", "history", "configuration", "controls", "commands"].includes(tab) ? tab : "overview")}`
