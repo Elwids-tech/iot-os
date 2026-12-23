@@ -66,7 +66,7 @@ Without `DOCS_HOSTED_REF`, set `DOCS_SOURCES=worktree` to read the working tree.
   Starlight's schema, because Starlight's `docsLoader` takes no pattern.
 - Generated pages are never edited here; edit their source: the API contract, the
   agent tool catalogue (`contracts/agents/tools.json`) or the help guides
-  (`apps/api/resources/help`).
+  (`apps/api-go/resources/help`).
 - When the hosted contract's version, operations or event types change, add an entry
   to `changelog.mdx` and refresh the baseline:
 

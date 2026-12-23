@@ -23,10 +23,10 @@ its page. **Suggestions** at the top of the Ask tab returns to the list.
 The platform works fully without AI. Guides and search always work; AI features
 are off until configured.
 
-Code: Laravel [`Domain/Assistant`](../../apps/api/app/Domain/Assistant) (agents,
-tools, runs) and [`Domain/Help`](../../apps/api/app/Domain/Help); portal
+Code: API [`domain/assistant`](../../apps/api-go/domain/assistant) (agents,
+tools, runs) and [`domain/help`](../../apps/api-go/domain/help); portal
 [`src/assistant`](../../apps/portal/src/assistant), [`src/help`](../../apps/portal/src/help);
-guides [`apps/api/resources/help`](../../apps/api/resources/help).
+guides [`resources/help`](../../apps/api-go/resources/help).
 
 ## Safety rules
 
@@ -52,15 +52,15 @@ These hold for every assistant surface:
 
 | Scope | Where | Tools |
 | --- | --- | --- |
-| `profile` | Device profiles and the Add device wizard; any page through **Create a device profile** | Read the profile schema and authorized profiles, sources and retained facts; ask structured questions; preview and validate a section; apply an approved section; offer a firmware starter card ([`ProfileAssistantTools`](../../apps/api/app/Domain/Assistant/Tools/ProfileAssistantTools.php), [`ApplyProfileSection`](../../apps/api/app/Domain/Assistant/Tools/ApplyProfileSection.php)) |
-| `automation` | Automation editor; any page through an automation suggestion | Read the node registry, applied configurations, controllable settings and geofences; propose a compiler-validated graph ([`WorkflowAssistantTools`](../../apps/api/app/Domain/Assistant/Tools/WorkflowAssistantTools.php)) |
-| `onboarding` | Ask on Add device and device adapter pages; **Ask the assistant** on an adapter's setup steps, or in its ⋯ menu once it is live | Ask how the device sends data and recommend the path; find adapters and profiles; propose reusing or creating an adapter; draft a missing profile with the profile tools; read samples; run Fetch now read-only; test decoder code; propose decoder, non-secret settings and fixtures; point to the next step; offer a firmware starter card ([`OnboardingTools`](../../apps/api/app/Domain/Assistant/Tools/OnboardingTools.php)) |
+| `profile` | Device profiles and the Add device wizard; any page through **Create a device profile** | Read the profile schema and authorized profiles, sources and retained facts; ask structured questions; preview and validate a section; apply an approved section; offer a firmware starter card ([`profiletools.go`](../../apps/api-go/domain/assistant/profiletools.go)) |
+| `automation` | Automation editor; any page through an automation suggestion | Read the node registry, applied configurations, controllable settings and geofences; propose a compiler-validated graph ([`workflowtools.go`](../../apps/api-go/domain/assistant/workflowtools.go)) |
+| `onboarding` | Ask on Add device and device adapter pages; **Ask the assistant** on an adapter's setup steps, or in its ⋯ menu once it is live | Ask how the device sends data and recommend the path; find adapters and profiles; propose reusing or creating an adapter; draft a missing profile with the profile tools; read samples; run Fetch now read-only; test decoder code; propose decoder, non-secret settings and fixtures; point to the next step; offer a firmware starter card ([`onboardingtools.go`](../../apps/api-go/domain/assistant/onboardingtools.go)) |
 | `help` | Any page, through **Ask how to use the portal** or a question about the page | No tools; answers only from approved guide excerpts |
 
 Asked for firmware ("ESP32 firmware for the water meter"), the profile and onboarding
 assistants confirm only what they cannot infer (the profile, the target, and whether the
 device connects directly or behind a gateway) and call `offer_firmware`
-([`FirmwareOffers`](../../apps/api/app/Domain/Assistant/Services/FirmwareOffers.php),
+([`domain/firmware/assistant.go`](../../apps/api-go/domain/firmware/assistant.go),
 spec 027 US5). It checks `DeviceProfile.view`, a published revision and the target's
 roles, stores `onboarding_state.firmware_offer` and returns names only. The card's
 **Download starter** posts `firmware/starters` with the person's own session, and shows
@@ -73,7 +73,7 @@ captured sample ([devices](devices.md#telemetry-viewer)).
 ### Device onboarding assistant
 
 Spec 020 replaced the adapter assistant with one assistant for onboarding any device
-([`OnboardingAssistant`](../../apps/api/app/Domain/Assistant/Agents/OnboardingAssistant.php)).
+([`onboardingreply.go`](../../apps/api-go/domain/assistant/onboardingreply.go)).
 It asks how the device sends data, with choices, then recommends a path:
 
 - **Direct** (the device speaks Sparkplug B) or **gateway**: it explains and opens
@@ -114,7 +114,7 @@ For OPC UA servers (spec 038 US5, FR-044) it sees the organization's saved conne
 (name, address and state, never secrets) and has three more actions, each re-checking
 `Device.manage`: `opcua_browse` lists a folder of a connection's tree or searches below
 it, `opcua_read` reads up to 50 current values with their quality, both held to the
-connection's browse rate and trimmed to `assistant.max_context_characters`, and
+connection's browse rate and trimmed to the context limit, and
 `propose_point_map` proposes collecting points, as a change to the bound OPC UA data
 source or as a new data source for a published device type. The map is checked like a
 saved one (the contract, the device type's readings, the organization's point limit)
@@ -150,7 +150,7 @@ is copied into the node, so later boundary edits do not update it. A draft can b
 large as a workflow (262,144 characters). The model sees each geometry as a reference
 with its point count and bounds, which the server swaps back for the draft's
 coordinates when it validates a proposal, and at most 30,000 characters of draft
-(`assistant.max_draft_characters`). Other limits: six recent exchanges, no file uploads.
+(`maxDraftCharacters`). Other limits: six recent exchanges, no file uploads.
 
 The editor keeps a binding to the configuration it was saved with, but a proposal must
 use each device's current configuration. The assistant is told which draft bindings are
@@ -160,7 +160,7 @@ rebind it in the editor. Each new automation has its own conversation; once save
 conversation continues when the automation is reopened.
 
 Models copy values loosely, so the preview completes bindings the way the editor writes
-them ([`WorkflowProposalService`](../../apps/api/app/Domain/Assistant/Services/WorkflowProposalService.php)):
+them (`completedBindings` in [`workflowagent.go`](../../apps/api-go/domain/assistant/workflowagent.go)):
 whole numbers sent as `"1"` or `1.0` become integers, UUIDs are lower-cased, a missing
 configuration and generation become the device's applied ones (only when what is present
 matches them), and a missing `fresh_seconds` takes 120 s. That is too short for a
@@ -184,14 +184,15 @@ characters is refused rather than trimmed.
 ### Help
 
 Guides are Markdown files with JSON front matter in
-[`apps/api/resources/help`](../../apps/api/resources/help) (`slug`, `title`,
+[`resources/help`](../../apps/api-go/resources/help) (`slug`, `title`,
 `section`, `contexts`, `required_capabilities`, integer `revision`, suggested
 questions) and fixed headings (Purpose, Before you start, Steps, Expected result,
 Troubleshooting, Related guides). Page contexts map to guides in
-[`contexts.json`](../../apps/api/resources/help/contexts.json) and the page header's
+[`contexts.json`](../../apps/api-go/resources/help/contexts.json) and the page header's
 `helpContext`. When you change user-facing behaviour, update the guide in the same
-change and bump its revision; run `php artisan help:validate` (also run by API image
-builds).
+change and bump its revision; the tests
+([`help_test.go`](../../apps/api-go/tests/feature/help_test.go)) load the whole library, and
+loading refuses a guide with missing metadata or headings.
 
 AI answers (`IOT_HELP_AI_ENABLED=true`, plus the assistant settings below) use
 server-side retrieval of approved excerpts filtered by the viewer's capabilities,
@@ -211,7 +212,7 @@ records an `assistant.settings.updated` or `assistant.provider_key.removed` audi
 event without the key.
 
 Until something is saved, the server environment applies. Configure it on the server
-only (root `.env` for Compose, `apps/api/.env` for host processes); never in a `VITE_`
+only (the root `.env` for Compose); never in a `VITE_`
 variable:
 
 ```dotenv
@@ -231,7 +232,7 @@ page says when the assistant is switched off. Saved keys fall back to the
 environment key when removed, and the active provider's only key cannot be removed.
 
 - The selectable models and their prices per million tokens are listed in
-  [`config/assistant.php`](../../apps/api/config/assistant.php): OpenAI GPT-5.4 mini,
+  [`catalogue.go`](../../apps/api-go/domain/assistant/catalogue.go): OpenAI GPT-5.4 mini,
   and Anthropic Claude Opus 5.5 (the Anthropic default), Sonnet 5.5 and Haiku 5.5.
   Adding a model means adding it there with its prices. Each run is priced with the
   model that served it; a model set in `IOT_ASSISTANT_MODEL` that is not listed is
@@ -239,9 +240,9 @@ environment key when removed, and the active provider's only key cannot be remov
 - Each agent sends only its provider's request options: OpenAI gets low reasoning
   effort, no parallel tool calls and `store=false`; Anthropic gets effort `low`,
   no parallel tool use and room for thinking tokens (`max_tokens` 8000).
-- Runs go through the `assistant` database queue and `assistant-worker`
-  (180 s retry window, 120 s timeout), with idempotency keys, cancellation and
-  recovery of stuck reservations (`php artisan assistant:recover`, scheduled every
+- Runs go through the `assistant` queue and `assistant-worker`
+  (one attempt, 120 s timeout), with idempotency keys, cancellation and
+  recovery of stuck reservations (`assistant:recover`, scheduled every
   minute).
 - The server reserves the per-reply limit before queueing and records reported usage
   afterwards. These are **application guards, not provider billing caps**; keep
@@ -250,8 +251,8 @@ environment key when removed, and the active provider's only key cannot be remov
 - `store=false` disables OpenAI Responses API storage; it does not imply zero provider
   retention. Selected content is sent to the provider, and the portal names it.
 
-There is no MCP endpoint. A future one must establish the same authenticated actor
-and organization as the REST API.
+A person's own AI agent does not use these assistants: it connects at `/mcp`
+([agents](agents.md)).
 
 ## API
 

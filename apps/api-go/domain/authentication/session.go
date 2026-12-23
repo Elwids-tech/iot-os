@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/web"
@@ -193,8 +194,7 @@ func Logout(r *web.Request) *web.Response {
 
 	// This browser stops getting pushes (spec 033, FR-028); the person's other devices
 	// keep them.
-	if _, err := db.Exec(r, `delete from public.push_devices where user_id = ? and (session_id = ? or kept_sign_in_id = ?)`,
-		user.ID, sessionID, sessionKept); err != nil {
+	if err := deletePushDevices(r, user.ID, func(device browserDevice) bool { return device.of(sessionID, sessionKept) }); err != nil {
 		return web.Fail(err)
 	}
 	if err := auth.Logout(r); err != nil {
@@ -206,6 +206,45 @@ func Logout(r *web.Request) *web.Response {
 	}
 
 	return res
+}
+
+// browserDevice is a push device and the browser it was turned on in.
+type browserDevice struct {
+	ID           int64
+	KeptSignInID *int64
+	Session      *string `db:"session_id"`
+}
+
+// of tells whether the device is the browser with that session or kept sign-in.
+func (d browserDevice) of(session string, kept int64) bool {
+	return session != "" && d.Session != nil && *d.Session == session || kept != 0 && d.KeptSignInID != nil && *d.KeptSignInID == kept
+}
+
+// deletePushDevices deletes the person's push devices that gone picks. session_id is
+// encrypted, so they are picked out here and not in the query.
+func deletePushDevices(ctx context.Context, user int64, gone func(browserDevice) bool) error {
+	held, err := db.Select[browserDevice](ctx, `select id, kept_sign_in_id, session_id from public.push_devices where user_id = ?`, user)
+	if err != nil {
+		return err
+	}
+	for _, device := range held {
+		if device.Session != nil {
+			// One that no longer decrypts is no browser's.
+			session, err := crypt.DecryptString(ctx, *device.Session)
+			if err != nil {
+				session = ""
+			}
+			device.Session = &session
+		}
+		if !gone(device) {
+			continue
+		}
+		if _, err := db.Exec(ctx, `delete from public.push_devices where id = ?`, device.ID); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // Me answers who is signed in (`v1.me`).

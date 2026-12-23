@@ -1,5 +1,9 @@
 # Implementation Plan: Agent Connections Across Organizations (Spec 044)
 
+> Written while the API had two builds. Since [ADR-065](../../docs/adr/ADR-065-php-retired.md)
+> there is one, in Go: migrations go in `apps/api-go/database/platform`, and operations in
+> `contracts/openapi/openapi.json`.
+
 **Branch**: `feat/044-agents-across-organizations` | **Date**: 2026-12-21 | **Spec**: [spec.md](spec.md)
 
 **Input**: spec 044. The owner settled the one open question on 2026-12-21: a super

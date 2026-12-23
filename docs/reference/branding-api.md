@@ -63,7 +63,7 @@ Found through the caller's owned accounts; any other account answers 404.
 | --- | --- | --- |
 | `GET billing-accounts/{account}/branding` | Reads the shape above | 200 |
 | `PUT billing-accounts/{account}/brand` | `product_name`, `short_name`, `support_url`, `revision` | 200 brand · 403 `branding_not_allowed` · 409 `brand_changed` (stale revision) · 422 |
-| `POST billing-accounts/{account}/brand/images/{role}` | Multipart `image`; `role` is `logo`, `logo_dark` or `icon`. POST because PHP reads a multipart body only on POST | 200 brand · 403 · 422 `image_type`, `image_too_large`, `image_not_square`, `image_too_small` |
+| `POST billing-accounts/{account}/brand/images/{role}` | Multipart `image`; `role` is `logo`, `logo_dark` or `icon` | 200 brand · 403 · 422 `image_type`, `image_too_large`, `image_not_square`, `image_too_small` |
 | `DELETE billing-accounts/{account}/brand/images/{role}` | Removes that image | 200 brand |
 | `PUT billing-accounts/{account}/addresses/name` | `{ "name": "acme" }`; claims or renames | 200 address · 403 `branding_not_allowed` · 409 `addresses_unavailable`, `name_taken`, `name_reserved`, `suspended` · 422 `name_invalid` |
 | `PUT billing-accounts/{account}/addresses/domain` | `{ "host": "portal.example.org" }`. The same host again returns the same claim | 200 address (waiting) · 403 `custom_domain_not_allowed` · 409 `addresses_unavailable`, `host_taken`, `host_held`, `domain_exists` (remove the current domain first) · 422 `host_invalid`, `bare_domain`, `platform_domain` |

@@ -1,6 +1,6 @@
-// Package template is the database every test database is copied from: one the PHP
-// migrations, the runtime's migrations and the permission seeders prepared, exactly
-// as a stack's database is prepared (spec 041, FR-019, research R8).
+// Package template is the database every test database is copied from: one the platform's
+// migrations and the runtime's prepared, as a stack's database is prepared (spec 041,
+// FR-019, research R8), with what the PHP application answered before it was removed.
 //
 // tooling/api-go/prepare-test-db builds it. A test package then gets its own copy with
 // CREATE DATABASE ... TEMPLATE, which takes well under a second.
@@ -37,12 +37,11 @@ func Root() string {
 }
 
 // sources are what the template is built from, relative to the repository's root. A
-// change to any file under them makes the template stale. The PHP application's code is
-// not among them: what it answered is in the frozen file (frozen.go), and stays as it
-// was until somebody records it again.
+// change to any file under them makes the template stale.
 var sources = []string{
 	"apps/api-go/tests/template/" + frozenFile,
-	"apps/api/database/migrations",
+	"apps/api-go/tests/template/changes",
+	"apps/api-go/database/platform",
 	"apps/api-go/domain/authorization",
 	"services/runtime/internal/storage/schema.sql",
 	"tooling/api-go/role.sql",

@@ -1,8 +1,15 @@
+# One image for the API, its workers, its scheduler and the one-off steps (ADR-065).
+x-api-build: &api-build
+  context: ../..
+  dockerfile: deploy/docker/api/Dockerfile
+  target: api
+
+x-api-image: &api-image ${COMPOSE_PROJECT_NAME:-iot-os-dev}-api
+
 services:
   api:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
+    image: *api-image
+    build: *api-build
     environment: &api-environment
       APP_NAME: IoT OS API
       # The deployment's name for the platform (sign-in wordmark, Powered by); empty keeps the built-in one.
@@ -19,17 +26,15 @@ services:
       PASSKEYS_RP_ID: localhost
       PASSKEYS_ALLOWED_ORIGINS: http://localhost:${IOT_PORTAL_PORT:-5173},http://localhost:${IOT_ADMIN_PORT:-5174}
       LOG_CHANNEL: stderr
-      DB_CONNECTION: pgsql
-      DB_HOST: timescaledb
-      DB_PORT: 5432
-      DB_DATABASE: ${IOT_POSTGRES_DATABASE:-iot_os}
-      DB_USERNAME: ${IOT_POSTGRES_USER:-iot_os}
-      DB_PASSWORD: ${IOT_POSTGRES_PASSWORD:-iot_os_dev_only}
-      SESSION_DRIVER: file
-      CACHE_STORE: file
-      QUEUE_CONNECTION: sync
-      # php artisan serve is single-threaded per worker; a telemetry stream (spec 030) holds one.
-      PHP_CLI_SERVER_WORKERS: ${PHP_CLI_SERVER_WORKERS:-8}
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: "8000"
+      # The application's own role: rows in `public`, structure in `api_go` only. The
+      # password is part of a URL, so keep it to letters, digits, `-` and `_`.
+      DATABASE_URL: postgres://iot_api_go:${IOT_API_GO_DB_PASSWORD:-iot_api_go_dev_only}@timescaledb:5432/${IOT_POSTGRES_DATABASE:-iot_os}?sslmode=disable
+      # Its sessions, cache and queue live in the schema `api_go`.
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
       IOT_STREAM_LIFETIME_SECONDS: ${IOT_STREAM_LIFETIME_SECONDS:-3600}
       IOT_STREAMS_MAX_OPEN: ${IOT_STREAMS_MAX_OPEN:-10}
       IOT_WEBHOOK_ALLOWED_HOSTS: ${IOT_WEBHOOK_ALLOWED_HOSTS:-}
@@ -41,7 +46,7 @@ services:
       STRIPE_KEY: ${STRIPE_KEY:-}
       STRIPE_SECRET: ${STRIPE_SECRET:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      # Push alerts (spec 033): off while either key is empty (`php artisan webpush:vapid --show`).
+      # Push alerts (spec 033): off while either key is empty.
       WEBPUSH_VAPID_PUBLIC_KEY: ${WEBPUSH_VAPID_PUBLIC_KEY:-}
       WEBPUSH_VAPID_PRIVATE_KEY: ${WEBPUSH_VAPID_PRIVATE_KEY:-}
       WEBPUSH_VAPID_SUBJECT: ${WEBPUSH_VAPID_SUBJECT:-}
@@ -76,9 +81,9 @@ services:
       SANCTUM_STATEFUL_DOMAINS: localhost,localhost:${IOT_PORTAL_PORT:-5173},127.0.0.1:${IOT_PORTAL_PORT:-5173},localhost:${IOT_ADMIN_PORT:-5174},localhost:5175,127.0.0.1,127.0.0.1:${IOT_ADMIN_PORT:-5174},127.0.0.1:5175
       CORS_ALLOWED_ORIGINS: http://localhost:${IOT_PORTAL_PORT:-5173},http://127.0.0.1:${IOT_PORTAL_PORT:-5173},http://localhost:${IOT_ADMIN_PORT:-5174},http://localhost:5175,http://127.0.0.1:${IOT_ADMIN_PORT:-5174},http://127.0.0.1:5175
     volumes:
-      - assistant-private:/var/www/html/storage/app/private/assistant
+      - assistant-private:/app/storage/app/private/assistant
       # Brand images (spec 036): kept across rebuilds, and shared with the scheduler that prunes them.
-      - branding-private:/var/www/html/storage/app/private/branding
+      - branding-private:/app/storage/app/private/branding
     ports:
       - "${IOT_API_PORT:-8001}:8000"
     depends_on:
@@ -86,7 +91,9 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
-      api-migrate:
+      api-role:
+        condition: service_completed_successfully
+      api-storage:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8000/up >/dev/null"]
@@ -97,16 +104,18 @@ services:
     networks:
       - internal
 
-  # Runs the PHP migrations once and exits, as the release's migrate service does. The
-  # PHP migrations own the schema in either build of the API (spec 041, FR-014), so this
-  # is the step both builds share. The PHP image still migrates when its API starts,
-  # which finds nothing left to do here and keeps `up --no-deps api` migrating.
+  # Brings the platform's schema and its permissions up to date, as the role that owns the
+  # database, and exits. The API's own role cannot change `public`, so a rebuilt API with a
+  # new migration needs this first: `up --no-deps api-migrate api-role api`.
   api-migrate:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
-    environment: *api-environment
-    command: ["php", "artisan", "migrate", "--force"]
+    image: *api-image
+    build: *api-build
+    environment:
+      APP_ENV: local
+      APP_KEY: ${IOT_API_APP_KEY:-base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      LOG_CHANNEL: stderr
+      DATABASE_URL: postgres://${IOT_POSTGRES_USER:-iot_os}:${IOT_POSTGRES_PASSWORD:-iot_os_dev_only}@timescaledb:5432/${IOT_POSTGRES_DATABASE:-iot_os}?sslmode=disable
+    command: ["/app/api", "platform:migrate"]
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -114,12 +123,45 @@ services:
     networks:
       - internal
 
+  # Creates the API's database role, or brings its rights up to date, after the migrations
+  # have made the schema `api_go`. Runs once and exits.
+  api-role:
+    image: ${IOT_POSTGRES_IMAGE}
+    environment:
+      PGHOST: timescaledb
+      PGDATABASE: ${IOT_POSTGRES_DATABASE:-iot_os}
+      PGUSER: ${IOT_POSTGRES_USER:-iot_os}
+      PGPASSWORD: ${IOT_POSTGRES_PASSWORD:-iot_os_dev_only}
+      API_GO_DB_PASSWORD: ${IOT_API_GO_DB_PASSWORD:-iot_api_go_dev_only}
+    volumes:
+      - ../../tooling/api-go:/api-go:ro
+    entrypoint: ["sh", "/api-go/ensure-db-role"]
+    depends_on:
+      api-migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    networks:
+      - internal
+
+  # Gives the API's user the files in the volumes: a new volume, and one the PHP
+  # application's image wrote as root, are root's. Runs once and exits.
+  api-storage:
+    image: *api-image
+    build: *api-build
+    user: "0"
+    volumes:
+      - assistant-private:/app/storage/app/private/assistant
+      - branding-private:/app/storage/app/private/branding
+    entrypoint: ["chown", "-R", "app:app", "/app/storage/app/private/assistant", "/app/storage/app/private/branding"]
+    restart: "no"
+    network_mode: none
+
+  # Takes the actions of alerts and events; webhooks-worker delivers application webhooks.
   automation-worker:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
+    image: *api-image
+    build: *api-build
     environment: *api-environment
-    command: ["php", "artisan", "automation:work", "--max-time=3600"]
+    command: ["/app/api", "automation:work"]
     depends_on:
       api:
         condition: service_healthy
@@ -127,11 +169,10 @@ services:
     restart: unless-stopped
 
   webhooks-worker:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
+    image: *api-image
+    build: *api-build
     environment: *api-environment
-    command: ["php", "artisan", "integrations:webhooks-work", "--max-time=3600"]
+    command: ["/app/api", "integrations:webhooks-work"]
     depends_on:
       api:
         condition: service_healthy
@@ -142,12 +183,11 @@ services:
 
   # Bulk onboarding jobs (spec 026), as the release's default worker runs them.
   default-worker:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
+    image: *api-image
+    build: *api-build
     environment:
       <<: *api-environment
-    command: ["php", "artisan", "queue:work", "database", "--queue=default", "--sleep=2", "--timeout=60", "--max-time=3600"]
+    command: ["/app/api", "queue:work", "--queue=default", "--sleep=2", "--max-time=3600"]
     depends_on:
       api:
         condition: service_healthy
@@ -157,12 +197,11 @@ services:
       - internal
 
   alerts-worker:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
+    image: *api-image
+    build: *api-build
     environment:
       <<: *api-environment
-    command: ["php", "artisan", "queue:work", "alerts", "--queue=alerts", "--sleep=1", "--timeout=30", "--max-time=3600"]
+    command: ["/app/api", "queue:work", "--queue=alerts", "--sleep=1", "--max-time=3600"]
     depends_on:
       api:
         condition: service_healthy
@@ -172,14 +211,13 @@ services:
       - internal
 
   assistant-worker:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
+    image: *api-image
+    build: *api-build
     environment:
       <<: *api-environment
-    command: ["php", "artisan", "queue:work", "assistant", "--queue=assistant", "--sleep=1", "--tries=1", "--timeout=120", "--max-time=3600"]
+    command: ["/app/api", "queue:work", "--queue=assistant", "--sleep=1", "--max-time=3600"]
     volumes:
-      - assistant-private:/var/www/html/storage/app/private/assistant
+      - assistant-private:/app/storage/app/private/assistant
     depends_on:
       api:
         condition: service_healthy
@@ -188,16 +226,15 @@ services:
     networks:
       - internal
 
-  # Runs routes/console.php schedules (ledger pruning, assistant recovery,
-  # heartbeats) as the release scheduler service does.
+  # Runs the scheduled tasks (ledger pruning, assistant recovery, heartbeats) as the
+  # release's scheduler service does.
   scheduler:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
+    image: *api-image
+    build: *api-build
     environment: *api-environment
-    command: ["php", "artisan", "schedule:work"]
+    command: ["/app/api", "schedule:work"]
     volumes:
-      - branding-private:/var/www/html/storage/app/private/branding
+      - branding-private:/app/storage/app/private/branding
     depends_on:
       api:
         condition: service_healthy

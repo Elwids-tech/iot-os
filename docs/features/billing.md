@@ -8,18 +8,17 @@ payer of record for one or more organizations, are described under
 [Access](access.md#billing-accounts). Prices, tax, invoices, card payments and trials
 are below ([the billing plan](../../specs/029-billing-tier-limits/plan.md)).
 
-Code: Laravel [`Domain/Billing`](../../apps/api/app/Domain/Billing) (resolution:
-[`Allowances`](../../apps/api/app/Domain/Billing/Services/Allowances.php), plans:
-[`Plans`](../../apps/api/app/Domain/Billing/Services/Plans.php), assignments:
-[`PlanAssignments`](../../apps/api/app/Domain/Billing/Services/PlanAssignments.php),
-usage: [`Usage`](../../apps/api/app/Domain/Billing/Services/Usage.php), warnings:
-[`UsageThresholds`](../../apps/api/app/Domain/Billing/Services/UsageThresholds.php) and
-[`Notices`](../../apps/api/app/Domain/Billing/Services/Notices.php), invoices:
-[`InvoiceDrafter`](../../apps/api/app/Domain/Billing/Services/InvoiceDrafter.php),
-[`InvoiceIssuer`](../../apps/api/app/Domain/Billing/Services/InvoiceIssuer.php) and
-[`CreditNotes`](../../apps/api/app/Domain/Billing/Services/CreditNotes.php), trials:
-[`Trials`](../../apps/api/app/Domain/Billing/Services/Trials.php)), defaults in
-[`config/billing.php`](../../apps/api/config/billing.php).
+Code: API [`domain/billing`](../../apps/api-go/domain/billing) (resolution:
+[`allowances.go`](../../apps/api-go/domain/billing/allowances.go), plans:
+[`plans.go`](../../apps/api-go/domain/billing/plans.go), assignments:
+[`accountchanges.go`](../../apps/api-go/domain/billing/accountchanges.go),
+usage: [`usage.go`](../../apps/api-go/domain/billing/usage.go), counted in
+[`devices/runtimeusage.go`](../../apps/api-go/domain/devices/runtimeusage.go), warnings:
+[`notices.go`](../../apps/api-go/domain/billing/notices.go), invoices:
+[`invoicedrafts.go`](../../apps/api-go/domain/billing/invoicedrafts.go) and
+[`invoiceissuing.go`](../../apps/api-go/domain/billing/invoiceissuing.go), trials:
+[`trials.go`](../../apps/api-go/domain/billing/trials.go)), defaults in
+[`settings.go`](../../apps/api-go/support/settings/settings.go).
 
 ## Plans and allowances
 
@@ -41,18 +40,18 @@ unlimited, and a switch is only 0 or 1. A plan lists only the kinds it sets; a k
 the deployment default. The plan requests take each kind as optional, in the contract
 too, since leaving retention out is how a plan keeps the platform's period. An edit's
 `allowances` is the plan's complete set, so an empty one puts every kind back on the
-default (`PlanAllowanceRules::keepEmpty`).
+default.
 
 A billing account has at most one plan at a time. Its allowance for each kind is its
 **override**, else its plan's allowance, else the deployment default
-(`Allowances::resolve`). An override has a note, survives plan changes, and is
+(`accountAllowance`). An override has a note, survives plan changes, and is
 removed to fall back to the plan.
 
 - **Assignments.** `billing_plan_assignments` records which plan an account was on
   from when to when, and how (`paid`, `trial`, `trial_unpaid`). Changing or removing
   a plan closes the open period and opens the next at the same instant, under the
   account's row lock. A partial unique index allows one open period per account, and
-  a gap means no plan. `PlanAssignments::at()` tells which plan applied at any moment.
+  a gap means no plan. The table tells which plan applied at any moment.
 - **Editing a plan** changes every account on it at once. When accounts are on it,
   changing its allowances needs `confirm_affected` set to their number; the 409 says
   how many. To keep customers on old terms, create a new plan and archive the old one.
@@ -142,13 +141,13 @@ locale and typed in major units (`parseMoney`); invoice months, due days and the
 ## Usage
 
 `Usage` counts what each billing account uses per UTC month: alerts, SMS and data
-points (from the runtime's reports, below). Devices are a level, kept by `DeviceLimit`
+points (from the runtime's reports, below). Devices are a level
 (below). Organizations on an account share its allowances.
 
 - **Tables.** `billing_usage` holds the account's `count` and `overage` per kind and
   month (the month is its first day). `billing_usage_shares` holds each organization's
   share under the name it had; it stays when the organization is deleted
-  (`OrganizationDeletion::KEPT`) or moves to another account, so past months keep
+  or moves to another account, so past months keep
   adding up. `billing_overage` records which plan assignment each unit of overage
   happened under (none when the account had no plan), which is what invoices will
   price.
@@ -159,8 +158,8 @@ points (from the runtime's reports, below). Devices are a level, kept by `Device
   `max(0, min(quantity, count after − allowance))`. It is fixed when counted, so a plan
   change, plan edit or override mid-month applies only to what is left, and nothing
   already counted moves. Unlimited is counted and never has overage.
-- **Alerts** count once per automation alert activation, in `AlertProjector`'s
-  transaction, in the month the platform records it, and never stop the alert
+- **Alerts** count once per automation alert activation, in the transaction that
+  projects the alert, in the month the platform records it, and never stop the alert
   ([alert allowance](alerts.md#alert-allowance)).
 - **SMS** are reserved, not counted after the fact (see below), and never have overage.
 - **What a month shows.** `allowance` is the account's allowance now and `left`
@@ -171,14 +170,14 @@ points (from the runtime's reports, below). Devices are a level, kept by `Device
 
 Devices are a level, not a monthly amount
 ([spec 029](../../specs/029-billing-tier-limits/spec.md) US2, research R7,
-[`DeviceLimit`](../../apps/api/app/Domain/Billing/Services/DeviceLimit.php)). A device
+`takeDevicePlace` in [`configwrites.go`](../../apps/api-go/domain/devices/configwrites.go)). A device
 holds a place while `devices.limit_place_at` is set: from the moment its activation is
 accepted until its deactivation is accepted or it is archived
 ([devices](devices.md#device-limit)).
 
-- **Claiming.** `DeviceConfigurationService::activate` (first activation or a new
-  configuration) and `DeviceLifecycleService::request` (reactivation) claim a place with
-  the device row locked. `claim` then locks the billing account row, counts the places
+- **Claiming.** An activation (first or of a new
+  configuration) and a reactivation claim a place with
+  the device row locked. The claim then locks the billing account row, counts the places
   in the account's organizations and refuses at the limit with a 422 on `device`, so
   concurrent activations across organizations never pass it. A device that already
   holds a place keeps it: reconfiguring or rolling back is never refused.
@@ -188,16 +187,16 @@ accepted until its deactivation is accepted or it is archived
   a check.
 - **Over the limit.** Lowering the limit or moving an organization in deactivates
   nothing; usage shows `over_limit` and activations are refused until it is back below.
-- **Bulk onboarding.** The refusal is a `DeviceLimitReached`, a 422 like any other, which
+- **Bulk onboarding.** The refusal is a 422 like any other, which
   bulk onboarding tells apart: each source beyond the limit stays registered with its
   device and the reason, and its item fails, so **Retry failed** activates the same
   devices once the limit is raised ([devices](devices.md#bulk-onboarding)).
 - **Device moves.** Moving a device to another organization of the account hands its
-  place to the new device (`DeviceLimit::transfer`) with no claim, check or peak write,
+  place to the new device (`TransferPlace`) with no claim, check or peak write,
   so a move at the limit succeeds and the count and peak stay the same
   ([devices](devices.md#moving-devices)). A device that arrives inactive gives its place
   back.
-- **Moves and limit changes.** `DeviceLimit::recheck` runs after an organization moves
+- **Moves and limit changes.** `recheckDeviceLimit` runs after an organization moves
   (for both accounts), and after a devices override, a plan change, a trial started on
   or moved to another plan, or a plan's device allowance changes, each once the new
   plan is in force. It raises the month's peak and checks the 80% and 100% warnings,
@@ -224,9 +223,9 @@ control plane: the runtime counts what it stores and reports cumulative counts p
 organization and UTC hour (`usage.data_points.v1`,
 [events](../reference/events.md#data-point-usage)).
 
-- **Intake.** [`DataPointReports`](../../apps/api/app/Domain/Billing/Services/DataPointReports.php)
+- **Intake.** [`runtimeusage.go`](../../apps/api-go/domain/devices/runtimeusage.go)
   keeps the highest count seen per bucket in `billing_data_point_buckets`, under its
-  row lock, and counts only the increase through `Usage::add`, in the bucket's month.
+  row lock, and counts only the increase (`addUsage`), in the bucket's month.
   Replays, lower counts and reports out of order change nothing.
 - **Attribution.** A bucket is fixed, when first seen, to the billing account whose
   assignment covered its hour (`billing_account_assignments`): moves count by the hour.
@@ -295,39 +294,25 @@ organization and UTC hour (`usage.data_points.v1`,
 
 ### SMS allowance
 
-Spec 011's SMS sender, when it is built, goes through
-[`Contracts\SmsAllowance`](../../apps/api/app/Domain/Billing/Contracts/SmsAllowance.php),
-bound to `Usage`:
-
-- `reserve(account, organization, parts, at)` before handing a message to the
-  provider. Under the row lock it counts the parts when they fit in what is left, and
-  answers `false` otherwise; the sender then cancels the message with "SMS allowance
-  used up for this month", and the other channels are unaffected. Two messages
-  competing for the last part: one goes, the other is cancelled. A refused message has
-  found the allowance used up, so it sends the 100% warning (and the 80% one, if not yet
-  sent), also when a lower allowance left the count above it. The email gives what was
-  really used, and when some is left says there is too little for the next message.
-- `release(account, organization, parts, reservedAt)` when the provider refuses the
-  message before accepting it. It gives the parts back to the month they were
-  reserved in, never below 0.
-
-Verification codes never reserve anything. The allowance is the account's (override,
-else plan, else `BILLING_DEFAULT_SMS_ALLOWANCE`), not a per-organization number.
+Nothing sends SMS yet. The allowance can already be set (override, else plan, else
+`BILLING_DEFAULT_SMS_ALLOWANCE`) and belongs to the account, not to an organization.
+The sender of [spec 011](../../specs/011-notification-channels/spec.md) is to count
+against it before each message, and never for verification codes.
 
 **SMS not configured.** The deployment can send SMS when spec 011's Twilio settings,
-`TWILIO_ACCOUNT_SID` and `TWILIO_FROM` (`config/services.php`), are set
-(`Usage::smsAvailable()`). Without them, owners and managers see no SMS allowance or
+`TWILIO_ACCOUNT_SID` and `TWILIO_FROM`, are set
+(`SMSAvailable`). Without them, owners and managers see no SMS allowance or
 usage; platform administrators still do.
 
 ### Warnings
 
 When a limited allowance passes 80% (`count ≥ ⌈allowance × 0.8⌉`) and again when it
 is used up, each owner of the account gets one plain-text email
-([`UsageThresholdMail`](../../apps/api/app/Domain/Billing/Mail/UsageThresholdMail.php))
+(`usageThreshold` in [`notices.go`](../../apps/api-go/domain/billing/notices.go))
 naming the account, the allowance, what is used and left, and linking to
 `/billing?account={uuid}` in the portal.
 
-- Once per threshold, allowance and month: `Notices` inserts a `billing_notices` row
+- Once per threshold, allowance and month: `sendNotice` inserts a `billing_notices` row
   keyed `{kind}:{YYYY-MM}:{80|100}` and queues the emails in the same transaction only
   when it was inserted. An allowance that jumps past both thresholds at once sends both.
 - Thresholds are checked after the counting transaction commits. Nothing used sends
@@ -393,8 +378,8 @@ deployment default for `retention_days` is none, so rollout changed no organizat
 retention.
 
 - **Confirmation.** A plan change or removal, a plan edit, a retention override or its
-  removal, and moving an organization to another account run inside
-  [`RetentionGuard`](../../apps/api/app/Domain/Devices/Services/RetentionGuard.php).
+  removal, and moving an organization to another account run inside `guardRetention`
+  ([`plans.go`](../../apps/api-go/domain/billing/plans.go)).
   It compares each organization's effective retention before and after, in one
   transaction. If any falls, the API answers 409 with `retention.organizations` (each
   `from_days` and `to_days`) and `retention.deletion_from`, and changes nothing until
@@ -412,7 +397,7 @@ retention.
   the first floor ends, then 30 until the second does, then 7. Settings → Retention
   reads "cleanup keeps 90 days, then 30 days from …, then 7 days from …", and the
   portal's Settings → Usage says when history older than each period goes.
-- **Emails.** Owners get [`RetentionReducedMail`](../../apps/api/app/Domain/Billing/Mail/RetentionReducedMail.php)
+- **Emails.** Owners get an email (`retentionReduced` in [`notices.go`](../../apps/api-go/domain/billing/notices.go))
   at each change (`retention_reduction`, keyed by its floor, so a second change the same
   day is emailed too), and `billing:retention-warnings` (daily at 08:00) sends it again
   7 days before the floor ends (`retention_warning`, once per organization and date),
@@ -473,7 +458,7 @@ every division rounds half up.
   detail's `usage_final` says so), so it never goes out without what came in since.
   Issuing also ends a limited trial past its end first, then refuses (409, "…records
   changed since this draft was calculated…") a draft whose lines differ from what the
-  month's records give now (`InvoiceDrafter::linesCurrent`; descriptions aside), such as
+  month's records give now (`linesCurrent`; descriptions aside), such as
   a preview drafted before a trial ended or the plan changed, until it is recalculated.
   In one transaction: the next number from a locked counter row
   (`billing_number_sequences`, so no gaps); snapshots of the operator's and the account's
@@ -486,8 +471,8 @@ every division rounds half up.
   as "Credit from CN-…". An invoice whose credit notes leave nothing owed reads
   `credited`, and the account's past due is refreshed. The invoice's own figures never
   change: `outstanding` is derived.
-- **Documents and email.** PDFs are rendered on request with dompdf from
-  `resources/views/billing/invoice.blade.php`; an invoice's CSV holds the lines, totals
+- **Documents and email.** PDFs are typeset on request by
+  [`invoicepdf.go`](../../apps/api-go/domain/billing/invoicepdf.go) with [`support/pdf`](../../apps/api-go/support/pdf/pdf.go); an invoice's CSV holds the lines, totals
   and usage, a credit note's its reason and amounts. Typed text in a CSV (organization
   names, descriptions, notes, reasons, the tax rate's name) that starts like a
   spreadsheet formula (`=`, `+`, `-`, `@`, a tab or a carriage return) gets a leading
@@ -499,7 +484,7 @@ every division rounds half up.
   it and its plan assignment ends (`account_deleted`), so plan counts and lists leave it
   out.
 
-Issuing dispatches `InvoiceIssued`. With a saved card, it also queues the first charge
+With a saved card, issuing also queues the first charge
 ([card payments](#card-payments)).
 
 In the portal, an owner's **Billing accounts** page shows the plan's prices on the
@@ -524,17 +509,17 @@ Spec 029 US7, ADR-037, [contracts/stripe-webhooks.md](../../specs/029-billing-ti
 Setting up Stripe is in [card payments](../ops/billing-payments.md).
 
 - **On or off.** Payments are on when both `STRIPE_SECRET` and `STRIPE_WEBHOOK_SECRET`
-  are set (`Payments::enabled()`). While they are off, every payment route and the
+  are set (`PaymentsEnabled`). While they are off, every payment route and the
   webhook answer 404, accounts and settings say `payments_enabled: false`, and
   administrators record payments by hand.
-- **Cards.** A billing account is a Stripe customer through Laravel Cashier (its
-  `Billable` trait; Cashier's subscription tables and routes are not used). An owner
+- **Cards.** A billing account is a Stripe customer, called through
+  [`support/stripe`](../../apps/api-go/support/stripe/stripe.go). An owner
   saves a card on a Stripe Checkout page in setup mode. When Stripe reports the session
   complete, the card becomes the customer's default, the old one is detached, and the
   account keeps only its brand, last four digits and `YYYY-MM` expiry
   (`payment_method`). A card removed on Stripe's side is forgotten once the customer
   has no default.
-- **Charges.** Issuing queues `ChargeInvoice` (the `database` queue) when payments are
+- **Charges.** Issuing queues `ChargeInvoice` (the `default` queue) when payments are
   on, the account has a card and something is due. It records a pending payment first,
   then charges what is still owed off-session, with the idempotency key
   `invoice:{uuid}:{attempt}` and the payment's uuid in the PaymentIntent's metadata:
@@ -558,9 +543,9 @@ Setting up Stripe is in [card payments](../ops/billing-payments.md).
   again meanwhile (US7/AC7). A session for another invoice or customer changes
   nothing.
 - **Stripe's events.** `POST /api/stripe/webhook` is verified against the signing
-  secret (403 otherwise). Cashier's own subscription, customer and card handlers
-  (`customer.updated`, `payment_method.automatically_updated` among them) are switched
-  off, so the card on file changes only through `Payments`, which audits it. Each event id goes into `billing_provider_events` first and is
+  secret (403 otherwise). Customer and subscription events change nothing: the card on
+  file changes only when a Checkout session completes, a card is detached or an owner
+  removes it, each audited. Each event id goes into `billing_provider_events` first and is
   acted on only once; `billing:prune` forgets ids after 30 days, longer than Stripe
   retries an event. A payment moves only forward: `pending` to `failed` or
   `succeeded`, `failed` to `succeeded`. A succeeded amount that differs from the charge
@@ -615,7 +600,7 @@ overage at 0.
   app picks a last day: a trial ending at 00:00 UTC on the 9th runs until the 8th. An
   account has one open trial at most (409).
 - **Steps.** Starting, moving to another plan, ending and converting each close the open
-  assignment and open the next at one instant (`PlanAssignments::replace`), so the
+  assignment and open the next at one instant (`replaceAssignment`), so the
   history answers "was the account on a trial at instant X". Extending or shortening
   changes `trial_ends_at` in place. A trial's plan can shorten retention, which needs
   confirmation like a plan change. Changing or removing the plan during a trial ends it
@@ -623,15 +608,15 @@ overage at 0.
 - **The card rule** (FR-050). When a trial ends, the account stays on its plan: `paid`
   with a saved card, otherwise `trial_unpaid` ("trial ended, no payment method":
   flagged, still not charged). Saving a card then makes it `paid`
-  (`Trials::paymentMethodAdded`, called when Stripe confirms the card), and an
+  (`paymentMethodAdded`, called when Stripe confirms the card), and an
   administrator can convert it. Invoices charge each day by the assignment in force at
   00:00 UTC, so a trial that ends during a day is charged from the next. Overage follows
-  the same rule (`PlanAssignments::pricedAt`): what is counted on a day that began on a
+  the same rule (`pricedAt`): what is counted on a day that began on a
   trial is not charged, even after a card is saved or the trial converted that day.
   Overage counted after a limited trial's end but before the hourly run has ended it
-  ends the trial first (`Trials::endIfDue`, as the run would), so it is priced on what
+  ends the trial first (`endIfDue`, as the run would), so it is priced on what
   follows from the trial's end. Drafting and recalculating an invoice end such a trial
-  first too (`InvoiceDrafter::endOverdueTrial`), so the days after its end are charged.
+  first too (`endOverdueTrial`), so the days after its end are charged.
   Issuing ends it as well, and then refuses a draft calculated before it ended (see
   Issuing above). A card saved after the trial's end but before it was ended (the run
   or a draft came later) counts as saved afterwards: the trial ends `trial_unpaid` at its

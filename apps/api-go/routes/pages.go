@@ -9,7 +9,6 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/web"
 
-	"app/internal/buildinfo"
 	"app/support/api"
 	"app/support/settings"
 )
@@ -28,7 +27,7 @@ var (
 var escaped = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#039;")
 
 // welcome answers `GET /`: Laravel's welcome view, under the application's name, in its
-// locale, with the PHP application's Laravel version. No route is named login, so the
+// locale. No route is named login, so the
 // page has no links to sign in.
 func welcome(r *web.Request) *web.Response {
 	app := config.From(r).App
@@ -36,7 +35,6 @@ func welcome(r *web.Request) *web.Response {
 	page := strings.NewReplacer(
 		"{{locale}}", escaped.Replace(strings.ReplaceAll(locale, "_", "-")),
 		"{{name}}", escaped.Replace(app.Name),
-		"{{version}}", escaped.Replace(buildinfo.Load().Laravel),
 	).Replace(welcomePage)
 
 	return web.HTML(page)

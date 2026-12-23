@@ -1,6 +1,6 @@
 # ADR-038: The API Serves Requests From Laravel Octane on FrankenPHP
 
-**Status:** Proposed
+**Status:** Superseded by [ADR-065](ADR-065-php-retired.md); it was never accepted
 **Date:** 2026-11-08
 **Relates to:** [ADR-006](ADR-006-deployment-profiles.md),
 [ADR-032](ADR-032-applications-follow-a-plant.md)
@@ -8,7 +8,7 @@
 ## Context
 
 The release API is two containers built from
-[`Dockerfile.release`](../../deploy/docker/api/Dockerfile.release): `api` runs
+[`Dockerfile.release`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/deploy/docker/api/Dockerfile.release): `api` runs
 php-fpm on PHP 8.4 and `api-web` runs nginx with
 [`nginx.release.conf`](../../deploy/docker/api/nginx.release.conf), which passes every
 request to `api:9000` over FastCGI. Caddy

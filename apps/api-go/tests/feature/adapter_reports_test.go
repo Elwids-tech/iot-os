@@ -96,8 +96,7 @@ func Test_internal_adapters_events_keep_a_failed_message_as_sent(t *testing.T) {
 	}
 }
 
-// receiverToken is the token tooling/api-go/record-examples.php gives the webhook
-// receiver.
+// receiverToken is the webhook receiver's token in the recorded requests.
 const receiverToken = "recorded-receiver-token-0123456789"
 
 // What the webhook receiver reports (spec 041): every report the PHP application was

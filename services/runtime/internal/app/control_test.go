@@ -47,7 +47,7 @@ func TestStartupWaitsForTheControlPlaneToAnswer(t *testing.T) {
 	var served atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if served.Add(1) == 1 {
-			// nginx is up before php-fpm behind it.
+			// nginx is up before the API behind it.
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}

@@ -49,7 +49,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn('/var/run/docker.sock:/var/run/docker.sock', receiver['volumes'])
 
     def test_services_reach_the_api_through_its_web_server(self):
-        # In a release `api` is php-fpm with no HTTP listener; `api-web` (nginx) serves it.
+        # `api-web` (nginx) logs, limits and proxies every request; nothing goes round it.
         for name in ('compose.yml', 'compose.adapters.yml'):
             for service, settings in yaml.safe_load((release.RELEASE/name).read_text())['services'].items():
                 environment = settings.get('environment')
@@ -64,9 +64,9 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(api['DEVICE_MQTT_CA_FILE'], worker['environment']['DEVICE_MQTT_CA_FILE'])
         self.assertFalse(any('mqtt-certs' in volume for volume in worker.get('volumes', [])))
 
-    def test_every_api_worker_shares_the_api_cache_store_in_either_build(self):
+    def test_every_api_worker_shares_the_api_cache_store(self):
         # The API answers what its workers keep in the cache (an activation batch's
-        # progress, queue:restart, locks). The Go build's default store is `memory`, so a
+        # progress, queue:restart, locks). The default store is the process's own memory, so a
         # worker without CACHE_STORE kept them where the API never reads (pilot, 12-18).
         def services(*names):
             merged = {}
@@ -76,15 +76,13 @@ class ReleaseTests(unittest.TestCase):
                     merged[service].setdefault('environment', {}).update(settings.get('environment') or {})
             return merged
 
-        for build in (('compose.yml', 'compose.adapters.yml'),
-                      ('compose.yml', 'compose.api-go.yml', 'compose.adapters.yml', 'compose.adapters.api-go.yml')):
-            merged = services(*build)
-            store = merged['api']['environment'].get('CACHE_STORE')
-            self.assertEqual('database', store, build)
-            workers = [name for name, service in merged.items() if service.get('image') == merged['api'].get('image')]
-            self.assertIn('adapter-worker', workers, build)
-            for name in workers:
-                self.assertEqual(store, merged[name]['environment'].get('CACHE_STORE'), f'{build[-1]} {name}')
+        merged = services('compose.yml', 'compose.adapters.yml')
+        store = merged['api']['environment'].get('CACHE_STORE')
+        self.assertEqual('database', store)
+        workers = [name for name, service in merged.items() if service.get('image') == merged['api'].get('image')]
+        self.assertIn('adapter-worker', workers)
+        for name in workers:
+            self.assertEqual(store, merged[name]['environment'].get('CACHE_STORE'), name)
 
     def test_mosquitto_is_the_broker_and_admin_has_no_public_port(self):
         services = yaml.safe_load((release.RELEASE/'compose.yml').read_text())['services']
@@ -649,8 +647,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_api_web_serves_agent_discovery_but_still_hides_dotfiles(self):
         config = (release.ROOT/'deploy/docker/api/nginx.release.conf').read_text()
-        discovery = config.index('location ^~ /.well-known/ { try_files $uri /index.php?$query_string; }')
-        self.assertLess(discovery, config.index('location ~ /\\. { deny all; }'))
+        self.assertIn('location ~ /\\.(?!well-known/) { deny all; }', config)
 
     def test_smoke_checks_agent_discovery_only_when_agents_are_on(self):
         class Ok:

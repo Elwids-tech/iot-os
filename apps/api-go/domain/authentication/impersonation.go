@@ -48,6 +48,21 @@ func impersonationOf(r *web.Request) *impersonation {
 	return &state
 }
 
+// Personal refuses a super administrator acting as someone (spec 034): that person's own
+// sign-in security stays theirs, and so does connecting an AI agent in their name.
+type Personal struct{}
+
+func (Personal) Handle(r *web.Request, next web.Next) *web.Response {
+	if impersonationOf(r) != nil {
+		return api.Early(web.JSON(map[string]string{
+			"code":    "impersonating",
+			"message": "Leave impersonation to do this. It belongs to the person you are acting as.",
+		}).WithStatus(http.StatusForbidden))
+	}
+
+	return next(r)
+}
+
 // impersonationView is the `impersonation` of AuthenticatedUserResource.
 type impersonationView struct {
 	Impersonator struct {

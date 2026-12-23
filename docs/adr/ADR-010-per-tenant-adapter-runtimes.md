@@ -48,7 +48,7 @@ Every tenant gets its own adapter runtime pair, created and managed by
 - **Laravel owns** adapters, revisions (immutable once deployed; the draft is edited
   in place until then, [ADR-055](ADR-055-one-adapter-draft-until-deployed.md)), fixtures, credentials,
   deployments and discovery review
-  ([`Domain/DeviceAdapters`](../../apps/api/app/Domain/DeviceAdapters)). It calls
+  ([`Domain/DeviceAdapters`](https://github.com/Elwids-tech/iot-os/tree/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/DeviceAdapters)). It calls
   the manager's private HTTP API with `IOT_ADAPTER_MANAGER_TOKEN` from the
   `device-adapters` queue. The portal is the only authoring surface; AI can
   propose revisions but cannot deploy.

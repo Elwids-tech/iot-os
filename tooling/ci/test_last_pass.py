@@ -57,13 +57,8 @@ class LastPassTest(unittest.TestCase):
     def test_ci_asks_for_the_simulator_tests_by_the_names_their_job_and_step_have(self):
         workflow = (pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         name = re.search(r"^  tooling:\n    name: (.+)$", workflow, re.MULTILINE).group(1)
-        self.assertIn(f"since simulators '{name}' 'Simulator tests'", workflow)
+        self.assertIn(f"--job '{name}' --step 'Simulator tests'", workflow)
         self.assertIn("      - name: Simulator tests\n", workflow)
-
-    def test_ci_asks_for_the_php_suite_by_the_name_its_job_has(self):
-        workflow = (pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        name = re.search(r"^  api:\n    name: (.+)$", workflow, re.MULTILINE).group(1)
-        self.assertIn(f"since api '{name}'", workflow)
 
 
 if __name__ == "__main__":

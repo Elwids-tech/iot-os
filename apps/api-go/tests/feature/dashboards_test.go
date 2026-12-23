@@ -10,8 +10,8 @@ import (
 	"app/tests"
 )
 
-// A dashboard (spec 041, T037), measured against what the PHP application answers the
-// same cast (tooling/api-go/record-examples.php). Opening one records when the person
+// A dashboard (spec 041, T037), measured against what the PHP application answered the
+// same cast. Opening one records when the person
 // last did; the replay checks that moment is a time, not the same time.
 
 // onDashboards opens a browser signed in the way the recorded browser was.

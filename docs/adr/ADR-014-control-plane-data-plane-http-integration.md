@@ -15,14 +15,14 @@ but connects the two processes over private HTTP instead.
 ## Decision
 
 Laravel has no NATS client (no NATS package in
-[`apps/api/composer.json`](../../apps/api/composer.json); it only scrapes the NATS
+[`apps/api/composer.json`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/composer.json); it only scrapes the NATS
 HTTP monitoring endpoint for metrics). All Laravel-to-Go and Go-to-Laravel traffic
 is internal HTTP authenticated with the shared `DEVICE_RUNTIME_TOKEN` bearer
 (at least 32 characters, constant-time compare).
 
 **Laravel to Go (intent).**
 - Domain services write rows to `device_outbox` in the same transaction as the
-  state change ([`DeviceAudit::enqueue`](../../apps/api/app/Domain/Devices/Services/DeviceAudit.php)).
+  state change ([`DeviceAudit::enqueue`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Services/DeviceAudit.php)).
   Types: `device.activate.v1`, `device.deactivate.v1`, `device.command.v1`,
   `workflow.deploy.v1` (geofence rules), `workflow.deploy.v2` (DAGs),
   `connection.changed.v1`, `settings.retention.changed.v1`.
@@ -31,7 +31,7 @@ is internal HTTP authenticated with the shared `DEVICE_RUNTIME_TOKEN` bearer
   its own JetStream stream `IOT_DEVICE_CONTROL` (`iot.control.<type>`, row UUID as
   `Nats-Msg-Id`) and then calls `POST /api/internal/devices/outbox/{uuid}/ack`
   with the lease token. A stale lease returns 409
-  ([`RuntimeController`](../../apps/api/app/Domain/Devices/Http/Controllers/RuntimeController.php),
+  ([`RuntimeController`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Http/Controllers/RuntimeController.php),
   [`control.go`](../../services/runtime/internal/app/control.go)).
 - Definitions travel **inline**. A device configuration carries the compiled
   profile (`profile_canonical_json`, `profile_hash`), and Go checks the hash before
@@ -58,7 +58,7 @@ is internal HTTP authenticated with the shared `DEVICE_RUNTIME_TOKEN` bearer
 **Laravel queries Go.** Reads that need runtime data (latest values, history,
 telemetry captures, validation, workflow compile/simulate, execution timelines)
 go to the runtime's `/internal/*` HTTP API through
-[`RuntimeClient`](../../apps/api/app/Domain/Devices/Services/RuntimeClient.php).
+[`RuntimeClient`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Services/RuntimeClient.php).
 
 **JetStream is internal to Go.** All four streams are created and consumed by the
 runtime: `IOT_DEVICE_CONTROL` and `IOT_DEVICE_EVENTS` buffer the HTTP hand-offs

@@ -16,7 +16,7 @@ import (
 // A device's configuration and lifecycle (spec 041, T058, Part D2): saving its draft,
 // what its profile suggests mapping, checking it with the runtime, activating it or
 // rolling it back, deactivating it, and stopping or resuming it, replayed in the order
-// the PHP application was asked (tooling/api-go/record/devices-2-config.php). The SQL
+// the PHP application was asked. The SQL
 // steps between requests run at the same places; what the requests left behind is
 // compared at the end.
 func Test_device_configuration_and_lifecycle(t *testing.T) {

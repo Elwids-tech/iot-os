@@ -17,7 +17,7 @@
       "services/runtime/internal/storage/contracts_events_integration_test.go"
     ],
     "consumer_tests": [
-      "apps/api/tests/Feature/Domain/Devices/Contracts/RuntimeEventConsumerTest.php"
+      "apps/api-go/tests/feature/runtime_events_test.go"
     ]
   },
   {

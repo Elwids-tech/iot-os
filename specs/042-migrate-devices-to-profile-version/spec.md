@@ -38,7 +38,7 @@ one.
 - **A device reads everything from its own snapshot.** Activation writes an immutable
   configuration that embeds the whole profile definition (`profile_canonical_json`)
   beside its SHA-256 `profile_hash`
-  ([`DeviceConfigurationService::compile`](../../apps/api/app/Domain/Devices/Services/DeviceConfigurationService.php)),
+  ([`DeviceConfigurationService::compile`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Services/DeviceConfigurationService.php)),
   and the runtime refuses a hash that does not match
   ([`profile.go`](../../services/runtime/internal/devices/profile.go)). The Control tab,
   dashboards and the Overrides page read labels and hints from that snapshot. So a
@@ -63,14 +63,14 @@ one.
   and a published parameter keeps its UUID, key, kind and data type across versions.
 - **Bindings are already rewritten elsewhere.** Moving devices between organizations
   repoints each automation's bindings at the new configuration and generation
-  ([`WorkflowRewrite`](../../apps/api/app/Domain/Automation/Services/WorkflowRewrite.php),
+  ([`WorkflowRewrite`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Automation/Services/WorkflowRewrite.php),
   [spec 031](../031-move-devices-within-account/spec.md)).
 - **There is a pattern for a bulk run**: bulk onboarding works through up to 500 items
   on the queue, with per-item results, a retry for failed ones and a shared rebirth
   throttle ([devices](../../docs/features/devices.md#bulk-onboarding)).
 - **The Devices list filters by profile, not by version**: `?profile=<uuid>` in the
   portal, `profile_uuid` in the API
-  ([`DeviceDirectory`](../../apps/api/app/Domain/Devices/Services/DeviceDirectory.php)).
+  ([`DeviceDirectory`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Services/DeviceDirectory.php)).
 
 ### Designs considered
 
@@ -279,11 +279,11 @@ All in `contracts/openapi`, with `packages/api-client` in the same pull request:
 - `profile_revision` on the devices list.
 - The profile resource says how many devices are on older versions.
 - No new permission, and no change to `device-profile.v2`, `device-configuration.v2`
-  or the messages between Laravel and the runtime, unless carrying automations along
+  or the messages between the API and the runtime, unless carrying automations along
   needs one (plan).
 
-The Go build of the API ([spec 041](../041-laravel-go-api/spec.md)) answers these as
-not ported until it catches up; PHP stays the source of truth.
+All of it is built in `apps/api-go`, the only API since
+[ADR-065](../../docs/adr/ADR-065-php-retired.md).
 
 ## Success Criteria
 

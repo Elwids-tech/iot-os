@@ -7,16 +7,14 @@ left to check:
 
 - ``full``: no successful CI run of a push to main for this commit (a release from
   another branch, a red or unfinished run). The release runs ci.yml as before.
-- ``go``: main's CI passed, but its path filter skipped the Go build of the API (spec
-  041), whose suite a schema or contract change can still break, and no nightly or
-  dispatched run of api-go.yml passed on this commit. The release runs api-go.yml.
-- ``none``: main's CI passed with the Go suite, or the Go suite passed on this commit
-  in its own workflow. Nothing is run again.
+- ``go``: main's CI passed without the API's suite, and no nightly or dispatched run of
+  api-go.yml passed on this commit. The release runs api-go.yml.
+- ``none``: main's CI passed with the API's suite, or that suite passed on this commit in
+  its own workflow. Nothing is run again.
 
-The PHP suite's filter skips it on main only when nothing it checks has changed since
-the last commit where it passed there (tooling/ci/changed_areas.py), so a skipped PHP
-suite in a green run counts as passed. The simulator tests, a step of the Tooling job,
-are skipped on main by the same rule.
+The simulator tests, a step of the Tooling job, are skipped on main only when nothing they
+check has changed since the last commit where they passed there
+(tooling/ci/changed_areas.py), so a skip in a green run counts as passed.
 
 A release dispatched right after a merge used to find main's CI for the commit still
 running, call that ``full`` and run the same suites a second time beside it (26 minutes
@@ -39,7 +37,7 @@ import urllib.request
 
 CI_WORKFLOW = "ci.yml"
 GO_WORKFLOW = "api-go.yml"
-# How ci.yml names the Go suite it calls (`api-go:` uses api-go.yml, job `API (Go)`).
+# How ci.yml names the API's suite it calls (`api-go:` uses api-go.yml, job `API (Go)`).
 GO_JOB = "api-go / API (Go)"
 POLL = 30
 WAIT_MINUTES = 40

@@ -10,8 +10,7 @@ prefixes shell commands with `rtk` (`rtk proxy …` for unfiltered output).
   Node.js (for `devices:setup`), macOS or Linux.
 - **For work outside containers**: the versions pinned in
   [`tooling/versions.env`](../../tooling/versions.env): Node 24 (package.json allows
-  22.12–24), pnpm 11.19, PHP 8.4 with Composer 2.10, Go 1.27, plus Python 3 for
-  simulators and tooling.
+  22.12–24), pnpm 11.19, Go 1.27, plus Python 3 for simulators and tooling.
 
 ```sh
 ./tooling/bootstrap   # installs the pinned Task binary into .tools/bin, creates .env if missing, runs doctor
@@ -44,8 +43,9 @@ Optional overlays: local monitoring (`python3 tooling/monitoring/local.py up`,
 [monitoring](../ops/monitoring.md#local-monitoring)) and device adapters
 (`compose.adapters.yml`, [adapters](../features/adapters.md#running-locally)).
 
-The API runs pending migrations on start but never seeds. On a **new, empty
-database** only, create the demo accounts once:
+A full `up` applies the platform's migrations (the one-shot service `api-migrate`),
+which also write the built-in roles' permissions. Nothing seeds. On a **new, empty
+database**, create the demo accounts once:
 
 ```sh
 devices_compose() {
@@ -53,69 +53,50 @@ devices_compose() {
     -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml \
     -f deploy/compose/compose.devices.yml "$@"
 }
-devices_compose exec -T api php artisan db:seed --force
+devices_compose exec -T api /app/api demo:seed
 ```
 
-On an existing database, run the additive seeders instead
-(`--class=PermissionSeeder`, `DevicePermissionSeeder`,
-`DeviceProfilePermissionSeeder`). `DatabaseSeeder` updates its demo accounts and is
-not an upgrade tool. Demo accounts and example devices:
-[simulators and fixtures](simulators-and-fixtures.md).
+Running it again puts the demo people's names, passwords and roles back, so it is not
+an upgrade tool; an existing database needs only the migrations. Demo accounts and
+example devices: [simulators and fixtures](simulators-and-fixtures.md#seeders).
 
-## Choose a build of the API
+## The API's database role
 
-The stack runs one build of the API: the PHP application (`apps/api`, the default) or
-the Laravel Go application (`apps/api-go`, an experiment under
-[spec 041](../../specs/041-laravel-go-api/spec.md) and
-[ADR-057](../adr/ADR-057-laravel-go-api-build.md)). Never both. The Go build serves
-the operations on its gate list
-([`ported.json`](../../apps/api-go/conformance/ported.json)); any other answers `501`
-with `not_available_in_this_build`, which the portal shows as "This operation is not
-available in this build of the API."
+The API ([`apps/api-go`](../../apps/api-go)) connects as the role `iot_api_go`, not as
+the database's owner. It reads and writes rows in `public` and `device_runtime`, and
+creates tables only in the schema `api_go`, which holds its sessions, cache and queue.
+Three one-shot services run before it on every full `up`:
 
-```sh
-IOT_API_BUILD=go ./taskw devices:up     # or stack:up
-./taskw devices:up                      # back to PHP
-```
+| Service | Does |
+| --- | --- |
+| `api-migrate` | Applies the platform's migrations to `public`, as the owner, and writes the permissions |
+| `api-role` | Creates `iot_api_go` and its rights ([`role.sql`](../../tooling/api-go/role.sql)) |
+| `api-storage` | Gives the API's user the files in its volumes |
 
-`IOT_API_BUILD` (in the shell or in `.env`) adds
-[`compose.api-go.yml`](../../deploy/compose/compose.api-go.yml), which builds the same
-service names (`api`, the workers, `scheduler`) from
-[`deploy/docker/api-go/Dockerfile`](../../deploy/docker/api-go/Dockerfile). Pass the
-same value to every task of that stack (`devices:ps`, `devices:logs`, `devices:down`).
-`./taskw doctor` names the build.
+They show as `Exited (0)` in `docker compose ps -a`, which is their healthy state. The
+API refuses to start on a database whose newest migration is not the one it was built
+with, and says to run `api-migrate`.
 
-Before `up`, [`tooling/api-build`](../../tooling/api-build) reads the owner of the
-database from the table `api_build`. When the build is changing it stops the other
-build's API, workers and scheduler, runs the PHP migrations (`api-migrate`), creates
-the Go application's database role (`api-go-role`, when going to Go), and runs the new
-build's `api:claim`. The claim:
-
-- waits up to a minute for the stopped processes' heartbeats to go stale;
-- refuses while the other build has unfinished queued work, and names the queues. Let
-  the work finish under the old build, or discard it with `IOT_API_CLAIM_CLEAR=1`;
-- signs everyone out. Sessions are not shared between the builds.
-
-`curl http://127.0.0.1:8001/health/build` shows the build that answers, the owner, and
-how many operations it serves. Every response from a Go build carries
-`X-Api-Build: go`.
-
-The Go application connects as the role `iot_api_go`, which can read and write the
-PHP tables and create tables only in the schema `api_go`. Its development password is
-`IOT_API_GO_DB_PASSWORD` (`iot_api_go_dev_only` unless `.env` sets it; letters, digits,
-`-` and `_` only, since it is part of a URL). For a database outside the stack, create
-the role once as the database's owner, after the PHP migrations:
+The role's development password is `IOT_API_GO_DB_PASSWORD` (`iot_api_go_dev_only`
+unless `.env` sets it; letters, digits, `-` and `_` only, since it is part of a URL).
+For a database outside the stack, create the role once as the database's owner, after
+`/app/api platform:migrate`:
 
 ```sh
 DATABASE_URL=postgres://owner@db.example.test/iot_os API_GO_DB_PASSWORD=... \
   tooling/api-go/ensure-db-role
 ```
 
-With the adapter overlay, add
-[`compose.adapters.api-go.yml`](../../deploy/compose/compose.adapters.api-go.yml) after
-`compose.adapters.yml` by hand, so `adapter-worker` runs the Go build too.
+### A database the PHP application left
 
-Tests and the application's own rules: [`apps/api-go/AGENTS.md`](../../apps/api-go/AGENTS.md).
+A development database last used by the PHP application, which this repository had
+until [ADR-065](../adr/ADR-065-php-retired.md), is taken over by the next
+`./taskw stack:up` or `devices:up`: both run
+[`tooling/claim-api-database`](../../tooling/claim-api-database) first, which does
+nothing on any other database. It waits up to a minute for the old processes'
+heartbeats to go stale and signs everyone out. If that application left unfinished
+queued work, it names the queues and stops; `IOT_API_CLAIM_CLEAR=1 ./taskw devices:up`
+discards that work. A plain `docker compose up` does not run it.
 
 ## Addresses
 
@@ -182,21 +163,17 @@ rtk proxy docker compose --env-file .env --env-file .local/devices/devices.env \
 | `apps/portal` | `portal` |
 | `apps/admin` | `admin` |
 | `packages/ui`, `packages/charts`, `packages/api-client`, `packages/auth`, `packages/workflow-editor` | `portal admin` |
-| `apps/api` | `api` and every service built from the API image in `compose.app.yml` (`automation-worker`, `default-worker`, `alerts-worker`, `webhooks-worker`, `assistant-worker`, `scheduler`), plus `adapter-worker` with the adapter overlay |
-| `apps/api-go`, or (on a Go build) a PHP migration or `contracts/openapi/openapi.json` | The same services as `apps/api`, with `-f deploy/compose/compose.api-go.yml` after the stack's other files. The image embeds the newest PHP migration's name and refuses to start on a database that has run a different one |
+| `apps/api-go` | `api` and every service with the API's image in `compose.app.yml`: `automation-worker`, `default-worker`, `alerts-worker`, `webhooks-worker`, `assistant-worker`, `scheduler`, plus `adapter-worker` with the adapter overlay |
+| A migration in `apps/api-go/database/platform` | `api-migrate api-role` and the services above, in the same command: `api` then waits for the migration |
+| `contracts/openapi/openapi.json` | The services above: the image embeds the contract's hashes |
 | `services/runtime` | `runtime` (it also builds `broker-admin` in release) |
 | `services/adapters` | `adapter-manager` and `adapter-runtime-image` (adapter overlay) |
-
-A full `up` also runs `api-migrate`, a one-shot service that applies the PHP
-migrations and exits; it shows as `Exited (0)` in `docker compose ps -a`, which is
-its healthy state.
 
 Before rebuilding, check how the running stack was started (the env files and
 overlays may differ from the above) and preserve them
 ([gotchas](gotchas.md#local-stack)). Then verify the change in the running app
 ([container verification skill](../../.agents/skills/local-container-verification/SKILL.md)).
-Never run `docker compose down -v`, `migrate:fresh` or demo seeders to "fix" a
-stack.
+Never run `docker compose down -v` or `demo:seed` to "fix" a stack.
 
 ## Working outside containers
 
@@ -205,8 +182,13 @@ stack.
   strict ports. The portal reads `VITE_API_URL`; admin also reads `VITE_PORTAL_URL`.
   Changing a `VITE_` value in Docker needs an image rebuild.
 - **Storybook**: `pnpm --filter @iot-os/storybook storybook` (port 6006).
-- **API**: configure `apps/api/.env` from `apps/api/.env.example`, including the
-  `DEVICE_*` settings; the API and runtime must share `DEVICE_RUNTIME_TOKEN`.
+- **API**: `node tooling/api-go/prebuild.mjs` (again after a change to the contract),
+  then in `apps/api-go` `GOWORK=off go run . serve`; workers are
+  `GOWORK=off go run . queue:work --queue=<name>`. It reads its settings from the
+  environment: `DATABASE_URL`, `APP_KEY` and the others `compose.app.yml` and
+  `compose.devices.yml` give the `api` service. The API and the runtime must share
+  `DEVICE_RUNTIME_TOKEN`. Its rules and tests:
+  [`apps/api-go/AGENTS.md`](../../apps/api-go/AGENTS.md).
 - **Runtime**: `./taskw runtime:dev` runs `go run ./cmd/runtime` on `:8081`. It
   also needs `DEVICE_CONTROL_URL`, `DEVICE_DATABASE_URL`, `DEVICE_MQTT_CA_FILE` and
   `NATS_URL`.

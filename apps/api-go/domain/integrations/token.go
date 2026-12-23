@@ -1,5 +1,5 @@
 // Package integrations is what an organization's integration applications reach with
-// their tokens (apps/api/app/Domain/Integrations): the token guard and the reads.
+// their tokens: the token guard and the reads.
 package integrations
 
 import (

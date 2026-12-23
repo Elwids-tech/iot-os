@@ -230,7 +230,7 @@ func write(line Record) {
 		if err == nil {
 			directory := filepath.Join(Root(), "apps", "api-go", "storage", "conformance")
 			if err = os.MkdirAll(directory, 0o755); err == nil {
-				record.file, err = os.Create(filepath.Join(directory, filepath.Base(folder)+".jsonl"))
+				record.file, err = os.Create(filepath.Join(directory, filepath.Base(folder)+os.Getenv(Part)+".jsonl"))
 			}
 		}
 		record.err = err

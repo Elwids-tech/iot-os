@@ -8,10 +8,10 @@ first one that fails; run it again and it carries on after the last step that pa
 2. export     dispatch the image export for that run and wait for it
 3. download   download the image archive, check it, `git archive` the source
 4. upload     copy the archives to a new directory on the application host
-5. stage      check them there, unpack, import the images, stage `checks.json` and,
-              for a Go release, the PHP way back (`pilot/stage_release.py`)
+5. stage      check them there, unpack, import the images and stage `checks.json`
+              (`pilot/stage_release.py`)
 6. drill      the restore drill from the staged tooling
-7. preflight  `ship.py --preflight` for each staged manifest; changes nothing
+7. preflight  `ship.py --preflight`; changes nothing
 8. ship       back up the webhook routes, start the route keeper, run `ship.py`
 9. after      pull the adapter runtime image, read the containers and alerts, move
               `DOCS_HOSTED_REF`
@@ -25,12 +25,11 @@ Where the pilot is stays out of the repository (it is public). Put it in
     PILOT_APP_HOST        ssh destination of the application host (user@host)   required
     PILOT_SSH_KEY         private key file for it
     PILOT_REPO            owner/name on GitHub (default: from the origin remote)
-    PILOT_API_BUILD       php or go (default php)
     PILOT_KEEP_ROUTE      text in a hand-added webhooks.Caddyfile route to keep through the ship
     PILOT_PRIVATE_DIR     default /srv/elwids/private
     PILOT_SOURCE_DIR      default /srv/elwids/source
 
-    python3 tooling/release/pilot_ship.py [--ref main] [--api-build go] [--preflight-only] [--yes]
+    python3 tooling/release/pilot_ship.py [--ref main] [--preflight-only] [--yes]
 """
 from __future__ import annotations
 
@@ -117,8 +116,8 @@ class Shell:
 
 
 class Ship:
-    def __init__(self, shell: Shell, config: dict[str, str], ref: str, api_build: str, state_dir: Path, say=print, sleep=time.sleep, clock=time.monotonic):
-        self.sh, self.ref, self.api_build, self.say, self.sleep, self.clock = shell, ref, api_build, say, sleep, clock
+    def __init__(self, shell: Shell, config: dict[str, str], ref: str, state_dir: Path, say=print, sleep=time.sleep, clock=time.monotonic):
+        self.sh, self.ref, self.say, self.sleep, self.clock = shell, ref, say, sleep, clock
         self.repo = config["PILOT_REPO"]
         self.private = config.get("PILOT_PRIVATE_DIR", "/srv/elwids/private")
         self.source = config.get("PILOT_SOURCE_DIR", "/srv/elwids/source")
@@ -138,19 +137,15 @@ class Ship:
 
     @property
     def directory(self) -> str:
-        return f"{self.releases}/{self.short}" + ("-go" if self.api_build == "go" else "")
-
-    @property
-    def twin(self) -> str | None:
-        return f"{self.releases}/{self.short}" if self.api_build == "go" else None
+        return f"{self.releases}/{self.short}"
 
     def load(self) -> None:
-        path = self.state_dir / f"{self.short}-{self.api_build}.json"
+        path = self.state_dir / f"{self.short}.json"
         self.state = json.loads(path.read_text()) if path.is_file() else {"done": []}
 
     def save(self) -> None:
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        (self.state_dir / f"{self.short}-{self.api_build}.json").write_text(json.dumps(self.state, indent=2) + "\n")
+        (self.state_dir / f"{self.short}.json").write_text(json.dumps(self.state, indent=2) + "\n")
 
     # --- GitHub ------------------------------------------------------------
 
@@ -158,7 +153,7 @@ class Ship:
         return self.sh.local(["gh", *args], check=check)
 
     def dispatch(self, *inputs: str) -> int:
-        out = self.gh("workflow", "run", "release.yml", "-R", self.repo, "--ref", self.ref, "-f", f"api_build={self.api_build}", *inputs)
+        out = self.gh("workflow", "run", "release.yml", "-R", self.repo, "--ref", self.ref, *inputs)
         run = run_id_of(out)
         if run is None:
             self.sleep(10)
@@ -202,8 +197,8 @@ class Ship:
             self.load()
             return
         self.sh.local(["git", "fetch", "-q", "origin", self.ref], check=False)
-        migrations = self.sh.local(["git", "diff", "--name-only", current, self.commit, "--", "apps/api/database/migrations"], check=False).split()
-        self.say(f"Pilot runs {current[:7]}; shipping {self.ref} at {self.short} ({self.api_build} build) to {self.directory}")
+        migrations = self.sh.local(["git", "diff", "--name-only", current, self.commit, "--", "apps/api-go/database/platform"], check=False).split()
+        self.say(f"Pilot runs {current[:7]}; shipping {self.ref} at {self.short} to {self.directory}")
         if migrations:
             self.say("  migrations in this release, so check that checks.json lists their tables or columns:")
             for name in migrations:
@@ -259,8 +254,8 @@ class Ship:
         return [self.download / name for name in (IMAGES, f"{IMAGES}.sha256", archive, f"{archive}.sha256")]
 
     def step_upload(self) -> None:
-        directories = " ".join(shlex.quote(item) for item in (self.directory, self.twin) if item)
-        self.sh.ssh(f"mkdir -p {directories} && chmod 700 {directories}")
+        directory = shlex.quote(self.directory)
+        self.sh.ssh(f"mkdir -p {directory} && chmod 700 {directory}")
         self.sh.scp(self.files(), self.directory)
 
     def step_stage(self) -> None:
@@ -305,11 +300,10 @@ class Ship:
         )
 
     def step_preflight(self) -> None:
-        for directory in [self.directory, *([self.twin] if self.twin else [])]:
-            out = self.sh.ssh(self.ship_command(directory, True) + " 2>&1 | tail -2")
-            if "Preflight passed" not in out:
-                raise Failure(f"preflight of {directory} did not pass:\n{out}")
-            self.say(f"  {Path(directory).name}: {out.strip().splitlines()[-1][:120]}")
+        out = self.sh.ssh(self.ship_command(self.directory, True) + " 2>&1 | tail -2")
+        if "Preflight passed" not in out:
+            raise Failure(f"preflight of {self.directory} did not pass:\n{out}")
+        self.say(f"  {out.strip().splitlines()[-1][:120]}")
 
     def ship_exit(self) -> str:
         """The `EXIT=` line ship.log ends with in this release's folder, or ''."""
@@ -338,7 +332,7 @@ class Ship:
                 self.say(f"  {self.keep!r} is not in {webhooks}: no route to keep")
         code = self.detached("ship.log", self.ship_command(self.directory, False), "the ship")
         if code != 0:
-            raise Failure(f"ship.py ended {code}:\n{self.tail('ship.log')}\nThe previous release's way back is in the PHP twin directory; read docs/ops/release.md before retrying.")
+            raise Failure(f"ship.py ended {code}:\n{self.tail('ship.log')}\nRead docs/ops/release.md before retrying.")
         shown = [line for line in self.tail("ship.log").splitlines() if not line.startswith("EXIT=")]
         self.say(f"  {shown[-1][:200] if shown else 'shipped'}")
 
@@ -410,7 +404,6 @@ print(sh("df -h / | tail -1"))
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ref", default="main", help="branch to ship (default main)")
-    parser.add_argument("--api-build", choices=("php", "go"), help="build of the API (default PILOT_API_BUILD, else php)")
     parser.add_argument("--release-run", type=int, help="reuse this successful release run instead of dispatching one")
     parser.add_argument("--preflight-only", action="store_true", help="stop before anything on the pilot changes")
     parser.add_argument("--skip-drill", action="store_true", help="skip the restore drill (say why in the ship notes)")
@@ -430,8 +423,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Set PILOT_REPO (owner/name) in the environment or the config file.", file=sys.stderr)
             return 2
         config["PILOT_REPO"] = match.group(1)
-    build = args.api_build or config.get("PILOT_API_BUILD", "php")
-    ship = Ship(Shell(config), config, args.ref, build, STATE_DIR)
+    ship = Ship(Shell(config), config, args.ref, STATE_DIR)
     try:
         ship.run(args)
     except Failure as failure:

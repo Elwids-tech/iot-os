@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 	"app/domain/access"
 	"app/domain/authentication"
+	"app/support/api"
 	"app/support/php"
 )
 
@@ -63,12 +65,19 @@ func workerAccess(ctx context.Context, c *conversation) (*access.Context, *web.R
 	if user == nil {
 		return nil, nil, errors.New("the conversation's person is gone")
 	}
-	organization, err := db.Select[struct{ UUID, Name string }](ctx, `select uuid::text as uuid, name from public.organizations where id = ?`, c.OrganizationID)
+	organization, err := db.Select[struct {
+		UUID, Name string
+		Member     bool
+	}](ctx, `select uuid::text as uuid, name, exists (select 1 from public.organization_user where user_id = ? and organization_id = o.id) as member
+		from public.organizations o where id = ?`, user.ID, c.OrganizationID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(organization) == 0 {
 		return nil, nil, errors.New("the conversation's organization is gone")
+	}
+	if !user.IsSuperAdmin && !organization[0].Member {
+		return nil, api.Message(http.StatusForbidden, ""), nil
 	}
 	in, err := access.For(ctx, user, c.OrganizationID, organization[0].UUID, organization[0].Name)
 	if err != nil {

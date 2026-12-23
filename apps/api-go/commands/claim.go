@@ -14,7 +14,7 @@ import (
 )
 
 // Claim makes the Go application the owner of the database. Its options, lines and
-// exit codes are the PHP application's `php artisan api:claim`
+// exit codes are in the build contract
 // (specs/041-laravel-go-api/contracts/build.md).
 type Claim struct {
 	status bool

@@ -4,9 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
-	"os"
-	osexec "os/exec"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -21,8 +18,8 @@ import (
 
 // Passkeys (spec 041, T045; spec 034), replayed against what the PHP application
 // answered. The passkey is the software one the recorder used
-// (tooling/api-go/passkey-authenticator.php), so what this build stores is compared with
-// what PHP stored, and a passkey either build added signs in on the other. Options carry
+// (tests.Passkey), so what this build stores is compared with
+// what PHP stored, and a passkey added on PHP signs in here. Options carry
 // a random challenge: those answers are compared but for it.
 
 const (
@@ -93,20 +90,6 @@ func addedAs(t *testing.T, name string, res *webtest.Response) *webtest.Response
 	copied.Body = string(body)
 
 	return &copied
-}
-
-// authenticator answers options as the recorder's passkey does; env makes it another
-// passkey (PASSKEY_PHRASE, PASSKEY_CREDENTIAL_ID).
-func authenticator(t *testing.T, env []string, args ...string) json.RawMessage {
-	t.Helper()
-	command := osexec.Command("php", append([]string{filepath.Join(tests.Root(), "tooling", "api-go", "passkey-authenticator.php")}, args...)...)
-	command.Env = append(os.Environ(), env...)
-	out, err := command.Output()
-	if err != nil {
-		t.Fatalf("the passkey failed: %v\n%s", err, out)
-	}
-
-	return json.RawMessage(out)
 }
 
 // handleOf is the person's handle as creation options give it.
@@ -181,11 +164,11 @@ func Test_v1_me_passkeys_AddSignInConfirmAndRemove(t *testing.T) {
 	session.Replay("passkeys.store.wrong-challenge")
 	options = passkeyOptions(t, "passkeys.add.options.again", session.Send(http.MethodGet, addPasskeyOptions, nil, nil))
 	tests.Matches(t, "passkeys.store", addedAs(t, "passkeys.store", session.Send(http.MethodPost, addPasskey,
-		map[string]any{"name": "  Work laptop  ", "credential": authenticator(t, nil, "register", options)}, nil)))
+		map[string]any{"name": "  Work laptop  ", "credential": tests.Passkey{}.Register(t, options)}, nil)))
 	passkeyEffects(t, client, mails, "passkeys.store.effects")
 	options = passkeyOptions(t, "passkeys.add.options.third", session.Send(http.MethodGet, addPasskeyOptions, nil, nil))
 	tests.Matches(t, "passkeys.store.duplicate", session.Send(http.MethodPost, addPasskey,
-		map[string]any{"name": "Again", "credential": authenticator(t, nil, "register", options)}, nil))
+		map[string]any{"name": "Again", "credential": tests.Passkey{}.Register(t, options)}, nil))
 
 	// Signing in with it: what is sent is checked from one address, the passkey from another.
 	checking := tests.NewBrowser(t, client.Client)
@@ -200,13 +183,13 @@ func Test_v1_me_passkeys_AddSignInConfirmAndRemove(t *testing.T) {
 	signing.Replay("passkeys.sign-in.csrf-cookie")
 	options = passkeyOptions(t, "passkeys.sign-in.options", signing.Send(http.MethodGet, passkeySignInOptions, nil, nil))
 	tests.Matches(t, "passkeys.sign-in.unknown", signing.Send(http.MethodPost, passkeySignIn,
-		map[string]any{"credential": authenticator(t, []string{"PASSKEY_CREDENTIAL_ID=a passkey nobody added"}, "sign", options, handle)}, nil))
+		map[string]any{"credential": tests.Passkey{ID: "a passkey nobody added"}.Sign(t, options, handle, 0)}, nil))
 	options = passkeyOptions(t, "passkeys.sign-in.options.again", signing.Send(http.MethodGet, passkeySignInOptions, nil, nil))
 	tests.Matches(t, "passkeys.sign-in.forged", signing.Send(http.MethodPost, passkeySignIn,
-		map[string]any{"credential": authenticator(t, []string{"PASSKEY_PHRASE=another key"}, "sign", options, handle)}, nil))
+		map[string]any{"credential": tests.Passkey{Phrase: "another key"}.Sign(t, options, handle, 0)}, nil))
 	options = passkeyOptions(t, "passkeys.sign-in.options.third", signing.Send(http.MethodGet, passkeySignInOptions, nil, nil))
 	tests.Matches(t, "passkeys.sign-in", signing.Send(http.MethodPost, passkeySignIn,
-		map[string]any{"credential": authenticator(t, nil, "sign", options, handle, "1"), "remember": true}, nil))
+		map[string]any{"credential": tests.Passkey{}.Sign(t, options, handle, 1), "remember": true}, nil))
 	signing.Replay("passkeys.sign-in.me")
 	passkeyEffects(t, client, mails, "passkeys.sign-in.effects")
 
@@ -215,7 +198,7 @@ func Test_v1_me_passkeys_AddSignInConfirmAndRemove(t *testing.T) {
 	replaying.Replay("passkeys.replay.csrf-cookie")
 	options = passkeyOptions(t, "passkeys.replay.options", replaying.Send(http.MethodGet, passkeySignInOptions, nil, nil))
 	tests.Matches(t, "passkeys.replay", replaying.Send(http.MethodPost, passkeySignIn,
-		map[string]any{"credential": authenticator(t, nil, "sign", options, handle, "1")}, nil))
+		map[string]any{"credential": tests.Passkey{}.Sign(t, options, handle, 1)}, nil))
 	for try := 1; try <= 5; try++ {
 		replaying.Replay("passkeys.limit." + strconv.Itoa(try))
 	}
@@ -231,14 +214,14 @@ func Test_v1_me_passkeys_AddSignInConfirmAndRemove(t *testing.T) {
 	tests.Matches(t, "passkeys.confirm.unconfirmed", confirming.Send(http.MethodDelete, removal, nil, nil))
 	options = passkeyOptions(t, "passkeys.confirm.options", confirming.Send(http.MethodGet, confirmPasskeyOptions, nil, nil))
 	tests.Matches(t, "passkeys.confirm", confirming.Send(http.MethodPost, confirmPasskey,
-		map[string]any{"credential": authenticator(t, nil, "sign", options, handle, "2")}, nil))
+		map[string]any{"credential": tests.Passkey{}.Sign(t, options, handle, 2)}, nil))
 
 	notTheirs := tests.NewBrowser(t, client.Client)
 	notTheirs.Replay("passkeys.confirm.other.login.csrf-cookie")
 	notTheirs.Replay("passkeys.confirm.other.login")
 	options = passkeyOptions(t, "passkeys.confirm.other.options", notTheirs.Send(http.MethodGet, confirmPasskeyOptions, nil, nil))
 	tests.Matches(t, "passkeys.confirm.other", notTheirs.Send(http.MethodPost, confirmPasskey,
-		map[string]any{"credential": authenticator(t, nil, "sign", options, handle, "3")}, nil))
+		map[string]any{"credential": tests.Passkey{}.Sign(t, options, handle, 3)}, nil))
 
 	// Removing it: only its owner can, once confirmed.
 	notTheirs.Replay("passkeys.destroy.other.confirm-password")
@@ -301,7 +284,7 @@ func Test_v1_auth_passkeys_APasskeyAddedOnPHPSignsInHere(t *testing.T) {
 	options := passkeyOptions(t, "passkeys.sign-in.options", browser.Send(http.MethodGet, passkeySignInOptions, nil, nil))
 	// The recorded sign-in was that browser's third try, so the limit's headers differ.
 	res := browser.Send(http.MethodPost, passkeySignIn,
-		map[string]any{"credential": authenticator(t, nil, "sign", options, string(handle), "1"), "remember": true}, nil)
+		map[string]any{"credential": tests.Passkey{}.Sign(t, options, string(handle), 1), "remember": true}, nil)
 	if res.Status != http.StatusOK {
 		t.Fatalf("PHP's passkey signed in with %d: %s", res.Status, res.Body)
 	}

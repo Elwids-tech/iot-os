@@ -16,13 +16,11 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/access"
-	"app/domain/adapters"
 	"app/domain/audit"
 	"app/domain/authentication"
 	"app/domain/authorization"
 	"app/domain/devices"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
@@ -49,11 +47,6 @@ var ConfirmRules = append(append([][2]string{}, PreviewRules...),
 	[2]string{"confirmed_archives.*.kind", "required|in:dashboard,automation"},
 	[2]string{"confirmed_archives.*.uuid", "required|uuid"},
 )
-
-// AdapterMoves names what this build does not do yet: moving a device an OPC UA
-// adapter feeds, whose cutover redeploys that adapter (OPC UA data source deployments
-// are not in this build).
-const AdapterMoves = "device moves through an OPC UA adapter"
 
 // usedMessage refuses an operation UUID another move already used.
 const usedMessage = "This move request was already used for a different move. Review the move and confirm it again."
@@ -233,25 +226,6 @@ func confirm(ctx context.Context, in *access.Context, request Request, operation
 
 			return input.Refuse(invalid.Response())
 		}
-		var ids []int64
-		for _, row := range built.Rows {
-			ids = append(ids, row.DeviceID)
-		}
-		fed, err := db.Select[int64](ctx, `select distinct c.device_adapter_id from public.device_installations i
-			join public.device_adapter_candidates c on c.id = i.device_adapter_candidate_id where i.device_id in (?) and i.ended_at is null order by 1`, db.In(ids))
-		if err != nil {
-			return err
-		}
-		for _, adapter := range fed {
-			opcua, err := adapters.RedeploysOPCUA(ctx, adapter)
-			if err != nil {
-				return err
-			}
-			if opcua {
-				return input.Refuse(conformance.Refuse(AdapterMoves, conformance.NotPorted))
-			}
-		}
-
 		created, err := createMove(ctx, in, source, target, built, operation, hash, request)
 		if err != nil {
 			return err

@@ -246,6 +246,7 @@ func Test_alerts_worker_sends_alert_pushes(t *testing.T) {
 		if err != nil {
 			t.Fatalf("push %d does not decrypt: %v", i, err)
 		}
+		tests.AssertConforms(t, tests.SharedSchema(t, "push/v1/alert-push.v1.schema.json"), string(ours))
 		theirs, err := webpush.Decrypt(subscription, device.Private, w.Body, nil)
 		if err != nil {
 			t.Fatalf("PHP's push %d does not decrypt: %v", i, err)

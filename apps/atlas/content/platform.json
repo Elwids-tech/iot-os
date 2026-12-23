@@ -27,11 +27,11 @@
     { "id": "storage-billing", "from": "storage", "to": "billing", "label": "usage", "bend": -70 }
   ],
   "steps": [
-    { "edge": "activation-in", "text": "Nothing is ingested until a person activates a device configuration. Laravel records the intent; the Go runtime applies it and reports back." },
+    { "edge": "activation-in", "text": "Nothing is ingested until a person activates a device configuration. The API records the intent; the runtime applies it and reports back." },
     { "edge": "in-storage", "text": "Devices publish Sparkplug B, directly or through an adapter. The runtime turns metrics into readings and stores them." },
     { "edge": "storage-dashboards", "text": "Dashboards and tables read latest values and history through the API." },
     { "edge": "storage-automation", "text": "Automations evaluate readings only after they are stored." },
-    { "edge": "automation-alerts", "text": "Rules and DAGs produce transitions and action intents. Laravel authorizes them and raises alerts." },
+    { "edge": "automation-alerts", "text": "Rules and DAGs produce transitions and action intents. The API authorizes them and raises alerts." },
     { "edge": "alerts-integrations", "text": "Alerts and other events are journaled for external applications and delivered as signed webhooks." },
     { "edge": "storage-billing", "text": "Stored readings are counted as data points for the billing account." },
     { "box": "containers", "text": "Open The parts to see the processes that do all this." }

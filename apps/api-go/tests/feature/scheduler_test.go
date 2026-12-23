@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/cache"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queuetest"
@@ -23,10 +25,7 @@ import (
 )
 
 // The scheduler and the console commands (spec 041, T083): every task the PHP
-// application schedules and every command it defines has its counterpart here, or a
-// stated reason. The PHP lists are recorded from the checkout's PHP application
-// (tooling/api-go/record/scheduler.php), so a task or command added there fails these
-// tests until this build has it.
+// application scheduled has its counterpart here.
 
 // phpTask is one task of the PHP schedule, as the recording holds it.
 type phpTask struct {
@@ -49,33 +48,6 @@ func (p phpTask) key() string {
 	return "an unnamed closure"
 }
 
-// stayInPHP are the PHP application's commands that this build does not have, and why.
-// Each is a developer's or CI's tool that reads the PHP application itself, so it runs
-// from apps/api whichever build serves.
-var stayInPHP = map[string]string{
-	"contract:export":           "writes contracts/openapi from the PHP application's routes and requests",
-	"contract:check":            "checks the contract against the PHP application's pending schema list (gate G3)",
-	"contract:coverage":         "checks that the PHP test suite exercised every operation (gate G4)",
-	"agents:tools":              "exports and checks contracts/agents/tools.json from the PHP tool classes; this build embeds the file",
-	"help:validate":             "validates apps/api/resources/help in CI; this build checks the library when it is built",
-	"firmware:starter-fixtures": "builds the firmware golden outputs from the contract fixtures in CI",
-	"entities:seed-scale":       "local only: seeds a large hierarchy to time spec 009's SC-003",
-	"inspire":                   "Laravel's sample command",
-}
-
-// describedOtherwise are the commands whose description names the build, and why.
-var describedOtherwise = map[string]string{
-	"api:claim": "each build claims the database for itself",
-}
-
-// waiting are the PHP application's tasks and commands a later part of T083 ports. Two
-// sessions port them, each deleting lines in its own block only.
-var waiting = map[string]string{
-	// Operator commands (the scheduler session): all ported.
-
-	// Deployment and fixture commands (the branding session): all ported.
-}
-
 func recordedList[T any](t *testing.T, name string) []T {
 	t.Helper()
 	var list []T
@@ -90,7 +62,7 @@ func recordedList[T any](t *testing.T, name string) []T {
 }
 
 // Every PHP scheduled task has a task here with the same cadence, the same overlap lock
-// and the same placement, and no task here is one PHP does not have.
+// and the same placement. A task added since is not compared.
 func Test_scheduler_every_PHP_task_has_its_counterpart(t *testing.T) {
 	ours := map[string]commands.Task{}
 	for _, task := range commands.Tasks {
@@ -99,17 +71,10 @@ func Test_scheduler_every_PHP_task_has_its_counterpart(t *testing.T) {
 		}
 		ours[task.PHP] = task
 	}
-	theirs := map[string]bool{}
 	for _, php := range recordedList[phpTask](t, "scheduler.schedule") {
 		key := php.key()
-		theirs[key] = true
 		task, ok := ours[key]
 		if !ok {
-			if reason, later := waiting[strings.Fields(key)[0]]; later {
-				t.Logf("not yet: %s (%s)", key, reason)
-
-				continue
-			}
 			t.Errorf("PHP schedules %s (%s), and this build has no task for it: add it to commands.Tasks", key, php.Expression)
 
 			continue
@@ -130,56 +95,14 @@ func Test_scheduler_every_PHP_task_has_its_counterpart(t *testing.T) {
 			t.Errorf("%s has nothing to run", key)
 		}
 	}
-	for key := range ours {
-		if !theirs[key] {
-			t.Errorf("this build schedules %s, which the PHP application does not", key)
-		}
-	}
 }
 
-// Every command the PHP application defines is a command here, under the same name
-// and with the same description, unless it stays with PHP for a stated reason.
-func Test_scheduler_every_PHP_command_has_its_counterpart(t *testing.T) {
-	ours := map[string]string{}
-	for _, command := range commands.All {
-		ours[command.Name()] = command.Description()
-	}
-	theirs := map[string]bool{}
-	for _, php := range recordedList[struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-	}](t, "scheduler.commands") {
-		theirs[php.Name] = true
-		description, ok := ours[php.Name]
-		switch {
-		case ok && stayInPHP[php.Name] != "":
-			t.Errorf("%s is a command here, and also listed as staying with PHP", php.Name)
-		case ok && description != php.Description && describedOtherwise[php.Name] == "":
-			t.Errorf("%s: PHP describes it as %q, this build as %q", php.Name, php.Description, description)
-		case ok, stayInPHP[php.Name] != "":
-		case waiting[php.Name] != "":
-			t.Logf("not yet: %s (%s)", php.Name, waiting[php.Name])
-		default:
-			t.Errorf("PHP has the command %s (%s), and this build does not: port it, or say why it stays with PHP", php.Name, php.Description)
-		}
-	}
-	for name := range stayInPHP {
-		if !theirs[name] {
-			t.Errorf("%s is listed as staying with PHP, which no longer has it", name)
-		}
-	}
-	for name := range waiting {
-		if !theirs[name] {
-			t.Errorf("%s is listed as waiting, and PHP no longer has it", name)
-		}
-	}
-	// A scheduled command can be run by hand on either build.
+// A scheduled command can be run by hand.
+func Test_scheduler_every_scheduled_command_is_a_command(t *testing.T) {
 	for _, task := range commands.Tasks {
 		name := strings.Fields(task.PHP)[0]
-		if strings.Contains(name, ":") {
-			if _, ok := ours[name]; !ok {
-				t.Errorf("%s is scheduled but is not a command of this build", name)
-			}
+		if strings.Contains(name, ":") && !slices.ContainsFunc(commands.All, func(command laravel.Command) bool { return command.Name() == name }) {
+			t.Errorf("%s is scheduled but is not a command", name)
 		}
 	}
 }

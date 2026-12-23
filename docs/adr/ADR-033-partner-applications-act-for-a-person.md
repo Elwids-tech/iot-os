@@ -22,7 +22,7 @@ A device command is a person's act. `POST devices/{d}/commands` and `.../send` n
 be outstanding per parameter, the deadline is 30 s, completion needs a matching live
 reading, and `command.prepared`, `command.confirmed` and `command.cancelled` name the
 person in the activity log ([devices](../features/devices.md#commands-and-controls),
-[`DeviceCommandService`](../../apps/api/app/Domain/Devices/Services/DeviceCommandService.php)).
+[`DeviceCommandService`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Services/DeviceCommandService.php)).
 Acknowledging an alert is the same kind of act.
 
 A digital twin puts an operator in front of a 3D asset and wants them to send a

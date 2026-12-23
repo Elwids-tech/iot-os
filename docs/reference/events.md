@@ -1,7 +1,7 @@
 # Events and messaging
 
 Every asynchronous hand-off in the platform: NATS JetStream inside the runtime,
-control messages from Laravel to Go, runtime events from Go to Laravel, the
+control messages from the API to the runtime, runtime events from the runtime to the API, the
 committed telemetry feed, and public integration events. How the pieces connect is
 in [ADR-014](../adr/ADR-014-control-plane-data-plane-http-integration.md).
 
@@ -10,7 +10,7 @@ fences by generation where applicable.
 
 ## NATS JetStream
 
-Only the Go runtime connects to NATS; Laravel has no NATS client. Streams are
+Only the runtime connects to NATS; the API has no NATS client. Streams are
 created at runtime startup ([`internal/app/control.go`](../../services/runtime/internal/app/control.go),
 [`internal/app/committed.go`](../../services/runtime/internal/app/committed.go),
 [`internal/app/streams.go`](../../services/runtime/internal/app/streams.go)). All use
@@ -24,7 +24,7 @@ rewrite.
 | Stream | Subjects | Carries | Byte limit (code default → Compose/release default) | Env var |
 | --- | --- | --- | --- | --- |
 | `IOT_DEVICE_CONTROL` | `iot.control.<type>` | Nothing new: control rows are applied from the claim ([ADR-043](../adr/ADR-043-runtime-applies-control-messages-from-the-claim.md)). Kept for one release so an earlier runtime can be started again | 64 MiB → 64 MiB | `IOT_NATS_CONTROL_MAX_BYTES` |
-| `IOT_DEVICE_EVENTS` | `iot.runtime.<type>` | Runtime events on their way to Laravel | 256 MiB → 4 GiB | `IOT_NATS_EVENTS_MAX_BYTES` |
+| `IOT_DEVICE_EVENTS` | `iot.runtime.<type>` | Runtime events on their way to the API | 256 MiB → 4 GiB | `IOT_NATS_EVENTS_MAX_BYTES` |
 | `IOT_DEVICE_TELEMETRY` | `iot.telemetry.>` (published as `iot.telemetry.device`) | Mapped readings before storage ([schema](../../contracts/devices/v1/telemetry.schema.json)) | 768 MiB → 12 GiB | `IOT_NATS_TELEMETRY_MAX_BYTES` |
 | `IOT_COMMITTED_TELEMETRY` | `iot.committed.telemetry.v1` | Readings after they are stored | 768 MiB → 4 GiB | `IOT_NATS_COMMITTED_MAX_BYTES` |
 | `IOT_DEAD_LETTERS` | `iot.deadletter.<consumer>` | Messages a consumer could not process | | |
@@ -39,7 +39,7 @@ needs reconciliation ([incident runbook](../ops/incident-runbook.md)).
 | Consumer | Stream | Does |
 | --- | --- | --- |
 | `devices-control` | `IOT_DEVICE_CONTROL` | At startup, applies what an earlier runtime left in the stream, before the first claim |
-| `devices-control-inbox` | `IOT_DEVICE_EVENTS` | POSTs runtime events to Laravel in ordered batches |
+| `devices-control-inbox` | `IOT_DEVICE_EVENTS` | POSTs runtime events to the API in ordered batches |
 | `devices-storage` | `IOT_DEVICE_TELEMETRY` | Writes observations, latest values, diagnostics and the committed outbox in one transaction |
 | `workflow-evaluator-v1` | `IOT_COMMITTED_TELEMETRY` | Evaluates geofence rules and DAGs; state, timers, transitions, intents and checkpoint commit together |
 | `committed-demo` (example) | `IOT_COMMITTED_TELEMETRY` | [`cmd/committed-consumer`](../../services/runtime/cmd/committed-consumer), a reference consumer with a file checkpoint |
@@ -49,7 +49,7 @@ and `devices-storage` have one message in flight; `devices-control-inbox` has up
 200 and posts them in batches, in stream order ([ADR-031](../adr/ADR-031-batched-runtime-events.md)). `GET /internal/status` on the runtime reports consumer health and the
 `dead_letters` count.
 
-## Control messages (Laravel → Go)
+## Control messages (API → runtime)
 
 Written to `device_outbox` in the same transaction as the change and claimed by the
 runtime over `POST /api/internal/devices/outbox/claim` (100 rows, every second, at
@@ -62,7 +62,7 @@ applied, or set aside as a dead letter.
 
 - A row that fails for now (database or broker unavailable) is retried in place, 3 s
   doubling to 1 minute, and the rows behind it wait. `GET /internal/status` reports
-  the attempt count as `control.retrying_attempts`, and Laravel exports the age of
+  the attempt count as `control.retrying_attempts`, and the API exports the age of
   the oldest unacknowledged row as `iot_device_outbox_oldest_seconds`.
 - A row that can never apply goes to `IOT_DEAD_LETTERS` under
   `iot.deadletter.devices-control` and is acknowledged.
@@ -74,11 +74,11 @@ applied, or set aside as a dead letter.
 
 | Type | Written by | Runtime action |
 | --- | --- | --- |
-| `device.activate.v1` | Device activation, rollback, resume ([`DeviceConfigurationService`](../../apps/api/app/Domain/Devices/Services/DeviceConfigurationService.php), [`DeviceLifecycleService`](../../apps/api/app/Domain/Devices/Services/DeviceLifecycleService.php)) | Apply the inline configuration for that generation. An adapter-fed configuration also carries `birth_metrics`, its source's stored birth, which the runtime checks when the source has no live birth ([ADR-027](../adr/ADR-027-adapter-fed-activation-and-applied-generation.md)) |
+| `device.activate.v1` | Device activation, rollback, resume ([`configwrites.go`](../../apps/api-go/domain/devices/configwrites.go), [`lifecycle.go`](../../apps/api-go/domain/devices/lifecycle.go)) | Apply the inline configuration for that generation. An adapter-fed configuration also carries `birth_metrics`, its source's stored birth, which the runtime checks when the source has no live birth ([ADR-027](../adr/ADR-027-adapter-fed-activation-and-applied-generation.md)) |
 | `device.deactivate.v1` | Deactivation | Close ingestion and dispatch, cancel unsent commands |
-| `device.command.v1` | Command confirmation ([`DeviceCommandService`](../../apps/api/app/Domain/Devices/Services/DeviceCommandService.php)) | Dispatch over Sparkplug (NCMD/DCMD) |
-| `workflow.deploy.v1` | Geofence rule deployment ([`WorkflowDeploymentService`](../../apps/api/app/Domain/Automation/Services/WorkflowDeploymentService.php)) | Activate or disable a rule execution |
-| `workflow.deploy.v2` | DAG deployment ([`DagDeployment`](../../apps/api/app/Domain/Automation/Services/DagDeployment.php)) | Activate or disable a DAG execution |
+| `device.command.v1` | Command confirmation ([`commands.go`](../../apps/api-go/domain/devices/commands.go)) | Dispatch over Sparkplug (NCMD/DCMD) |
+| `workflow.deploy.v1` | Geofence rule deployment ([`workflowdeploy.go`](../../apps/api-go/domain/devices/workflowdeploy.go)) | Activate or disable a rule execution |
+| `workflow.deploy.v2` | DAG deployment ([`workflowdeploy.go`](../../apps/api-go/domain/devices/workflowdeploy.go)) | Activate or disable a DAG execution |
 | `connection.changed.v1` | Broker provisioning | Re-read `GET /api/internal/devices/state` |
 | `device.connectivity-settings.v1` | Not written yet; offline-alert settings changes will write it | Apply a device's offline-alert settings, ignoring a lower `generation` |
 | `settings.retention.changed.v1` | Retention change | No-op; retention is read from state |
@@ -105,24 +105,26 @@ Contracts, each with a fixture and cases:
   adapter device, with its adapter's poll interval), automatic, 120 s, generation 0.
   The runtime applies an equal generation, so a changed snapshot takes effect.
 
-The other control messages have no contract yet. Laravel's producer test
-([`DriftedControlMessageTest`](../../apps/api/tests/Feature/Domain/Devices/Contracts/DriftedControlMessageTest.php))
+The other control messages have no contract yet. The API's producer test
+([`kept_device_contracts_test.go`](../../apps/api-go/tests/feature/kept_device_contracts_test.go))
 asserts claimed rows against these schemas, and the runtime's
 [`contracts_drift_test.go`](../../services/runtime/internal/app/contracts_drift_test.go)
 feeds every example through its decoders.
 
-## Runtime events (Go → Laravel)
+<a id="runtime-events-go--laravel"></a>
+
+## Runtime events (runtime → API)
 
 Written to `device_runtime.outbox` with the runtime's own state change, relayed to
 `IOT_DEVICE_EVENTS`, and POSTed in batches of up to 100 to
 `/api/internal/devices/events/batch`
-([`RuntimeController`](../../apps/api/app/Domain/Devices/Http/Controllers/RuntimeController.php),
-[`inbox.go`](../../services/runtime/internal/app/inbox.go)). Laravel applies a batch in
+([`runtimeevents.go`](../../apps/api-go/domain/devices/runtimeevents.go),
+[`inbox.go`](../../services/runtime/internal/app/inbox.go)). The API applies a batch in
 one transaction, each event in its own savepoint, and answers each event with the
 status the single-event endpoint (`/api/internal/devices/events`) would return. An
 event answered with a 4xx other than 401, 403, 404, 408, 425 or 429 (such as 409
 or 422) is dead-lettered on its own; any other failure rolls the batch back and the runtime sends it again, so events keep their stream order
-([ADR-031](../adr/ADR-031-batched-runtime-events.md)). Laravel inserts the event UUID
+([ADR-031](../adr/ADR-031-batched-runtime-events.md)). The API inserts the event UUID
 into `device_inbox` (primary key) and ignores duplicates, then drops events from older
 generations, operations or sessions.
 
@@ -173,7 +175,7 @@ runtime's connectivity tracker reporting an episode transition
 - **Idempotent.** The runtime writes the transition with its
   `device_runtime.connectivity` row in one transaction. The envelope `uuid` is a UUID v5 of
   `<subject key>#<episode>#<transition>`, so a re-emitted transition deduplicates in
-  `device_inbox`; Laravel keys the alert by `episode_key` (`<subject key>#<episode>`)
+  `device_inbox`; the API keys the alert by `episode_key` (`<subject key>#<episode>`)
   and ignores an `opened` it already has.
 
 The runtime also answers `GET /internal/connectivity?organization=<uuid>&devices=<uuid,…>`
@@ -181,7 +183,7 @@ The runtime also answers `GET /internal/connectivity?organization=<uuid>&devices
 (`waiting`, `learning`, `monitored`, `pending`, `offline`, `recovering`, `interrupted`,
 `disabled`), `interruption` (`connection`, `adapter` or null), monitoring start, last
 heard, last observed, anchor, reporting interval, readings counted, poll interval, the
-*Offline after* in effect and whether a gateway episode covers it. Laravel reads it for
+*Offline after* in effect and whether a gateway episode covers it. The API reads it for
 `GET devices/{device}/connectivity`; devices the runtime does not monitor are omitted.
 
 ### Data point usage
@@ -213,10 +215,10 @@ stored, for the billing account's data point allowance
   `usage.data_points#<final_through>#<sha256 of the buckets JSON>`, so an identical
   replay deduplicates in `device_inbox`. A heartbeat's is
   `usage.data_points#heartbeat#<generated_at>`, so each one is new and a replay changes
-  nothing. Laravel keeps the highest count per bucket and
+  nothing. The API keeps the highest count per bucket and
   counts only increases, so reordering is harmless too. `schema_version` other than 1
   is answered 422 and dead-lettered.
-- **Pruning.** Runtime buckets go after 40 days; Laravel's after 13 months.
+- **Pruning.** Runtime buckets go after 40 days; the API's after 13 months.
 
 Adapter runtimes report separately to `POST /api/internal/adapters/events` with a
 per-tenant token ([adapters](../features/adapters.md)).
@@ -288,11 +290,11 @@ each type's `data` (`IntegrationEvent`) and the signed delivery
 
 | Type | Written by | `data` |
 | --- | --- | --- |
-| `alert.activated.v1`, `alert.cleared.v1`, `alert.acknowledged.v1` | [`AlertProjector`](../../apps/api/app/Domain/Automation/Services/AlertProjector.php), acknowledgement | Alert snapshot: `uuid`, `episode`, `condition`, `activated_at`, `cleared_at`, `acknowledged_at`, `workflow_uuid`, `workflow_name`, `device_uuid` (the rule's device, or the first device an automation reads), `execution_stopped_reason`. Delivered only when every device the alert lists is granted ([integrations](../features/integrations.md#which-alerts-an-application-sees)) |
-| `geofence.entered.v1`, `geofence.exited.v1` | Geofence membership transitions ([`GeofenceEventJournal`](../../apps/api/app/Domain/Geospatial/Services/GeofenceEventJournal.php)) | `uuid`, `geofence_uuid`, `geofence_name`, `assignment_uuid`, `device_uuid`, `type`, `source_event_uuid`, `occurred_at` |
+| `alert.activated.v1`, `alert.cleared.v1`, `alert.acknowledged.v1` | `projectAlert` ([`runtimeworkflows.go`](../../apps/api-go/domain/devices/runtimeworkflows.go)), acknowledgement | Alert snapshot: `uuid`, `episode`, `condition`, `activated_at`, `cleared_at`, `acknowledged_at`, `workflow_uuid`, `workflow_name`, `device_uuid` (the rule's device, or the first device an automation reads), `execution_stopped_reason`. Delivered only when every device the alert lists is granted ([integrations](../features/integrations.md#which-alerts-an-application-sees)) |
+| `geofence.entered.v1`, `geofence.exited.v1` | Geofence membership transitions ([`runtimeworkflows.go`](../../apps/api-go/domain/devices/runtimeworkflows.go)) | `uuid`, `geofence_uuid`, `geofence_name`, `assignment_uuid`, `device_uuid`, `type`, `source_event_uuid`, `occurred_at` |
 | `geofence.wandering_started.v1`, `geofence.wandering_resolved.v1` | Geofence rule activated / cleared | Same as above |
-| `automation.triggered.v1` | DAG `action.event.v1` ([`DagActions`](../../apps/api/app/Domain/Automation/Services/DagActions.php)) | `workflow_uuid`, `action_id`, `name`, `node_id` |
-| `command.status.v1` | A command's status after confirmation ([`EventJournal`](../../apps/api/app/Domain/Integrations/Services/EventJournal.php), ADR-033) | `command_uuid`, `device_uuid`, `parameter_uuid`, `value`, `status`, `diagnostic`, `reason`, `application_uuid` |
+| `automation.triggered.v1` | DAG `action.event.v1` ([`automationworker.go`](../../apps/api-go/domain/devices/automationworker.go)) | `workflow_uuid`, `action_id`, `name`, `node_id` |
+| `command.status.v1` | A command's status after confirmation ([`runtimeevents.go`](../../apps/api-go/domain/devices/runtimeevents.go), ADR-033) | `command_uuid`, `device_uuid`, `parameter_uuid`, `value`, `status`, `diagnostic`, `reason`, `application_uuid` |
 
 Journal order is commit order, not event time: apply `data` as the authoritative
 snapshot. Comments, people, email deliveries and private configuration are never

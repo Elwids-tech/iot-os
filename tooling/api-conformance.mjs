@@ -1,24 +1,20 @@
 #!/usr/bin/env node
-// The progress check of the Go build of the API (spec 041, FR-018, SC-002;
-// specs/041-laravel-go-api/contracts/conformance.md).
+// Does the API serve its contract? (specs/041-laravel-go-api/contracts/conformance.md)
 //
-// It answers one question for every operation of the public contract and every route
-// the PHP application serves outside it: does the Go build serve it correctly?
+// It answers that for every operation of the public contract and every route the API
+// serves outside it, from what the Go tests recorded.
 //
 //   node tooling/api-conformance.mjs --report
-//       Join the contract, the routes outside it, the gate list and what the Go tests
-//       recorded; write apps/api-go/storage/conformance/conformance-report.json and
-//       print a summary. Exit 1 when any operation is wrong. Run the Go tests first.
-//   node tooling/api-conformance.mjs --report --against origin/main [--allow id,id] [--allow-behind]
-//       Also fail when an operation on the gate list at that commit is no longer
-//       correct, unless it is allowed by name. --allow-behind lets through the ones
-//       whose contract moved: they are closed, not wrong, and CI uses it so that a
-//       change to the PHP application never fails the next change to this one.
+//       Join the contract, the routes outside it, the list of operations served and what
+//       the Go tests recorded; write apps/api-go/storage/conformance/conformance-report.json
+//       and print a summary. Exit 1 unless every one is correct and every route of the
+//       application is in the contract or in unlisted-routes.json. Run the Go tests first.
+//   node tooling/api-conformance.mjs --report --against origin/main [--allow id,id]
+//       Also fail when an operation served at that commit is no longer served, unless it
+//       is allowed by name.
 //   node tooling/api-conformance.mjs --stack http://127.0.0.1:8001
-//       Ask a running build what it serves and probe it: a closed operation must
-//       answer the not-available response, an open one anything else.
-//   node tooling/api-conformance.mjs --skip-filter
-//       Print the `go test -skip` pattern for the tests of operations that are behind.
+//       Ask a running API what it serves and send it every read: none may answer the
+//       not-available response.
 //   node tooling/api-conformance.mjs --hash <id> [<id>...]
 //       Print the hash to write in apps/api-go/conformance/ported.json.
 
@@ -67,6 +63,12 @@ export function inputs(repository = root) {
   }
 }
 
+/**
+ * Routes that name nothing a client may ask for, so neither file lists them: the JSON 404
+ * of every address under /api, and the links Laravel Go signs for files kept on local disk.
+ */
+const UNNAMED_ON_PURPOSE = ['GET /api/{fallback...}', 'GET /storage/private/local/{path...}', 'PUT /storage/private/local/{path...}']
+
 /** `/v1/devices/{device}` and `/v1/devices/{uuid}` are the same route. */
 function shape(path) {
   return path.replace(/\{[^}]*\}/g, '{}').replace(/\/$/, '') || '/'
@@ -108,6 +110,16 @@ export function everything({ document, directory, unlisted }) {
 /** The success statuses an operation documents. */
 function successes(described) {
   return Object.keys(described.responses ?? {}).filter((status) => /^2\d\d$/.test(status))
+}
+
+/**
+ * The refusals an integration operation is written against: each must have been received
+ * by a test. One that takes a body or a required query parameter refuses input as well.
+ */
+function refusals(described) {
+  if (described['x-audience'] !== 'integration') return []
+  const input = described.requestBody !== undefined || (described.parameters ?? []).some((parameter) => parameter.in === 'query' && parameter.required)
+  return ['401', '403', '404', ...(input ? ['422'] : [])]
 }
 
 /** The same value whatever order its keys and items came in. */
@@ -220,7 +232,7 @@ function judge(entry, { ported, records, routes, guards }) {
     for (const method of entry.methods) {
       const middleware = routesFor(method)[0]?.middleware ?? []
       const has = middleware.includes(SESSION) || middleware.includes(OWN_SESSION)
-      if (has !== wanted) mismatch(`${method} ${entry.path} ${wanted ? 'has no session in the Go application and has one' : 'has a session in the Go application and none'} in the PHP application`)
+      if (has !== wanted) mismatch(`${method} ${entry.path} ${wanted ? 'has no session in the application and unlisted-routes.json gives it one' : 'has a session in the application and unlisted-routes.json gives it none'}`)
     }
   }
 
@@ -247,31 +259,34 @@ function judge(entry, { ported, records, routes, guards }) {
     // list (`not_yet`: status, and the part). It is refused with the not-available
     // response, a test must have received that refusal, and the report says so.
     const notYet = listed.not_yet ?? {}
-    const refusals = mine.filter((record) => record.result === 'refused').length
+    const refused = mine.filter((record) => record.result === 'refused').length
     for (const status of successes(entry.described)) {
       if (notYet[status] !== undefined && evidence.statuses[status] !== undefined) {
         problems.push(`the gate list says ${status} (${notYet[status]}) is not served yet, and a test received it: remove it from not_yet`)
       } else if (notYet[status] !== undefined) {
         evidence.statuses[status] = 'not_yet'
-        if (refusals === 0) problems.push(`no test received the refusal of ${notYet[status]} (${status})`)
+        if (refused === 0) problems.push(`no test received the refusal of ${notYet[status]} (${status})`)
       } else if (evidence.statuses[status] === undefined) {
         evidence.statuses[status] = 'untested'
         problems.push(`no test received the documented status ${status}`)
       }
+    }
+    for (const status of refusals(entry.described)) {
+      if (evidence.statuses[status] === undefined) problems.push(`no test received the refusal ${status}, which other software is written against`)
     }
     for (const status of Object.keys(notYet).filter((status) => !successes(entry.described).includes(status))) {
       problems.push(`the gate list's not_yet names ${status}, which is no success status of the contract's`)
     }
     if (Object.keys(notYet).length > 0) evidence.not_yet = notYet
     if (entry.described['x-schema-status'] === 'pending') {
-      // Its body is not described yet, so what the PHP application answers stands in for
+      // Its body is not described yet, so a recorded answer stands in for
       // the schema: for each success status a test must have received an answer equal
-      // to a recorded PHP example (apps/api-go/tests/examples.go).
+      // to a recorded example (apps/api-go/tests/examples.go).
       const matched = new Set(mine.filter((record) => record.result === 'matched').map((record) => String(record.status)))
       const unmatched = successes(entry.described).filter((status) => evidence.statuses[status] === 'validated' && !matched.has(status))
       evidence.example = unmatched.length === 0 ? 'matched' : 'missing'
       for (const status of unmatched) {
-        problems.push(`its response is not described yet and no test matched a ${status} with a recorded PHP example`)
+        problems.push(`its response is not described yet and no test matched a ${status} with a recorded example`)
       }
     }
   } else {
@@ -301,6 +316,12 @@ export function report(input, now = new Date()) {
   // An entry for something that no longer exists opens nothing; say so rather than hide it.
   const stale = Object.keys(input.ported.operations ?? {}).filter((id) => !known.has(id))
 
+  // A route the application serves that neither file names is one nobody reviewed.
+  const listed = new Set(everything(input).flatMap((entry) => entry.methods.map((method) => `${method} ${served(entry.path)}`)))
+  const unnamed = (input.routes ?? [])
+    .flatMap((route) => route.methods.filter((method) => method !== 'HEAD').map((method) => `${method} ${route.uri}`))
+    .filter((route) => !UNNAMED_ON_PURPOSE.includes(route) && !listed.has(`${route.split(' ')[0]} ${shape(route.slice(route.indexOf(' ') + 1))}`))
+
   const totals = { correct: 0, wrong: 0, not_ported: 0, behind: 0 }
   for (const row of rows) totals[row.state]++
 
@@ -309,6 +330,7 @@ export function report(input, now = new Date()) {
     implementation: 'go',
     totals,
     stale,
+    unnamed,
     // Correct in what they serve, with a part still refused (the gate list's `not_yet`).
     partial: rows.filter((row) => row.state === 'correct' && row.evidence.not_yet !== undefined).map((row) => row.id),
     operations: rows,
@@ -316,13 +338,12 @@ export function report(input, now = new Date()) {
 }
 
 /**
- * Operations on the gate list at an earlier commit that are not correct now.
+ * Operations served at an earlier commit that are not correct now.
  */
-export function regressions(current, earlierPorted, allowed = [], allowBehind = false) {
+export function regressions(current, earlierPorted, allowed = []) {
   const now = new Map(current.operations.map((row) => [row.id, row.state]))
   return Object.keys(earlierPorted.operations ?? {})
     .filter((id) => now.get(id) !== 'correct' && !allowed.includes(id))
-    .filter((id) => !(allowBehind && now.get(id) === 'behind'))
     .map((id) => ({ id, state: now.get(id) ?? 'removed' }))
 }
 
@@ -346,27 +367,19 @@ export function summary(result) {
     for (const problem of row.problems) lines.push(`  ${problem}`)
   }
   for (const row of result.operations.filter((row) => row.state === 'behind')) {
-    lines.push('', `behind: ${row.id}: its contract changed after it was ported; it is closed until it is caught up`)
+    lines.push('', `behind: ${row.id}: its contract changed after the API was: write its new hash in ported.json once the API follows it`)
   }
   for (const row of result.operations.filter((row) => (result.partial ?? []).includes(row.id))) {
     const parts = Object.entries(row.evidence.not_yet).map(([status, part]) => `${part} (${status})`)
     lines.push('', `partly served: ${row.id} refuses ${parts.join(', ')} until that is ported`)
   }
+  for (const route of result.unnamed ?? []) {
+    lines.push('', `${route} is neither in the contract nor in contracts/openapi/unlisted-routes.json`)
+  }
   for (const id of result.stale) {
     lines.push('', `apps/api-go/conformance/ported.json lists ${id}, which no longer exists: remove the entry`)
   }
   return lines.join('\n')
-}
-
-/** `Test_v1_me_` for `v1.me`: how a ported operation's tests are named. */
-export function testPrefix(id) {
-  return 'Test_' + id.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') + '_'
-}
-
-/** The `go test -skip` pattern for operations that are behind, or '' for none. */
-export function skipFilter(result) {
-  const behind = result.operations.filter((row) => row.state === 'behind').map((row) => testPrefix(row.id))
-  return behind.length === 0 ? '' : `^(${behind.join('|')})`
 }
 
 /** A path a client could request: `{device}` becomes a value. */
@@ -399,11 +412,9 @@ export async function probe(base, input, request) {
   }
 
   const open = new Set(
-    build.implementation === 'go'
-      ? everything(input)
-          .filter((entry) => input.ported.operations?.[entry.id]?.contract === entry.hash)
-          .map((entry) => entry.id)
-      : everything(input).map((entry) => entry.id),
+    everything(input)
+      .filter((entry) => input.ported.operations?.[entry.id]?.contract === entry.hash)
+      .map((entry) => entry.id),
   )
   const problems = []
   const counts = { closed: 0, open: 0, skipped: 0 }
@@ -428,10 +439,6 @@ export async function probe(base, input, request) {
       }
     }
   }
-  if (build.implementation !== 'go' && build.operations.open !== build.operations.total) {
-    problems.push(`the ${build.implementation} build reports ${build.operations.open} of ${build.operations.total} operations open`)
-  }
-
   return { build, counts, problems }
 }
 
@@ -476,19 +483,15 @@ async function main() {
     return
   }
 
-  if (argv.includes('--report') || argv.includes('--skip-filter')) {
+  if (argv.includes('--report')) {
     const input = inputs()
     const result = report(input)
-    if (argv.includes('--skip-filter')) {
-      console.log(skipFilter(result))
-      return
-    }
     const target = join(root, 'apps/api-go/storage/conformance/conformance-report.json')
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, JSON.stringify(result, null, 2) + '\n')
     console.log(summary(result))
     console.log(`\nwrote ${target.slice(root.length + 1)}`)
-    if (result.totals.wrong > 0) process.exitCode = 1
+    if (result.totals.correct !== result.operations.length || result.unnamed.length > 0) process.exitCode = 1
 
     const against = option('--against')
     if (against !== null) {
@@ -505,9 +508,9 @@ async function main() {
         // The gate list did not exist at that commit: nothing can have regressed.
       }
       const allowed = (option('--allow') ?? '').split(',').filter(Boolean)
-      for (const regression of regressions(result, earlier, allowed, argv.includes('--allow-behind'))) {
+      for (const regression of regressions(result, earlier, allowed)) {
         console.error(
-          `${regression.id} was on the gate list at ${against} and is now ${regression.state}: catch it up, or name it in --allow`,
+          `${regression.id} was served at ${against} and is now ${regression.state}: serve it, or name it in --allow`,
         )
         process.exitCode = 1
       }
@@ -515,7 +518,7 @@ async function main() {
     return
   }
 
-  console.error('usage: node tooling/api-conformance.mjs --report [--against <ref> [--allow id,id] [--allow-behind]] | --stack <url> | --skip-filter | --hash <id>...')
+  console.error('usage: node tooling/api-conformance.mjs --report [--against <ref> [--allow id,id]] | --stack <url> | --hash <id>...')
   process.exitCode = 2
 }
 

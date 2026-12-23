@@ -287,8 +287,11 @@ func DestroyPushDevice(r *web.Request) *web.Response {
 			if err != nil {
 				return err
 			}
-			if _, err := db.Exec(ctx, `delete from public.sessions where id = ?`, session); err != nil {
-				return err
+			// The PHP application's session, and this build's.
+			for _, query := range []string{`delete from public.sessions where id = ?`, `delete from api_go.sessions where id = ?`} {
+				if _, err := db.Exec(ctx, query, session); err != nil {
+					return err
+				}
 			}
 		}
 		_, err := db.Exec(ctx, `delete from public.push_devices where id = ?`, device.ID)

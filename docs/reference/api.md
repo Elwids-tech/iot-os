@@ -1,8 +1,8 @@
 # API surface
 
-The Laravel API is the only public API ([ADR-002](../adr/ADR-002-laravel-control-plane.md)).
-Routes live with their domain in `apps/api/app/Domain/*/routes*`, loaded from
-[`apps/api/routes/api.php`](../../apps/api/routes/api.php) (all under `/api`). The
+The API ([`apps/api-go`](../../apps/api-go)) is the only public API
+([ADR-002](../adr/ADR-002-laravel-control-plane.md)). Its routes are one table,
+[`routes/api.go`](../../apps/api-go/routes/api.go) (all under `/api`). The
 [contract](#contract) describes `/api/v1` and `/api/integration/v1` operation by
 operation; the TypeScript client [`packages/api-client`](../../packages/api-client) is
 still written by hand. Feature pages document endpoints in detail; this page maps the
@@ -19,49 +19,37 @@ constraints, request body, status codes, security scheme (`session` or
 platform permission and rate limits
 ([extensions](../../specs/001-openapi-contract/contracts/openapi-extensions.md)).
 
-- **Generated, never edited by hand.** `cd apps/api && php artisan contract:export`
-  rebuilds it from the routes, validation rules and resources (Scramble) plus the
-  hand-written supplements in `contracts/openapi/supplements/`. Run it after changing a
-  route, middleware, validation rule or resource, and commit the result with the code.
-- **Pending bodies.** Operations listed in `contracts/openapi/pending-schemas.json` have
-  open success bodies (`x-schema-status: pending`); everything else about them is
-  described. The list only shrinks: a new operation needs a described response, either
-  inferred or in a supplement. The integration operations are fully described, each
-  success response with an example, and can never be listed.
-- **Checked in CI** (API job): `php artisan contract:export --check` fails when the
-  committed file is not a fresh export, `php artisan contract:check --base=origin/main`
-  fails on an undescribed body or a longer pending list, and
-  `tests/Feature/Contract/RouteInventoryTest.php` fails when routes and operations
-  disagree.
-- **Real responses are checked.** Every response the PHP suite receives from these
-  routes must have a documented status; for an operation that is not pending, its
-  required headers and its JSON body must match the contract too. A mismatch fails
-  the test that made the request. `php artisan contract:coverage`, run after the
-  suite, fails when a required status was never checked (a success response for
-  every fully described operation; a success, 401, 403, 404 and, with input, 422 for
-  every integration operation). Details and the opt-out are in
-  [testing](../dev/testing.md#api-contract-checks). A difference
-  is resolved in the contract, never by changing the platform, and recorded in the
-  [drift log](../../specs/001-openapi-contract/drift-log.md).
-
-The workflow for changing an endpoint is in the
-[spec 001 quickstart](../../specs/001-openapi-contract/quickstart.md#part-a-adding-or-changing-an-endpoint);
-the steps for generated types and breaking-change checks arrive with later spec 001
-pull requests.
+- **Written by hand.** Change it in the same commit as the route, then run
+  `node tooling/contracts/check-openapi.mjs --write`, which puts the file in its one
+  order and checks it. Routes outside the contract are listed in
+  `contracts/openapi/unlisted-routes.json`.
+- **Pending bodies.** Operations marked `x-schema-status: pending` have open success
+  bodies; everything else about them is described. None may be added: a new operation
+  needs a described response.
+- **Checked in CI.** `check-openapi.mjs --base origin/main` fails on a reference that
+  does not resolve, a repeated `operationId`, an undescribed body or a newly pending
+  operation.
+- **Real responses are checked.** The Go tests hold every response they receive to the
+  contract ([`conformance.go`](../../apps/api-go/tests/conformance.go)).
+  `node tooling/api-conformance.mjs --report`, run after them, fails when an operation is
+  not served or a documented success status was never received. Each served operation is
+  listed with a hash of its contract in
+  [`ported.json`](../../apps/api-go/conformance/ported.json) (`--hash <id>` prints it). More in
+  [testing](../dev/testing.md).
 
 ## Route groups
 
 | Prefix | Who calls it | Authentication | Details |
 | --- | --- | --- | --- |
-| `/api/v1/auth/*`, `/api/v1/me` | Portal, admin | Session (`auth:sanctum`, stateful) | [access](../features/access.md#signing-in) |
+| `/api/v1/auth/*`, `/api/v1/me` | Portal, admin | Session | [access](../features/access.md#signing-in) |
 | `/api/v1/invitations/{token}` | Invitees | None (token in path) | [access](../features/access.md#in-the-portal) |
 | `/api/v1/portal/runtime-config.js`, `/api/v1/portal/manifest.webmanifest`, `/api/v1/portal/icons/{name}` | The portal's web server, for a host that is a billing account's portal address | None | [branding API](branding-api.md#what-a-host-learns-before-the-portal-starts) |
-| `/api/v1/organizations/{organization}/…` | Portal | Session + organization membership (`ResolveOrganizationContext`: 404 unknown, 403 non-member) + permission | Per domain, below |
+| `/api/v1/organizations/{organization}/…` | Portal | Session + organization membership ([`access.go`](../../apps/api-go/domain/access/access.go): 404 unknown, 403 non-member) + permission | Per domain, below |
 | `/api/v1/admin/…` | Admin | Session + `PlatformAdministration.*` | [access](../features/access.md#platform-administration) |
 | `/api/v1/admin/tickets/…` | Admin | Session + super administrator | [support tickets](../features/support.md#api) |
 | `/api/v1/units`, `/api/v1/notifications/…` | Portal | Session | Unit catalogue; personal email preferences and event log |
-| `/api/integration/v1/organizations/{organization}/…` | External applications | Application bearer token with the route's ability (`AuthenticateApplication`) | [integrations](../features/integrations.md#integration-api) |
-| `/api/internal/devices/…` | Go runtime | `DEVICE_RUNTIME_TOKEN` bearer (`AuthenticateDeviceRuntime`) | [events](events.md) |
+| `/api/integration/v1/organizations/{organization}/…` | External applications | Application bearer token with the route's ability ([`token.go`](../../apps/api-go/domain/integrations/token.go)) | [integrations](../features/integrations.md#integration-api) |
+| `/api/internal/devices/…` | The runtime | `DEVICE_RUNTIME_TOKEN` bearer | [events](events.md) |
 | `/api/internal/notifications/…` | Alertmanager, watchdog | `NOTIFICATION_INGEST_TOKEN` bearer | [alerts](../features/alerts.md#monitoring-ingest) |
 | `/api/internal/adapters/events` | Tenant adapter runtimes | `X-Adapter-Tenant` + per-tenant runtime token | [adapters](../features/adapters.md) |
 | `/up` | Load balancers | None | Liveness |
@@ -70,22 +58,22 @@ pull requests.
 
 ### Organization routes by domain
 
-| Path segment | Domain | Feature |
+| Path segment | Package under `domain` | Feature |
 | --- | --- | --- |
-| `devices`, `device-onboardings`, `sites`, `settings/timezone`, `sparkplug-connections`, `gateways`, `discovery-candidates`, `telemetry-captures`, `runtime-status` | `Devices` | [devices](../features/devices.md#api) |
-| `device-move-targets`, `device-moves` | `Devices` | [spec 031 contract](../../specs/031-move-devices-within-account/contracts/platform-api.md) |
-| `device-profiles` | `DeviceProfiles` | [device profiles](../features/device-profiles.md#api) |
-| `device-adapters`, `device-adapter-profiles` | `DeviceAdapters` | [adapters](../features/adapters.md#api-and-permissions) |
-| `workflows`, `workflows/dag/…` | `Automation` | [automation](../features/automation.md#api) |
-| `alerts` | `Automation` | [alerts](../features/alerts.md#api) |
-| `location-bindings`, `location-map/query`, `geofences` | `Geospatial` | [automation](../features/automation.md#geofences-and-location) |
-| `dashboards`, `dashboard-share-targets` | `Dashboards` | [dashboards](../features/dashboards.md#api) |
-| `applications` | `Integrations` | [integrations](../features/integrations.md#managing-applications) |
-| `assistant`, `help` | `Assistant`, `Help` | [assistant](../features/assistant.md#api) |
-| `members`, `roles`, `role-permissions`, `invitations`, `administration` | `Administration` | [access](../features/access.md#api) |
-| `tickets` | `Support` | [support tickets](../features/support.md#api) |
-| `context` | `Authentication` | Organization capabilities for the UI |
-| `overview` | `Overview` | Home page counts |
+| `devices`, `device-onboardings`, `sites`, `settings/timezone`, `sparkplug-connections`, `gateways`, `discovery-candidates`, `telemetry-captures`, `runtime-status` | `devices`; `entities` for `sites` and `settings/timezone` | [devices](../features/devices.md#api) |
+| `device-move-targets`, `device-moves` | `devicemoves` | [spec 031 contract](../../specs/031-move-devices-within-account/contracts/platform-api.md) |
+| `device-profiles` | `profiles` | [device profiles](../features/device-profiles.md#api) |
+| `device-adapters`, `device-adapter-profiles` | `adapters` | [adapters](../features/adapters.md#api-and-permissions) |
+| `workflows`, `workflows/dag/…` | `devices` | [automation](../features/automation.md#api) |
+| `alerts` | `devices` | [alerts](../features/alerts.md#api) |
+| `location-bindings`, `location-map/query`, `geofences` | `geospatial` | [automation](../features/automation.md#geofences-and-location) |
+| `dashboards`, `dashboard-share-targets` | `dashboards` | [dashboards](../features/dashboards.md#api) |
+| `applications` | `integrations` | [integrations](../features/integrations.md#managing-applications) |
+| `assistant`, `help` | `assistant`, `help` | [assistant](../features/assistant.md#api) |
+| `members`, `roles`, `role-permissions`, `invitations`, `administration` | `administration` | [access](../features/access.md#api) |
+| `tickets` | `tickets` | [support tickets](../features/support.md#api) |
+| `context` | `administration` | Organization capabilities for the UI |
+| `overview` | `devices` | Home page counts |
 
 ## Conventions
 
@@ -117,14 +105,14 @@ pull requests.
 
 ## Internal runtime API
 
-The Go runtime serves its own internal HTTP API on `IOT_RUNTIME_HTTP_ADDRESS`
+The runtime serves its own internal HTTP API on `IOT_RUNTIME_HTTP_ADDRESS`
 (default `:8081`) ([`internal/app/http.go`](../../services/runtime/internal/app/http.go)).
 `/health/live` and `/health/ready` are open; everything under `/internal/` needs
 the `DEVICE_RUNTIME_TOKEN` bearer: measurements (latest, latest batch, history,
 records, state history, increase), the telemetry stream (`/internal/telemetry/stream`,
-server-sent events relayed by Laravel), telemetry captures, configuration validation and command checks,
+server-sent events relayed by the API), telemetry captures, configuration validation and command checks,
 location resolve/read/map, rule and workflow compile, simulate and execution, DAG
 registry, compile, simulate, execution, timeline and health, committed-telemetry
-status, `/internal/status` and checkpoint rebaseline. Only Laravel
-([`RuntimeClient`](../../apps/api/app/Domain/Devices/Services/RuntimeClient.php))
+status, `/internal/status` and checkpoint rebaseline. Only the API
+([`runtime.go`](../../apps/api-go/support/runtime/runtime.go))
 calls it. Never expose it publicly.

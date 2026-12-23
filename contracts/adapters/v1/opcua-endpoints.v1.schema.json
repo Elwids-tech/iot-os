@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/adapters/v1/opcua-endpoints.v1.schema.json",
   "title": "OPC UA endpoints",
-  "description": "What /opcua/endpoints answers: the security choices a server offers, strongest first, refused ones last with why, the sign-in methods of each and the server's certificate. Producer: services/adapters/lib/opcua/routes.cjs. Consumer: Connections in apps/api.",
+  "description": "What /opcua/endpoints answers: the security choices a server offers, strongest first, refused ones last with why, the sign-in methods of each and the server's certificate. Producer: services/adapters/lib/opcua/routes.cjs. Consumer: the API (apps/api-go/domain/adapters/connection.go).",
   "type": "object",
   "properties": {
     "endpoints": {

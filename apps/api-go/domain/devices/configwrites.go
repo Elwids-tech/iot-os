@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,7 +15,6 @@ import (
 	"app/domain/authorization"
 	"app/domain/billing"
 	"app/support/api"
-	"app/support/conformance"
 	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
@@ -35,11 +33,8 @@ const (
 
 // configurationAnswer is what a configuration request answers when it went through:
 // the device as its page shows it, or the refusal or failure it met.
-func configurationAnswer(r *web.Request, operation string, in *access.Context, err error, status int) *web.Response {
-	var later *laterPart
+func configurationAnswer(r *web.Request, in *access.Context, err error, status int) *web.Response {
 	switch {
-	case errors.As(err, &later):
-		return conformance.Refuse(operation, conformance.NotPorted)
 	case answerOf(err) != nil:
 		return answerOf(err)
 	case err != nil:
@@ -79,7 +74,7 @@ func SaveDeviceConfiguration(r *web.Request) *web.Response {
 		return saveDraft(ctx, in.Device.ID, revision, in.User.ID, draft)
 	})
 
-	return configurationAnswer(r, "device.saveConfiguration", in, err, http.StatusOK)
+	return configurationAnswer(r, in, err, http.StatusOK)
 }
 
 // saveDraft is DeviceConfigurationService::saveDraft: the device's draft replaced at the
@@ -361,7 +356,7 @@ func ActivateDevice(r *web.Request) *web.Response {
 		err = warned.afterCommit(r.Context())
 	}
 
-	return configurationAnswer(r, "device.activate", in, err, http.StatusAccepted)
+	return configurationAnswer(r, in, err, http.StatusAccepted)
 }
 
 // activate is DeviceConfigurationService::activate: the draft compiled (or an earlier
@@ -484,7 +479,7 @@ func DeactivateDevice(r *web.Request) *web.Response {
 		return err
 	})
 
-	return configurationAnswer(r, "device.deactivate", in, err, http.StatusAccepted)
+	return configurationAnswer(r, in, err, http.StatusAccepted)
 }
 
 // deactivate is DeviceConfigurationService::deactivate inside the caller's transaction:

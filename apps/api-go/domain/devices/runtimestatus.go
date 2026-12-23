@@ -51,6 +51,17 @@ func RuntimeStatus(r *web.Request) *web.Response {
 	return web.JSON(map[string]runtimeStatusView{"data": view})
 }
 
+// CurrentRuntimeState is the runtime's state as asked now, past what is kept: `unknown` when
+// that fails.
+func CurrentRuntimeState(ctx context.Context) string {
+	view, err := askRuntimeStatus(ctx)
+	if err != nil {
+		return "unknown"
+	}
+
+	return view.State
+}
+
 // askRuntimeStatus is the summary of the runtime's own status. A runtime that cannot
 // answer is unavailable; what it rejects as invalid (422) is passed on, as the
 // ValidationException RuntimeClient throws is, and nothing is kept.

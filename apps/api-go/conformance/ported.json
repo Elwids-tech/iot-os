@@ -946,7 +946,7 @@
       "ported_in": "424"
     },
     "connection.index": {
-      "contract": "sha256:6c97355cfed2c9c7867850bbf93280ccff12dbdc79fdd6b66342f547aefce36c",
+      "contract": "sha256:05d07be66089619400dc2ff17b9d7df547decf3a8d9916e0408f461a7394ce4e",
       "ported_in": "424"
     },
     "connection.disconnect": {
@@ -958,7 +958,7 @@
       "ported_in": "424"
     },
     "connection.mine": {
-      "contract": "sha256:209a0f041b935e9c79dee25c3be240b8b067b13af2a06c10fed170ac74bbf82d",
+      "contract": "sha256:37e23b72d0beae5e5d88bde8bd5d3a695a28bada91a51d02e82c393af1b3f1a4",
       "ported_in": "424"
     },
     "connection.disconnectMine": {
@@ -2218,51 +2218,51 @@
       "ported_in": "531"
     },
     "agentReview.show": {
-      "contract": "sha256:589065c53fbda88623c7c23a64deaedba46e1a7c533fa7ea22322185b5beef4c",
+      "contract": "sha256:ef47660630aeefb2411d9bd028a9f5062c4c123dfdf47f50057bd9e14f1d4630",
       "ported_in": "552"
     },
     "agentReview.apply": {
-      "contract": "sha256:4dac908e4bf8b8d581652ed41dcf412d1ea3a01de479d2847be6af64e6a026ae",
+      "contract": "sha256:b1a0becaa94462c8acaa1e24e23ff6dc761cb135c8042bb848094d8ed06b2d8d",
       "ported_in": "552"
     },
     "agentReview.discard": {
-      "contract": "sha256:9ee65e9706d3be61af087ecebed4c8d4b8dc6f318e1ba7618e738c4680fb3b0b",
+      "contract": "sha256:bd4a3a4a2c6a611819e3ae3e659e12d71006c779847ae18d520f7f1ca8a37c8f",
       "ported_in": "552"
     },
     "agentProposal.preview": {
-      "contract": "sha256:00492af401adcc5e76c092fc517f5afe605348ce70f461e352fb21d11d2af2f5",
+      "contract": "sha256:256be8215f1b084a325bf2b7ae4bcb25a88d9125d057779555b1e65991e7753c",
       "ported_in": "552"
     },
     "agentProposal.apply": {
-      "contract": "sha256:3d35c919535a29cedfd7c3d34c77a7b2d8e06e72cacba57ab1c56dea5f22ad35",
+      "contract": "sha256:3c917f2a303e2433ac6161850671a30aeb90ae9de223c5406070ff30046822d6",
       "ported_in": "552"
     },
     "agentProposal.discard": {
-      "contract": "sha256:54aa3f64b9e24af143aed3c66da0ebd9813d4dcf4c44da8a2a6f843f88f0dd64",
+      "contract": "sha256:d813c56eda85cdb4a6c5ca62793e19f79aee09a765e83d4e5af3c897051fd32b",
       "ported_in": "552"
     },
     "deviceProfileMigration.preview": {
-      "contract": "sha256:b4d9981d74ac9d8ef50fb7ff78837d74af55920a8d4081564ecf2e905f5998f0",
+      "contract": "sha256:f7d03419aebd03a81a7a27bf35d9bce976b6cc90535f5683b002559bff16af23",
       "ported_in": "556"
     },
     "deviceProfileMigration.store": {
-      "contract": "sha256:ce6f1320e36c5f4e629282cb63823c70a4c6d9d09c0b276c2576afddd3858dfc",
+      "contract": "sha256:075572ff7555f56351e4de3d756fa947f342b43924d54cbdc70427aaf11886a4",
       "ported_in": "556"
     },
     "deviceProfileMigration.show": {
-      "contract": "sha256:707599f9f8bb5b5143550778b2f593297f0725f891e8d76d6c47a24e1efafecd",
+      "contract": "sha256:f319a412254cc6132ba5f0369daf884e395d63fd8d03ef2a3958741147843fc2",
       "ported_in": "556"
     },
     "deviceProfileMigration.retry": {
-      "contract": "sha256:5cef3393fc24533ccc5dc0b4c24ed43e8a9ae4af084bc027fd8981a5922589d4",
+      "contract": "sha256:b00f514f59ef4800177819255357d4fe8f738fa09addd09d376a484755b50ff6",
       "ported_in": "556"
     },
     "consent.approveAll": {
-      "contract": "sha256:cb86b9a65403caa2db656f9cfc2cfec77a7d72f8de9a810dee52e7ee2e72a3b0",
+      "contract": "sha256:b1482514c0576ff5e9da52113ecb03756aee7f93c33e889234e4cc89438ba190",
       "ported_in": "565"
     },
     "connection.activityMine": {
-      "contract": "sha256:a439a68f75b86519faaa0890803a08499bff8c9a5689bde40521753e5c8be0aa",
+      "contract": "sha256:d792d73ee1a440d163b29a86e0df80b36545969a0c1fb24c6401ab47fd87634f",
       "ported_in": "565"
     }
   }

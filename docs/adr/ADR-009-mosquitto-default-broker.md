@@ -22,7 +22,7 @@ gained a second broker profile, and the pilot environment was migrated to it:
 - `broker-admin` ([`services/runtime/cmd/broker-admin`](../../services/runtime/cmd/broker-admin),
   [`internal/brokeradmin`](../../services/runtime/internal/brokeradmin)) is built
   into the runtime image. Laravel's
-  [`BrokerProvisioner`](../../apps/api/app/Domain/Devices/Services/BrokerProvisioner.php)
+  [`BrokerProvisioner`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Services/BrokerProvisioner.php)
   sends it credentials and Sparkplug ACLs over bearer-authenticated HTTP; it
   applies them through `$CONTROL/dynamic-security/v1` with default-deny roles.
 - [`tooling/release/migrate_mosquitto.py`](https://github.com/Elwids-tech/iot-os/blob/4a59f5de03b3273f84eebf7200bac3b7f0dfae07/tooling/release/migrate_mosquitto.py)
@@ -51,7 +51,7 @@ Mosquitto 2.x with the Dynamic Security plugin, administered only through
 
 - The code defaults have not caught up with this decision:
   `DEVICE_BROKER_PROVIDER` still defaults to `emqx` in
-  [`config/devices.php`](../../apps/api/config/devices.php),
+  [`config/devices.php`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/config/devices.php),
   [`environment.example`](../../deploy/release/environment.example),
   `manage.py` and [`deploy/release/compose.yml`](../../deploy/release/compose.yml),
   while the release adapter worker defaults to `mosquitto`

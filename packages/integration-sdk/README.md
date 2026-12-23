@@ -1,7 +1,7 @@
 # IoT OS integration SDK
 
 Server-side TypeScript/Node.js client for scoped application access. Node 22.12+
-with native fetch; no browser session, React, Laravel, database or broker dependency.
+with native fetch; no browser session, React, framework, database or broker dependency.
 This package is available from the workspace or a local tarball; it has not been
 published to a registry.
 

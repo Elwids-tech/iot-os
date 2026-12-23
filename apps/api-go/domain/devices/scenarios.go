@@ -16,6 +16,7 @@ import (
 	"app/domain/access"
 	"app/domain/authorization"
 	"app/support/api"
+	"app/support/input"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/runtime"
@@ -243,7 +244,7 @@ func ScenarioDestroy(r *web.Request) *web.Response {
 	if _, _, refused := scenarioAllowed(r, scenario); refused != nil {
 		return refused
 	}
-	fields := draftFields(r)
+	fields := input.All(r)
 	if invalid := rules.Validate(fields, [][2]string{{"revision", "required|integer|min:1"}}); invalid.Any() {
 		return invalid.Response()
 	}

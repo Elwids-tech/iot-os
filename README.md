@@ -7,9 +7,10 @@ on live data, raise alerts, and expose data to external applications through a s
 API, an event feed and webhooks.
 
 It is one repository: a React portal and admin (`apps/portal`, `apps/admin`), a
-Laravel control plane (`apps/api`), a Go data plane (`services/runtime`), per-tenant
+Laravel Go control plane (`apps/api-go`), a Go data plane (`services/runtime`), per-tenant
 adapter runtimes (`services/adapters`), shared packages and cross-language contracts.
-Laravel owns intent and the public API; Go executes activated definitions.
+The control plane owns intent and the public API; the runtime executes activated
+definitions.
 
 **Documentation: [docs/README.md](docs/README.md)** — start with the
 [architecture overview](docs/architecture/overview.md).
@@ -31,7 +32,7 @@ On the first run only (empty database), create the demo organizations and accoun
 docker compose --env-file .env --env-file .local/devices/devices.env \
   -f deploy/compose/compose.dev.yml -f deploy/compose/compose.app.yml \
   -f deploy/compose/compose.devices.yml \
-  exec -T api php artisan db:seed --force
+  exec -T api /app/api demo:seed
 ```
 
 Then open:
@@ -53,8 +54,7 @@ These credentials are development-only.
 ./taskw                    # list all tasks
 ./taskw doctor             # check tools, configuration and ports
 ./taskw lint               # TypeScript (incl. design-system guardrails) and go vet
-./taskw test               # TypeScript and Go tests
-(cd apps/api && php artisan test --compact)   # Laravel tests
+./taskw test               # TypeScript and runtime tests; the API's: apps/api-go/AGENTS.md
 ./taskw devices:test       # disposable end-to-end Devices suite
 ```
 

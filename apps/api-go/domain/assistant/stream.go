@@ -28,6 +28,8 @@ type tool struct {
 	Properties        *php.Object
 	Required          php.List
 	Handle            func(ctx context.Context, arguments php.Value) (string, error)
+	// Approval is whether a person decides before each call runs.
+	Approval bool
 }
 
 // streaming is a streamed prompt: the generation, its tools, how many steps it may take,
@@ -78,24 +80,17 @@ type stepResult struct {
 	Usage   usage
 	Replay  php.List
 	Started bool
+	// Reasoning is what the model showed of its thinking. StartModel is the model the
+	// stream said it is when it started, and Model the one its answer names.
+	Reasoning, StartModel, Model string
 }
 
 // stream runs the steps and returns what they used in all: the one StreamEnd's usage.
 // A failure returns no usage, as PHP's job is given none then.
 func stream(ctx context.Context, s streaming) (usage, error) {
-	config, listed := settings.From(ctx).Assistant.Providers[s.Provider]
-	if !listed {
-		return usage{}, &Failure{message: "Provider [" + s.Provider + "] is not supported."}
-	}
-	name := onDemandName(config, s.Key)
-	path, headers := "/responses", http.Header{}
-	if s.Provider == "anthropic" {
-		path = "/messages"
-		headers.Set("x-api-key", s.Key)
-		headers.Set("anthropic-version", "2023-06-01")
-		headers.Set("anthropic-beta", "web-fetch-2025-09-10")
-	} else {
-		headers.Set("Authorization", "Bearer "+s.Key)
+	config, name, path, headers, err := streamedBy(ctx, s)
+	if err != nil {
+		return usage{}, err
 	}
 
 	conversation := initialConversation(s)
@@ -149,6 +144,26 @@ func stream(ctx context.Context, s streaming) (usage, error) {
 	}
 
 	return total, nil
+}
+
+// streamedBy is the provider a streamed prompt goes to: its settings, the name failures
+// give it, the path and the headers of a step.
+func streamedBy(ctx context.Context, s streaming) (settings.AIProvider, string, string, http.Header, error) {
+	config, listed := settings.From(ctx).Assistant.Providers[s.Provider]
+	if !listed {
+		return config, "", "", nil, &Failure{message: "Provider [" + s.Provider + "] is not supported."}
+	}
+	path, headers := "/responses", http.Header{}
+	if s.Provider == "anthropic" {
+		path = "/messages"
+		headers.Set("x-api-key", s.Key)
+		headers.Set("anthropic-version", "2023-06-01")
+		headers.Set("anthropic-beta", "web-fetch-2025-09-10")
+	} else {
+		headers.Set("Authorization", "Bearer "+s.Key)
+	}
+
+	return config, onDemandName(config, s.Key), path, headers, nil
 }
 
 // add is TextUsage::add: the counts summed, an optional count missing only when both are.
@@ -439,6 +454,45 @@ type openAIStream struct {
 	calls       []toolCall
 	response    php.Value
 	completed   bool
+	startModel  string
+	reasoning   thoughts
+}
+
+// thoughts are the reasoning a step streamed, a block at a time (joinReasoning).
+type thoughts struct {
+	blocks []string
+	ended  bool
+}
+
+func (t *thoughts) add(delta string) {
+	if delta == "" {
+		return
+	}
+	if len(t.blocks) == 0 || t.ended {
+		t.blocks = append(t.blocks, "")
+		t.ended = false
+	}
+	t.blocks[len(t.blocks)-1] += delta
+}
+
+func (t *thoughts) text() string {
+	var shown []string
+	for _, block := range t.blocks {
+		if strings.Trim(block, " \t\n\r\x00\x0b") != "" {
+			shown = append(shown, block)
+		}
+	}
+
+	return strings.Join(shown, "\n\n")
+}
+
+// modelOr is the model a provider names, or the one asked for.
+func modelOr(named php.Value, asked string) string {
+	if model, isText := named.(string); isText {
+		return model
+	}
+
+	return asked
 }
 
 type pendingCall struct {
@@ -467,6 +521,7 @@ func (o *openAIStream) read(data php.Value) error {
 	case kind == "response.created":
 		if !o.started {
 			o.started = true
+			o.startModel = modelOr(lookup(data, "response", "model"), o.s.Model)
 			if o.s.Step != nil {
 				return o.s.Step()
 			}
@@ -488,6 +543,14 @@ func (o *openAIStream) read(data php.Value) error {
 	case kind == "response.output_text.done" && o.textStarted:
 		o.textStarted = false
 		o.message++
+
+		return nil
+	case kind == "response.reasoning_summary_text.delta" || kind == "response.reasoning_text.delta":
+		o.reasoning.add(stringOf(lookup(data, "delta")))
+
+		return nil
+	case kind == "response.output_item.done" && lookup(data, "item", "type") == "reasoning":
+		o.reasoning.ended = true
 
 		return nil
 	case kind == "response.output_item.added" && lookup(data, "item", "type") == "function_call":
@@ -566,12 +629,13 @@ func (o *openAIStream) result() (*stepResult, error) {
 		}
 	}
 
-	return &stepResult{Text: o.text, Calls: o.calls, Finish: openAIFinish(o.response), Started: o.started, Replay: replay, Usage: usage{
-		Input: integer(lookup(o.response, "usage", "input_tokens")), Output: integer(lookup(o.response, "usage", "output_tokens")),
-		CacheRead:  optionalInteger(lookup(o.response, "usage", "input_tokens_details", "cached_tokens")),
-		CacheWrite: optionalInteger(lookup(o.response, "usage", "input_tokens_details", "cache_write_tokens")),
-		Reasoning:  optionalInteger(lookup(o.response, "usage", "output_tokens_details", "reasoning_tokens")),
-	}}, nil
+	return &stepResult{Text: o.text, Calls: o.calls, Finish: openAIFinish(o.response), Started: o.started, Replay: replay,
+		Reasoning: o.reasoning.text(), StartModel: o.startModel, Model: modelOr(lookup(o.response, "model"), o.s.Model), Usage: usage{
+			Input: integer(lookup(o.response, "usage", "input_tokens")), Output: integer(lookup(o.response, "usage", "output_tokens")),
+			CacheRead:  optionalInteger(lookup(o.response, "usage", "input_tokens_details", "cached_tokens")),
+			CacheWrite: optionalInteger(lookup(o.response, "usage", "input_tokens_details", "cache_write_tokens")),
+			Reasoning:  optionalInteger(lookup(o.response, "usage", "output_tokens_details", "reasoning_tokens")),
+		}}, nil
 }
 
 // openAIFinish is ParsesTextResponses::extractFinishReason: from the response's status,
@@ -633,6 +697,10 @@ type anthropicStream struct {
 	// server tool's block, as the stream reports the step as one message.
 	afterTool bool
 	lastText  string
+	// said is all the step's text as it was streamed.
+	said       string
+	startModel string
+	reasoning  thoughts
 }
 
 // anthropicBlock is a content block kept for the replay, by its index.
@@ -667,6 +735,7 @@ func (a *anthropicStream) read(data php.Value) error {
 			return nil
 		}
 		a.started = true
+		a.startModel = modelOr(lookup(data, "message", "model"), a.s.Model)
 		a.startUsage, _ = php.ObjectOf(lookup(data, "message", "usage"))
 		if a.s.Step != nil {
 			return a.s.Step()
@@ -687,6 +756,7 @@ func (a *anthropicStream) read(data php.Value) error {
 			a.text = ""
 		case "thinking":
 			a.thinking, a.signature = "", ""
+			a.reasoning.ended = true
 		case "tool_use":
 			a.pending = append(a.pending, &pendingCall{ID: lookup(started, "id"), Name: lookup(started, "name")})
 		}
@@ -722,11 +792,13 @@ func (a *anthropicStream) read(data php.Value) error {
 			}
 			a.afterTool, a.lastText = false, delta
 			a.text += delta
+			a.said += separator + delta
 			if a.s.Text != nil {
 				return a.s.Text(messageKey(0), separator+delta)
 			}
 		case "thinking_delta":
 			a.thinking += stringOf(lookup(data, "delta", "thinking"))
+			a.reasoning.add(stringOf(lookup(data, "delta", "thinking")))
 		case "signature_delta":
 			a.signature += stringOf(lookup(data, "delta", "signature"))
 		case "input_json_delta":
@@ -822,7 +894,8 @@ func (a *anthropicStream) result() (*stepResult, error) {
 		spent = *a.usage
 	}
 
-	return &stepResult{Calls: a.calls, Finish: anthropicFinish(a.stop), Usage: spent, Replay: replay, Started: a.started}, nil
+	return &stepResult{Text: a.said, Calls: a.calls, Finish: anthropicFinish(a.stop), Usage: spent, Replay: replay, Started: a.started,
+		Reasoning: a.reasoning.text(), StartModel: a.startModel, Model: a.s.Model}, nil
 }
 
 // anthropicFinish maps a stop reason to Laravel AI's finish reason.

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -22,9 +23,6 @@ import (
 	"app/domain/audit"
 	"app/domain/authentication"
 	"app/support/api"
-	"app/support/conformance"
-	"app/support/php"
-	"app/support/rules"
 )
 
 // What the runtime reports back (the PHP application's RuntimeController::event and
@@ -54,12 +52,6 @@ func (e *eventError) Error() string { return e.message }
 // errMalformed is a payload that can never be processed: the runtime dead-letters it
 // with its context.
 var errMalformed = &eventError{http.StatusUnprocessableEntity, "The runtime event payload is malformed."}
-
-// laterPart is a part of a ported type that a later phase ports: the whole request is
-// refused as not available and nothing of it is kept.
-type laterPart struct{ part string }
-
-func (l *laterPart) Error() string { return l.part + " is not ported to this build" }
 
 // payload is a report's payload as PHP holds it: an array by key.
 type payload map[string]any
@@ -194,11 +186,6 @@ func reportOf(value any) (report, *api.Invalid) {
 	return checked, invalid
 }
 
-// refusedLater answers for a type or a part of one that a later phase ports.
-func refusedLater(part string) *web.Response {
-	return conformance.Refuse("POST /api/internal/devices/events: "+part, conformance.NotPorted)
-}
-
 // ReceiveEvent answers POST /internal/devices/events: one report.
 func ReceiveEvent(r *web.Request) *web.Response {
 	checked, invalid := reportOf(map[string]any(authentication.Fields(r)))
@@ -215,15 +202,12 @@ func ReceiveEvent(r *web.Request) *web.Response {
 
 // failed is the answer to a request a report stopped.
 func failed(err error) *web.Response {
-	var later *laterPart
 	var refused *eventError
 	var invalid *invalidReport
 	switch {
 	case errors.As(err, &invalid):
 		// The validator's refusal is the whole request's, in a batch too.
 		return invalid.invalid.Response()
-	case errors.As(err, &later):
-		return refusedLater(later.part)
 	case errors.As(err, &refused):
 		return api.Message(refused.status, refused.message)
 	}
@@ -684,14 +668,14 @@ func gatewayReport(ctx context.Context, kind string, p payload, now time.Time) (
 		return nil, err
 	}
 	// A collected device whose birth names a reading its data source's map made a command
-	// follows it now (spec 040): that reconfiguration is not ported.
+	// follows it now (spec 040).
 	if collected {
 		devices, err := db.Select[int64](ctx, `select id from public.devices where device_discovery_candidate_id = ? and lifecycle = 'active' order by id limit 1`, candidate.ID)
 		if err != nil {
 			return nil, err
 		}
 		if len(devices) > 0 {
-			if err := followsCommandPoints(ctx, devices[0]); err != nil {
+			if err := followCommandPoints(ctx, devices[0], "a new birth"); err != nil {
 				return nil, err
 			}
 		}
@@ -745,99 +729,21 @@ func metricShape(metrics any) (string, error) {
 	return written.String(), nil
 }
 
-// followsCommandPoints is PointMaps::carryAfterBirth as far as this build goes: a
-// collected device on a data source whose running revision reads a building's server
-// already follows the map's command points when its applied configuration commands the
-// same readings, of the same device type, and nothing is done, as on PHP. Reconfiguring
-// one that does not is not ported, and is refused.
-func followsCommandPoints(ctx context.Context, device int64) error {
-	rows, err := db.Select[struct {
-		Lifecycle string
-		Applied   *string
-		Revision  *string
-		Candidate bool
-		Metrics   *string
-		Current   *string
-	}](ctx, `select d.lifecycle, d.applied_configuration_uuid::text as applied,
-			(select r.definition::text from public.device_installations i
-			   join public.device_adapter_candidates c on c.id = i.device_adapter_candidate_id
-			   join public.device_adapters a on a.id = c.device_adapter_id
-			   join public.device_adapter_revisions r on r.uuid = a.applied_revision_uuid
-			  where i.device_id = d.id and i.ended_at is null order by i.id limit 1) as revision,
-			exists (select 1 from public.device_discovery_candidates k where k.id = d.device_discovery_candidate_id) as candidate,
-			(select k.metrics::text from public.device_discovery_candidates k where k.id = d.device_discovery_candidate_id) as metrics,
-			(select c.definition::text from public.device_configurations c where c.device_id = d.id and c.uuid = d.applied_configuration_uuid limit 1) as current
-		from public.devices d where d.id = ?`, device)
-	if err != nil || len(rows) == 0 || rows[0].Revision == nil {
-		return err
-	}
-	found := rows[0]
-	revision, _ := php.Decode([]byte(*found.Revision))
-	if rules.String(lookupPath(revision, "source", "type")) != "opcua" {
-		return nil
-	}
-	pointMap := lookupPath(revision, "source", "point_map")
-	commands := map[string]bool{}
-	for _, item := range arrayValues(lookupPath(pointMap, "readings")) {
-		if rules.IsArray(lookupPath(item, "command")) {
-			commands[rules.String(lookupPath(item, "key"))] = true
-		}
-	}
-	if len(commands) == 0 || found.Lifecycle != "active" || found.Applied == nil {
-		return nil
-	}
-	artifact, err := db.Select[struct{ UUID, Definition string }](ctx, `select uuid::text as uuid, definition::text as definition from public.device_profile_artifacts
-		where uuid::text = lower(?) limit 1`, rules.String(lookupPath(revision, "artifact_uuid")))
-	if err != nil || len(artifact) == 0 || found.Current == nil || !found.Candidate {
-		return err
-	}
-	// The readings the device's birth names, and what the map would have it command.
-	reported := map[string]bool{}
-	if found.Metrics != nil {
-		birth, _ := php.Decode([]byte(*found.Metrics))
-		for _, metric := range arrayValues(birth) {
-			reported[rules.String(lookupPath(metric, "name"))] = true
-		}
-	}
-	definition, _ := php.Decode([]byte(artifact[0].Definition))
-	var wanted []string
-	for _, parameter := range arrayValues(lookupPath(definition, "parameters")) {
-		key := rules.String(lookupPath(parameter, "key"))
-		if rules.Truthy(lookupPath(parameter, "reports_state")) && rules.String(lookupPath(parameter, "kind")) != "derived" && reported[key] &&
-			commands[key] && rules.Truthy(lookupPath(parameter, "accepts_command")) {
-			wanted = append(wanted, rules.String(lookupPath(parameter, "uuid")))
-		}
-	}
-	current, _ := php.Decode([]byte(*found.Current))
-	var commanding []string
-	for _, mapping := range arrayValues(lookupPath(current, "mappings")) {
-		if authentication.Filled(lookupPath(mapping, "command_metric")) {
-			commanding = append(commanding, rules.String(lookupPath(mapping, "parameter_uuid")))
-		}
-	}
-	sort.Strings(wanted)
-	sort.Strings(commanding)
-	sameType := rules.String(lookupPath(current, "profile_artifact_uuid")) == artifact[0].UUID
-	if slices.Equal(wanted, commanding) && sameType {
-		return nil
-	}
+// CarryAfterBirth is PointMaps::carryAfterBirth: a collected device reconfigured when its
+// data source's running revision commands other readings than it does. Package adapters
+// sets it, which this package cannot import.
+var CarryAfterBirth func(ctx context.Context, device int64) error
 
-	return &laterPart{"a collected device's command points"}
-}
+// followCommandPoints carries the device once the report is committed. A failure is
+// logged: the report stands, and the next birth tries again.
+func followCommandPoints(ctx context.Context, device int64, after string) error {
+	return db.AfterCommit(ctx, func(ctx context.Context) error {
+		if err := CarryAfterBirth(ctx, device); err != nil {
+			slog.WarnContext(ctx, "A collected device did not follow its command points after "+after+".", "device_id", device, "reason", err.Error())
+		}
 
-// arrayValues is an array's values in order, as a collection walks them; none for a
-// value that is no array.
-func arrayValues(value php.Value) []php.Value {
-	object, isArray := php.ObjectOf(value)
-	if !isArray {
 		return nil
-	}
-	values := make([]php.Value, 0, len(object.Keys))
-	for _, key := range object.Keys {
-		values = append(values, object.Values[key])
-	}
-
-	return values
+	})
 }
 
 // reportedDevice is the device a report names, locked.
@@ -1205,7 +1111,7 @@ func deploymentAnswer(ctx context.Context, kind string, device reportedDevice, p
 		return nil, err
 	}
 	if kind == "device.applied.v1" && device.CandidateID != nil {
-		if err := followsCommandPoints(ctx, device.ID); err != nil {
+		if err := followCommandPoints(ctx, device.ID, "its deployment was applied"); err != nil {
 			return nil, err
 		}
 	}

@@ -4,7 +4,9 @@
 
 **Created**: 2026-12-02
 
-**Status**: Draft
+**Status**: Complete, 2026-12-22. The switch was made and the PHP application removed
+([ADR-065](../../docs/adr/ADR-065-php-retired.md)), so what this spec says of two builds is
+history. SC-007's comparison was not made ([switch record](switch-record.md)).
 
 **Input**: Owner request: "I would like to port the Laravel app to Rust as an
 experiment. The new official Laravel Rust system is already available." Then, after a

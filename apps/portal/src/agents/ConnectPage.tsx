@@ -139,7 +139,7 @@ function Decision({ request }: { request: AgentAuthorization }) {
         : api.approveAgentAuthorization({ auth_token: request.auth_token, organization_uuid: organization, access_level: level }),
     onSuccess: (data) => leave(data.redirect_to, "approved"),
     onError: (failure) => {
-      // A platform that runs the PHP build connects one organization at a time.
+      // An older platform connects one organization at a time.
       if (everywhere && failure instanceof ApiError && failure.status === 404 && (failure.payload as { message?: string } | null)?.message !== nothingWaiting) {
         setAllUnavailable(true)
         setScope("one")

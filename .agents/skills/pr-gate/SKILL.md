@@ -1,6 +1,6 @@
 ---
 name: pr-gate
-description: The gate every pull request in this repository goes through before it is pushed or merged. It sorts the change by the CI jobs it will run (a Go-only change skips the PHP suite), runs those suites locally, and holds the merge until every required check passes. Use before each push to a pull request branch, before opening a pull request, and before merging one.
+description: The gate every pull request in this repository goes through before it is pushed or merged. It sorts the change by the CI jobs it will run, runs those suites locally, and holds the merge until every required check passes. Use before each push to a pull request branch, before opening a pull request, and before merging one.
 ---
 
 # Pull request gate
@@ -27,18 +27,15 @@ git diff --name-only origin/main...HEAD | python3 tooling/ci/changed_areas.py --
 ```
 
 - An area that prints `false` is skipped in CI, and its required check passes as
-  skipped. `api=false` skips the 19-minute PHP suite (a Go-only change does).
+  skipped.
 - A path it does not know, `contracts/**`, the root toolchain files and `ci.yml`
   itself run everything.
-- `API (Go)` has its own filter, the `api-go-changes` job.
+- The API's suite is `API (Go)`; the required check `API (PostgreSQL)` reports it.
 
 ## 2. Keep the change in its gate
 
-- A Go port that finds a PHP bug may fix it in the same pull request, with a PHP test
-  that fails without the fix. Say so in the description: the change is then "PHP
-  touched", and the PHP suite runs.
-- Leave unrelated PHP edits out of a Go-only change: a stray file costs every later
-  push the PHP suite. Move them to their own pull request.
+- Leave unrelated edits out: a stray file runs another area's jobs on every later
+  push. Move them to their own pull request.
 - Never commit `apps/api-go/internal/buildinfo/buildinfo.json`, `go.work.sum` or
   `.claude/launch.json`.
 
@@ -48,9 +45,8 @@ Run every row that applies to the sorted change. Fix what fails before pushing.
 
 | Change touches | Run locally |
 |---|---|
-| `apps/api-go/**`, `tooling/api-go/**` | From `apps/api-go` with `GOWORK=off`: `gofmt -l .` prints nothing, `go vet ./...`, `go test ./...` against a fresh template (`./tooling/api-go/prepare-test-db --force` after any recorder or migration change), then `node tooling/api-conformance.mjs --report --against origin/main --allow-behind`. A new operation goes in `conformance/ported.json` with the hash from `node tooling/api-conformance.mjs --hash <id>` |
-| `apps/api/**` | From `apps/api`: `vendor/bin/pint --test`, the touched tests on PostgreSQL (a database whose name ends in `_test`; never SQLite), `php artisan contract:export --check`, and `php artisan agents:tools --check` when tools changed. Run the whole suite when shared code moved |
-| `contracts/**` | `php artisan contract:export --check` and `php artisan contract:check --base=origin/main` |
+| `apps/api-go/**`, `tooling/api-go/**` | From `apps/api-go` with `GOWORK=off`: `gofmt -l .` prints nothing, `go vet ./...`, `go test ./...` against a fresh template (`./tooling/api-go/prepare-test-db --force` after a migration or a changed answer), then `node tooling/api-conformance.mjs --report --against origin/main`. A new operation goes in `conformance/ported.json` with the hash from `node tooling/api-conformance.mjs --hash <id>` |
+| `contracts/**` | `node tooling/contracts/check-openapi.mjs --base origin/main` and `python3 tooling/verify-devices-contracts.py` |
 | `services/runtime/**` | `gofmt` and `go test ./...` from `services/runtime` |
 | `apps/portal/**`, `apps/admin/**`, `packages/**` | `pnpm --filter @iot-os/portal lint` (and admin), plus the unit tests of the touched package |
 | `services/adapters/**`, `tooling/**/*.py` | that job's tests |

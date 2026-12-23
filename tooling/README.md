@@ -2,11 +2,13 @@
 
 `bootstrap` installs the pinned Task binary into `.tools/bin`, creates `.env` only when absent, and runs the environment doctor. It does not install global language runtimes or overwrite developer configuration.
 
-`doctor` treats Docker and the repository-local Task binary as initial requirements. Local Node, pnpm, PHP, Composer, and Go installations are reported for convenience; pinned container and CI toolchains will remain authoritative.
+`doctor` treats Docker and the repository-local Task binary as initial requirements. Local Node, pnpm and Go installations are reported for convenience; pinned container and CI toolchains will remain authoritative.
 
 `versions.env` records the pinned application toolchain and the Docker versions the setup was verified with.
 
 `taskw` at the repository root always prefers the pinned local Task binary.
+
+`claim-api-database` runs before `./taskw stack:up` and `devices:up`; it matters only for a database the PHP application left ([local setup](../docs/dev/local-setup.md#a-database-the-php-application-left)). `api-go/` holds the API's pre-build step, its database role and its test database's script; `api-conformance.mjs` and `contracts/check-openapi.mjs` check the API and its contract ([testing](../docs/dev/testing.md#the-api)).
 
 Everything else here is described in the docs: test harnesses (`test-*.mjs`) and
 verification scripts (`verify-*`), the contract checker's tests (`contracts/`) and the

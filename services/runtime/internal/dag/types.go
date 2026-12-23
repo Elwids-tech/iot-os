@@ -28,8 +28,8 @@ type Node struct {
 	Config Config `json:"config"`
 }
 
-// Config is a node's settings. The API is PHP, which encodes an empty object it
-// has decoded as [], so an empty array reads as no settings.
+// Config is a node's settings. Workflows stored by the API while it was a PHP application
+// have [] for an empty object, so an empty array reads as no settings.
 type Config map[string]any
 
 func (c *Config) UnmarshalJSON(data []byte) error {

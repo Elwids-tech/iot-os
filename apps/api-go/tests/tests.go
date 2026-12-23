@@ -87,8 +87,7 @@ func NewWithRuntimeEnv(t testing.TB, env map[string]string, with ...laraveltest.
 }
 
 // NewWithProviders is NewWithRuntime whose fake also stands in for the AI providers:
-// OpenAI under /openai/v1 and Anthropic under /anthropic/v1, as
-// tooling/api-go/record/assistant-settings.php points the PHP application at them.
+// OpenAI under /openai/v1 and Anthropic under /anthropic/v1.
 func NewWithProviders(t testing.TB, env map[string]string, with ...laraveltest.Option) (*laraveltest.Client, *Runtime) {
 	t.Helper()
 	runtime := newRuntime(t)
@@ -152,8 +151,7 @@ func build(t testing.TB, probe *Probe, more map[string]string, with ...laravelte
 		"APP_ENV":   "testing",
 		"APP_DEBUG": "true",
 		"APP_KEY":   AppKey,
-		// As tooling/api-go/record-examples.php sets them for the PHP application, so
-		// the recorded answers are answers to the same deployment.
+		// The deployment the answers were recorded in.
 		"APP_NAME":                        "Laravel",
 		"APP_URL":                         "http://localhost",
 		"FRONTEND_URL":                    "http://localhost:5173",
@@ -297,6 +295,10 @@ func database(t testing.TB) string {
 	return prepared.app
 }
 
+// Part is the environment variable that names which part of a package a run is, when
+// several run at once: each has a database and a conformance record of its own.
+const Part = "API_GO_TEST_PART"
+
 func prepare() (admin, app string, start Start, recordedAt time.Time, err error) {
 	server := os.Getenv("API_GO_TEST_DATABASE_URL")
 	if server == "" {
@@ -308,12 +310,13 @@ func prepare() (admin, app string, start Start, recordedAt time.Time, err error)
 	}
 
 	// One database per test package (a test runs in its package's folder), so packages
-	// can run side by side and a run replaces the database of the one before.
+	// can run side by side and a run replaces the database of the one before. Runs of parts
+	// of one package at the same time (go test -run) name their part, for one each.
 	folder, err := os.Getwd()
 	if err != nil {
 		return "", "", start, recordedAt, err
 	}
-	sum := sha256.Sum256([]byte(folder))
+	sum := sha256.Sum256([]byte(folder + os.Getenv(Part)))
 	name := "api_go_test_" + hex.EncodeToString(sum[:6])
 
 	ctx := context.Background()

@@ -27,7 +27,7 @@
   "steps": [
     { "edge": "e-devices", "text": "Devices and gateways publish Sparkplug B over MQTT with TLS. This is the only protocol the data plane ingests." },
     { "edge": "e-vendor", "text": "Vendor devices publish their own payloads. An adapter translates them to Sparkplug B, so from there they are ordinary sources." },
-    { "edge": "e-users", "text": "People only ever talk to the Laravel API. No client reaches the database, NATS, the broker or the runtime directly." },
+    { "edge": "e-users", "text": "People only ever talk to the API. No client reaches the database, NATS, the broker or the runtime directly." },
     { "edge": "e-apps", "text": "External applications use the integration API and receive signed webhooks." },
     { "box": "iot", "text": "Open IoT OS to see what runs inside it." }
   ]

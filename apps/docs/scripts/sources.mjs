@@ -24,12 +24,15 @@ loadLocalEnv()
 const appRoot = fileURLToPath(new URL('..', import.meta.url))
 const sourcesDir = join(appRoot, '.sources')
 const guidesDir = join(appRoot, 'src/content/docs/docs/guides')
+// Where the help guides are; a hosted commit from before ADR-065 has them in the PHP
+// application.
+const helpPaths = ['apps/api-go/resources/help', 'apps/api/resources/help']
 const inputs = [
   'contracts/openapi',
   'contracts/agents',
   'contracts/location',
   'contracts/events',
-  'apps/api/resources/help',
+  ...helpPaths,
   'packages/integration-sdk/package.json',
   'tooling/simulators',
 ]
@@ -49,6 +52,7 @@ const worktree = process.env.DOCS_SOURCES === 'worktree'
 if (worktree) {
   for (const input of inputs) {
     const from = join(repoRoot, input)
+    if (input === helpPaths[1]) continue
     if (!existsSync(from)) fail(`missing ${input} in the working tree`)
     const to = join(sourcesDir, input)
     mkdirSync(dirname(to), { recursive: true })
@@ -105,7 +109,8 @@ try {
 }
 writeFileSync(join(sourcesDir, 'integration-openapi.json'), `${JSON.stringify(filtered, null, 2)}\n`)
 
-const helpDir = join(sourcesDir, 'apps/api/resources/help')
+const helpDir = helpPaths.map((path) => join(sourcesDir, path)).find((path) => existsSync(path))
+if (!helpDir) fail('the help guides are in neither of their folders')
 const guides = readdirSync(helpDir)
   .filter((name) => name.endsWith('.md'))
   .map((name) => ({ file: name, source: readFileSync(join(helpDir, name), 'utf8') }))

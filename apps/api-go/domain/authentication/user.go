@@ -60,8 +60,10 @@ func (u Users) FindByEmail(ctx context.Context, email string) (*User, error) {
 	return u.FindForLogin(ctx, email)
 }
 
+// UpdatePassword is for the framework's own password reset, which nothing here uses: a
+// person's password changes in their account settings and by the reset link's operation.
 func (Users) UpdatePassword(context.Context, *User, string) error {
-	return errors.New("authentication: changing a password is not ported")
+	return errors.New("authentication: passwords do not change through the framework")
 }
 
 func (Users) UpdateRememberToken(context.Context, *User, string) error { return nil }

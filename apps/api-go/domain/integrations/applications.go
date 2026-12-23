@@ -405,7 +405,7 @@ func ApplicationRemovePartnerClient(r *web.Request) *web.Response {
 		return api.Message(http.StatusNotFound, noPartnerMessage)
 	}
 	in := access.In(ctx)
-	revision, refused := revisionOf(input.JSON(r))
+	revision, refused := revisionOf(input.All(r))
 	if refused != nil {
 		return refused
 	}

@@ -1,6 +1,6 @@
 # ADR-016: The Public API Contract Is Generated from Laravel and Enforced in CI
 
-**Status:** Accepted
+**Status:** Accepted; amended by [ADR-065](ADR-065-php-retired.md) (the contract is written by hand, not generated)
 **Date:** 2026-10-11
 **Relates to:** [ADR-002](ADR-002-laravel-control-plane.md), [ADR-008](ADR-008-laravel-sanctum-authentication.md), [ADR-013](ADR-013-integer-user-ids.md)
 

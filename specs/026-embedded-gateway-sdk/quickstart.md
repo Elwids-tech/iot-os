@@ -40,7 +40,7 @@ Expected:
 1. In the portal, **Fleet → Gateways**: register a gateway on a ready connection, then
    **Download kit**. Create the gateway health profile when offered, and add a published
    device profile as a device type (for example the water meter from
-   `php artisan devices:prepare-water-meter-profile`).
+   the API's `devices:prepare-water-meter-profile`).
 2. Unzip the kit under `.local/`, then build and run the simulator:
 
    ```bash

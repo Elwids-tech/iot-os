@@ -3,11 +3,10 @@
 Members report bugs, request features and suggest improvements from the portal; super
 administrators answer them in the admin app ([spec 015](../../specs/015-support-tickets/spec.md)).
 
-Code: Laravel [`Domain/Support`](../../apps/api/app/Domain/Support) (changes:
-[`Tickets`](../../apps/api/app/Domain/Support/Services/Tickets.php), access:
-[`TicketAccess`](../../apps/api/app/Domain/Support/Services/TicketAccess.php), emails:
-[`TicketNotifier`](../../apps/api/app/Domain/Support/Services/TicketNotifier.php) and
-[`DeliverTicketEmail`](../../apps/api/app/Domain/Support/Jobs/DeliverTicketEmail.php));
+Code: API [`domain/tickets`](../../apps/api-go/domain/tickets) (changes:
+[`actions.go`](../../apps/api-go/domain/tickets/actions.go), access:
+[`tickets.go`](../../apps/api-go/domain/tickets/tickets.go), emails:
+[`notify.go`](../../apps/api-go/domain/tickets/notify.go));
 portal [`src/support`](../../apps/portal/src/support); admin
 [`TicketsPage`](../../apps/admin/src/pages/TicketsPage.tsx); kit
 [`ticket-thread`](../../packages/ui/src/components/ticket-thread.tsx),

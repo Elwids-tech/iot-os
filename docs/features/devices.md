@@ -4,18 +4,18 @@ Registering devices, connecting them over Sparkplug B, activating a configuratio
 reading measurements and history, and sending confirmed commands. Profiles are in
 [device profiles](device-profiles.md); vendor MQTT devices in [adapters](adapters.md).
 
-Code: Laravel [`Domain/Devices`](../../apps/api/app/Domain/Devices), runtime
+Code: API [`domain/devices`](../../apps/api-go/domain/devices), runtime
 [`internal/app`](../../services/runtime/internal/app),
 [`internal/devices`](../../services/runtime/internal/devices),
 [`internal/sparkplug`](../../services/runtime/internal/sparkplug),
 [`internal/storage`](../../services/runtime/internal/storage); portal
 [`src/devices`](../../apps/portal/src/devices). In-product help:
-[`resources/help/devices.md`](../../apps/api/resources/help/devices.md) and related
+[`resources/help/devices.md`](../../apps/api-go/resources/help/devices.md) and related
 articles.
 
 ## Ownership
 
-Laravel owns device records, sources, configuration drafts and immutable
+The API owns device records, sources, configuration drafts and immutable
 snapshots, command authorization and audit, sites and retention settings. The
 runtime owns Sparkplug sessions, mapping, conversions, calculations, validation,
 storage in TimescaleDB, latest values and command transport. They exchange work
@@ -37,8 +37,8 @@ connection and technical details, beside two tabs, **Devices** (the devices behi
 it) and **Sources** (what it announces, with a link to discovery). The address keeps
 the tab (`?tab=sources`), so links and reloads open it. A connection is
 one Sparkplug group with its own namespace; each gateway gets scoped credentials.
-Laravel provisions them through the broker's admin API
-([`BrokerProvisioner`](../../apps/api/app/Domain/Devices/Services/BrokerProvisioner.php)).
+The API provisions them through the broker's admin API
+([`domain/broker`](../../apps/api-go/domain/broker/broker.go)).
 Provisioning retries reuse saved records; registration does not imply a live
 connection. Credentials never appear in public APIs or profile artifacts.
 
@@ -68,7 +68,7 @@ commands; an operator with server access can still export a gateway's private
 configuration:
 
 ```sh
-php artisan devices:export-gateway <gateway-uuid> --output=/tmp/gateway.json \
+/app/api devices:export-gateway <gateway-uuid> --output=/tmp/gateway.json \
   --broker=ssl://<host>:8883 --ca=/path/on/gateway/ca.crt
 ```
 
@@ -188,7 +188,7 @@ choose the sources; nothing is onboarded automatically.
 
 Mappings come from the profile's direct Sparkplug bindings when the birth has
 their metric, else from the birth metric named like the parameter's key or label
-([`MappingSuggestions`](../../apps/api/app/Domain/Devices/Services/MappingSuggestions.php)).
+(`mappingsForSource` in [`bulk.go`](../../apps/api-go/domain/devices/bulk.go)).
 A source missing a metric, or announcing a type the parameter cannot take, is
 skipped with the reason (`missing metric flow_rate`, `datatype String for number
 parameter level`) and the rest continue. An item whose source already has a device
@@ -201,7 +201,7 @@ message, so **Retry failed** activates the same device once the limit is raised.
 The run (`device_bulk_onboardings`, one `device_bulk_onboarding_items` row per
 source) is keyed by the client's `operation_uuid` and a hash of the request: the
 same request returns the same run, a different one is 409. The
-[`OnboardDiscoveredSources`](../../apps/api/app/Domain/Devices/Jobs/OnboardDiscoveredSources.php)
+[`OnboardDiscoveredSources`](../../apps/api-go/domain/devices/bulk.go)
 job works through it on the `default` database queue, 50 items per job, claiming
 each item under a row lock. Each item does what a single setup does, in one
 transaction: a gateway-mode setup (`device.onboarding.started` with
@@ -414,7 +414,7 @@ API (`GET devices/{device}/measurements/history`, `records`, `state-history`,
 Nothing is copied:
 
 - **Where they stay.** The readings stay stored for the source, under the source's
-  retention, and the target sees them for as long as the source keeps them. Laravel
+  retention, and the target sees them for as long as the source keeps them. The API
   decides each crossing and asks the runtime once for the new device and once for
   each earlier part of its move chain, each under the organization it was recorded
   in, then joins the answers; the runtime never
@@ -624,7 +624,7 @@ Rules for both:
   matching value reports **already at target** without sending. Broker
   acknowledgement never completes a command.
 - Uncertain sends, and commands claimed when the runtime restarts, are **never
-  resent**. Laravel waits ten seconds past the deadline for the runtime's outcome
+  resent**. The API waits ten seconds past the deadline for the runtime's outcome
   before marking delivery uncertain.
 - Audit records actor, value, configuration and outcome.
 
@@ -667,7 +667,7 @@ value sent, and the activity log records it with the confirmation.
   ([integrations](integrations.md#applications-acting-for-a-person),
   [ADR-033](../adr/ADR-033-partner-applications-act-for-a-person.md)).
 
-All three go through `DeviceCommandService`, with the same rules, deadline, refusals
+All three go through [`commands.go`](../../apps/api-go/domain/devices/commands.go), with the same rules, deadline, refusals
 and audit. A command an application sent records the application
 (`device_commands.integration_application_id`), and the command list reads
 "A. Person through Twin Studio". Each status after confirmation is also a
@@ -679,7 +679,7 @@ An **override point** is a command point whose map names the value that means
 automatic (a blind group's mode, with 0 for Auto). A command that sets it to anything
 else takes the equipment out of its own automatic control, and the platform keeps
 track of that until it is put back (spec 040, FR-018 to FR-021;
-[`Overrides`](../../apps/api/app/Domain/Devices/Services/Overrides.php)).
+[`overrides.go`](../../apps/api-go/domain/devices/overrides.go)).
 
 - **Opened and closed by what the building reports.** An override exists once a command
   to an override point is *observed* off its automatic value, and ends when one is
@@ -761,7 +761,7 @@ snapshot. A clustered runtime would need capture routing.
 Retention resolves the organization override, else its billing account's retention
 (the plan's `retention_days` or an account override,
 [billing](billing.md#retention)), else the saved platform default, else **400 days**
-(`RetentionService::effective`, `source` `organization`, `billing_account`,
+([`EffectiveRetentionOf`](../../apps/api-go/domain/administration/retentionfor.go), `source` `organization`, `billing_account`,
 `platform` or `default`). Platform administrators with
 `PlatformAdministration.manage-retention` change the override and the platform default
 in admin (**Settings → Retention**); reductions there require confirmation of the
@@ -779,7 +779,7 @@ are not part of history cleanup. Increasing retention cannot restore deleted dat
 ## API
 
 Organization routes are under `/api/v1/organizations/{organization}`
-([`Devices/routes/api.php`](../../apps/api/app/Domain/Devices/routes/api.php)):
+([`routes/api.go`](../../apps/api-go/routes/api.go)):
 
 | Resource | Operations |
 | --- | --- |

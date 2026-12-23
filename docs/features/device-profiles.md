@@ -4,9 +4,8 @@ A device profile describes a device type: its parameters, groups, calculations
 and display hints. Publishing it produces a revision with an immutable definition
 that devices pin through their configuration ([devices](devices.md)).
 
-Code: Laravel [`Domain/DeviceProfiles`](../../apps/api/app/Domain/DeviceProfiles)
-(compiler: [`ProfileDefinitionCompiler`](../../apps/api/app/Domain/DeviceProfiles/Services/ProfileDefinitionCompiler.php),
-publish: [`PublishDeviceProfile`](../../apps/api/app/Domain/DeviceProfiles/Actions/PublishDeviceProfile.php));
+Code: API [`domain/profiles`](../../apps/api-go/domain/profiles)
+(compiler and publishing: [`publish.go`](../../apps/api-go/domain/profiles/publish.go));
 runtime [`internal/devices/profile.go`](../../services/runtime/internal/devices/profile.go);
 portal [`src/profiles`](../../apps/portal/src/profiles). Contract examples:
 [`contracts/definitions/device-profiles`](../../contracts/definitions/device-profiles).
@@ -32,8 +31,6 @@ explicit replacement.
 
 The [profile assistant](assistant.md#device-profile-assistant) can draft sections
 from documentation and samples; every change is reviewed and saved explicitly.
-For a ready-made example, run the Schneider three-phase meter seeder
-([fixtures](../dev/simulators-and-fixtures.md#seeders)).
 
 ## Rules that protect published data
 
@@ -65,7 +62,7 @@ For a ready-made example, run the Schneider three-phase meter seeder
   conflict returns 409 and keeps the local form until you choose what to reapply.
 - **Validation is server-side.** Expressions are evaluated by a bounded,
   restricted evaluator; unknown aliases, type errors, missing references and
-  cycles block validation and publication. PHP and Go evaluators share parity
+  cycles block validation and publication. The API's and the runtime's evaluators share parity
   fixtures ([`contracts/devices/v1/expressions.fixture.json`](../../contracts/devices/v1/expressions.fixture.json)).
 
 ## Units and display hints
@@ -132,7 +129,7 @@ Profiles with drafts only show "Publish to download firmware".
 ## API
 
 Under `/api/v1/organizations/{organization}/device-profiles`
-([routes](../../apps/api/app/Domain/DeviceProfiles/routes/api.php)):
+([routes](../../apps/api-go/routes/api.go)):
 
 | Path | Purpose |
 | --- | --- |
@@ -152,5 +149,4 @@ The organization context includes `capabilities.device_profiles`.
 
 `DeviceProfile.view-any`, `view`, `create`, `update`, `delete-draft`,
 `validate`, `publish`, and `TransportBinding.manage`. Organization Admin has all;
-Moderators can view and validate; Members can view. Existing databases receive
-these grants through the additive `DeviceProfilePermissionSeeder`.
+Moderators can view and validate; Members can view.

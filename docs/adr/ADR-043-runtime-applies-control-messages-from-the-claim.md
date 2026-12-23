@@ -11,12 +11,12 @@ A control message is queued twice before the runtime acts on it
 ([ADR-014](ADR-014-control-plane-data-plane-http-integration.md)):
 
 1. Laravel writes a `device_outbox` row with the state change
-   ([`DeviceAudit::enqueue`](../../apps/api/app/Domain/Devices/Services/DeviceAudit.php)).
+   ([`DeviceAudit::enqueue`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Services/DeviceAudit.php)).
 2. The runtime's relay claims up to 100 rows a second on a 30-second lease, publishes
    each to JetStream `IOT_DEVICE_CONTROL` and acknowledges the row
    (`relay` in [`control.go`](../../services/runtime/internal/app/control.go),
    `claim` and `ack` in
-   [`RuntimeController`](../../apps/api/app/Domain/Devices/Http/Controllers/RuntimeController.php)).
+   [`RuntimeController`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Domain/Devices/Http/Controllers/RuntimeController.php)).
 3. The same process consumes the stream with the durable `devices-control`, one
    message at a time, and applies it (`handleControl` in
    [`application.go`](../../services/runtime/internal/app/application.go)).
@@ -50,10 +50,10 @@ Two properties exist **only because of** the stream, and neither is wanted:
 - `published_at` means "copied to another queue", not "applied". A control message
   stuck behind a failing one does not show in `iot_device_outbox_pending`; it shows
   only in the NATS consumer's pending count
-  ([`Operations.php`](../../apps/api/app/Support/Operations.php)). Recovery quarantine
+  ([`Operations.php`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Support/Operations.php)). Recovery quarantine
   suppresses unpublished command rows in `device_outbox` and cannot reach one that is
   already in the stream
-  ([`QuarantineRestoredSideEffects`](../../apps/api/app/Console/Commands/QuarantineRestoredSideEffects.php));
+  ([`QuarantineRestoredSideEffects`](https://github.com/Elwids-tech/iot-os/blob/278feadefc6026052058094f2f9d3e0cb5a2e84b/apps/api/app/Console/Commands/QuarantineRestoredSideEffects.php));
   whether that one is sent then rests on the command's own expiry time.
 - The stream can fill (64 MiB, discard new). Work then waits in `device_outbox`
   anyway.

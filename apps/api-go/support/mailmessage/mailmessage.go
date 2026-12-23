@@ -1,8 +1,8 @@
 // Package mailmessage renders a notification mail as the PHP application's Laravel
 // renders a `MailMessage` (spec 041, T047): a greeting, lines, an optional button,
 // more lines and a salutation, in Laravel's default mail theme with its styles
-// inlined. The HTML template is PHP's own rendering with the values taken out
-// (tooling/api-go/render-mail.php renders it); the tests compare both forms with PHP's
+// inlined. The HTML template is PHP's own rendering with the values taken out;
+// the tests compare both forms with PHP's
 // for each kind of message.
 //
 // A mail about an organization whose billing account has a brand in effect goes out in

@@ -5,9 +5,7 @@
 .tools
 **/.codex
 **/.agents
-apps/api/.claude
 **/.DS_Store
-**/.phpunit.result.cache
 output
 prototypes
 firmware
@@ -26,18 +24,9 @@ dist
 coverage
 **/coverage
 **/.env
-apps/api/database/database.sqlite
-apps/api/storage/logs/*
-apps/api/storage/app/private/**
-apps/api/storage/framework/sessions/*
-apps/api/storage/framework/cache/*
-apps/api/storage/framework/views/*
-apps/api/bootstrap/cache/*.php
 *.log
 
-apps/api/storage/app/public/**
-
-# The Go API (spec 041): its binary and the pre-build step's output are made in the image.
+# The API: its binary and the pre-build step's output are made in the image.
 apps/api-go/api
 apps/api-go/internal/buildinfo/buildinfo.json
 apps/api-go/storage/logs/*

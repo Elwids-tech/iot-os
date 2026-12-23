@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds, with ESP-IDF v5.4 (spec 027 R16):
-#  - every ESP32 starter that `php artisan firmware:starter-fixtures` wrote, as downloaded;
+#  - every ESP32 starter that the API's `firmware:starter-fixtures` wrote, as downloaded;
 #  - a full kit: the direct relay starter with the golden connection settings in config/;
 #  - the SDK's own example for the ESP32-C3, so the RISC-V chips build as well as Xtensa.
 # Each build must leave its own files free of compiler warnings and compile exactly the core

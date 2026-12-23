@@ -75,10 +75,10 @@ class Clock:
         self.now += seconds
 
 
-def ship(shell, build="go", state=None):
+def ship(shell, state=None):
     clock = Clock()
     said: list[str] = []
-    instance = pilot_ship.Ship(shell, CONFIG, "main", build, Path(state or tempfile.mkdtemp()), say=said.append, sleep=clock.sleep, clock=clock)
+    instance = pilot_ship.Ship(shell, CONFIG, "main", Path(state or tempfile.mkdtemp()), say=said.append, sleep=clock.sleep, clock=clock)
     instance.said = said
     return instance
 
@@ -87,9 +87,9 @@ class Config(unittest.TestCase):
     def test_the_environment_wins_over_the_file(self):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "pilot-ship.env"
-            file.write_text("# where\nPILOT_APP_HOST=file@example.test\nPILOT_API_BUILD='go'\n")
+            file.write_text("# where\nPILOT_APP_HOST=file@example.test\nPILOT_KEEP_ROUTE='/sim/*'\n")
             config = pilot_ship.read_config(file, {"PILOT_APP_HOST": "env@example.test", "HOME": "/x"})
-        self.assertEqual(config, {"PILOT_APP_HOST": "env@example.test", "PILOT_API_BUILD": "go"})
+        self.assertEqual(config, {"PILOT_APP_HOST": "env@example.test", "PILOT_KEEP_ROUTE": "/sim/*"})
 
     def test_a_missing_file_is_fine(self):
         self.assertEqual(pilot_ship.read_config(Path("/nonexistent/pilot-ship.env"), {}), {})
@@ -100,17 +100,10 @@ class Config(unittest.TestCase):
 
 
 class Plan(unittest.TestCase):
-    def test_a_go_release_stages_a_php_twin(self):
-        s = ship(FakeShell(), "go")
-        s.commit = COMMIT
-        self.assertEqual(s.directory, "/srv/elwids/private/releases/718d839-go")
-        self.assertEqual(s.twin, "/srv/elwids/private/releases/718d839")
-
-    def test_a_php_release_has_no_twin(self):
-        s = ship(FakeShell(), "php")
+    def test_a_release_is_staged_in_a_folder_named_after_its_commit(self):
+        s = ship(FakeShell())
         s.commit = COMMIT
         self.assertEqual(s.directory, "/srv/elwids/private/releases/718d839")
-        self.assertIsNone(s.twin)
 
     def test_shipping_what_already_runs_is_refused(self):
         shell = FakeShell()
@@ -128,12 +121,12 @@ class Plan(unittest.TestCase):
 
     def test_a_release_shipped_by_hand_carries_on_after_the_ship(self):
         shell = FakeShell()
-        shell.current = COMMIT  # ship.log in 718d839-go ends EXIT=0
-        s = ship(shell, "go")
+        shell.current = COMMIT  # ship.log in 718d839 ends EXIT=0
+        s = ship(shell)
         s.plan(False, False)  # nothing left to ship, so no --yes is needed
         self.assertTrue(s.shipped)
         self.assertTrue(any("carrying on after the ship" in line for line in s.said))
-        self.assertTrue(any("grep '^EXIT=' /srv/elwids/private/releases/718d839-go/ship.log" in c for c in shell.calls))
+        self.assertTrue(any("grep '^EXIT=' /srv/elwids/private/releases/718d839/ship.log" in c for c in shell.calls))
 
     def test_it_will_not_ship_without_a_yes_when_nobody_can_answer(self):
         with self.assertRaisesRegex(pilot_ship.Failure, "pass --yes"):
@@ -142,7 +135,7 @@ class Plan(unittest.TestCase):
     def test_it_lists_migrations_so_checks_json_is_looked_at(self):
         shell = FakeShell()
         original = shell.local
-        shell.local = lambda argv, check=True, cwd=None: "apps/api/database/migrations/2026_12_21_000100_create_things.php\n" if argv[:2] == ["git", "diff"] else original(argv, check, cwd)
+        shell.local = lambda argv, check=True, cwd=None: "apps/api-go/database/platform/2026_12_21_000100_create_things.go\n" if argv[:2] == ["git", "diff"] else original(argv, check, cwd)
         s = ship(shell)
         s.plan(True, False)
         self.assertTrue(any("create_things" in line for line in s.said))
@@ -182,7 +175,7 @@ class Resume(unittest.TestCase):
         return unittest.mock.Mock(**{**base, **given})
 
     def stubbed(self, state, **given):
-        s = ship(FakeShell(), "go", state)
+        s = ship(FakeShell(), state)
         ran: list[str] = []
         for name in pilot_ship.STEPS:
             setattr(s, f"step_{name}", lambda *a, _name=name: ran.append(_name))
@@ -250,16 +243,16 @@ class Resume(unittest.TestCase):
 
 
 class OnTheHost(unittest.TestCase):
-    def test_both_manifests_are_preflighted_and_the_twin_uses_the_go_tooling(self):
+    def test_the_staged_release_is_preflighted_with_its_own_tooling(self):
         shell = FakeShell()
-        s = ship(shell, "go")
+        s = ship(shell)
         s.commit, s.running = COMMIT, RUNNING
         s.step_preflight()
         commands = [c for c in shell.calls if "--preflight" in c]
-        self.assertEqual(len(commands), 2)
-        self.assertIn("cd /srv/elwids/private/releases/718d839 ", commands[1])
-        self.assertIn("releases/718d839-go/staged/tooling/release/ship.py", commands[1])
-        self.assertIn("--expect-current fd9259742b9e", commands[1])
+        self.assertEqual(len(commands), 1)
+        self.assertIn("cd /srv/elwids/private/releases/718d839 ", commands[0])
+        self.assertIn("releases/718d839/staged/tooling/release/ship.py", commands[0])
+        self.assertIn("--expect-current fd9259742b9e", commands[0])
 
     def test_a_preflight_that_does_not_pass_stops_the_ship(self):
         shell = FakeShell()
@@ -299,7 +292,7 @@ class Detaching(unittest.TestCase):
         shell.exits["ship.log"] = ["", "EXIT=0"]  # not shipped yet, then the ship's own line
         shell.route_count = "1"
         config = {**CONFIG, "PILOT_KEEP_ROUTE": "/sim/*"}
-        s = pilot_ship.Ship(shell, config, "main", "go", Path(tempfile.mkdtemp()), say=lambda line: None, sleep=lambda seconds: None)
+        s = pilot_ship.Ship(shell, config, "main", Path(tempfile.mkdtemp()), say=lambda line: None, sleep=lambda seconds: None)
         s.commit, s.running = COMMIT, RUNNING
         s.step_ship()
         keeper, ship_run = self.launches(shell)
@@ -337,12 +330,6 @@ class Detaching(unittest.TestCase):
 
 
 class StageRelease(unittest.TestCase):
-    def test_the_way_back_is_the_same_release_without_the_go_build(self):
-        manifest = {"commit": COMMIT, "api_build": "go", "images": {"API_IMAGE": "a", "API_GO_IMAGE": "b", "PORTAL_IMAGE": "c"}}
-        back = stage_release.way_back(manifest)
-        self.assertEqual(back, {"commit": COMMIT, "images": {"API_IMAGE": "a", "PORTAL_IMAGE": "c"}})
-        self.assertIn("api_build", manifest)  # the original is untouched
-
     def test_checks_come_from_the_release_running_now_go_folder_first(self):
         with tempfile.TemporaryDirectory() as folder:
             releases = Path(folder)
@@ -354,20 +341,16 @@ class StageRelease(unittest.TestCase):
             self.assertEqual(stage_release.previous_checks(releases, RUNNING), releases / "fd92597" / "checks.json")
             self.assertIsNone(stage_release.previous_checks(releases, "0000000" + "0" * 33))
 
-    def test_only_a_go_folder_has_a_twin(self):
-        self.assertEqual(stage_release.twin_directory(Path("/r/718d839-go")), Path("/r/718d839"))
-        self.assertIsNone(stage_release.twin_directory(Path("/r/718d839")))
-
-    def test_staging_a_go_release_makes_the_twin(self):
+    def test_staging_takes_the_manifests_and_the_running_releases_checks(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            private, release = root / "private", root / "private" / "releases" / "718d839-go"
+            private, release = root / "private", root / "private" / "releases" / "718d839"
             release.mkdir(parents=True)
             (private / "releases" / "fd92597-go").mkdir()
             (private / "releases" / "fd92597-go" / "checks.json").write_text('{"format": 1}')
             (private / "current-release.json").write_text(json.dumps({"commit": RUNNING}))
             (private / "application.env").write_text("A=1\n")
-            manifest = {"commit": COMMIT, "api_build": "go", "images": {"API_IMAGE": "a", "API_GO_IMAGE": "b"}}
+            manifest = {"commit": COMMIT, "images": {"API_IMAGE": "a"}}
             for name in ("release.json", "release-origin.json"):
                 (private / name).write_text(json.dumps(manifest))
             (release / "iot-os-source-718d839.tar.gz").write_text("archive")
@@ -383,12 +366,7 @@ class StageRelease(unittest.TestCase):
             self.assertEqual(json.loads((release / "release.json").read_text()), manifest)
             self.assertEqual((release / "checks.json").read_text(), '{"format": 1}')
             self.assertEqual(len(list(release.glob("before-*/application.env"))), 1)
-            twin = release.with_name("718d839")
-            self.assertNotIn("api_build", json.loads((twin / "release.json").read_text()))
-            self.assertNotIn("API_GO_IMAGE", json.loads((twin / "release-origin.json").read_text())["images"])
-            self.assertTrue((twin / "iot-os-source-718d839.tar.gz").is_file())
-            self.assertEqual((twin / "checks.json").read_text(), '{"format": 1}')
-            self.assertEqual(oct((twin / "release.json").stat().st_mode & 0o777), "0o600")
+            self.assertEqual(oct((release / "release.json").stat().st_mode & 0o777), "0o600")
 
     def test_a_failed_import_stops_the_staging(self):
         with tempfile.TemporaryDirectory() as folder:

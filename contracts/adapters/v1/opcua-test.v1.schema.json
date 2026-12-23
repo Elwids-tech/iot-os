@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/adapters/v1/opcua-test.v1.schema.json",
   "title": "OPC UA connection test",
-  "description": "What /opcua/test answers when the connection is made and signed in: the server's announced limits, the clock difference (server minus platform, milliseconds) and the security in use. A failure is opcua-failure.v1. Producer: services/adapters/lib/opcua/routes.cjs. Consumer: Connections in apps/api.",
+  "description": "What /opcua/test answers when the connection is made and signed in: the server's announced limits, the clock difference (server minus platform, milliseconds) and the security in use. A failure is opcua-failure.v1. Producer: services/adapters/lib/opcua/routes.cjs. Consumer: the API (apps/api-go/domain/adapters/connection.go).",
   "type": "object",
   "properties": {
     "connected": {

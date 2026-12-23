@@ -30,9 +30,9 @@ import (
 )
 
 // The PHP application's own answers are the measure of this one's (spec 041, research
-// R11). tooling/api-go/record-examples.php puts a cast of people and organizations in
-// the template database, sends the PHP application requests as them, and keeps each
-// request with its answer beside the cast. A test sends the same request here and
+// R11), kept from before it was removed (ADR-065): a cast of people and organizations is in
+// the template database, and each request the PHP application was sent as one of them is
+// beside the cast with its answer. A test sends the same request here and
 // compares: the status, the body, the headers a client can act on, and which cookies
 // were set.
 
@@ -188,7 +188,7 @@ func Recorded(t testing.TB, name string) Example {
 	}
 	example, ok := examples.byName[name]
 	if !ok {
-		t.Fatalf("no recorded example %q: see tooling/api-go/record-examples.php", name)
+		t.Fatalf("no recorded example %q: see docs/dev/testing.md", name)
 	}
 
 	return example

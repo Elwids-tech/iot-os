@@ -91,7 +91,7 @@ def main():
             client_run('psql', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE TABLE public.recovery_fixture (id integer primary key, payload text); INSERT INTO public.recovery_fixture VALUES (1, $$pilot-data$$)')
             compose('run', '--rm', '--no-deps', '-T', '-e', 'PGPASSWORD='+env['API_DB_PASSWORD'], 'db-client', 'psql', '-U', 'iot_api', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE TABLE public.api_fixture (id integer)')
             compose('run', '--rm', '--no-deps', '-T', '-e', 'PGPASSWORD='+env['RUNTIME_DB_PASSWORD'], 'db-client', 'psql', '-U', 'iot_runtime', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE TABLE device_runtime.runtime_fixture (id integer)')
-            # The Go build's own role (spec 041), created as a Go release creates it.
+            # The API's own role, created as a deploy creates it.
             client_run('psql', '-v', 'ON_ERROR_STOP=1', '-q', input=(RELEASE/'api-go-role.sql').read_text().replace('__API_GO_DB_PASSWORD__', env['API_GO_DB_PASSWORD']).encode())
             compose('run', '--rm', '--no-deps', '-T', '-e', 'PGPASSWORD='+env['API_GO_DB_PASSWORD'], 'db-client', 'psql', '-U', 'iot_api_go', '-v', 'ON_ERROR_STOP=1', '-c', 'CREATE TABLE api_go.go_fixture (id integer)')
             rejected = compose('run', '--rm', '--no-deps', '-T', '-e', 'PGPASSWORD=wrong-password', 'db-client', 'psql', '-U', 'iot_api', '-c', 'SELECT 1', check=False)

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """The last commit on main where one CI job passed.
 
-A push to main ran the PHP suite, about 17 minutes, whatever the push changed. The
-`changes` job of ci.yml asks this for the last commit where the suite passed on main,
-and tooling/ci/changed_areas.py then skips the suite when nothing it checks has changed
-since that commit.
+The `changes` job of ci.yml asks this for the last commit where a slow suite passed on
+main, and tooling/ci/changed_areas.py then skips the suite when nothing it checks has
+changed since that commit.
 
 It reads the finished CI runs of pushes to main, newest first, and prints the commit of
 the first one whose job passed. A run that was cancelled, or whose job failed or was
@@ -12,7 +11,7 @@ skipped, is passed over, so a red or unfinished suite is never taken as the base
 prints nothing when it finds no such run in the last 30 or cannot read them: any doubt
 runs the suite.
 
-    python3 tooling/ci/last_pass.py --repository owner/name --job "API (PostgreSQL)"
+    python3 tooling/ci/last_pass.py --repository owner/name --job "Runtime (Go)"
 
 The simulator tests are one step of the Tooling job, which passes when it skips them:
 `--step` asks for the last commit where that step ran and passed.

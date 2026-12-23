@@ -4,17 +4,17 @@ How people sign in, how organizations manage their members and roles, and how
 platform administrators set what each organization may use. Machine access is in
 [integrations](integrations.md).
 
-Code: [`Domain/Authentication`](../../apps/api/app/Domain/Authentication),
-[`Domain/Administration`](../../apps/api/app/Domain/Administration),
-[`Domain/Authorization`](../../apps/api/app/Domain/Authorization),
-[`Domain/Shared`](../../apps/api/app/Domain/Shared); portal
+Code: API [`domain/authentication`](../../apps/api-go/domain/authentication),
+[`domain/administration`](../../apps/api-go/domain/administration),
+[`domain/authorization`](../../apps/api-go/domain/authorization),
+[`domain/access`](../../apps/api-go/domain/access); portal
 [`src/members`](../../apps/portal/src/members), [`src/settings`](../../apps/portal/src/settings);
 admin [`apps/admin`](../../apps/admin); shared auth pages
 [`packages/auth`](../../packages/auth). Decision: [ADR-008](../adr/ADR-008-laravel-sanctum-authentication.md).
 
 ## Signing in
 
-The portal and admin use Laravel Sanctum's stateful sessions: an HTTP-only session
+The portal and admin use sessions: an HTTP-only session
 cookie plus CSRF protection (`/sanctum/csrf-cookie`). Browsers never hold bearer
 tokens. Allowed origins come from `SANCTUM_STATEFUL_DOMAINS` and
 `CORS_ALLOWED_ORIGINS`; change them together with the frontend URLs. Use the same
@@ -55,7 +55,7 @@ stays signed in for 30 days from sign-in, however long it sits idle
   and sets the `iot_kept` cookie (`{uuid}.{secret}`, encrypted, HttpOnly, on the
   session's domain with its Secure and SameSite flags). Only the secret's SHA-256 is
   stored.
-- `ResumeKeptSignIn`, in the `api` middleware group after Sanctum's stateful middleware,
+- `ResumeKept` ([`kept.go`](../../apps/api-go/domain/authentication/kept.go)), which runs right after the session,
   signs a portal or admin request that has lost its session back in from a live
   record, and signs a session out as soon as its record has ended or expired. It
   ignores bearer tokens and requests that are not from a stateful frontend.
@@ -77,9 +77,10 @@ A person can turn on two-step sign-in, with codes from an authenticator app and
 one-time recovery codes. A right password then only starts a pending sign-in; the
 session begins after a valid code
 ([spec 034](../../specs/034-two-factor-passkeys/spec.md),
-[ADR-048](../adr/ADR-048-two-step-sign-in-and-passkeys.md)). Fortify supplies the
-actions and the code check; its routes are off, and the `Authentication` domain's
-routes call them.
+[ADR-048](../adr/ADR-048-two-step-sign-in-and-passkeys.md)). Code:
+[`enrolment.go`](../../apps/api-go/domain/authentication/enrolment.go),
+[`challenge.go`](../../apps/api-go/domain/authentication/challenge.go) and
+[`codes.go`](../../apps/api-go/domain/authentication/codes.go).
 
 - **Setup.** `POST /api/v1/me/two-step` returns a QR code (SVG), the setup key and the
   `otpauth://` URL. Starting again replaces an unconfirmed secret. Two-step takes
@@ -92,11 +93,10 @@ routes call them.
   `202 {"two_step_required": true, "expires_in": 300, "methods": [...]}` and stores
   `two_step.pending` in the session (who, **Keep me signed in**, expiry, wrong codes).
   `POST /api/v1/auth/two-step` takes `code` or `recovery_code`:
-  - a valid one starts the session through `CompleteSignIn`, the same path as a
+  - a valid one starts the session through `completeSignIn`, the same path as a
     password-only sign-in, which also issues the kept sign-in;
   - codes from the previous and next 30-second step are accepted, and a code that
-    signed the person in is refused for the rest of its window
-    (`PerUserTwoFactorProvider` keys the replay check by secret, not by code alone);
+    signed the person in is refused for the rest of its window;
   - five wrong codes, or 5 minutes, end the pending sign-in (`422`, `errors.pending`);
   - code attempts count toward the `login` limiter's per-account and per-address keys,
     so a password and four codes use up a minute's five tries.
@@ -105,7 +105,7 @@ routes call them.
   turning two-step off answer `423` without it.
 - **Other sign-ins end.** Turning two-step on or off and new recovery codes end the
   person's other database sessions, kept sign-ins (`two_step_changed`) and their push
-  devices. The browser making the change stays signed in (`EndSignIns::elsewhere`).
+  devices. The browser making the change stays signed in (`endSignInsElsewhere`).
 - **A password reset** never turns two-step off; the next sign-in still asks for a
   code.
 - **Notices.** Each change, and each sign-in with a recovery code, emails the person
@@ -143,8 +143,9 @@ values `enabled` ("On") and `not_set_up` ("Not set up"). The help guide is
 A person can add passkeys and sign in with one alone: the browser checks their
 fingerprint, face or screen lock, and the passkey counts as both steps
 ([spec 034](../../specs/034-two-factor-passkeys/spec.md) US2,
-[ADR-048](../adr/ADR-048-two-step-sign-in-and-passkeys.md)). `laravel/passkeys`
-(through Fortify) supplies the WebAuthn actions behind our own routes; the browser
+[ADR-048](../adr/ADR-048-two-step-sign-in-and-passkeys.md)). The API checks
+them in [`passkeys.go`](../../apps/api-go/domain/authentication/passkeys.go) with
+[`go-webauthn`](https://github.com/go-webauthn/webauthn); the browser
 side is `@laravel/passkeys`.
 
 - **Relying party.** Passkeys are bound to `PASSKEYS_RP_ID`, the parent domain of the
@@ -161,14 +162,13 @@ side is `@laravel/passkeys`.
   only second step is a passkey from another domain is refused after a right password
   (`403 second_step_elsewhere`): the password alone never starts their session.
 - **When they are offered.** Only when both front-end URLs are `https`, or their host
-  is `localhost` (`PasskeyAvailability`). Otherwise every passkey route answers `404`,
+  is `localhost`. Otherwise every passkey route answers `404`,
   `GET /api/v1/me/security` says `unavailable_reason: "not_https"`, the sign-in pages
   hide the button, and existing passkeys no longer count toward two-step.
 - **Sign-in.** `GET /api/v1/auth/passkeys/options` keeps WebAuthn request options in
   the session; `POST /api/v1/auth/passkeys` takes the browser's assertion and
-  `remember`. A valid one starts the session through `CompleteSignIn`, like every other
-  sign-in, so **Keep me signed in** issues a kept sign-in and never Laravel's remember
-  token. It also replaces a pending password sign-in, and the password step's `202`
+  `remember`. A valid one starts the session through `completeSignIn`, like every other
+  sign-in, so **Keep me signed in** issues a kept sign-in. It also replaces a pending password sign-in, and the password step's `202`
   lists `passkey` in `methods` for a person with two-step on who has a passkey. Both
   routes allow 6 requests a minute per address, each counted on its own.
 - **Adding and removing.** `GET /api/v1/me/passkeys/options`, `POST /api/v1/me/passkeys`
@@ -206,11 +206,11 @@ Two-step sign-in is required for every super administrator and every person with
 requires it (spec 034, FR-020 to FR-023). A person in several organizations is
 required everywhere if any one of them requires it.
 
-- **Who.** `User::twoStepRequirement()` lists the reasons: `"platform"`, and each
+- **Who.** `secondStepOf` ([`twostep.go`](../../apps/api-go/domain/authentication/twostep.go)) lists the reasons: `"platform"`, and each
   requiring organization by UUID and name. `GET /api/v1/me/security` reports them as
   `required` and `required_by`. It is read on every call, with no caching, so a change
   takes effect on the person's next request.
-- **The gate.** `RequireTwoStep` runs in the `api` group after `auth:sanctum`. A
+- **The gate.** `SetUp` ([`twostep.go`](../../apps/api-go/domain/authentication/twostep.go)) runs after the sign-in check. A
   person who is required and has no second step set up gets
   `403 {"code": "two_step_setup_required"}` from every session route except `me`,
   `me/security`, `me/two-step*`, `me/passkeys*`, `auth/confirm-password`,
@@ -219,10 +219,9 @@ required everywhere if any one of them requires it.
     public routes never get this response.
   - It reads the person's own two-step columns first, so people who have two-step set
     up cost no extra query.
-  - Passport's authorize page (an agent connecting) redirects to the portal's setup
+  - The OAuth authorize page (an agent connecting) redirects to the portal's setup
     instead.
-  - The contract lists the `403` on every session operation outside that list
-    (`SecurityTransformer`).
+  - The contract lists the `403` on every session operation outside that list.
 - **It stays on.** `DELETE /api/v1/me/two-step` answers `409 two_step_required` while
   the person is required. An unconfirmed setup can still be discarded. When nobody
   requires it any more, the person may turn it off; nothing is turned off for them.
@@ -272,19 +271,19 @@ A super administrator can sign in as someone else to see the portal as they do.
   portal. Only super administrators can start it (`403` otherwise). Themselves, another
   super administrator, or a second impersonation answer `422`.
 - **One shared session.** The admin app and the portal share the API session, so
-  impersonation lives in it (`Impersonation`, session key `impersonation`), and nothing
+  impersonation lives in it (session key `impersonation`), and nothing
   else stores it. While impersonating, the admin app shows only **Leave impersonation**
   and **Open portal**.
 - **Leaving.** The portal shows a banner on every page, and the sidebar's user menu
   has **Leave impersonation**. `DELETE /api/v1/auth/impersonation` signs the super
   administrator back in and answers `return_url`, which the app opens. A return address
-  outside the platform's own apps (`app.admin_url` and Sanctum's stateful hosts) falls
+  outside the platform's own apps (`ADMIN_FRONTEND_URL` and `SANCTUM_STATEFUL_DOMAINS`) falls
   back to the admin home. A super administrator who lost the role meanwhile is signed
   out instead.
 - **The person's security stays theirs.** Their two-step setup is not required, and a
   password the super administrator confirmed earlier does not carry over. Two-step,
   passkeys, password confirmation and agent consent answer `403 impersonating`
-  (`RestrictImpersonation`). The browser does not sync push subscriptions for them.
+  (`authentication.Personal`). The browser does not sync push subscriptions for them.
 - **Audit.** `user.impersonation_started` and `user.impersonation_ended` are recorded
   against the super administrator. Events recorded as the person meanwhile carry
   `impersonated_by` with the super administrator's id.
@@ -295,7 +294,7 @@ A super administrator can sign in as someone else to see the portal as they do.
 A person can sign up for their own organization when platform staff open sign-up
 ([spec 035](../../specs/035-self-sign-up/spec.md),
 [ADR-049](../adr/ADR-049-self-sign-up.md)). Code:
-[`Domain/SignUp`](../../apps/api/app/Domain/SignUp).
+[`domain/signup`](../../apps/api-go/domain/signup).
 
 - **Closed by default.** `sign_up_settings` holds one row: `open` (false), `free_beta`
   (true), `notify_push` (true), `notify_email` (false) and `daily_limit` (50), with a
@@ -305,7 +304,7 @@ A person can sign up for their own organization when platform staff open sign-up
   `capabilities.manage_sign_up` to super administrators.
 - **The form.** `GET /api/v1/sign-up` returns `open`, `free_beta`, `password_min` and,
   while open, a `form_token`. `POST /api/v1/sign-up` takes `name` (up to 120),
-  `email`, `password` with `password_confirmation` (`Password::defaults()`: 12 to 256
+  `email`, `password` with `password_confirmation` (12 to 256
   characters), `organization_name` (2 to 80), `form_token` and the hidden `website`.
   Names may not contain `<`, `>`, `://` or `www.`. A closed sign-up answers
   `403 sign_up_closed` before checking anything.
@@ -321,22 +320,18 @@ A person can sign up for their own organization when platform staff open sign-up
   sign-up and stops the old one: not within 60 seconds of the last, and 5 an hour.
 - **Opening the link.** `POST /api/v1/sign-up/confirm` with the `token` creates, in
   one transaction with the row locked:
-  - the person (`email_verified_at` now), through `forceFill`, since `is_super_admin`
-    is mass-assignable on `User`;
-  - a billing account named after the organization with their email as contact
-    (`BillingAccounts::create`), with the person as its owner (`addOwner`);
-  - the organization under it, through `OwnerOrganizations::create`, which checks the
-    account's `organizations` allowance (1 with no plan) and makes the person
-    Organization Admin.
+  - the person (`email_verified_at` now);
+  - a billing account named after the organization with their email as contact,
+    with the person as its owner;
+  - the organization under it, with the person as its Organization Admin.
 
-  It then logs `sign_up.completed`, queues `SignUpWelcome`, and dispatches
-  `SignUpCompleted` after commit. A used link answers `410 used`, an expired one
+  It then logs `sign_up.completed` and queues the welcome mail. A used link answers `410 used`, an expired one
   `410 expired`, an unknown or replaced one `404`, and an address that got an account
   meanwhile `409 account_exists` (the sign-up is then `refused`). Links work while
   sign-up is closed.
 - **Who is signed in.** Only the browser whose session holds the sign-up, once
   (`signed_in_at`), within 60 minutes of completion, and only when the person has no
-  second step. It goes through `CompleteSignIn`, like every other sign-in. Any other
+  second step. It goes through `completeSignIn`, like every other sign-in. Any other
   browser gets `signed_in: false` and signs in with the password. The waiting page polls
   `GET /api/v1/sign-up/status`, which answers `waiting` (with `resend_after`),
   `completed` (signing the browser in as above) or `refused`, and `404` without a
@@ -351,7 +346,7 @@ A person can sign up for their own organization when platform staff open sign-up
   - A filled `website`, or a `form_token` that is missing, forged, under 3 seconds or
     over 2 hours old, answers a generic `422` on `errors.form`.
   - Sign-ups started today (UTC), waiting or completed, at `daily_limit` answer
-    `503 sign_up_paused` with `retry_after`, and dispatch `SignUpsPaused` once a day.
+    `503 sign_up_paused` with `retry_after`.
   - Refusals are stored as `refused` with the reason and no password, for review.
 - **The list.** `GET /api/v1/admin/sign-ups`
   (`PlatformAdministration.manage-organizations`) lists sign-ups newest first, with
@@ -374,7 +369,7 @@ Both sign-in pages link to **Forgot password?**, hosted by the portal at
   single-use.
 - Passwords need 12–256 characters. A reset rotates the remember token, deletes
   the person's database sessions, ends every kept sign-in, revokes their agent
-  connections with those connections' Passport access and refresh tokens, and requires
+  connections with those connections' access and refresh tokens, and requires
   a fresh sign-in.
 - Reset mail goes through the `alerts` queue and `alerts-worker`; notification
   preferences never suppress it. Queued mail is encrypted with `APP_KEY`, so API and
@@ -401,7 +396,7 @@ Permissions are enums under each domain's `Permissions/` directory:
 
 Built-in roles: **Organization Admin** (always holds exactly the organization's
 ceiling), **Moderator** and **Member**, defined in
-[`OrganizationRoleName`](../../apps/api/app/Domain/Authorization/Enums/OrganizationRoleName.php).
+[`defaultroles.go`](../../apps/api-go/domain/administration/defaultroles.go).
 Custom roles can bundle any grantable permissions.
 
 ### Permission ceiling
@@ -416,16 +411,17 @@ Platform administrators edit it in admin under **Organizations → Permissions**
   selected.
 
 Narrowing the ceiling removes dropped permissions from every role in the same
-transaction. Widening re-grants nothing except to Organization Admin. A migration or
-seeder that grants new tenant permissions to existing roles must reconcile
-restricted organizations afterwards
-([`OrganizationPermissionCeiling::reconcile`](../../apps/api/app/Domain/Administration/Services/OrganizationPermissionCeiling.php)).
+transaction. Widening re-grants nothing except to Organization Admin
+([`platformorganizations.go`](../../apps/api-go/domain/administration/platformorganizations.go)). A new permission is
+added to [`permissions.go`](../../apps/api-go/domain/authorization/permissions.go), and a migration in
+[`database/platform`](../../apps/api-go/database/platform/platform.go) gives it to the roles that should hold
+it; that migration must keep the roles of restricted organizations inside their ceiling.
 
 ### No escalation
 
 Platform administrators can grant the whole ceiling. Anyone else can grant only
 permissions that are inside the ceiling **and held by them** in that organization
-([`OrganizationGrants`](../../apps/api/app/Domain/Administration/Services/OrganizationGrants.php)):
+([`grants.go`](../../apps/api-go/domain/administration/grants.go)):
 
 | Action | Requires | Also requires |
 | --- | --- | --- |
@@ -448,7 +444,7 @@ names, and the change is logged as `organization.updated`. **Settings → Member
 permissions you don't hold are shown locked. **Settings → Roles** edits built-in and
 custom roles with the shared permission matrix; Organization Admin is read-only.
 Accepting an invitation links straight into the organization and queues a welcome
-email ([`OrganizationWelcomeNotification`](../../apps/api/app/Domain/Administration/Notifications/OrganizationWelcomeNotification.php))
+email (`Welcome` in [`accept.go`](../../apps/api-go/domain/administration/accept.go))
 on the `alerts` queue after the acceptance commits. It describes only what the
 person's roles there allow, read when `alerts-worker` sends it, links to the
 organization's Home and is skipped if they have left the organization by then.
@@ -567,7 +563,7 @@ does it from the command line
 - **Routes.** `POST /api/v1/admin/users/{user_id}/two-step/reset` (`reason`; `204`,
   `403`, `404` for an unknown user, `422` without a reason). `GET /api/v1/admin/users`
   returns `two_step_enabled` and `passkey_count` for each user.
-- **Console.** `php artisan auth:reset-two-step {email} --reason="…"` performs the same
+- **Console.** `/app/api auth:reset-two-step {email} --reason="…"` in the API container performs the same
   reset with no causer and `source: console`. It fails for an unknown email and
   without a reason. The [incident runbook](../ops/incident-runbook.md#lock-out-reset)
   says how to check the person's identity first.
@@ -579,7 +575,7 @@ does it from the command line
 **Devices** column shows which organizations are empty.
 
 Deletion is refused while the organization holds anything that is still people's work
-or that lives outside Laravel's database and has no teardown yet: devices (archived
+or that lives outside the platform's database and has no teardown yet: devices (archived
 ones too), broker connections, gateways, adapter runtimes and device adapters, device
 profiles (soft-deleted ones too), automations, integrations, geofences, or an
 assistant reply still running. The dialog lists each blocker with its count.
@@ -589,15 +585,15 @@ removes, in one transaction:
 - memberships (accounts stay), roles and their assignments, and invitations;
 - the permission ceiling, dashboards, sites, and automation and retention settings;
 - notification events and audit events;
-- AI-agent connections, whose Passport tokens are revoked first;
-- assistant conversations, with their stored files and SDK rows.
+- AI-agent connections, whose tokens are revoked first;
+- assistant conversations, with their stored files.
 
 One `organization.deleted` audit event, with no organization, records who deleted
 which one (uuid, name and slug). The slug can then be reused. There is no restore:
 recover from a checkpoint.
 
-`OrganizationDeletion` holds the classification. `OrganizationDeletionInventoryTest`
-fails when a foreign key to `organizations` neither cascades nor appears there.
+[`platformdeletion.go`](../../apps/api-go/domain/administration/platformdeletion.go) holds the classification.
+`Test_organization_deletion_EveryKeyToOrganizationsIsDealtWith` fails when a foreign key to `organizations` neither cascades nor appears there.
 
 Routes are under `/api/v1/admin` and mostly need
 `PlatformAdministration.manage-organizations`. Creating, renaming and deleting roles,
@@ -608,7 +604,7 @@ with a count) and `DELETE organizations/{uuid}?slug=<slug>` (204, 409 with
 `blockers`, or 422 for a wrong slug).
 
 The first administrator of a new deployment is created with
-`php artisan deployment:administrator EMAIL --output=<new private file>`
+`/app/api deployment:administrator EMAIL --output=<new private file>`
 ([release](../ops/release.md)); further super administrators are added from admin.
 
 ### Billing accounts

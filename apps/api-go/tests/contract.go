@@ -18,17 +18,38 @@ var schemas sync.Map
 func InternalSchema(t testing.TB, relative string) *jsonschema.Schema {
 	t.Helper()
 
-	path := filepath.Join(Root(), "contracts", "internal", filepath.FromSlash(relative))
+	return SharedSchema(t, "internal/"+relative)
+}
+
+// SharedSchema compiles a schema under contracts, with the ones it names.
+func SharedSchema(t testing.TB, relative string) *jsonschema.Schema {
+	t.Helper()
+
+	path := filepath.Join(Root(), "contracts", filepath.FromSlash(relative))
 	if cached, ok := schemas.Load(path); ok {
 		return cached.(*jsonschema.Schema)
 	}
-	schema, err := jsonschema.NewCompiler().Compile(path)
+	compiler := jsonschema.NewCompiler()
+	compiler.UseLoader(contracts{})
+	schema, err := compiler.Compile("file://" + filepath.ToSlash(path))
 	if err != nil {
 		t.Fatalf("compiling %s: %v", relative, err)
 	}
 	schemas.Store(path, schema)
 
 	return schema
+}
+
+// contracts loads a schema another one names by its $id, which is an address no server
+// answers, from the folder it stands for.
+type contracts struct{ jsonschema.FileLoader }
+
+func (l contracts) Load(url string) (any, error) {
+	if path, ok := strings.CutPrefix(url, "https://iot-os.local/contracts/"); ok {
+		url = "file://" + filepath.ToSlash(filepath.Join(Root(), "contracts", path))
+	}
+
+	return l.FileLoader.Load(url)
 }
 
 // AssertConforms fails the test unless the JSON text validates against the schema.

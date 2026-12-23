@@ -1,7 +1,6 @@
 name: API (Go)
-# The Laravel Go build of the API (spec 041, ADR-057). CI calls this when a pull
-# request touches what the build is made from; the nightly run catches a new advisory
-# against a dependency nobody changed.
+# The API (apps/api-go, ADR-065). CI calls this when a pull request touches what it is
+# made from; the nightly run catches a new advisory against a dependency nobody changed.
 on:
   workflow_call:
   workflow_dispatch:
@@ -47,24 +46,6 @@ jobs:
           cache-dependency-path: |
             apps/api-go/go.sum
             services/runtime/go.sum
-      # Some tests hand PHP what this build wrote (the carry-over, tokens, secrets,
-      # passkeys), and prepare-test-db runs PHP migrations newer than the frozen answers.
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
-        with:
-          php-version: '8.4'
-          extensions: pdo_pgsql, pcntl, bcmath, gd
-          coverage: none
-      - name: Locate the Composer cache
-        id: composer-cache
-        working-directory: apps/api
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-${{ hashFiles('apps/api/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-      - working-directory: apps/api
-        run: composer install --no-interaction --no-progress --prefer-dist
       # Nothing compiles without what this writes (internal/buildinfo/buildinfo.json).
       - name: Pre-build step
         working-directory: .
@@ -82,10 +63,23 @@ jobs:
       - run: go mod verify
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-      - name: The operation hash and the progress check's own tests
+      - name: The contract tooling's own tests
         working-directory: .
-        run: node --test tooling/api-go/operation-hash.test.mjs tooling/api-conformance.test.mjs
-      # pdfinfo reads the assistant's PDF sources in both builds; the runner's file
+        run: node --test tooling/api-go/operation-hash.test.mjs tooling/api-conformance.test.mjs tooling/contracts/check-openapi.test.mjs
+      # The public contract (ADR-016): complete, in order, and with no more operations
+      # whose answers are not described than main has.
+      - name: The public contract
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git fetch --depth=1 origin main
+            node tooling/contracts/check-openapi.mjs --base origin/main
+          else
+            node tooling/contracts/check-openapi.mjs
+          fi
+      # pdfinfo reads the assistant's PDF sources; the runner's file
       # command names the rest.
       - name: poppler-utils
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends poppler-utils
@@ -93,17 +87,15 @@ jobs:
         working-directory: .
         run: tooling/api-go/prepare-test-db
       - run: go test -count=1 ./...
-      # The progress check (specs/041-laravel-go-api/contracts/conformance.md): fails on
-      # an operation that is open and wrong and, in a pull request, on one that left
-      # the gate list. One whose contract moved is closed, not wrong, and is let through.
-      - name: Progress check
+      # Every operation of the contract is served, and every answer the tests got was as the
+      # contract says (specs/041-laravel-go-api/contracts/conformance.md).
+      - name: Conformance
         working-directory: .
         env:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            git fetch --depth=1 origin main
-            node tooling/api-conformance.mjs --report --against origin/main --allow-behind
+            node tooling/api-conformance.mjs --report --against origin/main
           else
             node tooling/api-conformance.mjs --report
           fi
@@ -115,4 +107,4 @@ jobs:
           if-no-files-found: ignore
       - name: The image builds
         working-directory: .
-        run: docker build -f deploy/docker/api-go/Dockerfile -t iot-api-go:ci .
+        run: docker build -f deploy/docker/api/Dockerfile --target api -t iot-api:ci .

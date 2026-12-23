@@ -1,6 +1,6 @@
 # ADR-060: New Work Lands in the Go Build Only
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-065](ADR-065-php-retired.md): there is one build
 **Date:** 2026-12-18
 **Amends:** [ADR-057](ADR-057-laravel-go-api-build.md) (where feature work lands while
 both builds exist)

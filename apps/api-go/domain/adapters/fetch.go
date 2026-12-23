@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -47,27 +48,37 @@ func FetchNow(r *web.Request) *web.Response {
 	if adapter.sourceType() != "poll" {
 		return api.Message(http.StatusUnprocessableEntity, "Fetch now is for HTTP polling sources.")
 	}
-	refused, wait, err := api.Attempt(r, "adapter-fetch:"+strconv.FormatInt(adapter.ID, 10), api.PerMinute(6, "adapter", nil))
+	result, refusedBy, err := fetchNow(r.Context(), adapter)
+	if refusedBy != nil || err != nil {
+		return answered(refusedBy, err)
+	}
+
+	return data(result)
+}
+
+// fetchNow is PollingService::fetch of a polling source: what its API answered, and the
+// data source's health told of it.
+func fetchNow(ctx context.Context, adapter *adapterRow) (*php.Object, *web.Response, error) {
+	refused, wait, err := api.Attempt(ctx, "adapter-fetch:"+strconv.FormatInt(adapter.ID, 10), api.PerMinute(6, "adapter", nil))
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	if refused {
 		seconds := strconv.Itoa(wait)
 
-		return api.Message(http.StatusTooManyRequests, "Fetch now is limited to 6 a minute. Try again in "+seconds+" seconds.").WithHeader("Retry-After", seconds)
+		return nil, api.Message(http.StatusTooManyRequests, "Fetch now is limited to 6 a minute. Try again in "+seconds+" seconds.").WithHeader("Retry-After", seconds), nil
 	}
-	ctx := r.Context()
 	source := adapter.source()
 	cursor := get(get(stored(adapter.PollState), "cursor"), "value")
 	if cursor == nil {
 		// `$source['cursor']['kind']` where there is none is a PHP warning, a 500.
 		settings, isArray := php.ObjectOf(get(source, "cursor"))
 		if !isArray {
-			return web.Fail(errNoCursor)
+			return nil, nil, errNoCursor
 		}
 		kind, named := settings.Get("kind")
 		if !named {
-			return web.Fail(errNoCursor)
+			return nil, nil, errNoCursor
 		}
 		if kind != "token" {
 			lookback := int64(3600)
@@ -87,7 +98,7 @@ func FetchNow(r *web.Request) *web.Response {
 	}
 	secrets, err := adapter.secrets(ctx)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	sent := spread(source)
 	for _, key := range secrets.Keys {
@@ -102,7 +113,7 @@ func FetchNow(r *web.Request) *web.Response {
 	body.Set("cursor", cursor)
 	answer, refusedBy, err := manager.Post(ctx, "/poll-test", body)
 	if refusedBy != nil || err != nil {
-		return answered(refusedBy, err)
+		return nil, refusedBy, err
 	}
 	result := spread(answer)
 	result.Set("headers", asObject(get(result, "headers")))
@@ -128,10 +139,10 @@ func FetchNow(r *web.Request) *web.Response {
 	health := adapter.health()
 	health.Set("last_fetch", fetched)
 	if _, err := db.Exec(ctx, `update public.device_adapters set health = ?, updated_at = ? where id = ?`, document(health), wall(nowIn(ctx)), adapter.ID); err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 
-	return data(result)
+	return result, nil, nil
 }
 
 // ConnectionTest answers POST .../device-adapters/{adapter}/connection-test: a platform

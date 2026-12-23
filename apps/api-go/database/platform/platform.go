@@ -1,0 +1,140 @@
+// Package platform holds the migrations of the platform's schema, `public`, and brings a
+// database up to date with them. They run as the role that owns the database
+// (`platform:migrate`), never as the application's own role, which cannot change
+// `public`: a fault in a request handler cannot drop a table.
+//
+// The PHP application owned this schema until 2026-12. What its migrations made is
+// baseline.sql, and the names of the migrations it ran stay in public.migrations, where
+// this application goes on recording its own.
+package platform
+
+import (
+	"context"
+	_ "embed"
+	"fmt"
+	"slices"
+
+	"go.laravel.com/db"
+
+	"app/domain/authorization"
+)
+
+// All are the migrations of `public` since the baseline. A name starts with a timestamp
+// later than Baseline's, and a migration that has been released is never edited.
+var All = []db.Migration{}
+
+// Baseline is the last migration baseline.sql holds. A database must have run it before
+// any of All.
+const Baseline = "2026_12_21_000100_agent_connections_reach"
+
+//go:embed baseline.sql
+var baseline string
+
+// Newest is the name of the migration a database must have run for this build.
+func Newest() string {
+	newest := Baseline
+	for _, migration := range All {
+		newest = max(newest, migration.Name)
+	}
+
+	return newest
+}
+
+// Migrate brings the database conn is connected to up to date: an empty one gets the
+// baseline, then every migration it has not run follows, then the permissions this build
+// names. conn's search path must start with `public`. say is told what is done.
+func Migrate(ctx context.Context, conn *db.DB, say func(string)) error {
+	ctx = conn.Context(ctx)
+	if err := start(ctx, say); err != nil {
+		return err
+	}
+	ran, err := db.Migrator{DB: conn, Migrations: All, Starting: func(name string) { say("migrating " + name) }}.Migrate(ctx)
+	if err != nil {
+		return err
+	}
+	if ran == 0 {
+		say("no migration was pending")
+	}
+
+	return db.Transaction(ctx, writePermissions)
+}
+
+// start loads the baseline into an empty database, and refuses one that is older.
+func start(ctx context.Context, say func(string)) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		// Two deployments at once: the second waits, then finds the tables.
+		if _, err := db.Exec(ctx, "select pg_advisory_xact_lock(hashtext('platform-baseline'))"); err != nil {
+			return err
+		}
+		known, err := db.SelectOne[bool](ctx, "select to_regclass('public.migrations') is not null")
+		if err != nil {
+			return err
+		}
+		if known {
+			reached, err := db.SelectOne[bool](ctx, "select exists (select 1 from public.migrations where migration = ?)", Baseline)
+			if err == nil && !reached {
+				err = fmt.Errorf("the database is older than %s, the last migration of the PHP application: deploy the last release that has it first", Baseline)
+			}
+
+			return err
+		}
+		used, err := db.SelectOne[bool](ctx, "select to_regclass('public.users') is not null")
+		if err != nil {
+			return err
+		}
+		if used {
+			return fmt.Errorf("the database has tables and no record of its migrations: refusing to guess what it holds")
+		}
+
+		say("loading the baseline")
+		// Asked first, since a role that may not create one is refused even where it exists.
+		for _, step := range []struct{ exists, create string }{
+			{"select exists (select 1 from pg_extension where extname = 'pg_trgm')", "create extension pg_trgm with schema public"},
+			{"select exists (select 1 from pg_namespace where nspname = 'api_go')", "create schema api_go"},
+		} {
+			exists, err := db.SelectOne[bool](ctx, step.exists)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				if _, err := db.Exec(ctx, step.create); err != nil {
+					return err
+				}
+			}
+		}
+		_, err = db.Exec(ctx, baseline)
+
+		return err
+	})
+}
+
+// guards are the names a permission is kept under: `sanctum` holds the same list as `web`
+// because the PHP application's tokens looked there, and roles may still name it.
+var guards = []string{"web", "sanctum"}
+
+// writePermissions adds the permissions this build names and the database lacks, and puts
+// each in its group.
+func writePermissions(ctx context.Context) error {
+	for _, permission := range authorization.All {
+		for _, guard := range guards {
+			if _, err := db.Exec(ctx, `insert into public.permissions (name, guard_name, "group", created_at, updated_at) values (?, ?, ?, date_trunc('second', now() at time zone 'UTC'), date_trunc('second', now() at time zone 'UTC'))
+				on conflict (name, guard_name) do update set "group" = excluded."group", updated_at = excluded.updated_at
+				where permissions."group" is distinct from excluded."group"`, permission.Name, guard, permission.Group); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+// Names are the baseline's last migration and every one since, in the order they run.
+func Names() []string {
+	names := []string{Baseline}
+	for _, migration := range All {
+		names = append(names, migration.Name)
+	}
+	slices.Sort(names)
+
+	return names
+}

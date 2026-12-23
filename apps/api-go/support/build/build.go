@@ -3,8 +3,8 @@
 //
 // public.api_build holds one row naming the application that owns the database. Only
 // api:claim writes it. Every API, worker and scheduler process reads it and stops when
-// the owner is the other application. The PHP application carries the same code in
-// apps/api/app/Support/Build; the two must agree on every name in this file.
+// the owner is the other application: the PHP one, removed in 2026-12 (ADR-065), which a
+// database or a release from before then may still name.
 package build
 
 import (
@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
+	"app/database/platform"
 	"app/internal/buildinfo"
 )
 
@@ -131,7 +132,7 @@ func Inform(owner string, open int) Information {
 	return Information{
 		Implementation: Implementation,
 		Owner:          owner,
-		Schema:         info.Schema,
+		Schema:         platform.Newest(),
 		Contract:       info.Contract,
 		Operations:     Operations{Open: open, Total: len(info.Operations)},
 	}

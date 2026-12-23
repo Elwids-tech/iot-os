@@ -10,7 +10,7 @@ on:
     paths:
       - apps/docs/**
       - contracts/**
-      - apps/api/resources/help/**
+      - apps/api-go/resources/help/**
       - packages/integration-sdk/**
       - packages/ui/**
       - tooling/simulators/**

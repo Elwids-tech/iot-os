@@ -7,12 +7,10 @@ services:
     environment:
       IOT_WEBHOOK_LOCAL_SINK_ENABLED: "true"
   webhook-sink:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/api/Dockerfile
-    entrypoint: ["php", "-S", "0.0.0.0:8080", "/var/www/html/resources/webhook-verification/router.php"]
-    environment:
-      APP_ENV: local
+    image: node:22-alpine
+    command: ["node", "/webhook-sink.mjs"]
+    volumes:
+      - ./webhook-sink.mjs:/webhook-sink.mjs:ro
     restart: "no"
     networks:
       - internal

@@ -23,13 +23,11 @@ x-api-env: &api-env
   ADMIN_FRONTEND_URL: https://admin.${DOMAIN}
   LOG_CHANNEL: stderr
   LOG_LEVEL: info
-  LOG_STDERR_FORMATTER: Monolog\Formatter\JsonFormatter
-  DB_CONNECTION: pgsql
-  DB_HOST: ${DATABASE_HOST:-timescaledb}
-  DB_PORT: "5432"
-  DB_DATABASE: iot
-  DB_USERNAME: iot_api
-  DB_PASSWORD: ${API_DB_PASSWORD:?}
+  SERVER_HOST: 0.0.0.0
+  SERVER_PORT: "8000"
+  # The application's own role: rows in `public` and `device_runtime`, structure in
+  # `api_go` only (api-go-role.sql). The password is 64 hex characters, safe in a URL.
+  DATABASE_URL: postgres://iot_api_go:${API_GO_DB_PASSWORD:?}@${DATABASE_HOST:-timescaledb}:5432/iot?sslmode=disable
   SESSION_DRIVER: database
   CACHE_STORE: database
   QUEUE_CONNECTION: database
@@ -108,9 +106,11 @@ x-api-env: &api-env
 x-api: &api
   <<: *service
   image: ${API_IMAGE:?}
+  # www-data: the files under STATE_DIR/app have been this user's since the PHP releases.
+  user: "33:33"
   environment: *api-env
   volumes:
-    - ${STATE_DIR:?}/app:/var/www/html/storage
+    - ${STATE_DIR:?}/app:/app/storage
   mem_limit: 384m
   stop_grace_period: 150s
 
@@ -139,8 +139,6 @@ services:
     networks: [private, edge]
   api:
     <<: *api
-    # 24 PHP-FPM workers (deploy/docker/api/php-fpm.release.conf), ten of them
-    # possibly held by telemetry streams (spec 030, docs/ops/release.md).
     mem_limit: 768m
   api-web:
     <<: *service
@@ -172,45 +170,47 @@ services:
     <<: *api
     profiles: [tools]
     restart: "no"
-    command: ["php", "artisan", "migrate", "--force"]
+    # Brings the platform's schema and permissions up to date as the role that owns
+    # `public`; the API's own role may not. One-off commands of a release run here too.
+    environment:
+      <<: *api-env
+      DATABASE_URL: postgres://iot_api:${API_DB_PASSWORD:?}@${DATABASE_HOST:-timescaledb}:5432/iot?sslmode=disable
+    command: ["/app/api", "platform:migrate"]
   default-worker:
     <<: *api
     stop_signal: SIGTERM
     environment: {<<: *api-env, IOT_WORKER_NAME: default}
-    command: ["php", "artisan", "queue:work", "database", "--queue=default", "--sleep=2", "--timeout=60", "--max-time=3600"]
+    command: ["/app/api", "queue:work", "--queue=default", "--sleep=2", "--max-time=3600"]
     mem_limit: 160m
   alerts-worker:
     <<: *api
     stop_signal: SIGTERM
     environment: {<<: *api-env, IOT_WORKER_NAME: alerts}
-    command: ["php", "artisan", "queue:work", "alerts", "--queue=alerts", "--sleep=2", "--timeout=30", "--max-time=3600"]
+    command: ["/app/api", "queue:work", "--queue=alerts", "--sleep=1", "--max-time=3600"]
     mem_limit: 128m
   assistant-worker:
     <<: *api
     stop_signal: SIGTERM
     environment: {<<: *api-env, IOT_WORKER_NAME: assistant}
-    command: ["php", "artisan", "queue:work", "assistant", "--queue=assistant", "--sleep=2", "--tries=1", "--timeout=120", "--max-time=3600"]
+    command: ["/app/api", "queue:work", "--queue=assistant", "--sleep=1", "--max-time=3600"]
     mem_limit: 256m
   webhooks-worker:
     <<: *api
     stop_signal: SIGTERM
     environment: {<<: *api-env, IOT_WORKER_NAME: webhooks}
-    command: ["php", "artisan", "integrations:webhooks-work", "--max-time=3600"]
+    command: ["/app/api", "integrations:webhooks-work"]
     mem_limit: 128m
   automation-worker:
     <<: *api
     stop_signal: SIGTERM
     environment: {<<: *api-env, IOT_WORKER_NAME: automation}
-    command: ["php", "artisan", "automation:work", "--max-time=3600"]
+    command: ["/app/api", "automation:work"]
     mem_limit: 160m
   scheduler:
     <<: *api
     stop_signal: SIGTERM
     environment: {<<: *api-env, IOT_WORKER_NAME: scheduler}
-    command: ["php", "artisan", "schedule:work"]
-    # schedule:work, its schedule:run, overrides:release in the background and the task
-    # being run are each a PHP process of about 40 to 60 MiB; 128m killed nearly every
-    # daily task on the pilot (docs/ops/release.md#the-scheduler).
+    command: ["/app/api", "schedule:work"]
     mem_limit: 384m
   runtime:
     <<: *service

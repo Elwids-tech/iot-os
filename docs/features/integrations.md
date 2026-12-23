@@ -4,7 +4,7 @@ External applications read platform data through scoped machine credentials, a
 versioned integration API, a durable event feed and signed webhooks. A server-side
 TypeScript SDK wraps them.
 
-Code: Laravel [`Domain/Integrations`](../../apps/api/app/Domain/Integrations); SDK
+Code: API [`domain/integrations`](../../apps/api-go/domain/integrations); SDK
 [`packages/integration-sdk`](../../packages/integration-sdk/README.md); sample host
 [`apps/vertical-demo`](../../apps/vertical-demo/README.md); portal
 [`src/integrations`](../../apps/portal/src/integrations). Event contracts are in the
@@ -31,12 +31,12 @@ An **application** belongs to one organization and has:
 - **a grant**: either 1–100 named devices of that organization, or a scope of 1–50
   of its places in the [hierarchy](hierarchy.md) ([grants by place](#grants-by-place)). Every request resolves the grant
   afresh through one resolver
-  ([`ApplicationGrant`](../../apps/api/app/Domain/Integrations/Services/ApplicationGrant.php)),
+  (`grant` in [`reads.go`](../../apps/api-go/domain/integrations/reads.go)),
   the only place a device is judged granted; an alert is seen only when every device
   it concerns is granted ([below](#which-alerts-an-application-sees)).
 
-Machine tokens use Sanctum's hashed token storage but a separate middleware
-([`AuthenticateApplication`](../../apps/api/app/Domain/Integrations/Http/AuthenticateApplication.php)):
+Machine tokens are stored hashed (`personal_access_tokens`) and checked by a middleware of
+their own ([`token.go`](../../apps/api-go/domain/integrations/token.go)):
 they cannot sign in to the portal or admin, and integration routes ignore user
 cookies and user tokens. A request needs the ability on **both** the application
 and the token.
@@ -49,7 +49,7 @@ and the token.
   organization, including revoked ones.
 - Applications belong to the organization, not to the manager who created them.
 - Limits: 60 requests per minute per application, 240 per minute per source IP;
-  429 includes `Retry-After`. Limits use Laravel's shared cache. Open telemetry
+  429 includes `Retry-After`. Limits are counted in the cache table every API process shares. Open telemetry
   streams are limited separately: 2 per application, 10 per organization and
   `IOT_STREAMS_MAX_OPEN` (default 10) per deployment, counted on the
   `integration_stream_sessions` table ([the telemetry stream](#the-telemetry-stream)).
@@ -148,7 +148,7 @@ Applications see automation alerts only; device connectivity alerts stay out of 
 alert reads. An application must not learn of a device outside its grant, so one rule
 decides every alert, in `GET alerts`, `GET alerts/{uuid}` (404 otherwise), the event
 feed and webhooks alike
-([`ApplicationGrant::alertQuery`](../../apps/api/app/Domain/Integrations/Services/ApplicationGrant.php)):
+(`seenAlerts` in [`reads.go`](../../apps/api-go/domain/integrations/reads.go)):
 
 - **An automation built in the editor** (`automation-workflow.v2`) can read several
   devices. Its alert is seen only when **every device the automation reads is
@@ -242,9 +242,8 @@ as server-sent events ([spec 030](../../specs/030-plant-following-applications/s
 and `telemetry:read`, each on the application and the token, and
 `Accept: text/event-stream` (406 otherwise). Code: the runtime's
 [`stream.go`](../../services/runtime/internal/app/stream.go) and
-[`broadcast.go`](../../services/runtime/internal/app/broadcast.go), Laravel's
-[`StreamRelay`](../../apps/api/app/Domain/Integrations/Services/StreamRelay.php) and
-[`TelemetryStreamController`](../../apps/api/app/Domain/Integrations/Http/TelemetryStreamController.php),
+[`broadcast.go`](../../services/runtime/internal/app/broadcast.go), the API's relay
+[`stream.go`](../../apps/api-go/domain/integrations/stream.go),
 and the SDK's `telemetryStream()` ([README](../../packages/integration-sdk/README.md)).
 
 - **Events.** Each frame is `event:`, an `id:` line for readings, one `data:` line of
@@ -257,7 +256,7 @@ and the SDK's `telemetryStream()` ([README](../../packages/integration-sdk/READM
   fields; `reset` says a resumed position is no longer retained; `closed` says the
   platform is ending the stream and why. The four payloads are contracts under
   [`contracts/events/v1/`](../../contracts/events/v1/) (`telemetry-stream`, `-open`,
-  `-reset`, `-closed`) that the Go producer, the Laravel relay and the SDK all test
+  `-reset`, `-closed`) that the runtime, the API's relay and the SDK all test
   against.
 - **Device subsets.** `devices[]` (or `devices=a,b`) narrows the stream to granted
   devices, at most 1000 distinct; any device outside the grant refuses the whole
@@ -311,17 +310,14 @@ and the SDK's `telemetryStream()` ([README](../../packages/integration-sdk/READM
   `X-Accel-Buffering: no`, which nginx honours; Caddy flushes `text/event-stream` as
   it arrives. A proxy that buffers responses or times out idle connections under 60 s
   shows a stream that never delivers or drops hourly: raise its read timeout above the
-  keepalive interval and disable buffering for this path. In development
-  `php artisan serve` is single-threaded per worker, so the api image runs with
-  `PHP_CLI_SERVER_WORKERS=8` ([gotchas](../dev/gotchas.md)).
+  keepalive interval and disable buffering for this path.
 - **How it is served.** The runtime fans committed events out in-process to one
-  subscriber per stream, filtered by the organization and device set Laravel resolved
+  subscriber per stream, filtered by the organization and device set the API resolved
   (it never decides a grant), catching a resumed subscriber up from the committed
   outbox first and joining the live feed by sequence. A subscriber that falls 1000
-  events behind is closed and resumes with catch-up. Laravel relays the frames byte for
-  byte, re-checks authorization between them, and holds one PHP worker per stream for
-  up to the lifetime, which is why the release's PHP-FPM pool is sized for
-  `IOT_STREAMS_MAX_OPEN` ([release](../ops/release.md#telemetry-streams-and-the-api-pool)).
+  events behind is closed and resumes with catch-up. The API relays the frames byte for
+  byte and re-checks authorization between them. A stream is a goroutine and a connection
+  to the runtime, not a worker; `IOT_STREAMS_MAX_OPEN` caps how many a deployment holds.
 
 ### Geofence activation
 
@@ -413,8 +409,8 @@ application. An application token never can, whatever its abilities.
 ## Webhooks
 
 One HTTPS receiver per application, which must grant `events:read` and
-`alerts:read`. A separate `webhooks-worker` (`php artisan
-integrations:webhooks-work`) scans the committed journal and persists each delivery
+`alerts:read`. A separate `webhooks-worker`
+(`integrations:webhooks-work`) scans the committed journal and persists each delivery
 before sending, so ingestion and alert evaluation never wait for a receiver.
 
 - **Every save rotates the signing secret, cancels pending deliveries and starts at

@@ -12,7 +12,7 @@ import ci_reuse  # noqa: E402
 
 GREEN = {"id": 7, "status": "completed", "conclusion": "success"}
 GO_PASSED = {"name": ci_reuse.GO_JOB, "conclusion": "success"}
-PHP_SKIPPED = {"name": "API (PostgreSQL)", "conclusion": "skipped"}
+GATE_SKIPPED = {"name": "API (PostgreSQL)", "conclusion": "skipped"}
 
 
 class Decide(unittest.TestCase):
@@ -25,14 +25,14 @@ class Decide(unittest.TestCase):
         self.assertEqual(ci_reuse.decide([red, running], {}, [])[0], "full")
 
     def test_a_green_run_with_the_go_suite_needs_nothing(self):
-        self.assertEqual(ci_reuse.decide([GREEN], {7: [GO_PASSED, PHP_SKIPPED]}, [])[0], "none")
+        self.assertEqual(ci_reuse.decide([GREEN], {7: [GO_PASSED, GATE_SKIPPED]}, [])[0], "none")
 
     def test_a_rerun_that_passed_counts(self):
         failed = {"id": 6, "status": "completed", "conclusion": "failure"}
         self.assertEqual(ci_reuse.decide([failed, GREEN], {7: [GO_PASSED]}, [])[0], "none")
 
     def test_a_skipped_go_suite_runs_it(self):
-        self.assertEqual(ci_reuse.decide([GREEN], {7: [PHP_SKIPPED]}, [])[0], "go")
+        self.assertEqual(ci_reuse.decide([GREEN], {7: [GATE_SKIPPED]}, [])[0], "go")
 
     def test_a_nightly_go_run_on_the_commit_covers_it(self):
         nightly = {"id": 9, "status": "completed", "conclusion": "success"}
@@ -110,18 +110,18 @@ class Workflow(unittest.TestCase):
 
     def test_verification_follows_the_reuse_check(self):
         self.assertIn("needs.ci-reuse.outputs.run == 'full'", self.jobs["verify"]["if"])
-        self.assertIn("needs.ci-reuse.outputs.run == 'go'", self.jobs["verify-go"]["if"])
-        self.assertEqual(self.jobs["verify-go"]["uses"], "./.github/workflows/api-go.yml")
+        self.assertIn("needs.ci-reuse.outputs.run == 'go'", self.jobs["verify-api"]["if"])
+        self.assertEqual(self.jobs["verify-api"]["uses"], "./.github/workflows/api-go.yml")
 
     def test_images_wait_for_whichever_check_ran(self):
-        for name in ("images", "api-go-image"):
+        for name in ("images",):
             job = self.jobs[name]
-            self.assertTrue({"ci-reuse", "verify", "verify-go", "release-checks", "api-build"} <= set(job["needs"]), name)
+            self.assertTrue({"ci-reuse", "verify", "verify-api", "release-checks"} <= set(job["needs"]), name)
             condition = job["if"]
             self.assertIn("!cancelled()", condition, name)
             self.assertIn("needs.ci-reuse.result == 'success'", condition, name)
             self.assertIn("needs.verify.result == 'success' || needs.verify.result == 'skipped' && needs.ci-reuse.outputs.run != 'full'", condition, name)
-            self.assertIn("needs.verify-go.result == 'success' || needs.verify-go.result == 'skipped' && needs.ci-reuse.outputs.run != 'go'", condition, name)
+            self.assertIn("needs.verify-api.result == 'success' || needs.verify-api.result == 'skipped' && needs.ci-reuse.outputs.run != 'go'", condition, name)
             self.assertIn("needs.release-checks.result == 'success'", condition, name)
 
 

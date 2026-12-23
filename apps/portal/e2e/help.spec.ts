@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a";
 const other = "5d0c1f9e-7a44-4f7e-9d6b-0c1f2a3b4c5d";
 const root = fileURLToPath(
-  new URL("../../api/resources/help/", import.meta.url),
+  new URL("../../api-go/resources/help/", import.meta.url),
 );
 const contexts = JSON.parse(readFileSync(root + "contexts.json", "utf8"));
 const articles = readdirSync(root)

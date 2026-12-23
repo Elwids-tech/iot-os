@@ -139,7 +139,7 @@ try {
   assert.ok(health.artifact_uuid, "The gateway-health profile has no published revision.")
   const profiles = (await api("GET", path + "/device-profiles?search=&per_page=100")).data
   const waterProfile = profiles.find((p) => p.code === "water-meter-onboarding-example" && p.revision > 0)
-  assert.ok(waterProfile, "Run php artisan devices:prepare-water-meter-profile first.")
+  assert.ok(waterProfile, "Run the API's devices:prepare-water-meter-profile first.")
   const water = (await api("GET", `${path}/device-profiles/${waterProfile.uuid}/artifacts/${waterProfile.revision}`)).data
   let valveProfile = profiles.find((p) => p.code === "embedded-sdk-valve")
   if (!valveProfile) {

@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/domain/access"
+	"app/domain/administration"
 	"app/domain/help"
 	"app/support/api"
 	"app/support/input"
@@ -805,6 +806,14 @@ func recoverAll(ctx context.Context) error { return recoverWhere(ctx, ``) }
 // Recover is `assistant:recover`, every minute: the replies stopped workers left
 // release their reservations and close.
 func Recover(ctx context.Context) error { return recoverAll(ctx) }
+
+// A deletion check recovers an organization's replies first
+// (OrganizationDeletion::reservedAssistantRuns).
+func init() {
+	administration.RecoverAssistant = func(ctx context.Context, organization int64) error {
+		return recoverWhere(ctx, `and conversation_id in (select id from public.assistant_conversations where organization_id = ?)`, organization)
+	}
+}
 
 func recoverWhere(ctx context.Context, where string, args ...any) error {
 	stale, err := db.Select[string](ctx, `select id::text from public.assistant_runs where reserved_usd > 0 `+where+`

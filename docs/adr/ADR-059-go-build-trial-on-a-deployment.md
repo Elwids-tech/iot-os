@@ -1,6 +1,6 @@
 # ADR-059: A Trial of the Go Build on a Deployment
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-065](ADR-065-php-retired.md); the trial ended with the switch
 **Date:** 2026-12-16
 **Amends:** [ADR-057](ADR-057-laravel-go-api-build.md) (how the switch is reached)
 

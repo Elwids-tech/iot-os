@@ -7,8 +7,8 @@ import (
 )
 
 // A device's latest readings (spec 041, T036), measured against what the PHP
-// application answers the same cast, with the device runtime faked on both sides
-// (tooling/api-go/record-examples.php, tests/runtime.go).
+// application answers the same cast, with the device runtime faked
+// (tests/runtime.go).
 
 // signedIn opens a browser signed in the way the recorded browser was, on an
 // application whose runtime is the fake.

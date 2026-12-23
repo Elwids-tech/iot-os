@@ -280,15 +280,13 @@ func (s *Staging) Run(ctx context.Context, c *console.Console) error {
 	if !inPrivateDirectory(s.output) {
 		return refuse(c, "Provide --output in an existing private directory.")
 	}
-	// PHP's command seeds the permissions first (PermissionSeeder). This build holds no
-	// permission catalogue: the release seeds them with PHP's migrate image just before
-	// (manage.py, verify_local.py), so here they must already be there.
+	// `platform:migrate` writes the permissions, so they are there once it has run.
 	seeded, err := db.SelectOne[bool](ctx, `select exists (select 1 from public.permissions where guard_name = 'web')`)
 	if err != nil {
 		return err
 	}
 	if !seeded {
-		return refuse(c, "Seed the permissions first: php artisan db:seed --class=PermissionSeeder --force")
+		return refuse(c, "Bring the platform up to date first: platform:migrate")
 	}
 	file, err := newPrivateFile(s.output)
 	if err != nil {

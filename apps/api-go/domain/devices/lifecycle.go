@@ -197,7 +197,7 @@ func DeviceLifecycle(r *web.Request) *web.Response {
 		err = warned.afterCommit(r.Context())
 	}
 	if err != nil {
-		return configurationAnswer(r, "device.lifecycle", in, err, http.StatusAccepted)
+		return configurationAnswer(r, in, err, http.StatusAccepted)
 	}
 	operation, err := deviceOperationView(r.Context(), in.Device.ID, operationUUID)
 	if err != nil {

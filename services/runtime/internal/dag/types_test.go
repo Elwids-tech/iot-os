@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The API stores workflows through PHP, which writes a node without settings as
+// Workflows stored while the API was a PHP application have a node without settings as
 // "config": [] (an automation with a bare branch node was stuck pending on this).
 func TestANodeWithoutSettingsReadsFromPHPsEmptyArray(t *testing.T) {
 	object := `{"schema_version":"automation-workflow.v2","uuid":"` + org + `","version_uuid":"` + configuration + `","organization_uuid":"` + org + `",

@@ -18,8 +18,7 @@ import (
 )
 
 // The deployment and fixture commands the release tooling runs do what PHP's do:
-// tooling/api-go/record/zz-deployment.php ran each on the same rows, and recorded what
-// it said, its exit code, the files it wrote, what it asked broker-admin and what it
+// each was run on the same rows, and recorded with what it said, its exit code, the files it wrote, what it asked broker-admin and what it
 // left. Random passwords keep only their length, made UUIDs read as `UUID`.
 func Test_deployment_commands_do_what_PHP_does(t *testing.T) {
 	for _, key := range []string{

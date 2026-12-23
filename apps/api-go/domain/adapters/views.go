@@ -17,6 +17,8 @@ import (
 	"go.laravel.com/db"
 
 	"app/domain/access"
+	"app/domain/administration"
+	"app/domain/devices"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -32,6 +34,8 @@ func init() {
 	access.Bind(access.Binding{Parameter: "secret", After: "secrets", Table: "device_adapter_webhook_secrets", Class: php.WebhookSecret})
 	access.Bind(access.Binding{Parameter: "candidate", After: "candidates", Table: "device_adapter_candidates", Class: php.AdapterCandidate, Organization: "organization_id"})
 	access.Bind(access.Binding{Parameter: "proposal", After: "proposals", Under: "device-adapters", Table: "device_adapter_proposals", Class: php.AdapterProposal})
+	devices.CarryAfterBirth = carryAfterBirth
+	administration.RedeployWrites = redeployOrganizationWrites
 }
 
 // adapterRow is a data source with its json columns as stored.

@@ -1,6 +1,6 @@
 # ADR-002: Laravel Control Plane
 
-**Status:** Accepted  
+**Status:** Accepted; amended by [ADR-065](ADR-065-php-retired.md) (Laravel Go, not PHP)  
 **Date:** 2026-08-22
 
 ## Context

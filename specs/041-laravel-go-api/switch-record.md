@@ -1,9 +1,9 @@
 # Switch record
 
-What must be true before a release may run the Go build (FR-025), and the owner's
-decision. Its form is fixed: see [data-model.md](data-model.md#switch-record-switch-recordmd-phase-14).
-It is not complete yet (T088 and T089), so the release tooling refuses a Go release, but
-for the trial at the end.
+What had to be true before the API became the Go application (FR-025), and the owner's
+decision. **One condition was not met when it was decided: the seven-day comparison
+([below](#seven-day-soak)).** The tooling that read this file went with the PHP
+application ([ADR-065](../../docs/adr/ADR-065-php-retired.md)).
 
 ## Every operation correct
 
@@ -60,6 +60,28 @@ the claim back failed.
 
 Not covered: webhooks and push, which the copy could not send, and card payments, which
 T086 checked with test keys.
+
+## Seven-day soak
+
+Evidence: none
+Met: no
+
+The trial below began on 2026-12-16, so it had run six days, and its comparison with the
+seven days before (SC-007: errors, response times, delivered alerts and commands, stored
+readings) had not been made when the owner decided. The deployment keeps its logs and
+its measurements, so it can still be made.
+
+## Decision
+
+Decision: switch to the Go build, and remove the PHP application
+Decided by: the owner
+Date: 2026-12-22
+ADR: [ADR-065](../../docs/adr/ADR-065-php-retired.md)
+
+The owner asked for PHP to be removed from the repository without waiting for the soak's
+comparison. What FR-028 asks is decided in the ADR: the Go application owns the schema,
+the contract is written by hand and checked, and the PHP application's last commit is
+`278feade`. The way back is an older release.
 
 ## Trial
 

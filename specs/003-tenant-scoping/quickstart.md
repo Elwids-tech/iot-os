@@ -11,7 +11,7 @@ to them rather than repeating them.
 
 - The API dependencies installed in `apps/api` (`composer install`).
 - To run the suite as CI does, a throwaway PostgreSQL database
-  ([docs/dev/testing.md](../../docs/dev/testing.md#laravel)). SQLite runs locally, but
+  ([docs/dev/testing.md](../../docs/dev/testing.md#the-api)). SQLite runs locally, but
   CI's PostgreSQL job is authoritative.
 - The committed contract is current: `cd apps/api && php artisan contract:export --check`.
 

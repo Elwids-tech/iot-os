@@ -1,7 +1,7 @@
 # Portal
 
 The tenant React app (Vite, React Router, TanStack Query), served on
-http://localhost:5173. It talks only to the Laravel API through
+http://localhost:5173. It talks only to the API through
 `@iot-os/api-client` and is built from the `@iot-os/ui` design system.
 
 ```sh

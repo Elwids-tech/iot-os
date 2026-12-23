@@ -810,20 +810,44 @@ func DagTimeline(r *web.Request) *web.Response {
 			return invalid.Response()
 		}
 	}
-	query := []runtime.Param{{Name: "organization_uuid", Value: &in.OrganizationUUID}, {Name: "workflow_uuid", Value: &w.UUID}}
-	if before, sent := fields.Get("before"); sent {
-		text := rules.String(before)
-		query = append(query, runtime.Param{Name: "before", Value: &text})
+	var before *string
+	if value, sent := fields.Get("before"); sent {
+		text := rules.String(value)
+		before = &text
 	}
-	if evaluation != "" {
-		query = append(query, runtime.Param{Name: "evaluation_id", Value: &evaluation})
-	}
-	answer, refused, err := runtime.Get(ctx, "/internal/dag/timeline", query)
+	result, refused, err := timelineOf(ctx, in.OrganizationID, in.OrganizationUUID, w.ID, w.UUID, before, evaluation)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if refused != nil {
 		return refused
+	}
+
+	return runtime.JSON(php.Array(result))
+}
+
+// Evaluation is one evaluation of an automation as its timeline shows it, for the
+// assistant's evidence (DagTimeline::read).
+func Evaluation(ctx context.Context, organization int64, organizationUUID string, workflow int64, workflowUUID, evaluation string) (*php.Object, *web.Response, error) {
+	result, refused, err := timelineOf(ctx, organization, organizationUUID, workflow, workflowUUID, nil, evaluation)
+	if err != nil || refused != nil {
+		return nil, refused, err
+	}
+	entry, _ := php.ObjectOf(result.Values["data"])
+
+	return entry, nil, nil
+}
+
+// timelineOf is DagTimeline::read: the automation's evaluations before one, or the one
+// evaluation named, or the answer refusing them.
+func timelineOf(ctx context.Context, organization int64, organizationUUID string, workflow int64, workflowUUID string, before *string, evaluation string) (*php.Object, *web.Response, error) {
+	query := []runtime.Param{{Name: "organization_uuid", Value: &organizationUUID}, {Name: "workflow_uuid", Value: &workflowUUID}, {Name: "before", Value: before}}
+	if evaluation != "" {
+		query = append(query, runtime.Param{Name: "evaluation_id", Value: &evaluation})
+	}
+	answer, refused, err := runtime.Get(ctx, "/internal/dag/timeline", query)
+	if err != nil || refused != nil {
+		return nil, refused, err
 	}
 	result, _ := php.ObjectOf(answer)
 	if result == nil {
@@ -840,7 +864,7 @@ func DagTimeline(r *web.Request) *web.Response {
 	for i, raw := range items {
 		item, _ := php.ObjectOf(raw)
 		if item == nil {
-			return web.Fail(errNotAWorkflow)
+			return nil, nil, errNotAWorkflow
 		}
 		objects[i] = item
 		operations = append(operations, rules.String(item.Values["operation_uuid"]))
@@ -850,20 +874,20 @@ func DagTimeline(r *web.Request) *web.Response {
 			}
 		}
 	}
-	deployments, err := timelineDeployments(ctx, w.ID, operations)
+	deployments, err := timelineDeployments(ctx, workflow, operations)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
-	names, err := deviceNames(ctx, in.OrganizationID, sources)
+	names, err := deviceNames(ctx, organization, sources)
 	if err != nil {
-		return web.Fail(err)
+		return nil, nil, err
 	}
 	read := php.List{}
 	for _, item := range objects {
 		deployment, found := deployments[limitKey(item.Values["operation_uuid"])]
 		// Data without a matching deployment of this automation is never shown.
 		if !found {
-			return api.Message(http.StatusNotFound, "Deployment history is unavailable.")
+			return nil, api.Message(http.StatusNotFound, "Deployment history is unavailable."), nil
 		}
 		item.Set("generation", php.Int(deployment.Generation))
 		item.Set("draft_revision", php.Int(deployment.DraftRevision))
@@ -876,8 +900,8 @@ func DagTimeline(r *web.Request) *web.Response {
 			item.Set("source", php.Array(source))
 		}
 		if evaluation != "" {
-			if err := traceOf(ctx, in.OrganizationID, deployment, item); err != nil {
-				return web.Fail(err)
+			if err := traceOf(ctx, organization, deployment, item); err != nil {
+				return nil, nil, err
 			}
 		}
 		read = append(read, php.Array(item))
@@ -888,7 +912,7 @@ func DagTimeline(r *web.Request) *web.Response {
 		result.Set("data", read)
 	}
 
-	return runtime.JSON(php.Array(result))
+	return result, nil, nil
 }
 
 // traceOf adds to one evaluation its steps as deployed and the actions it asked for.

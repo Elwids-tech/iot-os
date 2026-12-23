@@ -3,7 +3,7 @@
   "info": {
     "title": "IoT OS API",
     "version": "1.2.0",
-    "description": "The public HTTP API of IoT OS: the integration API (`/integration/v1`, application tokens) and the first-party API (`/v1`, browser sessions). `info.version` follows `1.MINOR.PATCH`, the integration API version. Generated from the Laravel application by `php artisan contract:export`; never edit `openapi.json` by hand."
+    "description": "The public HTTP API of IoT OS: the integration API (`/integration/v1`, application tokens) and the first-party API (`/v1`, browser sessions). `info.version` follows `1.MINOR.PATCH`, the integration API version. Written by hand and checked by `tooling/contracts/check-openapi.mjs`; the API's own tests check every response against it."
   },
   "servers": [
     {
@@ -12298,8 +12298,7 @@
             "session": []
           }
         ],
-        "x-audience": "account",
-        "x-build": "go"
+        "x-audience": "account"
       }
     },
     "/v1/agent-authorizations/current": {
@@ -15042,8 +15041,7 @@
             "session": []
           }
         ],
-        "x-audience": "account",
-        "x-build": "go"
+        "x-audience": "account"
       }
     },
     "/v1/me/passkeys": {
@@ -18940,8 +18938,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-build": "go"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/agent-reviews/{group}/apply": {
@@ -19093,8 +19090,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-build": "go"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/agent-reviews/{group}/discard": {
@@ -19135,8 +19131,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-build": "go"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/apply": {
@@ -19243,8 +19238,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-build": "go"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/discard": {
@@ -19288,8 +19282,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-build": "go"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/agent-reviews/{group}/proposals/{proposal}/preview": {
@@ -19391,8 +19384,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-build": "go"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/alert-notifications": {
@@ -29218,8 +29210,7 @@
             "per": "minute",
             "key": "user"
           }
-        ],
-        "x-build": "go"
+        ]
       }
     },
     "/v1/organizations/{organization}/device-profiles/{profile}/migrations/preview": {
@@ -29289,8 +29280,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-build": "go"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/device-profiles/{profile}/migrations/{migration}": {
@@ -29358,8 +29348,7 @@
           }
         ],
         "x-audience": "organization",
-        "x-organization-scoped": true,
-        "x-build": "go"
+        "x-organization-scoped": true
       }
     },
     "/v1/organizations/{organization}/device-profiles/{profile}/migrations/{migration}/retry": {
@@ -29413,8 +29402,7 @@
             "per": "minute",
             "key": "user"
           }
-        ],
-        "x-build": "go"
+        ]
       }
     },
     "/v1/organizations/{organization}/device-profiles/{profile}/parameter-groups": {
@@ -46813,7 +46801,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 9.223372036854776e+18
+              "maximum": 9223372036854776000
             }
           }
         ],
@@ -46899,7 +46887,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 9.223372036854776e+18
+              "maximum": 9223372036854776000
             }
           }
         ],
@@ -49639,7 +49627,7 @@
           },
           "stopped_in": {
             "type": "array",
-            "description": "Organizations whose administrator stopped this connection there. Always empty from the PHP build.",
+            "description": "Organizations whose administrator stopped this connection there.",
             "items": {
               "$ref": "#/components/schemas/AgentOrganizationRef"
             }

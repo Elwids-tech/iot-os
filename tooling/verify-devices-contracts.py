@@ -4,7 +4,7 @@
 Every *.schema.json under a contracts/**/v<N>/ directory or contracts/internal/ is
 checked, so a new contract directory needs no change here. contracts/openapi/ is
 skipped: the HTTP API description and its tooling schemas have their own gate,
-`php artisan contract:check` (ADR-016).
+`tooling/contracts/check-openapi.mjs` (ADR-016).
 
 - the schema is Draft 2020-12, its $id is its path under contracts/ (assumed when
   absent), and every $ref resolves;
@@ -184,7 +184,7 @@ class Contract:
 
 
 # Directories with their own gate. The OpenAPI description, its supplements and the
-# schemas of its tooling files are checked by `php artisan contract:check` (ADR-016);
+# schemas of its tooling files are checked by `tooling/contracts/check-openapi.mjs` (ADR-016);
 # they are not messages exchanged between components.
 SEPARATELY_CHECKED = ("openapi",)
 

@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"go.laravel.com/webtest"
-
 	"app/tests"
 )
 
@@ -129,42 +127,6 @@ func Test_internal_devices_events_take_a_full_batch(t *testing.T) {
 	}
 }
 
-// Usage that owes its account's owners an email at 80% of the allowance, and a hosted
-// gateway's episode, belong to later phases: both are held whole.
-func Test_internal_devices_events_refuse_threshold_emails_and_hosted_gateways(t *testing.T) {
-	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
-	exec(t, client, `insert into public.billing_allowance_overrides (billing_account_id, kind, value, note)
-		select billing_account_id, 'data_points', 100, 'Tested.' from public.organizations where slug = 'acme-manufacturing'`)
-	acme := value[string](t, client, `select uuid::text from public.organizations where slug = 'acme-manufacturing'`)
-	runtime := tests.NewBrowser(t, client.Client)
-	usage := func(uuid string, count int) map[string]any {
-		return map[string]any{"uuid": uuid, "type": "usage.data_points.v1", "payload": map[string]any{
-			"schema_version": 1, "generated_at": "2026-01-10T10:05:00Z", "final_through": "2026-01-10T09:00:00Z",
-			"buckets": []any{map[string]any{"organization_uuid": acme, "hour": "2026-01-10T09:00:00Z", "count": count, "final": true}},
-		}}
-	}
-	// Below 80% it is counted.
-	if res := runtime.Send(http.MethodPost, "/api/internal/devices/events", usage("00000000-0000-4000-8000-ffff00000011", 79), asRuntime); res.Status != http.StatusOK {
-		t.Fatalf("usage below the threshold answers %d %s", res.Status, res.Body)
-	}
-	for name, report := range map[string]map[string]any{
-		"a usage threshold email": usage("00000000-0000-4000-8000-ffff00000012", 80),
-		"a hosted gateway's episode": {"uuid": "00000000-0000-4000-8000-ffff00000013", "type": "device.connectivity.v1", "payload": map[string]any{
-			"organization_uuid": acme, "transition": "opened", "at": "2026-01-10T09:10:00Z", "episode": 1, "affected_device_uuids": []any{},
-			"subject": map[string]any{"kind": "gateway", "connection_uuid": "00000000-0000-4000-8000-0000000e00c1", "edge_node_id": "evt-edge", "pipe_organization_uuid": acme},
-		}},
-	} {
-		res := runtime.Send(http.MethodPost, "/api/internal/devices/events", report, asRuntime)
-		if res.Status != http.StatusNotImplemented || !strings.Contains(res.Body, name) {
-			t.Errorf("%s answers %d %s", name, res.Status, res.Body)
-		}
-	}
-	if left := value[string](t, client, `select (select count from public.billing_usage) || ' ' || (select count(*) from public.device_inbox) || ' ' ||
-		(select count(*) from public.automation_alerts where episode_key like 'gateway:%@%')`); left != "79 1 0" {
-		t.Errorf("the refused reports left %s", left)
-	}
-}
-
 // A count for the month that is running is held against the account's allowance now,
 // and what goes past it is overage.
 func Test_internal_devices_events_count_this_month(t *testing.T) {
@@ -189,8 +151,8 @@ func Test_internal_devices_events_count_this_month(t *testing.T) {
 
 // A collected device's birth on a data source that reads a building's server: one that
 // already commands what the map marks, on the map's device type, is left as it is, as
-// the PHP application leaves it; one it would reconfigure is refused whole, as that
-// carrying is not ported.
+// the PHP application leaves it; any other has a configuration drafted that commands what
+// the map marks and the birth names.
 func Test_internal_devices_events_collected_births(t *testing.T) {
 	client := tests.NewWithEnv(t, map[string]string{"DEVICE_RUNTIME_TOKEN": tests.RuntimeToken})
 	exec(t, client, recordedSQL(t, "commands.setup"))
@@ -209,8 +171,8 @@ func Test_internal_devices_events_collected_births(t *testing.T) {
 		select g.id, g.organization_id from public.sparkplug_gateways g join public.sparkplug_connections c on c.id = g.sparkplug_connection_id
 		 where c.group_id = 'adapters-acme' and g.edge_node_id = 'building-1'),
 		made as (insert into public.device_discovery_candidates (uuid, organization_id, sparkplug_gateway_id, source_device_id, metrics, created_at, updated_at)
-		select gen_random_uuid(), organization_id, id, 'vav-33', '[]'::jsonb, now(), now() from gateway returning id)
-		update public.devices set device_discovery_candidate_id = (select id from made), lifecycle = 'active' where uuid = '00000000-0000-4000-8000-0000000c0d03'`)
+		select gen_random_uuid(), organization_id, id, 'vav-33', '[]'::jsonb, now(), now() from gateway returning id, uuid)
+		update public.devices set device_discovery_candidate_id = (select id from made), reserved_source_uuid = (select uuid from made), lifecycle = 'active' where uuid = '00000000-0000-4000-8000-0000000c0d03'`)
 	configure := func(profile string, commanding ...string) {
 		mappings := []any{}
 		for _, uuid := range commanding {
@@ -226,59 +188,63 @@ func Test_internal_devices_events_collected_births(t *testing.T) {
 	connection := value[string](t, client, `select uuid::text from public.sparkplug_connections where group_id = 'adapters-acme'`)
 	runtime := tests.NewBrowser(t, client.Client)
 	births := 0
-	birth := func(metrics ...string) *webtest.Response {
+	// birth reports what the source names, and answers the parameters the device's new
+	// draft commands: "" when it was left as it is.
+	birth := func(metrics ...string) string {
+		t.Helper()
 		births++
 		named := []any{}
 		for _, name := range metrics {
 			named = append(named, map[string]any{"name": name, "datatype": "Double"})
 		}
-
-		return runtime.Send(http.MethodPost, "/api/internal/devices/events", map[string]any{
+		revision := value[int64](t, client, `select draft_revision from public.devices where uuid = '00000000-0000-4000-8000-0000000c0d03'`)
+		res := runtime.Send(http.MethodPost, "/api/internal/devices/events", map[string]any{
 			"uuid": fmt.Sprintf("00000000-0000-4000-8000-ffff2%07d", births), "type": "discovery.birth.v1", "payload": map[string]any{
 				"connection_uuid": connection, "edge_node_id": "building-1", "device_id": "vav-33", "session_id": fmt.Sprintf("session-%d", births),
 				"received_at": "2026-01-10T09:10:00Z", "metrics": named,
 			}}, asRuntime)
+		if res.Status != http.StatusOK {
+			t.Fatalf("a birth answers %d %s", res.Status, res.Body)
+		}
+
+		return value[string](t, client, `select case when draft_revision = ? then '' else (select 'drafted ' || coalesce(string_agg(right(m->>'parameter_uuid', 2), ',' order by m->>'parameter_uuid'), 'none')
+			from jsonb_array_elements(draft::jsonb->'mappings') m where m->>'command_metric' is not null) end
+			from public.devices where uuid = '00000000-0000-4000-8000-0000000c0d03'`, revision)
 	}
-	const mode, damper, fan, airflow = "00000000-0000-4000-8000-0000000c0b01", "00000000-0000-4000-8000-0000000c0b03", "00000000-0000-4000-8000-0000000c0b04", "00000000-0000-4000-8000-0000000c0b05"
-	refused := func(res *webtest.Response) bool {
-		return res.Status == http.StatusNotImplemented && strings.Contains(res.Body, "a collected device's command points")
-	}
+	const mode, damper, fan = "00000000-0000-4000-8000-0000000c0b01", "00000000-0000-4000-8000-0000000c0b03", "00000000-0000-4000-8000-0000000c0b04"
 
 	// The map marks mode and damper as commands; fan is no command there and airflow is derived.
 	configure(artifact, damper, mode)
-	if res := birth("mode", "mode_state", "damper", "fan", "airflow"); res.Status != http.StatusOK {
-		t.Fatalf("a device that follows the map answers %d %s", res.Status, res.Body)
+	if left := birth("mode", "mode_state", "damper", "fan", "airflow"); left != "" {
+		t.Errorf("a device that follows the map was %s", left)
 	}
 	if metrics := value[string](t, client, `select metrics::text from public.device_discovery_candidates where source_device_id = 'vav-33'`); !strings.Contains(metrics, "airflow") {
 		t.Errorf("the birth kept %s", metrics)
 	}
 	// A reading the birth no longer names is no longer commanded.
-	if res := birth("mode", "mode_state", "fan"); !refused(res) {
-		t.Errorf("a device that would lose a command answers %d %s", res.Status, res.Body)
-	}
-	if metrics := value[string](t, client, `select metrics::text from public.device_discovery_candidates where source_device_id = 'vav-33'`); !strings.Contains(metrics, "airflow") {
-		t.Errorf("a refused birth left %s", metrics)
+	if left := birth("mode", "mode_state", "fan"); left != "drafted 01" {
+		t.Errorf("a device that loses a command was %q", left)
 	}
 	for name, commanding := range map[string][]string{"commands a point the map does not mark": {mode, damper, fan}, "commands too little": {mode}} {
 		configure(artifact, commanding...)
-		if res := birth("mode", "mode_state", "damper", "fan", "airflow"); !refused(res) {
-			t.Errorf("a device that %s answers %d %s", name, res.Status, res.Body)
+		if left := birth("mode", "mode_state", "damper", "fan", "airflow"); left != "drafted 01,03" {
+			t.Errorf("a device that %s was %q", name, left)
 		}
 	}
 	// Another revision of the device type is reconfigured too.
 	configure("00000000-0000-4000-8000-0000000c0fff", mode, damper)
-	if res := birth("mode", "mode_state", "damper"); !refused(res) {
-		t.Errorf("a device of another revision answers %d %s", res.Status, res.Body)
+	if left := birth("mode", "mode_state", "damper"); left != "drafted 01,03" {
+		t.Errorf("a device of another revision was %q", left)
 	}
 	// A device that is not running, or a map without commands, is left alone.
 	exec(t, client, `update public.devices set lifecycle = 'deactivated' where uuid = '00000000-0000-4000-8000-0000000c0d03'`)
-	if res := birth("mode", "mode_state", "damper"); res.Status != http.StatusOK {
-		t.Errorf("a device that is not running answers %d %s", res.Status, res.Body)
+	if left := birth("mode", "mode_state", "damper"); left != "" {
+		t.Errorf("a device that is not running was %s", left)
 	}
 	exec(t, client, `update public.devices set lifecycle = 'active' where uuid = '00000000-0000-4000-8000-0000000c0d03'`)
 	exec(t, client, `update public.device_adapter_revisions set definition = jsonb_set(definition::jsonb, '{source,point_map,readings}', '[{"key":"mode"}]')::json
 		where uuid = '00000000-0000-4000-8000-0000000c1001'`)
-	if res := birth("mode", "mode_state", "damper"); res.Status != http.StatusOK {
-		t.Errorf("a map without commands answers %d %s", res.Status, res.Body)
+	if left := birth("mode", "mode_state", "damper"); left != "" {
+		t.Errorf("under a map without commands the device was %s", left)
 	}
 }

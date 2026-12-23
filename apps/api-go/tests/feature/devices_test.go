@@ -7,7 +7,7 @@ import (
 )
 
 // An organization's device list (spec 041, T035), measured against what the PHP
-// application answers the same cast (tooling/api-go/record-examples.php).
+// application answered the same cast.
 
 // as opens a browser signed in the way the recorded browser was.
 func as(t *testing.T, who string) *tests.Browser {

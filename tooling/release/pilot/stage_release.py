@@ -8,9 +8,10 @@ after the archives were checked and unpacked to `staged/`. It:
 2. imports the images into the host's registry (`import_release_images.py`),
 3. copies the manifests that import wrote into the release directory,
 4. adds `checks.json` from the release that is running now, which holds the settings
-   only this deployment has (add a table or column by hand when the release needs one),
-5. for a Go release, stages the PHP twin of the same commit in the sibling directory
-   without the `-go` suffix: the way back (docs/ops/release.md, "The build of the API").
+   only this deployment has (add a table or column by hand when the release needs one).
+
+The way back is the release that runs now: its own release folder and source stay on the
+host (docs/ops/release.md, "Going back to the release before").
 
     python3 staged/tooling/release/pilot/stage_release.py --release-dir . [--private /srv/elwids/private]
 """
@@ -29,31 +30,14 @@ import time
 PRIVATE_FILES = ("application.env", "current-release.json", "previous-release.json", "release.json", "release-origin.json", "tooling-provenance.json")
 
 
-def way_back(manifest: dict) -> dict:
-    """The same release on the PHP build of the API: no `api_build`, no Go image."""
-    twin = json.loads(json.dumps(manifest))
-    twin.pop("api_build", None)
-    twin.get("images", {}).pop("API_GO_IMAGE", None)
-    return twin
-
-
 def previous_checks(releases: Path, running_commit: str) -> Path | None:
-    """The `checks.json` of the release folder for the commit running now, Go folder first."""
+    """The `checks.json` of the release folder for the commit running now. Releases before ADR-065 ran from a `-go` folder."""
     short = running_commit[:7]
     for name in (f"{short}-go", short):
         candidate = releases / name / "checks.json"
         if candidate.is_file():
             return candidate
     return None
-
-
-def twin_directory(release_dir: Path) -> Path | None:
-    return release_dir.with_name(release_dir.name[:-3]) if release_dir.name.endswith("-go") else None
-
-
-def private_json(path: Path, value: dict) -> None:
-    path.write_text(json.dumps(value, indent=2) + "\n")
-    path.chmod(0o600)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -92,18 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("no checks.json found for the running release" if not checks else "checks.json already staged")
 
-    twin = twin_directory(release) if manifest.get("api_build") == "go" else None
-    if twin:
-        twin.mkdir(mode=0o700, exist_ok=True)
-        for item in release.glob("iot-os-source-*"):
-            shutil.copy2(item, twin / item.name)
-        if (release / "checks.json").exists():
-            shutil.copy2(release / "checks.json", twin / "checks.json")
-        for name in ("release.json", "release-origin.json"):
-            private_json(twin / name, way_back(json.loads((release / name).read_text())))
-        print(f"PHP way back staged in {twin.name}: {sorted(way_back(manifest)['images'])}")
-
-    print(f"commit {manifest['commit'][:12]} api_build={manifest.get('api_build', 'php')} staged in {release.name}")
+    print(f"commit {manifest['commit'][:12]} staged in {release.name}")
     return 0
 
 

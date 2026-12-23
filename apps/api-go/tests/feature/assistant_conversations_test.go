@@ -8,8 +8,8 @@ import (
 	"app/tests"
 )
 
-// conversationsEnvironment is the deployment tooling/api-go/record/assistant-conversations.php
-// records the assistant's conversations in.
+// conversationsEnvironment is the deployment the assistant's conversations were
+// recorded in.
 var conversationsEnvironment = map[string]string{
 	"IOT_ASSISTANT_ENABLED": "true", "IOT_HELP_AI_ENABLED": "true",
 	"IOT_ASSISTANT_PROVIDER": "openai", "IOT_ASSISTANT_DAILY_BUDGET_USD": "5", "IOT_ASSISTANT_RUN_BUDGET_USD": "0.25",

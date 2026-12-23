@@ -39,7 +39,6 @@ on, in Spec Kit specs under `specs/` with the project constitution at
 
 - [API surface](reference/api.md)
 - [Branding API](reference/branding-api.md): brands, portal addresses and what a host learns before the portal starts
-- [Hierarchy operations](reference/hierarchy-operations.md): the PHP contract other domains use to read and build the hierarchy
 - [Events and messaging](reference/events.md): JetStream, control messages, runtime events, committed telemetry, integration events
 - [Sparkplug B](reference/sparkplug.md)
 - Contracts: [`contracts/`](../contracts/README.md)
@@ -82,7 +81,7 @@ on, in Spec Kit specs under `specs/` with the project constitution at
 
 | Path | What it is |
 | --- | --- |
-| [`apps/api`](../apps/api) | Laravel control plane: public, integration and internal APIs, workers, assistant. Domain code in `app/Domain/<Domain>` with its own routes, models and services |
+| [`apps/api-go`](../apps/api-go/AGENTS.md) | Laravel Go control plane: public, integration and internal APIs, workers, assistant. Domain code in `domain/<name>`, routes in `routes/api.go`, the schema in `database/platform` |
 | [`apps/portal`](../apps/portal) | Tenant React app (Vite) |
 | [`apps/admin`](../apps/admin) | Platform administration React app |
 | [`apps/storybook`](../apps/storybook) | Design-system gallery |
@@ -93,11 +92,11 @@ on, in Spec Kit specs under `specs/` with the project constitution at
 | [`services/adapters`](../services/adapters) | adapter-manager and the per-tenant Node-RED runtime image |
 | [`packages/ui`](../packages/ui/README.md) | `@iot-os/ui` design-system kit |
 | [`packages/charts`](../packages/charts) | `@iot-os/charts`, ECharts wrapper and option builders |
-| [`packages/api-client`](../packages/api-client) | Hand-written TypeScript client for the Laravel API |
+| [`packages/api-client`](../packages/api-client) | Hand-written TypeScript client for the API |
 | [`packages/auth`](../packages/auth) | Shared password-recovery and invitation pages |
 | [`packages/workflow-editor`](../packages/workflow-editor) | React Flow automation editor |
 | [`packages/integration-sdk`](../packages/integration-sdk/README.md) | Server-side SDK for the integration API |
-| [`contracts`](../contracts/README.md) | JSON Schemas, golden fixtures and the pinned Sparkplug protobuf shared by PHP, Go and TypeScript |
+| [`contracts`](../contracts/README.md) | JSON Schemas, golden fixtures and the pinned Sparkplug protobuf shared by the API, the runtime and TypeScript |
 | [`deploy/compose`](../deploy/compose/README.md) | Development Compose files and overlays |
 | [`deploy/release`](../deploy/release) | Release Compose files, Caddy, broker and monitoring config |
 | [`deploy/docker`](../deploy/docker) | Dockerfiles per image |
@@ -106,4 +105,4 @@ on, in Spec Kit specs under `specs/` with the project constitution at
 | [`tooling`](../tooling/README.md) | Bootstrap, doctor, test harnesses, verification scripts, simulators, release and monitoring tools |
 | [`firmware/sdk`](../firmware/sdk/README.md) | The embedded SDK: portable C Sparkplug B library, ports, desktop simulator (MIT) |
 | [`firmware/waveshare-audio`](../firmware/waveshare-audio) | ESP-IDF firmware for the Waveshare board |
-| `docs` | This documentation. In-product help lives in [`apps/api/resources/help`](../apps/api/resources/help) |
+| `docs` | This documentation. In-product help lives in [`apps/api-go/resources/help`](../apps/api-go/resources/help) |

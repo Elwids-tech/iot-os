@@ -1,0 +1,252 @@
+{
+  "password": {
+    "plain": "carried over password",
+    "hash": "$2y$12$WJd28xH1xbu3U8tmvRWZcO5sjsONIhRIwOY2LpbU.SA/fejBQPBxy"
+  },
+  "encrypted": [
+    {
+      "table": "adapter_connections",
+      "column": "secrets",
+      "cast": "encrypted:array",
+      "plain": {
+        "user": "opc/user",
+        "password": "pä\"ss",
+        "port": 4840,
+        "ratio": 1.5,
+        "empty": [],
+        "list": [
+          "a",
+          "b"
+        ],
+        "none": null
+      },
+      "stored": "eyJpdiI6IkJUMldIUGdnRlg2ZHh3N0tkdW1qbXc9PSIsInZhbHVlIjoid2dIeGU3NDdPQ3pRb3hkN0VRb0NVN3RvZ0hCT3BvaVA3bDhvMzdQQkdxUlkxc1c5a2gxNDVSL1UrVTdQYXJHbS9pOTR5RGlDZnQyV3VDY1M2S2w1NE8xNWNoby9yUXN5MS9ndFkvNmE5U1ljeVVOdWdQTzd2SXRPUEdyY3ZJTXZNcjVPTGlZSVFHRm1aUVlNK2k1ekp3PT0iLCJtYWMiOiI3YTlhOTA1YTg1OTFhZWIyZmYzN2JjM2ZmZGEwZTllMDNkNDIzMGZlYmY5MzA1NGRiNmE3NTc4YTI0OTU4OTFhIiwidGFnIjoiIn0="
+    },
+    {
+      "table": "adapter_connections",
+      "column": "write_secrets",
+      "cast": "encrypted:array",
+      "plain": {
+        "user": "opc/user",
+        "password": "pä\"ss",
+        "port": 4840,
+        "ratio": 1.5,
+        "empty": [],
+        "list": [
+          "a",
+          "b"
+        ],
+        "none": null
+      },
+      "stored": "eyJpdiI6IkF0d09NNkxTaFZVRkVkWXViejZ5QkE9PSIsInZhbHVlIjoiQzE5L2N6UWdJTEdOZzZ1MUJPT1lxN09xb0JlNHpwR1dRRjVLQTBMTUpCUUJEdXAwRTRDMzVOTGpuQ3FYZ21tWGVoTzVwd2dFazMzdnJrNFIwdGZkeDlVVlBJbTRYVCs5ZHh2aGZvNS90TGtaWXhVREpDWVduRERvbmRQV1hCZm9JbVBVemUwcWtBNnRFaXNPQ2ZIYi9BPT0iLCJtYWMiOiIwYzQ2MDM3ODdlOWNhNDYzMjk4MDkzNjFjM2VkNDg1NDYyZDEzOTRhZjNmODBlNTUyZDVlMzcxYThjOWNhNjNlIiwidGFnIjoiIn0="
+    },
+    {
+      "table": "assistant_provider_keys",
+      "column": "api_key",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6IlF6eEVxcFhsU3QwRDd2R01FcVlhT2c9PSIsInZhbHVlIjoib0VyR2x5UjljZjlYM2ozWkFKQUFTNmptY1dqaFUwN0NlSWtZZ2R1c3hYU1RWWXZGemhBWGUxZGxuWk5SY0xGciIsIm1hYyI6ImJjOGY1Y2E0NTExYjMxM2FmNDhhMjExMWY4ZjlmOTc1YTQzMDg3M2Q1MzMzNDEwZmM1YmEyYmZmYjc1YTNhOGEiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "device_adapter_credentials",
+      "column": "password",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6Ikc4WGRaUjBTZHduQStXRGVZNjFyZUE9PSIsInZhbHVlIjoienYwQzgwaU9lQ0taN2tZUmRLTVR4OGh3RlRGQ3Uxai91RmdtRUtkODA2U0ltVStzb001b0Vld3hkYnU3V05lQyIsIm1hYyI6IjE0NWVjZjc1ZDY0YzMxZDIyNWM4MWMyMzc3ZDFiNGU4OGFhMzNkZDcwMGQ0NTZjZDUzNWQzM2IzODIyZTM5ODMiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "device_adapter_revisions",
+      "column": "secret_snapshot",
+      "cast": "encrypted:array",
+      "plain": {
+        "user": "opc/user",
+        "password": "pä\"ss",
+        "port": 4840,
+        "ratio": 1.5,
+        "empty": [],
+        "list": [
+          "a",
+          "b"
+        ],
+        "none": null
+      },
+      "stored": "eyJpdiI6Ik9wK1dEeFE4ZlhoSHRpWTdsbUJab0E9PSIsInZhbHVlIjoiaXJVMEpSKzRWdkd0K2Y2bmhTWkR0NXpubTAwdVhYeXZjNDdxemdTZFUrZklUT2tjRjQvTWN4V080WVluYTJwWFdpSHZBOUF6MnhHRWpDWlFxV1hkQmpiVkh4Z0s5bWtKcHVxMU5pMkQ2cXVDbFp3WnVEY1JMZXRUYjM5dEozWGx5TWtGdTJrWjl0RkhWZlcvd3ZYMVRRPT0iLCJtYWMiOiI3MTI0NTVjMmM4NmViZjI2OWNhYTJmNGNjMmNmYWY0YWMyZWE0MDY4MDM4NTllZTFkNmJjYmRlZmZiNzcyOTQ4IiwidGFnIjoiIn0="
+    },
+    {
+      "table": "device_adapter_tenants",
+      "column": "ingress_admin_password",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6InMyUWJmM1BCQmxadzlKdStIWDc3cWc9PSIsInZhbHVlIjoiTXA4UVFVVzdQRlF2LzVTakMvUHFmbzlCb2thYU1weWpSbmg5UnJIKytsNlpaUGI5V1hqd29xVWVrVFdPQk1IWiIsIm1hYyI6IjUwYTRjZGQzYjNmZmMyM2NlMzkwNjhiMDA1MThjNzA4ZGY2NTRiYWM1N2FiN2MyYjMxYzRlODQ5ZDE4ZWViZTciLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "device_adapter_tenants",
+      "column": "runtime_token",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6IlMwdVBhckc0K2M0YXhJYytZWG5RUHc9PSIsInZhbHVlIjoiVU1KdmJMQWF1V2thUkltRTQrbWdWKzRhYTBVeXVYTXlmeE9oMTF4MkNESGd5UGZmbWNsQ3FCWDhJRy91TTZ3VSIsIm1hYyI6IjdhZTA3NjRiYWY3MjU5OTAwM2E0NzAyYzc2NDJkMWM2MjMyNjVlZGY5Njk3ZGNmODliMmU2NTdkMWIwYjMyYmMiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "device_adapter_webhook_secrets",
+      "column": "secret",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6InZROUdSRnEzdWFyUUdKemdVdnNXUWc9PSIsInZhbHVlIjoiUS82cmRVRklEQWhOK2o3SGNEcG1CdmpzQVN0U1E0K1dLQ3psYlg0cDVSN0JQZGZ1YjJtc0M2QnJDb0s2L0ZvSiIsIm1hYyI6ImYyYmJjZTQ2OTlhOWE4NTkyNzczNmZkMmEyOWYwZTc0MGJjZmQyMWUzZWM1NmQ5YmNmODc1ODY5N2ZkYzlkOTAiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "device_adapters",
+      "column": "secrets",
+      "cast": "encrypted:array",
+      "plain": {
+        "user": "opc/user",
+        "password": "pä\"ss",
+        "port": 4840,
+        "ratio": 1.5,
+        "empty": [],
+        "list": [
+          "a",
+          "b"
+        ],
+        "none": null
+      },
+      "stored": "eyJpdiI6IkxrWUdJVEI0Nzg0ckd2NmFSUEx2MXc9PSIsInZhbHVlIjoiUkZwOU9JRE1CalI1ZnMzbmd6WU5TQm1vc0E0TGpmenZ0UDFFTWw4bXcrRms5UGVkNk00THh0UDIzSEFoUVp0NjMyZVQ0bkRDRVVIa3RwVk1DK1kybWJpdzVWV2d0c2lNRmZ2Yis3UlFsUElydHN6MjFzK0M3cm9UaGN0eVEzTXBFSGlTOFN4MlpnUmFlenRsZEU5RDJnPT0iLCJtYWMiOiI1OWJiYTc5NGVkYWI0OTdmNmIwOWFlNWVmOTU5MTRmNDg2MDFmMDFmNGQxN2ExMmEyYjc3NGM2OGYyZjJiOTRjIiwidGFnIjoiIn0="
+    },
+    {
+      "table": "integration_webhooks",
+      "column": "secret",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6IlRuRk5RZkxQMFNEenpHaDBzc3dxd2c9PSIsInZhbHVlIjoiU2dNSWVHZklleWlzU0E2cytWWkUyQk1qVDhqSUM2VkF6anBqK2ZhWHVsREdQcWo3K0x3OEpBeFdIT0owYzFtNyIsIm1hYyI6IjliMTk3MDMzNjhkY2JhYWUzYWM3MTk3N2QxZmYxMDcyOGU3YWM0YmE1OWRlNTMwMjEyZTRiYTFkNzc5MjY5NTQiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "push_devices",
+      "column": "auth_token",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6IjhnVzFjOVhzOUtNbkZMN3JkMW9pWFE9PSIsInZhbHVlIjoidnl0cno4R2xZcDZrVVNFaXBsQmlxVjZpQkNad1llSnFTd2w1MUpPSmh1M1IwTFB6cGlJRHRQYnFlK1hrUVZEQSIsIm1hYyI6ImI1YmVjN2ZhNjEwN2JlNTFkMWM2MzRmOGNiZDFjM2VhNGEyNzA4ZmYyOTAyZWI0MGViNjNlZGFmNWFhMGM4YjMiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "push_devices",
+      "column": "endpoint",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6ImNlbm1HNWxHRlQzaTlWMmcwSnhvekE9PSIsInZhbHVlIjoiNGpTMk5PRHBNdlkrQmR6UjJzTHVwc1lkTmxxeFpmZnl4OGk1b0NkanlQTGVqc20zTTV5YjZwQ0FPc1R3R3E0VCIsIm1hYyI6IjQ4M2MzNGU3MTk1OTM4YWI2ZTQ3OTNkOGMyMTBlN2Y1MTMwNjY3ZTNjZTQ4MDUxNmM3OWNhNWIwNGMwOWI4NjAiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "push_devices",
+      "column": "public_key",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6IllSQU5jcjArWUJIbnlxUFFpR0RVY3c9PSIsInZhbHVlIjoiNERUTS9FMjFCbHY0ZjdrU2swNzloWFFxTWlLbGQ1Z0xZazhjdEFFb3hzVEo4WEFPYTAreE80aXhXd3k0Uko5ZyIsIm1hYyI6IjY4MTQyMGQ1MGNiOGI5MGU1MmI2Y2RlY2EwZWU5YWYyNmUxYTRmYWY5MmNkOWMxMGI5MzhmZjI3MjZlZGQwNjgiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "push_devices",
+      "column": "session_id",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6Ing0UE1WZnQ3SkwralpZYVJoVGJIWVE9PSIsInZhbHVlIjoiY0ZvaUJDL1YydllEbkNnb3JxTFZ0a3ZCQkRYVlN1NTVBVEcwaXM0TUxZNzFNeXlBc3p2UUJUa2VQaFJDVkFjWSIsIm1hYyI6IjBlNTE1ZTU5ZDMyMWQ2OGM1NWZjODAxNjY5ZmMwYjRkMWI2ZWIyYTg2YTQ2MTQyMzA4ZDhkM2I1YTdiZjlmOGQiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "sparkplug_connections",
+      "column": "password",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6Ik5jUGRTalIxMlplSmYrWnVjTTFrSmc9PSIsInZhbHVlIjoiRXhlYnIyWlZmNjZzMmNoNzBJajI2cEVIMGtnakVIbFEwUGJXN0tMaWxqa28vZERialhJVkVwc1E0OVV4Y2l4NiIsIm1hYyI6IjNjN2YxMGFjNjlmMDRhN2JmNWUwYTkwZWVkNTIzNDhhYjI4ZjE2NjRlY2JjZGU1ODAyZTBiNDA0ZGYxM2VmMWEiLCJ0YWciOiIifQ=="
+    },
+    {
+      "table": "sparkplug_gateways",
+      "column": "password",
+      "cast": "encrypted",
+      "plain": "s3cr/et \"quoted\" ünïcødé €",
+      "stored": "eyJpdiI6ImpVKzNtM1c2bzJybGNZT0c5TzR5d3c9PSIsInZhbHVlIjoiWmZJVFlEeWRiREJyV3IxZldNMlhROGpMZ0l5MUpTZjY0YnllenR3WjZ1Qkx2RXlRRnYwWm5SMmRjTWVaWVlEQSIsIm1hYyI6ImYyYTBjMTJlNzdmNmQ1Nzg2NGMwMjVmNDMzNTY3ZGU5MWQ4ZDVjMTQ4MDg0MTRjNDc3MzlkMTFlNjNkY2JkNmQiLCJ0YWciOiIifQ=="
+    }
+  ],
+  "two_step": {
+    "secret": "U53J3VXKYJQX3UPR",
+    "codes": [
+      "abcdefghij-klmnopqrst",
+      "uvwxyzabcd-efghijklmn"
+    ],
+    "secret_stored": "eyJpdiI6Im11ekVKakxjUTBUME5uT09kcmxkY2c9PSIsInZhbHVlIjoiYTFpWXNPamF4YmM1ak9xeW5zeURPc3V3ZnhWY0VqbVVyUURDUlRlL1RqWT0iLCJtYWMiOiI3YjUzOTQwNzFjYjExOTk0MGE3YmRmNDVkNzY5NTQ4OWRjNDY3MWRmMGQ1MTU5OWY1NzY5ZDBkOTJmZjllODdjIiwidGFnIjoiIn0=",
+    "codes_stored": "eyJpdiI6IkU0b2NrOXNjMGd3VlQ0ZW5xNUV5WWc9PSIsInZhbHVlIjoiRHNkYkk3L1ZwRUtFMDlPVVg0bm1UOC8yVEVBVmNZczg3MkRRaGYwU0hydXBRQjVaYlpSbThwSGtuWUxsdzZvRW1ZNzBLUWN5QTAraFg2Mk1FeXY5WUE9PSIsIm1hYyI6IjA3N2E3ZjZlZTE5OGJjOWY3MjIyMzMwYzQzOTkwZmU4MTQ3MzM4YTRhNjYzNjMxNWIwZmZhY2Q1NzFhMzk0NTUiLCJ0YWciOiIifQ=="
+  },
+  "token": {
+    "secret": "iot_app_iMkVDqY2023EIu02ckMXHiiYCpuFTS6WFb5ABqJ95sViOr3MufjZDJPFsrEdBVlc",
+    "name": "application",
+    "token": "5a307693d241c049aabff025c7fb72e4189a249607308221f3d45f52221cc58c",
+    "abilities": "[\"devices:read\"]"
+  },
+  "prepared": [
+    {
+      "table": "push_devices",
+      "column": "auth_token",
+      "sha256": "bdf49c3c3882102fc017ffb661108c63a836d065888a4093994398cc55c2ea2f",
+      "ok": false
+    },
+    {
+      "table": "push_devices",
+      "column": "auth_token",
+      "sha256": "3d96a458120e68868ccca6bad66be3fc8df4627a6b7372d69b98d3ba7688774d",
+      "ok": false
+    },
+    {
+      "table": "push_devices",
+      "column": "endpoint",
+      "sha256": "2ca69f501b02ea10600af06a2269a3f7d4facd2db0ac7a0acf9c666e3902bade",
+      "ok": false
+    },
+    {
+      "table": "push_devices",
+      "column": "endpoint",
+      "sha256": "cd59343cf363e6e812135257796058b7464f60e4eb607aa6a2ea85c6d55d6ead",
+      "ok": false
+    },
+    {
+      "table": "push_devices",
+      "column": "endpoint",
+      "sha256": "0adb296b23eead1af1b1d9288d16c2ce35bc738414a90427d98fcf9050fc3967",
+      "ok": false
+    },
+    {
+      "table": "push_devices",
+      "column": "public_key",
+      "sha256": "2c70e12b7a0646f92279f427c7b38e7334d8e5389cff167a1dc30e73f826b683",
+      "ok": false
+    },
+    {
+      "table": "push_devices",
+      "column": "public_key",
+      "sha256": "3d96a458120e68868ccca6bad66be3fc8df4627a6b7372d69b98d3ba7688774d",
+      "ok": false
+    },
+    {
+      "table": "sparkplug_connections",
+      "column": "password",
+      "sha256": "481af3fb15f6023c44fa03b2043696cf88fd8bbdc1b55a761d5d7e3f31ecf452",
+      "ok": true,
+      "value": "recorded-secret"
+    },
+    {
+      "table": "sparkplug_connections",
+      "column": "password",
+      "sha256": "b0f3870a4fd92cd0ec21ff24ec116837dd29f8c25142812d5ad7669d1f38bd3c",
+      "ok": true,
+      "value": "recorded-secret"
+    },
+    {
+      "table": "sparkplug_connections",
+      "column": "password",
+      "sha256": "10ded7702ee6e436a7e86edceda3cb488e36fc208dcbf97b753d79c46f3c4685",
+      "ok": true,
+      "value": "recorded-secret"
+    },
+    {
+      "table": "sparkplug_connections",
+      "column": "password",
+      "sha256": "23bcd6c92d4e20ebe0af6555a60a3834d90f9ba144e4ff50150a0090f7087503",
+      "ok": true,
+      "value": "recorded-secret"
+    }
+  ],
+  "another_key": "eyJpdiI6Ii9pNGxnUnV2V3FFS21SZnJUVllXa0E9PSIsInZhbHVlIjoicHpNZldxa1RKd0h4L3pzMXUxTnJaVEc1ZXVHSUNIb2FiK0h3bDBJRXZ2UT0iLCJtYWMiOiI5Y2QzNjA2MDlkMjFkMDExNTM2ZjY3Y2I4NjI1MzNhYTIwN2UwODI3MDE4NGI1Y2M4OWNiYWFlMWEyYjkyZGM1IiwidGFnIjoiIn0="
+}

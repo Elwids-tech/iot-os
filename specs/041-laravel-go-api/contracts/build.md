@@ -1,5 +1,9 @@
 # Contract: Build Information and the Claim
 
+> The PHP application was removed on 2026-12-22
+> ([ADR-065](../../../docs/adr/ADR-065-php-retired.md)). The claim now only takes over a
+> database it left; the rest here is the port's design.
+
 Lands in Phase 1 as `contracts/internal/build/api.build.v1.schema.json` with a fixture
 and cases, registered in `contracts/internal/catalogue.json` (producer: either API;
 consumers: stack tooling and the progress check).

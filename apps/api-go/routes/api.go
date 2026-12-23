@@ -812,6 +812,9 @@ func API(route *routing.Router, cfg *config.Config) {
 				guards = append(guards, authentication.SetUp{})
 			}
 		}
+		if personal(operation.Path) {
+			guards = append(guards, authentication.Personal{})
+		}
 		// A person's token is checked before anything is counted, as `auth:partner` is.
 		if operation.Partner && operation.Application == "" {
 			guards = append(guards, integrations.Person{})
@@ -858,6 +861,19 @@ func bareOperation(method, path string) bool {
 		if operation.Method == method && operation.Path == path {
 			return true
 		}
+	}
+
+	return false
+}
+
+// personal are the operations that change how a person signs in, or let an agent act as
+// them: a super administrator acting as that person cannot reach them.
+func personal(path string) bool {
+	switch {
+	case path == "/v1/auth/confirm-password", strings.HasPrefix(path, "/v1/auth/confirm-passkey"),
+		path == "/v1/me/two-step", strings.HasPrefix(path, "/v1/me/two-step/"),
+		strings.HasPrefix(path, "/v1/me/passkeys"), strings.HasPrefix(path, "/v1/agent-authorizations/approve"):
+		return true
 	}
 
 	return false
@@ -934,10 +950,7 @@ func abilitiesOf(ability string) map[string]any {
 // gets no session either. It runs before the API's own middleware.
 type WellFormed struct{}
 
-// uuids are the path parameters the PHP routes constrain to UUIDs
-// (apps/api/app/Domain/Devices/routes/api.php, apps/api/app/Domain/Dashboards/routes/api.php,
-// apps/api/app/Domain/Administration/routes/api.php, apps/api/app/Domain/Integrations/routes.php,
-// apps/api/app/Domain/DeviceAdapters/routes.php, apps/api/app/Domain/DeviceProfiles/routes/api.php).
+// uuids are the path parameters the PHP routes constrained to UUIDs.
 var uuids = map[string]bool{
 	"{organization}": true, "{capture}": true, "{device}": true, "{operation}": true, "{site}": true, "{command}": true,
 	"{connection}": true, "{gateway}": true, "{candidate}": true, "{run}": true, "{move}": true, "{dashboard}": true,
@@ -945,14 +958,15 @@ var uuids = map[string]bool{
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{adapterProposal}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
+	"{binding}": true, "{scenario}": true, "{migration}": true,
 }
 
-// numbers are the path parameters the PHP routes constrain to numbers (`whereNumber`),
+// numbers are the path parameters the PHP routes constrained to numbers (`whereNumber`),
 // each with the most digits it may have, or 0 for any number of them (a dashboard's
 // version is `[0-9]{1,9}`).
 var numbers = map[string]int{"{user}": 0, "{passkey}": 0, "{member}": 0, "{role}": 0, "{number}": 9, "{item}": 0, "{revision}": 0, "{line}": 0}
 
-// shapes are the path parameters the PHP routes constrain with a pattern of their own
+// shapes are the path parameters the PHP routes constrained with a pattern of their own
 // (`->where('preset', '[a-z_]+')`).
 var shapes = map[string]*regexp.Regexp{
 	"{preset}": regexp.MustCompile(`^[a-z_]+$`),
@@ -960,7 +974,7 @@ var shapes = map[string]*regexp.Regexp{
 	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
 	// An AI provider the assistant lists (`whereIn('provider', ...)`).
 	"{provider}": regexp.MustCompile(`^(openai|anthropic)$`),
-	// An allowance kind and an overridable price (apps/api/app/Domain/Billing/routes/api.php).
+	// An allowance kind and an overridable price.
 	"{kind}":  regexp.MustCompile(`^(alerts|sms|devices|data_points|retention_days|organizations|branding|custom_domain|hide_powered_by)$`),
 	"{price}": regexp.MustCompile(`^(base_price|alert_overage_price|data_point_overage_price)$`),
 	// A brand image's public name: its UUID, then the start of its content hash.

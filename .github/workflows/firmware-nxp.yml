@@ -9,7 +9,8 @@ on:
     paths:
       - firmware/**
       - contracts/firmware/**
-      - apps/api/app/Domain/Firmware/**
+      - apps/api-go/domain/firmware/**
+      - apps/api-go/commands/firmware.go
       - tooling/firmware/**
       - .github/workflows/firmware-nxp.yml
   push:
@@ -17,7 +18,8 @@ on:
     paths:
       - firmware/**
       - contracts/firmware/**
-      - apps/api/app/Domain/Firmware/**
+      - apps/api-go/domain/firmware/**
+      - apps/api-go/commands/firmware.go
       - tooling/firmware/**
       - .github/workflows/firmware-nxp.yml
   schedule:
@@ -37,33 +39,25 @@ jobs:
     name: Firmware starters (nxp)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      # The fixtures command needs no database.
-      DB_CONNECTION: sqlite
-      DB_DATABASE: ':memory:'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          php-version: '8.4'
-          extensions: pdo_sqlite, bcmath
-          coverage: none
-      - name: Locate the Composer cache
-        id: composer-cache
-        working-directory: apps/api
-        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ runner.os }}-${{ hashFiles('apps/api/composer.lock') }}
-          restore-keys: composer-${{ runner.os }}-
-      - run: composer install --no-interaction --no-progress --prefer-dist
-        working-directory: apps/api
+          go-version-file: apps/api-go/go.mod
+          cache-dependency-path: apps/api-go/go.sum
+      # Every available target and role, from contracts/firmware/fixtures/profiles. The
+      # command needs no database.
       - name: Generate the fixture starters
-        working-directory: apps/api
+        working-directory: apps/api-go
+        env:
+          GOWORK: 'off'
         run: |
-          export APP_KEY="base64:$(openssl rand -base64 32)"
-          php artisan firmware:starter-fixtures --output="$GITHUB_WORKSPACE/.local/starters"
+          node ../../tooling/api-go/prebuild.mjs
+          go build -o "$RUNNER_TEMP/api" .
+          "$RUNNER_TEMP/api" firmware:starter-fixtures --output="$GITHUB_WORKSPACE/.local/starters"
       # FR-013: what the desktop library compiles, which every NXP build must match.
       - name: The desktop library's core sources
         run: |

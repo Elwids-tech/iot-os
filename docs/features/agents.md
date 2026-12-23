@@ -1,14 +1,14 @@
 # AI agents
 
 People can connect their own AI agent (Claude.ai, Claude Desktop, Claude Code or any
-other Model Context Protocol client) to one organization or, on the Go build, to every
+other Model Context Protocol client) to one organization or to every
 organization they can open ([Across organizations](#across-organizations)). The agent investigates
-devices with read-only tools. It acts with that person's permissions and never
-performs a live action. Design and decisions:
+devices with read-only tools and can save dashboards ([Dashboards](#dashboards)). It acts
+with that person's permissions and never performs a live action. Design and decisions:
 [spec 004](../../specs/004-ai-agent-access/spec.md) and
 [ADR-018](../adr/ADR-018-agent-access-oauth.md).
 
-Code: Laravel [`Domain/Agents`](../../apps/api/app/Domain/Agents); portal
+Code: API [`domain/agents`](../../apps/api-go/domain/agents); portal
 [`src/agents`](../../apps/portal/src/agents).
 
 ## Switches
@@ -39,32 +39,28 @@ Organization capabilities (`/me`, `/organizations/{organization}/context`) carry
 
 ## Sign-in and tokens
 
-Laravel Passport issues agent tokens; Sanctum keeps portal sessions and integration
-application tokens.
+The API is its own OAuth server for agents: signed access tokens and rotating refresh
+tokens ([`authorize.go`](../../apps/api-go/domain/agents/authorize.go),
+[`token.go`](../../apps/api-go/domain/agents/token.go),
+[`support/passport`](../../apps/api-go/support/passport/passport.go)). Portal sessions and
+integration application tokens are separate.
 
-- **Separate guard.** `User` uses Passport's `HasApiTokens`, because the two packages
-  cannot share the trait and people never hold Sanctum tokens. The `mcp` guard
-  (driver `passport`) is the only guard that accepts agent tokens. The `partner` guard
-  accepts a person's token for a partner application, on the integration API's
-  command routes only ([integrations](integrations.md#applications-acting-for-a-person)).
-- **No default routes.** `Passport::ignoreRoutes()` keeps Passport's default routes
-  off; the agent routes register only what agents need.
-- **No roles on the agent guards.** `PermissionSeeder` and the permission backfills skip
-  the `mcp` and `partner` guards. Both use the person's web-guard roles.
+- **Where a token works.** An agent's token is accepted at `/mcp` only. A person's token
+  for a partner application is accepted on the integration API's command routes only
+  ([integrations](integrations.md#applications-acting-for-a-person)).
+- **No roles of its own.** Either token acts with the person's roles.
 
-A connection binds one person's agent (a Passport client) to one organization and an
+A connection binds one person's agent (an OAuth client) to one organization and an
 access level (`read` or `draft`). The third level, `operate`, is never an agent's: it
 belongs to a partner application acting for a person (ADR-033), an agent's client cannot
 be connected at it, the database refuses an `operate` connection without an application,
-and `/mcp` refuses a connection at it. Every tool today needs only `read`
-([`PlatformServer::TOOLS`](../../apps/api/app/Domain/Agents/Mcp/PlatformServer.php)), so
-on the PHP build `draft` grants nothing more: no tool there writes. On the Go build it
+and `/mcp` refuses a connection at it. `read` covers every tool that only looks; `draft`
 also saves dashboards ([Dashboards](#dashboards)). A connection ends when any of these
 happens:
 
 - the person or an administrator disconnects it;
 - the person is removed from the organization;
-- the person resets their password, which also revokes all of their Passport access
+- the person resets their password, which also revokes all of their access
   and refresh tokens;
 - it goes unused for 90 days.
 
@@ -75,19 +71,19 @@ The connector address is `{APP_URL}/mcp`. The flow, as Claude runs it:
 1. The agent calls `/mcp` without a token and gets `401` with
    `WWW-Authenticate: Bearer resource_metadata=…`.
 2. It reads `/.well-known/oauth-protected-resource/mcp` and
-   `/.well-known/oauth-authorization-server`, which `laravel/mcp` serves.
+   `/.well-known/oauth-authorization-server`.
 3. It registers itself at `POST /oauth/register`, limited to 10 a minute per
-   address. Every connection gets its own Passport client.
+   address. Every connection gets its own client.
 4. It opens `GET /oauth/authorize` with PKCE (S256) in the person's browser.
    - **Signed out:** the API redirects to `{FRONTEND_URL}/connect?return=…`. The
      portal shows its normal sign-in and then returns to the authorize URL; it only
      follows `return` to the API's own `/oauth/authorize`.
-   - **Signed in:** Passport stores the request in the session and redirects to
+   - **Signed in:** the API stores the request in the session and redirects to
      `{FRONTEND_URL}/connect`.
 5. The `/connect` page shows the agent's self-declared name, where it returns to
    (for example `claude.ai`), the organizations whose agent access is on, and
    **Read** or **Read and drafts**.
-   - Approving creates the connection and Passport issues the code.
+   - Approving creates the connection and issues the code.
    - Approving again for the same agent replaces the earlier connection.
    - Consent is asked every time, even while the agent holds a valid token.
 6. The agent exchanges the code at `POST /oauth/token` for a 1-hour access token and
@@ -103,11 +99,11 @@ need only to reach the API from the person's machine.
 
 ## Calls to /mcp
 
-Each call passes three checks:
+Each call passes three checks ([`mcp.go`](../../apps/api-go/domain/agents/mcp.go)):
 
-1. `RequireAgentAccess`: the deployment switch.
-2. `auth:mcp`: Passport validates the token, its expiry and its revocation.
-3. `AuthenticateAgent`, which checks, in order:
+1. The deployment switch.
+2. The token: its signature, expiry and revocation.
+3. The connection, in order:
    - **The connection** for the token's person and client is active and has been used
      within 90 days. Otherwise its tokens are revoked and the call answers 401, so the
      agent asks the person to connect again.
@@ -116,13 +112,13 @@ Each call passes three checks:
    - **The person is still a member.**
    - **The rate limit**: 120 calls a minute and 2,000 an hour per connection.
 
-The call then runs in the connection's organization, with the person's web-guard
-permissions. `User` pins `$guard_name = 'web'`, because the `mcp` guard carries no
-roles.
+The call then runs in the connection's organization, with the person's
+permissions.
 
-Tools (`App\Domain\Agents\Mcp\Tools`, catalogue in
-[`contracts/agents/tools.json`](../../contracts/agents/tools.json)) extend `AgentTool`.
-It:
+The tools are described in
+[`tools.json`](../../contracts/agents/tools.json) and
+[`go-tools.json`](../../contracts/agents/go-tools.json) under `contracts/agents`. Every
+call runs through `runTool` ([`tools.go`](../../apps/api-go/domain/agents/tools.go)), which:
 
 - hides tools the access level does not allow;
 - translates failures into tool errors (`not_found`, `permission`, `invalid_input`,
@@ -131,9 +127,10 @@ It:
 - records each call in `agent_activity` (the tool, the records it addressed, the
   outcome and the duration; never arguments or results).
 
-Every result carries an `untrusted` notice and `portal_url` links. Add a tool to
-`PlatformServer::TOOLS`, run `php artisan agents:tools --export`, and commit the
-catalogue; CI runs `agents:tools --check` and refuses destructive tools.
+Every result carries an `untrusted` notice and `portal_url` links. To add a tool:
+describe it in `contracts/agents/go-tools.json`, copy that file to `domain/agents` (a
+test compares the two), and add the tool to `toolOrder` in `mcp.go` and `toolRuns` in
+`tools.go`.
 
 | Tool | Permission | What it returns |
 | --- | --- | --- |
@@ -145,13 +142,13 @@ catalogue; CI runs `agents:tools --check` and refuses destructive tools.
 | `list_alerts` | `Device.view` | Active or cleared alert episodes, by device, site or workflow |
 | `list_sites` | `Device.view` | Sites with time zones and device counts |
 
-The read tools share their queries with the portal: `DeviceDirectory`,
-`OverviewQuery`, `DeviceReadings`, `AlertQuery` and `IngestionDiagnostics`. They have
+The read tools share their queries with the portal
+([`agenttools.go`](../../apps/api-go/domain/devices/agenttools.go)). They have
 no side effects: they never validate, test, capture or record a view.
 
 ## Across organizations
 
-On the Go build of the API, `/connect` also offers **All my organizations** (for a
+`/connect` also offers **All my organizations** (for a
 super administrator, **Every organization**), and approving it calls
 `POST /v1/agent-authorizations/approve-all` with `read` or `draft`. The connection's
 `reach` is then `member` or `platform` instead of `organization`, and it binds no
@@ -178,12 +175,9 @@ organization ([spec 044](../../specs/044-agents-across-organizations/spec.md),
   **Activity** covers every organization.
 - **Operate** is offered for one organization only.
 
-The PHP build refuses a connection across organizations at `/mcp` and asks the person
-to connect one organization.
-
 ## Dashboards
 
-On the Go build, a **Read and drafts** connection also builds dashboards for the person
+A **Read and drafts** connection also builds dashboards for the person
 ([ADR-064](../adr/ADR-064-agents-save-dashboards.md)):
 
 | Tool | Permission | What it does |
@@ -229,7 +223,8 @@ agent access off asks for confirmation while connections are active.
 
 ### Signing keys
 
-Passport signs access tokens with an RSA key pair.
+Access tokens are signed with an RSA key pair (`PASSPORT_PRIVATE_KEY`,
+`PASSPORT_PUBLIC_KEY`).
 
 - **Release:** the pair is created by `tooling/release/manage.py init`. For an
   environment created before agent access existed, run `manage.py passport-keys`,

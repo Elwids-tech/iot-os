@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
@@ -134,7 +135,7 @@ func (m Throttle) refuse(r *web.Request, limit Rule, retryAfter int) *web.Respon
 
 // tooMany reports whether the window under key is used up, and for how many seconds
 // more. A count that outlived its window is dropped.
-func tooMany(r *web.Request, key string, limit Rule) (refused bool, retryAfter int, err error) {
+func tooMany(r context.Context, key string, limit Rule) (refused bool, retryAfter int, err error) {
 	attempts, _, err := cache.Get[int64](r, key)
 	if err != nil || int(attempts) < limit.Max {
 		return false, 0, err
@@ -151,7 +152,7 @@ func tooMany(r *web.Request, key string, limit Rule) (refused bool, retryAfter i
 }
 
 // hit counts one request, starting the window when there is none.
-func hit(r *web.Request, key string, limit Rule) error {
+func hit(r context.Context, key string, limit Rule) error {
 	if _, err := cache.Add(r, key+":timer", date.Now(r).Add(limit.Every).Unix(), limit.Every); err != nil {
 		return err
 	}
@@ -162,7 +163,7 @@ func hit(r *web.Request, key string, limit Rule) error {
 
 // Attempt is Laravel's `RateLimiter::attempt` for one rule: refused, with the seconds
 // until the window ends, when it is used up; else the request is counted.
-func Attempt(r *web.Request, key string, rule Rule) (refused bool, retryAfter int, err error) {
+func Attempt(r context.Context, key string, rule Rule) (refused bool, retryAfter int, err error) {
 	sum := sha256.Sum256([]byte(key))
 	counted := "limiter:" + hex.EncodeToString(sum[:])
 	if refused, retryAfter, err := tooMany(r, counted, rule); err != nil || refused {

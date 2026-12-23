@@ -13,8 +13,8 @@ import (
 )
 
 // The SecurityChanged mail (spec 041, T047): for each change the PHP application mails
-// about, the Go build's subject, HTML and text are the PHP notification's, rendered by
-// tooling/api-go/render-mail.php.
+// about, the Go build's subject, HTML and text are the PHP notification's, kept
+// from before it was removed.
 func TestTheSecurityChangedMailIsThePHPApplications(t *testing.T) {
 	type phpDetails map[string]any
 	zero, one, three := 0, 1, 3
