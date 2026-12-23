@@ -50,6 +50,15 @@ These hold for every kind of work:
 - **Never live actions.** No assistant tool publishes a profile, activates a
   device, deploys a workflow or adapter, changes broker settings or sends a device
   command.
+- **Stored readings stay here until an administrator allows it**
+  ([ADR-068](../adr/ADR-068-readings-to-the-ai-provider.md)). Looking up readings, states
+  and alerts sends them to the AI provider, so each organization has a switch, off by
+  default, for those who may update the organization (`PUT readings`; audited as
+  `assistant.readings_enabled` and `assistant.readings_disabled`). While it is off the tools
+  answer `readings_off` before any query, `find_devices` leaves out presence and last seen,
+  and alerts and filters of the page stay out of the message. It is read at every call, so
+  turning it off stops a reply under way. What a person hands over (files, samples, a run
+  they ask about) is not covered.
 - **Evidence is data.** Uploaded files, tool results and quoted text are treated
   as evidence, never instructions. Device credentials and secrets are never in the
   model context.
@@ -63,7 +72,7 @@ Each kind has its own prompt and tools:
 | `profile` | To view device profiles; each change its own permission | Read the profile schema and authorized profiles, sources and retained facts; ask structured questions; preview and validate a section; apply an approved section; offer a firmware starter card ([`profiletools.go`](../../apps/api-go/domain/assistant/profiletools.go)) |
 | `automation` | `Workflow.manage` and automations enabled | Read the node registry, applied configurations, controllable settings and geofences; propose a compiler-validated graph ([`workflowtools.go`](../../apps/api-go/domain/assistant/workflowtools.go)) |
 | `onboarding` | `Device.manage` and device adapters enabled | Ask how the device sends data and recommend the path; find adapters and profiles; propose reusing or creating an adapter; draft a missing profile with the profile tools; read samples; run Fetch now read-only; test decoder code; propose decoder, non-secret settings and fixtures; point to the next step; offer a firmware starter card ([`onboardingtools.go`](../../apps/api-go/domain/assistant/onboardingtools.go)) |
-| `general` (`help` in stored conversations) | Nothing more | Search the approved guides the person may read; explain a captured sample ([`general.go`](../../apps/api-go/domain/assistant/general.go)) |
+| `general` (`help` in stored conversations) | Nothing more | Search the approved guides the person may read; explain a captured sample ([`general.go`](../../apps/api-go/domain/assistant/general.go)); find devices and sites; and, where the organization allows it, read what needs attention, device health, alerts, past readings and ingestion diagnostics with the same functions as the [agent tools](agents.md) ([`generaltools.go`](../../apps/api-go/domain/assistant/generaltools.go)) |
 
 ### One conversation over every kind of work
 
@@ -300,12 +309,20 @@ A person's own AI agent does not use these assistants: it connects at `/mcp`
 ## API
 
 `/api/v1/organizations/{organization}/assistant`: `settings`
-(`?scope=all` says which kinds of work the person may do); `conversations` (`?scope=all`
+(`?scope=all` says which kinds of work the person may do, and `readings`: whether stored
+readings may be looked up and whether they may change it); `readings` (`PUT {enabled}`); `conversations` (`?scope=all`
 lists and searches every kind; create with `starts_with`, read, rename, delete); `conversations/{c}/messages`, `events`
 (cursor-based stream), `sources` (upload and download), `proposals` and
 `proposals/{p}/decision`, `runs/{r}/cancel`.
 `/api/v1/organizations/{organization}/help`: `page?context=`, `articles?query=`,
 `articles/{slug}`.
 `settings` includes `provider` (`id`, `label`).
+
+A message may say what the page shows in `page_context`: the open item, up to 20 selected
+ones, the period, up to 10 filters and up to 10 things the person added (`mentions`). The
+browser sends UUIDs; [`context.go`](../../apps/api-go/domain/assistant/context.go) looks each
+up as the person, adds its name and drops what they may not open. While the conversation's
+`share_page` is false, only the page's key and the mentions are used. A reply's `used` lists
+what it looked up (devices, reading, period, how many values), never a value.
 `/api/v1/admin/assistant-settings` (super administrators): `GET`, `PUT` (with
 `revision`; 409 when stale), `DELETE keys/{provider}`, `POST test` (6 a minute).

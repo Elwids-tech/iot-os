@@ -3161,6 +3161,10 @@ export class ApiClient {
   assistantAvailability(org: string) {
     return this.data<import("./assistant").AssistantAvailability>(this.assistantPath(org, undefined, "/settings?scope=all"))
   }
+  /** Allow the assistant to look up stored readings, or stop it, for the whole organization. */
+  setAssistantReadings(org: string, enabled: boolean) {
+    return this.data<import("./assistant").AssistantReadings>(this.assistantPath(org, undefined, "/readings"), "PUT", { enabled })
+  }
   assistantSettings(org: string) {
     return this.data<import("./assistant").AssistantSettings>(
       this.assistantPath(org, undefined, "/settings"),

@@ -35,7 +35,8 @@ and:
 A message with `page_context` as text is one of today's portal, until PR 5: it stays on what
 the conversation last worked on, and gets neither `switch_work` nor the new events.
 
-`page_context` is ignored except for `page` when `share_page` is false. 422 for a list over
+`page_context` is ignored except for `page` and `mentions` when `share_page` is false: a
+mention is something the person adds to the message, not something the page shows. 422 for a list over
 its limit. An item the person cannot open is dropped without a word in the response.
 
 ## Events (steps 1 and 3)
@@ -48,6 +49,9 @@ The stream gains `subject` `{id, kind}` when the work is chosen or switched; `to
 
 - `GET settings` adds `readings: {enabled, may_change}`.
 - `PUT readings` `{enabled}`, by those who may update the organization. Idempotent, audited.
+
+A reply gains `page_context` as it was kept, with names, and `used`: what its tools looked up
+([data model](../data-model.md#what-a-reply-used)), never a value.
 
 ## Decisions (step 4)
 

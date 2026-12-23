@@ -100,6 +100,9 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 		return nil, errors.New("Unknown assistant scope.")
 	}
 	if a.unified() {
+		if a.conversation.Scope == "help" {
+			agent.Tools = append(agent.Tools, readingToolsOf(a)...)
+		}
 		agent.Tools = append(agent.Tools, switchTool(a))
 	}
 	for i := range agent.Tools {

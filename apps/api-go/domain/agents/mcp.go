@@ -87,6 +87,20 @@ var agentTools = func() []agentTool {
 	return tools
 }()
 
+// ToolSchema is what a tool says of itself and the arguments it takes, for the portal's
+// assistant, which has some of the same tools. The schema is shared: read it only.
+func ToolSchema(name string) (description string, schema *php.Object) {
+	for _, tool := range agentTools {
+		if tool.name == name {
+			description, _ = tool.entry.Values["description"].(string)
+			schema, _ = tool.entry.Values["inputSchema"].(*php.Object)
+
+			return description, schema
+		}
+	}
+	panic("there is no agent tool named " + name)
+}
+
 const (
 	protocolKey     = "io.modelcontextprotocol/protocolVersion"
 	capabilitiesKey = "io.modelcontextprotocol/clientCapabilities"

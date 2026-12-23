@@ -126,6 +126,7 @@ export async function mockAssistant(
           enabled,
           provider: { id: "openai", label: "OpenAI" },
           kinds: { general: true, profile: true, onboarding: true, automation: true, ...kinds },
+          readings: { enabled: false, may_change: false },
           supported_extensions: [],
           max_file_bytes: 100000,
         },

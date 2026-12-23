@@ -199,6 +199,8 @@ var activityActions = map[string]catalogued{
 	"webhook.disabled":                           {"disabled a webhook", nil},
 	"webhook.delivery_retried":                   {"retried a webhook delivery", nil},
 	"support.ticket_deleted":                     {"deleted a support ticket", nil},
+	"assistant.readings_enabled":                 {"let the assistant look up stored readings in", kindOf("organization")},
+	"assistant.readings_disabled":                {"stopped the assistant looking up stored readings in", kindOf("organization")},
 	"assistant.settings.updated":                 {"changed the AI assistant settings", nil},
 	"assistant.provider_key.removed":             {"removed an AI provider key", nil},
 }

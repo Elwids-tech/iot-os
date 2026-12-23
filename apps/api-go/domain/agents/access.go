@@ -124,6 +124,12 @@ func AccessUpdate(r *web.Request) *web.Response {
 	return AccessShow(r)
 }
 
+// CanManage is whether the person may update the organization, by which its switches for
+// agents and for the assistant are changed.
+func CanManage(ctx context.Context, user *authentication.User, organization int64) (bool, error) {
+	return canManage(ctx, user, organization)
+}
+
 // truthy is a value the `boolean` rule accepted, as PHP casts it.
 func truthy(value php.Value) bool {
 	switch value := value.(type) {

@@ -67,6 +67,14 @@ func (a *workspaceReply) generalMessages(ctx context.Context, remembered string)
 		messages = append(messages, chatMessage{Role: roleAssistant, Text: answer}, chatMessage{Role: roleUser, Text: prompt})
 	}
 	if remembered != "" && !withheld {
+		// A reply that failed is remembered too, with what its tools answered.
+		withheld, err = db.SelectOne[bool](ctx, `select not o.assistant_readings_enabled and exists (select 1 from public.assistant_runs r
+			where r.conversation_id = ?::uuid and r.used is not null) from public.organizations o where o.id = ?`, a.conversation.ID, a.conversation.OrganizationID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if remembered != "" && !withheld {
 		return rememberedMessages(ctx, remembered, 16)
 	}
 	slices.Reverse(messages)
@@ -134,6 +142,17 @@ func (a *workspaceReply) context(ctx context.Context, c *conversation) (string, 
 		data.Set("evidence", evidence)
 	}
 	if a.unified() {
+		on, err := readingsOn(ctx, c.OrganizationID)
+		if err != nil {
+			return "", err
+		}
+		if general {
+			// Earlier replies in the conversation may say otherwise.
+			data.Set("readings_now", map[bool]string{true: "on", false: "off"}[on])
+		}
+		if open := pageFor(decoded(a.run.PageContext), on); len(open.Keys) > 0 {
+			data.Set("on_page", open)
+		}
 		work, earlier, err := a.elsewhere(ctx, c)
 		if err != nil {
 			return "", err

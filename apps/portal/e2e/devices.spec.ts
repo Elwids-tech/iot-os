@@ -477,6 +477,10 @@ test("resuming a device at the billing account's limit says why once", async ({ 
   await page.route(`**/api/v1/organizations/${org}/devices/${meterId}/lifecycle`, (route) =>
     route.fulfill({ status: 422, json: { message: refusal, errors: { device: [refusal] } } }),
   )
+  // On a slow machine the page asks about the operation before the refusal arrives.
+  await page.route(`**/api/v1/organizations/${org}/devices/${meterId}/operations/*`, (route) =>
+    route.fulfill({ status: 404, json: { message: "Not Found" } }),
+  )
   await page.goto(`${base}/devices/${meterId}`)
 
   await page.getByRole("button", { name: "Device actions" }).click()
