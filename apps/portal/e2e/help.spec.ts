@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { mockAssistant, mockRun, openAssistant } from "./assistant-mock";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -38,18 +39,7 @@ const articles = readdirSync(root)
 
 async function setup(page: Page, enabled = true) {
   const errors: string[] = [];
-  const requests: Record<string, unknown>[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  let runs: Record<string, unknown>[] = [];
-  let hasConversation = false;
-  const conversation = {
-    id: "11111111-1111-4111-8111-111111111111",
-    title: "Help conversation",
-    scope: "help",
-    profile_uuid: null,
-    profile_name: null,
-    updated_at: new Date().toISOString(),
-  };
   const organization = {
     uuid: org,
     name: "Acme",
@@ -120,80 +110,6 @@ async function setup(page: Page, enabled = true) {
       return data(
         articles.find((article) => path.endsWith("/" + article.slug)),
       );
-    if (path.endsWith("/assistant/settings"))
-      return data(
-        url.searchParams.get("scope") === "help"
-          ? { enabled }
-          : {
-              enabled: false,
-              capabilities: organization.capabilities.device_profiles,
-              schema: {},
-              supported_extensions: [],
-              max_file_bytes: 100000,
-            },
-      );
-    if (path.endsWith("/assistant/conversations")) {
-      if (method === "POST") {
-        hasConversation = true;
-        return data(conversation, 201);
-      }
-      return data(
-        url.searchParams.get("scope") === "help" && hasConversation
-          ? [conversation]
-          : [],
-      );
-    }
-    if (path.endsWith("/messages")) {
-      const body = route.request().postDataJSON();
-      requests.push(body);
-      const selected = contexts[body.page_context];
-      runs.push({
-        id: crypto.randomUUID(),
-        request_id: body.request_id,
-        status: "completed",
-        prompt: body.text,
-        answer: "Review the documented steps, then confirm explicitly.",
-        source_ids: [],
-        usage: {},
-        cost_usd: 0,
-        error_message: null,
-        created_at: new Date().toISOString(),
-        help_context: { key: body.page_context, title: selected.title },
-        help_answer: {
-          answer: "Review the documented steps, then confirm explicitly.",
-          supported: true,
-          citations: [
-            {
-              citation_id: `${selected.overview}#steps`,
-              slug: selected.overview,
-              heading: "steps",
-              title: articles.find(
-                (article) => article.slug === selected.overview,
-              ).title,
-              heading_title: "Steps",
-              revision: 1,
-            },
-          ],
-        },
-      });
-      return data(runs.at(-1), 202);
-    }
-    if (path.endsWith(`/assistant/conversations/${conversation.id}`)) {
-      if (method === "DELETE") {
-        runs = [];
-        hasConversation = false;
-        return route.fulfill({ status: 204 });
-      }
-      return data({
-        ...conversation,
-        runs,
-        sources: [],
-        proposals: [],
-        onboarding_state: null,
-        cursor: 0,
-      });
-    }
-    if (path.endsWith("/events")) return data({ events: [], active: false });
     if (path.endsWith("/dag/node-types")) return data([]);
     if (path.endsWith("/settings") && path.includes("automation"))
       return data({ enabled: true, stopped: false });
@@ -205,6 +121,33 @@ async function setup(page: Page, enabled = true) {
       }),
     });
   });
+  const { requests } = await mockAssistant(page, {
+    enabled,
+    guides: false,
+    onMessage: (_, body) => {
+      const key = body.page_context.page;
+      const { overview, title } = contexts[key];
+      return mockRun(crypto.randomUUID(), body.text, "Review the documented steps, then confirm explicitly.", {
+        subject_kind: "general",
+        created_at: new Date().toISOString(),
+        help_context: { key, title },
+        help_answer: {
+          answer: "Review the documented steps, then confirm explicitly.",
+          supported: true,
+          citations: [
+            {
+              citation_id: `${overview}#steps`,
+              slug: overview,
+              heading: "steps",
+              title: articles.find((article) => article.slug === overview).title,
+              heading_title: "Steps",
+              revision: 1,
+            },
+          ],
+        },
+      });
+    },
+  });
   return { errors, requests };
 }
 
@@ -213,13 +156,6 @@ const openHelp = async (page: Page) =>
     .locator('[data-slot="page-header"]')
     .first()
     .getByRole("button", { name: "Help", exact: true })
-    .click();
-// The header's Assistant; the sidebar foot has one too.
-const openAssistant = async (page: Page) =>
-  page
-    .locator('[data-slot="page-header"]')
-    .first()
-    .getByRole("button", { name: "Assistant", exact: true })
     .click();
 
 test("contextual guidance, citations and panel switching preserve unsaved workflow and question drafts", async ({
@@ -237,52 +173,37 @@ test("contextual guidance, citations and panel switching preserve unsaved workfl
   await expect(
     help.getByRole("heading", { name: "Simulate a saved workflow" }),
   ).toBeVisible();
-  // In the automation editor the Ask tab opens on the workflow assistant; usage help is among the suggestions.
+  // The one conversation is beside the editor, which offers its draft.
   await help.getByRole("tab", { name: "Ask", exact: true }).click();
-  await expect(
-    help.getByRole("region", { name: "Automation assistant" }),
-  ).toBeVisible();
-  await help.getByRole("button", { name: "Suggestions", exact: true }).click();
-  await expect(help.getByRole("button", { name: /^Continue with Unsaved bench workflow/ })).toBeVisible();
+  await expect(help.getByText("Draft of Unsaved bench workflow")).toBeVisible();
+  await help.getByRole("button", { name: "Leave out the open draft" }).click();
   await help.getByRole("button", { name: /^Ask how to use the portal/ }).click();
-  await help
-    .getByLabel("Ask a usage question")
-    .fill("Does simulation send commands?");
-  // The header's Assistant returns the Ask tab to the editor's assistant in the same panel.
-  await openAssistant(page);
-  await expect(
-    help.getByRole("region", { name: "Automation assistant" }),
-  ).toBeVisible();
-  await expect(help.getByLabel("Ask a usage question")).toBeHidden();
+  await help.getByLabel("Message the assistant").fill("Does simulation send commands?");
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
-  await page
-    .locator('[data-slot="page-header"]')
-    .first()
-    .getByRole("button", { name: "Help", exact: true })
-    .click();
+  await openHelp(page);
   await help.getByRole("tab", { name: "Ask", exact: true }).click();
-  await help.getByRole("button", { name: "Suggestions", exact: true }).click();
-  await help.getByRole("button", { name: /^Ask how to use the portal/ }).click();
-  await expect(help.getByLabel("Ask a usage question")).toHaveValue(
+  await expect(help.getByLabel("Message the assistant")).toHaveValue(
     "Does simulation send commands?",
   );
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
     "Unsaved bench workflow",
   );
-  await help.getByRole("button", { name: "Ask", exact: true }).click();
+  await help.getByRole("button", { name: "Send message" }).click();
   await expect(
     help.getByText("Review the documented steps, then confirm explicitly.", {
       exact: true,
     }),
   ).toBeVisible();
-  expect(requests).toHaveLength(1);
-  expect(Object.keys(requests[0]).sort()).toEqual([
-    "page_context",
-    "request_id",
-    "text",
-  ]);
-  expect(requests[0].page_context).toBe("automation.simulation");
+  const messages = requests.filter((request) => request.path.endsWith("/messages"));
+  expect(messages).toHaveLength(1);
+  // The page is named by its key; nothing typed in the editor goes with a usage question.
+  expect(messages[0].body).toMatchObject({
+    text: "Does simulation send commands?",
+    page_context: { page: "automation.simulation" },
+    work: { kind: "general" },
+  });
+  expect(JSON.stringify(messages[0].body)).not.toContain("bench");
   await help
     .getByRole("button", { name: "Simulate a saved workflow · Steps" })
     .click();
@@ -297,9 +218,7 @@ test("contextual guidance, citations and panel switching preserve unsaved workfl
   await help.getByRole("button", { name: "Close assistant" }).click();
   await expect(help).toBeHidden();
   await openAssistant(page);
-  await expect(
-    help.getByRole("region", { name: "Automation assistant" }),
-  ).toBeVisible();
+  await expect(help.getByText("Review the documented steps, then confirm explicitly.")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -327,15 +246,7 @@ test("mobile Help fits the viewport, supports search and restores keyboard focus
     }),
   ).toBeVisible();
   await help.getByRole("tab", { name: "Ask", exact: true }).click();
-  await expect(help.getByRole("heading", { name: "What can I help with?" })).toBeVisible();
-  expect(
-    (await new AxeBuilder({ page }).include('[role="dialog"]').analyze())
-      .violations,
-  ).toEqual([]);
-  await help.getByRole("button", { name: /^Ask how to use the portal/ }).click();
-  await expect(
-    help.getByText("Usage help unavailable", { exact: true }),
-  ).toBeVisible();
+  await expect(help.getByText("Assistant unavailable", { exact: true })).toBeVisible();
   expect(
     (await new AxeBuilder({ page }).include('[role="dialog"]').analyze())
       .violations,
@@ -395,15 +306,13 @@ test("all sections offer Help; navigation retains an article and organization sw
   ).toBeVisible();
   await help.getByRole("tab", { name: "Ask", exact: true }).click();
   await help.getByRole("button", { name: /^Ask how to use the portal/ }).click();
-  await help.getByLabel("Ask a usage question").fill("Private Acme draft");
+  await help.getByLabel("Message the assistant").fill("Private Acme draft");
   await page.getByRole("button", { name: "Organization: Acme" }).click();
   await page.getByRole("option", { name: "Northstar" }).click();
   await expect(page).toHaveURL(`/organizations/${other}/devices`);
   await help.getByRole("tab", { name: "Ask", exact: true }).click();
-  await expect(help.getByLabel("Ask a usage question")).toHaveValue("");
-  await expect(
-    help.getByText("Guides and usage questions · Northstar"),
-  ).toBeVisible();
+  await expect(help.getByLabel("Message the assistant")).toHaveValue("");
+  await expect(help.getByText(/· Northstar$/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -419,30 +328,31 @@ test("the header Assistant suggests work for the page and starts it from any pag
   await expect(here.getByRole("button")).toHaveCount(2);
   await expect(here.getByRole("button", { name: /^Alert me when a reading crosses a limit/ })).toBeVisible();
 
-  // The profile assistant opens beside the device list; no detour through Device profiles.
+  // The work starts beside the device list; no detour through Device profiles.
   await here.getByRole("button", { name: /^Describe a new kind of device/ }).click();
-  await expect(help.getByRole("region", { name: "Profile assistant" })).toBeVisible();
+  await expect(help.getByText("Build a profile together")).toBeVisible();
+  await expect(help.getByLabel("Message the assistant")).toBeFocused();
   await expect(page).toHaveURL(`/organizations/${org}/devices`);
-  await help.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await help.getByRole("button", { name: "New conversation" }).click();
 
-  // A guide question becomes a usage question, ready to send.
+  // A guide question is ready to send.
   await help
     .getByRole("region", { name: "Questions about this page" })
     .getByRole("button", { name: "How do I register a device?" })
     .click();
-  await expect(help.getByLabel("Ask a usage question")).toHaveValue("How do I register a device?");
-  await help.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await expect(help.getByLabel("Message the assistant")).toHaveValue("How do I register a device?");
+  await help.getByRole("button", { name: "New conversation" }).click();
 
-  // An automation suggestion opens a new automation with its request in the assistant's composer.
+  // So is an automation's request, on the page the person is on.
   await here.getByRole("button", { name: /^Alert me when a reading crosses a limit/ }).click();
-  await expect(page).toHaveURL(`/organizations/${org}/automation/new`);
-  await expect(help.getByRole("region", { name: "Automation assistant" })).toBeVisible();
-  await expect(help.getByLabel("Message the automation assistant")).toHaveValue(/above 60 °C for 5 minutes/);
+  await expect(page).toHaveURL(`/organizations/${org}/devices`);
+  await expect(help.getByText("Describe the behavior you want")).toBeVisible();
+  await expect(help.getByLabel("Message the assistant")).toHaveValue(/above 60 °C for 5 minutes/);
 
-  // The header button toggles: closed on the page's own assistant, then back to it.
+  // The header button closes the panel, and opens it as it was.
   await openAssistant(page);
   await expect(help).toBeHidden();
   await openAssistant(page);
-  await expect(help.getByRole("region", { name: "Automation assistant" })).toBeVisible();
+  await expect(help.getByLabel("Message the assistant")).toHaveValue(/above 60 °C for 5 minutes/);
   expect(errors).toEqual([]);
 });

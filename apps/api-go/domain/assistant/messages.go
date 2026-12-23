@@ -603,7 +603,8 @@ func queueRun(r *web.Request, c *conversation, plan queuing) (*php.Object, *web.
 			}
 			locked = about
 		}
-		if locked.Scope == "help" && !settings.From(r).Assistant.HelpEnabled {
+		// Explaining a captured sample needs no guides, so it does not go with them.
+		if locked.Scope == "help" && plan.evidence == nil && !settings.From(r).Assistant.HelpEnabled {
 			refused = api.Message(http.StatusServiceUnavailable, helpIsOff)
 			return errRolledBack
 		}

@@ -63,6 +63,8 @@ export type AssistantProposal = {
   result: AssistantSaved | null
   /** Orders proposal cards between messages; cards without it go last. */
   created_at?: string
+  /** The work it belongs to. */
+  subject_id?: string
 }
 export type AssistantRun = {
   id: string
@@ -85,6 +87,23 @@ export type AssistantRun = {
   /** What the reply worked on, of a message sent with an `AssistantPageContext`. */
   subject_id?: string
   subject_kind?: AssistantSubjectKind
+  /** The recorded evaluation it explains. */
+  execution?: AssistantExecution | null
+  /** Of a reply about using the portal: the page it was asked on, and the guides it read. */
+  help_context?: { key: string; title: string } | null
+  help_answer?: import("./help").HelpAnswer | null
+}
+/** What a reply read of an evaluation: references only, so an answer can link to them. */
+export type AssistantExecution = {
+  workflow_uuid: string
+  evaluation_id: string
+  captured_at: string
+  at: string
+  generation: number
+  draft_revision: number
+  trace_truncated: boolean
+  steps: { node_id: string; node_type: string }[]
+  actions: { id: string; node_id?: string | null }[]
 }
 export type AssistantConversation = {
   id: string
@@ -103,7 +122,7 @@ export type AssistantSubject = {
   removed: boolean
   /** Whether the person may still use it. When not, `target` and `state` are null. */
   allowed: boolean
-  state: AssistantDetail["onboarding_state"]
+  state: OnboardingState | null
   last_used_at: string | null
 }
 /** A row of the one list of conversations, whatever they are about. */
@@ -135,11 +154,8 @@ export type AssistantDetail = AssistantConversation & {
   runs: AssistantRun[]
   sources: AssistantSource[]
   proposals: AssistantProposal[]
-  onboarding_state: {
-    questions?: AssistantQuestion[]
-    answers?: AssistantAnswer[]
-    firmware_offer?: FirmwareOffer | null
-  } | null
+  adapter_proposals: OnboardingProposal[]
+  onboarding_state: OnboardingState | null
   cursor: number
   share_page: boolean
   subjects: AssistantSubject[]
@@ -188,6 +204,14 @@ export type AssistantMessageInput = {
   /** The automation in the open editor. */
   draft?: { name: string; workflow: unknown; draft_revision: number | null }
   evidence?: AssistantEvidence
+}
+/** Whether the assistant answers here, and which kinds of work it may do for the person. */
+export type AssistantAvailability = {
+  enabled: boolean
+  provider: AssistantProviderRef
+  kinds: Record<Exclude<AssistantSubjectKind, "dashboard">, boolean>
+  supported_extensions: string[]
+  max_file_bytes: number
 }
 /** The AI provider replies come from, so screens can say where content is sent. */
 export type AssistantProviderRef = { id: string; label: string }
@@ -265,6 +289,7 @@ export type OnboardingProposal = {
   adapter_uuid: string | null
   adapter_name: string | null
   created_at: string | null
+  subject_id?: string
 }
 export type OnboardingState = {
   questions?: AssistantQuestion[]

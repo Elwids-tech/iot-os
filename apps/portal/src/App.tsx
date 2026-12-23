@@ -122,6 +122,7 @@ import { adminUrl } from "./lib/admin"
 import { useSupportUnread } from "./support/model"
 import { OrganizationSwitcher } from "./components/OrganizationSwitcher"
 import { UnsavedProvider, useDirtyContext } from "./lib/unsaved"
+import { AssistantProvider } from "./assistant/session"
 import { PanelProvider, usePanel } from "./panel/context"
 import { TextField, RequestError, Confirm } from "./components/forms"
 import { ImpersonationBanner } from "./components/ImpersonationBanner"
@@ -156,8 +157,7 @@ const SecurityPage = lazy(() => import("./account/SecurityPage"))
 const SetupRequiredPage = lazy(() => import("./account/SetupRequiredPage"))
 const SupportRoutes = lazy(() => import("./support/Support"))
 const HelpPanel = lazy(() => import("./help/HelpPanel"))
-const ProfileAssistantBody = lazy(() => import("./assistant/AssistantPanel"))
-const OnboardingAssistantBody = lazy(() => import("./adapters/OnboardingAssistant"))
+const AssistantPage = lazy(() => import("./assistant/AssistantPage"))
 const ProfileWorkspace = lazy(() =>
   import("./profiles/ProfileWorkspace").then((module) => ({
     default: module.ProfileWorkspace,
@@ -427,6 +427,7 @@ function Session() {
           <Route path="account/security" element={<Suspense fallback={<PageFallback />}><SecurityPage /></Suspense>} />
           <Route path="organizations/:organizationUuid/notifications" element={<Suspense fallback={<PageFallback />}><NotificationCenter /></Suspense>} />
           <Route path="organizations/:organizationUuid/home" element={<HomeRoute organizations={user.organizations} />} />
+          <Route path="organizations/:organizationUuid/assistant/:conversation?" element={<Suspense fallback={<PageFallback />}><AssistantPage /></Suspense>} />
           <Route path="organizations/:organizationUuid/device-adapters/*" element={<Suspense fallback={<PageFallback />}><AdapterRoutes /></Suspense>} />
           <Route path="organizations/:organizationUuid/devices/*" element={<Suspense fallback={<PageFallback />}><DeviceRoutes /></Suspense>} />
           <Route path="organizations/:organizationUuid/integrations/*" element={<Suspense fallback={<PageFallback />}><IntegrationRoutes /></Suspense>} />
@@ -473,7 +474,7 @@ function Session() {
           onRecovered={async () => {
             setExpired(false)
             window.dispatchEvent(new Event("iot-session-restored"))
-            await cache.invalidateQueries({ predicate: query => ["assistant-settings", "assistant-conversations"].includes(String(query.queryKey[0])) })
+            await cache.invalidateQueries({ predicate: query => query.queryKey[0] === "assistant" })
             await cache.invalidateQueries({ queryKey: ["organization"] })
             await cache.invalidateQueries({ queryKey: ["profile"] })
             await cache.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith("device") || ["discovery", "gateways", "connections"].includes(String(query.queryKey[0])) })
@@ -713,7 +714,8 @@ const administers = (capability: keyof AdministrationCapabilities) => (organizat
  * anything with a draft and a publish. Connect: data in and out. Tools and
  * Settings sit at the foot of the sidebar.
  */
-const navigationGroups: { label: string; items: NavigationItem[] }[] = [
+const navigationGroups: { label?: string; items: NavigationItem[] }[] = [
+  { items: [{ path: "assistant", label: "Assistant", icon: SparklesIcon }] },
   {
     label: "Monitor",
     items: [
@@ -897,8 +899,6 @@ function PortalSidebar({
   user,
   organization,
   onOrganization,
-  assistantOpen,
-  onAssistant,
   helpOpen,
   onHelp,
   onSignOut,
@@ -909,8 +909,6 @@ function PortalSidebar({
   user: AuthenticatedUser
   organization?: Organization
   onOrganization: (uuid: string) => void
-  assistantOpen: boolean
-  onAssistant: () => void
   helpOpen: boolean
   onHelp: () => void
   onSignOut: () => void
@@ -1010,8 +1008,8 @@ function PortalSidebar({
               const items = group.items.filter((item) => item.visible?.(organization) ?? true)
               if (!items.length) return null
               return (
-                <SidebarGroup key={group.label}>
-                  <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+                <SidebarGroup key={group.label ?? "assistant"}>
+                  {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
                   <SidebarGroupContent>
                     <SidebarMenu>
                       {items.map((item) => {
@@ -1092,24 +1090,6 @@ function PortalSidebar({
               <BookOpenIcon /><span className="group-data-[collapsible=icon]:sr-only">Help</span>
             </SidebarMenuButton>
           </SidebarMenuItem>}
-          {organization && !bar && (
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                tooltip="Assistant"
-                aria-expanded={assistantOpen}
-                onClick={() => {
-                  onAssistant()
-                  closeMobile()
-                }}
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <SparklesIcon />
-                <span className="group-data-[collapsible=icon]:sr-only">
-                  Assistant
-                </span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          )}
           {!bar && <SidebarMenuItem>
             <AccountMenu
               user={user}
@@ -1135,6 +1115,16 @@ function PortalSidebar({
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+/** The conversation belongs to an organization, so it is there only inside one. */
+function WithAssistant({ organization, page, children }: { organization?: Organization; page: string; children: ReactNode }) {
+  if (!organization) return children
+  return (
+    <AssistantProvider key={organization.uuid} org={organization.uuid} organizationName={organization.name} page={page}>
+      {children}
+    </AssistantProvider>
   )
 }
 
@@ -1201,15 +1191,10 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
   // "/organizations/{org}/{section}/..." keeps its section when switching organization (N1).
   const section = location.pathname.split("/")[3] || "home"
   const openHelp = () => panel.togglePanel("page")
-  // One Assistant control everywhere: the panel's Ask tab shows the assistant for the
-  // current page (profile authoring, the automation editor's slot, or usage help).
+  // One conversation everywhere: beside the page in the panel's Ask tab, or on its own page.
   const openAssistant = () => panel.togglePanel("ask")
-  const [, , , page, resource] = location.pathname.split("/")
-  const adaptersUsable = Boolean(org && org.capabilities?.features?.device_adapters === true && devicesCan("manage")(org))
-  // Add device and the adapter pages open Ask on onboarding, which also drafts missing profiles.
-  const onboardingContext = adaptersUsable && (page === "device-adapters" || (page === "devices" && resource === "onboard"))
-  const profileContext = page === "device-profiles" || (page === "devices" && resource === "onboard" && !onboardingContext)
-  const viewedAdapter = page === "device-adapters" && resource && resource !== "new" ? resource : undefined
+  const page = location.pathname.split("/")[3]
+  const assistantPage = Boolean(org) && page === "assistant"
   const helpContext = helpOverride ?? helpContextForPath(location.pathname)
   // A dashboard in kiosk mode is for watching: its header keeps the alert bell but not the Assistant or Help.
   const kiosk = page === "dashboards" && new URLSearchParams(location.search).get("kiosk") === "1"
@@ -1234,10 +1219,12 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
         {bellVisible && <AlertBell />}
         {!kiosk && (
           <>
-            <Button variant="ghost" size="sm" title={forge ? "Assistant" : undefined} aria-expanded={assistantOpen} onClick={openAssistant}>
-              <SparklesIcon data-icon="inline-start" />
-              <span className="max-sm:sr-only">Assistant</span>
-            </Button>
+            {!assistantPage && (
+              <Button variant="ghost" size="sm" title={forge ? "Assistant" : undefined} aria-expanded={assistantOpen} onClick={openAssistant}>
+                <SparklesIcon data-icon="inline-start" />
+                <span className="max-sm:sr-only">Assistant</span>
+              </Button>
+            )}
             <Button variant="ghost" size="sm" title={forge ? "Help" : undefined} aria-expanded={helpOpen} onClick={openHelp}>
               <BookOpenIcon data-icon="inline-start" />
               <span className="max-sm:sr-only">Help</span>
@@ -1248,7 +1235,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
     ),
     onContextChange: setHelpOverride,
     notice,
-  } : notice ? { trigger: null, onContextChange: setHelpOverride, notice } : null, [org?.uuid, bellVisible, assistantOpen, helpOpen, panel, notice, kiosk, forge])
+  } : notice ? { trigger: null, onContextChange: setHelpOverride, notice } : null, [org?.uuid, bellVisible, assistantOpen, helpOpen, panel, notice, kiosk, forge, assistantPage])
 
   // ⌘K / Ctrl+K opens search from anywhere in the workspace.
   const [searchOpen, setSearchOpen] = useState(false)
@@ -1310,6 +1297,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
         enabled={bellVisible}
         manage={Boolean(org && devicesCan("manage")(org))}
       >
+      <WithAssistant organization={org} page={helpContext}>
       <SidebarProvider>
         <PortalSidebar
           onSearch={() => setSearchOpen(true)}
@@ -1318,8 +1306,6 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
           onOrganization={(uuid) => navigate(sectionPath(uuid, section))}
           helpOpen={helpOpen}
           onHelp={openHelp}
-          assistantOpen={assistantOpen}
-          onAssistant={openAssistant}
           onSignOut={requestSignOut}
           onLeaveImpersonation={requestLeave}
         />
@@ -1328,6 +1314,8 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
             "min-w-0 transition-[padding] duration-200 ease-out",
             // Below xl the assistant overlays the page; from xl it docks beside it.
             panel.open && org && "xl:pr-[440px]",
+            // The assistant's page scrolls its columns, not itself.
+            assistantPage && "h-svh overflow-hidden",
           )}
         >
           <ImpersonationBanner user={user} leaving={leaving} onLeave={requestLeave} />
@@ -1360,20 +1348,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
               org={org.uuid}
               organizationName={org.name}
               context={helpContext}
-              profileAssistant={
-                <ProfileAssistantBody
-                  org={org.uuid}
-                  organizationName={org.name}
-                  viewedProfile={params.profileUuid}
-                />
-              }
-              profilePage={profileContext}
-              onboardingAssistant={
-                <OnboardingAssistantBody org={org.uuid} adapterUuid={viewedAdapter} canEdit={adaptersUsable} />
-              }
-              onboardingPage={onboardingContext}
               viewedProfile={params.profileUuid}
-              can={{ profiles: profilesEditable(org), adapters: adaptersUsable }}
             />
           </Suspense>
         )}
@@ -1394,6 +1369,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
           onConfirm={leaveImpersonation}
         />
       </SidebarProvider>
+      </WithAssistant>
       </AlertBellProvider>
       </RuntimeStatusProvider>
       </ShellBarContext.Provider>

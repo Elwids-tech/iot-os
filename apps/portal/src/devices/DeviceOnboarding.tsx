@@ -67,7 +67,7 @@ import {
 import { CheckCircle2Icon, CircleIcon } from "lucide-react";
 import { api } from "../lib/api";
 import { useProductName } from "../lib/product-name";
-import { usePanel } from "../panel/context";
+import { useAssistantActions } from "../assistant/session";
 import { RequestError, TextField } from "../components/forms";
 import {
   DevicePages,
@@ -134,10 +134,10 @@ export function DeviceOnboarding() {
 }
 
 function DeviceOnboardingForm() {
-  const { startTask } = usePanel();
+  const assistant = useAssistantActions();
   const product = useProductName();
-  // The onboarding assistant opens in the workspace panel, beside this form.
-  const askAssistant = () => startTask("onboarding", { to: "onboarding", fresh: true });
+  // The assistant opens beside this form.
+  const askAssistant = () => assistant.start({ work: { kind: "onboarding", label: "Device onboarding" } });
   const { org, capabilities, query: organization } = useDeviceOrganization();
   const adaptersEnabled =
     organization.data?.capabilities?.features?.device_adapters === true;
@@ -153,7 +153,7 @@ function DeviceOnboardingForm() {
         ...emptyForm(),
         ...JSON.parse(sessionStorage.getItem(storageKey) ?? "{}"),
         ...(params.get("profile") ? { profile: params.get("profile")! } : {}),
-        // The onboarding assistant links here with the path it recommended.
+        // The assistant links here with the path it recommended.
         ...(["direct", "gateway", "adapter", "discovery"].includes(params.get("mode") ?? "") ? { mode: params.get("mode") as Form["mode"] } : {}),
       };
     } catch {
@@ -635,7 +635,7 @@ function DeviceOnboardingForm() {
                 <p className="text-sm text-muted-foreground">
                   Not sure how your device connects?{" "}
                   <Button variant="link" className="h-auto p-0 align-baseline" onClick={askAssistant}>
-                    Ask the onboarding assistant
+                    Ask the assistant
                   </Button>
                   . It asks a few questions and walks you through the setup.
                 </p>
@@ -664,7 +664,7 @@ function DeviceOnboardingForm() {
                       </Link>
                     </Button>
                     <Button variant="outline" onClick={askAssistant}>
-                      Ask the onboarding assistant
+                      Ask the assistant
                     </Button>
                   </div>
                 </div>

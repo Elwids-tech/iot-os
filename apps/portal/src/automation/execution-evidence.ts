@@ -1,15 +1,14 @@
-export type ExecutionSelection = { id: string; generation: number; draft_revision: number }
-export type ExecutionReferences = {
-  workflow_uuid: string; evaluation_id: string; captured_at: string; at: string;
-  generation: number; draft_revision: number; trace_truncated: boolean;
-  steps: { node_id: string; node_type: string }[];
-  actions: { id: string; node_id?: string | null }[];
-}
+import type { AssistantExecution } from "@iot-os/api-client"
+
+/** What "Explain this execution" asks. */
+export const explanationPrompt =
+  "Explain this execution. What happened, which conditions were decisive, and what is known about action delivery? Cite the recorded evidence."
+
 export type EvidenceTarget = { evaluationId: string; step?: number; action?: string }
 export type EvidencePart = { text: string; target?: EvidenceTarget }
 
 // Only server-returned reference positions can become interactive links.
-export function evidenceParts(answer: string, evidence?: ExecutionReferences | null): EvidencePart[] {
+export function evidenceParts(answer: string, evidence?: AssistantExecution | null): EvidencePart[] {
   if (!evidence) return [{ text: answer }]
   return answer.split(/(\[(?:evaluation|step:\d+|action:\d+)\])/g).filter(Boolean).map(text => {
     const target = { evaluationId: evidence.evaluation_id }
@@ -26,7 +25,7 @@ export function evidenceParts(answer: string, evidence?: ExecutionReferences | n
 export const evidenceHref = (index: number) => `#evidence-${index}`
 
 /** The answer as Markdown, with each server-returned reference as a `#evidence-N` link into `targets`. */
-export function evidenceMarkdown(answer: string, evidence?: ExecutionReferences | null): { markdown: string; targets: EvidenceTarget[] } {
+export function evidenceMarkdown(answer: string, evidence?: AssistantExecution | null): { markdown: string; targets: EvidenceTarget[] } {
   const targets: EvidenceTarget[] = []
   const markdown = evidenceParts(answer, evidence).map(part => {
     if (!part.target) return part.text

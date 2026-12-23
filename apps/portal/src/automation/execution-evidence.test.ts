@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { evidenceMarkdown, evidenceParts, type ExecutionReferences } from "./execution-evidence"
+import { evidenceMarkdown, evidenceParts } from "./execution-evidence"
+import type { AssistantExecution } from "@iot-os/api-client"
 
-const evidence: ExecutionReferences = {
+const evidence: AssistantExecution = {
   workflow_uuid: "w", evaluation_id: "17", captured_at: "2026-10-04T00:00:00Z", at: "2026-10-03T23:00:00Z",
   generation: 1, draft_revision: 1, trace_truncated: false,
   steps: [{ node_id: "source", node_type: "source.parameter.v1" }, { node_id: "limit", node_type: "compare.v1" }],

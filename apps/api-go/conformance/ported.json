@@ -1298,7 +1298,7 @@
       "ported_in": "453"
     },
     "assistant.settings": {
-      "contract": "sha256:de61469b64fca2308aa41c13c8a72b31f7300f5dfe6085d63d2cbcdc35e23ea9",
+      "contract": "sha256:48ff71068594713679781e13d238c1508525b50c66ee756557f8d894615c8ada",
       "ported_in": "458"
     },
     "assistant.index": {
@@ -1310,7 +1310,7 @@
       "ported_in": "458"
     },
     "assistant.show": {
-      "contract": "sha256:48ff107bc68a0296fd772cad5c432e6e5255cd4df8f4009d39acad6f3a5ce8c3",
+      "contract": "sha256:20d521b66f10eed59273213a1a71d02ceeb2715925edd6f3a682f0d00396caa3",
       "ported_in": "458"
     },
     "assistant.update": {

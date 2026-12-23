@@ -23,7 +23,7 @@
   "required_capabilities": [
     "workflows.view"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "**Execution** says what a deployed automation is doing right now, shows its state over the last hours, and lists what changed, with the evidence for every evaluation.",
   "questions": [
     "Why did an automation not fire?",
@@ -37,7 +37,7 @@
 **Execution** says what a deployed automation is doing right now, shows its state over the last hours, and lists what changed, with the evidence for every evaluation.
 
 ## Before you start
-The automation must be saved and activated to record evaluations. Viewing requires workflow viewing permission; **Explain this execution** uses the authoring assistant and its additional permissions.
+The automation must be saved and activated to record evaluations. Viewing requires workflow viewing permission; **Explain this execution** opens the assistant and its additional permissions.
 
 ## Steps
 1. Open **Execution**. The sentence under **Right now** is the most pressing thing that is true: an alert that is raised, a duration that is counting and when it is due, a reading that is missing, or nothing to do.

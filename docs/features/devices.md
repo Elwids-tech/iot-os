@@ -745,8 +745,8 @@ because captures can include unassigned sources.
 - **Processing stages**: received values, mappings, conversion output, validation,
   derived readings and persistence result for the same sample.
 - **AI troubleshoot**: sends one selected sample's decoded values and processing
-  evidence (never wire bytes) to the assistant; suggestions open the configuration
-  editor, and saving and activation stay manual.
+  evidence (never wire bytes) to the assistant, which answers beside the page. It
+  changes nothing: configuration, saving and activation stay manual.
 - **Suspension**: a user with activation permission can stop one device's new
   packets reaching production storage during a capture. Suspended samples are not
   replayed; expiry, resume, stop or a runtime restart releases it. After a restart the
