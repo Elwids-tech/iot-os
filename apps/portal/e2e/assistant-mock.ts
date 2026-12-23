@@ -16,6 +16,7 @@ export type MockConversation = {
   workflow_uuid?: string | null
   updated_at?: string
   runs?: Json[]
+  share_page?: boolean
   /** What it says beyond its runs: proposals, sources, subjects or `state` of its one subject. */
   detail?: () => Json
 }
@@ -44,6 +45,7 @@ export async function mockAssistant(
     enabled = true,
     kinds = {},
     guides = true,
+    readings = { enabled: false, may_change: false },
     onMessage,
     decide = () => ({ status: "applied", adapter: null, run: null, notice: null }),
   }: {
@@ -52,6 +54,8 @@ export async function mockAssistant(
     kinds?: Partial<Record<Kind, boolean>>
     /** Whether this answers for the page's guides too, with none. */
     guides?: boolean
+    /** The organization's switch for looking up readings, which a test may change. */
+    readings?: { enabled: boolean; may_change: boolean }
     /** The run a message starts; without it, one that waits. */
     onMessage?: (conversation: MockConversation, body: Json) => Json
     /** Answers a decision on a proposal. */
@@ -83,7 +87,7 @@ export async function mockAssistant(
     const owned = (list: Json[] = []) => list.map((one) => ({ subject_id: subject, ...one }))
     return {
       ...row(item),
-      share_page: true,
+      share_page: item.share_page ?? true,
       runs: item.runs ?? [],
       sources: [],
       cursor: 0,
@@ -126,11 +130,15 @@ export async function mockAssistant(
           enabled,
           provider: { id: "openai", label: "OpenAI" },
           kinds: { general: true, profile: true, onboarding: true, automation: true, ...kinds },
-          readings: { enabled: false, may_change: false },
+          readings,
           supported_extensions: [],
           max_file_bytes: 100000,
         },
       })
+    if (path === "/readings" && method === "PUT") {
+      readings.enabled = request.postDataJSON().enabled
+      return json({ data: readings })
+    }
     if (path === "/conversations" && method === "POST") {
       const { kind, uuid } = request.postDataJSON().starts_with as { kind: Kind; uuid?: string }
       const made: MockConversation = {
@@ -178,7 +186,8 @@ export async function mockAssistant(
     if (action) return json({ data: decide(path, request.postDataJSON()) })
     if (method === "PATCH") {
       item.title = request.postDataJSON().title ?? item.title
-      return json({ data: row(item) })
+      item.share_page = request.postDataJSON().share_page ?? item.share_page
+      return json({ data: { ...row(item), share_page: item.share_page ?? true } })
     }
     if (method === "DELETE") {
       conversations.splice(conversations.indexOf(item), 1)

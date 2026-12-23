@@ -6,6 +6,7 @@ import { Markdown, MarkdownLink } from "@iot-os/ui/components/markdown"
 import { evidenceMarkdown, type EvidenceTarget } from "../../automation/execution-evidence"
 import { usePanel } from "../../panel/context"
 import { useAssistant, useOpenEditor } from "../session"
+import { Used } from "./Used"
 
 /** A reply, with what it read: the guides it cites, or the recorded run it explains. */
 export function Answer({ run }: { run: AssistantRun }) {
@@ -30,6 +31,7 @@ export function Answer({ run }: { run: AssistantRun }) {
         </Button>
       ))}
       {run.execution && <Execution run={run} />}
+      <Used run={run} />
     </>
   )
 }

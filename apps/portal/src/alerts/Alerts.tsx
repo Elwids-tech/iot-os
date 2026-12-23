@@ -50,6 +50,7 @@ import {
 import { formatAge, formatDateTime } from "@iot-os/ui/lib/format";
 import { statusOf } from "@iot-os/ui/lib/status";
 import { cn } from "@iot-os/ui/lib/utils";
+import { usePageContext } from "../assistant/pageContext";
 import { api } from "../lib/api";
 import { EntityPicker } from "../hierarchy/EntityPicker";
 import { alertBellKeys } from "./bell/model";
@@ -363,6 +364,26 @@ function AlertsPage() {
   const workflowName =
     shown.find((alert) => alert.workflow_uuid === params.get("workflow"))
       ?.workflow_name ?? undefined;
+  const open = selected && selectedAlert.data?.uuid === selected ? selectedAlert.data : null;
+  usePageContext({
+    item: open ? { kind: "alert", uuid: open.uuid, name: alertTitle(open) } : null,
+    // A ticked source stands for its latest alert.
+    selected: (grouped
+      ? groups.filter((group) => chosen.includes(sourceKey(group))).map((group) => group.latest)
+      : rows.filter((alert) => chosen.includes(alert.uuid))
+    ).map((alert) => ({ kind: "alert" as const, uuid: alert.uuid, name: alertTitle(alert) })),
+    filters: narrowDetail
+      ? {}
+      : {
+          Condition: condition === "active" ? "Active" : condition === "cleared" ? "Cleared" : "All",
+          ...(params.get("acknowledged") === "0" && { Acknowledged: "Unacknowledged only" }),
+          ...(mine && { Assignee: "Me" }),
+          ...(params.get("device") && deviceName && { Device: deviceName }),
+          ...(params.get("entity") && placeEntity.data && { Place: placeEntity.data.path }),
+          ...(params.get("workflow") && workflowName && { Automation: workflowName }),
+          ...(kinds.length > 0 && { Kind: kinds.map(kindLabel).join(", ") }),
+        },
+  });
   const selectedSource =
     selectedAlert.data?.uuid === selected && selectedAlert.data
       ? sourceKey(selectedAlert.data)

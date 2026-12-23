@@ -28,7 +28,8 @@ Organization capabilities (`/me`, `/organizations/{organization}/context`) carry
 
 ## Connected AI apps
 
-**Settings → AI apps** (shown when the deployment offers agent access):
+**Settings → AI apps** (shown when the deployment offers agent access; also with the portal's
+assistant on, for [its own switch](assistant.md#safety-rules)):
 
 - **Agent access**: the organization's switch for administrators, its state for
   everyone else.

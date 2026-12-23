@@ -138,11 +138,11 @@ an activated device, with an unrelated question in the middle of one.
 
 ### PR 7, portal
 
-- [ ] T055 [P] [US3] apps/portal/e2e/assistant-context.spec.ts: what it sees in words, removing an item, stopping, mentions, the switch with the provider named, the answer when it is off, and an old device with its age
-- [ ] T056 [US3] `usePageContext` in apps/portal/src/assistant/pageContext.ts, published by devices/DeviceDirectory.tsx, devices/DeviceWorkspace.tsx, alerts/Alerts.tsx, dashboards/DashboardPage.tsx, adapters/Routes.tsx and telemetry/TelemetryViewer.tsx, and never form values
-- [ ] T057 [US3] The line that says what is seen, with remove and **Stop sharing this page**, and mentions with `SearchableSelect`, in apps/portal/src/assistant/PageContextBar.tsx (depends on T056)
-- [ ] T058 [P] [US3] The organization's switch in apps/portal/src/agents/AiAppsSettings.tsx, naming the provider before it is turned on
-- [ ] T059 [P] [US3] **What this used** in apps/portal/src/assistant/content/Used.tsx, and what needs attention on the start page from the overview, alerts and adapter reads in AssistantPage.tsx
+- [x] T055 [P] [US3] apps/portal/e2e/assistant-context.spec.ts: what it sees in words, removing an item, stopping, mentions, the switch with the provider named, the answer when it is off, and an old device with its age
+- [x] T056 [US3] `usePageContext` in apps/portal/src/assistant/pageContext.ts, published by devices/DeviceDirectory.tsx, devices/DeviceWorkspace.tsx, alerts/Alerts.tsx, dashboards/DashboardPage.tsx, adapters/Routes.tsx and telemetry/TelemetryViewer.tsx, and never form values
+- [x] T057 [US3] The line that says what is seen, with remove and **Stop sharing this page**, and mentions with `SearchableSelect`, in apps/portal/src/assistant/PageContextBar.tsx (depends on T056)
+- [x] T058 [P] [US3] The organization's switch in apps/portal/src/agents/AiAppsSettings.tsx, naming the provider before it is turned on
+- [x] T059 [P] [US3] **What this used** in apps/portal/src/assistant/content/Used.tsx, and what needs attention on the start page from the overview, alerts and adapter reads in AssistantPage.tsx
 - [ ] T060 [US3] Update docs/features/assistant.md and access.md, rebuild, and run quickstart 6 to 8 with a simulated gateway taken offline
 
 **Checkpoint**: the assistant answers live questions where an administrator allows it.

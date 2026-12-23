@@ -34,6 +34,7 @@ import { api } from "../lib/api"
 import { onboardingPath } from "./DeviceOnboarding"
 import { EntityPicker } from "../hierarchy/EntityPicker"
 import { hierarchyPath } from "../hierarchy/shared"
+import { usePageContext } from "../assistant/pageContext"
 import { useDirtyContext, useUnsaved } from "../lib/unsaved"
 import {
   TextField,
@@ -139,6 +140,22 @@ export function DeviceDirectory() {
       desc: sort.startsWith("-"),
     },
   ]
+
+  const labelOf = (options: { value: string; label: string }[], value: string) => options.find((one) => one.value === value)?.label ?? value
+  const profileName = profile && profiles.data?.data.find((one) => one.uuid === profile)?.name
+  usePageContext({
+    selected: selected.flatMap((id) => {
+      const device = seen.current.get(id)
+      return device ? [{ kind: "device" as const, uuid: device.uuid, name: device.name }] : []
+    }),
+    filters: {
+      ...(search && { Search: search }),
+      ...(statuses.length > 0 && { Status: statuses.map((value) => labelOf(listStatuses, value)).join(", ") }),
+      ...(lifecycle && { Lifecycle: labelOf(lifecycleOptions, lifecycle) }),
+      ...(place && placeEntity.data && { Place: placeEntity.data.path }),
+      ...(profileName && { Profile: profileName }),
+    },
+  })
 
   const columns = useMemo<DataColumn<Device>[]>(
     () => [
