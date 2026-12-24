@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -48,7 +49,19 @@ type streaming struct {
 
 // StreamError is Laravel AI's StreamErrorException: the provider said in its stream that
 // the step failed, or ended it without completing the step.
-type StreamError struct{ Failure }
+type StreamError struct {
+	Failure
+	// Busy is whether the provider said that it could not keep up, not that the request is wrong.
+	Busy bool
+}
+
+// busyWait is how long a step waits before its second try at a provider that is busy.
+const busyWait = 2 * time.Second
+
+// busy are the kinds of failure a provider streams when it is overloaded or broke down.
+func busy(kind string) bool {
+	return slices.Contains([]string{"server_is_overloaded", "slow_down", "server_error", "overloaded_error", "api_error"}, kind)
+}
 
 // maxStepsReached is what a tool call of the last step answers: it is not run.
 const maxStepsReached = "The agent reached its maximum number of steps without running this tool call."
@@ -282,11 +295,37 @@ func assistantTurn(provider string, storeOff bool, result *stepResult) php.List 
 	return items
 }
 
-// streamStep sends one step and reads its stream, trying a short Retry-After once.
+// streamStep sends one step and reads its stream. A step the provider was too busy to finish
+// is sent once more, unless some of its text was already passed on: the person has read that.
 func streamStep(ctx context.Context, s streaming, name, url string, headers http.Header, body *php.Object) (*stepResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 	encoded := php.Encode(body)
+	said := false
+	if text := s.Text; text != nil {
+		s.Text = func(message, delta string) error {
+			said = true
+
+			return text(message, delta)
+		}
+	}
+	result, err := streamOnce(ctx, s, name, url, headers, encoded)
+	var failure *StreamError
+	if said || !errors.As(err, &failure) || !failure.Busy {
+		return result, err
+	}
+	slog.InfoContext(ctx, "The AI provider was busy: the step is sent once more.", "provider", s.Provider, "error", err.Error())
+	select {
+	case <-time.After(busyWait):
+	case <-ctx.Done():
+		return nil, err
+	}
+
+	return streamOnce(ctx, s, name, url, headers, encoded)
+}
+
+// streamOnce sends a step and reads its stream, trying a short Retry-After once.
+func streamOnce(ctx context.Context, s streaming, name, url string, headers http.Header, encoded []byte) (*stepResult, error) {
 	var response *http.Response
 	for attempt := 1; ; attempt++ {
 		request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(encoded))
@@ -474,7 +513,7 @@ func (o *openAIStream) read(data php.Value) error {
 			message = "Unknown error"
 		}
 
-		return &StreamError{Failure{message: message}}
+		return &StreamError{Failure{message: message}, busy(stringOf(lookup(failed, "code"))) || busy(stringOf(lookup(failed, "type")))}
 	case kind == "response.created":
 		if !o.started {
 			o.started = true
@@ -575,7 +614,7 @@ func (o *openAIStream) tick() error {
 
 func (o *openAIStream) result() (*stepResult, error) {
 	if !o.completed || empty(o.response) {
-		return nil, &StreamError{Failure{message: "The provider ended the stream without completing the step."}}
+		return nil, &StreamError{Failure: Failure{message: "The provider ended the stream without completing the step."}}
 	}
 	output, _ := lookup(o.response, "output").(php.List)
 	replay := php.List{}
@@ -686,7 +725,7 @@ func (a *anthropicStream) read(data php.Value) error {
 			message = "Unknown error"
 		}
 
-		return &StreamError{Failure{message: message}}
+		return &StreamError{Failure{message: message}, busy(stringOf(lookup(data, "error", "type")))}
 	case "message_start":
 		if a.started {
 			return nil

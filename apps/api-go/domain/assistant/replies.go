@@ -77,6 +77,10 @@ var (
 	onboardingOptions    = map[string]*php.Object{"openai": object("parallel_tool_calls", false), "anthropic": anthropicToolOptions}
 )
 
+// generalOptions let the model think a little. Without it, it answers a question about last
+// week from the latest values instead of going on to read the week (research R13).
+var generalOptions = profileOptions
+
 func (a *workspaceReply) agent() (*workspaceAgent, error) {
 	var agent *workspaceAgent
 	remembered := func(limit int, read func(context.Context, string, int) ([]chatMessage, error)) func(context.Context, string) ([]chatMessage, error) {
@@ -91,7 +95,7 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 	switch a.conversation.Scope {
 	case "help":
 		agent = &workspaceAgent{Class: generalClass, MaxSteps: 10, MaxTokens: 3000, Timeout: 90 * time.Second,
-			Options: onboardingOptions, Tools: []tool{guidesTool(a)}, Messages: a.generalMessages, Instructions: a.generalInstructions}
+			Options: generalOptions, Tools: []tool{guidesTool(a)}, Messages: a.generalMessages, Instructions: a.generalInstructions}
 	case "profile":
 		agent = &workspaceAgent{Class: `App\Domain\Assistant\Agents\ProfileAssistant`, MaxSteps: 5, MaxTokens: 1800, Timeout: 90 * time.Second,
 			Options: profileOptions, Tools: []tool{profileTool(a), applyTool(a)}, Messages: remembered(24, profileMessages), Instructions: a.profileInstructions}
@@ -390,7 +394,7 @@ func (a *workspaceReply) recheck(ctx context.Context, out *streamed, earlier int
 		if err != nil {
 			return "", err
 		}
-		a.unconfirmed = unconfirmedIn(a.answer, messages, earlier, doubted)
+		a.unconfirmed = unconfirmedIn(a.answer, messages, earlier, doubted, date.Now(ctx))
 		if len(a.unconfirmed) == 0 {
 			return "", nil
 		}

@@ -134,6 +134,14 @@ func Test_assistant_reply_changes_work_once(t *testing.T) {
 		t.Errorf("the next reply was sent %s", asked)
 	}
 
+	// Automations being off is said as that, not as a permission the person lacks.
+	exec(t, client, `update public.automation_settings set enabled = false`)
+	provider.writes(ask(t, admin, talk, "Alert me", nil), to("automation", ""), said{text: "They are off.", in: 10, out: 5})
+	if refused := provider.results(1); !strings.Contains(refused[len(refused)-1], `"switched_off"`) || !strings.Contains(refused[len(refused)-1], "Automations are turned off") {
+		t.Errorf("with automations off it was answered %s", refused[len(refused)-1])
+	}
+	exec(t, client, `update public.automation_settings set enabled = true`)
+
 	// Refused without changing anything.
 	exec(t, client, `delete from public.role_has_permissions where permission_id in (select id from public.permissions where name = 'Workflow.manage')`)
 	for name, each := range map[string]struct {

@@ -21,6 +21,8 @@ type said struct {
 	calls []called
 	// in and out are the tokens, read and write those of the input the provider kept.
 	in, out, read, write int
+	// broken ends the answer, after its text, with a failure of this kind.
+	broken string
 	// first runs before the answer is sent.
 	first func()
 }
@@ -118,6 +120,11 @@ func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			event("content_block_stop", map[string]any{"index": at})
 			at++
 		}
+		if step.broken != "" {
+			event("error", map[string]any{"error": map[string]any{"type": step.broken, "message": "It failed."}})
+
+			return
+		}
 		stop := "end_turn"
 		if len(step.calls) > 0 {
 			stop = "tool_use"
@@ -151,6 +158,11 @@ func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		event("response.function_call_arguments.done", map[string]any{"item_id": id, "output_index": at, "arguments": string(with)})
 		event("response.output_item.done", map[string]any{"output_index": at, "item": item("completed", string(with))})
 		output = append(output, item("completed", string(with)))
+	}
+	if step.broken != "" {
+		event("response.failed", map[string]any{"response": map[string]any{"status": "failed", "error": map[string]any{"code": step.broken, "message": "It failed."}}})
+
+		return
 	}
 	event("response.completed", map[string]any{"response": map[string]any{"id": fmt.Sprint("resp_", n), "object": "response", "status": "completed", "model": asked["model"], "output": output,
 		"usage": map[string]any{"input_tokens": step.in, "output_tokens": step.out, "input_tokens_details": map[string]any{"cached_tokens": step.read}, "output_tokens_details": map[string]any{"reasoning_tokens": 0}}}})

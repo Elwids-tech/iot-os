@@ -175,8 +175,8 @@ figures the platform calculated.
 - [x] T074 [P] [US4] packages/ui/src/components/comparison-table.tsx with a story in apps/storybook/src/components/ComparisonTable.stories.tsx
 - [x] T075 [US4] Draw views in apps/portal/src/assistant/views/: `PanelBody` with a time control and text summary, the table with its limit, CSV, **Open in measurement history** and the note for a changed period (depends on T072, T074)
 - [x] T076 [US4] `views` and the `view` event in contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/assistant.ts
-- [ ] T077 [US4] tooling/verify-assistant-answers.mjs with at least 30 questions on simulated devices with known answers: figures, conclusions, claimed causes, cost and time to the first chart. **Ask the owner before each run: it costs money**
-- [ ] T078 [US4] Rebuild `runtime`, the API family and `portal`, run quickstart 9 to 12, record SC-002 and SC-004 in research.md, and update docs/features/assistant.md. Partly run: [research R12](research.md)
+- [x] T077 [US4] tooling/verify-assistant-answers.mjs with at least 30 questions on simulated devices with known answers: figures, conclusions, claimed causes, cost and time to the first chart. **Ask the owner before each run: it costs money**. Results: [research R13](research.md)
+- [ ] T078 [US4] Rebuild `runtime`, the API family and `portal`, run quickstart 9 to 12, record SC-002 and SC-004 in research.md, and update docs/features/assistant.md. Partly run: [research R12 and R13](research.md)
 
 **Checkpoint**: comparison is useful without saving anything. Do not release it below SC-002.
 

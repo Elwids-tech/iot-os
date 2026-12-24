@@ -926,8 +926,12 @@ Things that have cost time before. Add to this list when something surprises you
   leaving an open tooltip's trigger as heading for that tooltip and ignores the next
   move on another trigger. Playwright's `hover()` sends one move and stays still, so
   the second tooltip never opens; it failed intermittently in CI after a click left
-  the first tooltip open. Move away first (`page.mouse.move(0, 0, { steps: 5 })`) and
-  expect no tooltip, as `gateway-firmware.spec.ts` and `onboarding-firmware.spec.ts` do.
+  the first tooltip open. Hover the second trigger twice, at two positions, as a real
+  pointer does: the first move ends the old tooltip and the next opens the new one
+  (`onboarding-firmware.spec.ts`). Moving to the corner first is safe only inside a
+  modal dialog (`gateway-firmware.spec.ts`): on a page the way there can cross a
+  sidebar link with a tooltip of its own, which opens late on a slow runner and
+  swallows the next hover. That failed CI on main from 2026-12-23.
 - **Full-page screenshots break dashboards.** Playwright `fullPage` screenshots
   make react-grid-layout re-measure and collapse panels in the capture. Grow the
   viewport height instead.
@@ -1605,3 +1609,14 @@ The portal is a progressive web app (spec 033,
   refuses both. IPv4-mapped IPv6 addresses are a second trap: the adapter service reads
   `::ffff:127.0.0.1` as IPv4 but `::ffff:7f00:1` as IPv6. `::ffff:0:0/96` is never
   reachable in both the API and the adapter service.
+- **The portal's browser tests take `127.0.0.1:8001` over while they run.** Playwright in
+  `apps/portal` listens there, in front of the development API that Docker publishes on every
+  address, so a script against `127.0.0.1:8001` gets `other side closed` with nothing in the
+  API's log. Another worktree's run does the same. Use `http://[::1]:8001`;
+  `lsof -nP -iTCP:8001 -sTCP:LISTEN` shows who listens.
+- **`gpt-5.4-mini` does not reason unless asked.** Left out, `reasoning.effort` is `none`, and the general assistant then gave the latest value as an average and said that
+  there was no history without looking. Every agent sends `low`
+  ([research R13](../../specs/045-unified-assistant/research.md)).
+- **Do not give a model an example figure it could repeat.** The assistant's instructions
+  said to write an age as "42 days ago", and an answer then called a reading of three days
+  ago "42 days old". Give the value in words with the result instead (`agesIn`).

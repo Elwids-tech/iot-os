@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"log/slog"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,7 +37,7 @@ const (
 )
 
 const (
-	compareExtra  = " The person sees its chart and its table below your answer, so do not repeat every figure."
+	compareExtra  = " Call it for one reading too, for its figures over a period. difference_in_words says which is higher and by how much: use it as it stands. The person sees its chart and its table below your answer, so do not repeat every figure."
 	titleText     = "What the chart and the table show, in a few words of the person's language, without figures."
 	showPanelText = "Show the person a chart of up to 8 readings below your answer. It reads the stored values itself, so call get_measurements or compare when you need the figures. compare shows its own chart: do not add the same one."
 )
@@ -86,6 +87,7 @@ func (a *workspaceReply) compare(ctx context.Context, in *access.Context, argume
 	}
 	title := strings.TrimSpace(rules.String(arguments.Values["title"]))
 	read := comparisonRead(result.Data)
+	read.word(result.Data)
 	assumed := false
 	if result.Data.Values["limit"] != nil {
 		if assumed, err = a.assumed(ctx, result.Data.Values["limit"]); err != nil {
@@ -214,6 +216,16 @@ type comparedOne struct {
 	zone                                         *time.Location
 }
 
+// dates are the days its period covers.
+func (o comparedOne) dates() string {
+	from, until := o.from.In(o.zone).Format("2 Jan 2006"), o.to.Add(-time.Second).In(o.zone).Format("2 Jan 2006")
+	if until == from {
+		return from
+	}
+
+	return from + " to " + until
+}
+
 type comparedAll struct {
 	kind, bucket string
 	limit        php.Value
@@ -238,6 +250,96 @@ func comparisonRead(data *php.Object) comparedAll {
 	}
 
 	return all
+}
+
+// names are what a sentence calls each side: a device, one of a device's readings or a period.
+func (c comparedAll) names() []string {
+	same := func(about func(comparedOne) string) bool {
+		return !slices.ContainsFunc(c.series, func(one comparedOne) bool { return about(one) != about(c.series[0]) })
+	}
+	named := make([]string, len(c.series))
+	for i, one := range c.series {
+		switch {
+		case !c.onePeriod():
+			named[i] = one.dates()
+		case same(func(one comparedOne) string { return one.device }):
+			named[i] = one.parameterName
+		case same(func(one comparedOne) string { return one.parameterName }):
+			named[i] = one.deviceName
+		default:
+			named[i] = one.deviceName + ", " + one.parameterName
+		}
+	}
+
+	return named
+}
+
+// word says each difference between two sides in a sentence, both ways round: a percentage
+// of the one is not a percentage of the other, and a model mixes them up (research R13).
+// The signed figures go, so that the sentence is what it uses.
+func (c comparedAll) word(data *php.Object) {
+	if len(c.series) != 2 {
+		return
+	}
+	names := c.names()
+	if names[0] == names[1] {
+		// Two devices may have one name.
+		names[0], names[1] = names[0]+" (the first)", names[1]+" (the second)"
+	}
+	for _, each := range values(data.Values["figures"]) {
+		figure, isObject := each.(*php.Object)
+		if !isObject {
+			continue
+		}
+		sides := values(figure.Values["values"])
+		first, isFirst := rules.Numeric(sides[0])
+		second, isSecond := rules.Numeric(sides[1])
+		if isFirst && isSecond {
+			figure.Set("difference_in_words", differs(names, first, second, apart(figure, second-first)))
+			for _, signed := range []string{"difference", "difference_text", "difference_percent"} {
+				figure.Delete(signed)
+			}
+		}
+	}
+}
+
+// apart is how far two sides are apart, with the unit and without the sign.
+func apart(figure *php.Object, difference float64) string {
+	if text := rules.String(figure.Values["difference_text"]); text != "" {
+		return strings.TrimPrefix(text, "-")
+	}
+	text := decimals(math.Abs(difference), 2)
+	if unit := rules.String(figure.Values["unit"]); unit != "" {
+		text += " " + unit
+	}
+
+	return text
+}
+
+func differs(names []string, first, second float64, by string) string {
+	if first == second {
+		return names[0] + " and " + names[1] + " are the same."
+	}
+	low, high, least, most := names[0], names[1], first, second
+	if first > second {
+		low, high, least, most = high, low, most, least
+	}
+	text := high + " is " + by + " higher than " + low
+	if least <= 0 {
+		return text + "."
+	}
+
+	return text + ", " + decimals((most-least)/least*100, 1) + " % above it. " + low + " is " + decimals((most-least)/most*100, 1) + " % below " + high + "."
+}
+
+// decimals writes a number with at most so many decimals, and more for a small one.
+func decimals(value float64, at int) string {
+	if value != 0 && math.Abs(value) < 0.1 {
+		return strconv.FormatFloat(value, 'g', 2, 64)
+	}
+	scale := math.Pow10(at)
+
+	return strconv.FormatFloat(math.Round(value*scale)/scale, 'f', -1, 64)
 }
 
 // onePeriod is whether readings are compared, rather than one reading's periods.
@@ -287,11 +389,7 @@ func (c comparedAll) charts(title string) []comparedChart {
 	}
 	var charts []comparedChart
 	for _, one := range inOrder {
-		from, until := one.from.In(one.zone).Format("2 Jan 2006"), one.to.Add(-time.Second).In(one.zone).Format("2 Jan 2006")
-		dates := from
-		if until != from {
-			dates += " to " + until
-		}
+		dates := one.dates()
 		charts = append(charts, comparedChart{kind: kind, title: runes(title, 118-len(dates)) + ", " + dates, readings: reading, settings: settings, period: span(one.from, one.to)})
 	}
 

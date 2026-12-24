@@ -41254,7 +41254,7 @@
                         "to"
                       ]
                     },
-                    "minItems": 2,
+                    "minItems": 1,
                     "maxItems": 4,
                     "description": "What to compare, the baseline first."
                   },
@@ -41586,7 +41586,7 @@
             "key": "user"
           }
         ],
-        "description": "Two to four readings over one period, or one reading over two to four periods, all of one unit and one kind. It changes nothing: it is a POST because what it is asked is a document. A value holds until the next one, or for three times the usual spacing when the next is later than that, so the average over time and the times above and below a limit leave out pauses. A counter's buckets are cut in each device's own time zone. The readings a moved device had before its moves are included where they are shared (spec 031 US6). Times are by observed time. Thirty a minute for each person, counted apart from every other limit."
+        "description": "One to four readings over one period, or one reading over two to four periods, all of one unit and one kind. It changes nothing: it is a POST because what it is asked is a document. A value holds until the next one, or for three times the usual spacing when the next is later than that, so the average over time and the times above and below a limit leave out pauses. A counter's buckets are cut in each device's own time zone. The readings a moved device had before its moves are included where they are shared (spec 031 US6). Times are by observed time. Thirty a minute for each person, counted apart from every other limit."
       }
     },
     "/v1/organizations/{organization}/members": {

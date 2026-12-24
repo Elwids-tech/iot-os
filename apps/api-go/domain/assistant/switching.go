@@ -376,9 +376,13 @@ func (a *workspaceReply) switchWork(ctx context.Context, arguments php.Value) (s
 		if code == "" {
 			code = "conflict"
 		}
-		if message == "" {
-			said, _ := php.Decode(refused.Body)
-			message = rules.String(lookup(said, "message"))
+		// A refusal that says why, such as automations being off, is no lack of permission.
+		said, _ := php.Decode(refused.Body)
+		if why := rules.String(lookup(said, "message")); why != "" && code != "not_found" {
+			message = why
+			if code == "permission" {
+				code = "switched_off"
+			}
 		}
 
 		return codedRefusal(code, message), nil

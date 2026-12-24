@@ -26,7 +26,7 @@ import (
 	"app/support/runtime"
 )
 
-// Comparing readings (spec 045 US4, contracts/runtime-summary.md): two to four readings
+// Comparing readings (spec 045 US4, contracts/runtime-summary.md): one to four readings
 // over one period, or one reading over several, with every figure, difference and
 // percentage calculated here, so neither the portal nor a model has to.
 
@@ -44,7 +44,7 @@ const (
 )
 
 var comparisonRules = [][2]string{
-	{"series", "required|array|min:2|max:4"},
+	{"series", "required|array|min:1|max:4"},
 	{"series.*.device_uuid", "required|uuid"},
 	{"series.*.parameter_uuid", "required|uuid"},
 	{"series.*.from", "required|date"},

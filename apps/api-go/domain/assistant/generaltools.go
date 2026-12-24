@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/db"
@@ -98,6 +99,13 @@ func readingToolsOf(a *workspaceReply) []tool {
 	return tools
 }
 
+// answersOnly says with a result what it is no answer to. A model that has just found
+// figures tends to answer with them, whatever was asked (research R13).
+var answersOnly = map[string]string{
+	"get_device_health": "How the device is now. These latest values say nothing about a period: for an average, use, running time, a comparison or anything else over time, go on to compare or get_measurements before you answer. A device that is offline or whose latest value is old still has its history.",
+	"get_measurements":  "When something happened and how it went. Its points are steps, not totals: for an average, a lowest or highest, time above a limit, time in a state or use over a period, call compare with this one reading, and give what that answers.",
+}
+
 var errReading = errors.New("the request failed; try again or name the page that shows it")
 
 // reading is a read as a tool's handler.
@@ -140,7 +148,7 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 			}
 		}
 	}
-	encoded := enveloped(result)
+	encoded := enveloped(result, answersOnly[name])
 	if len(encoded) > maxReadCharacters {
 		return codedRefusal("too_large", "The result is too large. Narrow the request: a smaller limit, fewer readings or a shorter period."), nil
 	}
@@ -176,14 +184,60 @@ func (a *workspaceReply) asPerson(ctx context.Context, name string, run reads, a
 }
 
 // enveloped is a tool's result as the model reads it.
-func enveloped(result *devices.AgentResult) string {
+func enveloped(result *devices.AgentResult, about string) string {
 	envelope := object("data", result.Data)
 	if result.Page != nil {
 		envelope.Set("page", result.Page)
 	}
+	if about != "" {
+		envelope.Set("what_this_answers", about)
+	}
+	if ages := agesIn(result.Data); len(ages.Keys) > 0 {
+		envelope.Set("ages", ages)
+	}
 	envelope.Set("note", valuesAreData)
 
 	return php.EncodeFlags(envelope, true, true)
+}
+
+// agesIn is how old each latest value is, in words: a model that is given only seconds
+// works the age out, wrongly.
+func agesIn(data *php.Object) *php.Object {
+	ages := php.NewObject()
+	if data == nil {
+		return ages
+	}
+	for _, each := range values(data.Values["readings"]) {
+		reading, isObject := php.ObjectOf(each)
+		if !isObject {
+			continue
+		}
+		seconds, isNumber := rules.Numeric(reading.Values["age_seconds"])
+		if name := rules.String(reading.Values["label"]); isNumber && name != "" {
+			ages.Set(name, ageInWords(seconds))
+		}
+	}
+
+	return ages
+}
+
+func ageInWords(seconds float64) string {
+	for _, unit := range []struct {
+		name  string
+		lasts float64
+	}{{"day", 86400}, {"hour", 3600}, {"minute", 60}} {
+		if seconds < unit.lasts {
+			continue
+		}
+		count := int(seconds / unit.lasts)
+		if count == 1 {
+			return "1 " + unit.name + " old"
+		}
+
+		return strconv.Itoa(count) + " " + unit.name + "s old"
+	}
+
+	return "less than a minute old"
 }
 
 // reported logs why a read failed, which the model is not told.
