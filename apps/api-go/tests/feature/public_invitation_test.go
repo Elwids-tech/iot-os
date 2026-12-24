@@ -141,7 +141,7 @@ func TestTheWelcomeMailIsThePHPApplications(t *testing.T) {
 			for _, name := range held {
 				holds[name] = true
 			}
-			messages, err := administration.WelcomeMail(portal, app, "Ann O'Hara", "Acme & Co", uuid, holds).Messages(nil)
+			messages, err := administration.WelcomeMail(portal, app, "Ann O'Hara", "Acme & Co", uuid, holds).Messages(t.Context(), nil)
 			if err != nil {
 				t.Fatal(err)
 			}

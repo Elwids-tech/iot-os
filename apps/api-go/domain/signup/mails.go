@@ -21,7 +21,7 @@ type mailed struct {
 }
 
 // Messages renders the mail.
-func (n mailed) Messages(notification.Routes) (notification.Messages, error) {
+func (n mailed) Messages(_ context.Context, _ notification.Routes) (notification.Messages, error) {
 	html, text, err := n.Message.Render(n.App)
 	if err != nil {
 		return notification.Messages{}, err

@@ -113,7 +113,7 @@ func (u *User) MailAddress() mail.Address {
 }
 
 // Messages renders the mail.
-func (n SecurityChanged) Messages(person *User) (notification.Messages, error) {
+func (n SecurityChanged) Messages(_ context.Context, person *User) (notification.Messages, error) {
 	subject, lines := n.words()
 	message := mailmessage.Message{
 		Subject:    subject,

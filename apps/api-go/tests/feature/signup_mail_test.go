@@ -60,7 +60,7 @@ func TestTheSignUpMailsAreThePHPApplications(t *testing.T) {
 
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			rendered, err := c.mail.Messages(notification.Routes{})
+			rendered, err := c.mail.Messages(t.Context(), notification.Routes{})
 			if err != nil {
 				t.Fatal(err)
 			}

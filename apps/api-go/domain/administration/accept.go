@@ -301,7 +301,7 @@ func WelcomeMail(portal string, app mailmessage.App, person, organization, uuid 
 }
 
 // Messages renders the mail.
-func (n Welcome) Messages(notification.Routes) (notification.Messages, error) {
+func (n Welcome) Messages(_ context.Context, _ notification.Routes) (notification.Messages, error) {
 	html, text, err := n.Message.Render(n.App)
 	if err != nil {
 		return notification.Messages{}, err

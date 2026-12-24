@@ -227,7 +227,7 @@ type certificateMail struct {
 }
 
 // Messages renders the mail.
-func (n certificateMail) Messages(notification.Routes) (notification.Messages, error) {
+func (n certificateMail) Messages(_ context.Context, _ notification.Routes) (notification.Messages, error) {
 	html, text, err := n.Message.Render(n.App)
 	if err != nil {
 		return notification.Messages{}, err
