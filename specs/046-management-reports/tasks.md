@@ -1,0 +1,236 @@
+---
+description: "Tasks for spec 046, management reports"
+---
+
+# Tasks: Management Reports (Spec 046)
+
+**Input**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md),
+[data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
+
+**Tests**: included. The constitution requires isolation tests (III), contract updates (IV) and a
+check on the rebuilt stack (IX), and SC-003, SC-005, SC-006, SC-009, SC-010 and SC-011 are test
+results. In each pull request the tests come first and must fail before the code is written.
+
+| Label | Story |
+| --- | --- |
+| US1 | Make a report and hand it over (P1) |
+| US2 | Ask the assistant for it (P1) |
+| US3 | Make it with their own AI agent (P1) |
+| US4 | Next month in minutes (P2) |
+| US5 | Share it in the portal (P2) |
+| US6 | Have it ready, and sent, on time (P3) |
+| US7 | Take it to a meeting as slides (P4) |
+
+The phases follow the owner's order of delivery, so US3 comes before US2.
+
+**[P]**: can run beside the other [P] tasks of its group: other files, nothing unfinished
+needed.
+
+**For every pull request**: branch from an updated `main`, never from an open pull request. An API
+operation follows
+[the Go API's steps](../../apps/api-go/AGENTS.md#adding-or-changing-an-operation): the contract, the
+handler and route, tests named `Test_v1_...`, and `apps/api-go/conformance/ported.json`. New user
+actions are written to the activity log in the pull request that adds them (FR-038). Run the
+touched suites before pushing.
+
+## Phase 1: Setup (PR 0, documents)
+
+- [x] T001 Write spec, plan, research, data model, contracts, quickstart and tasks in specs/046-management-reports/
+- [x] T002 Write docs/adr/ADR-070-agents-save-report-drafts.md, docs/adr/ADR-071-issued-reports-outlive-readings.md and docs/adr/ADR-072-report-charts-drawn-in-the-api.md, index them in docs/adr/README.md, update principles V and VII in .specify/memory/constitution.md and docs/roadmap.md
+- [ ] T003 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges PR 0
+
+## Phase 2: Foundational (PR 1, API: reports and drafts)
+
+**Goal**: a report and its first draft can be made, saved and deleted, without figures. Blocks
+everything but PR 5.
+
+- [ ] T004 [P] Tests for the definition check: every kind, figure and limit of data-model.md, one unit in a chart, a reading the device lacks, a device of another organization, in apps/api-go/domain/reports/definition_internal_test.go
+- [ ] T005 [P] Tests `Test_v1_...` for list, create, show, save (409 on an old revision), delete and suggestions; another organization, a member without permission, a member who is not the author; in apps/api-go/tests/feature/reports_test.go
+- [ ] T006 [P] Tests that existing built-in roles get the permissions, that restricted organizations stay inside their ceiling, and that custom roles change nothing, in apps/api-go/tests/feature/report_permissions_test.go
+- [ ] T007 Migration for `reports`, `report_editions` with its trigger, `report_revisions` and the permissions of built-in roles in apps/api-go/database/platform/, listed in apps/api-go/database/platform/platform.go
+- [ ] T008 Permissions in apps/api-go/domain/authorization/authorization.go and permissions.go, the defaults in apps/api-go/domain/administration/defaultroles.go and apps/api-go/domain/signup/owned.go, labels in packages/ui/src/lib/permission-labels.ts, `capabilities.reports` in apps/api-go/domain/organizations/organizations.go
+- [ ] T009 Definition check and limits in apps/api-go/domain/reports/definition.go and limits.go
+- [ ] T010 Who may do what, in one place, in apps/api-go/domain/reports/access.go
+- [ ] T011 [P] Periods: weeks and months in a zone, days in a period, the period before, the zone rule of FR-012, with tests for clock changes and leap years, in apps/api-go/domain/reports/period.go
+- [ ] T012 [P] Starters `energy`, `limits`, `running` and `empty`, with `choices`, in apps/api-go/domain/reports/starters.go
+- [ ] T013 Create, save (report and texts under one revision, saves within ten minutes folded), delete, activity log, in apps/api-go/domain/reports/saving.go and reports.go
+- [ ] T014 Operations of step 1 without figures, PDF and issue in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
+- [ ] T015 [P] Add the tables to apps/api-go/domain/administration/platformdeletion.go and its test
+- [ ] T016 Service `reports-worker` (queue `reports`, 256 MB) and a private `reports` folder shared with `api` and `scheduler` in deploy/compose/compose.app.yml, compose.devices.yml, compose.adapters.yml, compose.monitoring.yml, deploy/release/compose.yml, compose.adapters.yml, tooling/release/manage.py, verify_local.py, verify_external_database.py, tooling/monitoring/local.py and tooling/claim-api-database; docs/dev/local-setup.md
+- [ ] T017 Rebuild the API family, run the migration on a copy of a used database, make and delete a report through the API
+
+**Checkpoint**: PR 1 merges. The portal shows only the new permissions under Roles.
+
+## Phase 3: US1, figures (PR 2, API)
+
+**Goal**: a draft has right figures, chart points, alerts and a plain summary.
+
+- [ ] T018 [P] [US1] Schema and the five fixtures of contracts/report-content.md in contracts/reports/v1/, with a check in contracts' own tests
+- [ ] T019 [P] [US1] Tests for figures against hand-worked numbers: every key of the definition, `per_day` with an outage, `share`, unequal months, no readings, zero before, unit changed, coverage below 90% in either period, use after a gap across the end of a period, in apps/api-go/domain/reports/content_internal_test.go
+- [ ] T020 [P] [US1] Tests for the calculation: the same question asked once, unchanged blocks reused, two reads at a time, a failed read leaves the rest, a person who lost `Device.view`, a job run twice, another organization, in apps/api-go/tests/feature/report_calculation_test.go
+- [ ] T021 [P] [US1] Tests for alerts of a period: several devices, the edges of the period, still active at its end, muted ones, the order, in apps/api-go/tests/feature/report_alerts_test.go
+- [ ] T022 [US1] `CompareFor` with a zone for the days, and history and states for charts, exported from apps/api-go/domain/devices/comparison.go and measurements.go; the comparison's own answers unchanged
+- [ ] T023 [US1] `AlertsRaised`, several devices and a time range in `alertFilter`, in apps/api-go/domain/devices/alerts.go, with the index in the migration of T024
+- [ ] T024 [US1] Migration for `report_calculations`, `calculation_id` and the alerts index in apps/api-go/database/platform/
+- [ ] T025 [US1] The job on the `reports` queue in apps/api-go/domain/reports/calculation.go, `reports:prune` in apps/api-go/commands/schedule.go and apps/api-go/tests/feature/scheduler_test.go
+- [ ] T026 [US1] The content document: texts of figures, marks, verdicts, problems, axes, chart descriptions, coverage and notes, in apps/api-go/domain/reports/content.go and axis.go
+- [ ] T027 [P] [US1] The platform's summary with its tests in apps/api-go/domain/reports/summary.go
+- [ ] T028 [US1] Calculation and summary operations, and the draft with `calculation`, `blocks` and `warnings`, in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
+- [ ] T029 [US1] tooling/verify-reports.mjs: devices with known readings, expected figures worked out on its own, comparison and times
+- [ ] T030 [US1] Rebuild; run T029 with one reading a minute and one a second for a month, beside ingestion from the simulator; record times, the worker's memory and any ingestion delay in research.md R2 (SC-003, SC-007)
+
+**Checkpoint**: PR 2 merges.
+
+## Phase 4: US1, PDF and issuing (PR 3, API)
+
+- [ ] T031 [P] [US1] Tests for charts against the fixtures: places of points, bars and spans, a gap stays open, limit line, dashed and patterned forms, in apps/api-go/support/pdf/chart_test.go
+- [ ] T032 [P] [US1] Tests for the document: text by `tests.SamePDF`, A4 and Letter, page numbers, no chart cut in two, long names, logo and no logo, in apps/api-go/domain/reports/document_internal_test.go
+- [ ] T033 [P] [US1] Tests for issuing: each block and warning, old revision or calculation, two people at once, content unchanged after a rename, a late reading and deleted readings (SC-006), files removed when the transaction fails, the trigger, in apps/api-go/tests/feature/report_issuing_test.go
+- [ ] T034 [P] [US1] Tests for the PDF operation: draft and issued, a reader, another organization, the same SHA-256 every time, a missing file, in apps/api-go/tests/feature/report_pdf_test.go
+- [ ] T035 [US1] Line, bar and state charts in apps/api-go/support/pdf/chart.go
+- [ ] T036 [US1] Images, Letter, a footer with page numbers and `Missing` in apps/api-go/support/pdf/pdf.go; invoices unchanged by their tests
+- [ ] T037 [US1] The document's layout in apps/api-go/domain/reports/document.go
+- [ ] T038 [US1] The logo by the branding rule, with a copy for the edition, from apps/api-go/domain/branding/
+- [ ] T039 [US1] Issue, delete an edition, files and activity in apps/api-go/domain/reports/issuing.go and files.go; folders without a row in `reports:prune`
+- [ ] T040 [US1] Operations in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/reports.ts
+- [ ] T041 [US1] Issue the three examples on the rebuilt stack, print one in black and white, and look at every page; run a backup and restore with an issued edition (docs/ops/release.md)
+
+**Checkpoint**: PR 3 merges.
+
+## Phase 5: US1, portal (PR 4)
+
+- [ ] T042 [US1] Try a fetched PDF inside a portal page in Chrome, Edge, Safari and Firefox on the rebuilt stack (research R7); record the outcome there
+- [ ] T043 [P] [US1] Vitest for the page against contracts/reports/v1/fixtures/ in apps/portal/src/reports/content.test.tsx
+- [ ] T044 [P] [US1] Playwright with a mocked API, with axe: make, edit, reorder, save by itself, conflict, preview, blocks and warnings, issue, download, read on a phone, by keyboard, in apps/portal/e2e/reports.spec.ts
+- [ ] T045 [US1] List and **New report** in apps/portal/src/reports/ReportsPage.tsx and NewReportDialog.tsx; route, navigation and command palette in apps/portal/src/App.tsx and apps/portal/src/components/PortalCommandPalette.tsx
+- [ ] T046 [US1] The page of an edition: heading, figures, charts, alerts, text, about, in apps/portal/src/reports/pages/; fixed values and a given axis in packages/charts
+- [ ] T047 [US1] Editor with settings of a section, saving by itself and the conflict message in apps/portal/src/reports/ReportEditor.tsx
+- [ ] T048 [US1] What stands behind a figure (device, reading, period, limit, coverage) in apps/portal/src/reports/FigureDetails.tsx
+- [ ] T049 [US1] Preview and the issue dialog in apps/portal/src/reports/IssueDialog.tsx and PdfPreview.tsx
+- [ ] T050 [P] [US1] Stories for each new kit component in apps/storybook/src/components/
+- [ ] T051 [P] [US1] Guide in apps/api-go/resources/help/reports.md with contexts.json; docs/features/reports.md; retention wording that issued reports stay
+- [ ] T052 [US1] A designer's pass over screenshots of the pages and the PDF in light, dark and phone width, before the owner sees it
+- [ ] T053 [US1] Quickstart 1 to 9 on the rebuilt stack
+- [ ] T054 [US1] SC-001 with five engineers and SC-008 with three managers; record the results in this file
+
+**Checkpoint**: step 1 is released. Useful alone, without AI.
+
+## Phase 6: US3, the notice (PR 5)
+
+- [ ] T055 [P] [US3] Playwright for both sentences in apps/portal/e2e/agents-reach.spec.ts
+- [ ] T056 [US3] Say that what an agent reads goes to the person's own AI provider, in apps/portal/src/agents/ConnectPage.tsx and AiAppsSettings.tsx, docs/features/agents.md and apps/api-go/resources/help/
+
+## Phase 7: US3, tools for own agents (PR 6)
+
+- [ ] T057 [P] [US3] Tests for the tools: Read and Read and drafts, private, kept access, unknown field and value refused, wrong reading, outdated, issued edition, several drafts, a reader sees no draft, organization switch off, another organization, 60,000 characters, in apps/api-go/tests/feature/agent_reports_test.go
+- [ ] T058 [P] [US3] Test that no tool in the catalogue can issue, send, share, schedule or delete a report, in apps/api-go/domain/agents/tools_internal_test.go (SC-011)
+- [ ] T059 [P] [US3] Move the number matching with its tests from apps/api-go/domain/assistant/figures.go to apps/api-go/support/figures/; the assistant's answers unchanged
+- [ ] T060 [US3] `list_reports`, `get_report`, `save_report` and the dates of `list_alerts` in contracts/agents/go-tools.json, apps/api-go/domain/agents/ and apps/api-go/domain/reports/tools.go
+- [ ] T061 [US3] Numbers to confirm, `limit.set_by` and `origin` in apps/api-go/domain/reports/texts.go
+- [ ] T062 [US3] Versions, restore and confirming a number: contract, routes, client, tests in apps/api-go/tests/feature/report_versions_test.go
+- [ ] T063 [US3] In the editor: who drafted a text, numbers and limits to confirm, open questions, versions with **Restore**, in apps/portal/src/reports/
+- [ ] T064 [P] [US3] docs/features/agents.md, docs/features/reports.md and the guide
+- [ ] T065 [US3] Quickstart 10 to 13 with two AI apps (SC-010)
+
+**Checkpoint**: step 2 is released. Every organization has an AI way that leaves the platform's
+provider out.
+
+## Phase 8: US2, the assistant drafts (PR 7, API)
+
+- [ ] T066 [P] [US2] Tests with recorded answers: a new draft, a change that keeps the person's words, only real changes listed, a limit marked, what cannot be shown, refusal to issue or share, in apps/api-go/tests/feature/assistant_reports_test.go
+- [ ] T067 [P] [US2] Test that with reading data off no reading, state, alert, figure or earlier edition's text is in any recorded provider request (SC-005), in the same file
+- [ ] T068 [P] [US2] Tests for the strict check: rewritten once, then the sentence is cut and named; a number from the person is allowed, in apps/api-go/domain/assistant/reportdraft_internal_test.go
+- [ ] T069 [US2] `draft_report` and the reads it needs in apps/api-go/domain/assistant/reporttools.go, saving and discarding in proposals.go
+- [ ] T070 [US2] Instructions: conclusion first, no cause, `[[question]]`, what is left out, in apps/api-go/domain/assistant/general.go
+- [ ] T071 [US2] `reports/preview` operations: contract, routes, client and tests, only for the person who asked
+
+## Phase 9: US2, in the conversation (PR 8, portal)
+
+- [ ] T072 [P] [US2] Playwright: the draft beside the conversation, change, save, discard, reading data off, in apps/portal/e2e/assistant-reports.spec.ts
+- [ ] T073 [US2] The draft's pages and card in apps/portal/src/assistant/, "@" for reports, and the assistant on the report's page
+- [ ] T074 [US2] The controls it opens for issuing and sharing instead of doing it, in apps/portal/src/assistant/
+- [ ] T075 [US2] tooling/verify-assistant-reports.mjs with 20 requests; run it and record results and cost in this file (SC-004)
+- [ ] T076 [P] [US2] docs/features/assistant.md, docs/features/reports.md and the guide
+- [ ] T077 [US2] Quickstart 14 to 16, and step 1 again with the assistant off and out of allowance (FR-020)
+
+**Checkpoint**: step 3 is released if T075 passes.
+
+## Phase 10: US4, the next period and corrections (PR 9)
+
+- [ ] T078 [P] [US4] Tests: next period without old texts, quarters, years, chosen dates, a year earlier, a removed or moved device named, a period that exists, two drafts open, in apps/api-go/tests/feature/report_periods_test.go
+- [ ] T079 [P] [US4] Tests for figures from an earlier edition: same reading, limit, period, zone and calculation; otherwise left out with the reason, in apps/api-go/domain/reports/earlier_internal_test.go
+- [ ] T080 [P] [US4] Tests for corrections: version 2 issued, version 1 unchanged and shown as replaced, in apps/api-go/tests/feature/report_corrections_test.go
+- [ ] T081 [US4] More periods in apps/api-go/domain/reports/period.go; earlier figures in earlier.go; prepare and correct in saving.go
+- [ ] T082 [US4] Operations, client, and the next period in `save_report` (FR-022)
+- [ ] T083 [US4] Portal: **Prepare November**, the last commentary beside the field, versions of an edition, period choices, in apps/portal/src/reports/ with Playwright
+- [ ] T084 [US4] Guide, docs/features/reports.md and quickstart 17 to 19; time SC-002 and record it here
+
+**Checkpoint**: step 4 is released.
+
+## Phase 11: US4, totals over named meters (PR 10)
+
+- [ ] T085 [P] [US4] Tests: 2 to 20 counters, one unit, low coverage of one, the list in About, a device named twice, in apps/api-go/domain/reports/content_internal_test.go
+- [ ] T086 [US4] Totals in definition.go, calculation.go and content.go, 20 devices, both drawings, the editor and `save_report`
+- [ ] T087 [US4] Measure 20 devices for a month with tooling/verify-reports.mjs; quickstart 20
+
+## Phase 12: US5, sharing (PR 11)
+
+- [ ] T088 [P] [US5] Tests for the table of rights in data-model.md for every row and column, in apps/api-go/tests/feature/report_sharing_test.go
+- [ ] T089 [US5] Move the rules for members and roles from apps/api-go/domain/dashboards/sharing.go to apps/api-go/domain/sharing/, dashboards' tests unchanged
+- [ ] T090 [US5] Migration for `reports.access` and `report_shares`; operations, client, activity; deletion in platformdeletion.go
+- [ ] T091 [US5] Share dialog with its sentence, **Reports** for readers, in apps/portal/src/reports/ with Playwright
+- [ ] T092 [US5] Guide, docs and quickstart 21 and 22
+
+**Checkpoint**: step 5 is released.
+
+## Phase 13: US6, schedule (PR 12)
+
+- [ ] T093 [P] [US6] Tests: local time in another zone, a clock change, first working day, missed periods, two schedulers at once, the owner has left or lost a permission, reminder once, AI off, in apps/api-go/tests/feature/report_schedule_test.go
+- [ ] T094 [US6] Migration, `reports:prepare` with a lock shorter than its interval in apps/api-go/domain/reports/schedule.go, apps/api-go/commands/schedule.go and apps/api-go/tests/feature/scheduler_test.go
+- [ ] T095 [US6] Notice and reminder through the notifications people have, brand and links by the existing rules
+- [ ] T096 [US6] Operations, client, and the control in apps/portal/src/reports/ with Playwright
+- [ ] T097 [US6] `--schedule` in tooling/verify-reports.mjs, with restarts (SC-009); quickstart 23 and 24
+
+## Phase 14: US6, sending (PR 13)
+
+- [ ] T098 [P] [US6] Tests: once for each person and version, a retry, an uncertain email, stopped, an outside address with the setting off and on, brand, attachment, the signed link does one thing, in apps/api-go/tests/feature/report_sending_test.go
+- [ ] T099 [US6] Migration for recipients, deliveries and the organization's setting; apps/api-go/domain/reports/sending.go; mail text for members and for people outside
+- [ ] T100 [US6] Operations, client and activity; the setting beside the organization's other ones
+- [ ] T101 [US6] Recipients, sending when issuing, and results in apps/portal/src/reports/ with Playwright
+- [ ] T102 [US6] Guide, docs and quickstart 25
+
+**Checkpoint**: step 6 is released.
+
+## Phase 15: US7, presentations (PR 14)
+
+- [ ] T103 [US7] The two-day trial of research R14; record the outcome there, and a row in DEPENDENCIES.md if a library is chosen
+- [ ] T104 [P] [US7] Tests: one section a slide, splitting, the source line, figures equal to the content, in apps/api-go/domain/reports/presentation_internal_test.go
+- [ ] T105 [US7] apps/api-go/domain/reports/presentation.go, the operation, client and the download in the portal
+- [ ] T106 [US7] Open each example in PowerPoint and LibreOffice, edit a chart, apply another template; quickstart 26; guide and docs
+
+**Checkpoint**: step 7 is released.
+
+## Phase 16: Close
+
+- [ ] T107 Run `/speckit-converge`, move what lasts to docs/features/reports.md, update docs/roadmap.md, set ADR-070 to ADR-072 to Accepted if the owner agrees, and freeze the folder
+
+## Dependencies
+
+```mermaid
+flowchart LR
+    P0["PR 0"] --> P1["PR 1"] --> P2["PR 2"] --> P3["PR 3"] --> P4["PR 4: step 1"]
+    P0 --> P5["PR 5"]
+    P4 --> P6["PR 6: step 2"]
+    P5 --> P6
+    P6 --> P7["PR 7"] --> P8["PR 8: step 3"]
+    P6 --> P9["PR 9: step 4"] --> P10["PR 10"]
+    P4 --> P11["PR 11: step 5"]
+    P9 --> P12["PR 12"] --> P13["PR 13: step 6"]
+    P11 --> P13
+    P4 --> P14["PR 14: step 7"]
+```
+
+An arrow means "merged before". PR 5 can go first. Inside a pull request the [P] tests are
+written together, then the code in the order listed.
+
+**Smallest useful release**: PRs 1 to 4.

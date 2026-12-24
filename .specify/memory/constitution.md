@@ -65,16 +65,17 @@ check. New user references in API contracts use the integer `user_id`.
 
 AI tools run with the requesting user's permissions and re-check them when they
 execute. Writes are proposals a person reviews, with one exception: a person's own
-agent may save a dashboard in the person's name, private to that person until they share
-it, every save kept as a revision they can restore (ADR-064). The portal's assistant
-drafts a dashboard, and the person saves it (ADR-069).
-AI MUST NOT publish, activate, deploy, delete, change access or sharing, or send device
-commands. Ingestion, rules, commands, dashboards and administration MUST work with the
+agent may save a dashboard, or the draft of a report, in the person's name, private to
+that person until they share it, every save kept as a revision they can restore (ADR-064,
+ADR-070). The portal's assistant drafts a dashboard or a report, and the person saves it
+(ADR-069, ADR-070).
+AI MUST NOT publish, activate, deploy, delete, change access or sharing, issue, schedule
+or send a report, or send device commands. Ingestion, rules, commands, dashboards and administration MUST work with the
 assistant disabled, which is the default.
 
 *Rationale:* AI is a convenience, not a privilege escalation or a dependency.
 *Source:* docs/features/assistant.md, `IOT_ASSISTANT_ENABLED=false`, ADR-064,
-ADR-068, ADR-069.
+ADR-068, ADR-069, ADR-070.
 
 ### VI. Show uncertainty; never invent state
 
@@ -92,10 +93,12 @@ Delivery between components is at least once, and every consumer is idempotent
 transient failures with backoff and dead-letter messages that can never succeed;
 they MUST NOT retry a permanent failure forever. Outbox and deduplication ledgers are
 pruned, but only beyond the broker's redelivery window, and data copies follow the
-tenant's retention.
+tenant's retention, with one exception: a report edition that a person issued holds
+calculated figures, no raw readings, and is kept, within a stated number, until a person
+deletes it (ADR-071).
 
 *Rationale:* one bad message must not stall a stream, and no table grows forever.
-*Source:* services/runtime/internal/app/deadletter.go, docs/reference/events.md.
+*Source:* services/runtime/internal/app/deadletter.go, docs/reference/events.md, ADR-071.
 
 ### VIII. One design system
 
@@ -164,4 +167,4 @@ expanding one, PATCH for wording. Reviewers and `/speckit-plan` check new work
 against these principles; violations are either fixed or justified in the plan's
 Complexity Tracking table.
 
-**Version**: 2.1.2 | **Ratified**: 2026-10-11 | **Last Amended**: 2026-12-24
+**Version**: 2.2.0 | **Ratified**: 2026-10-11 | **Last Amended**: 2026-12-24

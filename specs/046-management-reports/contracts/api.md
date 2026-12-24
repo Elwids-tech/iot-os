@@ -1,0 +1,102 @@
+# Contract: Report Operations
+
+Under `/v1/organizations/{organization}`, for a signed-in member. Each enters
+`contracts/openapi/openapi.json` and `packages/api-client` in the pull request that builds it.
+
+- A report the person may not open is **404**, as is one of another organization. One they may
+  open but not change is **403**.
+- Saving names the `revision` it started from. Another save since then is **409** with the
+  current one.
+- Refusals are **422** with the field, as in the rest of the API.
+
+## Step 1
+
+| Operation | Does | Who |
+| --- | --- | --- |
+| `GET reports` | List: `search`, `sort`, `page`, `per_page`. Each with title, author, latest issued period, open drafts and what the person may do | who may open it |
+| `POST reports/suggestions` `{starter, device_uuids[]}` | A definition from a starter (`energy`, `limits`, `running`, `empty`) for 1 to 4 devices, with the readings it chose, and `choices` where a device has several that fit. Saves nothing | `Report.create`, `Device.view` |
+| `POST reports` `{definition, starts_on, ends_on}` | Creates the report and its first draft, and starts the calculation | the same |
+| `GET reports/{report}` | The definition, `revision`, its editions (without content) and what the person may do | who may open it |
+| `PUT reports/{report}` `{revision, definition, edition_uuid?, texts?}` | Saves the report and one draft's texts together. Starts a calculation when figures are touched | who may edit |
+| `DELETE reports/{report}` | Deletes it with its editions | author, manage |
+| `GET reports/{report}/editions/{edition}` | An issued edition: its content. A draft: its texts, the content as far as calculated, `calculation`, `blocks` and `warnings` | who may open it |
+| `POST …/editions/{edition}/calculation` | Reads the figures again. 202 | who may edit |
+| `POST …/editions/{edition}/summary` | Writes the platform's summary again | who may edit |
+| `POST …/editions/{edition}/issue` `{revision, calculation_uuid, accept[]}` | Issues it. `accept` names the warnings the person was shown | who may edit |
+| `GET …/editions/{edition}/pdf` | The PDF, `inline` or with `?download=1`. A draft's is drawn now and marked "Draft" on every page | who may open it |
+| `DELETE …/editions/{edition}` | Deletes a draft or an issued edition | author, manage; a draft also who may edit |
+
+**A draft**:
+
+```json
+{
+  "uuid": "…", "state": "draft", "version": 1, "revision": 7,
+  "starts_on": "2026-11-01", "ends_on": "2026-11-30", "timezone": "Europe/London",
+  "calculation": { "uuid": "…", "status": "running", "done": 5, "of": 9, "finished_at": null },
+  "content": { "schema_version": 1, "sections": [] },
+  "blocks": [{ "code": "open_question", "section_id": "s1", "message": "Answer or remove the question in Summary." }],
+  "warnings": [{ "code": "period_open", "section_id": null, "message": "November ends in 6 days." }]
+}
+```
+
+- The portal asks for the draft again every second while `calculation.status` is `queued` or
+  `running`, then stops.
+- Without `Device.view` a draft has its texts, no figures, and `figures_hidden: true`.
+- Issuing with a `calculation_uuid` or `revision` that is not the current one is 409. With a
+  block it is 422 with `blocks`. With a warning not accepted it is 422 with `warnings`.
+
+**Limits.** 60 saves and 10 calculations a minute for each person, 20 PDFs a minute.
+
+## Step 2
+
+| Operation | Does |
+| --- | --- |
+| `GET reports/{report}/revisions` | The versions: when, who, and `origin` |
+| `POST reports/{report}/revisions/{revision}/restore` `{revision}` | Makes an earlier version the current one, as a new save |
+| `POST …/editions/{edition}/numbers` `{section_id, text}` | Confirms a number of an agent's text |
+
+## Step 3
+
+The assistant's draft uses the proposal operations of
+[spec 045](../../045-unified-assistant/contracts/api.md). New:
+`POST reports/preview` `{definition, texts, starts_on, ends_on}` answers with a calculation for a
+report that is not saved, and `GET reports/preview/{calculation}` with its content. Only the
+person who asked can read it.
+
+## Step 4
+
+| Operation | Does |
+| --- | --- |
+| `POST reports/{report}/editions` `{starts_on, ends_on}` | Prepares a period: by default the one after the latest. 409 when it exists. `for_reference` holds the texts of the edition before |
+| `POST …/editions/{edition}/correction` | A draft of the next version of an issued edition, with its texts |
+
+## Step 5
+
+`GET` and `PUT reports/{report}/access`, `GET report-share-targets`: as the
+[dashboard ones](../../../docs/features/dashboards.md). `PUT` answers with who can open the
+report now.
+
+## Step 6
+
+| Operation | Does | Who |
+| --- | --- | --- |
+| `GET`, `PUT`, `DELETE reports/{report}/schedule` | When the next period is prepared, with `next_run_at` in the report's zone | author, manage |
+| `GET`, `PUT reports/{report}/recipients` | Members and, where allowed, email addresses | author, manage |
+| `POST …/editions/{edition}/deliveries` | Sends an issued version to those who have not had it. 202 | who may issue |
+| `GET …/editions/{edition}/deliveries` | To whom, when and the result | who may edit |
+| `POST reports/{report}/unsubscribe` | The member stops getting it | the member |
+| `PUT settings/report-email` `{outside: bool}` | People without an account may get PDFs | `Organization.update` |
+
+An address outside the organization gets a signed link in the email that does one thing: stop
+these emails. It opens no report.
+
+## Step 7
+
+`GET …/editions/{edition}/presentation`: a `.pptx` of an issued edition, for who may open it.
+
+## Activity log
+
+`report.created`, `report.updated` (once for each kept version), `report.deleted`,
+`report.edition.issued`, `report.edition.deleted`, `report.shared`, `report.schedule.updated`,
+`report.sent`, `report.recipients.updated`, `organization.report_email.updated`. Each has the
+title, period and version, and `origin` for an agent or the assistant. None has a figure.
