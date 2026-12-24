@@ -228,6 +228,26 @@ the model taken as fully misled.
 
 Nothing had to change.
 
+## R12. Live checks with a scripted provider (2026-12-24)
+
+Runtime, API and portal were built from the main branch and run on the development stack with
+its stored readings. The assistant's worker was pointed at a local stand-in for the provider
+(`OPENAI_URL`), whose tool calls the check wrote. Everything but the model's own choices and
+words was real, and nothing was paid for. 21 checks passed.
+
+| Quickstart | Result |
+|---|---|
+| 6 Off by default | Passed: health and comparison refused; `find_devices` gives no presence or time. The recorded request was not searched for anything else |
+| 7 The page | Partly: the device open on the page reached the provider. A gateway taken offline and **Stop sharing** were not tried |
+| 8 Isolation | Partly: another organization's device does not exist, in the message and in a tool call. A name with instructions was not tried |
+| 9 Known answers | Two energy meters over 7 days (12,115 and 7,590 readings): average, lowest, highest and the averages on each side of a limit equal a separate calculation. Daily use of two counters: 34,560 L, as the raw values give |
+| 10 Truthful limits | Partly: kW with °C is refused with the reason; low coverage and uneven pace are said, and gaps drawn. Ranking 50 devices needs a model |
+| 13 Save and change | Passed, with undo |
+| 14 Shared | Passed: it waits, and a confirmation after a change elsewhere overwrites nothing |
+| 17 Show me | Partly: steps 1 and 2 of sharing on the real page. A person who may not share was not tried |
+
+Not run: 1 to 5, 11, 12, 15 and 16.
+
 ## Not decided here
 
 The provider has newer models than the ones the platform lists. Listing them is a separate
