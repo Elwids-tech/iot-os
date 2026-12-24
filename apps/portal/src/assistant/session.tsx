@@ -23,7 +23,8 @@ import { ApiError } from "@iot-os/api-client"
 import { api } from "../lib/api"
 import { usePanel } from "../panel/context"
 import { useAvailability } from "./availability"
-import { MENTION_LIMIT, PageStoreContext, pageStore, thingKey, toPageContext, visible as seenOf, type PageView } from "./pageContext"
+import { standing, tagsIn, thingsOf, type Tag } from "./mentions"
+import { PageStoreContext, pageStore, thingKey, toPageContext, visible as seenOf, type PageView } from "./pageContext"
 import { applyTextEvents } from "./state"
 import { followsPage, latestSubject, pageWork, type Evidence, type OpenEditor, type Work } from "./work"
 
@@ -41,8 +42,8 @@ type Draft = {
   evidence?: Evidence
   /** What the page would add to this conversation's messages, which the person took away. */
   dropped: string[]
-  /** What the person added to the next message. */
-  mentions: AssistantNamedThing[]
+  /** What the person named with "@" in the text, and where. */
+  mentions: Tag[]
   /** Stopped, or allowed again, and not yet saved with the conversation. */
   sharing?: boolean
 }
@@ -58,8 +59,11 @@ export type Task = {
   send?: boolean
 }
 
-type Sending = { prompt: string; runs: number }
-type SendInput = { text: string; answers?: AssistantAnswer[]; subject?: string }
+type Sending = { prompt: string; things: AssistantNamedThing[]; runs: number }
+/** A message that waits for the reply, with what is named in it. */
+type Queued = { text: string; things: AssistantNamedThing[] }
+const join = (first: Queued | null, then: Queued): Queued => (first ? { text: `${first.text}\n\n${then.text}`, things: [...first.things, ...then.things] } : then)
+type SendInput = { text: string; things?: AssistantNamedThing[]; answers?: AssistantAnswer[]; subject?: string }
 
 export type AssistantSession = {
   org: string
@@ -90,7 +94,6 @@ export type AssistantSession = {
   /** Whether this conversation sees the page beside it. */
   sharing: boolean
   share: (on: boolean) => Promise<void>
-  mention: (thing: AssistantNamedThing) => void
   busy: boolean
   uploading: boolean
   /** A reply is being written. */
@@ -98,7 +101,7 @@ export type AssistantSession = {
   /** What the reply is doing now, in words for people. */
   activity: string | null
   sending: Sending | null
-  queued: string | null
+  queued: Queued | null
   editQueued: () => void
   error: unknown
   connectionError: unknown
@@ -266,7 +269,7 @@ export function AssistantProvider({
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState<Sending | null>(null)
-  const [queued, setQueued] = useState<string | null>(null)
+  const [queued, setQueued] = useState<Queued | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [connectionError, setConnectionError] = useState<unknown>(null)
   const [epoch, setEpoch] = useState(0)
@@ -329,8 +332,12 @@ export function AssistantProvider({
   }, [])
   /** Gives an unsent message back to the message box, ahead of anything written since. */
   const restore = useCallback(
-    (key: string, text: string) =>
-      setDraft(key, (draft) => ({ ...draft, text: draft.text.trim() ? `${text}\n\n${draft.text}` : text })),
+    (key: string, { text, things }: Queued) =>
+      setDraft(key, (draft) => {
+        const all = draft.text.trim() ? `${text}\n\n${draft.text}` : text
+        const written = tagsIn(draft.text, draft.mentions).map((tag) => ({ ...tag, at: tag.at + all.length - draft.text.length }))
+        return { ...draft, text: all, mentions: [...standing(text, things), ...written] }
+      }),
     [setDraft],
   )
 
@@ -459,18 +466,19 @@ export function AssistantProvider({
     const at = current.current
     const typed = input.text === undefined
     const text = (input.text ?? at.draft.text).trim()
+    const things = typed ? thingsOf(tagsIn(at.draft.text, at.draft.mentions)) : (input.things ?? [])
     const answers = input.answers ?? []
     if (!text || !at.availability?.enabled) return
     if (operation.current || at.busy || at.uploading || at.active) {
       // Written while the assistant answers: it waits here and goes out when the answer ends.
       if (answers.length) return
-      if (typed) setDraft(at.selected ?? NEW, (draft) => ({ ...draft, text: "" }))
-      setQueued((waiting) => (waiting ? `${waiting}\n\n${text}` : text))
+      if (typed) setDraft(at.selected ?? NEW, (draft) => ({ ...draft, text: "", mentions: [] }))
+      setQueued((waiting) => join(waiting, { text, things }))
       return
     }
     const body: Omit<AssistantMessageInput, "request_id"> = {
       text,
-      page_context: toPageContext(at.page, at.seen, at.draft.mentions),
+      page_context: toPageContext(at.page, at.seen, things),
       source_ids: at.draft.sources,
       ...(answers.length
         ? { answers, subject_id: input.subject }
@@ -483,8 +491,8 @@ export function AssistantProvider({
           }),
     }
     const signature = JSON.stringify([at.selected, body])
-    setSending({ prompt: text, runs: at.detail?.runs.length ?? 0 })
-    if (typed) setDraft(at.selected ?? NEW, (draft) => ({ ...draft, text: "" }))
+    setSending({ prompt: text, things, runs: at.detail?.runs.length ?? 0 })
+    if (typed) setDraft(at.selected ?? NEW, (draft) => ({ ...draft, text: "", mentions: [] }))
     let conversation = at.selected
     await perform(async () => {
       try {
@@ -498,16 +506,16 @@ export function AssistantProvider({
         await api.askAssistant(org, conversation, { request_id: requestId(signature), ...body })
         requests.current.delete(signature)
         if (at.draft.evidence) explanations.current.set(JSON.stringify(at.draft.evidence.value), conversation)
-        setDraft(conversation, (draft) => ({ ...draft, sources: [], mentions: [], work: undefined, evidence: undefined }))
+        setDraft(conversation, (draft) => ({ ...draft, sources: [], work: undefined, evidence: undefined }))
         await refresh()
       } catch (reason) {
         if (reason instanceof ApiError && reason.status === 409 && !answers.length) {
           // Another reply started first, as a decision starts one: this waits for it.
-          setQueued((waiting) => (waiting ? `${text}\n\n${waiting}` : text))
+          setQueued((waiting) => (waiting ? join({ text, things }, waiting) : { text, things }))
           await refresh()
           return
         }
-        if (!answers.length) restore(conversation ?? NEW, text)
+        if (!answers.length) restore(conversation ?? NEW, { text, things })
         throw reason
       }
     })
@@ -516,7 +524,7 @@ export function AssistantProvider({
   useEffect(() => {
     if (!queued || busy || uploading || active || sending || (selected && !detail)) return
     setQueued(null)
-    void send({ text: queued })
+    void send(queued)
   }, [queued, busy, uploading, active, sending, selected, detail])
 
   // A task sent as soon as it starts waits for its conversation to be the open one.
@@ -636,11 +644,6 @@ export function AssistantProvider({
         setDraft(key, (draft) => ({ ...draft, sharing: undefined }))
       })
     },
-    mention: (thing) =>
-      setDraft(selected ?? NEW, (draft) => ({
-        ...draft,
-        mentions: [...draft.mentions.filter((one) => thingKey(one) !== thingKey(thing)), thing].slice(0, MENTION_LIMIT),
-      })),
     busy,
     uploading,
     active,

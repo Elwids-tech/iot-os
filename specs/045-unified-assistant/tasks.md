@@ -209,7 +209,9 @@ figures the platform calculated.
 - [x] T105 [US5] `draft_dashboard` with every panel setting, `decide_draft` and `find_items` in apps/api-go/domain/assistant/dashboardtools.go and dashboardpanels.go, replacing `save_dashboard`
 - [x] T106 [US5] The draft with its readings beside the conversation and in a full-size preview, in apps/portal/src/assistant/content/DashboardDraft.tsx and DraftBeside.tsx; changed and removed panels in the editor's draft
 - [x] T107 [US2] Naming anything with "@" in apps/portal/src/assistant/MessageBox.tsx, with `MentionMenu` in packages/ui
-- [ ] T108 [US5] Everyday requests with a real provider: [research R14](research.md)
+- [x] T108 [US5] Everyday requests with a real provider: [research R14](research.md)
+- [x] T109 [US2] A coloured tag for what is really named, in the box and in the sent message, in apps/portal/src/assistant/mentions.ts and things.tsx, with `Mention` and `MentionTextarea` in packages/ui
+- [x] T110 [US5] Dashboards while readings are off: the names of a device's readings from `get_device_health`
 
 **Checkpoint**: from a question to a private dashboard in one conversation.
 

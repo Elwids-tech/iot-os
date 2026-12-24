@@ -171,28 +171,31 @@ test("typing @ names a device, an automation or anything else, also when the pag
   await names.getByRole("option", { name: "Pump house" }).click()
   await expect(box).toHaveValue("Why did @Pump overheating start for @Pump 3 in @Pump house ")
 
-  // Deleted from the text, it no longer goes with the message; left out, it stays as words.
+  // Each has its colour. Backspace takes the whole name, and an edited one is only words.
+  const tags = panel.locator("mark")
+  await expect(tags).toHaveText(["@Pump overheating", "@Pump 3", "@Pump house"])
   await box.press("Backspace")
   await box.press("Backspace")
-  await expect(panel.getByRole("button", { name: "Leave out Pump house" })).toHaveCount(0)
+  await expect(box).toHaveValue("Why did @Pump overheating start for @Pump 3 in ")
+  await expect(tags).toHaveText(["@Pump overheating", "@Pump 3"])
+  await box.pressSequentially("@pump h")
   // Escape closes the list, not the assistant.
   await expect(names).toBeVisible()
   await box.press("Escape")
   await expect(names).toHaveCount(0)
   await expect(box).toBeVisible()
-  await panel.getByRole("button", { name: "Leave out Pump 3" }).click()
-  await expect(box).toHaveValue("Why did @Pump overheating start for Pump 3 in @Pump hous")
+  await expect(tags).toHaveCount(2)
 
   // The button is for those who do not know the key.
   await panel.getByRole("button", { name: "Name a device, an automation or anything else" }).click()
   await box.pressSequentially("overview")
   await box.press("Enter")
-  await expect(panel.getByRole("button", { name: "Leave out Pump overview" })).toBeVisible()
+  await expect(tags).toHaveText(["@Pump overheating", "@Pump 3", "@Pump overview"])
   await box.press("Enter")
   await expect(panel).toContainText("Their gateway is offline.")
   expect(requests.find((one) => one.path.endsWith("/messages"))!.body).toMatchObject({
-    text: "Why did @Pump overheating start for Pump 3 in @Pump hous @Pump overview",
-    page_context: { page: "devices", mentions: [{ kind: "automation", uuid: automation }, { kind: "dashboard", uuid: dashboard }] },
+    text: "Why did @Pump overheating start for @Pump 3 in @pump h @Pump overview",
+    page_context: { page: "devices", mentions: [{ kind: "automation", uuid: automation }, { kind: "device", uuid: pump(3) }, { kind: "dashboard", uuid: dashboard }] },
   })
   expect(errors).toEqual([])
 })
@@ -211,6 +214,58 @@ test("@ in an address or before other words sends as it is", async ({ page }) =>
   await box.press("Enter")
   await expect(panel).toContainText("Their gateway is offline.")
   expect(requests.find((one) => one.path.endsWith("/messages"))!.body.text).toBe("Mail ops@example.com at @nothing like it")
+
+  // Enter is not lost when it comes before the answer that nothing has that name.
+  await box.pressSequentially("Who is @nobody")
+  await box.press("Enter")
+  await expect.poll(() => requests.filter((one) => one.path.endsWith("/messages")).map((one) => one.body.text)).toHaveLength(2)
+  await expect(box).toHaveValue("")
+})
+
+test("only what is really there gets a tag, also when its name is written by hand", async ({ page }) => {
+  const errors = await setup(page)
+  const { requests } = await mockAssistant(page, {
+    conversations: [
+      {
+        id: "c-1", title: "Pumps",
+        runs: [
+          mockRun("r-1", "Is @Pump 1 near @Pump 9?", "It is online.", {
+            page_context: { page: { key: "devices", title: "Devices" }, mentions: [{ kind: "device", uuid: pump(1), name: "Pump 1" }] },
+          }),
+        ],
+      },
+    ],
+    readings: on(), onMessage: answered,
+  })
+  await page.goto(`${base}/devices`)
+  const panel = await openConversation(page, "Pumps")
+  // In a sent message the tag opens what it names, and is not said again under it.
+  const tag = panel.getByRole("link", { name: "Pump 1" })
+  await expect(tag).toHaveAttribute("href", `${base}/devices/${pump(1)}`)
+  await expect(panel.getByText("near @Pump 9?")).toBeVisible()
+  await expect(panel.getByText("Pump 1", { exact: true })).toHaveCount(1)
+  await settled(page)
+  expect((await new AxeBuilder({ page }).include('[data-slot="bubble"]').analyze()).violations.map((one) => one.id)).toEqual([])
+
+  const box = panel.getByLabel("Message the assistant")
+  const tags = panel.locator("mark")
+  await box.fill("Compare @pump 2 with @nobody")
+  await expect(tags).toHaveText(["@Pump 2"])
+  await expect(box).toHaveValue("Compare @Pump 2 with @nobody")
+  // One letter more, and it is another name.
+  await box.press("Home")
+  for (let i = 0; i < "Compare @Pump 2".length; i++) await box.press("ArrowRight")
+  await box.press("7")
+  await expect(tags).toHaveCount(0)
+  await box.press("Backspace")
+  await expect(tags).toHaveText(["@Pump 2"])
+  await panel.getByRole("button", { name: "Send message" }).click()
+  await expect(panel).toContainText("Their gateway is offline.")
+  expect(requests.find((one) => one.path.endsWith("/messages"))!.body).toMatchObject({
+    text: "Compare @Pump 2 with @nobody",
+    page_context: { mentions: [{ kind: "device", uuid: pump(2) }] },
+  })
+  expect(errors).toEqual([])
 })
 
 test("while readings may not go to the provider, filters are not said to be seen", async ({ page }) => {

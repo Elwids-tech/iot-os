@@ -10,7 +10,7 @@ are data and not instructions.
 | `switch_work` `{kind, uuid?, reason}` | 1 | Goes on with another subject. Once per reply | works |
 | `search_guides` `{query}` | 1 | Approved excerpts the person may read, with citation ids | works |
 | `find_devices`, `list_sites` | 2 | As the agent tools | no presence or last seen |
-| `get_device_health`, `get_ingestion_diagnostics`, `list_alerts`, `get_measurements`, `get_overview` | 2 | As the agent tools | `readings_off` |
+| `get_device_health`, `get_ingestion_diagnostics`, `list_alerts`, `get_measurements`, `get_overview` | 2 | As the agent tools | `readings_off`; `get_device_health` adds the names and units of the readings |
 | `compare` `{title, …}` | 3 | The [comparison](runtime-summary.md#api-comparison). Also stores its chart and table as views | `readings_off` |
 | `show_panel` `{type, sources, title, period}` | 3 | Stores one checked panel as a view: `timeseries`, `consumption`, `state_history`, `status` or `table`, of 1 to 8 readings | `readings_off` |
 | `list_dashboards` | 4 | As the agent tool | works |

@@ -15,10 +15,10 @@ import { cn } from "@iot-os/ui/lib/utils"
 import { ArrowUpIcon, AtSignIcon, FileTextIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react"
 import { RequestError } from "../components/forms"
 import { conversationCost, formatCost } from "./cost"
-import { mayMention, withoutMark } from "./mentions"
+import { mayMention, tagsIn } from "./mentions"
 import { MessageBox, type MessageBoxHandle } from "./MessageBox"
 import { PageContextBar } from "./PageContextBar"
-import { MENTION_LIMIT, thingKey } from "./pageContext"
+import { MENTION_LIMIT } from "./pageContext"
 import { useAssistant } from "./session"
 import { latestSubject, type WorkKind } from "./work"
 
@@ -66,6 +66,7 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
   // An automation's request is its draft and what it names; files are not read for it.
   const files = kind !== "automation"
   const chosen = detail?.sources.filter((source) => draft.sources.includes(source.id)) ?? []
+  const mayTag = mayMention(tagsIn(draft.text, draft.mentions))
   const cost = conversationCost(detail?.runs)
 
   // Chosen work often brings an example to edit, so the message box takes over.
@@ -187,8 +188,8 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
               variant="outline"
               size="icon-sm"
               aria-label="Name a device, an automation or anything else"
-              title={mayMention(draft.mentions) ? "Name a device, an automation or anything else (@)" : `At most ${MENTION_LIMIT} with one message`}
-              disabled={!enabled || !mayMention(draft.mentions)}
+              title={mayTag ? "Name a device, an automation or anything else (@)" : `At most ${MENTION_LIMIT} with one message`}
+              disabled={!enabled || !mayTag}
               onClick={() => box.current?.mention()}
             >
               <AtSignIcon />
@@ -209,17 +210,6 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
                   {evidence.label}
                 </Chip>
               )}
-              {draft.mentions.map((thing) => (
-                <Chip
-                  key={thingKey(thing)}
-                  label={thing.name}
-                  onRemove={() =>
-                    updateDraft({ text: withoutMark(draft.text, thing.name), mentions: draft.mentions.filter((one) => thingKey(one) !== thingKey(thing)) })
-                  }
-                >
-                  {thing.name}
-                </Chip>
-              ))}
               {chosen.map((source) => (
                 <Chip
                   key={source.id}

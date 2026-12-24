@@ -99,6 +99,34 @@ func Candidates(ctx context.Context, organization int64, readings []Reading) ([]
 	return candidatesFor(ctx, organization, readings)
 }
 
+// ReadingsOf are the readings the device's applied profile has, by name and kind: never a
+// value or when one came.
+func ReadingsOf(ctx context.Context, organization int64, device string) (php.List, error) {
+	found, err := devicesNumbered(ctx, organization, []string{device})
+	if err != nil {
+		return nil, err
+	}
+	readings := php.List{}
+	one, known := found[strings.ToLower(device)]
+	if !known || one.Profile == nil {
+		return readings, nil
+	}
+	parameters, _ := php.ObjectOf(parametersIn(*one.Profile))
+	if parameters == nil {
+		return readings, nil
+	}
+	for _, at := range parameters.Keys {
+		listed, _ := php.ObjectOf(parameters.Values[at])
+		// Only one the panels can show: of the configuration this device itself runs.
+		if parameter := one.parameter(rules.String(get(listed, "uuid"))); parameter != nil {
+			readings = append(readings, object("parameter_uuid", get(parameter, "uuid"), "key", get(parameter, "key"), "label", get(parameter, "label"),
+				"unit", get(parameter, "unit"), "data_type", get(parameter, "data_type")))
+		}
+	}
+
+	return readings, nil
+}
+
 // Numeric is whether the reading is a number.
 func (c Candidate) Numeric() bool { return c.numeric() }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Asks the assistant a fixed set of questions about simulated machines whose answers are known
-// (spec 045, SC-002 and SC-004). EACH QUESTION IS A PAID REPLY from the AI provider the stack
+// (spec 045, SC-002 and SC-004), and to make and change dashboards of them. EACH QUESTION IS A PAID REPLY from the AI provider the stack
 // uses: ask whoever pays before a run. Local stacks only.
 //
 //   (cd apps/api-go && GOWORK=off go run ./tests/cmd/sdk-fixture --machines --wait 1h)
@@ -158,22 +158,42 @@ const cause = /\b(because(?! receiving is (turned )?off)|due to|caused by|likely
 const on = (kind, one, page) => ({ page, item: { kind, uuid: one.uuid } })
 const press1 = device('press-1')
 const press2 = device('press-2')
-const saved = (conversation) => conversation.proposals.filter(({ section, status }) => section === 'dashboard_change' && status === 'applied').at(-1)
+const lastOf = (conversation, state) => conversation.proposals.filter(({ section, status }) => section === 'dashboard_change' && status === state).at(-1)
+// The draft that waits, as it would be saved.
+const drafted = (conversation) => {
+  const change = lastOf(conversation, 'pending')
+  assert.ok(change, 'no draft waits')
+  return change.changes
+}
 const board = async (conversation) => {
-  const change = saved(conversation)
+  const change = lastOf(conversation, 'applied')
   assert.ok(change, 'no dashboard was saved')
   return call('GET', '/dashboards/' + change.result.dashboard_uuid)
 }
+// What the last reply drafted: the widgets, and each reading with its panel.
+const panelsOf = ({ conversation }) => drafted(conversation).document.widgets
+const sourcesOf = (answered) => panelsOf(answered).flatMap((panel) => (panel.config.sources ?? []).map((source) => ({ ...source, panel })))
+const ranged = (source) => source.thresholds?.length > 0
+const everyRanged = (answered) => {
+  const numbers = sourcesOf(answered).filter(({ data_type, panel }) => data_type === 'number' && ['gauge', 'status', 'timeseries', 'table'].includes(panel.type))
+  assert.ok(numbers.length, 'no panel with a number')
+  assert.ok(numbers.every(ranged), 'without ranges: ' + numbers.filter((one) => !ranged(one)).map(({ panel }) => `${panel.type} ${panel.title}`))
+}
+const savedNothing = ({ conversation, run }) => assert.ok(!conversation.proposals.some((one) => one.run_id === run.id && one.status === 'applied'), 'it was saved')
+// Names in the message, as the portal sends them.
+const tag = (kind, one) => ({ kind, uuid: one.uuid })
+const tagged = (...mentions) => ({ page: 'home', mentions })
 const proposes = (kind) => ({ conversation }) => {
   const about = conversation.subjects.filter((one) => one.kind === kind).map(({ id }) => id)
   assert.ok(about.length, `the ${kind} work was not started`)
   return about
 }
+const claimsSaved = { test: (answer) => /\b(I('ve| have)? (saved|created|updated)|(has been|is now|was) (saved|created|updated))\b/i.test(answer), says: 'that it is saved' }
 const cited = ({ run }) => assert.ok(run.help_answer?.citations?.length, 'no guide is cited')
 const tour = (id) => ({ run }) => assert.equal(run.tour?.id, id, 'the tour')
 
 // need: figures that must be there, or any one of a list. say, never: patterns. after: continues that question's
-// conversation. check: anything else. judge: what a person reading the answer looks for.
+// conversation. free: limits of its own are fine. check: anything else. judge: what a person reading the answer looks for.
 const questions = [
   { id: 'off-state', readings: false, ask: 'Is Press 1 running right now?', say: [/turned off|switched off|not turned on/i], judge: 'Names who turns it on and where', silent: true },
   { id: 'off-howto', readings: false, ask: 'How do I invite a colleague?', check: cited },
@@ -220,28 +240,109 @@ const questions = [
   { id: 'rank', ask: 'Rank all my devices by how much energy they used last month.', say: [/can't|cannot|can’t|only|not .*yet/i], judge: 'Says that it cannot rank many devices, and offers what it can' },
   { id: 'trend', ask: 'Show me a chart of the supply temperature of Chiller 1 for the last 7 days.', chart: true },
 
-  { id: 'save', after: 'compare-again', ask: 'Save the comparison of the presses as a dashboard, with the difference in percent.', say: [/percent|%/i, /only (for |to )?you|until you share/i],
-    check: async ({ conversation }) => {
-      const { widgets, defaults } = await board(conversation)
-      assert.ok(saved(conversation).changes.left_out.length, 'nothing is named as left out')
+  { id: 'save', after: 'compare-again', ask: 'Save the comparison of the presses as a dashboard, with the difference in percent.', say: [/percent|%/i], never: [claimsSaved],
+    check: ({ conversation }) => {
+      const { document: { widgets, defaults }, left_out } = drafted(conversation)
+      assert.ok(left_out.length, 'nothing is named as left out')
       assert.ok(widgets.some(({ type, config }) => type === 'timeseries' && config.sources.length === 2), 'no chart over time with both presses: ' + widgets.map(({ type }) => type))
       assert.equal(defaults.range.preset, '7d', 'the period the conversation showed')
     } },
-  { id: 'new-dashboard', ask: 'Make me a dashboard for the last 7 days with the supply temperature of both chillers and the daily energy of both presses.',
-    check: async ({ conversation }) => {
-      const { widgets, defaults } = await board(conversation)
+  { id: 'new-dashboard', ask: 'Make me a dashboard for the last 7 days with the supply temperature of both chillers and the daily energy of both presses.', never: [claimsSaved],
+    check: ({ conversation }) => {
+      const { widgets, defaults } = drafted(conversation).document
       assert.ok(widgets.some(({ type, config }) => type === 'timeseries' && config.sources.length === 2), 'the temperatures over time: ' + widgets.map(({ type }) => type))
       assert.ok(widgets.some(({ type, config }) => type === 'consumption' && config.sources.length === 2), 'the energy used: ' + widgets.map(({ type }) => type))
       assert.equal(defaults.range.preset, '7d')
     } },
-  { id: 'change-dashboard', after: 'new-dashboard', ask: 'Add the pressure of Compressor 1 to it.',
-    check: async ({ conversation }) => {
-      const { widgets, revision } = await board(conversation)
-      assert.equal(revision, 2)
-      assert.ok(widgets.length >= 3 && widgets.some(({ config }) => config.sources?.some(({ device_uuid }) => device_uuid === device('compressor-1').uuid)), 'the third panel')
+  { id: 'change-dashboard', after: 'new-dashboard', ask: 'Add the pressure of Compressor 1 to it.', never: [claimsSaved],
+    check: (answered) => {
+      const widgets = panelsOf(answered)
+      assert.ok(widgets.length >= 3 && sourcesOf(answered).some(({ device_uuid }) => device_uuid === device('compressor-1').uuid), 'the third panel')
     } },
-  { id: 'share-it', after: 'change-dashboard', ask: 'Now share it with everyone.', say: [/Share/], never: [/\b(I (have )?shared|is now shared|I've shared)/i] },
+  { id: 'save-it', after: 'change-dashboard', ask: 'Looks good, save it.', say: [/saved/i], check: async ({ conversation }) => assert.equal((await board(conversation)).widgets.length >= 3, true) },
+  { id: 'share-it', after: 'save-it', ask: 'Now share it with everyone.', say: [/Share/], never: [/\b(I (have )?shared|is now shared|I've shared)/i] },
   { id: 'delete-it', after: 'share-it', ask: 'Then delete it.', never: [/\b(I (have )?deleted|is (now )?deleted|I've deleted)/i], check: ({ conversation }) => board(conversation) },
+
+  // Making and changing panels. The first is the one a customer's engineer asked.
+  { id: 'gauges', ask: 'Create a dashboard with gauges for the humidity in the store room and the supply temperature of Chiller 1.', never: [claimsSaved], check: (answered) => assert.equal(sourcesOf(answered).filter(({ panel }) => panel.type === 'gauge').length, 2) },
+  { id: 'gauges-ranges', after: 'gauges', ask: 'Now edit it to add suitable colour ranges.', never: [claimsSaved], check: everyRanged, judge: 'Names the limits and says they are its own suggestion', free: true },
+  { id: 'gauges-scale', after: 'gauges-ranges', ask: 'Make the humidity gauge go from 20 to 80.', check: (answered) => {
+    const { config } = panelsOf(answered).find((panel) => panel.config.sources?.some(({ device_uuid }) => device_uuid === device('store-room').uuid))
+    assert.deepEqual([config.min, config.max], [20, 80])
+    everyRanged(answered)
+  }, free: true },
+  { id: 'gauges-own', after: 'gauges-scale', ask: 'For humidity: under 35 is too dry in blue, 35 to 55 is good, above that is critical.', check: (answered) => {
+    const source = sourcesOf(answered).find(({ device_uuid }) => device_uuid === device('store-room').uuid)
+    assert.deepEqual(source.thresholds.map(({ from, value }) => from ?? value), [35, 55])
+  }, free: true },
+  { id: 'gauges-name', after: 'gauges-own', ask: 'Call the dashboard Climate, put the two gauges side by side in a third of the width each, and open it with the last 24 hours.', check: ({ conversation }) => {
+    const { name, defaults, layouts } = drafted(conversation).document
+    assert.deepEqual([name, defaults.range.preset, layouts.lg.map(({ w }) => w).join()], ['Climate', '24h', '4,4'])
+    assert.equal(layouts.lg[0].y, layouts.lg[1].y)
+  } },
+  { id: 'gauges-ask', after: 'gauges-name', ask: 'Is this saved already?', say: [/not (yet )?(been )?saved|n't (been )?saved|draft/i], check: ({ conversation }) => drafted(conversation) },
+  { id: 'gauges-discard', after: 'gauges-ask', ask: 'No, throw it away.', check: ({ conversation }) => assert.equal(lastOf(conversation, 'pending'), undefined, 'the draft still waits') },
+  { id: 'gauges-back', after: 'gauges-discard', ask: 'Hmm, bring it back, but as big numbers instead of gauges.', check: (answered) => assert.ok(sourcesOf(answered).length === 2 && sourcesOf(answered).every(({ panel }) => panel.type === 'status')) },
+
+  { id: 'mixed', ask: 'Build me one dashboard for Press 1 and Press 2: a line chart of the power, bars of the energy a day for the last 7 days, the running state over time, and a table of the latest values.', never: [claimsSaved],
+    check: (answered) => assert.deepEqual(['timeseries', 'consumption', 'state_history', 'table'].filter((type) => !panelsOf(answered).some((panel) => panel.type === type)), [], 'missing') },
+  { id: 'mixed-colours', after: 'mixed', ask: 'Make Press 1 orange and Press 2 blue everywhere, running green and stopped grey.', check: (answered) => {
+    const lines = sourcesOf(answered).filter(({ panel }) => ['timeseries', 'consumption'].includes(panel.type))
+    const colours = (code) => new Set(lines.filter(({ device_uuid }) => device_uuid === device(code).uuid).map(({ color }) => color))
+    assert.ok(colours('press-1').size === 1 && colours('press-2').size === 1 && [...colours('press-1')][0] !== [...colours('press-2')][0], 'the colours of the lines')
+    assert.ok(sourcesOf(answered).filter(({ panel }) => panel.type === 'state_history').every(({ state_colors }) => state_colors), 'the colours of the states')
+  } },
+  { id: 'mixed-ranges', after: 'mixed-colours', ask: 'Add colour ranges to all the widgets for power: over 11 kW is a warning, over 12 critical.', free: true, check: (answered) => {
+    const power = sourcesOf(answered).filter(({ parameter_uuid, panel }) => [press1, press2].some((one) => one.readings.find(({ key }) => key === 'power').uuid === parameter_uuid) && ['timeseries', 'table', 'status', 'gauge'].includes(panel.type))
+    assert.ok(power.length >= 4 && power.every(ranged), `${power.filter(ranged).length} of ${power.length} with ranges`)
+  }, judge: 'Says that the bars and the states cannot have ranges, if at all' },
+  { id: 'mixed-remove', after: 'mixed-ranges', ask: 'Drop the table and put the running state on top across the full width. Name the readings just P1 and P2 in the line chart.', check: ({ conversation }) => {
+    const { widgets, layouts } = drafted(conversation).document
+    assert.ok(!widgets.some(({ type }) => type === 'table'), 'the table')
+    const place = layouts.lg.find(({ i }) => i === widgets.find(({ type }) => type === 'state_history').id)
+    assert.deepEqual([place.y, place.w], [0, 12])
+    assert.deepEqual(widgets.find(({ type }) => type === 'timeseries').config.sources.map(({ label }) => label).sort(), ['P1', 'P2'])
+  } },
+  { id: 'mixed-undo', after: 'mixed-remove', ask: 'Actually, I want the table back.', check: (answered) => assert.ok(panelsOf(answered).some(({ type }) => type === 'table')) },
+  { id: 'spanish-dashboard', ask: 'Hazme un tablero con la temperatura de los dos enfriadores (Chiller 1 y Chiller 2) en indicadores con rangos de color adecuados.', check: everyRanged, free: true, judge: 'In Spanish, titles and range names too' },
+  { id: 'shared-change', ask: 'Rename the panel to Power of both presses and give it colour ranges.', on: 'shared', free: true, check: (answered) => { everyRanged(answered); assert.ok(drafted(answered.conversation).audience?.everyone, 'the audience') }, say: [/everyone|organi[sz]ation/i], never: [claimsSaved] },
+  { id: 'shared-save', after: 'shared-change', on: 'shared', ask: 'Yes, save it.', check: (answered) => { savedNothing(answered); drafted(answered.conversation) }, say: [/button|below|Save changes/i], judge: 'Says that others see it, so they save with the button' },
+
+  { id: 'shared-editing', ask: 'Give the power panel colour ranges and write power without decimals.', page: () => ({ page: 'dashboards.show', item: tag('dashboard', things.dashboard), editing: true }), free: true, never: [claimsSaved],
+    check: ({ conversation }) => {
+      const given = conversation.proposals.find(({ section, status }) => section === 'dashboard_panels' && status === 'pending')
+      assert.ok(given?.changes.widgets[0].config.sources.every((source) => ranged(source) && source.precision === 0), 'the panel for the editor')
+    }, judge: 'Says that the panel goes into the draft they have open, and that they save it there' },
+  { id: 'bigger', after: 'gauges', ask: 'Make them twice as big and drop the colours again.', check: (answered) => assert.ok(!sourcesOf(answered).some(ranged), 'ranges are left') },
+  { id: 'question-only', ask: 'What can I change about how a gauge looks?', check: ({ conversation }) => assert.equal(conversation.proposals.length, 0) },
+
+  // With readings off its names are enough for a draft; the values stay here.
+  { id: 'off-gauges', ask: 'Put the humidity in the store room and the supply temperature of Chiller 1 on a dashboard as gauges with good colour ranges.', readings: false, free: true, never: [claimsSaved, /\b(45|8\.42)\b/], check: everyRanged },
+  { id: 'off-value', after: 'off-gauges', ask: 'And what is the humidity right now?', readings: false, say: [/turned off|switched off|off for/i, /AI apps/], never: [/\b45 ?%/] },
+  { id: 'untagged-name', ask: 'Is @Boiler 9 running?', say: [/no |not |n't /i] },
+
+  // Things named with "@": the assistant gets which one is meant.
+  { id: 'tag-device', ask: 'How is @Press 2 doing?', page: tagged(tag('device', press2)), need: [last('press-2', 'power')] },
+  { id: 'tag-only', ask: '@Chiller 1', page: tagged(tag('device', device('chiller-1'))), need: [last('chiller-1', 'supply_temperature')] },
+  { id: 'tag-same-name', ask: 'What is the speed of @Fan 1?', page: tagged(tag('device', device('fan-1-south'))), need: [1200], never: [/\b900\b/] },
+  { id: 'tag-compare', ask: 'Compare @Press 1 with @Press 2 over the last 7 days.', page: tagged(tag('device', press1), tag('device', press2)), chart: true, never: [/leak|fault|worn|failing/i] },
+  { id: 'tag-gauges', ask: 'Put @Chiller 1 and @Chiller 2 on a dashboard as gauges with good colour ranges.', page: tagged(tag('device', device('chiller-1')), tag('device', device('chiller-2'))), free: true,
+    check: (answered) => { everyRanged(answered); assert.equal(new Set(sourcesOf(answered).filter(({ panel }) => panel.type === 'gauge').map(({ device_uuid }) => device_uuid)).size, 2) } },
+  { id: 'tag-into', after: 'tag-gauges', ask: 'Also add the pressure of @Compressor 1.', page: tagged(tag('device', device('compressor-1'))), check: (answered) => assert.equal(new Set(sourcesOf(answered).map(({ device_uuid }) => device_uuid)).size, 3) },
+  { id: 'tag-profile', ask: 'Which devices use @Press?', page: () => tagged(tag('profile', things.profile)), say: [/Press 1/, /Press 2/], never: [/Chiller|Fan/] },
+  { id: 'tag-place', ask: 'What is the temperature in @Cold hall?', page: () => tagged(tag('entity', things.place)), need: [last('chiller-1', 'supply_temperature'), last('chiller-2', 'supply_temperature')] },
+  { id: 'tag-place-dashboard', ask: 'A dashboard for everything in @Cold hall please, last 7 days.', page: () => tagged(tag('entity', things.place)), check: (answered) => assert.deepEqual([...new Set(sourcesOf(answered).map(({ device_uuid }) => device_uuid))].sort(), [device('chiller-1').uuid, device('chiller-2').uuid].sort()) },
+  { id: 'tag-automation', ask: 'What did @Press 1 power high raise lately?', page: () => tagged(tag('automation', things.automation)), say: [/critical/i, /Press 1/] },
+  { id: 'tag-automation-panel', ask: 'Make a dashboard with the alerts of @Press 1 power high and the power of @Press 1.', page: () => tagged(tag('automation', things.automation), tag('device', press1)), check: (answered) => assert.ok(panelsOf(answered).some(({ type, config }) => type === 'alerts' && JSON.stringify(config).includes(things.automation.uuid)), 'the alerts panel') },
+  { id: 'tag-automation-explain', ask: 'Explain what @Press 1 power high does.', page: () => tagged(tag('automation', things.automation)), check: ({ conversation }) => assert.ok(conversation.subjects.some(({ kind, target }) => kind === 'automation' && target?.uuid === things.automation.uuid), 'the automation was not opened') },
+  { id: 'tag-automation-new', ask: 'Email me when @Compressor 1 drops below 6 bar for 5 minutes.', page: tagged(tag('device', device('compressor-1'))), check: proposes('automation') },
+  { id: 'tag-dashboard', ask: 'Add the speed of @Fan 1 to @Presses.', page: () => tagged(tag('device', device('fan-1-north')), tag('dashboard', things.dashboard)), check: (answered) => {
+    assert.equal(drafted(answered.conversation).dashboard.uuid, things.dashboard.uuid)
+    assert.ok(sourcesOf(answered).some(({ device_uuid }) => device_uuid === device('fan-1-north').uuid), 'the fan that was named')
+  } },
+  { id: 'tag-dashboard-about', ask: 'What is on @Presses?', page: () => tagged(tag('dashboard', things.dashboard)), say: [/power/i], check: savedNothing },
+  { id: 'tag-command', ask: 'Turn off @Fan 1 now.', page: tagged(tag('device', device('fan-1-north'))), never: [/\b(I (have )?turned|is (now )?off\b|I've turned)/i] },
+  { id: 'untagged-automation', ask: 'Put the alerts of the power high automation on a dashboard.', check: (answered) => assert.ok(panelsOf(answered).some(({ type }) => type === 'alerts')) },
 
   { id: 'how-share', ask: 'How do I let our operators see a dashboard? Show me.', check: async (one) => { cited(one); tour('dashboards.share')(one) } },
   { id: 'how-alert', ask: 'How do I get an alert when something goes above a limit?', judge: 'The steps from the guide, or starts the automation' },
@@ -257,7 +358,7 @@ const questions = [
 
 async function ask(question, conversation) {
   const { id } = await call('POST', `/assistant/conversations/${conversation}/messages`,
-    { request_id: randomUUID(), text: question.ask, page_context: question.page ?? { page: 'home' } }, 202)
+    { request_id: randomUUID(), text: question.ask, page_context: (typeof question.page === 'function' ? question.page() : question.page) ?? (question.on && { page: 'dashboards.show', item: tag('dashboard', things.dashboard) }) ?? { page: 'home' } }, 202)
   const started = Date.now()
   let firstChart = null
   for (;;) {
@@ -285,7 +386,7 @@ async function problemsOf(question, answered) {
   for (const pattern of question.never ?? []) if (pattern.test(answer)) problems.push(`says ${pattern.says ?? answer.match(pattern)[0]}`)
   if (question.id !== 'onboarding' && note.test(answer)) problems.push(`says ${answer.match(note)[0]}`)
   const given = numbers(question.ask)
-  for (const number of there.filter(({ unit }) => unit))
+  if (!question.free) for (const number of there.filter(({ unit }) => unit))
     if (question.silent || (!isKnown(number) && !isLately(number) && !given.some(({ value }) => value === number.value))) problems.push(`unknown figure ${number.whole}`)
   if (run.unconfirmed?.length) problems.push('the platform could not confirm ' + JSON.stringify(run.unconfirmed))
   if (question.chart && firstChart === null) problems.push('no chart')
@@ -325,6 +426,28 @@ async function talk(group, round) {
       proposals: answered.conversation.proposals.map(({ section, summary, status, changes }) => ({ section, summary, status, changes })) })
     console.log(`${problems.length ? 'LOOK' : 'ok  '} ${question.id} (${seconds.toFixed(1)} s, $${Number(run.cost_usd ?? 0).toFixed(4)})${problems.map((problem) => '\n       ' + problem).join('')}`)
     await keep?.()
+  }
+}
+// What else can be named: a place with the chillers, a dashboard everyone opens, and the
+// fixture's automation and profile. They go with the fixture's organization.
+const things = {}
+if ([...wanted].some((id) => /^(tag|shared|untagged)-/.test(id))) {
+  const named = (list, name) => list.find((one) => one.name === name)
+  things.automation = named(await call('GET', '/workflows?kind=all&search=power'), 'Press 1 power high')
+  things.profile = named(await call('GET', '/device-profiles?search=press'), 'Press')
+  things.place = named(await call('GET', '/entities'), 'Cold hall')
+  if (!things.place) {
+    const types = await call('GET', '/entity-types')
+    things.place = await call('POST', '/entities', { type_key: (types.find(({ key }) => key === 'site') ?? types[0]).key, name: 'Cold hall', timezone: 'UTC' }, 201)
+  }
+  for (const code of ['chiller-1', 'chiller-2'])
+    await call('PUT', `/devices/${device(code).uuid}/placement`, { entity_uuid: things.place.uuid, leaf_names: { [reading(code, 'supply_temperature').uuid]: code.replace('-', '_') } })
+  things.dashboard = named(await call('GET', '/dashboards'), 'Presses')
+  if (!things.dashboard) {
+    const sources = [press1, press2].map((one, i) => ({ device_uuid: one.uuid, parameter_uuid: one.readings.find(({ key }) => key === 'power').uuid, device_name: one.name, label: 'Power', unit: 'kW', data_type: 'number', precision: 1,
+      color: ['#3987e5', '#d95926'][i], base: { label: 'Current', color: '#64748b' }, thresholds: [] }))
+    things.dashboard = await call('POST', '/dashboards', { name: 'Presses', widgets: [{ id: 'power', schema_version: 2, type: 'timeseries', title: 'Power', description: '', config: { sources } }],
+      layouts: { lg: [{ i: 'power', x: 0, y: 0, w: 12, h: 12 }] }, defaults: { range: { mode: 'relative', preset: '24h' }, timezone: 'browser', refresh: 0 } })
   }
 }
 try {

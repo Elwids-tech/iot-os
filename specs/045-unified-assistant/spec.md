@@ -353,7 +353,8 @@ opens the dashboard, marks **Share**, and moves to the next step when the person
   conversation.
 - **FR-011**: Typing "@" MUST offer the devices, automations, dashboards, places, profiles,
   data sources and gateways the person may see, by name. The one chosen MUST go with the
-  message as that item, and no longer when its name is deleted from the text.
+  message as that item, and no longer when its name is deleted from the text. It MUST have a
+  coloured tag, in the box and in the sent message, and nothing else after an "@" may.
 - **FR-012**: Page context MUST be treated as a hint: every item in it is checked against
   the person's permissions when it is used.
 

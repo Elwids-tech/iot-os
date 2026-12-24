@@ -1,22 +1,13 @@
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { InputGroup, InputGroupTextarea } from "@iot-os/ui/components/input-group"
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query"
+import { InputGroup } from "@iot-os/ui/components/input-group"
+import { MentionTextarea } from "@iot-os/ui/components/mention"
 import { MentionMenu, mentionOptionId } from "@iot-os/ui/components/mention-menu"
-import { CpuIcon, IdCardIcon, LayoutDashboardIcon, MapPinIcon, PlugIcon, RouterIcon, WorkflowIcon, type LucideIcon } from "lucide-react"
 import { mentionable } from "./mentionable"
-import { mayMention, mentionAt, offered, stillNamed, withName, type MentionableGroup } from "./mentions"
+import { endOf, follow, looseIn, mayMention, mentionAt, named, offered, plain, tagsIn, withName } from "./mentions"
 import { MENTION_LIMIT, thingKey } from "./pageContext"
 import { useAssistant } from "./session"
-
-const icons: Record<MentionableGroup["kind"], LucideIcon> = {
-  device: CpuIcon,
-  automation: WorkflowIcon,
-  dashboard: LayoutDashboardIcon,
-  entity: MapPinIcon,
-  profile: IdCardIcon,
-  gateway: RouterIcon,
-  adapter: PlugIcon,
-}
+import { thingIcons } from "./things"
 
 export type MessageBoxHandle = {
   focus: () => void
@@ -26,7 +17,8 @@ export type MessageBoxHandle = {
 
 /** Where the message is written. "@" offers what the person can name in it (FR-011). */
 export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: Ref<MessageBoxHandle>; placeholder: string; rows: number; onSend: () => void; children: ReactNode }) {
-  const { org, draft, updateDraft, mention } = useAssistant()
+  const { org, draft, updateDraft } = useAssistant()
+  const tags = tagsIn(draft.text, draft.mentions)
   const menu = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   // Behind the text until the person puts it somewhere.
@@ -44,20 +36,21 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
     next.current = null
   }, [draft.text])
 
-  const at = mentionAt(draft.text, caret, draft.mentions)
+  const at = mentionAt(draft.text, caret, tags)
   useEffect(() => {
     if (!at) setClosed(null)
   }, [!at])
-  const naming = focused && at !== null && closed !== at.start
+  // A name ends with the sentence: "Is it @Pump 1?"
+  const naming = focused && at !== null && closed !== at.start && plain(at.query) === at.query.trim()
   const query = at?.query ?? ""
   const [words, setWords] = useState("")
   useEffect(() => {
     if (!naming) return
-    const timer = setTimeout(() => setWords(query.trim()), 120)
+    const timer = setTimeout(() => setWords(plain(query)), 120)
     return () => clearTimeout(timer)
   }, [naming, query])
 
-  const full = !mayMention(draft.mentions)
+  const full = !mayMention(tags)
   const found = useQuery({
     queryKey: ["assistant-mention", org, words],
     queryFn: () => mentionable(org, words),
@@ -65,20 +58,21 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
     placeholderData: keepPreviousData,
     staleTime: 15000,
   })
-  const looking = found.isPending || found.isPlaceholderData || words !== query.trim()
-  const groups = naming && !full ? offered(found.data ?? [], query, looking, draft.mentions) : []
+  const looking = found.isPending || found.isPlaceholderData || words !== plain(query)
+  const groups = naming && !full ? offered(found.data ?? [], plain(query), looking) : []
   const things = groups.flatMap((group) => group.things)
   // Words after "@" that name nothing are the message going on.
   const open = naming && (things.length > 0 || looking || full || !/\s/.test(query.trim()))
   const chosen = things.find((thing) => thingKey(thing) === active) ?? things[0]
   const on = chosen ? thingKey(chosen) : null
 
-  // Enter before the names are there takes the first one once they are.
+  // Enter before the names are there takes the first one once they are, or sends when there is none.
   const [hurried, setHurried] = useState(false)
   useEffect(() => {
     if (!hurried || (open && looking)) return
     setHurried(false)
     if (open && on) pick(on)
+    else onSend()
   }, [hurried, open, looking, on])
 
   function pick(key: string) {
@@ -89,9 +83,36 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
     next.current = written.caret
     setCaret(written.caret)
     setActive(null)
-    mention({ kind, uuid, name })
-    updateDraft({ text: written.text })
+    updateDraft({ text: written.text, mentions: [...follow(tags, draft.text, written.text, written.caret), { kind, uuid, name, at: at.start }] })
   }
+
+  // A name written out by hand, or pasted, is a tag too once it is known what it names. One
+  // still being typed at the end is the list's.
+  const [settled, setSettled] = useState("")
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(draft.text), 300)
+    return () => clearTimeout(timer)
+  }, [draft.text])
+  const loose = settled === draft.text && !full ? looseIn(settled, tags).filter((one) => at?.start !== one.at || closed !== one.at && (!open || caret < draft.text.length)) : []
+  const sought = useQueries({
+    queries: [...new Set(loose.flatMap((one) => one.words))].map((search) => ({
+      queryKey: ["assistant-mention", org, search],
+      queryFn: () => mentionable(org, search),
+      staleTime: 15000,
+    })),
+  })
+  const known = sought.every((one) => !one.isPending) ? sought.flatMap((one) => one.data ?? []).flatMap((group) => group.things) : []
+  const written = loose.flatMap((one) => {
+    const thing = named(one, known)
+    return thing ? [{ kind: thing.kind, uuid: thing.uuid, name: thing.name, at: one.at }] : []
+  })
+  useEffect(() => {
+    if (!written.length) return
+    // As it is called: "@pump 1" becomes "@Pump 1".
+    const text = written.reduce((text, tag) => text.slice(0, tag.at) + `@${tag.name}` + text.slice(endOf(tag)), draft.text)
+    if (text !== draft.text && focused) next.current = Math.min(caret, text.length)
+    updateDraft({ text, mentions: [...tags, ...written] })
+  }, [JSON.stringify(written)])
   useImperativeHandle(ref, () => ({
     focus: () => box.current?.focus(),
     mention: () => {
@@ -102,7 +123,8 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
       setCaret(from + mark.length)
       setClosed(null)
       setFocused(true)
-      updateDraft({ text: before + mark + draft.text.slice(from) })
+      const text = before + mark + draft.text.slice(from)
+      updateDraft({ text, mentions: follow(tags, draft.text, text, from + mark.length) })
     },
   }))
 
@@ -131,6 +153,10 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
         return
       }
     }
+    // A tag goes as a whole. The browser deletes what is selected, so undo brings it back.
+    const { selectionStart, selectionEnd } = event.currentTarget
+    const tag = event.key === "Backspace" && selectionStart === selectionEnd && tags.find((one) => endOf(one) === selectionStart)
+    if (tag) event.currentTarget.setSelectionRange(tag.at, selectionEnd)
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault()
       onSend()
@@ -152,7 +178,7 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
       open={open}
       label="What to name in the message"
       groups={groups.map((group) => {
-        const Icon = icons[group.kind]
+        const Icon = thingIcons[group.kind]
         return { label: group.label, options: group.things.map((thing) => ({ id: thingKey(thing), name: thing.name, detail: thing.detail, icon: <Icon /> })) }
       })}
       active={on}
@@ -162,7 +188,7 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
       status={status}
     >
       <InputGroup className="rounded-xl">
-        <InputGroupTextarea
+        <MentionTextarea
           ref={box}
           aria-label="Message the assistant"
           aria-haspopup="listbox"
@@ -171,13 +197,13 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
           aria-activedescendant={open && on ? mentionOptionId(menu, on) : undefined}
           placeholder={placeholder}
           value={draft.text}
+          mentions={tags.map((tag) => ({ start: tag.at, end: endOf(tag) }))}
           rows={rows}
           maxLength={8000}
-          className="px-3 pt-3"
           onChange={(event) => {
             const text = event.target.value
             setCaret(event.target.selectionStart)
-            updateDraft({ text, mentions: stillNamed(draft.mentions, draft.text, text) })
+            updateDraft({ text, mentions: follow(tags, draft.text, text, event.target.selectionStart) })
           }}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onFocus={() => setFocused(true)}

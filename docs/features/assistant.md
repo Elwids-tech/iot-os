@@ -38,8 +38,13 @@ Typing **@** in the message box, or its button, lists what the person can name: 
 automations, dashboards, places, device profiles, data sources and gateways, found by the
 person's own directories ([`mentionable.ts`](../../apps/portal/src/assistant/mentionable.ts)).
 The name goes into the text, and the item itself goes with the message, so two of the same
-name are told apart. Deleting the name takes the item away. Up to 10 go with one message, also
-while the page is not shared. The assistant gets kind, name and UUID and uses the item without
+name are told apart. Up to 10 go with one message, also while the page is not shared.
+
+A name has a tag, its text and outline in one colour, only while it stands for something that is really there
+([`mentions.ts`](../../apps/portal/src/assistant/mentions.ts)). A name written out or pasted
+becomes a tag once the directories know exactly one thing of that name; any other "@" stays
+text, and so does a name that is changed. Backspace behind a tag takes all of it. In a sent
+message the tag is a link to the item, and only what the server found for the person has one. The assistant gets kind, name and UUID and uses the item without
 searching: it can report on it, compare several, put them on a dashboard, or open the
 automation or data source to work on.
 
@@ -165,6 +170,8 @@ These hold for every kind of work:
   assistant**, which names the provider; `PUT readings`; audited as
   `assistant.readings_enabled` and `assistant.readings_disabled`). While it is off the tools
   answer `readings_off` before any query, `find_devices` leaves out presence and last seen,
+  `get_device_health` gives only the names and units of the readings, so that a dashboard can
+  still be drafted,
   and alerts and filters of the page stay out of the message. It is read at every call, so
   turning it off stops a reply under way. What a person hands over (files, samples, a run
   they ask about) is not covered.
