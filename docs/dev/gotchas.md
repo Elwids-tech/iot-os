@@ -926,8 +926,12 @@ Things that have cost time before. Add to this list when something surprises you
   leaving an open tooltip's trigger as heading for that tooltip and ignores the next
   move on another trigger. Playwright's `hover()` sends one move and stays still, so
   the second tooltip never opens; it failed intermittently in CI after a click left
-  the first tooltip open. Move away first (`page.mouse.move(0, 0, { steps: 5 })`) and
-  expect no tooltip, as `gateway-firmware.spec.ts` and `onboarding-firmware.spec.ts` do.
+  the first tooltip open. Hover the second trigger twice, at two positions, as a real
+  pointer does: the first move ends the old tooltip and the next opens the new one
+  (`onboarding-firmware.spec.ts`). Moving to the corner first is safe only inside a
+  modal dialog (`gateway-firmware.spec.ts`): on a page the way there can cross a
+  sidebar link with a tooltip of its own, which opens late on a slow runner and
+  swallows the next hover. That failed CI on main from 2026-12-23.
 - **Full-page screenshots break dashboards.** Playwright `fullPage` screenshots
   make react-grid-layout re-measure and collapse panels in the capture. Grow the
   viewport height instead.
