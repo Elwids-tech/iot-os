@@ -12,8 +12,8 @@ import (
 	"app/tests"
 )
 
-// Dashboards saved from the conversation (spec 045 US5): the platform builds the document,
-// what only the person sees is saved at once, and what others see waits for them.
+// Dashboards drafted in the conversation (spec 045 US5, ADR-069): the platform builds the
+// document and checks it as a save is, and nothing is saved before the person says so.
 
 const (
 	temperature = "00000000-0000-4000-8000-0000000db1a1"
@@ -32,8 +32,8 @@ type drafter struct {
 	talk     string
 	// page is what the page shows when they write.
 	page map[string]any
-	// reply is the latest reply's id.
-	reply string
+	// reply is the latest reply's id, and says what the person writes, or "Please".
+	reply, says string
 }
 
 func dashboardTalk(t *testing.T) *drafter {
@@ -45,16 +45,24 @@ func dashboardTalk(t *testing.T) *drafter {
 	return &drafter{t: t, client: client, provider: provider, browser: browser, talk: talkTo(t, browser)}
 }
 
+type shownPanel struct {
+	ID, Type, Title, Description, Text string
+	Readings                           []map[string]any
+	Settings                           map[string]any
+	Place                              struct{ X, Y, Width, Height int }
+	AutomationUUID                     string `json:"automation_uuid"`
+	Devices                            []any
+}
+
 type toolSaid struct {
 	Error, Code string
 	Details     map[string][]string
 	Data        struct {
-		Saved, Created    bool
-		NeedsConfirmation bool `json:"needs_confirmation"`
-		GivenToEditor     bool `json:"given_to_editor"`
-		Replaced          bool `json:"replaced_a_change_still_waiting"`
-		MayEdit           bool `json:"may_edit"`
-		Dashboard         struct {
+		Saved, Discarded bool
+		DraftWaits       bool `json:"draft_waits"`
+		GivenToEditor    bool `json:"given_to_editor"`
+		MayEdit          bool `json:"may_edit"`
+		Dashboard        struct {
 			UUID, Name string
 			Revision   int
 		}
@@ -64,13 +72,19 @@ type toolSaid struct {
 			Roles    int
 		} `json:"others_who_can_open_it"`
 		LeftOut []string `json:"left_out"`
-		Changes []struct{ Change, ID, Type, Title string }
-		Panels  []struct {
-			ID, Type, Title string
-			Readings        []map[string]any
+		Changes []struct {
+			Change, ID, Type, Title string
+			What                    []string
 		}
-		Revision   int
-		Dashboards []struct{ UUID, Name string }
+		AlsoChanged  []string                      `json:"also_changed"`
+		OwnRanges    []string                      `json:"ranges_the_person_did_not_give"`
+		OutsideScale []string                      `json:"ranges_outside_the_scale"`
+		NotChanged   []struct{ Title, Why string } `json:"not_changed"`
+		Panels       []shownPanel
+		OpensWith    struct{ Range struct{ Preset string } } `json:"opens_with"`
+		Items        []struct{ UUID, Name string }
+		Revision     int
+		Dashboards   []struct{ UUID, Name string }
 	}
 }
 
@@ -81,7 +95,11 @@ func (d *drafter) calls(name string, with map[string]any) toolSaid {
 	if d.page != nil {
 		sent = pageWith(d.page)
 	}
-	reply := ask(d.t, d.browser, d.talk, "Please", sent)
+	says := "Please"
+	if d.says != "" {
+		says = d.says
+	}
+	reply := ask(d.t, d.browser, d.talk, says, sent)
 	left := d.provider.writes(reply, said{calls: []called{{name, with}}, in: 10, out: 5}, said{text: "Done. [guide:none]", in: 10, out: 5})
 	if left.Status != "completed" || left.Kind != "general" {
 		d.t.Fatalf("%s: the reply is %+v", name, left)
@@ -96,13 +114,13 @@ func (d *drafter) calls(name string, with map[string]any) toolSaid {
 	return got
 }
 
-func (d *drafter) saves(with map[string]any) toolSaid {
+func (d *drafter) drafts(with map[string]any) toolSaid {
 	d.t.Helper()
 	if _, given := with["left_out"]; !given {
 		with["left_out"] = []any{}
 	}
 
-	return d.calls("save_dashboard", with)
+	return d.calls("draft_dashboard", with)
 }
 
 func panelOf(title string, more map[string]any, parameters ...string) map[string]any {
@@ -130,9 +148,16 @@ type keptChange struct {
 	SubjectID   string `json:"subject_id"`
 	Changes     struct {
 		Dashboard struct{ UUID, Name string }
-		Panels    []struct{ Change, Title, Type string }
-		LeftOut   []string `json:"left_out"`
-		Audience  *struct {
+		Panels    []struct {
+			Change, Title, Type string
+			What                []string
+		}
+		Other    []string
+		Document map[string]any
+		Removed  []string
+		Before   []map[string]any
+		LeftOut  []string `json:"left_out"`
+		Audience *struct {
 			Everyone      bool
 			People, Roles []string
 		}
@@ -184,21 +209,82 @@ func (d *drafter) decides(proposal keptChange, decision string) *webtest.Respons
 		map[string]any{"decision": decision, "content_hash": proposal.ContentHash, "request_id": "a5c0ffee-0000-4000-8000-00000000d" + string(rune('a'+asks%6)) + "00"}, nil)
 }
 
+// saved presses Save on the draft that waits, and is the dashboard's uuid.
+func (d *drafter) saved() string {
+	d.t.Helper()
+	res := d.decides(d.latest(), "approve")
+	answers(d.t, res, http.StatusOK)
+	var got struct {
+		Data struct {
+			Result struct {
+				UUID string `json:"dashboard_uuid"`
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(res.Body), &got); err != nil || got.Data.Result.UUID == "" {
+		d.t.Fatalf("saving answered %s", res.Body)
+	}
+
+	return got.Data.Result.UUID
+}
+
+func (d *drafter) boards() int {
+	return value[int](d.t, d.client, `select count(*)::int from public.dashboards`)
+}
+
 func (d *drafter) dashboard(uuid, column string) string {
 	d.t.Helper()
 
 	return value[string](d.t, d.client, `select (`+column+`)::text from public.dashboards d where d.uuid = ?::uuid`, uuid)
 }
 
-func Test_assistant_saves_a_private_dashboard(t *testing.T) {
+func Test_assistant_drafts_a_dashboard(t *testing.T) {
 	d := dashboardTalk(t)
-	made := d.saves(map[string]any{"name": "Pump room", "left_out": []any{"The 23 % difference between the days"},
-		"panels": []any{panelOf("Pressure and what it was", map[string]any{"type": "timeseries"}, pressure), panelOf("Energy by day", map[string]any{"bucket": "1d"}, energyUsed), panelOf("Is it on?", nil, runningNow)}})
-	if !made.Data.Saved || !made.Data.Created || made.Data.Dashboard.Revision != 1 || len(made.Data.LeftOut) != 1 || len(made.Data.Changes) != 3 {
+	before := d.boards()
+	made := d.drafts(map[string]any{"name": "Pump room", "left_out": []any{"The 23 % difference between the days"},
+		"panels": []any{panelOf("Pressure and what it was", map[string]any{"type": "timeseries"}, pressure), panelOf("Energy by day", map[string]any{"settings": map[string]any{"bucket": "1d"}}, energyUsed), panelOf("Is it on?", nil, runningNow)}})
+	if made.Data.Saved || !made.Data.DraftWaits || len(made.Data.LeftOut) != 1 || len(made.Data.Changes) != 3 || len(made.Data.Panels) != 3 {
 		t.Fatalf("it answered %+v", made)
 	}
-	uuid := made.Data.Dashboard.UUID
-	if access := d.dashboard(uuid, `d.access || ' ' || (select count(*) from public.dashboard_shares s where s.dashboard_id = d.id) || ' ' || (select email from public.users where id = d.created_by)`); access != "restricted 0 admin@example.test" {
+	draft := made.Data.Dashboard.UUID
+	if d.boards() != before {
+		t.Fatal("it is saved before anyone said so")
+	}
+	shown := d.shown()
+	kept := shown.Proposals[0]
+	if len(shown.Proposals) != 1 || kept.Section != "dashboard_change" || kept.Status != "pending" || kept.SubjectID != draft || kept.Changes.Dashboard.UUID != "" ||
+		kept.Changes.LeftOut[0] != "The 23 % difference between the days" || len(kept.Changes.Panels) != 3 || len(kept.Changes.Document["widgets"].([]any)) != 3 || kept.Changes.Document["layouts"] == nil {
+		t.Errorf("the conversation keeps %+v", kept)
+	}
+	if work, _ := json.Marshal(d.provider.added(0)["work"]); strings.Contains(string(work), draft) {
+		t.Errorf("the first message was told %s", work)
+	}
+
+	// The next change goes onto the draft, by the id it has, and what it does not name stays.
+	read := d.calls("get_dashboard", map[string]any{"dashboard_uuid": draft})
+	if work, _ := json.Marshal(d.provider.added(0)["work"]); !strings.Contains(string(work), "a draft that waits") || !strings.Contains(string(work), draft) || !strings.Contains(string(work), `"name":"Pump room"`) {
+		t.Errorf("the next message was told %s", work)
+	}
+	if !read.Data.MayEdit || !read.Data.DraftWaits || len(read.Data.Panels) != 3 || read.Data.Panels[0].Readings[0]["reading"] != "Pressure" || read.Data.Panels[1].Settings["bucket"] != "1d" {
+		t.Fatalf("it reads as %+v", read)
+	}
+	next := d.drafts(map[string]any{"dashboard_uuid": draft, "period": "7d", "panels": []any{map[string]any{"panel_id": read.Data.Panels[2].ID, "title": "On or off"}}})
+	if next.Data.Dashboard.UUID != draft || len(next.Data.Changes) != 1 || strings.Join(next.Data.Changes[0].What, ",") != "title" || strings.Join(next.Data.AlsoChanged, ",") != "period" {
+		t.Fatalf("the next change answered %+v", next)
+	}
+	shown = d.shown()
+	if len(shown.Proposals) != 2 || shown.Proposals[0].Status != "superseded" || shown.Proposals[0].Changes.Document != nil || shown.Proposals[1].Status != "pending" || len(shown.Proposals[1].Changes.Panels) != 3 {
+		t.Fatalf("the conversation keeps %+v", shown.Proposals)
+	}
+	if same := d.drafts(map[string]any{"dashboard_uuid": draft, "period": "7d"}); same.Code != "conflict" || !strings.Contains(same.Error, "Nothing changes") {
+		t.Errorf("the same again answered %+v", same)
+	}
+
+	// Discarded, it can be taken up again; saved, it is the person's alone.
+	answers(t, d.decides(d.latest(), "reject"), http.StatusOK)
+	d.drafts(map[string]any{"dashboard_uuid": draft, "name": "The pump room"})
+	uuid := d.saved()
+	if access := d.dashboard(uuid, `d.name || ' ' || d.access || ' ' || (select count(*) from public.dashboard_shares s where s.dashboard_id = d.id) || ' ' || (select email from public.users where id = d.created_by)`); access != "The pump room restricted 0 admin@example.test" {
 		t.Errorf("it is %s", access)
 	}
 	if origin := d.dashboard(uuid, `(select string_agg(revision || ' ' || origin, ',' order by revision) from public.dashboard_revisions r where r.dashboard_id = d.id)`); origin != "1 assistant" {
@@ -211,62 +297,196 @@ func Test_assistant_saves_a_private_dashboard(t *testing.T) {
 	if places := d.dashboard(uuid, `select string_agg((l->>'x') || ':' || (l->>'y'), ' ' order by at) from jsonb_array_elements(d.layouts->'lg') with ordinality x(l, at)`); places != "0:0 6:0 0:12" {
 		t.Errorf("its panels are at %s", places)
 	}
-	// Without a period it opens as the portal's own do, and with one on that.
-	if opens := d.dashboard(uuid, `d.defaults->'range'->>'preset'`); opens != "6h" {
+	if opens := d.dashboard(uuid, `(d.defaults->'range'->>'preset') || ' ' || (d.defaults->>'timezone')`); opens != "7d browser" {
 		t.Errorf("it opens on %s", opens)
 	}
-	event := d.provider.events(d.reply, "dashboard")
-	if !strings.Contains(event, uuid) || !strings.Contains(event, `"created": true`) && !strings.Contains(event, `"created":true`) {
-		t.Errorf("the portal was told %s", event)
-	}
-	shown := d.shown()
-	kept := shown.Proposals[0]
-	if len(shown.Proposals) != 1 || kept.Section != "dashboard_change" || kept.Status != "applied" || kept.Result["dashboard_uuid"] != uuid || kept.Result["created"] != true ||
-		kept.Changes.LeftOut[0] != "The 23 % difference between the days" || len(kept.Changes.Panels) != 3 {
+	shown = d.shown()
+	if kept = shown.Proposals[len(shown.Proposals)-1]; kept.Status != "applied" || kept.Result["dashboard_uuid"] != uuid || kept.Result["created"] != true {
 		t.Errorf("the conversation keeps %+v", kept)
 	}
-	if len(shown.Subjects) != 2 || shown.Subjects[1].Kind != "dashboard" || shown.Subjects[1].Target.UUID != uuid || shown.Subjects[1].ID != kept.SubjectID {
+	if len(shown.Subjects) != 2 || shown.Subjects[1].Kind != "dashboard" || shown.Subjects[1].Target.UUID != uuid || shown.Subjects[1].ID != draft {
 		t.Errorf("the conversation works on %+v", shown.Subjects)
 	}
-	if work, _ := json.Marshal(d.provider.added(0)["work"]); strings.Contains(string(work), uuid) {
-		t.Errorf("the first message was told %s", work)
-	}
 
-	// A change to it is saved too, and what it does not name stays.
-	read := d.calls("get_dashboard", map[string]any{"dashboard_uuid": uuid})
-	if work, _ := json.Marshal(d.provider.added(0)["work"]); !strings.Contains(string(work), `"last_change":"saved"`) || !strings.Contains(string(work), uuid) {
-		t.Errorf("the next message was told %s", work)
-	}
-	if !read.Data.MayEdit || read.Data.Others.Everyone || read.Data.Others.People != 0 || len(read.Data.Panels) != 3 || read.Data.Panels[0].Readings[0]["reading"] != "Pressure" {
-		t.Fatalf("it reads as %+v", read)
-	}
+	// A change to the saved one is a draft too. It keeps the colours someone gave.
 	exec(t, d.client, `update public.dashboards set widgets = jsonb_set(widgets, '{0,config,sources,0,color}', '"#123456"') where uuid = ?::uuid`, uuid)
-	changed := d.saves(map[string]any{"dashboard_uuid": uuid, "revision": 1, "remove_panels": []any{read.Data.Panels[2].ID},
+	if early := d.drafts(map[string]any{"dashboard_uuid": uuid, "name": "Unread"}); early.Code != "invalid_input" || len(early.Details["revision"]) != 1 {
+		t.Errorf("a change without a revision answered %+v", early)
+	}
+	changed := d.drafts(map[string]any{"dashboard_uuid": uuid, "revision": 1, "remove_panels": []any{read.Data.Panels[2].ID},
 		"panels": []any{panelOf("Pressure now", map[string]any{"panel_id": read.Data.Panels[0].ID, "type": "gauge"}), panelOf("Remarks", nil, remark)}})
-	if !changed.Data.Saved || changed.Data.Created || changed.Data.Dashboard.Revision != 2 || len(changed.Data.Changes) != 3 {
+	if !changed.Data.DraftWaits || changed.Data.Dashboard.UUID != uuid || len(changed.Data.Changes) != 3 {
 		t.Fatalf("the change answered %+v", changed)
 	}
+	// It goes on from its draft, for which no revision is needed.
+	d.drafts(map[string]any{"dashboard_uuid": uuid, "tags": []any{"pumps"}, "folder": "Ground floor"})
+	if kept = d.latest(); len(kept.Changes.Panels) != 3 || strings.Join(kept.Changes.Other, ",") != "folder,tags" || *kept.Revision != 1 {
+		t.Errorf("the whole draft is %+v", kept)
+	}
+	d.saved()
 	if panels := d.dashboard(uuid, `select string_agg((w->>'type') || ' ' || (w->>'title') || ' ' || (w->'config'->'sources'->0->>'color'), ', ' order by at) from jsonb_array_elements(d.widgets) with ordinality x(w, at)`); panels != "gauge Pressure now #123456, consumption Energy by day #3987e5, table Remarks #3987e5" {
 		t.Errorf("its panels are %s", panels)
 	}
-	if access := d.dashboard(uuid, `d.access`); access != "restricted" {
+	if access := d.dashboard(uuid, `d.access || ' ' || d.revision || ' ' || d.folder`); access != "restricted 2 Ground floor" {
 		t.Errorf("the change made it %s", access)
 	}
 	// The change is undone as any version is.
 	answers(t, d.browser.Send(http.MethodPost, strings.TrimSuffix(acmeTalks, "/assistant/conversations")+"/dashboards/"+uuid+"/revisions/1/restore", map[string]any{"revision": 2}, nil), http.StatusOK)
-
 	// Someone saved meanwhile.
-	late := d.saves(map[string]any{"dashboard_uuid": uuid, "revision": 2, "name": "Late"})
-	if late.Code != "conflict" || !strings.Contains(late.Error, "revision 3") || d.dashboard(uuid, `d.name`) != "Pump room" {
+	late := d.drafts(map[string]any{"dashboard_uuid": uuid, "revision": 2, "name": "Late"})
+	if late.Code != "conflict" || !strings.Contains(late.Error, "revision 3") || d.dashboard(uuid, `d.name`) != "The pump room" {
 		t.Errorf("a late change answered %+v", late)
 	}
-
-	week := d.saves(map[string]any{"name": "Last week", "period": "7d", "panels": []any{panelOf("Pressure over time", map[string]any{"type": "timeseries"}, pressure)}})
-	if opens := d.dashboard(week.Data.Dashboard.UUID, `(d.defaults->'range'->>'preset') || ' ' || (d.defaults->>'timezone')`); opens != "7d browser" {
-		t.Errorf("the one with a period opens on %s", opens)
+	// Changed there and back, nothing waits to be saved.
+	d.drafts(map[string]any{"dashboard_uuid": uuid, "revision": 3, "name": "Other"})
+	if back := d.drafts(map[string]any{"dashboard_uuid": uuid, "name": "The pump room"}); back.Data.DraftWaits || back.Error != "" || d.latest().Status != "superseded" {
+		t.Errorf("changed back it answered %+v", back)
 	}
-	if refused := d.saves(map[string]any{"dashboard_uuid": week.Data.Dashboard.UUID, "revision": 1, "period": "30d"}); refused.Code != "invalid_input" || len(refused.Details["period"]) != 1 {
-		t.Errorf("another period for a saved one answered %+v", refused)
+}
+
+func Test_assistant_saves_a_draft_when_told_to(t *testing.T) {
+	d := dashboardTalk(t)
+	before := d.boards()
+	panels := []any{panelOf("Pressure", nil, pressure)}
+	reply := ask(t, d.browser, d.talk, "Make me one", nil)
+	d.provider.writes(reply, said{calls: []called{{"draft_dashboard", map[string]any{"name": "Told", "panels": panels, "left_out": []any{}}}}, in: 10, out: 5},
+		said{text: "A draft. [guide:none]", in: 10, out: 5})
+	draft := d.latest().SubjectID
+	saved := d.calls("decide_draft", map[string]any{"dashboard_uuid": draft, "decision": "save"})
+	if !saved.Data.Saved || saved.Data.Dashboard.Revision != 1 || d.boards() != before+1 {
+		t.Fatalf("saving answered %+v", saved)
+	}
+	uuid := saved.Data.Dashboard.UUID
+	if event := d.provider.events(d.reply, "dashboard"); !strings.Contains(event, uuid) {
+		t.Errorf("the portal was told %s", event)
+	}
+	if again := d.calls("decide_draft", map[string]any{"dashboard_uuid": uuid, "decision": "save"}); again.Code != "conflict" {
+		t.Errorf("saving twice answered %+v", again)
+	}
+	// A draft made in the same reply is one the person has not seen.
+	reply = ask(t, d.browser, d.talk, "Rename it and save", nil)
+	d.provider.writes(reply, said{calls: []called{{"draft_dashboard", map[string]any{"dashboard_uuid": uuid, "revision": 1, "name": "Renamed"}}}, in: 10, out: 5},
+		said{calls: []called{{"decide_draft", map[string]any{"dashboard_uuid": uuid, "decision": "save"}}}, in: 10, out: 5}, said{text: "A draft. [guide:none]", in: 10, out: 5})
+	if d.dashboard(uuid, `d.name`) != "Told" || d.latest().Status != "pending" {
+		t.Errorf("a draft nobody saw is saved")
+	}
+	if gone := d.calls("decide_draft", map[string]any{"dashboard_uuid": uuid, "decision": "discard"}); !gone.Data.Discarded || d.latest().Status != "dismissed" || d.dashboard(uuid, `d.name`) != "Told" {
+		t.Errorf("discarding answered %+v", gone)
+	}
+	// What others can open takes the button.
+	revision := value[int](t, d.client, `select revision::int from public.dashboards where uuid = ?::uuid`, board)
+	d.drafts(map[string]any{"dashboard_uuid": board, "revision": revision, "name": "For all"})
+	if shared := d.calls("decide_draft", map[string]any{"dashboard_uuid": board, "decision": "save"}); shared.Code != "conflict" || !strings.Contains(shared.Error, "Others can open") || d.latest().Status != "pending" {
+		t.Errorf("saving a shared one answered %+v", shared)
+	}
+}
+
+func ranged(ranges ...any) map[string]any {
+	return map[string]any{"ranges": append([]any{}, ranges...)}
+}
+
+func band(from any, label, colour string) map[string]any {
+	one := map[string]any{"label": label, "color": colour}
+	if from != nil {
+		one["from"] = from
+	}
+
+	return one
+}
+
+func Test_assistant_sets_everything_a_panel_has(t *testing.T) {
+	d := dashboardTalk(t)
+	d.says = "Colour them, critical above 80"
+	comfort := ranged(band(nil, "Low", "warning"), band(40, "Good", "good"), band(80, "High", "critical"))
+	made := d.drafts(map[string]any{"name": "All of it", "panels": []any{
+		panelOf("Gauge", map[string]any{"type": "gauge", "settings": map[string]any{"min": 0, "max": 70, "range_labels": true}, "reading_settings": []any{comfort}}, pressure),
+		panelOf("Number", map[string]any{"type": "status", "settings": map[string]any{"value_size": "xl", "color_mode": "background", "trend": false},
+			"reading_settings": []any{map[string]any{"label": "Room", "decimals": 1, "color": "#ABCDEF", "ranges": comfort["ranges"]}}}, temperature),
+		panelOf("Line", map[string]any{"type": "timeseries", "settings": map[string]any{"alert_limits": true}, "reading_settings": []any{comfort}}, pressure),
+		panelOf("Rows", map[string]any{"type": "table", "reading_settings": []any{map[string]any{"parameter_uuid": pressure, "ranges": comfort["ranges"]}, map[string]any{"decimals": 2}}}, pressure, remark),
+		panelOf("States", map[string]any{"type": "state_history", "reading_settings": []any{map[string]any{"state_colors": []any{map[string]any{"state": "on", "color": "good"}, map[string]any{"state": "off", "color": "critical"}}}}}, runningNow),
+		map[string]any{"title": "Read me", "text": "Call the plumber.", "place": map[string]any{"x": 0, "y": 0, "width": 12, "height": 3}},
+		map[string]any{"title": "Online?", "type": "device_health", "devices": []any{boardMeter}},
+		map[string]any{"title": "Where", "type": "location", "devices": []any{boardMeter}, "settings": map[string]any{"show_trails": true, "trail_window": "24h"}},
+	}})
+	if made.Error != "" || len(made.Data.Panels) != 8 {
+		t.Fatalf("it answered %+v", made)
+	}
+	gauge, number, rows, states, text := made.Data.Panels[0], made.Data.Panels[1], made.Data.Panels[3], made.Data.Panels[4], made.Data.Panels[5]
+	if ranges, _ := json.Marshal(gauge.Readings[0]["ranges"]); string(ranges) != `[{"color":"warning","label":"Low"},{"color":"good","from":40,"label":"Good"},{"color":"critical","from":80,"label":"High"}]` {
+		t.Errorf("the gauge has %s", ranges)
+	}
+	if number.Readings[0]["reading"] != "Room" || number.Readings[0]["color"] != "#abcdef" || number.Settings["value_size"] != "xl" || number.Settings["trend"] != false {
+		t.Errorf("the number is %+v", number)
+	}
+	if rows.Readings[0]["ranges"] == nil || rows.Readings[1]["ranges"] != nil || rows.Readings[1]["decimals"] != nil {
+		t.Errorf("the rows are %+v", rows)
+	}
+	if states.Readings[0]["state_colors"] == nil || text.Text != "Call the plumber." || text.Place.Width != 12 || text.Place.Y != 0 || gauge.Place.Y != 3 {
+		t.Errorf("the others are %+v, %+v and %+v", states, text, gauge.Place)
+	}
+	// 40 is the assistant's own, 80 the person's; the gauge ends before it.
+	if strings.Join(made.Data.OwnRanges, ",") != "Gauge,Number,Line,Rows" || strings.Join(made.Data.OutsideScale, ",") != "Gauge" {
+		t.Errorf("it is told of %v and %v", made.Data.OwnRanges, made.Data.OutsideScale)
+	}
+
+	draft := made.Data.Dashboard.UUID
+	ids := func(panels ...shownPanel) (list []any) {
+		for _, one := range panels {
+			list = append(list, one.ID)
+		}
+
+		return list
+	}
+	several := d.drafts(map[string]any{"dashboard_uuid": draft, "panels": []any{map[string]any{"panel_ids": ids(gauge, number, text), "reading_settings": []any{ranged(band(nil, "Fine", "good"), band(80, "High", "critical"))}}}})
+	if len(several.Data.Changes) != 2 || strings.Join(several.Data.Changes[0].What, ",") != "ranges" || len(several.Data.NotChanged) != 1 || several.Data.NotChanged[0].Title != "Read me" || several.Data.OwnRanges != nil {
+		t.Errorf("several at once answered %+v", several)
+	}
+	cleared := d.drafts(map[string]any{"dashboard_uuid": draft, "panels": []any{map[string]any{"panel_id": gauge.ID, "settings": map[string]any{"max": 100, "range_labels": false}, "reading_settings": []any{ranged()}}}})
+	if len(cleared.Data.Changes) != 1 || strings.Join(cleared.Data.Changes[0].What, ",") != "range_labels,ranges,scale" || cleared.Data.Panels[0].Readings[0]["ranges"] != nil {
+		t.Errorf("without ranges it is %+v", cleared)
+	}
+	for name, one := range map[string]struct {
+		panel map[string]any
+		field string
+	}{
+		"a setting of another kind":       {map[string]any{"panel_id": gauge.ID, "settings": map[string]any{"trend": true}}, "panels.0.settings.trend"},
+		"a setting there is not":          {map[string]any{"panel_id": gauge.ID, "settings": map[string]any{"needle": "red"}}, "panels.0.settings.needle"},
+		"ranges for a state":              {map[string]any{"panel_id": states.ID, "reading_settings": []any{comfort}}, "panels.0.reading_settings.0.ranges"},
+		"a colour there is not":           {map[string]any{"panel_id": gauge.ID, "reading_settings": []any{map[string]any{"color": "mauve"}}}, "panels.0.reading_settings.0.color"},
+		"a state there is not":            {map[string]any{"panel_id": states.ID, "reading_settings": []any{map[string]any{"state_colors": []any{map[string]any{"state": "half", "color": "good"}}}}}, "panels.0.reading_settings.0.state_colors"},
+		"a reading it does not show":      {map[string]any{"panel_id": gauge.ID, "reading_settings": []any{map[string]any{"parameter_uuid": temperature, "decimals": 1}}}, "panels.0.reading_settings.0"},
+		"readings for a text":             {panelOf("", map[string]any{"panel_id": text.ID}, pressure), "panels.0.readings"},
+		"a place past the edge":           {map[string]any{"panel_id": gauge.ID, "place": map[string]any{"x": 8, "width": 6}}, "panels.0.place"},
+		"a figure nobody gave, in a text": {map[string]any{"panel_id": text.ID, "text": "It is 21.5 °C now."}, "panels.0.text"},
+		"ranges out of order or twice":    {map[string]any{"panel_id": gauge.ID, "reading_settings": []any{ranged(band(nil, "A", "good"), band(nil, "B", "critical"))}}, "panels.0.reading_settings.0.ranges"},
+	} {
+		if one.panel["title"] == "" {
+			delete(one.panel, "title")
+		}
+		if refused := d.drafts(map[string]any{"dashboard_uuid": draft, "panels": []any{one.panel}}); refused.Code != "invalid_input" || len(refused.Details[one.field]) == 0 {
+			t.Errorf("%s answered %+v", name, refused)
+		}
+	}
+	// It is a dashboard the portal can save as it is.
+	uuid := d.saved()
+	if panels := d.dashboard(uuid, `jsonb_array_length(d.widgets) || ' ' || jsonb_array_length(d.layouts->'lg')`); panels != "8 8" {
+		t.Errorf("it is saved with %s panels", panels)
+	}
+}
+
+func Test_assistant_finds_items_by_name(t *testing.T) {
+	d := dashboardTalk(t)
+	for _, kind := range []string{"automation", "place", "profile", "data_source", "gateway", "geofence"} {
+		if found := d.calls("find_items", map[string]any{"kind": kind}); found.Error != "" {
+			t.Errorf("%s answered %+v", kind, found)
+		}
+	}
+	if none := d.calls("find_items", map[string]any{"kind": "profile", "search": "%nothing_"}); len(none.Data.Items) != 0 {
+		t.Errorf("a search for what is not there answered %+v", none)
+	}
+	if refused := d.calls("find_items", map[string]any{"kind": "person"}); refused.Code != "invalid_input" {
+		t.Errorf("another kind answered %+v", refused)
 	}
 }
 
@@ -288,7 +508,7 @@ func Test_assistant_refuses_a_dashboard_that_misleads(t *testing.T) {
 		"a panel there is not":             {map[string]any{"name": "A", "panels": []any{panelOf("P", map[string]any{"panel_id": "nope"}, pressure)}}, "panels.0.panel_id"},
 		"no name":                          {map[string]any{"panels": []any{panelOf("P", nil, pressure)}}, "name"},
 	} {
-		answer := d.saves(one.with)
+		answer := d.drafts(one.with)
 		if answer.Code != "invalid_input" || len(answer.Details[one.field]) == 0 {
 			t.Errorf("%s answered %+v", name, answer)
 		}
@@ -306,21 +526,21 @@ func Test_assistant_asks_before_it_changes_what_others_see(t *testing.T) {
 	name := d.dashboard(board, `d.name`)
 	revision := value[int](t, d.client, `select revision::int from public.dashboards where uuid = ?::uuid`, board)
 	change := func(title string) toolSaid {
-		return d.saves(map[string]any{"dashboard_uuid": board, "revision": revision, "panels": []any{panelOf(title, nil, energyUsed)}})
+		return d.drafts(map[string]any{"dashboard_uuid": board, "revision": revision, "panels": []any{panelOf(title, nil, energyUsed)}})
 	}
 	asked := change("Energy")
-	if asked.Data.Saved || !asked.Data.NeedsConfirmation || !asked.Data.Others.Everyone || asked.Data.Replaced {
+	if asked.Data.Saved || !asked.Data.DraftWaits || !asked.Data.Others.Everyone {
 		t.Fatalf("it answered %+v", asked)
 	}
 	if now := value[int](t, d.client, `select revision::int from public.dashboards where uuid = ?::uuid`, board); now != revision {
 		t.Fatalf("it is saved before anyone confirmed: version %d", now)
 	}
-	if asked = change("Energy used"); !asked.Data.Replaced {
-		t.Errorf("the second change answered %+v", asked)
-	}
+	discard := func() { answers(t, d.decides(d.latest(), "reject"), http.StatusOK) }
+	discard()
+	change("Energy used")
 	shown := d.shown()
 	first, second := shown.Proposals[0], shown.Proposals[1]
-	if len(shown.Proposals) != 2 || first.Status != "superseded" || second.Status != "pending" || second.Changes.Audience == nil || !second.Changes.Audience.Everyone || *second.Revision != revision {
+	if len(shown.Proposals) != 2 || first.Status != "dismissed" || second.Status != "pending" || second.Changes.Audience == nil || !second.Changes.Audience.Everyone || *second.Revision != revision {
 		t.Fatalf("the conversation keeps %+v", shown.Proposals)
 	}
 	answers(t, d.decides(first, "approve"), http.StatusConflict)
@@ -345,7 +565,7 @@ func Test_assistant_asks_before_it_changes_what_others_see(t *testing.T) {
 	change("Not this")
 	answers(t, d.decides(d.latest(), "reject"), http.StatusOK)
 	d.calls("list_dashboards", map[string]any{"search": name})
-	if work, _ := json.Marshal(d.provider.added(0)["work"]); !strings.Contains(string(work), "dismissed by the person") {
+	if work, _ := json.Marshal(d.provider.added(0)["work"]); !strings.Contains(string(work), "discarded by the person") {
 		t.Errorf("the next message was told %s", work)
 	}
 
@@ -384,8 +604,8 @@ func Test_assistant_gives_panels_to_the_open_editor(t *testing.T) {
 	d := dashboardTalk(t)
 	revision := value[int](t, d.client, `select revision::int from public.dashboards where uuid = ?::uuid`, board)
 	d.page = map[string]any{"item": named("dashboard", board), "editing": true}
-	given := d.saves(map[string]any{"dashboard_uuid": board, "revision": revision, "panels": []any{panelOf("Energy", nil, energyUsed)}})
-	if !given.Data.GivenToEditor || given.Data.Saved || given.Data.NeedsConfirmation {
+	given := d.drafts(map[string]any{"dashboard_uuid": board, "revision": revision, "panels": []any{panelOf("Energy", nil, energyUsed)}})
+	if !given.Data.GivenToEditor || given.Data.Saved || given.Data.DraftWaits {
 		t.Fatalf("it answered %+v", given)
 	}
 	waiting := d.latest()
@@ -405,28 +625,38 @@ func Test_assistant_gives_panels_to_the_open_editor(t *testing.T) {
 	if now := value[int](t, d.client, `select revision::int from public.dashboards where uuid = ?::uuid`, board); now != revision {
 		t.Errorf("version %d is saved", now)
 	}
-	if refused := d.saves(map[string]any{"dashboard_uuid": board, "revision": revision, "name": "Other", "panels": []any{panelOf("Energy", nil, energyUsed)}}); refused.Code != "conflict" {
+	if refused := d.drafts(map[string]any{"dashboard_uuid": board, "revision": revision, "name": "Other", "panels": []any{panelOf("Energy", nil, energyUsed)}}); refused.Code != "conflict" {
 		t.Errorf("a new name answered %+v", refused)
 	}
-	// Another dashboard than the one being edited is saved as ever.
-	if made := d.saves(map[string]any{"name": "Beside", "panels": []any{panelOf("Energy", nil, energyUsed)}}); !made.Data.Saved {
+	// Panels of the editor are changed and removed there too, with what they were.
+	read := d.calls("get_dashboard", map[string]any{"dashboard_uuid": board})
+	edited := d.drafts(map[string]any{"dashboard_uuid": board, "revision": revision, "panels": []any{map[string]any{"panel_id": read.Data.Panels[0].ID, "title": "Another title"}}})
+	if waiting = d.latest(); !edited.Data.GivenToEditor || len(waiting.Changes.Widgets) != 1 || len(waiting.Changes.Before) != 1 || waiting.Changes.Before[0]["title"] == "Another title" {
+		t.Errorf("a panel there is changed as %+v, %+v", edited, waiting)
+	}
+	d.drafts(map[string]any{"dashboard_uuid": board, "remove_panels": []any{read.Data.Panels[0].ID}})
+	if waiting = d.latest(); len(waiting.Changes.Removed) != 1 || len(waiting.Changes.Widgets) != 0 {
+		t.Errorf("a panel there is removed as %+v", waiting)
+	}
+	// Another dashboard than the one being edited is drafted as ever.
+	if made := d.drafts(map[string]any{"name": "Beside", "panels": []any{panelOf("Energy", nil, energyUsed)}}); !made.Data.DraftWaits {
 		t.Errorf("a new one answered %+v", made)
 	}
 }
 
-func Test_assistant_saves_only_what_the_person_may(t *testing.T) {
+func Test_assistant_drafts_only_what_the_person_may(t *testing.T) {
 	d := dashboardTalk(t)
 	revision := value[int](t, d.client, `select revision::int from public.dashboards where uuid = ?::uuid`, board)
 	d.browser = signedInPerson(t, d.client, "viewer@example.test")
 	d.talk = talkTo(t, d.browser)
 	panels := []any{panelOf("Energy", nil, energyUsed)}
-	if made := d.saves(map[string]any{"name": "Mine", "panels": panels}); made.Code != "permission" {
+	if made := d.drafts(map[string]any{"name": "Mine", "panels": panels}); made.Code != "permission" {
 		t.Errorf("without leave to create it answered %+v", made)
 	}
 	if read := d.calls("get_dashboard", map[string]any{"dashboard_uuid": board}); read.Data.MayEdit || read.Data.Revision != revision {
 		t.Errorf("it reads as %+v", read)
 	}
-	if changed := d.saves(map[string]any{"dashboard_uuid": board, "revision": revision, "panels": panels}); changed.Code != "permission" {
+	if changed := d.drafts(map[string]any{"dashboard_uuid": board, "revision": revision, "panels": panels}); changed.Code != "permission" {
 		t.Errorf("a change answered %+v", changed)
 	}
 
@@ -434,11 +664,11 @@ func Test_assistant_saves_only_what_the_person_may(t *testing.T) {
 	exec(t, d.client, `insert into public.role_has_permissions (permission_id, role_id)
 		select p.id, r.id from public.permissions p, public.roles r where p.name = 'Dashboard.create' and p.guard_name = r.guard_name and r.name = 'member'
 			and r.organization_id = (select id from public.organizations where slug = 'acme-manufacturing')`)
-	copied := d.saves(map[string]any{"copy_of": board, "name": "My board", "panels": panels})
-	if !copied.Data.Saved || !copied.Data.Created {
+	copied := d.drafts(map[string]any{"copy_of": board, "name": "My board", "panels": panels})
+	if !copied.Data.DraftWaits {
 		t.Fatalf("a copy answered %+v", copied)
 	}
-	uuid := copied.Data.Dashboard.UUID
+	uuid := d.saved()
 	if is := d.dashboard(uuid, `d.access || ' ' || jsonb_array_length(d.widgets) || ' ' || jsonb_array_length(d.layouts->'lg') || ' ' || (select count(*) from public.dashboard_shares s where s.dashboard_id = d.id)`); is != "restricted 2 2 0" {
 		t.Errorf("the copy is %s", is)
 	}
@@ -471,5 +701,14 @@ func Test_assistant_counts_what_no_panel_does(t *testing.T) {
 	}
 	if runs := d.shown().Runs; runs[0].FeatureRequest["title"] != "Rank the meters" || runs[0].FeatureRequest["category"] != "ranking" || runs[3].FeatureRequest != nil {
 		t.Errorf("the person is offered %+v", runs)
+	}
+}
+
+func Test_assistant_is_told_the_new_name_of_a_tool(t *testing.T) {
+	d := dashboardTalk(t)
+	reply := ask(t, d.browser, d.talk, "Again", nil)
+	left := d.provider.writes(reply, said{calls: []called{{"save_dashboard", map[string]any{"name": "A"}}}, in: 10, out: 5}, said{text: "I see. [guide:none]", in: 10, out: 5})
+	if results := d.provider.results(1); left.Status != "completed" || !strings.Contains(results[len(results)-1], "Use draft_dashboard") {
+		t.Errorf("the old name answered %+v, %v", left, results)
 	}
 }

@@ -34,7 +34,9 @@ var toolLabels = map[string]string{
 	showPanelTool:               "Preparing a chart",
 	listDashboardsTool:          "Looking for dashboards",
 	getDashboardTool:            "Reading the dashboard",
-	saveDashboardTool:           "Working on the dashboard",
+	draftDashboardTool:          "Drafting the dashboard",
+	decideDraftTool:             "Settling the draft",
+	findItemsTool:               "Looking for it by name",
 	unmetToolName:               "Noting what is missing",
 	tourToolName:                "Finding what to show",
 

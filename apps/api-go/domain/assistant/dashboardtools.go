@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/db"
 
 	"app/domain/access"
+	"app/domain/authorization"
 	"app/domain/dashboards"
 	"app/domain/devices"
 	"app/support/api"
@@ -24,21 +25,26 @@ import (
 	"app/support/settings"
 )
 
-// Dashboards saved from the conversation (spec 045 US5, ADR-064). The model names devices,
-// readings, a kind of panel and a title; the platform builds the document with the rules of
-// Add panel and checks it as a save in the portal is. A dashboard only the person can open
-// is saved at once, one others can open when the person confirms, and panels for a
+// Dashboards drafted in the conversation (spec 045 US5, ADR-069). The model says what each
+// panel shows and how it looks; the platform builds the document with the rules of Add panel
+// and checks it as a save in the portal is. Nothing is saved by drafting: the person sees the
+// draft as the dashboard it would be, asks for more, and saves or discards it. Changes to a
 // dashboard they are editing go to their editor.
+//
+// A draft is the pending proposal of its dashboard's subject, with the whole document. The
+// next change is made on it and takes its place. The draft of a dashboard there is none of
+// yet goes by its subject's id until it is saved.
 
 const (
 	listDashboardsTool = "list_dashboards"
 	getDashboardTool   = "get_dashboard"
-	saveDashboardTool  = "save_dashboard"
-	// changeSection is a proposal to save, panelsSection one to add panels to the open editor.
+	draftDashboardTool = "draft_dashboard"
+	decideDraftTool    = "decide_draft"
+	// changeSection is a draft to save, panelsSection changes for the open editor.
 	changeSection = "dashboard_change"
 	panelsSection = "dashboard_panels"
 	// maxPanelsAtOnce is how many panels one call may add or change.
-	maxPanelsAtOnce = 12
+	maxPanelsAtOnce = 20
 )
 
 // dashboardPeriods are the time ranges a dashboard may open with, all of which end now.
@@ -46,36 +52,16 @@ var dashboardPeriods = []string{"15m", "1h", "6h", "24h", "7d", "30d"}
 
 const (
 	listDashboardsText = "List dashboards the person may open, newest change first. Use it to find one they name. Answers with names, revisions, how many devices each shows and may_edit."
-	getDashboardText   = "Read one dashboard: its name, revision, panels with their ids, types, titles and readings, whether the person may change it, and how many others can open it. Read it before you change it."
-	saveDashboardText  = `Save a new dashboard for the person, or change one. A new one opens only for them until they share it. You name what each panel shows; the platform builds the panels, places them and checks everything.
-New: give name and panels, and the period this conversation showed. Change: give dashboard_uuid and the revision you read, then only what changes: panels to add, panels with a panel_id to change (give what differs), remove_panels, or a new name. What you do not mention stays. A copy of a dashboard the person may open but not change: give copy_of and name.
-It answers saved, needs_confirmation (others can open it: the person confirms below your answer, and nothing is saved before that) or given_to_editor (the person has it open with unsaved changes: they add the panels to their draft).`
+	getDashboardText   = "Read one dashboard, or a draft of this conversation, by its uuid: its name, revision, period, and each panel with its id, what it shows, its settings, colour ranges and place. When a draft waits, it is the draft you read. Read it before you change it."
+	draftDashboardText = `Draft a new dashboard, or a change to one or to a draft, with everything its editor can set. Nothing is saved: below your answer the person sees the dashboard as it will look, and saves or discards it. A further change goes onto the draft that waits.
+New: give name and panels, and the period this conversation showed. Change: give dashboard_uuid (of the dashboard or the draft) and only what changes: panels to add, panels with a panel_id to change, remove_panels, a name or a period. What you do not mention stays. For a saved dashboard give the revision you read; a draft that waits needs none. A copy of a dashboard: give copy_of and name.
+It answers with what changed, compared with what was there. When it says that nothing changes, nothing did.`
+	decideDraftText = "Save or discard a draft of this conversation, only when the person's latest message tells you to, such as \"save it\" or \"discard that\". It must be a draft they have seen, from an earlier answer. A draft that others can open is saved with the button below it only."
 )
 
 func dashboardToolsOf(a *workspaceReply) []tool {
-	kinds := php.List{}
-	for _, kind := range dashboards.ParameterPanels {
-		kinds = append(kinds, kind)
-	}
-	buckets := php.List{}
-	for _, bucket := range dashboards.Buckets() {
-		buckets = append(buckets, bucket)
-	}
-	periods := php.List{}
-	for _, period := range dashboardPeriods {
-		periods = append(periods, period)
-	}
-	text := func(description string) *php.Object { return object("description", description, "type", "string") }
-	reading := object("type", "object", "properties", object("device_uuid", object("type", "string", "format", "uuid"),
-		"parameter_uuid", object("description", "A reading of that device, from get_device_health.", "type", "string", "format", "uuid")),
-		"required", php.List{"device_uuid", "parameter_uuid"})
-	panel := object("type", "object", "properties", object(
-		"panel_id", text("The panel to change, from get_dashboard. Leave out to add one."),
-		"title", text("What it shows, in the person's language, without figures."),
-		"type", object("description", "status: the latest values. gauge: up to 4 numbers on a scale. timeseries: numbers of one unit over time, and the one for a comparison this conversation showed. consumption: what up to 4 counters used in each bucket. table: the latest values in rows. controls: writable values the person can set. state_history: on/off or named states over time. color_history: colours over time. Leave out for the one that fits best.",
-			"enum", kinds, "type", "string"),
-		"readings", object("type", "array", "minItems", 1, "maxItems", 20, "items", reading),
-		"bucket", object("description", "consumption only: the step of its bars. Leave out for automatic.", "enum", buckets, "type", "string")))
+	text := func(description string) *php.Object { return described(description, "type", "string") }
+	refreshes := php.List{php.Int(0), php.Int(5), php.Int(10), php.Int(30), php.Int(60)}
 
 	return []tool{
 		{Name: listDashboardsTool, Description: listDashboardsText, Required: php.List{},
@@ -84,20 +70,30 @@ func dashboardToolsOf(a *workspaceReply) []tool {
 				return dashboards.ToolList(ctx, in, settings.From(ctx).Portal, arguments)
 			})},
 		{Name: getDashboardTool, Description: getDashboardText, Required: php.List{"dashboard_uuid"},
-			Properties: object("dashboard_uuid", object("type", "string", "format", "uuid")), Handle: a.onDashboards(getDashboardTool, getDashboard)},
-		{Name: saveDashboardTool, Description: saveDashboardText, Required: php.List{"left_out"},
+			Properties: object("dashboard_uuid", object("type", "string", "format", "uuid")), Handle: a.onDashboards(getDashboardTool, a.getDashboard)},
+		{Name: findItemsTool, Description: findItemsText, Required: php.List{"kind"},
+			Properties: object("kind", object("enum", enumerated(itemKinds...), "type", "string"), "search", text("Part of the name. Leave out to list them.")),
+			Handle:     a.onDashboards(findItemsTool, findItems)},
+		{Name: draftDashboardTool, Description: draftDashboardText, Required: php.List{},
 			Properties: object(
-				"dashboard_uuid", object("description", "The dashboard to change. Leave out for a new one.", "type", "string", "format", "uuid"),
-				"revision", object("description", "The revision you read. Required with dashboard_uuid.", "type", "integer"),
-				"copy_of", object("description", "For a new one that starts as a copy of this dashboard.", "type", "string", "format", "uuid"),
+				"dashboard_uuid", described("The dashboard or draft to change. Leave out for a new one.", "type", "string", "format", "uuid"),
+				"revision", described("The revision you read of a saved dashboard.", "type", "integer"),
+				"copy_of", described("For a new one that starts as a copy of this dashboard.", "type", "string", "format", "uuid"),
 				"name", text("The dashboard's name. Required for a new one."),
-				"period", object("description", "New dashboards only: the time range it opens with, which ends now. The length of the period the person named or this conversation showed. Leave out when there was none.",
-					"enum", periods, "type", "string"),
-				"panels", object("type", "array", "maxItems", maxPanelsAtOnce, "items", panel),
-				"remove_panels", object("description", "The ids of panels to remove.", "type", "array", "items", object("type", "string")),
-				"left_out", object("description", "Each part of what the person asked for, or of what this conversation showed and they want kept, that no panel shows, in their language: a percentage difference, a running time from a limit, a ranking. An empty list when nothing is left out.",
+				"period", described("The time range it opens with, which ends now. For a new one the length of the period the person named or this conversation showed; leave out when there was none.",
+					"enum", enumerated(dashboardPeriods...), "type", "string"),
+				"refresh_seconds", described("How often it reloads; 0 is never.", "enum", refreshes, "type", "integer"),
+				"timezone", described("The times it shows: of the person's browser, or UTC.", "enum", enumerated("browser", "utc"), "type", "string"),
+				"folder", text("The folder it is listed in. Empty takes it out."), "tags", described("All its tags.", "type", "array", "maxItems", 10, "items", object("type", "string")),
+				"panels", object("type", "array", "maxItems", maxPanelsAtOnce, "items", panelSchema()),
+				"remove_panels", described("The ids of panels to remove.", "type", "array", "items", object("type", "string")),
+				"left_out", described("Each part of what the person asked for, or of what this conversation showed and they want kept, that no panel shows, in their language: a percentage difference, a running time from a limit, a ranking. Required for a new one: an empty list when nothing is left out. For a change give it only when it differs, as the whole list.",
 					"type", "array", "maxItems", 10, "items", object("type", "string"))),
-			Handle: a.onDashboards(saveDashboardTool, a.saveDashboard)},
+			Handle: a.onDashboards(draftDashboardTool, a.draftDashboard)},
+		{Name: decideDraftTool, Description: decideDraftText, Required: php.List{"dashboard_uuid", "decision"},
+			Properties: object("dashboard_uuid", described("The draft, or the dashboard it changes.", "type", "string", "format", "uuid"),
+				"decision", object("enum", enumerated("save", "discard"), "type", "string")),
+			Handle: a.onDashboards(decideDraftTool, a.decideDraft)},
 		unmetTool(a),
 		tourTool(a),
 	}
@@ -131,45 +127,9 @@ func seenBy(audience dashboards.Audience) *php.Object {
 	return object("everyone_in_the_organization", audience.Everyone, "people", php.Int(len(audience.People)), "roles", php.Int(len(audience.Roles)))
 }
 
-// getDashboard is a dashboard as the assistant needs it: what each panel shows, not how it
-// is drawn.
-func getDashboard(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
-	if invalid := rules.Validate(arguments, [][2]string{{"dashboard_uuid", "required|uuid"}}); invalid.Any() {
-		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
-	}
-	board, refusal, err := dashboards.ToolFind(ctx, in, rules.String(arguments.Values["dashboard_uuid"]))
-	if err != nil || refusal != nil {
-		return nil, refusal, err
-	}
-	audience, err := dashboards.AudienceOf(ctx, in, board)
-	if err != nil {
-		return nil, nil, err
-	}
-	panels, err := panelsOf(board)
-	if err != nil {
-		return nil, nil, err
-	}
-	listed := php.List{}
-	for _, panel := range panels {
-		shown := object("id", panel.Values["id"], "type", panel.Values["type"], "title", panel.Values["title"])
-		if sources := values(lookup(panel, "config", "sources")); len(sources) > 0 {
-			readings := php.List{}
-			for _, source := range sources {
-				readings = append(readings, object("device_uuid", lookup(source, "device_uuid"), "device", lookup(source, "device_name"),
-					"parameter_uuid", lookup(source, "parameter_uuid"), "reading", lookup(source, "label"), "unit", lookup(source, "unit")))
-			}
-			shown.Set("readings", readings)
-		}
-		listed = append(listed, shown)
-	}
-
-	return &devices.AgentResult{Data: object("uuid", board.UUID, "name", board.Name, "revision", php.Int(board.Revision), "archived", board.Archived,
-		"may_edit", board.CanEdit, "others_who_can_open_it", seenBy(audience), "panels", listed), Targets: []string{board.UUID}}, nil, nil
-}
-
-// panelsOf are a dashboard's panels, each its own copy.
-func panelsOf(board *dashboards.Board) ([]*php.Object, error) {
-	stored, err := dashboards.Panels(board.Widgets)
+// panelsOf are a document's panels, each its own copy.
+func panelsOf(widgets php.Value) ([]*php.Object, error) {
+	stored, err := dashboards.Panels(widgets)
 	if err != nil {
 		return nil, err
 	}
@@ -183,18 +143,190 @@ func panelsOf(board *dashboards.Board) ([]*php.Object, error) {
 	return panels, nil
 }
 
-/* ---------------------------------------------------------- save_dashboard */
+/* --------------------------------------------------- what a change starts from */
 
-// change is a dashboard as the assistant would save it.
-type change struct {
-	// board is the dashboard it changes, or nil for a new one.
+// basis is what a change is made on: a saved dashboard, a draft, or a draft of a change to a
+// saved one.
+type basis struct {
+	// board is the saved dashboard, or nil for a draft of a new one.
 	board *dashboards.Board
+	// about is the subject the draft belongs to, or nil when none waits.
+	about *conversation
+	// draft is the document that waits, or nil.
+	draft   *php.Object
+	leftOut php.List
+}
+
+// uuid is what the dashboard goes by in the tools: its own id, or its draft's.
+func (b *basis) uuid() string {
+	if b.board != nil {
+		return b.board.UUID
+	}
+
+	return b.about.SubjectID
+}
+
+// document is what the person has now: the draft, or else the dashboard as it is saved.
+func (b *basis) document() *php.Object {
+	if b.draft != nil {
+		copied, _ := php.ObjectOf(b.draft)
+
+		return copied
+	}
+
+	return savedDocument(b.board)
+}
+
+func savedDocument(board *dashboards.Board) *php.Object {
+	document := object("name", board.Name, "widgets", board.Widgets, "layouts", board.Layouts, "tags", board.Tags, "folder", board.Folder)
+	if board.Defaults != nil {
+		document.Set("defaults", board.Defaults)
+	}
+
+	return document
+}
+
+type keptDraft struct {
+	ID            string
+	RunID         *string
+	Status        string
+	DraftRevision *int64
+	Changes       *string
+}
+
+// drafts are the subject's drafts of a section, the latest first.
+func (c *conversation) latestDraft(ctx context.Context, section string) (*keptDraft, error) {
+	found, err := db.Select[keptDraft](ctx, `select id::text as id, run_id::text as run_id, status, draft_revision, changes::text as changes from public.assistant_proposals
+		where subject_id = ?::uuid and section = ? order by created_at desc, id desc limit 1`, c.SubjectID, section)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+
+	return &found[0], nil
+}
+
+func (k *keptDraft) document() (document *php.Object, leftOut php.List) {
+	changes := decoded(k.Changes)
+	document, _ = php.ObjectOf(lookup(changes, "document"))
+
+	return document, values(lookup(changes, "left_out"))
+}
+
+// basisOf is the dashboard or draft a tool names, once the person may open it.
+func (a *workspaceReply) basisOf(ctx context.Context, in *access.Context, named string) (*basis, *devices.AgentRefusal, error) {
+	views, err := throughEach(ctx, a.conversation.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	named = strings.ToLower(strings.TrimSpace(named))
+	for i := range views {
+		view := &views[i]
+		if view.Scope != "dashboard" || view.SubjectID != named {
+			continue
+		}
+		if view.DashboardUUID != nil {
+			// It was saved since.
+			named = *view.DashboardUUID
+
+			break
+		}
+		// One that was discarded can be taken up again.
+		if kept, err := view.latestDraft(ctx, changeSection); err != nil || kept != nil && !view.HadTarget {
+			if err != nil {
+				return nil, nil, err
+			}
+			found := &basis{about: view}
+			if found.draft, found.leftOut = kept.document(); found.draft != nil {
+				return found, nil, nil
+			}
+		}
+
+		return nil, &devices.AgentRefusal{NotFound: true}, nil
+	}
+	board, refusal, err := dashboards.ToolFind(ctx, in, named)
+	if err != nil || refusal != nil {
+		return nil, refusal, err
+	}
+	found := &basis{board: board}
+	section := changeSection
+	if a.isEditing(board.UUID) {
+		section = panelsSection
+	}
+	for i := range views {
+		view := &views[i]
+		if view.Scope != "dashboard" || view.DashboardID == nil || *view.DashboardID != board.ID {
+			continue
+		}
+		kept, err := view.latestDraft(ctx, section)
+		if err != nil {
+			return nil, nil, err
+		}
+		if kept != nil && kept.Status == "pending" && kept.DraftRevision != nil && *kept.DraftRevision == board.Revision {
+			if found.draft, found.leftOut = kept.document(); found.draft != nil {
+				found.about = view
+			}
+		}
+	}
+
+	return found, nil, nil
+}
+
+// getDashboard is a dashboard, or the draft of it that waits, as the assistant writes one.
+func (a *workspaceReply) getDashboard(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	if invalid := rules.Validate(arguments, [][2]string{{"dashboard_uuid", "required|uuid"}}); invalid.Any() {
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+	found, refusal, err := a.basisOf(ctx, in, rules.String(arguments.Values["dashboard_uuid"]))
+	if err != nil || refusal != nil {
+		return nil, refusal, err
+	}
+	document := found.document()
+	panels, err := panelsOf(document.Values["widgets"])
+	if err != nil {
+		return nil, nil, err
+	}
+	listed := php.List{}
+	for _, panel := range panels {
+		listed = append(listed, shownPanel(panel, document.Values["layouts"]))
+	}
+	shown := object("uuid", found.uuid(), "name", document.Values["name"], "saved", found.board != nil, "draft_waits", found.draft != nil,
+		"opens_with", document.Values["defaults"], "folder", document.Values["folder"], "tags", document.Values["tags"], "panels", listed)
+	if found.draft != nil {
+		shown.Set("left_out", found.leftOut)
+	}
+	if found.board == nil {
+		shown.Set("may_edit", true)
+
+		return &devices.AgentResult{Data: shown}, nil, nil
+	}
+	audience, err := dashboards.AudienceOf(ctx, in, found.board)
+	if err != nil {
+		return nil, nil, err
+	}
+	shown.Set("revision", php.Int(found.board.Revision))
+	shown.Set("archived", found.board.Archived)
+	shown.Set("may_edit", found.board.CanEdit)
+	shown.Set("others_who_can_open_it", seenBy(audience))
+
+	return &devices.AgentResult{Data: shown, Targets: []string{found.board.UUID}}, nil, nil
+}
+
+/* --------------------------------------------------------- draft_dashboard */
+
+// change is a dashboard as the assistant drafts it.
+type change struct {
+	basis
 	// document is as a save keeps it.
 	document *php.Object
-	// panels says what happens to which panel; added are the new ones in full.
-	panels, added php.List
-	leftOut       php.List
-	renamed       bool
+	// before is what the draft is compared with for the person: the saved dashboard, or nil.
+	before *php.Object
+	// panels says what the whole draft does to which panel, step what this call did, both with
+	// what differs; other names what differs besides the panels.
+	panels, step     php.List
+	other, stepOther php.List
+	skipped          php.List
+	touched          []string
+	leftOut          php.List
 }
 
 func invalidArgument(field, message string) *devices.AgentRefusal {
@@ -214,20 +346,15 @@ func claims(title string) string {
 	return ""
 }
 
-func (a *workspaceReply) saveDashboard(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
-	invalid := rules.Validate(arguments, [][2]string{
-		{"dashboard_uuid", "nullable|uuid"}, {"revision", "required_with:dashboard_uuid|nullable|integer|min:1"}, {"copy_of", "nullable|uuid"},
+func (a *workspaceReply) draftDashboard(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	invalid := rules.Validate(arguments, append([][2]string{
+		{"dashboard_uuid", "nullable|uuid"}, {"revision", "nullable|integer|min:1"}, {"copy_of", "nullable|uuid"},
 		{"name", "required_without:dashboard_uuid|nullable|string|max:120"},
-		{"period", "nullable|in:" + strings.Join(dashboardPeriods, ",")},
-		{"panels", "nullable|array|max:" + strconv.Itoa(maxPanelsAtOnce)}, {"panels.*", "array:panel_id,title,type,readings,bucket"},
-		{"panels.*.panel_id", "nullable|string|max:100"}, {"panels.*.title", "nullable|string|max:120"},
-		{"panels.*.type", "nullable|in:" + strings.Join(dashboards.ParameterPanels, ",")},
-		{"panels.*.readings", "nullable|array|min:1|max:20"}, {"panels.*.readings.*", "array:device_uuid,parameter_uuid"},
-		{"panels.*.readings.*.device_uuid", "required|uuid"}, {"panels.*.readings.*.parameter_uuid", "required|uuid"},
-		{"panels.*.bucket", "nullable|in:" + strings.Join(dashboards.Buckets(), ",")},
+		{"period", "nullable|in:" + strings.Join(dashboardPeriods, ",")}, {"refresh_seconds", "nullable|integer|in:0,5,10,30,60"}, {"timezone", "nullable|in:browser,utc"},
+		{"folder", "nullable|string|max:60"}, {"tags", "nullable|array|max:10"}, {"tags.*", "required|string|max:32"},
 		{"remove_panels", "nullable|array|max:100"}, {"remove_panels.*", "required|string|max:100"},
-		{"left_out", "present|array|max:10"}, {"left_out.*", "required|string|max:300"},
-	})
+		{"left_out", "nullable|array|max:10"}, {"left_out.*", "required|string|max:300"},
+	}, panelRules()...))
 	if invalid.Any() {
 		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
 	}
@@ -236,24 +363,21 @@ func (a *workspaceReply) saveDashboard(ctx context.Context, in *access.Context, 
 		return nil, refusal, err
 	}
 	if wanted.board != nil && a.isEditing(wanted.board.UUID) {
-		if len(wanted.added) != len(wanted.panels) || wanted.renamed {
-			return nil, &devices.AgentRefusal{Status: http.StatusConflict, Message: "The person has this dashboard open with changes that are not saved, so you can only add panels to it. " +
-				"To change, remove or rename something, they first save or discard their changes."}, nil
+		if len(wanted.other) > 0 {
+			return nil, &devices.AgentRefusal{Status: http.StatusConflict, Message: "The person has this dashboard open with changes that are not saved, so you can only add, change and remove panels in it. " +
+				"To rename or arrange it, or to change its period, they first save or discard their changes, or do it in the editor."}, nil
 		}
 
 		return a.propose(ctx, wanted, panelsSection, dashboards.Audience{})
 	}
+	var audience dashboards.Audience
 	if wanted.board != nil {
-		audience, err := dashboards.AudienceOf(ctx, in, wanted.board)
-		if err != nil {
+		if audience, err = dashboards.AudienceOf(ctx, in, wanted.board); err != nil {
 			return nil, nil, err
-		}
-		if !audience.Alone() {
-			return a.propose(ctx, wanted, changeSection, audience)
 		}
 	}
 
-	return a.saveNow(ctx, in, wanted)
+	return a.propose(ctx, wanted, changeSection, audience)
 }
 
 // isEditing is whether the message came from this dashboard's editor, with edits not saved.
@@ -263,120 +387,112 @@ func (a *workspaceReply) isEditing(uuid string) bool {
 	return lookup(page, "editing") == php.Value(true) && lookup(page, "item", "kind") == php.Value("dashboard") && lookup(page, "item", "uuid") == php.Value(uuid)
 }
 
-// changed builds the dashboard the arguments ask for, and checks it as a save is.
-func (a *workspaceReply) changed(ctx context.Context, in *access.Context, arguments *php.Object) (*change, *devices.AgentRefusal, error) {
-	text := func(name string) string {
-		value, _ := arguments.Values[name].(string)
+// startOf is what the arguments change: the dashboard or draft they name, a copy, or an empty
+// document for a new one.
+func (a *workspaceReply) startOf(ctx context.Context, in *access.Context, arguments *php.Object) (*change, *php.Object, *devices.AgentRefusal, error) {
+	named, source := textIn(arguments, "dashboard_uuid"), textIn(arguments, "copy_of")
+	if named == "" {
+		if _, refusal, err := dashboards.ToolEdit(ctx, in, "", 0); err != nil || refusal != nil {
+			return nil, nil, refusal, err
+		}
+		if arguments.Values["left_out"] == nil {
+			return nil, nil, invalidArgument("left_out", "Give left_out: what of their request no panel shows, or an empty list."), nil
+		}
+		document := object("widgets", php.List{}, "layouts", php.NewObject(), "defaults", dashboards.Defaults())
+		if source != "" {
+			from, refusal, err := a.basisOf(ctx, in, source)
+			if err != nil || refusal != nil {
+				return nil, nil, refusal, err
+			}
+			document = from.document()
+		}
 
-		return strings.TrimSpace(value)
+		return &change{}, document, nil, nil
 	}
-	uuid, revision := strings.ToLower(text("dashboard_uuid")), int64(0)
-	if uuid != "" {
+	if source != "" {
+		return nil, nil, invalidArgument("copy_of", "Give copy_of for a new dashboard, or dashboard_uuid to change one."), nil
+	}
+	found, refusal, err := a.basisOf(ctx, in, named)
+	if err != nil || refusal != nil {
+		return nil, nil, refusal, err
+	}
+	wanted := &change{basis: *found, leftOut: found.leftOut}
+	if found.board == nil {
+		if _, refusal, err := dashboards.ToolEdit(ctx, in, "", 0); err != nil || refusal != nil {
+			return nil, nil, refusal, err
+		}
+
+		return wanted, found.document(), nil, nil
+	}
+	revision := found.board.Revision
+	if found.draft == nil {
+		if arguments.Values["revision"] == nil {
+			return nil, nil, invalidArgument("revision", "Read the dashboard with get_dashboard first and give its revision."), nil
+		}
 		revision = rules.Whole(arguments.Values["revision"])
 	}
-	board, refusal, err := dashboards.ToolEdit(ctx, in, uuid, revision)
+	if _, refusal, err := dashboards.ToolEdit(ctx, in, found.board.UUID, revision); err != nil || refusal != nil {
+		return nil, nil, refusal, err
+	}
+	wanted.before = savedDocument(found.board)
+
+	return wanted, found.document(), nil, nil
+}
+
+// changed builds the dashboard the arguments ask for, and checks it as a save is.
+func (a *workspaceReply) changed(ctx context.Context, in *access.Context, arguments *php.Object) (*change, *devices.AgentRefusal, error) {
+	wanted, start, refusal, err := a.startOf(ctx, in, arguments)
 	if err != nil || refusal != nil {
 		return nil, refusal, err
 	}
-	from := board
-	if source := strings.ToLower(text("copy_of")); source != "" {
-		if board != nil {
-			return nil, invalidArgument("copy_of", "Give copy_of for a new dashboard, or dashboard_uuid to change one."), nil
-		}
-		if from, refusal, err = dashboards.ToolFind(ctx, in, source); err != nil || refusal != nil {
-			return nil, refusal, err
+	if given := arguments.Values["left_out"]; given != nil {
+		wanted.leftOut = php.List{}
+		for _, one := range values(given) {
+			wanted.leftOut = append(wanted.leftOut, strings.TrimSpace(rules.String(one)))
 		}
 	}
-	wanted := &change{board: board, panels: php.List{}, added: php.List{}, leftOut: php.List{}}
-	for _, one := range values(arguments.Values["left_out"]) {
-		wanted.leftOut = append(wanted.leftOut, strings.TrimSpace(rules.String(one)))
+	if wanted.leftOut == nil {
+		wanted.leftOut = php.List{}
 	}
-	document := php.NewObject()
-	name := text("name")
-	if why := claims(name); why != "" {
-		return nil, invalidArgument("name", why), nil
+	document, _ := php.ObjectOf(start)
+	if name := strings.TrimSpace(textIn(arguments, "name")); name != "" {
+		if why := claims(name); why != "" {
+			return nil, invalidArgument("name", why), nil
+		}
+		document.Set("name", name)
 	}
-	if board != nil {
-		wanted.renamed = name != "" && name != board.Name
-		if name == "" {
-			name = board.Name
-		}
+	defaults, _ := php.ObjectOf(document.Values["defaults"])
+	if defaults == nil {
+		defaults = dashboards.Defaults()
 	}
-	document.Set("name", name)
-	var panels []*php.Object
-	layouts := php.Value(nil)
-	if from != nil {
-		if panels, err = panelsOf(from); err != nil {
-			return nil, nil, err
-		}
-		layouts = from.Layouts
-		if from.Defaults != nil {
-			document.Set("defaults", from.Defaults)
-		}
-	}
-	if period := text("period"); period != "" {
-		if board != nil {
-			return nil, invalidArgument("period", "Only a new dashboard is given a period. The person sets this one's with its time range, and saves it."), nil
-		}
-		defaults, _ := php.ObjectOf(document.Values["defaults"])
-		if defaults == nil {
-			defaults = dashboards.Defaults()
-		}
+	if period := textIn(arguments, "period"); period != "" {
 		defaults.Set("range", object("mode", "relative", "preset", period))
-		document.Set("defaults", defaults)
 	}
-	at := func(id string) int {
-		return slices.IndexFunc(panels, func(panel *php.Object) bool { return rules.String(panel.Values["id"]) == id })
+	if refresh := arguments.Values["refresh_seconds"]; refresh != nil {
+		defaults.Set("refresh", php.Int(rules.Whole(refresh)))
 	}
-	var removed []string
-	for i, one := range values(arguments.Values["remove_panels"]) {
-		id := rules.String(one)
-		found := at(id)
-		if found < 0 {
-			return nil, invalidArgument("remove_panels."+strconv.Itoa(i), "The dashboard has no panel with this id."), nil
-		}
-		wanted.panels = append(wanted.panels, object("change", "removed", "id", id, "type", panels[found].Values["type"], "title", panels[found].Values["title"]))
-		panels, removed = slices.Delete(panels, found, found+1), append(removed, id)
+	if zone := textIn(arguments, "timezone"); zone != "" {
+		defaults.Set("timezone", zone)
 	}
-	var added []string
-	for i, one := range values(arguments.Values["panels"]) {
-		asked, _ := php.ObjectOf(one)
-		field := "panels." + strconv.Itoa(i) + "."
-		id, _ := asked.Values["panel_id"].(string)
-		found := -1
-		var was *php.Object
-		if id != "" {
-			if found = at(id); found < 0 {
-				return nil, invalidArgument(field+"panel_id", "The dashboard has no panel with this id."), nil
-			}
-			was = panels[found]
-		}
-		panel, problems, err := composed(ctx, in, asked, was)
-		if err != nil {
-			return nil, nil, err
-		}
-		if len(problems) > 0 {
-			return nil, invalidArgument(field+problems[0].Field, problems[0].Message), nil
-		}
-		happened := "changed"
-		if was == nil {
-			happened = "added"
-			panels, added, wanted.added = append(panels, panel), append(added, rules.String(panel.Values["id"])), append(wanted.added, panel)
-		} else {
-			panels[found] = panel
-		}
-		wanted.panels = append(wanted.panels, object("change", happened, "id", panel.Values["id"], "type", panel.Values["type"], "title", panel.Values["title"]))
+	document.Set("defaults", defaults)
+	if folder, isText := arguments.Values["folder"].(string); isText {
+		document.Set("folder", folder)
 	}
-	if len(wanted.panels) == 0 && !wanted.renamed && (board != nil || from == nil) {
-		return nil, invalidArgument("panels", "Give the panels to add or change, the ones to remove, or a new name."), nil
+	if tags := arguments.Values["tags"]; tags != nil {
+		document.Set("tags", tags)
 	}
-	widgets := php.List{}
-	for _, panel := range panels {
-		widgets = append(widgets, panel)
+	panels, err := panelsOf(document.Values["widgets"])
+	if err != nil {
+		return nil, nil, err
 	}
-	document.Set("widgets", widgets)
-	document.Set("layouts", dashboards.Place(without(layouts, removed), added, false))
-	checked, problems, err := dashboards.Checked(ctx, in, board, document)
+	was := slices.Clone(panels)
+	if refusal, err := a.edit(ctx, in, wanted, document, panels, arguments); err != nil || refusal != nil {
+		return nil, refusal, err
+	}
+	if panels, err = panelsOf(document.Values["widgets"]); err != nil {
+		return nil, nil, err
+	}
+	checked, problems, err := dashboards.Checked(ctx, in, wanted.board, document)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -384,8 +500,208 @@ func (a *workspaceReply) changed(ctx context.Context, in *access.Context, argume
 		return nil, invalidArgument(namedProblem(problems[0], panels)), nil
 	}
 	wanted.document = checked
+	if panels, err = panelsOf(checked.Values["widgets"]); err != nil {
+		return nil, nil, err
+	}
+	fresh := wanted.board == nil && wanted.draft == nil
+	wanted.step, wanted.stepOther = panelChanges(was, panels), documentDiffers(start, checked)
+	if fresh {
+		was = nil
+		if len(panels) == 0 {
+			return nil, invalidArgument("panels", "Give the panels the dashboard shows."), nil
+		}
+	} else if len(wanted.step) == 0 && len(wanted.stepOther) == 0 {
+		return nil, &devices.AgentRefusal{Status: http.StatusConflict, Message: "Nothing changes: the dashboard is already as you asked. Do not say that you changed it. " +
+			"Read it with get_dashboard, and give what is to be different."}, nil
+	}
+	var saved []*php.Object
+	wanted.other = php.List{}
+	if wanted.before != nil {
+		if saved, err = panelsOf(wanted.before.Values["widgets"]); err != nil {
+			return nil, nil, err
+		}
+		wanted.other = documentDiffers(wanted.before, checked)
+	}
+	wanted.panels = panelChanges(saved, panels)
 
 	return wanted, nil, nil
+}
+
+// edit makes the changes to the panels in the document, and gives them their places.
+func (a *workspaceReply) edit(ctx context.Context, in *access.Context, wanted *change, document *php.Object, panels []*php.Object, arguments *php.Object) (*devices.AgentRefusal, error) {
+	at := func(id string) int {
+		return slices.IndexFunc(panels, func(panel *php.Object) bool { return rules.String(panel.Values["id"]) == id })
+	}
+	var removed, added []string
+	for i, one := range values(arguments.Values["remove_panels"]) {
+		id := rules.String(one)
+		found := at(id)
+		if found < 0 {
+			return invalidArgument("remove_panels."+strconv.Itoa(i), "The dashboard has no panel with this id."), nil
+		}
+		panels, removed = slices.Delete(panels, found, found+1), append(removed, id)
+	}
+	type placing struct {
+		id, field string
+		asked     *php.Object
+		several   bool
+	}
+	var places []placing
+	for i, one := range values(arguments.Values["panels"]) {
+		asked, _ := php.ObjectOf(one)
+		field := "panels." + strconv.Itoa(i) + "."
+		var ids []string
+		for _, id := range values(asked.Values["panel_ids"]) {
+			ids = append(ids, rules.String(id))
+		}
+		if id := textIn(asked, "panel_id"); id != "" {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		ids = slices.Compact(ids)
+		place, _ := php.ObjectOf(asked.Values["place"])
+		if len(ids) == 0 {
+			panel, problems, err := a.composed(ctx, in, asked, nil)
+			if err != nil {
+				return nil, err
+			}
+			if len(problems) > 0 {
+				return invalidArgument(field+problems[0].Field, problems[0].Message), nil
+			}
+			id := rules.String(panel.Values["id"])
+			panels, added, wanted.touched = append(panels, panel), append(added, id), append(wanted.touched, id)
+			if place != nil {
+				places = append(places, placing{id, field, place, false})
+			}
+
+			continue
+		}
+		if len(ids) > 1 {
+			for _, name := range []string{"title", "readings", "devices", "text", "automation_uuid"} {
+				if asked.Values[name] != nil {
+					return invalidArgument(field+name, "Give this for one panel at a time."), nil
+				}
+			}
+		}
+		var why panelProblems
+		var fitted int
+		for _, id := range ids {
+			found := at(id)
+			if found < 0 {
+				return invalidArgument(field+"panel_id", "The dashboard has no panel with the id "+id+"."), nil
+			}
+			panel, problems, err := a.composed(ctx, in, asked, panels[found])
+			if err != nil {
+				return nil, err
+			}
+			if len(problems) > 0 {
+				why = problems
+				if len(ids) > 1 {
+					wanted.skipped = append(wanted.skipped, object("id", id, "title", panels[found].Values["title"], "why", problems[0].Message))
+				}
+
+				continue
+			}
+			fitted++
+			panels[found], wanted.touched = panel, append(wanted.touched, id)
+			if place != nil {
+				places = append(places, placing{id, field, place, len(ids) > 1})
+			}
+		}
+		if fitted == 0 {
+			return invalidArgument(field+why[0].Field, why[0].Message), nil
+		}
+	}
+	widgets := php.List{}
+	for _, panel := range panels {
+		widgets = append(widgets, panel)
+	}
+	document.Set("widgets", widgets)
+	layouts := dashboards.Place(without(document.Values["layouts"], removed), added, false)
+	var moves []dashboards.Placement
+	for _, one := range places {
+		to, _ := dashboards.RectOf(layouts, one.id)
+		set := func(name string, into *int64) bool {
+			value := one.asked.Values[name]
+			if value != nil {
+				*into = rules.Whole(value)
+			}
+
+			return value != nil
+		}
+		set("width", &to.Width)
+		set("height", &to.Height)
+		if across, down := set("x", &to.X), set("y", &to.Y); one.several && (across || down) {
+			return invalidArgument(one.field+"place", "Several panels cannot stand in one place. Give only a width and height for them."), nil
+		} else if to.X+to.Width > dashboards.GridColumns {
+			if across {
+				return invalidArgument(one.field+"place", "It must fit 12 columns: x and width together are at most 12."), nil
+			}
+			to.X = dashboards.GridColumns - to.Width
+		}
+		moves = append(moves, dashboards.Placement{ID: one.id, To: to})
+	}
+	document.Set("layouts", dashboards.Arrange(layouts, moves))
+
+	return nil, nil
+}
+
+// panelChanges are the panels added, changed and removed between two dashboards, a changed
+// one with what differs.
+func panelChanges(was, is []*php.Object) php.List {
+	found := php.List{}
+	in := func(panels []*php.Object, panel *php.Object) int {
+		return slices.IndexFunc(panels, func(one *php.Object) bool { return one.Values["id"] == panel.Values["id"] })
+	}
+	one := func(change string, panel *php.Object) *php.Object {
+		return object("change", change, "id", panel.Values["id"], "type", panel.Values["type"], "title", panel.Values["title"])
+	}
+	for _, panel := range is {
+		at := in(was, panel)
+		if at < 0 {
+			found = append(found, one("added", panel))
+		} else if what := panelDiffers(was[at], panel); len(what) > 0 {
+			changed := one("changed", panel)
+			changed.Set("what", what)
+			found = append(found, changed)
+		}
+	}
+	for _, panel := range was {
+		if in(is, panel) < 0 {
+			found = append(found, one("removed", panel))
+		}
+	}
+
+	return found
+}
+
+// documentDiffers is what else is not as it was: the name, what it opens with, where it is
+// listed, and where the panels that are in both stand.
+func documentDiffers(was, is *php.Object) php.List {
+	found := php.List{}
+	add := func(name string, a, b php.Value) {
+		if !alike(a, b) {
+			found = append(found, name)
+		}
+	}
+	add("name", was.Values["name"], is.Values["name"])
+	for name, key := range map[string]string{"period": "range", "refresh": "refresh", "timezone": "timezone"} {
+		add(name, lookup(was.Values["defaults"], key), lookup(is.Values["defaults"], key))
+	}
+	add("folder", was.Values["folder"], is.Values["folder"])
+	add("tags", was.Values["tags"], is.Values["tags"])
+	for _, panel := range values(is.Values["widgets"]) {
+		id := rules.String(lookup(panel, "id"))
+		before, there := dashboards.RectOf(was.Values["layouts"], id)
+		if now, _ := dashboards.RectOf(is.Values["layouts"], id); there && now != before {
+			found = append(found, "places")
+
+			break
+		}
+	}
+	slices.SortFunc(found, func(a, b php.Value) int { return strings.Compare(rules.String(a), rules.String(b)) })
+
+	return found
 }
 
 // namedProblem is a problem of the whole document in words the model can use: the panel by
@@ -421,135 +737,7 @@ func without(layouts php.Value, removed []string) php.Value {
 	return left
 }
 
-// composed is a panel as asked for: a new one, or was with what differs. The bands, colours
-// and names someone gave the readings it keeps stay, and so do its settings when it stays
-// the kind it is.
-func composed(ctx context.Context, in *access.Context, asked, was *php.Object) (*php.Object, []dashboards.Problem, error) {
-	title, _ := asked.Values["title"].(string)
-	title = strings.TrimSpace(title)
-	kind, _ := asked.Values["type"].(string)
-	if title == "" && was == nil {
-		return nil, []dashboards.Problem{{Field: "title", Message: "Give the panel a title."}}, nil
-	}
-	if why := claims(title); why != "" {
-		return nil, []dashboards.Problem{{Field: "title", Message: why}}, nil
-	}
-	var readings []dashboards.Reading
-	for _, one := range values(asked.Values["readings"]) {
-		readings = append(readings, dashboards.Reading{Device: strings.ToLower(rules.String(lookup(one, "device_uuid"))), Parameter: strings.ToLower(rules.String(lookup(one, "parameter_uuid")))})
-	}
-	ask := dashboards.Ask{Kind: kind, Title: title, Readings: readings, Settings: php.NewObject()}
-	if bucket := asked.Values["bucket"]; bucket != nil {
-		ask.Settings.Set("bucket", bucket)
-	}
-	if was == nil {
-		if len(readings) == 0 {
-			return nil, []dashboards.Problem{{Field: "readings", Message: "Name the readings the panel shows."}}, nil
-		}
-		panel, problems, err := dashboards.Compose(ctx, in.OrganizationID, ask)
-
-		return panel, problems, err
-	}
-	is := rules.String(was.Values["type"])
-	if title == "" {
-		ask.Title = rules.String(was.Values["title"])
-	}
-	if kind == "" && len(readings) == 0 && len(ask.Settings.Keys) == 0 {
-		was.Set("title", ask.Title)
-
-		return was, nil, nil
-	}
-	if !slices.Contains(dashboards.ParameterPanels, is) {
-		return nil, []dashboards.Problem{{Field: "panel_id", Message: "Only the title of this panel can be changed here. The person changes the rest in the dashboard's editor."}}, nil
-	}
-	if kind == "" {
-		ask.Kind = is
-	}
-	old := values(lookup(was, "config", "sources"))
-	if len(readings) == 0 {
-		for _, source := range old {
-			ask.Readings = append(ask.Readings, dashboards.Reading{Device: rules.String(lookup(source, "device_uuid")), Parameter: rules.String(lookup(source, "parameter_uuid"))})
-		}
-	}
-	panel, problems, err := dashboards.Compose(ctx, in.OrganizationID, ask)
-	if err != nil || len(problems) > 0 {
-		return nil, problems, err
-	}
-	config, _ := php.ObjectOf(panel.Values["config"])
-	sources := php.List{}
-	for _, source := range values(config.Values["sources"]) {
-		kept := slices.IndexFunc(old, func(one php.Value) bool {
-			return lookup(one, "device_uuid") == lookup(source, "device_uuid") && lookup(one, "parameter_uuid") == lookup(source, "parameter_uuid")
-		})
-		if kept >= 0 {
-			source = old[kept]
-		}
-		sources = append(sources, source)
-	}
-	if is == ask.Kind {
-		settings, _ := php.ObjectOf(was.Values["config"])
-		for _, key := range ask.Settings.Keys {
-			settings.Set(key, ask.Settings.Values[key])
-		}
-		config = settings
-	}
-	config.Set("sources", sources)
-	panel.Set("config", config)
-	panel.Set("id", was.Values["id"])
-	panel.Set("description", was.Values["description"])
-
-	return panel, nil, nil
-}
-
 /* --------------------------------------------------------- where it goes */
-
-// summary is what the proposal keeps of a change, for the card in the portal.
-func (w *change) summary() *php.Object {
-	named := object("uuid", nil, "name", w.document.Values["name"])
-	if w.board != nil {
-		named.Set("uuid", w.board.UUID)
-	}
-
-	return object("dashboard", named, "renamed", w.renamed, "panels", w.panels, "left_out", w.leftOut)
-}
-
-// saveNow saves what only the person sees, and keeps what was done for the conversation.
-func (a *workspaceReply) saveNow(ctx context.Context, in *access.Context, wanted *change) (*devices.AgentResult, *devices.AgentRefusal, error) {
-	var saved *dashboards.Board
-	err := db.Transaction(ctx, func(ctx context.Context) error {
-		if err := lockConversation(ctx, a.conversation.ID); err != nil {
-			return err
-		}
-		if err := a.running(ctx); err != nil {
-			return err
-		}
-		var err error
-		if saved, err = dashboards.SaveChecked(ctx, in, wanted.board, wanted.document, dashboards.AssistantOrigin); err != nil {
-			return err
-		}
-		about, err := a.aboutDashboard(ctx, saved)
-		if err != nil {
-			return err
-		}
-		if _, err := about.supersede(ctx, changeSection, panelsSection); err != nil {
-			return err
-		}
-		if _, err := about.keepDashboardProposal(ctx, &a.run.ID, keptProposal{section: changeSection, status: "applied", revision: saved.Revision,
-			changes: wanted.summary(), result: savedDashboard(saved, wanted.board == nil)}); err != nil {
-			return err
-		}
-
-		return dashboardEvent(ctx, a.conversation.ID, &a.run.ID, saved, wanted.board == nil)
-	})
-	if refusal, err := notSaved(err); refusal != nil || err != nil {
-		return nil, refusal, err
-	}
-	answer := object("saved", true, "created", wanted.board == nil, "dashboard", object("uuid", saved.UUID, "name", saved.Name, "revision", php.Int(saved.Revision)),
-		"changes", wanted.panels, "left_out", wanted.leftOut, "opens_for", "only this person, and those who manage every dashboard, until they share it",
-		"shown_below_your_answer", "The dashboard, with what was left out and a way to undo the change.")
-
-	return &devices.AgentResult{Data: answer, Targets: []string{saved.UUID}}, nil, nil
-}
 
 // notSaved is the refusal for a save that came too late, or the error.
 func notSaved(err error) (*devices.AgentRefusal, error) {
@@ -571,36 +759,81 @@ func dashboardEvent(ctx context.Context, conversation string, run *string, saved
 	return emit(ctx, conversation, run, "dashboard", object("uuid", saved.UUID, "revision", php.Int(saved.Revision), "created", created))
 }
 
-// propose keeps a change for the person to decide.
+// changes is what the proposal keeps of a draft, for the card and the preview in the portal.
+func (w *change) changes(section string, audience dashboards.Audience) (*php.Object, error) {
+	named := object("uuid", nil, "name", w.document.Values["name"])
+	if w.board != nil {
+		named.Set("uuid", w.board.UUID)
+	}
+	kept := object("dashboard", named, "renamed", slices.Contains(w.other, php.Value("name")), "panels", w.panels, "other", w.other, "left_out", w.leftOut, "document", w.document)
+	if section == changeSection {
+		if w.board != nil {
+			kept.Set("audience", audience.Object())
+		}
+
+		return kept, nil
+	}
+	// The editor takes the panels that differ, with what they were: what the person changed in
+	// them meanwhile stays.
+	saved, err := panelsOf(w.before.Values["widgets"])
+	if err != nil {
+		return nil, err
+	}
+	panels, err := panelsOf(w.document.Values["widgets"])
+	if err != nil {
+		return nil, err
+	}
+	widgets, before, removed := php.List{}, php.List{}, php.List{}
+	for _, one := range w.panels {
+		id, is := lookup(one, "id"), func(panel *php.Object) bool { return panel.Values["id"] == lookup(one, "id") }
+		if at := slices.IndexFunc(panels, is); at >= 0 {
+			widgets = append(widgets, panels[at])
+		} else {
+			removed = append(removed, id)
+		}
+		if at := slices.IndexFunc(saved, is); at >= 0 {
+			before = append(before, saved[at])
+		}
+	}
+	kept.Set("widgets", widgets)
+	kept.Set("before", before)
+	kept.Set("removed", removed)
+
+	return kept, nil
+}
+
+// propose keeps the draft for the person to decide, in place of the one that waited.
 func (a *workspaceReply) propose(ctx context.Context, wanted *change, section string, audience dashboards.Audience) (*devices.AgentResult, *devices.AgentRefusal, error) {
-	replaced := false
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	changes, err := wanted.changes(section, audience)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Changed back, there is nothing left to save.
+	same := wanted.board != nil && len(wanted.panels) == 0 && len(wanted.other) == 0
+	about := wanted.about
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		if err := lockConversation(ctx, a.conversation.ID); err != nil {
 			return err
 		}
 		if err := a.running(ctx); err != nil {
 			return err
 		}
-		about, err := a.aboutDashboard(ctx, wanted.board)
-		if err != nil {
+		var err error
+		if about, err = a.aboutDashboard(ctx, wanted.board, wanted.about); err != nil {
 			return err
 		}
-		// Panels for the editor add up: each is its own. A change to save is made on the saved
-		// dashboard, so a later one takes its place.
-		if section == changeSection {
-			if replaced, err = about.supersede(ctx, section); err != nil {
-				return err
-			}
+		if _, err = about.supersede(ctx, section); err != nil {
+			return err
 		}
-		changes := wanted.summary()
-		if section == changeSection {
-			changes.Set("audience", audience.Object())
-			changes.Set("document", wanted.document)
-		} else {
-			changes.Set("widgets", wanted.added)
+		id, status := "", "pending"
+		if same {
+			status = "superseded"
 		}
-		id, err := about.keepDashboardProposal(ctx, &a.run.ID, keptProposal{section: section, status: "pending", revision: wanted.board.Revision, changes: changes})
-		if err != nil {
+		revision := int64(0)
+		if wanted.board != nil {
+			revision = wanted.board.Revision
+		}
+		if id, err = about.keepDashboardProposal(ctx, &a.run.ID, keptProposal{section: section, status: status, revision: revision, changes: changes}); err != nil {
 			return err
 		}
 
@@ -609,34 +842,113 @@ func (a *workspaceReply) propose(ctx context.Context, wanted *change, section st
 	if refusal, err := notSaved(err); refusal != nil || err != nil {
 		return nil, refusal, err
 	}
-	answer := object("saved", false, "dashboard", object("uuid", wanted.board.UUID, "name", wanted.board.Name, "revision", php.Int(wanted.board.Revision)),
-		"changes", wanted.panels, "left_out", wanted.leftOut)
-	if section == changeSection {
-		answer.Set("needs_confirmation", true)
-		answer.Set("others_who_can_open_it", seenBy(audience))
-		answer.Set("replaced_a_change_still_waiting", replaced)
-		answer.Set("shown_below_your_answer", "The change with a button to save it.")
-	} else {
+	wanted.about = about
+
+	return a.answerDraft(ctx, wanted, section, audience, same)
+}
+
+// answerDraft is what the model is told of a draft: what differs from before this call, and
+// the panels it touched as they are now, with their ids.
+func (a *workspaceReply) answerDraft(ctx context.Context, wanted *change, section string, audience dashboards.Audience, same bool) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	dashboard := object("uuid", wanted.uuid(), "name", wanted.document.Values["name"])
+	answer := object("saved", false, "dashboard", dashboard, "changes", wanted.step, "left_out", wanted.leftOut)
+	if len(wanted.stepOther) > 0 {
+		answer.Set("also_changed", wanted.stepOther)
+	}
+	panels, err := panelsOf(wanted.document.Values["widgets"])
+	if err != nil {
+		return nil, nil, err
+	}
+	now, own, outside := php.List{}, php.List{}, php.List{}
+	for _, panel := range panels {
+		id := rules.String(panel.Values["id"])
+		if !slices.Contains(wanted.touched, id) {
+			continue
+		}
+		now = append(now, shownPanel(panel, wanted.document.Values["layouts"]))
+		if chosen, err := a.ownRanges(ctx, panel); err != nil {
+			return nil, nil, err
+		} else if chosen {
+			own = append(own, panel.Values["title"])
+		}
+		if offScale(panel) {
+			outside = append(outside, panel.Values["title"])
+		}
+	}
+	answer.Set("panels", now)
+	if len(own) > 0 {
+		answer.Set("ranges_the_person_did_not_give", own)
+	}
+	if len(outside) > 0 {
+		answer.Set("ranges_outside_the_scale", outside)
+	}
+	if len(wanted.skipped) > 0 {
+		answer.Set("not_changed", wanted.skipped)
+	}
+	var targets []string
+	if wanted.board != nil {
+		targets = []string{wanted.board.UUID}
+		dashboard.Set("revision", php.Int(wanted.board.Revision))
+	}
+	switch {
+	case same:
+		answer.Set("draft_waits", false)
+		answer.Set("shown_below_your_answer", "Nothing: the draft came to what is saved already, so there is nothing to save.")
+	case section == panelsSection:
 		answer.Set("given_to_editor", true)
-		answer.Set("shown_below_your_answer", "The panels with a button that adds them to the person's draft.")
+		answer.Set("shown_below_your_answer", "The changes with a button that puts them in the person's own draft of the dashboard, which they save.")
+	default:
+		answer.Set("draft_waits", true)
+		answer.Set("shown_below_your_answer", "A preview of the dashboard as it will look, with Save and Discard.")
+		if wanted.board == nil {
+			answer.Set("once_saved_opens_for", "only this person, and those who manage every dashboard, until they share it")
+		} else {
+			answer.Set("others_who_can_open_it", seenBy(audience))
+		}
 	}
 
-	return &devices.AgentResult{Data: answer, Targets: []string{wanted.board.UUID}}, nil, nil
+	return &devices.AgentResult{Data: answer, Targets: targets}, nil, nil
+}
+
+// offScale is whether a gauge has a colour range that starts outside its scale.
+func offScale(panel *php.Object) bool {
+	if panel.Values["type"] != "gauge" {
+		return false
+	}
+	least, _ := rules.Numeric(lookup(panel, "config", "min"))
+	most, _ := rules.Numeric(lookup(panel, "config", "max"))
+	for _, source := range values(lookup(panel, "config", "sources")) {
+		for _, threshold := range values(lookup(source, "thresholds")) {
+			if from, _ := rules.Numeric(lookup(threshold, "value")); from < least || from >= most {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 /* ------------------------------------------------- what the conversation keeps */
 
 // aboutDashboard is the conversation through the subject for a dashboard, made when it has
-// none. The general assistant works on dashboards, so its subject stays the latest.
-func (a *workspaceReply) aboutDashboard(ctx context.Context, board *dashboards.Board) (*conversation, error) {
+// none. A dashboard that is not saved yet has the subject of its draft, or gets a new one.
+// The general assistant works on dashboards, so its subject stays the latest.
+func (a *workspaceReply) aboutDashboard(ctx context.Context, board *dashboards.Board, draft *conversation) (*conversation, error) {
+	about := &conversation{ID: a.conversation.ID, OrganizationID: a.conversation.OrganizationID, UserID: a.conversation.UserID, Scope: "dashboard"}
 	views, err := throughEach(ctx, a.conversation.ID)
 	if err != nil {
 		return nil, err
 	}
-	about := &conversation{ID: a.conversation.ID, OrganizationID: a.conversation.OrganizationID, UserID: a.conversation.UserID, Scope: "dashboard", DashboardID: &board.ID}
-	known := slices.IndexFunc(views, func(view conversation) bool {
-		return view.Scope == "dashboard" && view.DashboardID != nil && *view.DashboardID == board.ID
-	})
+	known := -1
+	switch {
+	case board != nil:
+		about.DashboardID = &board.ID
+		known = slices.IndexFunc(views, func(view conversation) bool {
+			return view.Scope == "dashboard" && view.DashboardID != nil && *view.DashboardID == board.ID
+		})
+	case draft != nil:
+		known = slices.IndexFunc(views, func(view conversation) bool { return view.SubjectID == draft.SubjectID })
+	}
 	if known >= 0 {
 		about = &views[known]
 		err = about.used(ctx)
@@ -692,31 +1004,41 @@ func (c *conversation) keepDashboardProposal(ctx context.Context, run *string, k
 // errMoved ends a decision on a change that no longer fits: the proposal is superseded.
 var errMoved = errors.New("the dashboard moved on")
 
-// applyDashboard does what the person approved: it saves the change, or hands the panels to
+// movedOn is what the person is told when their draft no longer fits.
+const movedOn = "This dashboard changed after the draft was made, so the draft was not saved. Ask for the change again."
+
+// applyDashboard does what the person approved: it saves the draft, or hands the panels to
 // their editor. The caller holds the conversation's lock.
-func applyDashboard(ctx context.Context, in *access.Context, c *conversation, proposal *proposalRow) (*php.Object, error) {
-	if c.DashboardUUID == nil {
+func applyDashboard(ctx context.Context, in *access.Context, c *conversation, proposal *proposalRow, run *string) (*php.Object, error) {
+	changes, _ := php.ObjectOf(decoded(proposal.Changes))
+	document, _ := php.ObjectOf(changes.Values["document"])
+	if c.removed() {
 		return nil, refuse(api.Message(http.StatusNotFound, "This dashboard was deleted."))
 	}
-	board, err := dashboards.Find(ctx, in, *c.DashboardUUID)
-	if err != nil {
-		return nil, err
+	var board *dashboards.Board
+	if c.DashboardUUID == nil {
+		if !in.Can(authorization.DashboardCreate) {
+			return nil, refuse(api.Message(http.StatusForbidden, "You may no longer create dashboards."))
+		}
+	} else {
+		var err error
+		if board, err = dashboards.Find(ctx, in, *c.DashboardUUID); err != nil {
+			return nil, err
+		}
+		if board == nil || !board.CanEdit {
+			return nil, refuse(api.Message(http.StatusForbidden, "You may no longer change this dashboard."))
+		}
+		if proposal.Section == panelsSection {
+			return object("dashboard_uuid", board.UUID, "panels", changes.Values["widgets"], "before", changes.Values["before"], "removed", changes.Values["removed"]), nil
+		}
+		audience, err := dashboards.AudienceOf(ctx, in, board)
+		if err != nil {
+			return nil, err
+		}
+		if proposal.DraftRevision == nil || *proposal.DraftRevision != board.Revision || php.EncodeCanonical(audience.Object()) != php.EncodeCanonical(changes.Values["audience"]) {
+			return nil, errMoved
+		}
 	}
-	if board == nil || !board.CanEdit {
-		return nil, refuse(api.Message(http.StatusForbidden, "You may no longer change this dashboard."))
-	}
-	changes, _ := php.ObjectOf(decoded(proposal.Changes))
-	if proposal.Section == panelsSection {
-		return object("dashboard_uuid", board.UUID, "panels", changes.Values["widgets"]), nil
-	}
-	audience, err := dashboards.AudienceOf(ctx, in, board)
-	if err != nil {
-		return nil, err
-	}
-	if proposal.DraftRevision == nil || *proposal.DraftRevision != board.Revision || php.EncodeCanonical(audience.Object()) != php.EncodeCanonical(changes.Values["audience"]) {
-		return nil, errMoved
-	}
-	document, _ := php.ObjectOf(changes.Values["document"])
 	checked, problems, err := dashboards.Checked(ctx, in, board, document)
 	if err != nil {
 		return nil, err
@@ -731,6 +1053,128 @@ func applyDashboard(ctx context.Context, in *access.Context, c *conversation, pr
 	if err != nil {
 		return nil, err
 	}
+	if board == nil {
+		// The draft's subject is about the dashboard from now on.
+		if _, err := db.Exec(ctx, `update public.assistant_subjects set dashboard_id = ?, had_target = true, updated_at = ? where id = ?::uuid`,
+			saved.ID, date.Now(ctx).UTC().Truncate(time.Second), c.SubjectID); err != nil {
+			return nil, err
+		}
+	}
 
-	return savedDashboard(saved, false), dashboardEvent(ctx, c.ID, nil, saved, false)
+	return savedDashboard(saved, board == nil), dashboardEvent(ctx, c.ID, run, saved, board == nil)
+}
+
+// setStatus ends a proposal.
+func setStatus(ctx context.Context, proposal, status string, result *php.Object) error {
+	var kept any
+	if result != nil {
+		kept = php.EncodeStored(result, false)
+	}
+	_, err := db.Exec(ctx, `update public.assistant_proposals set status = ?, result = coalesce(?::json, result), updated_at = ? where id = ?::uuid`,
+		status, kept, date.Now(ctx).UTC().Truncate(time.Second), proposal)
+
+	return err
+}
+
+// decideDraft saves or discards a draft because the person said so in the chat. They have
+// seen it: it is from an earlier answer. One that others see too takes the button, which
+// says who they are.
+func (a *workspaceReply) decideDraft(ctx context.Context, in *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	if invalid := rules.Validate(arguments, [][2]string{{"dashboard_uuid", "required|uuid"}, {"decision", "required|in:save,discard"}}); invalid.Any() {
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+	conflict := func(message string) *devices.AgentRefusal {
+		return &devices.AgentRefusal{Status: http.StatusConflict, Message: message}
+	}
+	found, refusal, err := a.basisOf(ctx, in, rules.String(arguments.Values["dashboard_uuid"]))
+	if err != nil || refusal != nil {
+		return nil, refusal, err
+	}
+	save := rules.String(arguments.Values["decision"]) == "save"
+	if found.board != nil && a.isEditing(found.board.UUID) {
+		return nil, conflict("The person has this dashboard open with changes that are not saved. They put the panels in with the button below the draft, and save in the editor."), nil
+	}
+	var answer *php.Object
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		if err := lockConversation(ctx, a.conversation.ID); err != nil {
+			return err
+		}
+		if err := a.running(ctx); err != nil {
+			return err
+		}
+		if found.about == nil {
+			refusal = conflict("No draft of this dashboard waits. What is saved stays as it is.")
+
+			return nil
+		}
+		about, err := found.about.again(ctx)
+		if err != nil || about == nil {
+			return cmpErr(err)
+		}
+		kept, err := about.latestDraft(ctx, changeSection)
+		if err != nil {
+			return err
+		}
+		if kept == nil || kept.Status != "pending" {
+			refusal = conflict("This draft does not wait any more. Read it with get_dashboard; draft it again if the person still wants it.")
+
+			return nil
+		}
+		if kept.RunID != nil && *kept.RunID == a.run.ID {
+			refusal = conflict("The person has not seen this draft yet. Tell them what it shows, and that they can look at it, ask for changes, and save or discard it.")
+
+			return nil
+		}
+		if !save {
+			answer = object("saved", false, "discarded", true)
+			if err := setStatus(ctx, kept.ID, "dismissed", nil); err != nil {
+				return err
+			}
+
+			return emit(ctx, a.conversation.ID, &a.run.ID, "proposal", object("proposal_id", kept.ID))
+		}
+		if found.board != nil {
+			audience, err := dashboards.AudienceOf(ctx, in, found.board)
+			if err != nil {
+				return err
+			}
+			if !audience.Alone() {
+				refusal = conflict("Others can open this dashboard, so the person saves it with the button below the draft, which says who they are. Tell them so.")
+
+				return nil
+			}
+		}
+		proposal, err := proposalByID(ctx, kept.ID, true)
+		if err != nil || proposal == nil {
+			return cmpErr(err)
+		}
+		done, err := applyDashboard(ctx, in, about, proposal, &a.run.ID)
+		if errors.Is(err, errMoved) {
+			refusal = conflict(movedOn)
+
+			return setStatus(ctx, kept.ID, "superseded", nil)
+		}
+		if err != nil {
+			return err
+		}
+		if err := setStatus(ctx, kept.ID, "applied", done); err != nil {
+			return err
+		}
+		answer = object("saved", true, "dashboard", object("uuid", done.Values["dashboard_uuid"], "name", done.Values["name"], "revision", done.Values["revision"]))
+
+		return emit(ctx, a.conversation.ID, &a.run.ID, "proposal", object("proposal_id", kept.ID))
+	})
+	if refused := answerIn(err); refused != nil {
+		said, _ := php.Decode(refused.Body)
+
+		return nil, conflict(rules.String(lookup(said, "message"))), nil
+	}
+	if late, err := notSaved(err); late != nil || err != nil {
+		return nil, late, err
+	}
+	if refusal != nil {
+		return nil, refusal, nil
+	}
+
+	return &devices.AgentResult{Data: answer}, nil, nil
 }

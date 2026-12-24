@@ -896,8 +896,14 @@ func Show(r *web.Request) *web.Response {
 			empty := "[]"
 			p.Changes, p.Before, p.Evidence, p.Diagnostics, p.Result = &empty, nil, &empty, &empty, nil
 		}
+		changes := decoded(p.Changes)
+		if document, isObject := php.ObjectOf(changes); isObject && p.Status != "pending" && (p.Section == changeSection || p.Section == panelsSection) {
+			// Only a draft that waits is shown as the dashboard it would be.
+			document.Delete("document")
+			changes = document
+		}
 		proposalList = append(proposalList, object("id", p.ID, "section", p.Section, "summary", p.Summary, "status", p.Status,
-			"draft_revision", p.DraftRevision, "content_hash", p.ContentHash, "changes", decoded(p.Changes), "before", decoded(p.Before),
+			"draft_revision", p.DraftRevision, "content_hash", p.ContentHash, "changes", changes, "before", decoded(p.Before),
 			"evidence", decoded(p.Evidence), "diagnostics", decoded(p.Diagnostics), "result", decoded(p.Result), "created_at", stampOrNull(p.CreatedAt),
 			"subject_id", subjectOr(p.SubjectID)))
 	}

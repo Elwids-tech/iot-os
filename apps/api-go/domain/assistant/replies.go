@@ -94,7 +94,8 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 	}
 	switch a.conversation.Scope {
 	case "help":
-		agent = &workspaceAgent{Class: generalClass, MaxSteps: 10, MaxTokens: 3000, Timeout: 90 * time.Second,
+		// A dashboard of twenty panels with their colour ranges is written in one call.
+		agent = &workspaceAgent{Class: generalClass, MaxSteps: 14, MaxTokens: 8000, Timeout: 90 * time.Second,
 			Options: generalOptions, Tools: []tool{guidesTool(a)}, Messages: a.generalMessages, Instructions: a.generalInstructions}
 	case "profile":
 		agent = &workspaceAgent{Class: `App\Domain\Assistant\Agents\ProfileAssistant`, MaxSteps: 5, MaxTokens: 1800, Timeout: 90 * time.Second,
@@ -163,11 +164,11 @@ type piece struct{ message, delta string }
 // noteLength is the most a model writes to itself before it looks something up.
 const noteLength = 300
 
-// lookups are the tools that only read, and the one that saves a dashboard. A line written
+// lookups are the tools that only read, and those that work on a draft. A line written
 // before one of them is the model's note to itself ("same profile, so check the other"),
 // never its answer: that comes after.
 var lookups = []string{guidesToolName, "get_overview", findDevicesTool, "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts",
-	listSitesTool, compareTool, listDashboardsTool, getDashboardTool, saveDashboardTool}
+	listSitesTool, compareTool, listDashboardsTool, getDashboardTool, draftDashboardTool, decideDraftTool, findItemsTool}
 
 // wholeAnswer goes with what a tool that is often the last one answers. Claude's API keeps
 // what the model writes between two tool calls to itself, so it is not in the answer.
