@@ -59,17 +59,19 @@ A reply gains `page_context` as it was kept, with names, and `used`: what its to
 
 - `dashboard_change`: `approve` checks the person, the document, the revision and who can open
   the dashboard again, then saves. 409 when the dashboard or its audience is no longer what
-  the person was shown; the proposal is then `superseded`. A change saved without asking is
-  kept as one already `applied`.
-- `dashboard_panels`: `approve` returns the panels with new ids for the editor. Nothing is
-  saved.
+  the person was shown; the proposal is then `superseded`.
+- `dashboard_panels`: `approve` returns the panels for the editor. Nothing is saved.
 
 Both belong to the dashboard's subject, with `changes`: `dashboard` `{uuid, name}` (`uuid` null
 in one saved as new), `renamed`, `panels` `[{change: added | changed | removed, id, type,
-title}]` and `left_out`; a `dashboard_change` that waits also `audience: {everyone, people,
-roles}`, by name, and `document`; a `dashboard_panels` the new `widgets`. The `result` of a save
-is `{dashboard_uuid, name, revision, created}`, of panels `{dashboard_uuid, panels}`. No reply
-follows a decision: the assistant is told with the person's next message.
+title, what?}]` (`what` names the parts of a changed panel that differ, such as `ranges`),
+`other` (`name`, `period`, `refresh`, `timezone`, `folder`, `tags`, `places`) and `left_out`.
+One that waits also has `document`, the whole dashboard as it would be; a `dashboard_change`
+of one others can open `audience: {everyone, people, roles}`, by name; and a
+`dashboard_panels` the new and changed `widgets`, `before` (the changed ones as they were) and
+`removed` (ids). The `result` of a save is `{dashboard_uuid, name, revision, created}`, of
+panels `{dashboard_uuid, panels, before, removed}`. No reply follows a decision: the assistant
+is told with the person's next message.
 
 Undo is the existing `dashboards/{d}/revisions/{number}/restore`.
 

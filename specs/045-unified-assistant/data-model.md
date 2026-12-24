@@ -141,7 +141,8 @@ the person wrote, as they stand in the text.
 
 - `dashboard_revisions.origin` takes `assistant` (the column exists).
 - `assistant_proposals.section` takes `dashboard_change` (saved on confirmation) and
-  `dashboard_panels` (given to the editor). Both go `pending` → `applied`, `dismissed` or
+  `dashboard_panels` (given to the editor). `changes.document` holds the draft until it is
+  decided. Both go `pending` → `applied`, `dismissed` or
   `superseded`, and `draft_revision` holds the dashboard's revision.
 - `assistant_runs.feature_request` (new, jsonb): `category`, `title` and `body` of the request a
   reply offers its person to edit and send. Deleted with the conversation.

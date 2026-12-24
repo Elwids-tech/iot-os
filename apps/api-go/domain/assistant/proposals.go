@@ -382,7 +382,7 @@ func Decide(r *web.Request) *web.Response {
 			return err
 		}
 		if c.Scope == "dashboard" {
-			done, err := applyDashboard(ctx, in, c, fresh)
+			done, err := applyDashboard(ctx, in, c, fresh, nil)
 			if moved = errors.Is(err, errMoved); moved {
 				_, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where id = ?::uuid`, at, fresh.ID)
 
@@ -407,7 +407,7 @@ func Decide(r *web.Request) *web.Response {
 		return answered(r, err)
 	}
 	if moved {
-		return api.Message(http.StatusConflict, "This dashboard changed after the change was prepared, so it was not saved. Ask for it again.")
+		return api.Message(http.StatusConflict, movedOn)
 	}
 	if c.Scope == "dashboard" {
 		// Nothing goes on by itself: what the person decided is told with their next message.

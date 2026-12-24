@@ -1,12 +1,7 @@
-import { useState } from "react"
-import { useQuery } from "@tanstack/react-query"
-import type { AssistantNamedThing } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@iot-os/ui/components/popover"
-import { SearchableSelect } from "@iot-os/ui/components/searchable-select"
-import { AtSignIcon, EyeIcon, EyeOffIcon, XIcon } from "lucide-react"
-import { api } from "../lib/api"
-import { filterKey, inWords, kindName, MENTION_LIMIT, RANGE_KEY, thingKey, type PageView } from "./pageContext"
+import { EyeIcon, EyeOffIcon, XIcon } from "lucide-react"
+import { filterKey, inWords, kindName, RANGE_KEY, thingKey, type PageView } from "./pageContext"
 import { useAssistant } from "./session"
 
 type Part = { key: string; kind: string; name: string }
@@ -91,74 +86,6 @@ export function PageContextBar() {
         <Button type="button" variant="outline" size="sm" className="self-start" disabled={busy} onClick={() => void share(false)}>
           Stop sharing this page
         </Button>
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-const option = (thing: AssistantNamedThing) => ({ value: thingKey(thing), label: `${thing.name} · ${kindName(thing)}`, thing })
-
-/** Adds a device, place or dashboard to the message by searching for it (FR-011). */
-export function AddToMessage() {
-  const { org, draft, mention, availability } = useAssistant()
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState("")
-  const words = search.trim()
-  // Someone who may not see one kind still finds the others.
-  const found = useQuery({
-    queryKey: ["assistant-mention", org, words],
-    enabled: open,
-    queryFn: async () => {
-      const [devices, places, dashboards] = await Promise.allSettled([
-        api.devices(org, { search: words, lifecycle: "current", per_page: 10 }),
-        words ? api.searchEntities(org, words) : api.entities(org),
-        api.dashboards(org),
-      ])
-      const wanted = words.toLowerCase()
-      return [
-        ...(devices.status === "fulfilled" ? devices.value.data.map(({ uuid, name }) => option({ kind: "device", uuid, name })) : []),
-        ...(places.status === "fulfilled" ? places.value.data.slice(0, 10).map(({ uuid, name }) => option({ kind: "entity", uuid, name })) : []),
-        ...(dashboards.status === "fulfilled"
-          ? dashboards.value
-              .filter((one) => one.name.toLowerCase().includes(wanted))
-              .slice(0, 10)
-              .map(({ uuid, name }) => option({ kind: "dashboard", uuid, name }))
-          : []),
-      ]
-    },
-  })
-  const taken = draft.mentions.map(thingKey)
-  const options = (found.data ?? []).filter((one) => !taken.includes(one.value))
-  const full = taken.length >= MENTION_LIMIT
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          aria-label="Add a device, place or dashboard"
-          title={full ? `At most ${MENTION_LIMIT} with one message` : "Add a device, place or dashboard"}
-          disabled={!availability?.enabled || full}
-        >
-          <AtSignIcon />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-80 max-w-[calc(100vw-2rem)]" aria-label="Add to the message">
-        <SearchableSelect
-          label="Device, place or dashboard"
-          value=""
-          placeholder="Choose what to ask about"
-          options={options}
-          search={search}
-          onSearchChange={setSearch}
-          loading={found.isPending}
-          onChange={(value) => {
-            const chosen = options.find((one) => one.value === value)
-            if (chosen) mention(chosen.thing)
-            setOpen(false)
-          }}
-        />
       </PopoverContent>
     </Popover>
   )

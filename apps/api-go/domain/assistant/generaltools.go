@@ -14,7 +14,10 @@ import (
 	"app/domain/access"
 	"app/domain/adapters"
 	"app/domain/agents"
+	"app/domain/authorization"
+	"app/domain/dashboards"
 	"app/domain/devices"
+	"app/support/api"
 	"app/support/php"
 	"app/support/rules"
 	"app/support/settings"
@@ -133,7 +136,7 @@ func (a *workspaceReply) read(ctx context.Context, name string, run reads, given
 	}
 	// Which devices are offline is a state too.
 	if !on && (name != findDevicesTool && name != listSitesTool || lookup(arguments, "presence") != nil) {
-		return a.readingsOff(ctx)
+		return a.readingsOff(ctx, name, arguments)
 	}
 	result, refused, err := a.asPerson(ctx, name, run, arguments)
 	if err != nil || refused != "" {
@@ -247,15 +250,41 @@ func (a *workspaceReply) reported(ctx context.Context, name string, err error) e
 	return err
 }
 
-func (a *workspaceReply) readingsOff(ctx context.Context) (string, error) {
+// namesOnly says with a refusal what the names of a device's readings are for.
+const namesOnly = "The names and units of this device's readings, without their values. Use them for draft_dashboard, which works as always: the person sees the values in the draft. Colour ranges can only come from what is usual for such a reading, so say that."
+
+func (a *workspaceReply) readingsOff(ctx context.Context, name string, arguments *php.Object) (string, error) {
 	in := access.In(ctx)
 	changes, err := agents.CanManage(ctx, in.User, in.OrganizationID)
 	if err != nil {
 		return "", err
 	}
 
-	return php.EncodeFlags(object("error", "Looking up stored readings, states and alerts is turned off for this organization, because they would go to the AI provider. Someone who may update the organization turns it on under Settings, AI apps.",
-		"code", "readings_off", "this_person_may_turn_it_on", changes), true, true), nil
+	refusal := object("error", "Looking up stored readings, states and alerts is turned off for this organization, because they would go to the AI provider. Someone who may update the organization turns it on under Settings, AI apps.",
+		"code", "readings_off", "this_person_may_turn_it_on", changes)
+	// What a device measures is no reading, and a dashboard is drafted from it.
+	if name == "get_device_health" {
+		names, err := a.readingNames(ctx, rules.String(arguments.Values["device_uuid"]))
+		if err != nil {
+			return "", a.reported(ctx, name, err)
+		}
+		if len(names) > 0 {
+			refusal.Set("readings", names)
+			refusal.Set("what_these_are", namesOnly)
+		}
+	}
+
+	return php.EncodeFlags(refusal, true, true), nil
+}
+
+// readingNames are what the device measures, for a person who may see it.
+func (a *workspaceReply) readingNames(ctx context.Context, device string) (php.List, error) {
+	in, refused, err := workerAccess(ctx, a.conversation)
+	if err != nil || refused != nil || !in.Can(authorization.DeviceView) || !api.IsUUID(device) {
+		return nil, err
+	}
+
+	return dashboards.ReadingsOf(ctx, a.conversation.OrganizationID, device)
 }
 
 // refusedRead is a refusal as the model is told of it, with a code its prompt explains.

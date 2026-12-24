@@ -404,6 +404,10 @@ func converse(outer context.Context, c chat) (*turnTaken, error) {
 	return taken, nil
 }
 
+// renamedTools are tools an earlier release had, with the one that does it now: the model
+// may call one it remembers from the conversation.
+var renamedTools = map[string]string{"save_dashboard": draftDashboardTool}
+
 // run runs the tools a step called: one that needs a person waits, and none runs after
 // the last step.
 func (c *chat) run(ctx context.Context, taken *turnTaken, step *takenStep, final bool) error {
@@ -416,7 +420,7 @@ func (c *chat) run(ctx context.Context, taken *turnTaken, step *takenStep, final
 		switch {
 		case handler != nil && handler.Approval:
 			taken.pending = append(taken.pending, call)
-		case handler == nil && !final:
+		case handler == nil && !final && renamedTools[call.Name] == "":
 			return &Failure{message: "Tool [" + call.Name + "] not found."}
 		default:
 			ready = append(ready, call)
@@ -424,7 +428,9 @@ func (c *chat) run(ctx context.Context, taken *turnTaken, step *takenStep, final
 	}
 	for _, call := range ready {
 		outcome := toolOutcome{Call: call, Result: maxStepsReached, Failed: true}
-		if !final {
+		if now := renamedTools[call.Name]; !final && now != "" {
+			outcome.Result = "There is no tool named " + call.Name + " any more. Use " + now + "."
+		} else if !final {
 			answer, err := toolNamed(c.Tools, call.Name).Handle(ctx, call.Arguments)
 			if err != nil {
 				return err

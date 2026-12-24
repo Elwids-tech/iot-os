@@ -68,18 +68,37 @@ export type AssistantProposal = {
 }
 /** Who can open a dashboard, other than the person: everyone in the organization, or these. */
 export type AssistantAudience = { everyone: boolean; people: string[]; roles: string[] }
-/** What a change to a dashboard does. `uuid` is null in one saved as new: its result names it. */
+/** The dashboard as it would be, while the draft waits. */
+export type AssistantDashboardDocument = Pick<import("./dashboards").Dashboard, "name" | "widgets" | "layouts" | "defaults"> &
+  Partial<Pick<import("./dashboards").Dashboard, "folder" | "tags">>
+/** What a draft does to a dashboard. `uuid` is null for a new one: its result names it once it is saved. */
 export type AssistantDashboardChange = {
   dashboard: { uuid: string | null; name: string }
   renamed: boolean
-  panels: { change: "added" | "changed" | "removed"; id: string; type: import("./dashboards").DashboardWidget["type"]; title: string }[]
+  panels: {
+    change: "added" | "changed" | "removed"
+    id: string
+    type: import("./dashboards").DashboardWidget["type"]
+    title: string
+    /** Which parts of a changed panel differ, such as "ranges". */
+    what?: string[]
+  }[]
+  /** What else differs: "name", "period", "refresh", "timezone", "folder", "tags" or "places". */
+  other?: string[]
   /** Parts of what was asked for that no panel shows. */
   left_out: string[]
+  document?: AssistantDashboardDocument
 }
 export type AssistantDashboardSaved = { dashboard_uuid: string; name: string; revision: number; created: boolean }
+/** Panels for the editor: how they become, how the changed ones were, and the ids of the removed. */
+export type AssistantPanelChanges = {
+  widgets: import("./dashboards").DashboardWidget[]
+  before?: import("./dashboards").DashboardWidget[] | null
+  removed?: string[] | null
+}
 /**
- * A dashboard saved from the conversation, a change that waits because others can open it
- * (`dashboard_change`), or panels for the one open in its editor (`dashboard_panels`).
+ * A dashboard drafted in the conversation, or a change to one (`dashboard_change`), which the
+ * person saves or discards, or panels for the one open in its editor (`dashboard_panels`).
  * `changes` is an empty list once the person may no longer open the dashboard.
  */
 export type AssistantDashboardProposal = Omit<AssistantProposal, "section" | "changes" | "before" | "evidence" | "diagnostics" | "result"> &
@@ -91,7 +110,7 @@ export type AssistantDashboardProposal = Omit<AssistantProposal, "section" | "ch
       }
     | {
         section: "dashboard_panels"
-        changes: (AssistantDashboardChange & { widgets: import("./dashboards").DashboardWidget[] }) | []
+        changes: (AssistantDashboardChange & AssistantPanelChanges) | []
         result: { dashboard_uuid: string; panels: import("./dashboards").DashboardWidget[] } | null
       }
   )

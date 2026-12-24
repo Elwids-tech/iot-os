@@ -30,9 +30,23 @@ conversation, `continueHere` for the latest one about the page's own item.
 Beside a page, the line above the message box says in words what goes with a message: the
 item open on the page, what is ticked, the period and the filters. Opening it lists each part
 with **Leave out**, and **Stop sharing this page**. Both last for the conversation: the server
-keeps `share_page` with it and then ignores the page, whatever is sent. The **@** button adds
-up to 10 devices, places and dashboards to one message by searching for them, also while the
-page is not shared.
+keeps `share_page` with it and then ignores the page, whatever is sent.
+
+### Naming things with @
+
+Typing **@** in the message box, or its button, lists what the person can name: devices,
+automations, dashboards, places, device profiles, data sources and gateways, found by the
+person's own directories ([`mentionable.ts`](../../apps/portal/src/assistant/mentionable.ts)).
+The name goes into the text, and the item itself goes with the message, so two of the same
+name are told apart. Up to 10 go with one message, also while the page is not shared.
+
+A name has a tag, its text and outline in one colour, only while it stands for something that is really there
+([`mentions.ts`](../../apps/portal/src/assistant/mentions.ts)). A name written out or pasted
+becomes a tag once the directories know exactly one thing of that name; any other "@" stays
+text, and so does a name that is changed. Backspace behind a tag takes all of it. In a sent
+message the tag is a link to the item, and only what the server found for the person has one. The assistant gets kind, name and UUID and uses the item without
+searching: it can report on it, compare several, put them on a dashboard, or open the
+automation or data source to work on.
 
 A page says what it shows with `usePageContext()`
 ([`pageContext.ts`](../../apps/portal/src/assistant/pageContext.ts)); a tab with a period of
@@ -75,21 +89,34 @@ may no longer open leaves only the title.
 
 ### Dashboards from the conversation
 
-Asked to keep what it showed, the assistant saves a dashboard as the person, with the
-dashboards' own checks ([saving](dashboards.md)). The rules are the server's, in
-[`dashboardtools.go`](../../apps/api-go/domain/assistant/dashboardtools.go):
+Asked for a dashboard, or for a change to one, the assistant **drafts** it. The person sees it
+as it will look, with its readings, and saves or discards it, or asks for more
+([ADR-069](../adr/ADR-069-assistant-drafts-dashboards.md)). The rules are the server's, in
+[`dashboardtools.go`](../../apps/api-go/domain/assistant/dashboardtools.go) and
+[`dashboardpanels.go`](../../apps/api-go/domain/assistant/dashboardpanels.go):
 
-- A new dashboard, and a change to one only the person and people who manage dashboards can
-  open, is saved at once. The card names its panels and what is **Not on the dashboard**,
-  with **Open**, **Share** (the dashboard's own dialog) and, while the assistant's version is
-  the latest, **Undo this change**, which restores the version before it. A new one opens on
-  the period the conversation showed, or the last 6 hours when it showed none.
-- A change to a dashboard others can open waits, names who will see it, and is saved with
-  **Save change**. If the dashboard changed in the meantime, nothing is saved.
-- While the dashboard has unsaved edits on the person's screen, new panels join that draft
-  (**Add to your draft**) and the person saves them.
-- On the assistant's own page the dashboard stands beside the conversation from 1280 px, read
-  only. Between 1280 and 1535 px the list of conversations then opens from its button.
+- It can set everything the panel editor can, on every kind of panel: readings and their
+  names, decimals, scale, colours, colour ranges, state colours, texts, the item a panel is
+  about, size and place, and the dashboard's name, period, refresh, folder and tags. A setting
+  a kind of panel does not have is refused with the ones it has.
+- The answer it gets names what really differs, panel by panel. It says only that, and the
+  card lists the same.
+- The card has **Preview**, **Save** and **Discard**, who can open the dashboard and what is
+  **Not on the dashboard**. On the assistant's own page the draft stands beside the
+  conversation from 1280 px, and changes there as the person asks for more. Between 1280 and
+  1535 px the list of conversations then opens from its button. Controls on a draft send
+  nothing.
+- "Save it" in the chat saves a draft the person saw with an earlier answer. When others can
+  open the dashboard only the button does, because it names them.
+- The save makes the dashboards' own checks ([saving](dashboards.md)). If the dashboard, or
+  who can open it, changed in the meantime, nothing is saved.
+- Once saved, the card has **Open**, **Share** (the dashboard's own dialog) and, while the
+  assistant's version is the latest, **Undo this change**, which restores the version before
+  it. A new one is private, and opens on the period the conversation showed, or the last 6
+  hours when it showed none.
+- While the dashboard has unsaved edits on the person's screen, new, changed and removed
+  panels join those (**Put into your draft**, with **Undo**), and the person saves them. Of a
+  changed panel only what the assistant changed is taken.
 - What no panel can do is counted without the person's words, and can become a feature
   request the person edits and sends.
 
@@ -143,6 +170,8 @@ These hold for every kind of work:
   assistant**, which names the provider; `PUT readings`; audited as
   `assistant.readings_enabled` and `assistant.readings_disabled`). While it is off the tools
   answer `readings_off` before any query, `find_devices` leaves out presence and last seen,
+  `get_device_health` gives only the names and units of the readings, so that a dashboard can
+  still be drafted,
   and alerts and filters of the page stay out of the message. It is read at every call, so
   turning it off stops a reply under way. What a person hands over (files, samples, a run
   they ask about) is not covered.

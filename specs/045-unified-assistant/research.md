@@ -326,6 +326,35 @@ release, so people who ask together wait for each other: with four at once and o
 first chart took 14.6 s in the middle. A provider account without credits gives people the
 same message as any other failure.
 
+## R14. Everyday requests for dashboards, and "@"
+
+**Decision**: What the platform stores leads: the script reads the draft itself, not only the
+answer, and says so when the answer claims more (`tooling/verify-assistant-answers.mjs`,
+2026-12-24, `claude-sonnet-5-5`; most questions three times).
+
+| Asked | Requests |
+|---|---|
+| A dashboard, then changes to it: colour ranges, own limits, scale, colours of lines and states, names, places, period, remove, bring back, larger, another kind of panel | 15 |
+| Decide in words: save it, throw it away, "is this saved?"; share and delete, which stay the person's | 5 |
+| A dashboard others open: changed, saving refused in words; changed in its open editor | 3 |
+| In Spanish; what a panel can do | 2 |
+| Something named with "@": one of two devices called Fan 1, a profile, a place, an automation, a dashboard, only the name, a command (refused) | 16 |
+| A name without a tag, there and not there | 2 |
+| While readings are off | 2 |
+
+What was wrong, and what changed it:
+
+| Fault | Change |
+|---|---|
+| "The guides don't describe how a gauge looks", asked what it can change | The instructions: it answers from what `draft_dashboard` can set |
+| No dashboard at all while readings are off, the default | `get_device_health` gives the names and units of the readings with its refusal |
+| "@pump 1" written by hand looked like a tag and was none | Only what is really there is a tag (FR-011) |
+
+**Result**: 125 of 126 answers passed. The other was right and the script wrong: it took
+"because" in "I chose energy because…" for a cause. No answer said that a draft was saved. A new
+dashboard took 9 to 23 s and $0.02 to $0.09, a change 3 to 10 s and $0.01 to $0.03; all of it
+$2.34. A person should still judge the wording (quickstart 16).
+
 ## Not decided here
 
 The provider has newer models than the ones the platform lists. Listing them is a separate

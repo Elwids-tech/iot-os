@@ -10,13 +10,15 @@ import {
 } from "@iot-os/ui/components/attachment"
 import { Badge } from "@iot-os/ui/components/badge"
 import { Button } from "@iot-os/ui/components/button"
-import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@iot-os/ui/components/input-group"
+import { InputGroupAddon } from "@iot-os/ui/components/input-group"
 import { cn } from "@iot-os/ui/lib/utils"
-import { ArrowUpIcon, FileTextIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react"
+import { ArrowUpIcon, AtSignIcon, FileTextIcon, PaperclipIcon, SquareIcon, XIcon } from "lucide-react"
 import { RequestError } from "../components/forms"
 import { conversationCost, formatCost } from "./cost"
-import { AddToMessage, PageContextBar } from "./PageContextBar"
-import { thingKey } from "./pageContext"
+import { mayMention, tagsIn } from "./mentions"
+import { MessageBox, type MessageBoxHandle } from "./MessageBox"
+import { PageContextBar } from "./PageContextBar"
+import { MENTION_LIMIT } from "./pageContext"
 import { useAssistant } from "./session"
 import { latestSubject, type WorkKind } from "./work"
 
@@ -54,7 +56,7 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
   const session = useAssistant()
   const { detail, draft, updateDraft, availability, about, attached, evidence, active, busy, uploading } = session
   const file = useRef<HTMLInputElement>(null)
-  const box = useRef<HTMLTextAreaElement>(null)
+  const box = useRef<MessageBoxHandle>(null)
   const latest = latestSubject(detail)
   const kind: WorkKind =
     about?.kind ?? (attached || evidence?.value.kind === "execution" ? "automation" : latest && latest.kind !== "dashboard" ? latest.kind : "general")
@@ -64,6 +66,7 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
   // An automation's request is its draft and what it names; files are not read for it.
   const files = kind !== "automation"
   const chosen = detail?.sources.filter((source) => draft.sources.includes(source.id)) ?? []
+  const mayTag = mayMention(tagsIn(draft.text, draft.mentions))
   const cost = conversationCost(detail?.runs)
 
   // Chosen work often brings an example to edit, so the message box takes over.
@@ -154,29 +157,20 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
         className="flex flex-col gap-1"
       >
         <PageContextBar />
-        <InputGroup className="rounded-xl">
-          <InputGroupTextarea
-            ref={box}
-            aria-label="Message the assistant"
-            placeholder={
-              evidence
-                ? "Ask why a step, action or reading came out this way…"
-                : kind === "general" && session.readings
-                  ? "Ask what is going on, or describe what you want set up…"
-                  : placeholders[kind]
-            }
-            value={draft.text}
-            rows={roomy ? 3 : 2}
-            maxLength={8000}
-            className="px-3 pt-3"
-            onChange={(event) => updateDraft({ text: event.target.value })}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                if (!unavailable) void session.send()
-              }
-            }}
-          />
+        <MessageBox
+          ref={box}
+          placeholder={
+            evidence
+              ? "Ask why a step, action or reading came out this way…"
+              : kind === "general" && session.readings
+                ? "Ask what is going on, or describe what you want set up. Type @ to name something…"
+                : placeholders[kind]
+          }
+          rows={roomy ? 3 : 2}
+          onSend={() => {
+            if (!unavailable) void session.send()
+          }}
+        >
           <InputGroupAddon align="block-end" className="items-end">
             <Button
               type="button"
@@ -189,7 +183,17 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
             >
               <PaperclipIcon />
             </Button>
-            <AddToMessage />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label="Name a device, an automation or anything else"
+              title={mayTag ? "Name a device, an automation or anything else (@)" : `At most ${MENTION_LIMIT} with one message`}
+              disabled={!enabled || !mayTag}
+              onClick={() => box.current?.mention()}
+            >
+              <AtSignIcon />
+            </Button>
             <div className={cn("mr-auto flex min-w-0 flex-1 flex-wrap items-center gap-1.5 self-center text-meta font-normal")}>
               {attached && (
                 <Chip label="the open draft" onRemove={session.dropAttached}>
@@ -206,15 +210,6 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
                   {evidence.label}
                 </Chip>
               )}
-              {draft.mentions.map((thing) => (
-                <Chip
-                  key={thingKey(thing)}
-                  label={thing.name}
-                  onRemove={() => updateDraft({ mentions: draft.mentions.filter((one) => thingKey(one) !== thingKey(thing)) })}
-                >
-                  {thing.name}
-                </Chip>
-              ))}
               {chosen.map((source) => (
                 <Chip
                   key={source.id}
@@ -242,7 +237,7 @@ export function Composer({ roomy = false }: { roomy?: boolean }) {
               </Button>
             )}
           </InputGroupAddon>
-        </InputGroup>
+        </MessageBox>
       </form>
       <p className="text-meta text-muted-foreground">
         Never paste credentials here. What you ask, with its files and drafts{session.readings && " and what it looks up"}, goes to{" "}

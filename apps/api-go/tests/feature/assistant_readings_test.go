@@ -103,6 +103,10 @@ func Test_assistant_reads_nothing_while_readings_are_off(t *testing.T) {
 			t.Errorf("%s answered %s", calls[i].name, answer)
 		}
 	}
+	// What the meter measures is named, for a dashboard; what it measured is not.
+	if !strings.Contains(given[1], `"readings":[{"parameter_uuid":"`+calls[2].with["parameter_uuid"].(string)) || strings.Contains(given[1], `"value"`) || strings.Contains(given[1], "_at") {
+		t.Errorf("get_device_health answered %s", given[1])
+	}
 	if !strings.Contains(given[6], `"name":"Board meter"`) || strings.Contains(given[6], "presence") || strings.Contains(given[6], "last_seen_at") || strings.Contains(given[6], "03:04:05") {
 		t.Errorf("find_devices answered %s", given[6])
 	}

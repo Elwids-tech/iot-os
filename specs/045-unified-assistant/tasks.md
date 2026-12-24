@@ -204,6 +204,15 @@ figures the platform calculated.
 - [x] T089 [US5] Accept panels into the undoable draft in apps/portal/src/dashboards/DashboardWorkspace.tsx, and publish `editing`
 - [ ] T090 [US5] Update docs/features/dashboards.md and assistant.md, rebuild, and run quickstart 13 to 15. Ask the owner to arrange the five people of quickstart 16 (SC-003, SC-007). Partly run: [research R12](research.md)
 
+### Drafts, every setting, and @ (2026-12-24, ADR-069)
+
+- [x] T105 [US5] `draft_dashboard` with every panel setting, `decide_draft` and `find_items` in apps/api-go/domain/assistant/dashboardtools.go and dashboardpanels.go, replacing `save_dashboard`
+- [x] T106 [US5] The draft with its readings beside the conversation and in a full-size preview, in apps/portal/src/assistant/content/DashboardDraft.tsx and DraftBeside.tsx; changed and removed panels in the editor's draft
+- [x] T107 [US2] Naming anything with "@" in apps/portal/src/assistant/MessageBox.tsx, with `MentionMenu` in packages/ui
+- [x] T108 [US5] Everyday requests with a real provider: [research R14](research.md)
+- [x] T109 [US2] A coloured tag for what is really named, in the box and in the sent message, in apps/portal/src/assistant/mentions.ts and things.tsx, with `Mention` and `MentionTextarea` in packages/ui
+- [x] T110 [US5] Dashboards while readings are off: the names of a device's readings from `get_device_health`
+
 **Checkpoint**: from a question to a private dashboard in one conversation.
 
 ## Phase 8: User Story 6, be shown where to do it (P3)

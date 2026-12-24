@@ -69,6 +69,13 @@ person, instead of being proposed for approval, because ADR-064 has since settle
   wait for their own spec. The conversation shows those figures, and a saved dashboard says
   they were left out (FR-033).
 
+### Session 2026-12-24
+
+- Q: When is a dashboard saved? → A: Always by the person, who first sees it as it will look
+  and can discard it (FR-031, ADR-069).
+- Q: What of a widget may the assistant set? → A: Everything its editor can (FR-029).
+- Q: What can be named in a message? → A: Typing "@" offers every kind of resource (FR-011).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - One assistant, one history (Priority: P1)
@@ -344,8 +351,10 @@ opens the dashboard, marks **Share**, and moves to the next step when the person
 - **FR-010**: The panel MUST say in words what the assistant sees of the page, and the person
   MUST be able to remove an item or stop sharing the page. The choice lasts for the
   conversation.
-- **FR-011**: The person MUST be able to add devices, places and dashboards to a message by
-  searching for them.
+- **FR-011**: Typing "@" MUST offer the devices, automations, dashboards, places, profiles,
+  data sources and gateways the person may see, by name. The one chosen MUST go with the
+  message as that item, and no longer when its name is deleted from the text. It MUST have a
+  coloured tag, in the box and in the sent message, and nothing else after an "@" may.
 - **FR-012**: Page context MUST be treated as a hint: every item in it is checked against
   the person's permissions when it is used.
 
@@ -398,13 +407,14 @@ opens the dashboard, marks **Share**, and moves to the next step when the person
 
 **Dashboards**
 
-- **FR-029**: The assistant MUST be able to save a new dashboard and change one the person
-  may edit, checked exactly as a save in the portal is. Principle V's exception and ADR-064
-  apply to it as they do to a person's own agent.
+- **FR-029**: The assistant MUST be able to draft a new dashboard and a change to one the
+  person may edit, with every setting the panel editor has for every kind of panel, checked
+  exactly as a save in the portal is. It MUST NOT say that it changed what the draft does not.
 - **FR-030**: A dashboard it creates MUST start private to the person. A change MUST leave
   the dashboard's access as it was.
-- **FR-031**: A change to a dashboard that others can open MUST be confirmed by the person
-  before it is saved, naming how many people or that everyone in the organization sees it.
+- **FR-031**: The person MUST see the dashboard as it will look, with its readings, before
+  it is saved, and save or discard it. Where others can open the dashboard, the draft MUST
+  name them or say that everyone in the organization sees the change.
 - **FR-032**: Every save MUST be a version that records it came from the assistant, and the
   person MUST be able to undo it from the conversation.
 - **FR-033**: Panels MUST be chosen by the same rules as **Add panel**, and no title may

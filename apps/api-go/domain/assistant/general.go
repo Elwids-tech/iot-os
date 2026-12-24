@@ -197,18 +197,25 @@ func (a *workspaceReply) elsewhere(ctx context.Context, c *conversation) (work, 
 		names[view.SubjectID] = kind + ": " + name
 		one := object("kind", kind, "uuid", lookup(target, "uuid"), "name", name, "current", view.SubjectID == c.SubjectID)
 		if kind == "dashboard" {
-			if target == nil {
-				one.Set("name", "a dashboard that was deleted")
-			}
-			last, err := db.Select[string](ctx, `select case when section = 'dashboard_panels' and status = 'applied' then 'given' else status end from public.assistant_proposals where subject_id = ?::uuid order by created_at desc, id desc limit 1`, view.SubjectID)
+			last, err := db.Select[struct{ Status, Name string }](ctx, `select case when section = 'dashboard_panels' and status = 'applied' then 'given' else status end as status, summary as name from public.assistant_proposals where subject_id = ?::uuid order by created_at desc, id desc limit 1`, view.SubjectID)
 			if err != nil {
 				return nil, nil, err
 			}
-			for _, status := range last {
-				one.Set("last_change", map[string]string{"pending": "waiting for the person to confirm", "applied": "saved",
-					"given": "added to the person's open editor, for them to save", "dismissed": "dismissed by the person, not saved",
-					"superseded": "not saved: replaced, or the dashboard changed first"}[status])
+			for _, change := range last {
+				if target == nil && !view.removed() {
+					// It goes by its draft until it is saved.
+					one.Set("uuid", view.SubjectID)
+					one.Set("name", change.Name)
+					one.Set("saved", false)
+				}
+				one.Set("last_change", map[string]string{"pending": "a draft that waits: the person has not saved or discarded it", "applied": "saved by the person",
+					"given": "put into the person's open editor, for them to save", "dismissed": "discarded by the person, not saved",
+					"superseded": "nothing waits to be saved: it was changed back, or the dashboard changed first"}[change.Status])
 			}
+			if target == nil && view.removed() {
+				one.Set("name", "a dashboard that was deleted")
+			}
+			names[view.SubjectID] = kind + ": " + rules.String(one.Values["name"])
 		}
 		work = append(work, one)
 	}

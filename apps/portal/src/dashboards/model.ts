@@ -1,4 +1,6 @@
 import type {
+  AssistantPanelChanges,
+  Dashboard,
   DashboardBand,
   DashboardLayout,
   DashboardRange,
@@ -589,4 +591,58 @@ export function appendLayout(
       return [key, existing]
     }),
   )
+}
+
+/* ------------------------------------------------ panels from the assistant */
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const merged = (was: object, now: object, theirs: object): Record<string, unknown> => {
+  const [before, after, current] = [was, now, theirs] as Record<string, unknown>[]
+  const out = { ...current }
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (same(before[key], after[key])) continue
+    if (after[key] === undefined) delete out[key]
+    else out[key] = structuredClone(after[key])
+  }
+  return out
+}
+
+/**
+ * The dashboard with the assistant's panels (spec 045 US5). They were made from the saved
+ * dashboard, so of a changed panel only what differs from it is taken: the rest stays as the
+ * person has it now. New panels go in the first gap.
+ */
+export function takePanels<T extends Pick<Dashboard, "widgets" | "layouts">>(current: T, { widgets, before, removed }: AssistantPanelChanges): T {
+  const gone = new Set(removed ?? [])
+  const kept = current.widgets
+    .filter((widget) => !gone.has(widget.id))
+    .map((widget) => {
+      const now = widgets.find((one) => one.id === widget.id)
+      const was = before?.find((one) => one.id === widget.id)
+      if (!now) return widget
+      if (!was || now.type !== was.type || now.type !== widget.type) return structuredClone(now)
+      const { config, ...rest } = now
+      return { ...merged({ ...was, config: null }, { ...rest, config: null }, widget), config: merged(was.config, config, widget.config) } as unknown as DashboardWidget
+    })
+  const added = widgets.filter((widget) => !kept.some((one) => one.id === widget.id))
+  const layouts = Object.fromEntries(Object.entries(current.layouts).map(([key, items]) => [key, items?.filter((item) => !gone.has(item.i))]))
+  return { ...current, widgets: [...kept, ...structuredClone(added)], layouts: added.reduce<DashboardLayout>((all, widget) => appendLayout(all, widget.id), layouts) }
+}
+
+/** The same panels as they were in `before`, with everything done to the others since. */
+export function giveBackPanels<T extends Pick<Dashboard, "widgets" | "layouts">>(current: T, before: T, { widgets, removed }: AssistantPanelChanges): T {
+  const ids = new Set([...widgets.map((widget) => widget.id), ...(removed ?? [])])
+  const were = before.widgets.filter((widget) => ids.has(widget.id))
+  const left = current.widgets.filter((widget) => !ids.has(widget.id) || were.some((one) => one.id === widget.id))
+  const back = were.filter((widget) => !left.some((one) => one.id === widget.id))
+  return {
+    ...current,
+    widgets: [...left.map((widget) => were.find((one) => one.id === widget.id) ?? widget), ...back],
+    layouts: Object.fromEntries(
+      Object.entries(current.layouts).map(([key, items]) => {
+        const stay = (items ?? []).filter((item) => left.some((widget) => widget.id === item.i))
+        return [key, [...stay, ...(before.layouts[key] ?? []).filter((item) => back.some((widget) => widget.id === item.i))]]
+      }),
+    ),
+  }
 }

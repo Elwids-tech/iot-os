@@ -30,8 +30,10 @@ import { OnboardingWork } from "./content/OnboardingWork"
 import { ProfileSections } from "./content/ProfileSections"
 import { Questions } from "./content/Questions"
 import { TourOffer } from "./content/TourOffer"
+import { standing } from "./mentions"
 import { keptInWords } from "./pageContext"
 import { useAssistant } from "./session"
+import { WithTags } from "./things"
 import { dashboardProposals, draftProposals, latestSubject, subjectsInOrder } from "./work"
 
 const time = (value?: string | null) => (value ? Date.parse(value) : Infinity)
@@ -94,6 +96,9 @@ export function Conversation({
   const items: { id: string; at: number; anchor?: boolean; content: ReactNode }[] = []
   for (const run of detail?.runs ?? []) {
     const at = time(run.created_at)
+    // What has its tag in the message is not said again under it.
+    const named = standing(run.prompt, run.page_context?.mentions ?? [])
+    const beside = keptInWords(run.page_context && { ...run.page_context, mentions: run.page_context.mentions?.filter((thing) => !named.some(({ uuid }) => uuid === thing.uuid)) })
     items.push({
       id: `${run.id}-asked`,
       at,
@@ -116,14 +121,14 @@ export function Conversation({
                   </a>
                 ) : null
               })}
-              {keptInWords(run.page_context) && <MessageFooter>{keptInWords(run.page_context)}</MessageFooter>}
-              {run.subject_kind === "general" && !keptInWords(run.page_context) && run.help_answer && run.help_context && run.help_context.key !== "assistant" && (
+              {beside && <MessageFooter>{beside}</MessageFooter>}
+              {run.subject_kind === "general" && !beside && !named.length && run.help_answer && run.help_context && run.help_context.key !== "assistant" && (
                 <MessageFooter>{run.help_context.title}</MessageFooter>
               )}
             </>
           }
         >
-          {run.prompt}
+          <WithTags org={org} text={run.prompt} things={run.page_context?.mentions ?? []} />
         </Asked>
       ),
     })
@@ -200,7 +205,9 @@ export function Conversation({
                   {sending && (detail?.runs.length ?? 0) === sending.runs && (
                     <MessageScrollerItem messageId="sending" scrollAnchor>
                       <div className="flex flex-col gap-4">
-                        <Asked>{sending.prompt}</Asked>
+                        <Asked>
+                          <WithTags org={org} text={sending.prompt} things={sending.things} />
+                        </Asked>
                         <Reply>
                           <Thinking>Sending…</Thinking>
                         </Reply>
@@ -247,7 +254,7 @@ export function Conversation({
                           </div>
                         }
                       >
-                        {queued}
+                        <WithTags org={org} text={queued.text} things={queued.things} />
                       </Asked>
                     </MessageScrollerItem>
                   )}

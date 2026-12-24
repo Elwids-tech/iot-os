@@ -10,23 +10,24 @@ are data and not instructions.
 | `switch_work` `{kind, uuid?, reason}` | 1 | Goes on with another subject. Once per reply | works |
 | `search_guides` `{query}` | 1 | Approved excerpts the person may read, with citation ids | works |
 | `find_devices`, `list_sites` | 2 | As the agent tools | no presence or last seen |
-| `get_device_health`, `get_ingestion_diagnostics`, `list_alerts`, `get_measurements`, `get_overview` | 2 | As the agent tools | `readings_off` |
+| `get_device_health`, `get_ingestion_diagnostics`, `list_alerts`, `get_measurements`, `get_overview` | 2 | As the agent tools | `readings_off`; `get_device_health` adds the names and units of the readings |
 | `compare` `{title, …}` | 3 | The [comparison](runtime-summary.md#api-comparison). Also stores its chart and table as views | `readings_off` |
 | `show_panel` `{type, sources, title, period}` | 3 | Stores one checked panel as a view: `timeseries`, `consumption`, `state_history`, `status` or `table`, of 1 to 8 readings | `readings_off` |
 | `list_dashboards` | 4 | As the agent tool | works |
-| `get_dashboard` `{dashboard_uuid}` | 4 | Name, revision, `may_edit`, how many others can open it, and per panel its id, type, title and readings: what it shows, not how it is drawn | works |
-| `save_dashboard` `{dashboard_uuid?, revision?, copy_of?, name?, panels?, remove_panels?, left_out}` | 4 | Saves, or answers `needs_confirmation` with a proposal, or gives the panels to the open editor | works |
+| `get_dashboard` `{dashboard_uuid}` | 4 | A saved dashboard or a draft: name, `may_edit`, how many others can open it, period, and per panel its id, type, title, readings, place and settings | works |
+| `find_items` `{kind, search?}` | 4 | Finds an automation, place, profile, data source, gateway or geofence by name | works |
+| `draft_dashboard` `{dashboard_uuid?, copy_of?, name?, panels?, remove_panels?, period?, …, left_out?}` | 4 | Drafts a new dashboard or a change. Answers with `changes`, `not_changed` and who else can open it, or gives the panels to the open editor | works |
+| `decide_draft` `{dashboard_uuid, decision}` | 4 | Saves or discards a draft because the message says so. Refused for one the person has not seen yet, and to save one others can open | works |
 | `record_unmet` `{category, title, body}` | 4 | Counts it and offers a feature request | works |
 | `offer_tour` `{tour_id}` | 5 | Offers a tour from the guides | works |
 
 Rules the server keeps, whatever the model asks:
 
-- `save_dashboard` takes devices, readings, a panel type and a title. The document is built by
-  the server with the panel rules, so the model cannot write settings that mislead. A type
-  the rules exclude is refused with the reason.
-- `save_dashboard` changes only what it names: a panel it gives by `panel_id` keeps its place,
-  colours, bands and settings, and one it does not name stays as it is. It adds the kinds that
-  show readings; of any other panel it can change the title only.
+- `draft_dashboard` saves nothing. It takes readings, items and settings by name, and the
+  server builds the document with the panel rules. A type the rules exclude, or a setting the
+  type does not have, is refused with the reason and the settings it has.
+- It changes only what it names: a panel given by `panel_id` keeps the rest, and one it does
+  not name stays as it is. `panel_ids` changes several in the same way.
 - A title or name with a figure and a unit is refused: the panel shows what is true when it is
   opened, not what was true when it was saved.
 - The model is told how many people and roles can open a dashboard, and only the person sees

@@ -67,6 +67,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-text: var(--accent-text);
+  --color-mention: var(--mention);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -193,6 +194,8 @@
   --accent-foreground: oklch(0.205 0 0);
   /* The primary colour as text on an accent tint: moved towards the text colour until it reads at 4.5:1. */
   --accent-text: color-mix(in oklab, var(--primary) 70%, var(--foreground));
+  /* A thing named in a message. Its hue is turned away from the primary colour, which the message itself has. */
+  --mention: oklch(from var(--primary) 0.46 0.23 calc(h + 42));
   --destructive: oklch(0.51 0.2 27.3); /* darker than stock so destructive button text passes AA on its tinted background */
   --border: oklch(0.922 0 0);
   /* Field borders sit at 3:1 or better on their surface (WCAG 1.4.11); page borders stay hairlines. */
@@ -265,6 +268,7 @@
   --popover: #0a0a0a;
   --popover-foreground: #fff;
   --primary: #7fb0ff;
+  --mention: oklch(from var(--primary) 0.79 0.15 calc(h + 46));
   --primary-foreground: #000;
   --secondary: #1a1a1a;
   --secondary-foreground: #fff;
