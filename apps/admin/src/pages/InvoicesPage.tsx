@@ -161,16 +161,14 @@ export function InvoicesPage() {
         title="Invoices"
         description="Each month's invoices are drafted once its usage is final. Review them, adjust where agreed, then issue."
         tabs={
-          <div className="-mx-1 w-full overflow-x-auto scrollbar-none">
-            <TabsList variant="line" className="justify-start px-1" aria-label="Invoice views">
-              {tabs.map((item) => (
-                <TabsTrigger key={item.value} value={item.value} className="flex-none">
-                  {item.label}
-                  {item.value === "waiting" && waiting?.length ? ` (${waiting.length})` : ""}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
+          <TabsList variant="boxed" aria-label="Invoice views">
+            {tabs.map((item) => (
+              <TabsTrigger key={item.value} value={item.value}>
+                {item.label}
+                {item.value === "waiting" && waiting?.length ? ` (${waiting.length})` : ""}
+              </TabsTrigger>
+            ))}
+          </TabsList>
         }
         notices={
           overdue > 0 && tab !== "waiting" ? (

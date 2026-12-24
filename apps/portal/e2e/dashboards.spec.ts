@@ -1959,13 +1959,15 @@ test("library views, filters, stars and row actions", async ({ page }) => {
   expect(single.data.widgets).toHaveLength(2)
 
   await page.getByRole("checkbox", { name: "Select all rows on this page" }).click()
-  await expect(page.getByText("3 selected")).toBeVisible()
-  const bulk = await downloaded(page, () =>
-    page.getByRole("button", { name: "Export JSON" }).click(),
-  )
+  await expect(page.getByText("3 dashboards selected")).toBeVisible()
+  const bulk = await downloaded(page, async () => {
+    await page.getByRole("button", { name: "Bulk actions" }).click()
+    await page.getByRole("menuitem", { name: "Export JSON" }).click()
+  })
   expect(bulk.name).toBe("dashboards.json")
   expect(bulk.data).toHaveLength(3)
-  await page.getByRole("button", { name: "Delete", exact: true }).click()
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click()
   await expect(page.getByRole("alertdialog")).toContainText("Delete 3 dashboards?")
   await page.getByRole("button", { name: "Delete dashboards" }).click()
   await expect(page.getByText("No dashboards yet")).toBeVisible()

@@ -5,9 +5,9 @@ import { ToggleGroup, ToggleGroupItem } from "@iot-os/ui/components/toggle-group
 import { cn } from "@iot-os/ui/lib/utils"
 
 /**
- * One choice out of a few, shown side by side: a list filter (All, Active, Cleared), a time range,
- * a table view, an option in a form. The selected segment carries the primary colour, as the
- * selected tab does. Use `Tabs` when the choice swaps the content of a page or panel.
+ * One choice out of a few, shown side by side: a time range, an option in a form, a filter in a
+ * toolbar of its own. The selected segment carries the primary colour. Use `Tabs` when the choice
+ * swaps the content of a page or panel, and a DataTable's `views` for the saved views of a list.
  *
  * With its track the control is as tall as an input, so it lines up in toolbars and forms.
  * Pressing the selected segment keeps it selected.
@@ -33,7 +33,8 @@ function SegmentedControl({
       }}
       className={cn(
         "max-w-full gap-0 rounded-lg bg-sunken p-0.5 shadow-[inset_0_0_0_1px_var(--border)]",
-        wrap && "flex-wrap",
+        // Wrapped lines sit apart on phones, so their targets do not cover each other.
+        wrap && "flex-wrap max-md:gap-y-2",
         className,
       )}
       {...props}
@@ -53,7 +54,7 @@ function SegmentedControlItem({
   return (
     <ToggleGroupItem
       data-slot="segmented-control-item"
-      className={cn("gap-1.5 rounded-md! px-2.5 text-muted-foreground hover:bg-transparent", className)}
+      className={cn("gap-1.5 rounded-md! max-md:min-h-8 px-2.5 text-muted-foreground hover:bg-transparent", className)}
       {...props}
     >
       {children}

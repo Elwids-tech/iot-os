@@ -631,7 +631,7 @@ function Workbench({ adapter }: { adapter?: DeviceAdapter }) {
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
         {/* Wraps on phones; the triggers drop their 100% height so a second row adds height instead of overlapping. */}
         <TabsList
-          variant="line"
+          variant="boxed"
           aria-label={live ? "Adapter sections" : "Adapter setup"}
           className="flex-wrap justify-start *:h-auto *:flex-none group-data-[orientation=horizontal]/tabs:h-auto"
         >

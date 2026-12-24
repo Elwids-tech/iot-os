@@ -310,8 +310,9 @@ the level choices are kept.
   status and time first, and filters in a compact control that offers every filter of
   the computer layout. This MUST come from the shared list components of the design
   system, so every list that uses them gets it.
-- **FR-004**: Controls on phone pages MUST be at least 44 by 44 pixels, MUST NOT depend
-  on hovering, and fields MUST bring up the right keyboard (email, number).
+- **FR-004**: Controls on phone pages MUST answer to a tap within at least 44 by 44
+  pixels, though they may be drawn smaller, and text fields MUST be at least 36 pixels
+  tall (amended 2026-12-24). Controls MUST NOT depend on hovering, and fields MUST bring up the right keyboard (email, number).
 - **FR-005**: Panels that dock to a side on a computer (the bell's list, Assistant, Help)
   MUST open full width at phone width. Notices MUST NOT cover a page's main action.
 - **FR-006**: A dashboard at phone width MUST stack its widgets in one column in reading
@@ -462,7 +463,7 @@ the level choices are kept.
   link or push to having acknowledged the alert in under 30 seconds when already signed
   in, without zooming or scrolling sideways.
 - **SC-002**: Every page in FR-001 shows no sideways page scrolling at widths of 320,
-  360 and 390 pixels, and all its controls are at least 44 pixels square, checked by
+  360 and 390 pixels, and all its controls have targets at least 44 pixels square, checked by
   automated tests.
 - **SC-003**: In the rebuilt stack, 95% of alert activations reach an online Android
   phone and an online iPhone with the app installed within 30 seconds, checked on real

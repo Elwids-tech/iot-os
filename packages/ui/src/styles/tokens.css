@@ -66,6 +66,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-text: var(--accent-text);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -190,6 +191,8 @@
   --muted-foreground: oklch(0.48 0.015 260);
   --accent: oklch(0.94 0.025 260);
   --accent-foreground: oklch(0.205 0 0);
+  /* The primary colour as text on an accent tint: moved towards the text colour until it reads at 4.5:1. */
+  --accent-text: color-mix(in oklab, var(--primary) 70%, var(--foreground));
   --destructive: oklch(0.51 0.2 27.3); /* darker than stock so destructive button text passes AA on its tinted background */
   --border: oklch(0.922 0 0);
   /* Field borders sit at 3:1 or better on their surface (WCAG 1.4.11); page borders stay hairlines. */

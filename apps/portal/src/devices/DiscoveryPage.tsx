@@ -6,6 +6,7 @@ import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import type { DiscoveryCandidate } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
+import { DropdownMenuItem, DropdownMenuLabel } from "@iot-os/ui/components/dropdown-menu"
 import { DataTable, RefLink, type DataColumn } from "@iot-os/ui/components/data-table"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { useUrlState } from "@iot-os/ui/hooks/use-url-state"
@@ -235,18 +236,19 @@ export function DiscoveryPage() {
           }
           bulkActions={({ ids }) => (
             <>
-              {ids.length > BULK_LIMIT && (
-                <span className="text-meta text-warning">Onboard at most {BULK_LIMIT} at a time. Split the selection.</span>
-              )}
-              <Button
-                size="sm"
+              <DropdownMenuItem
                 disabled={ids.length > BULK_LIMIT}
-                onClick={() =>
+                onSelect={() =>
                   setOnboarding(ids.flatMap((id) => (seen.current.get(id) ? [seen.current.get(id)!] : [])))
                 }
               >
                 Onboard selected
-              </Button>
+              </DropdownMenuItem>
+              {ids.length > BULK_LIMIT && (
+                <DropdownMenuLabel className="font-normal text-warning">
+                  Onboard at most {BULK_LIMIT} at a time. Split the selection.
+                </DropdownMenuLabel>
+              )}
             </>
           )}
           note={

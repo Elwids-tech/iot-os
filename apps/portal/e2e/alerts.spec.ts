@@ -979,7 +979,7 @@ test("the event log lives in Alerts, email preferences in Settings, and old link
   await page.goto(`/organizations/${org}/notifications?status=resolved`);
   await expect(page).toHaveURL(new RegExp(`${base}/events\\?status=cleared$`));
   await expect(page.getByRole("tab", { name: "Event log" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("radio", { name: "Cleared" })).toBeChecked();
+  await expect(page.getByRole("group", { name: "Active filters" })).toContainText("State: Cleared");
   await expect.poll(() => state.eventQueries.at(-1)?.get("organization")).toBe(org);
   expect(state.eventQueries.at(-1)?.get("status")).toBe("cleared");
   const log = page.getByRole("table", { name: "Event log" });
@@ -998,7 +998,7 @@ test("the event log lives in Alerts, email preferences in Settings, and old link
   await expect(log.getByRole("row")).toHaveCount(2);
   await expect(log).toContainText("Cold room sensor is offline");
   await expect(log.getByRole("row").nth(1)).toContainText("Device offline");
-  await expect(page.getByRole("radio", { name: "Device offline" })).toBeChecked();
+  await expect(page.getByRole("group", { name: "Active filters" })).toContainText("Type: Device offline");
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
 
   await expect(page.getByRole("tab", { name: "Email preferences" })).toHaveCount(0);

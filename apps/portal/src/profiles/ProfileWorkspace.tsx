@@ -226,7 +226,7 @@ function Workspace() {
 </div>
         }
         tabs={
-          <TabsList variant="line" aria-label="Profile sections" className="justify-start px-1">
+          <TabsList variant="boxed" aria-label="Profile sections">
             {sections.map((item) => (
               <TabsTrigger key={item.key} value={item.key} className="flex-none">
                 {item.label}

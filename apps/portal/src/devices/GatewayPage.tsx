@@ -180,7 +180,7 @@ export function GatewayPage() {
           </>
         }
         tabs={
-          <TabsList variant="line" className="justify-start px-1" aria-label="Gateway sections">
+          <TabsList variant="boxed" aria-label="Gateway sections">
             {(Object.keys(tabs) as GatewayTab[]).map((value) => (
               <TabsTrigger key={value} value={value} className="flex-none">
                 {tabs[value]}

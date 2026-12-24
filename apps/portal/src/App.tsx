@@ -299,7 +299,7 @@ function Login({ recovered = false, notAvailableHere = false }: { recovered?: bo
                 )}
               />
               <RequestError error={error} />
-              <Link to="/forgot-password" className="w-fit text-sm text-primary underline underline-offset-4 max-md:inline-flex max-md:min-h-11 max-md:items-center">Forgot password?</Link>
+              <Link to="/forgot-password" className="w-fit text-sm text-primary underline underline-offset-4 link-target">Forgot password?</Link>
             </FieldGroup>
           </CardContent>
           <CardFooter className="flex flex-col items-stretch gap-3">

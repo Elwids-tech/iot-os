@@ -82,16 +82,14 @@ export function MembersPage() {
           )
         }
         tabs={
-          <div className="-mx-1 w-full overflow-x-auto scrollbar-none">
-            <TabsList variant="line" className="justify-start px-1" aria-label="Member views">
-              <TabsTrigger value="members" className="flex-none">
-                People
-              </TabsTrigger>
-              <TabsTrigger value="invitations" className="flex-none">
-                Invitations
-              </TabsTrigger>
-            </TabsList>
-          </div>
+          <TabsList variant="boxed" aria-label="Member views">
+            <TabsTrigger value="members">
+              People
+            </TabsTrigger>
+            <TabsTrigger value="invitations">
+              Invitations
+            </TabsTrigger>
+          </TabsList>
         }
       >
         <TabsContent value="members">
@@ -370,11 +368,7 @@ function Invitations({ org, onInvite }: { org: string; onInvite?: () => void }) 
         rowKey={(invitation) => invitation.uuid}
         rowLabel={(invitation) => invitation.email}
         columns={columns}
-        toolbar={
-          <span className="text-meta text-muted-foreground">
-            Links work for seven days. Sending again replaces the old link.
-          </span>
-        }
+        note="Links work for seven days. Sending again replaces the old link."
         error={
           error ? (
             <RequestError error={error}>

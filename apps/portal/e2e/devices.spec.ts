@@ -501,6 +501,16 @@ test("device directory links profiles and gateways, hides archived devices and f
   await expect(page.getByText("1 archived device hidden")).toBeVisible()
   await expect(page.getByRole("link", { name: "Retired meter" })).toHaveCount(0)
   await expect(page.getByRole("radiogroup", { name: "Lifecycle" })).toHaveCount(0)
+  // Status tabs count the rows they open, asked of the list itself.
+  const tabs = page.getByRole("radiogroup", { name: "Status" })
+  await expect(tabs.getByRole("radio", { name: "All 2" })).toBeChecked()
+  await tabs.getByRole("radio", { name: /^Needs setup/ }).click()
+  await expect(page).toHaveURL(/status=unconfigured/)
+  await expect(page.getByRole("link", { name: "Energy Meter Simulator" })).toHaveCount(0)
+  // The open tab says which status it is, so it is not repeated as a filter.
+  await expect(page.getByRole("group", { name: "Active filters" })).toHaveCount(0)
+  await tabs.getByRole("radio", { name: /^All/ }).click()
+  await expect(page).not.toHaveURL(/status=/)
   const row = page.getByRole("row", { name: /Energy Meter Simulator/ })
   await expect(row.getByRole("link", { name: "Three-phase Energy Meter" })).toHaveAttribute(
     "href",
@@ -542,13 +552,13 @@ test("device directory links profiles and gateways, hides archived devices and f
 })
 
 test("device toolbar keeps search beside icon buttons and filters by status on the server", async ({ page }) => {
-  const state = await setup(page, { devices: [meter, idle, generated], pending: 2 })
+  const state = await setup(page, { devices: [meter, { ...idle, deployment_status: "pending" }, generated], pending: 2 })
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(`${base}/devices`)
   const toolbar = page.locator('[data-slot="data-table-toolbar"]')
   await expect(toolbar.getByRole("searchbox", { name: "Search devices" })).toBeVisible()
   // Each button shows only its icon; a tooltip and the accessible name say what it does.
-  for (const name of ["Filters", "Group", "Columns"]) {
+  for (const name of ["Filters", "Columns"]) {
     const button = toolbar.getByRole("button", { name })
     await expect(button).toHaveText("")
     await button.hover()
@@ -564,32 +574,29 @@ test("device toolbar keeps search beside icon buttons and filters by status on t
   await page.mouse.move(0, 0, { steps: 4 })
   await expect(page.getByRole("tooltip")).toHaveCount(0)
 
-  // Status is the column the table groups by; picking two asks the server for both.
+  // Statuses without a tab are under Filters; picking two asks the server for both.
   await toolbar.getByRole("button", { name: "Filters" }).click()
-  await page.getByRole("combobox", { name: "Status", exact: true }).click()
+  await page.getByRole("combobox", { name: "Other statuses", exact: true }).click()
   await expect(page.getByRole("option")).toHaveText([
-    "Online",
-    "Offline",
     "Offline alert",
     "Not seen yet",
     "Connection unknown",
-    "Needs configuration",
     "Updating",
     "Configuration failed",
     "Deactivated",
   ])
-  await page.getByRole("option", { name: "Needs configuration" }).click()
-  await page.getByRole("option", { name: "Offline", exact: true }).click()
-  await expect(page).toHaveURL(/status=unconfigured&status=offline/)
+  await page.getByRole("option", { name: "Not seen yet" }).click()
+  await page.getByRole("option", { name: "Updating" }).click()
+  await expect(page).toHaveURL(/status=unseen&status=updating/)
   // The list closes first and hands focus back; the next Escape closes Filters.
   await page.keyboard.press("Escape")
-  await expect(page.getByRole("combobox", { name: "Status", exact: true })).toBeFocused()
+  await expect(page.getByRole("combobox", { name: "Other statuses", exact: true })).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(toolbar.getByRole("button", { name: "Filters, 1 active" })).toHaveAttribute("aria-expanded", "false")
   const table = page.getByRole("table")
   await expect(table.getByRole("row", { name: /D1/ })).toBeVisible()
   await expect(table.getByRole("row", { name: /Energy Meter Simulator/ })).toHaveCount(0)
-  await expect(page.getByRole("group", { name: "Active filters" })).toContainText("Status: Needs configuration, Offline")
+  await expect(page.getByRole("group", { name: "Active filters" })).toContainText("Status: Not seen yet, Updating")
   await expect(toolbar.getByRole("button", { name: "Filters, 1 active" })).toHaveText("1")
   await expect(page.getByRole("status").filter({ hasText: "1 device match" })).toBeVisible()
   // Focus is back on Filters, which names itself in a tooltip until Escape.
@@ -598,12 +605,15 @@ test("device toolbar keeps search beside icon buttons and filters by status on t
   await expect(page.getByRole("tooltip")).toHaveCount(0)
   await axe(page)
 
-  // Phones (spec 033): 44 px buttons and the Filters sheet wrap under the search, all on screen.
+  // Phones (spec 033): 36 px buttons with 44 px targets and the Filters sheet wrap under the search, all on screen.
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(toolbar.getByRole("button", { name: "Filters, 1 active" })).toHaveText("Filters1")
   const columns = (await toolbar.getByRole("button", { name: "Columns" }).boundingBox())!
   expect(columns.x + columns.width).toBeLessThanOrEqual(375)
-  expect(Math.min(columns.width, columns.height)).toBeGreaterThanOrEqual(44)
+  expect([columns.width, columns.height]).toEqual([36, 36])
+  // Just outside the drawn button is still the button.
+  const below = { x: columns.x + 18, y: columns.y + 39 }
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label"), below)).toBe("Columns")
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true)
@@ -940,17 +950,19 @@ test("device table selects and exports rows, hides columns, groups and filters b
   // Selection opens the bulk bar; Export CSV saves the selected rows.
   await table.getByRole("checkbox", { name: "Select Energy Meter Simulator" }).click()
   await table.getByRole("checkbox", { name: "Select Boiler room sensor" }).click()
-  await expect(page.getByText("2 selected")).toBeVisible()
+  await expect(page.getByText("2 devices selected")).toBeVisible()
   const download = page.waitForEvent("download")
-  await page.getByRole("button", { name: "Export CSV" }).click()
+  await page.getByRole("button", { name: "Bulk actions" }).click()
+  await page.getByRole("menuitem", { name: "Export CSV" }).click()
   const file = await download
   expect(file.suggestedFilename()).toMatch(/^devices-\d{4}-\d{2}-\d{2}\.csv$/)
   const csv = (await (await file.createReadStream()).toArray()).join("")
   expect(csv.split("\n")[0]).toBe("Device,Device code,Status,Last seen,Profile,Gateway")
   expect(csv).toContain("Energy Meter Simulator,sim-energy-meter,Online")
   expect(csv).toContain(`Boiler room sensor,${generated.code},Online`)
-  await page.getByRole("button", { name: "Clear" }).click()
-  await expect(page.getByText("2 selected")).toHaveCount(0)
+  await page.getByRole("button", { name: "Clear selection" }).click()
+  await expect(page.getByText("2 devices selected")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Bulk actions" })).toHaveCount(0)
 
   // The column manager hides Gateway and remembers it after a reload.
   await page.getByRole("button", { name: "Columns" }).click()
@@ -962,14 +974,23 @@ test("device table selects and exports rows, hides columns, groups and filters b
   await expect(table.getByRole("columnheader", { name: "Gateway" })).toHaveCount(0)
 
   // Grouping by profile puts both metered devices under one header.
-  await page.getByRole("button", { name: "Group" }).click()
-  await page.getByRole("menuitemradio", { name: "Profile" }).click()
+  await page.getByRole("combobox", { name: "Group by" }).click()
+  await page.getByRole("option", { name: "Profile" }).click()
   const group = table.getByRole("button", { name: /Three-phase Energy Meter/ })
   await expect(group).toContainText("2 devices")
   await expect(table.getByRole("button", { name: /No profile/ })).toContainText("1 device")
   await group.click()
   await expect(table.getByRole("row", { name: /Boiler room sensor/ })).toHaveCount(0)
   await group.click()
+  // A group's box selects its rows and nothing else.
+  await table.getByRole("checkbox", { name: "Select Three-phase Energy Meter" }).click()
+  await expect(page.getByText("2 devices selected")).toBeVisible()
+  await expect(table.getByRole("checkbox", { name: "Select D1" })).not.toBeChecked()
+  await page.getByRole("button", { name: "Clear selection" }).click()
+  // Descending keeps devices without a profile last.
+  await page.getByRole("combobox", { name: "Group order" }).click()
+  await page.getByRole("option", { name: "Descending" }).click()
+  await expect(table.locator("[data-slot=data-table-group]").last()).toContainText("No profile")
 
   // A profile filter goes to the URL and shows as a removable chip.
   await page.getByRole("button", { name: "Filters" }).click()
@@ -1010,11 +1031,12 @@ test("phone cards keep row actions, selection and sorting", async ({ page }) => 
 
   // Card checkboxes and Select all open the bulk bar, as the table's do.
   await card.getByRole("checkbox", { name: "Select Boiler room sensor" }).click()
-  await expect(page.getByText("1 selected")).toBeVisible()
+  await expect(page.getByText("1 device selected")).toBeVisible()
   await page.getByText("Select all", { exact: true }).click()
-  await expect(page.getByText("3 selected")).toBeVisible()
-  await page.getByRole("button", { name: "Clear" }).click()
-  await expect(page.getByText("3 selected")).toHaveCount(0)
+  await expect(page.getByText("3 devices selected")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Bulk actions" })).toBeVisible()
+  await page.getByRole("button", { name: "Clear selection" }).click()
+  await expect(page.getByText("3 devices selected")).toHaveCount(0)
 
   // Phones have no column headers, so the toolbar sorts instead.
   await page.getByRole("button", { name: /^Sort: Device/ }).click()

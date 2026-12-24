@@ -41,7 +41,7 @@ export const Device: StoryObj = {
             </>
           }
           tabs={
-            <TabsList variant="line" className="justify-start px-1">
+            <TabsList variant="boxed" className="justify-start px-1">
               {["Overview", "Data", "Control", "Configuration", "Connectivity"].map((label) => (
                 <TabsTrigger key={label} value={label.toLowerCase()} className="flex-none">
                   {label}

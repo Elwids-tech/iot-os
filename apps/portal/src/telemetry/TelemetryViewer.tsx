@@ -448,7 +448,7 @@ function Viewer() {
               ))}
             </div>
             <Tabs value={tab} onValueChange={setTab}>
-              <TabsList variant="line">
+              <TabsList variant="boxed">
                 <TabsTrigger value="live">Live stream</TabsTrigger>
                 <TabsTrigger value="stages">Processing stages</TabsTrigger>
                 <TabsTrigger value="ai">AI troubleshoot</TabsTrigger>
@@ -678,7 +678,7 @@ function Inspector({
         </Alert>
       )}
       <Tabs defaultValue="decoded">
-        <TabsList variant="line">
+        <TabsList variant="boxed">
           <TabsTrigger value="decoded">Decoded metrics</TabsTrigger>
           <TabsTrigger value="wire">Wire bytes</TabsTrigger>
         </TabsList>

@@ -8,7 +8,7 @@ import { cn } from "@iot-os/ui/lib/utils"
 /**
  * Collection template: a list of things. The header names the page and holds
  * one primary action; notices (callouts that need action) come next; then a
- * DataTable, whose toolbar sits on the canvas and whose rows sit in a panel.
+ * DataTable: its view tabs sit on the canvas, its toolbar and rows in one panel.
  * Views, folders and other slices belong in the DataTable's views and filters,
  * never in a side rail. Pages pass content only: the template owns widths,
  * gutters and gaps. Filters that live outside the DataTable go in `filters`: a
@@ -32,7 +32,7 @@ export function CollectionPage({
   /** Inside another template (Settings): a section heading instead of the page header, no gutters. */
   embedded?: boolean
   title: string
-  /** A TabsList under the title when one page holds sibling collections; wrap the page in Tabs. */
+  /** A boxed TabsList (or PageTabs) above the content when one page holds sibling collections; wrap the page in Tabs. */
   tabs?: React.ReactNode
   /** One sentence under the title when the page needs explaining. */
   description?: React.ReactNode
@@ -73,8 +73,8 @@ export function CollectionPage({
             {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
           </div>
           {description && <p className="text-body text-muted-foreground">{description}</p>}
-          {tabs && <div className="border-b">{tabs}</div>}
         </div>
+        {tabs}
         {filterRow}
         {notices}
         {children}
@@ -82,10 +82,9 @@ export function CollectionPage({
     )
   return (
     <>
-      <PageHeader title={title} meta={description} actions={actions} helpContext={helpContext}>
-        {tabs}
-      </PageHeader>
+      <PageHeader title={title} meta={description} actions={actions} helpContext={helpContext} />
       <div data-slot="collection-page" className={cn("flex min-w-0 flex-col gap-4 p-4 md:p-(--page-gutter)", className)}>
+        {tabs}
         {filterRow}
         {notices}
         {children}

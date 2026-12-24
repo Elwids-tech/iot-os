@@ -45,11 +45,14 @@ portal or admin images.
   search fields are for directory and table filters. Check the installed and
   official registries before writing a new primitive
   ([shadcn skill](../../.agents/skills/shadcn/SKILL.md)).
-- **Tabs and segments have two looks, and the selected one is always primary.**
-  An underline swaps what you see: sections of a page, record, side panel or sheet use
-  line tabs (`TabsList variant="line"`, or `PageTabs` when each tab is its own URL).
-  A filled segment picks a value: a list filter, a table view, a time range or an
-  option in a form uses `SegmentedControl`. How long something lasts, out of a few
+- **Tabs and segments have two looks, and nothing is underlined.**
+  Boxed tabs sit on the canvas above what they change. Sections of a page, record,
+  side panel or sheet use `TabsList variant="boxed"`, or `PageTabs` when each tab is its
+  own URL; a list's saved views use the DataTable's `views`, which `ViewTabs` draws the
+  same way with counts. Page templates place their `tabs` above the content, so pass the
+  list alone, without a scrolling wrapper: it scrolls by itself on phones.
+  A filled segment picks a value: a time range or an option in a form uses
+  `SegmentedControl`. How long something lasts, out of a few
   named choices (an override), uses `DurationPicker`, which says when a fixed length
   ends. A small switch inside one panel (Fields
   or JSON, Devices or Sites) keeps tab behaviour with the default `TabsList`, which is
@@ -94,7 +97,7 @@ The release workflow runs the same lint.
 | `local-selected-style` | error | A call site restyling the selected tab or segment (`data-[state=on]:bg-…`) |
 | `bare-toggle-group` | error | An app importing `toggle-group` instead of `SegmentedControl` |
 | `local-status-map` | warning | A local value → `StatusTone` map |
-| `phone-target` | error | A kit `button`, `input`, `select`, `switch` or `textarea` that lost its 44 px phone target ([Phones](#phones)) |
+| `phone-target` | error | A kit `button`, `select` or `switch` that lost its 44 px phone target, or an `input` or `textarea` that lost its phone height ([Phones](#phones)) |
 
 A reviewed exception carries `ui-check: allow <rule>` on the same or the previous
 line. Test and spec files are skipped. `phone-target` reads the kit's own sources, so
@@ -106,18 +109,35 @@ it runs in every app's lint.
 | --- | --- | --- |
 | Tokens | Surfaces (`background` canvas, `card` panel, `popover` raised, `sunken` inside a panel), elevation (`shadow-panel`, `shadow-raised`, `shadow-overlay`), type scale, layout widths (`max-w-reading`, `max-w-form`), motion durations, skins and palettes | [`src/styles/globals.css`](../../packages/ui/src/styles/globals.css) |
 | Primitives | shadcn/ui on Radix, style `radix-nova` | [`components.json`](../../packages/ui/components.json), `src/components` |
-| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `ComparisonTable` (finished figures side by side), `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
+| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `ComparisonTable` (finished figures side by side), `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `ViewTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
 | Templates | `CollectionPage`, `EntityPage`, `InboxPage`, `WorkspacePage`, `SettingsPage`; `useUrlState` keeps search, filters, view and page in the URL | `src/templates`, `src/hooks` |
 
-`DataTable` (TanStack Table) gives pages, from column descriptions: saved views with
-counts, search, a Filters popover with chips, grouping, a remembered Columns menu,
-sortable headers, selection with "Select all N", bulk actions (Export CSV), row
-actions, subtotal and total rows, rows per page, server or client paging, "Load
-more" paging for cursor APIs without a total, a bounded height with a sticky
-header, run separators for logs, skeleton rows, empty and filtered-empty states, a
-phone card layout and a polling note. Phone cards keep the row's selection box and
-⋯ menu, with "Select all" above them, and the toolbar adds a Sort menu in place of
-the sortable headers.
+`DataTable` (TanStack Table) follows Filament's table structure in every skin. Pages
+describe columns, and the component draws, from the top:
+
+1. **View tabs** above the card (`views`), with counts. A view's `tone` colours its count
+   when those rows need attention. Counts must match the rows the tab opens, so ask the
+   list's own API for them.
+2. **The toolbar**, inside the card. On the left, **Bulk actions** while rows are selected
+   and **Group by** with its order; on the right, the page's own buttons, search,
+   **Filters** and **Columns**.
+3. **Active filters**, a chip for each with a cross, and **Clear all**.
+4. **The selection**: "3 devices selected", **Select all N** and **Clear selection**.
+5. **The rows**: sortable headers, a box and a ⋯ menu per row, groups that fold and select
+   together (`note` on a group adds a remark such as "2 offline"), subtotal and total
+   rows, run separators for logs, skeleton rows, and empty and filtered-empty states.
+6. **The footer**: which rows show out of how many, the page's `note`, the polling
+   interval, rows per page and the pages. Cursor APIs without a total get "Load more".
+
+`bulkActions` returns menu items (`DropdownMenuItem`), as `rowActions` does; when a limit
+turns one off, say so in a `DropdownMenuLabel` under it. A server table groups only the
+page it received, and the footer says so. A filter with too many choices to list passes
+its own picker as `control` (Devices: Place). A status that has a tab is left out of the
+filters, so the same choice never shows twice.
+
+On phones each row is a card that keeps the selection box and ⋯ menu, with "Select all"
+above them. The search takes a row of its own, a Sort menu replaces the sortable headers,
+filters open in a sheet, and Bulk actions moves to the selection row.
 
 `TreeTable` is for a tree too large to load at once, such as the entity hierarchy:
 the page passes a `useLevel` hook that loads one level (top level, or a row's
@@ -128,8 +148,8 @@ Columns other than the first can hide on phones (`phoneHidden`). Search results
 belong in a `DataTable` beside it, not inside the tree.
 
 Toolbar buttons show only their icon at every width, each named by a tooltip and
-its accessible name ("Filters, 2 active", "Group: Site", "Sort: Device, ascending"),
-with the active filter count beside the Filters icon. A page's own `toolbar` buttons
+its accessible name ("Filters, 2 active", "Sort: Device, ascending"),
+with the active filter count on the Filters button's corner. A page's own `toolbar` buttons
 use `ToolbarButton` from the same module, so the row reads as one set of icons; a
 count follows the icon as its child (Devices: sources waiting in Discovery). A filter
 whose default leaves rows out names that default with `anyLabel` (Devices: Lifecycle
@@ -152,10 +172,15 @@ the `md` breakpoint and `useIsMobile()`. Every phone rule is written under `max-
 or behind `useIsMobile()`, so tablets, landscape phones and computers (768 px and up)
 keep their layouts: change nothing at `md` and up for a phone fix.
 
-- **Targets are 44 px.** `Button` (every size, `max-md:min-w-11` too), `Input`,
-  `SelectTrigger` and `SearchableSelect`, `Toggle`, toggle groups and `SegmentedControl`, `TabsTrigger`,
-  `InputGroup` and the sidebar's rows carry `max-md:min-h-11`. `Checkbox`, `RadioGroupItem`
-  and `Switch` grow their hit area (the `after` box) to 44 px, never the box or the track.
+- **Controls are drawn 36 px tall, and their targets are 44 px.** `Button`, `Toggle`,
+  `SelectTrigger`, `SearchableSelect` and boxed tabs are 36 px tall (the `xs` button sizes
+  28 px, and a segment 32 px in its 36 px track). `tap-target` puts an invisible box
+  around them (their `before` box) that brings the target to 44 px, so a control never
+  looks taller than its text needs. Don't clip one with `overflow-hidden`, and leave 8 px
+  between controls stacked on each other, or their targets overlap. `Checkbox`,
+  `RadioGroupItem` and `Switch` do the same with their `after` box.
+- **Fields are 36 px.** An `Input` or `InputGroup` cannot carry such a box. It matches the
+  buttons beside it, and its width makes it easy to tap. The sidebar's rows stay 44 px.
   Link buttons inside a sentence and `CopyText` are text targets and keep the line's
   height. A new interactive control does the same; the `phone-target` guardrail checks
   the kit's.
@@ -164,7 +189,7 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   on phones without moving text; a link that truncates takes `block-link-target`
   instead (its own padding, with a matching negative margin), because `truncate` clips
   an `after` box. `RowLink` already covers its card, `RefLink` carries `link-target`,
-  and `ViewsRail` rows are 44 px. Links inside a sentence need neither.
+  and `ViewsRail` rows have a 44 px target. Links inside a sentence need neither.
   `expectPhoneFit` (`apps/portal/e2e/support/phone-fit.ts`) measures them.
 - **Inputs are 16 px.** `Input` and `Textarea` use `text-base` below `md` (`md:text-sm`
   above), because iOS zooms the page into any field with smaller text.
@@ -187,7 +212,7 @@ keep their layouts: change nothing at `md` and up for a phone fix.
 - **Lists are cards.** `DataTable` shows a card per row: the `mobile: "title"` column,
   the `"badge"` column under it on every card, then the other columns as "Header value"
   lines unless `"hidden"` or empty. Give every column a `mobile` role. The toolbar puts
-  the search on its own row and shows its icons without frames; phones get no Group menu
+  the search on its own row (sort and columns alone share it) and shows its icons without frames; phones get no Group menu
   (cards are never grouped). Property lists read as label and value rows.
 - **Full width.** Side panels (Help and Assistant, the sidebar) and the bell's list open
   the full width of the screen. A grid that holds long text uses a
@@ -204,7 +229,7 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   and grid children `min-w-0`, and let status marks wrap.
 - **Check it.** [`apps/portal/e2e/phone.spec.ts`](../../apps/portal/e2e/phone.spec.ts)
   checks each phone page at 320, 360 and 390 px and with text at 200%: no sideways
-  scroll and no control under 44 × 44 px (`expectPhoneFit`). Storybook's viewport menu
+  scroll and no control with a target under 44 × 44 px (`expectPhoneFit`). Storybook's viewport menu
   has Phone (375 px), Small phone (320 px) and Computer (1280 px); kit components with
   phone rules have a phone story.
 

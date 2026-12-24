@@ -22,6 +22,7 @@ import {
   ArchiveRestoreIcon,
   CpuIcon,
   EllipsisIcon,
+  FileDownIcon,
   FileUpIcon,
   LayoutDashboardIcon,
   LayoutTemplateIcon,
@@ -457,31 +458,31 @@ export function DashboardLibrary({
           selectable
           bulkActions={({ rows: chosen }) => (
             <>
-              <Button size="sm" variant="outline" onClick={() => exportRows(chosen)}>
+              <DropdownMenuItem onSelect={() => exportRows(chosen)}>
+                <FileDownIcon />
                 Export JSON
-              </Button>
+              </DropdownMenuItem>
               {chosen.every((d) => dashboardAbilities(d, capabilities).delete) && (
                 <>
                   {chosen.every((d) => !d.archived_at) && (
-                    <Button size="sm" variant="outline" onClick={() => void setArchived(chosen, true)}>
-                      <ArchiveIcon data-icon="inline-start" />
+                    <DropdownMenuItem onSelect={() => void setArchived(chosen, true)}>
+                      <ArchiveIcon />
                       Archive
-                    </Button>
+                    </DropdownMenuItem>
                   )}
                   {chosen.every((d) => d.archived_at) && (
-                    <Button size="sm" variant="outline" onClick={() => void setArchived(chosen, false)}>
-                      <ArchiveRestoreIcon data-icon="inline-start" />
+                    <DropdownMenuItem onSelect={() => void setArchived(chosen, false)}>
+                      <ArchiveRestoreIcon />
                       Restore
-                    </Button>
+                    </DropdownMenuItem>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setOpen({ kind: "delete", uuids: chosen.map((d) => d.uuid) })}
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => setOpen({ kind: "delete", uuids: chosen.map((d) => d.uuid) })}
                   >
-                    <Trash2Icon data-icon="inline-start" />
+                    <Trash2Icon />
                     Delete
-                  </Button>
+                  </DropdownMenuItem>
                 </>
               )}
             </>

@@ -372,7 +372,7 @@ function Workspace({
         }
         status={<StateLine device={device} />}
         tabs={
-          <TabsList variant="line" className="justify-start px-1">
+          <TabsList variant="boxed">
             {Object.entries(sections).map(([value, label]) => (
               <TabsTrigger key={value} value={value} className="flex-none">
                 {label}

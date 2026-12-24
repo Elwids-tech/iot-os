@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react"
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "react-router-dom"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@iot-os/ui/components/dialog"
-import { DropdownMenuItem } from "@iot-os/ui/components/dropdown-menu"
+import { DropdownMenuItem, DropdownMenuLabel } from "@iot-os/ui/components/dropdown-menu"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
 import { FieldGroup } from "@iot-os/ui/components/field"
 import { Freshness } from "@iot-os/ui/components/freshness"
@@ -62,6 +62,13 @@ const lifecycleOptions = [
   { value: "archived", label: "Archived" },
   { value: "all", label: "All" },
 ]
+/** The statuses with a tab of their own; the rest are under Filters, "Other statuses". */
+const statusTabs = [
+  { value: "online", label: "Online" },
+  { value: "offline", label: "Offline", tone: "critical" },
+  { value: "unconfigured", label: "Needs setup", tone: "warning" },
+] as const
+const otherStatuses = listStatuses.filter((status) => !statusTabs.some((tab) => tab.value === status.value))
 /** Lists show presence in Status and how recent the data is in Last seen, so "no recent data" never merges into one mark. */
 const listFreshness = { recentMs: Number.POSITIVE_INFINITY }
 /** An active, online device that has been quiet for longer than RECENT_DATA_MS reads late. */
@@ -70,6 +77,12 @@ const expectedSeconds = (device: Device) =>
 
 /** Sortable columns and the devices API sort each one maps to. */
 const sortColumns: Record<string, string> = { device: "name", code: "code", "last-seen": "last_seen" }
+
+/** A gateway's heading says how many of its devices on this page are offline. */
+function offlineNote(devices: Device[]) {
+  const offline = devices.filter((device) => deviceHealth(device, listFreshness).label === "Offline").length
+  return offline ? <span className="text-destructive">{offline.toLocaleString()} offline</span> : null
+}
 
 export function DeviceDirectory() {
   const { org, capabilities, query: organization } = useDeviceOrganization()
@@ -127,6 +140,28 @@ export function DeviceDirectory() {
     enabled: !lifecycle,
     refetchInterval: 30000,
     refetchIntervalInBackground: false,
+  })
+  // One status that has a tab opens it; anything else, such as a link with two, is a filter.
+  const tab = statuses.length === 1 ? statusTabs.find((item) => item.value === statuses[0]) : undefined
+  const filterStatuses = tab ? [] : statuses
+  // Each tab's count comes from the list itself, with the same search and filters, so it
+  // matches the rows the tab opens (the overview counts by a looser rule).
+  const counts = useQueries({
+    queries: [undefined, ...statusTabs.map((item) => item.value)].map((status) => ({
+      queryKey: ["devices", org, "status-count", { search, lifecycle, status, place, profile }],
+      queryFn: async () =>
+        (
+          await api.devices(org, {
+            ...listFilters,
+            status: status ? [status] : [],
+            lifecycle: lifecycle === "all" ? undefined : lifecycle || "current",
+            per_page: 1,
+          })
+        ).meta.total,
+      placeholderData: keepPreviousData,
+      refetchInterval: 30000,
+      refetchIntervalInBackground: false,
+    })),
   })
   for (const device of query.data?.data ?? []) seen.current.set(device.uuid, device)
   const hiddenArchived = lifecycle ? 0 : (archived.data ?? 0)
@@ -278,7 +313,7 @@ export function DeviceDirectory() {
     () => [
       { id: "status", label: "Status", value: (device) => deviceHealth(device, listFreshness).label },
       { id: "profile", label: "Profile", value: (device) => device.profile?.name },
-      { id: "gateway", label: "Gateway", value: (device) => (device.pipe?.hosted ? hostedPipe(device) : device.candidate && via(org, device.candidate.gateway).label) },
+      { id: "gateway", label: "Gateway", value: (device) => (device.pipe?.hosted ? hostedPipe(device) : device.candidate && via(org, device.candidate.gateway).label), note: offlineNote },
       ...(hasSites ? [{ id: "site", label: "Site", value: (device: Device) => device.site?.name }, { id: "place", label: "Place", value: (device: Device) => device.entity?.path }] : []),
     ],
     [org, hasSites],
@@ -297,23 +332,6 @@ export function DeviceDirectory() {
           </Button>
         )
       }
-      filters={
-        hasSites || place ? (
-          <EntityPicker
-            org={org}
-            label="Place"
-            labelHidden
-            value={place ?? ""}
-            selectedLabel={placeEntity.data?.path}
-            none="Anywhere"
-            placeholder="Anywhere"
-            onChange={(uuid) => url.set({ entity: uuid || null, site: null, page: null })}
-            className="w-full sm:w-72"
-          />
-        ) : undefined
-      }
-      activeFilterCount={place ? 1 : 0}
-      onResetFilters={() => url.clear(["site", "entity"])}
     >
       <DataTable
         id="devices"
@@ -343,15 +361,53 @@ export function DeviceDirectory() {
           value: search,
           onChange: (value) => url.set({ search: value }),
         }}
+        views={{
+          label: "Status",
+          // The open tab counts the rows it shows, which refresh faster than the other counts.
+          value: tab?.value ?? "all",
+          options: [{ value: "all", label: "All" }, ...statusTabs].map((item, index) => ({
+            ...item,
+            count:
+              query.data && !query.isPlaceholderData && (tab ? tab.value === item.value : item.value === "all" && !statuses.length)
+                ? query.data.meta.total
+                : counts[index].data,
+          })),
+          onChange: (value) => url.set({ status: value === "all" ? null : value }),
+        }}
         filters={[
           {
             id: "status",
             label: "Status",
+            fieldLabel: "Other statuses",
+            anyLabel: "Any",
             multiple: true,
-            options: listStatuses,
-            value: statuses,
+            // A link can ask for a tab's status beside another one; it stays listed to be removed.
+            options: listStatuses.filter((status) => otherStatuses.includes(status) || filterStatuses.includes(status.value)),
+            value: filterStatuses,
             onChange: (value: string[]) => url.set({ status: value }),
           },
+          ...(hasSites || place
+            ? [
+                {
+                  id: "place",
+                  label: "Place",
+                  options: place ? [{ value: place, label: placeEntity.data?.path ?? "One place" }] : [],
+                  value: place ? [place] : [],
+                  onChange: (value: string[]) => url.set({ entity: value[0] ?? null, site: null }),
+                  control: (
+                    <EntityPicker
+                      org={org}
+                      label="Place, and below"
+                      value={place ?? ""}
+                      selectedLabel={placeEntity.data?.path}
+                      none="Anywhere"
+                      placeholder="Anywhere"
+                      onChange={(uuid) => url.set({ entity: uuid || null, site: null })}
+                    />
+                  ),
+                },
+              ]
+            : []),
           {
             id: "lifecycle",
             label: "Lifecycle",
@@ -405,23 +461,18 @@ export function DeviceDirectory() {
         selection={{ value: selected, onChange: setSelected }}
         bulkActions={({ ids }) =>
           canMove && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                {/* A disabled button gets no pointer events, so the tooltip hangs on a wrapper. */}
-                <span tabIndex={ids.length > MOVE_LIMIT ? 0 : -1}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={ids.length > MOVE_LIMIT}
-                    onClick={() => setMoving(ids.flatMap((id) => seen.current.get(id) ?? []))}
-                  >
-                    <MoveRightIcon data-icon="inline-start" />
-                    Move to organization
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              {ids.length > MOVE_LIMIT && <TooltipContent>Move at most {MOVE_LIMIT} devices at a time.</TooltipContent>}
-            </Tooltip>
+            <>
+              <DropdownMenuItem
+                disabled={ids.length > MOVE_LIMIT}
+                onSelect={() => setMoving(ids.flatMap((id) => seen.current.get(id) ?? []))}
+              >
+                <MoveRightIcon />
+                Move to organization
+              </DropdownMenuItem>
+              {ids.length > MOVE_LIMIT && (
+                <DropdownMenuLabel className="font-normal">Move at most {MOVE_LIMIT} devices at a time.</DropdownMenuLabel>
+              )}
+            </>
           )
         }
         exportName="devices"

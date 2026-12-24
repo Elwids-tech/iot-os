@@ -777,7 +777,7 @@ function Editor({ org, id }: { org: string; id: string }) {
             </Alert>
           ))}
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList variant="line" aria-label="Workflow views">
+          <TabsList variant="boxed" aria-label="Workflow views">
             <TabsTrigger value="editor">Editor</TabsTrigger>
             <TabsTrigger value="simulation">Simulation</TabsTrigger>
             <TabsTrigger value="execution">Execution</TabsTrigger>

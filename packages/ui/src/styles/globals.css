@@ -291,7 +291,27 @@
 }
 
 /*
- * The same for a link that clips its text (`truncate`), which would clip an `after` box
+ * Phones: a control keeps the size it is drawn at and gets a target at least 44 px square
+ * around it, through its own `before` box. In the components layer, so a control placed
+ * with `absolute`, `fixed` or `sticky` keeps that position.
+ */
+@layer components {
+  @media (max-width: 767.98px) {
+    .tap-target {
+      position: relative;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-block: min(0px, calc(50% - 22px));
+        inset-inline: min(0px, calc(50% - 22px));
+      }
+    }
+  }
+}
+
+/*
+ * As `link-target`, for a link that clips its text (`truncate`), which would clip an `after` box
  * too: on phones the link itself grows to 44 px tall, and its negative margin keeps the
  * line where it was.
  */
@@ -347,4 +367,5 @@ html.standalone [data-slot="sheet-content"][data-mobile="true"] {
 
 [data-slot="page-header-more"] :is(button, a)[aria-label]:not(:has(span))::after {
   content: attr(aria-label);
+  margin-inline-start: 0.375rem;
 }

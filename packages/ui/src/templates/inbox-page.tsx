@@ -32,7 +32,7 @@ export function InboxPage({
   heading?: React.ReactNode
   actions?: React.ReactNode
   helpContext?: string
-  /** A TabsList under the title; wrap the page in Tabs. */
+  /** A boxed TabsList above the queue; wrap the page in Tabs. */
   tabs?: React.ReactNode
   toolbar?: React.ReactNode
   notices?: React.ReactNode
@@ -50,14 +50,13 @@ export function InboxPage({
   return (
     <>
       {header && (
-        <PageHeader title={title} heading={heading} actions={actions} helpContext={helpContext}>
-          {tabs && <div className="-mx-1 w-full overflow-x-auto scrollbar-none">{tabs}</div>}
-        </PageHeader>
+        <PageHeader title={title} heading={heading} actions={actions} helpContext={helpContext} />
       )}
       <div
         data-slot="inbox-page"
         className={cn("flex min-w-0 flex-1 flex-col gap-4", !narrowDetail && "p-4 md:p-(--page-gutter)", className)}
       >
+        {!narrowDetail && tabs}
         {!narrowDetail && toolbar && (
           <div data-slot="inbox-toolbar" className="flex flex-wrap items-center gap-2">
             {toolbar}

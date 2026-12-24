@@ -28,7 +28,6 @@ import {
   DownloadIcon,
   EllipsisIcon,
   ListFilterIcon,
-  RowsIcon,
   SearchXIcon,
   XIcon,
 } from "lucide-react"
@@ -39,6 +38,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -74,8 +74,8 @@ import {
   TableHeader,
   TableRow,
 } from "@iot-os/ui/components/table"
-import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@iot-os/ui/components/tooltip"
+import { ViewTabs, type ViewTab } from "@iot-os/ui/components/view-tabs"
 import { useIsMobile } from "@iot-os/ui/hooks/use-mobile"
 import { FilterSheet } from "@iot-os/ui/components/filter-sheet"
 import { formatNumber } from "@iot-os/ui/lib/format"
@@ -107,7 +107,10 @@ export type DataColumn<T> = {
 
 export type DataFilter<T> = {
   id: string
+  /** Names the filter on its chip and, unless `fieldLabel` says more, over its picker. */
   label: string
+  /** The picker's own label inside Filters, e.g. "Other statuses" beside status tabs. */
+  fieldLabel?: string
   options: { value: string; label: string }[]
   value: string[]
   onChange: (value: string[]) => void
@@ -116,14 +119,18 @@ export type DataFilter<T> = {
   anyLabel?: string
   /** Client tables keep rows that match; server tables filter in the request instead. */
   match?: (row: T, value: string[]) => boolean
+  /** The page's own picker, for choices too many to list, such as places; `options` then only names the chosen value. */
+  control?: React.ReactNode
 }
 
-export type DataView = { value: string; label: string; count?: number }
+export type DataView = ViewTab
 
 export type DataGroup<T> = {
   id: string
   label: string
   value: (row: T) => string | null | undefined
+  /** Follows the row count in the group's heading, e.g. "2 offline"; null for nothing to say. */
+  note?: (rows: T[]) => React.ReactNode
 }
 
 export type BulkContext<T> = {
@@ -152,7 +159,7 @@ export type DataTableProps<T> = {
   error?: React.ReactNode
   /** Shown inside the panel when there are no rows and nothing is filtered. */
   empty?: React.ReactNode
-  /** Saved views above the table, e.g. lifecycle with counts. */
+  /** Saved views, as boxed tabs above the table, e.g. status with counts. */
   views?: {
     label: string
     value: string
@@ -167,7 +174,7 @@ export type DataTableProps<T> = {
   }
   filters?: DataFilter<T>[]
   groups?: DataGroup<T>[]
-  /** Extra items before the toolbar's own buttons; buttons use `ToolbarButton`. */
+  /** Extra items before the search; buttons use `ToolbarButton`. */
   toolbar?: React.ReactNode
   /** Server sorting; leave out to sort loaded rows. */
   sort?: { value: SortingState; onChange: (value: SortingState) => void }
@@ -211,8 +218,9 @@ export type DataTableProps<T> = {
    * matching row key into `selection`; `note` replaces the link, e.g. when too many match.
    */
   selectAll?: { count: number; onSelect: () => void; loading?: boolean; note?: React.ReactNode }
+  /** Menu items for the selected rows, behind Bulk actions; return null for none. */
   bulkActions?: (context: BulkContext<T>) => React.ReactNode
-  /** Adds Export CSV for the selected rows, saved as `<exportName>-<date>.csv`. */
+  /** Adds Export CSV to Bulk actions, saved as `<exportName>-<date>.csv`. */
   exportName?: string
   /** Menu items for one row, shown behind a ⋯ button; return null for none. */
   rowActions?: (row: T) => React.ReactNode
@@ -234,6 +242,8 @@ const features = tableFeatures({
 const EMPTY: never[] = []
 const GROUP_COLUMN = "__group"
 const PAGE_SIZES = [25, 50, 100]
+/** Select items need a value, so "no grouping" has a name of its own. */
+const NO_GROUP = "__none"
 
 function readStored<V>(key: string, fallback: V): V {
   try {
@@ -250,6 +260,11 @@ function writeStored(key: string, value: unknown) {
     // Storage can be blocked; the choice still applies until reload.
   }
 }
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
+/** Groups in name order, or reversed; rows without the value always come last. */
+const compareGroups = (a: string, b: string, desc: boolean) =>
+  !a || !b ? Number(!a) - Number(!b) : desc ? collator.compare(b, a) : collator.compare(a, b)
 
 const plural = (count: number, [one, many]: [string, string]) =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`
@@ -321,10 +336,10 @@ function download(name: string, csv: string) {
 }
 
 /**
- * Filament-style table on TanStack Table: saved views, search, filters with
- * chips, grouping, a column manager, selection with bulk actions, row actions,
- * summaries, rows per page and server or client paging. The toolbar sits on
- * the canvas and the table in a Panel.
+ * Filament's table structure on TanStack Table. Saved views are boxed tabs above one
+ * Panel, which holds, from the top: the toolbar (Bulk actions and Group by on the left;
+ * search, filters and columns on the right), the active filters, the selection, the
+ * rows, and a footer with the count, rows per page and pages.
  */
 export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   const {
@@ -388,6 +403,9 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     readStored(`${storageKey}:group`, ""),
   )
   const group = groups.find((option) => option.id === groupId)
+  const [groupDesc, setGroupDesc] = React.useState<boolean>(() =>
+    readStored(`${storageKey}:group-desc`, false),
+  )
   const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set())
 
   // Client tables sort by the group first so a group never splits across pages;
@@ -395,7 +413,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   const [clientSort, setClientSort] = React.useState<SortingState>(defaultSort)
   const userSort = sort?.value ?? clientSort
   const sorting: SortingState =
-    group && !sort ? [{ id: GROUP_COLUMN, desc: false }, ...userSort] : userSort
+    group && !sort ? [{ id: GROUP_COLUMN, desc: groupDesc }, ...userSort] : userSort
   const onSortingChange = (updater: Updater<SortingState>) => {
     const next = functionalUpdate(updater, sorting).filter((s) => s.id !== GROUP_COLUMN)
     if (sort) sort.onChange(next)
@@ -465,10 +483,11 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
 
   const definitions = React.useMemo(() => {
     const helper = createColumnHelper<typeof features, T>()
-    const groupColumn = helper.accessor((row: T): unknown => group?.value(row) || "\uffff", {
+    const groupColumn = helper.accessor((row: T): unknown => group?.value(row) || undefined, {
       id: GROUP_COLUMN,
       enableHiding: false,
-      sortFn: "alphanumeric",
+      sortFn: (a, b) => collator.compare(String(a.getValue(GROUP_COLUMN)), String(b.getValue(GROUP_COLUMN))),
+      sortUndefined: "last",
     })
     return [groupColumn, ...columns.map((column, index) =>
       helper.accessor((row: T): unknown => column.value?.(row) ?? undefined, {
@@ -482,10 +501,16 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     )]
   }, [columns, group])
 
+  // A page that sorts its own rows still keeps each group together across pages.
+  const data = React.useMemo(() => {
+    if (!processed || !group || !sort || pagination) return processed
+    return [...processed].sort((a, b) => compareGroups(group.value(a) || "", group.value(b) || "", groupDesc))
+  }, [processed, group, sort, pagination, groupDesc])
+
   const table = useTable({
     features,
     columns: definitions,
-    data: processed ?? (EMPTY as T[]),
+    data: data ?? (EMPTY as T[]),
     getRowId: (row: T) => rowKey(row),
     state: {
       sorting,
@@ -529,8 +554,8 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
       const key = group.value(row.original) || ""
       buckets.set(key, [...(buckets.get(key) ?? []), row])
     }
-    return [...buckets.entries()]
-  }, [group, pageRows])
+    return [...buckets.entries()].sort(([a], [b]) => compareGroups(a, b, groupDesc))
+  }, [group, groupDesc, pageRows])
 
   // The table's first column and the phone card both select with this box.
   const selectBox = (row: (typeof pageRows)[number], className?: string) => (
@@ -547,6 +572,29 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     : table.getIsSomePageRowsSelected()
       ? "indeterminate"
       : false
+
+  // A group's box selects the rows of it that can be selected.
+  const groupBox = (key: string, groupRows: typeof pageRows) => {
+    const rowsToSelect = groupRows.filter((row) => row.getCanSelect())
+    const chosen = rowsToSelect.filter((row) => row.getIsSelected()).length
+    return (
+      <Checkbox
+        aria-label={`Select ${key || `no ${group!.label.toLowerCase()}`}`}
+        disabled={!rowsToSelect.length}
+        checked={chosen === 0 ? false : chosen === rowsToSelect.length ? true : "indeterminate"}
+        onCheckedChange={(value) =>
+          setRowSelection((current) => {
+            const next = { ...current }
+            for (const row of rowsToSelect) {
+              if (value === true) next[row.id] = true
+              else delete next[row.id]
+            }
+            return next
+          })
+        }
+      />
+    )
+  }
 
   // Rows with nothing to do (rowActions returns null) get no menu button.
   const rowMenu = (row: T, className?: string) => {
@@ -577,7 +625,11 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
       <TableRow
         key={row.id}
         data-state={row.getIsSelected() ? "selected" : undefined}
-        className={cn(href && "cursor-pointer")}
+        // Selected rows: a tint, and an edge in the accent colour.
+        className={cn(
+          "data-[state=selected]:bg-accent data-[state=selected]:hover:bg-accent data-[state=selected]:[&>td:first-child]:shadow-[inset_2px_0_0_var(--primary)]",
+          href && "cursor-pointer",
+        )}
         onClick={
           href
             ? (event) => {
@@ -636,110 +688,138 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   const pageCount = table.getPageCount()
   const hideable = table.getAllLeafColumns().filter((column) => column.getCanHide())
 
+  // The page's items may be null when the viewer can do nothing with the selection.
+  const bulkItems = selectedIds.length
+    ? bulkActions?.({ rows: selectedRows, ids: selectedIds, clear: clearSelection })
+    : null
+  const bulkMenu = selectedIds.length > 0 && (Boolean(bulkItems) || exportName) ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm">
+          Bulk actions
+          <ChevronDownIcon data-icon="inline-end" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        {bulkItems}
+        {exportName && (
+          <DropdownMenuItem onSelect={() => download(exportName, toCsv(visible, selectedRows))}>
+            <DownloadIcon />
+            Export CSV
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null
+  // Which rows this page shows, once there is more than one page.
+  const firstRow = paginationState.pageIndex * paginationState.pageSize + 1
+  const range = !loadMore && pageCount > 1 && pageRows.length
+    ? `${firstRow.toLocaleString()}–${(firstRow + pageRows.length - 1).toLocaleString()} of `
+    : ""
+
   return (
     <div data-slot="data-table" className="flex min-w-0 flex-col gap-3">
-      <Toolbar
-        label={label}
-        views={views}
-        search={search}
-        filters={filters}
-        groups={groups}
-        groupId={groupId}
-        onGroup={(next) => {
-          setGroupId(next)
-          setCollapsed(new Set())
-          writeStored(`${storageKey}:group`, next)
-        }}
-        columns={hideable.map((column) => ({
-          id: column.id,
-          header: spec.get(column.id)?.header ?? column.id,
-          visible: column.getIsVisible(),
-          toggle: (value: boolean) => column.toggleVisibility(value),
-        }))}
-        // Phones have no column headers to sort by, so the toolbar offers a menu instead.
-        sorting={
-          phone
-            ? {
-                columns: visible.filter((column) => column.sortable),
-                value: userSort[0],
-                onChange: (column, desc) => onSortingChange([{ id: column, desc }]),
-              }
-            : undefined
-        }
-        extra={props.toolbar}
-        phone={phone}
-        // The same reset as the active filters row: pages clear their URL state in one step.
-        onReset={reset}
-      />
-      {activeFilters.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Active filters" role="group">
-          {activeFilters.map((filter) => (
-            <span
-              key={filter.id}
-              className="inline-flex h-7 max-w-full items-center gap-1 rounded-md bg-accent pr-1 pl-2.5 text-meta text-accent-foreground ring-1 ring-primary/30 ring-inset"
-            >
-              <span className="truncate">
-                {filter.label}:{" "}
-                {filter.value
-                  .map((value) => filter.options.find((o) => o.value === value)?.label ?? value)
-                  .join(", ")}
-              </span>
-              <button
-                type="button"
-                aria-label={`Remove ${filter.label} filter`}
-                // Phones: the hit area grows to 44 px around the small cross.
-                className="relative grid size-5 place-items-center rounded text-muted-foreground after:absolute hover:bg-background/60 hover:text-foreground max-md:after:-inset-3"
-                onClick={() => filter.onChange([])}
-              >
-                <XIcon className="size-3.5" />
-              </button>
-            </span>
-          ))}
-          <Button variant="ghost" size="sm" onClick={reset}>
-            Reset
-          </Button>
-        </div>
-      )}
+      {views && <ViewTabs label={views.label} value={views.value} options={views.options} onChange={views.onChange} />}
       <Panel>
-        {(selectedIds.length > 0) && (
+        <Toolbar
+          label={label}
+          search={search}
+          filters={filters}
+          groups={groups}
+          group={group}
+          groupDesc={groupDesc}
+          onGroup={(next) => {
+            setGroupId(next)
+            setCollapsed(new Set())
+            writeStored(`${storageKey}:group`, next)
+          }}
+          onGroupDesc={(desc) => {
+            setGroupDesc(desc)
+            writeStored(`${storageKey}:group-desc`, desc)
+          }}
+          columns={hideable.map((column) => ({
+            id: column.id,
+            header: spec.get(column.id)?.header ?? column.id,
+            visible: column.getIsVisible(),
+            toggle: (value: boolean) => column.toggleVisibility(value),
+          }))}
+          // Phones have no column headers to sort by, so the toolbar offers a menu instead.
+          sorting={
+            phone
+              ? {
+                  columns: visible.filter((column) => column.sortable),
+                  value: userSort[0],
+                  onChange: (column, desc) => onSortingChange([{ id: column, desc }]),
+                }
+              : undefined
+          }
+          bulk={phone ? null : bulkMenu}
+          extra={props.toolbar}
+          phone={phone}
+          // The same reset as the active filters row: pages clear their URL state in one step.
+          onReset={reset}
+        />
+        {activeFilters.length > 0 && (
+          <div className="flex items-start gap-3 border-b px-3 py-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Active filters" role="group">
+              <span className="text-meta text-muted-foreground max-md:sr-only">Active filters</span>
+              {activeFilters.map((filter) => (
+                <span
+                  key={filter.id}
+                  className="inline-flex h-6 max-w-full items-center gap-1 rounded-md bg-sunken pr-0.5 pl-2 text-meta ring-1 ring-border ring-inset max-md:h-7"
+                >
+                  <span className="truncate">
+                    {filter.label}:{" "}
+                    {filter.value
+                      .map((value) => filter.options.find((o) => o.value === value)?.label ?? value)
+                      .join(", ")}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${filter.label} filter`}
+                    // Phones: the hit area grows to 44 px around the small cross.
+                    className="relative grid size-6 shrink-0 place-items-center rounded text-muted-foreground after:absolute hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:after:-inset-2.5"
+                    onClick={() => filter.onChange([])}
+                  >
+                    <XIcon className="size-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <Button variant="link" size="sm" className="h-6 shrink-0 p-0 max-md:h-7" onClick={reset}>
+              Clear all
+            </Button>
+          </div>
+        )}
+        {selectedIds.length > 0 && (
           <div
             data-slot="data-table-bulk"
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-accent px-4 py-2 text-body"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b bg-accent px-3 py-1.5 text-body text-accent-foreground"
           >
-            <span className="font-medium">{selectedIds.length.toLocaleString()} selected</span>
-            {!pagination && selectedIds.length < total && (
-              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => table.toggleAllRowsSelected(true)}>
-                Select all {total.toLocaleString()}
-              </Button>
-            )}
-            {pagination && props.selectAll && selectedIds.length < props.selectAll.count && (
-              props.selectAll.note ?? (
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0"
-                  disabled={props.selectAll.loading}
-                  onClick={props.selectAll.onSelect}
-                >
-                  {props.selectAll.loading ? "Selecting…" : `Select all ${props.selectAll.count.toLocaleString()} matching`}
-                </Button>
-              )
-            )}
-            <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={clearSelection}>
-              Clear
-            </Button>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              {bulkActions?.({ rows: selectedRows, ids: selectedIds, clear: clearSelection })}
-              {exportName && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => download(exportName, toCsv(visible, selectedRows))}
-                >
-                  <DownloadIcon data-icon="inline-start" />
-                  Export CSV
+            <span className="font-medium">{plural(selectedIds.length, noun)} selected</span>
+            <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1">
+              {!pagination && selectedIds.length < total && (
+                <Button variant="link" size="sm" className="h-6 p-0 text-accent-text" onClick={() => table.toggleAllRowsSelected(true)}>
+                  Select all {total.toLocaleString()}
                 </Button>
               )}
+              {pagination && props.selectAll && selectedIds.length < props.selectAll.count && (
+                props.selectAll.note ?? (
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-6 p-0 text-accent-text"
+                    disabled={props.selectAll.loading}
+                    onClick={props.selectAll.onSelect}
+                  >
+                    {props.selectAll.loading ? "Selecting…" : `Select all ${props.selectAll.count.toLocaleString()} matching`}
+                  </Button>
+                )
+              )}
+              <Button variant="link" size="sm" className="h-6 p-0 text-accent-text" onClick={clearSelection}>
+                Clear selection
+              </Button>
+              {phone && bulkMenu}
             </div>
           </div>
         )}
@@ -765,6 +845,8 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
           !phone ? (
             <div
               className={cn(
+                // The first and last cells line up with the toolbar's edges.
+                "[&_tr>*:first-child]:pl-3 [&_tr>*:last-child]:pr-3",
                 bounded &&
                   "[&>[data-slot=table-container]]:max-h-[min(32rem,70vh)] [&>[data-slot=table-container]]:overflow-y-auto",
               )}
@@ -854,23 +936,28 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                               return next
                             })
                           return [
-                            <TableRow key={`group:${key}`} className="bg-background hover:bg-background">
-                              <TableCell colSpan={span} className="py-1.5">
-                                <button
-                                  type="button"
-                                  aria-expanded={open}
-                                  onClick={toggle}
-                                  className="inline-flex items-center gap-2 rounded text-heading focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                >
-                                  <ChevronDownIcon
-                                    aria-hidden
-                                    className={cn("size-4 text-muted-foreground transition-transform", !open && "-rotate-90")}
-                                  />
-                                  {key || `No ${group!.label.toLowerCase()}`}
-                                  <span className="text-meta font-normal text-muted-foreground">
-                                    {plural(groupRows.length, noun)}
-                                  </span>
-                                </button>
+                            <TableRow key={`group:${key}`} data-slot="data-table-group" className="bg-muted/60 hover:bg-muted/60">
+                              {selectable && <TableCell className="w-10 pr-0">{groupBox(key, groupRows)}</TableCell>}
+                              <TableCell colSpan={selectable ? span - 1 : span}>
+                                <span className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    aria-expanded={open}
+                                    onClick={toggle}
+                                    className="inline-flex min-h-6 items-center gap-2 rounded text-body focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                  >
+                                    <ChevronDownIcon
+                                      aria-hidden
+                                      className={cn("size-4 text-muted-foreground transition-transform", !open && "-rotate-90")}
+                                    />
+                                    <span className="text-muted-foreground">{group!.label}:</span>{" "}
+                                    <span className="font-semibold">{key || `No ${group!.label.toLowerCase()}`}</span>{" "}
+                                    <span className="text-meta text-muted-foreground">{plural(groupRows.length, noun)}</span>
+                                  </button>
+                                  {group!.note && (
+                                    <span className="text-meta">{group!.note(groupRows.map((row) => row.original))}</span>
+                                  )}
+                                </span>
                               </TableCell>
                             </TableRow>,
                             ...(open ? groupRows.map(renderRow) : []),
@@ -909,7 +996,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
             {selectable && !loading && pageRows.length > 0 && (
               <label
                 data-slot="data-table-select-all"
-                className="flex items-center gap-3 border-b bg-sunken px-4 py-2 text-meta text-muted-foreground"
+                className="flex items-center gap-3 border-b bg-sunken px-3 py-2 text-meta text-muted-foreground"
               >
                 <Checkbox
                   checked={pageChecked}
@@ -921,7 +1008,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
             <ul aria-label={label} className="divide-y">
               {loading
                 ? Array.from({ length: 3 }, (_, index) => (
-                    <li key={index} className="flex flex-col gap-2 px-4 py-3">
+                    <li key={index} className="flex flex-col gap-2 px-3 py-3">
                       <Skeleton className="h-4 w-2/3" />
                       <Skeleton className="h-3 w-1/2" />
                     </li>
@@ -934,7 +1021,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                         data-slot="data-table-card"
                         data-state={row.getIsSelected() ? "selected" : undefined}
                         // With large text the content takes a line of its own rather than shrinking to nothing.
-                        className="group/card relative flex min-w-0 flex-wrap items-start gap-3 px-4 py-3 data-[state=selected]:bg-muted has-[[data-row-link]:focus-visible]:ring-2 has-[[data-row-link]:focus-visible]:ring-ring has-[[data-row-link]:focus-visible]:ring-inset"
+                        className="group/card relative flex min-w-0 flex-wrap items-start gap-3 px-3 py-3 data-[state=selected]:bg-accent has-[[data-row-link]:focus-visible]:ring-2 has-[[data-row-link]:focus-visible]:ring-ring has-[[data-row-link]:focus-visible]:ring-inset"
                       >
                         {/* Above the stretched row link, so tapping them does not open the row. */}
                         {selectable && selectBox(row, "relative z-10 mt-0.5")}
@@ -967,7 +1054,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                           <li
                             key={`separator:${row.id}`}
                             data-slot="data-table-separator"
-                            className="bg-background px-4 py-1.5 text-meta font-medium text-muted-foreground"
+                            className="bg-background px-3 py-1.5 text-meta font-medium text-muted-foreground"
                           >
                             {heading}
                           </li>,
@@ -979,16 +1066,17 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
             </>
           )
         )}
-        <PanelFooter>
+        <PanelFooter className="px-3">
           <span className="flex flex-wrap items-center gap-x-2">
             <span role="status">
-              {loading ? "Loading…" : `${plural(total, noun)}${filtered ? " match" : ""}`}
+              {loading ? "Loading…" : `${range}${plural(total, noun)}${filtered ? " match" : ""}`}
               {!loading && loadMore?.note ? <> · {loadMore.note}</> : null}
             </span>
             {props.note && !loading && <span>· {props.note}</span>}
             {props.refreshSeconds && !loading && (
-              <span>· updates every {props.refreshSeconds} s</span>
+              <span>· updates every {props.refreshSeconds} seconds</span>
             )}
+            {grouped && pagination && pageCount > 1 && <span>· groups cover this page only</span>}
           </span>
           {loadMore ? (
             !loading &&
@@ -1000,24 +1088,21 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
           ) : !loading && total > 0 && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               {total > pageSizes[0] && (!pagination || pagination.onPageSizeChange) && (
-                <label className="flex items-center gap-2">
-                  <span>Rows per page</span>
                   <Select
                     value={String(paginationState.pageSize)}
                     onValueChange={(value) => table.setPageSize(Number(value))}
                   >
-                    <SelectTrigger size="sm" className="h-7 w-20" aria-label="Rows per page">
+                    <SelectTrigger size="sm" className="h-7" aria-label="Rows per page">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {pageSizes.map((size) => (
                         <SelectItem key={size} value={String(size)}>
-                          {size}
+                          {size} per page
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                </label>
               )}
               <Pager
                 page={paginationState.pageIndex + 1}
@@ -1035,31 +1120,36 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
 
 function Toolbar<T>({
   label,
-  views,
   search,
   filters,
   groups,
-  groupId,
+  group,
+  groupDesc,
   onGroup,
+  onGroupDesc,
   columns,
   sorting,
+  bulk,
   extra,
   phone = false,
   onReset,
 }: {
   label: string
-  views: DataTableProps<T>["views"]
   search: DataTableProps<T>["search"]
   filters: DataFilter<T>[]
   groups: DataGroup<T>[]
-  groupId: string
+  group: DataGroup<T> | undefined
+  groupDesc: boolean
   onGroup: (id: string) => void
+  onGroupDesc: (desc: boolean) => void
   columns: { id: string; header: string; visible: boolean; toggle: (value: boolean) => void }[]
   sorting?: {
     columns: DataColumn<T>[]
     value: SortingState[number] | undefined
     onChange: (column: string, desc: boolean) => void
   }
+  /** The Bulk actions menu, while rows are selected. */
+  bulk?: React.ReactNode
   extra?: React.ReactNode
   /** Under 768 px the filters open in a bottom sheet instead of a popover. */
   phone?: boolean
@@ -1068,40 +1158,57 @@ function Toolbar<T>({
   const active = filters.filter((filter) => filter.value.length > 0).length
   const filterTitleId = React.useId()
   const sortedBy = sorting?.columns.find((column) => column.id === sorting.value?.id)
-  const groupedBy = groups.find((option) => option.id === groupId)
+  // Phone cards are never grouped, so phones offer no Group by.
+  const grouping = groups.length > 0 && !phone
+  // A list with nothing to search, filter or arrange starts with its rows.
+  if (!search && !filters.length && !grouping && !columns.length && !sorting?.columns.length && !bulk && !extra) return null
   return (
-    <div data-slot="data-table-toolbar" className="flex flex-wrap items-center gap-2">
-      {views && (
-        <div className="max-w-full overflow-x-auto scrollbar-none">
-          <SegmentedControl
-            aria-label={views.label}
-            value={views.value}
-            onValueChange={(value) => value && views.onChange(value)}
-          >
-            {views.options.map((option) => (
-              <SegmentedControlItem
-                key={option.value}
-                value={option.value}
-                count={option.count}
-              >
-                {option.label}
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-        </div>
+    <div data-slot="data-table-toolbar" className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+      {bulk}
+      {grouping && (
+        <>
+          <span aria-hidden="true" className="text-meta text-muted-foreground">
+            Group by
+          </span>
+          <Select value={group?.id ?? NO_GROUP} onValueChange={(next) => onGroup(next === NO_GROUP ? "" : next)}>
+            <SelectTrigger size="sm" className="min-w-28" aria-label="Group by">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_GROUP}>None</SelectItem>
+              {groups.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {group && (
+            <Select value={groupDesc ? "desc" : "asc"} onValueChange={(next) => onGroupDesc(next === "desc")}>
+              <SelectTrigger size="sm" aria-label="Group order">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="asc">Ascending</SelectItem>
+                <SelectItem value="desc">Descending</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </>
       )}
-      {search && (
-        <FilterSearch
-          label={search.label}
-          placeholder={search.placeholder}
-          value={search.value}
-          onChange={(event) => search.onChange(event.target.value)}
-          // Phones give the search a row of its own, so every list starts the same way.
-          className="min-w-32 flex-1 sm:flex-none max-md:basis-full"
-        />
-      )}
-      <div className="ml-auto flex flex-wrap items-center gap-2">
-        {extra}
+      {/* Phones give the search a row of its own, unless only the sort and columns icons would sit under it. */}
+      <div className="ml-auto flex flex-wrap items-center gap-2 max-md:w-full max-md:justify-end">
+        {!phone && extra}
+        {search && (
+          <FilterSearch
+            label={search.label}
+            placeholder={search.placeholder}
+            value={search.value}
+            onChange={(event) => search.onChange(event.target.value)}
+            className={extra || filters.length > 0 ? "max-md:basis-full" : "max-md:grow max-md:basis-40"}
+          />
+        )}
+        {phone && extra}
         {filters.length > 0 && phone && (
           <FilterSheet title={`Filter ${label.toLowerCase()}`} count={active} onReset={onReset}>
             {filters.map((filter) => (
@@ -1116,16 +1223,18 @@ function Toolbar<T>({
                 icon={<ListFilterIcon />}
                 label="Filters"
                 name={active ? `Filters, ${active} active` : "Filters"}
-              >
-                {active > 0 && (
-                  <span className="grid min-w-4.5 place-items-center rounded-full bg-primary px-1 text-micro leading-4.5 font-semibold text-primary-foreground tabular-nums">
-                    {active}
-                  </span>
-                )}
-              </ToolbarButton>
+                badge={active}
+              />
             </PopoverTrigger>
             <PopoverContent align="end" className="w-80 gap-3 p-3" aria-labelledby={`${filterTitleId}-title`}>
-              <p id={`${filterTitleId}-title`} className="text-heading">Filter {label.toLowerCase()}</p>
+              <div className="flex min-h-6 items-center justify-between gap-3">
+                <p id={`${filterTitleId}-title`} className="text-heading">Filters</p>
+                {active > 0 && (
+                  <Button variant="link" size="sm" className="h-6 p-0" onClick={onReset}>
+                    Reset
+                  </Button>
+                )}
+              </div>
               {filters.map((filter) => (
                 <FilterControl key={filter.id} filter={filter} />
               ))}
@@ -1172,28 +1281,6 @@ function Toolbar<T>({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {/* Phone cards are never grouped, so phones offer no Group menu. */}
-        {groups.length > 0 && !phone && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <ToolbarButton
-                icon={<RowsIcon />}
-                label={groupedBy ? `Group: ${groupedBy.label}` : "Group"}
-              />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel>Group rows by</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={groupId} onValueChange={onGroup}>
-                <DropdownMenuRadioItem value="">None</DropdownMenuRadioItem>
-                {groups.map((option) => (
-                  <DropdownMenuRadioItem key={option.id} value={option.id}>
-                    {option.label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
         {columns.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -1223,25 +1310,34 @@ function Toolbar<T>({
 /**
  * A DataTable toolbar button: only the icon shows, with the label in a tooltip and
  * as the accessible name; `name` overrides both when it says more. Children, such
- * as a count, follow the icon. Pages use it for their own `toolbar` buttons too.
+ * as a count, follow the icon; `badge` puts a count on the button's corner instead,
+ * and hides at zero. Pages use it for their own `toolbar` buttons too.
  */
 export function ToolbarButton({
   icon,
   label,
   name,
+  badge,
   children,
+  className,
   ...props
 }: React.ComponentProps<typeof Button> & {
   icon: React.ReactElement<{ "data-icon"?: string }>
   label: string
   name?: string
+  badge?: number
 }) {
   // Phones show toolbar icons without frames; the 44 px target stays.
   const phone = useIsMobile()
   const button = (
-    <Button variant={phone ? "ghost" : "outline"} size={children ? "sm" : "icon-sm"} aria-label={name ?? label} {...props}>
+    <Button variant={phone ? "ghost" : "outline"} size={children ? "sm" : "icon-sm"} aria-label={name ?? label} className={cn(badge && "relative", className)} {...props}>
       {children ? React.cloneElement(icon, { "data-icon": "inline-start" }) : icon}
       {children}
+      {badge ? (
+        <span className="absolute -top-1.5 -right-1.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-micro leading-4 font-semibold text-primary-foreground tabular-nums">
+          {badge}
+        </span>
+      ) : null}
     </Button>
   )
   return (
@@ -1262,10 +1358,11 @@ function FilterControl<T>({ filter }: { filter: DataFilter<T> }) {
     () => [{ value: "", label: anyLabel }, ...filter.options],
     [anyLabel, filter.options],
   )
+  if (filter.control) return filter.control
   if (filter.multiple) {
     return (
       <SearchableMultiSelect
-        label={filter.label}
+        label={filter.fieldLabel ?? filter.label}
         values={filter.value}
         options={filter.options}
         onChange={filter.onChange}
@@ -1275,7 +1372,7 @@ function FilterControl<T>({ filter }: { filter: DataFilter<T> }) {
   }
   return (
     <SearchableSelect
-      label={filter.label}
+      label={filter.fieldLabel ?? filter.label}
       value={filter.value[0] ?? ""}
       options={options.filter((option) =>
         option.label.toLowerCase().includes(query.trim().toLowerCase()),

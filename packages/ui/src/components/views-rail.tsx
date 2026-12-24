@@ -34,7 +34,7 @@ export function ViewsRail({
       to={item.to}
       aria-current={item.current ? "page" : undefined}
       className={cn(
-        "flex h-8 shrink-0 items-center gap-2 rounded-md px-2 max-md:h-11 text-body whitespace-nowrap text-muted-foreground outline-none hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:w-full",
+        "flex h-8 shrink-0 items-center gap-2 rounded-md px-2 max-md:h-9 tap-target text-body whitespace-nowrap text-muted-foreground outline-none hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:w-full",
         item.current && "bg-card font-medium text-primary shadow-panel hover:text-primary",
       )}
     >
@@ -50,7 +50,7 @@ export function ViewsRail({
       aria-label={label}
       data-slot="views-rail"
       className={cn(
-        "flex gap-1 overflow-x-auto scrollbar-none md:flex-col md:overflow-visible",
+        "flex gap-1 overflow-x-auto scrollbar-none max-md:py-1 md:flex-col md:overflow-visible",
         className,
       )}
     >

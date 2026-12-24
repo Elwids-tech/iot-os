@@ -61,13 +61,15 @@ if (!dirs.length) {
 let errors = 0
 const warnings = new Map()
 
-// Phones: the kit's interactive controls keep 44 px targets under 768 px (FR-004). Every app's
+// Phones: the kit's interactive controls keep 44 px targets under 768 px (FR-004), through an
+// invisible box around them (`tap-target`). Every app's
 // lint checks the kit sources too, so a kit edit that drops one fails wherever the kit is used.
 const kit = join(dirname(fileURLToPath(import.meta.url)), "../src/components")
 const phoneTargets = [
-  ["button.tsx", /max-md:min-h-11\b/],
-  ["input.tsx", /max-md:min-h-11\b/],
-  ["select.tsx", /max-md:min-h-11\b/],
+  ["button.tsx", /\btap-target\b/],
+  // A field is as tall as the buttons beside it: 36 px, across the width of its form.
+  ["input.tsx", /max-md:min-h-9\b/],
+  ["select.tsx", /\btap-target\b/],
   // The switch grows its hit area (the `after` box), never the track.
   ["switch.tsx", /max-md:after:-inset-y-3\.5\b/],
   // A textarea's own minimum (min-h-16, 64 px) is already above 44 px.
@@ -78,7 +80,7 @@ for (const [name, pattern] of phoneTargets) {
   if (pattern.test(readFileSync(file, "utf8"))) continue
   errors += 1
   console.error(
-    `error  phone-target  ${relative(process.cwd(), file)}  ${pattern}\n       Interactive kit controls need a 44 px target under 768 px (max-md:min-h-11); see Phones in docs/dev/design-system.md.`,
+    `error  phone-target  ${relative(process.cwd(), file)}  ${pattern}\n       Interactive kit controls need a 44 px target under 768 px (tap-target); see Phones in docs/dev/design-system.md.`,
   )
 }
 
