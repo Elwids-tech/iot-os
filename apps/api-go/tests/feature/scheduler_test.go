@@ -434,7 +434,8 @@ func Test_branding_prune_assets_deletes_orphaned_folders(t *testing.T) {
 	if result := client.Command("branding:prune-assets").AssertSuccessful(); !strings.Contains(result.Stdout+result.Stderr, "Deleted 0 replaced or orphaned brand images.") {
 		t.Fatalf("%s%s", result.Stdout, result.Stderr)
 	}
-	later := client.Now().Add(49 * time.Hour).UTC().Format(time.RFC3339)
+	// The disk dates the files by the real clock, not by the day the answers were recorded.
+	later := time.Now().Add(49 * time.Hour).UTC().Format(time.RFC3339)
 	if result := client.Command("branding:prune-assets --now=" + later).AssertSuccessful(); !strings.Contains(result.Stdout+result.Stderr, "Deleted 1 replaced or orphaned brand images.") {
 		t.Fatalf("%s%s", result.Stdout, result.Stderr)
 	}
