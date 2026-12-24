@@ -36,7 +36,7 @@ function Choices({ label, items }: { label: string; items: Suggestion[] }) {
           <Button
             key={item.id}
             variant="outline"
-            className="h-auto w-full items-start justify-start gap-3 whitespace-normal p-3 text-left"
+            className="h-auto w-full rounded-box items-start justify-start gap-3 whitespace-normal p-3 text-left"
             onClick={() => choose(item)}
           >
             <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-foreground">

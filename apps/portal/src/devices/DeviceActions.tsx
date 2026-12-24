@@ -381,7 +381,7 @@ export function AddToDashboard({
             />
             <FieldSet>
               <FieldLegend variant="label">Parameters</FieldLegend>
-              <ul className="flex max-h-48 flex-col overflow-auto rounded-md border p-1">
+              <ul className="flex max-h-48 flex-col overflow-auto rounded-box border p-1">
                 {parameters.map((parameter) => {
                   const id = `add-${parameter.uuid}`
                   return (
@@ -415,7 +415,7 @@ export function AddToDashboard({
                     const Icon = PANEL_ICONS[suggestion.type]
                     const id = `show-as-${suggestion.type}`
                     return (
-                      <label key={suggestion.type} htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-md border p-2.5 has-[button[data-state=checked]]:border-primary">
+                      <label key={suggestion.type} htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-box border p-2.5 has-[button[data-state=checked]]:border-primary">
                         <RadioGroupItem id={id} value={suggestion.type} className="mt-0.5" />
                         <Icon className="mt-0.5 size-4 text-muted-foreground" />
                         <span className="flex min-w-0 flex-col">

@@ -42,7 +42,7 @@ const theme = EditorView.theme({
     backgroundColor: "var(--background)",
     color: "var(--foreground)",
     border: "1px solid var(--input)",
-    borderRadius: "6px",
+    borderRadius: "var(--box-radius)",
     padding: "5px 8px",
   },
   ".cm-button": {
@@ -50,7 +50,7 @@ const theme = EditorView.theme({
     backgroundColor: "var(--secondary)",
     color: "var(--secondary-foreground)",
     border: "1px solid var(--input)",
-    borderRadius: "6px",
+    borderRadius: "var(--box-radius)",
     padding: "4px 8px",
   },
   ".cm-search label": {

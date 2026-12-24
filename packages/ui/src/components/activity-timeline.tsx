@@ -127,7 +127,7 @@ function ActivityChanges({ changes, className }: { changes: ActivityChangeRow[];
   return (
     <dl
       data-slot="activity-changes"
-      className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md bg-sunken px-3 py-2 text-meta", className)}
+      className={cn("grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-box bg-sunken px-3 py-2 text-meta", className)}
     >
       {changes.map((change) => (
         <React.Fragment key={change.label}>

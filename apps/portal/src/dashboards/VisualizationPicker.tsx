@@ -79,7 +79,7 @@ export function VisualizationPicker({
           aria-expanded={open}
           aria-label={`Visualization: ${PANEL_LABELS[value]}`}
           disabled={disabled}
-          className="h-auto w-full justify-start gap-3 py-2 text-left"
+          className="h-auto w-full rounded-box justify-start gap-3 py-2 text-left"
         >
           <Icon className="text-muted-foreground" />
           <span className="flex min-w-0 flex-1 flex-col">

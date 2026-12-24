@@ -68,11 +68,10 @@ export default function EntityRecord() {
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not restore it"),
   })
 
-  if (query.error) return <LoadError error={query.error} what="this entity" />
-  if (!entity)
+  if (query.error || !entity)
     return (
       <EntityTemplate title="Entity" icon={<NetworkIcon />} back={{ to: hierarchyPath(org), label: "Hierarchy" }}>
-        <p className="text-body text-muted-foreground">Loading…</p>
+        {query.error ? <LoadError error={query.error} what="this entity" /> : <p className="text-body text-muted-foreground">Loading…</p>}
       </EntityTemplate>
     )
 

@@ -189,7 +189,7 @@ export function LocationMap({ devices, polygon, selected, onSelect, showLabels =
     render()
   }, [ready, devices, polygon, selected, showLabels, editable, vertices, selectedVertex, onSelect, onSelectedVertex, onVerticesChange, picking, palette, fenceLabel, padding.top, padding.right, padding.bottom, padding.left])
 
-  return <div ref={container} className={cn("h-full min-h-0 w-full overflow-hidden rounded-md border", className)} aria-label={editable ? "Geofence editor map" : picking ? "Location picker map" : "GPS location map"} />
+  return <div ref={container} className={cn("h-full min-h-0 w-full overflow-hidden rounded-box border", className)} aria-label={editable ? "Geofence editor map" : picking ? "Location picker map" : "GPS location map"} />
 }
 
 function setSource(map: MapLibreMap, id: string, data: object) {

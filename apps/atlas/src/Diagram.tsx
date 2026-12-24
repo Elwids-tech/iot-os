@@ -121,9 +121,9 @@ function Token({ d }: { d: string }) {
 
 const tones: Record<NonNullable<Box["tone"]>, string> = {
   person: "rounded-full border bg-secondary text-secondary-foreground",
-  external: "rounded-lg border border-dashed border-muted-foreground/60 bg-background text-muted-foreground",
-  system: "rounded-lg border bg-card text-card-foreground shadow-panel",
-  store: "rounded-lg border-2 border-double bg-card text-card-foreground",
+  external: "rounded-box border border-dashed border-muted-foreground/60 bg-background text-muted-foreground",
+  system: "rounded-box border bg-card text-card-foreground shadow-panel",
+  store: "rounded-box border-2 border-double bg-card text-card-foreground",
   state: "rounded-full border bg-card text-card-foreground shadow-panel",
 }
 

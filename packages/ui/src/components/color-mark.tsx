@@ -17,7 +17,7 @@ export function ColorMark({
     <span
       aria-hidden={props.role ? undefined : true}
       data-slot="color-mark"
-      className={cn("inline-block size-2.5 shrink-0 rounded-sm", className)}
+      className={cn("inline-block size-2.5 shrink-0 rounded-xs", className)}
       style={color ? { backgroundColor: color, ...style } : style}
       {...props}
     />

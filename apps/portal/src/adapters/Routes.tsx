@@ -75,6 +75,7 @@ import {
   TableHeader,
   TableRow,
 } from "@iot-os/ui/components/table";
+import { PageHeader } from "@iot-os/ui/components/page-header";
 import { Skeleton } from "@iot-os/ui/components/skeleton";
 import { JsonEditor } from "@iot-os/ui/components/json-editor";
 import { api } from "../lib/api";
@@ -315,8 +316,11 @@ function Existing() {
   if (!query.data)
     return (
       <>
-        <RequestError error={query.error} />
-        {query.isPending && <Skeleton className="h-96" />}
+        <PageHeader title="Device adapter" back={{ to: path(org), label: "Device adapters" }} />
+        <div className="p-4 md:p-(--page-gutter)">
+          <RequestError error={query.error} />
+          {query.isPending && <Skeleton className="h-96" />}
+        </div>
       </>
     );
   return <Workbench key={adapterUuid} adapter={query.data} />;

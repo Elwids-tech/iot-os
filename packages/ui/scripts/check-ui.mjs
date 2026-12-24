@@ -21,6 +21,14 @@ const rules = [
   },
   {
     level: "error",
+    name: "corner-size",
+    message: "Name the corner by its role: rounded-xs (a mark), rounded-sm or rounded-md (a control or row), rounded-box (a box inside a panel, a menu), rounded-panel (a card), rounded-full.",
+    // The widget corner may be scaled, because a dashboard can change it. A bare `rounded` counts only in a class list.
+    pattern:
+      /(?<![\w-])rounded(?:-(?:[trblse]|tl|tr|bl|br))?-(?:lg|[2-4]?xl|\[(?!calc\(var\(--widget-radius\))[^\]]*\]|\([^)]*\))(?=[\s"'`!])|(?<=(?:className|cn\()[^\n]*["'`\s])rounded(?:-(?:[trblse]|tl|tr|bl|br))?(?=[\s"'`!])/g,
+  },
+  {
+    level: "error",
     name: "local-age",
     message: "Use RelativeTime or Freshness from @iot-os/ui/components/freshness instead of a local Age.",
     pattern: /function Age\s*\(/g,

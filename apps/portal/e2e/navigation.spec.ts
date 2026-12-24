@@ -264,7 +264,7 @@ test("alert count, integrations and administration follow the session", async ({
 test("user menu changes theme and skin, then signs out", async ({ page }) => {
   const { errors } = await setup(page)
   await page.goto(dashboardsPath)
-  await expect(page.locator("html")).toHaveAttribute("data-skin", "console")
+  await expect(page.locator("html")).toHaveAttribute("data-skin", "forge")
   await page.getByRole("button", { name: "Operator" }).click()
   await expect(page.getByRole("menuitem", { name: "Administration" })).toHaveCount(0)
   await page.getByRole("menuitemradio", { name: "Dark" }).click()
@@ -435,9 +435,32 @@ test("a page that fails to render keeps the navigation and recovers on leaving i
   await expect(problem).toBeVisible()
   await problem.getByText("Technical details").click()
   await expect(problem.getByText("Telemetry viewer failed to start")).toBeVisible()
+  // The top bar stays, so search, Help and signing out never depend on the page working.
+  const header = page.locator("[data-slot=page-header]")
+  await expect(header.getByRole("heading", { name: "Something went wrong" })).toBeVisible()
+  await expect(header.getByRole("button", { name: "Help" })).toBeVisible()
+  await expect(header.getByRole("button", { name: "Account: Operator" })).toBeVisible()
   await page.getByRole("link", { name: "Dashboards", exact: true }).click()
   await expect(page).toHaveURL(dashboardsPath)
   await expect(problem).toHaveCount(0)
   // A chunk that loaded and threw is a bug, so it never triggers the stale-build reload.
   expect(documents).toBe(1)
+})
+
+test("links to something that is gone keep the top bar and a way back", async ({ page }) => {
+  await setup(page)
+  const gone = "00000000-0000-4000-8000-000000000000"
+  await page.route(new RegExp(`/api/.*/(device-adapters|entities)/${gone}$`), (route) => route.fulfill({ status: 404, json: { message: "Not found." } }))
+  const header = page.locator("[data-slot=page-header]")
+  for (const [path, title, back] of [
+    [`device-adapters/${gone}`, "Device adapter", "Back to Device adapters"],
+    [`hierarchy/${gone}`, "Entity", "Back to Hierarchy"],
+  ]) {
+    await page.goto(`/organizations/${organization}/${path}`)
+    await expect(header.getByRole("heading", { level: 1 })).toHaveText(title)
+    await expect(header.getByRole("link", { name: back })).toBeVisible()
+    await expect(header.getByRole("button", { name: "Account: Operator" })).toBeVisible()
+  }
+  await page.goto(`/organizations/${organization}/settings/nothing-here`)
+  await expect(page).toHaveURL(`/organizations/${organization}/settings/general`)
 })

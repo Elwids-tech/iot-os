@@ -57,7 +57,7 @@ function FilterSheet({
           )}
         </Button>
       </SheetTrigger>
-      <SheetContent side="bottom" data-slot="filter-sheet" className="max-h-[85dvh] gap-0 rounded-t-xl">
+      <SheetContent side="bottom" data-slot="filter-sheet" className="max-h-[85dvh] gap-0 rounded-t-panel">
         <SheetHeader className="border-b pr-14">
           <SheetTitle className="text-heading">{title}</SheetTitle>
           <SheetDescription className={description ? undefined : "sr-only"}>

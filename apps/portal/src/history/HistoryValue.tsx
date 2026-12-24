@@ -45,7 +45,7 @@ export function HistoryValue({
         <span
           aria-hidden
           className={cn(
-            "size-4 shrink-0 rounded-sm border",
+            "size-4 shrink-0 rounded-xs border",
             !color && "bg-muted",
           )}
           style={color ? { backgroundColor: color } : undefined}

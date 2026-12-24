@@ -502,7 +502,7 @@ export function TemplatesDialog({
           <DialogTitle>New dashboard from a template</DialogTitle>
           <DialogDescription>Each template builds its panels for the devices you choose next.</DialogDescription>
         </DialogHeader>
-        <ul aria-label="Templates" className="divide-y rounded-lg border">
+        <ul aria-label="Templates" className="divide-y rounded-box border">
           {TEMPLATES.map((template) => (
             <li key={template.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               <div className="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">

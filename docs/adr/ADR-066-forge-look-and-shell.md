@@ -1,6 +1,6 @@
 # ADR-066: The Forge Look and Shell, as an Opt-In Skin First
 
-**Status:** Proposed
+**Status:** Accepted; the default is amended by [ADR-073](ADR-073-forge-is-the-default-look.md)
 **Date:** 2026-12-23
 **Amends:** [ADR-012](ADR-012-design-system-and-charts.md) (skins, palettes and the shell)
 

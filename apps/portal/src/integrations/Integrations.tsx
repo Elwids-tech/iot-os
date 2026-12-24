@@ -673,7 +673,7 @@ function SecretPanel({
       tabIndex={-1}
       role="region"
       aria-labelledby={heading}
-      className="flex flex-col gap-3 rounded-(--radius) border bg-muted/30 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex flex-col gap-3 rounded-box border bg-muted/30 p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Heading id={heading} className="text-sm font-semibold">

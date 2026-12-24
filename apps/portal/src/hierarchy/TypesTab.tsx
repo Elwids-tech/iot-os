@@ -199,7 +199,7 @@ function Presets({ org, canManage }: { org: string; canManage: boolean }) {
           {(presets.data?.data ?? []).map((preset) => {
             const changes = preset.types.filter((type) => type.outcome !== "present")
             return (
-              <li key={preset.key} className="flex flex-col gap-3 rounded-lg border p-4">
+              <li key={preset.key} className="flex flex-col gap-3 rounded-box border p-4">
                 <div className="flex flex-col gap-1">
                   <h3 className="text-body font-medium">{preset.name}</h3>
                   <p className="text-meta text-muted-foreground">{preset.description}</p>

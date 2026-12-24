@@ -187,7 +187,7 @@ export function MessageBox({ ref, placeholder, rows, onSend, children }: { ref: 
       onClose={() => at && setClosed(at.start)}
       status={status}
     >
-      <InputGroup className="rounded-xl">
+      <InputGroup className="rounded-panel">
         <MentionTextarea
           ref={box}
           aria-label="Message the assistant"

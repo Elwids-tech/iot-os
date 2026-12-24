@@ -84,7 +84,7 @@ export const Formatting: StoryObj = {
     return (
       <div className="flex max-w-2xl flex-col gap-3">
         <Composer label="Reply" value={value} onValueChange={setValue} files={files} onFilesChange={setFiles} onSubmit={() => setValue("")} />
-        <pre className="overflow-x-auto rounded-md border bg-sunken p-3 font-mono text-code whitespace-pre-wrap">{value}</pre>
+        <pre className="overflow-x-auto rounded-box border bg-sunken p-3 font-mono text-code whitespace-pre-wrap">{value}</pre>
       </div>
     )
   },

@@ -87,7 +87,7 @@ function ArticleReader({
         </span>
       </div>
       {article.tours?.length > 0 && (
-        <ul aria-label="Shown on the page" className="mb-5 flex flex-col divide-y rounded-lg border">
+        <ul aria-label="Shown on the page" className="mb-5 flex flex-col divide-y rounded-box border">
           {article.tours.map((tour) => (
             <li key={tour.id} className="flex items-center gap-3 px-3 py-2">
               <span className="min-w-0 flex-1 text-body">{tour.title}</span>

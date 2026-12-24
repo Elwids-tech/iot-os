@@ -35,7 +35,7 @@ function EmptyState({
   return (
     <Empty
       data-slot="empty-state"
-      className={cn(inset ? "border-0 p-6 md:p-8" : "border", className)}
+      className={cn(inset ? "border-0 p-6 md:p-8" : "rounded-panel border in-data-[slot=card]:rounded-box in-data-[slot=dialog-content]:rounded-box in-data-[slot=panel]:rounded-box", className)}
       {...props}
     >
       <EmptyHeader>

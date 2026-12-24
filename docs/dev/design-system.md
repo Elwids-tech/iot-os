@@ -248,14 +248,15 @@ keep their layouts: change nothing at `md` and up for a phone fix.
 
 ## Look and feel
 
-- **Skins**: Console (Geist, the default), Instrument (IBM Plex), Flight Deck (B612)
-  and Forge (IBM Plex Sans with JetBrains Mono), with locally bundled fonts. Skin tokens set typography, spacing, row height and radius.
+- **Skins**: Forge (IBM Plex Sans with JetBrains Mono, the default,
+  [ADR-073](../adr/ADR-073-forge-is-the-default-look.md)), Console (Geist), Instrument
+  (IBM Plex) and Flight Deck (B612), with locally bundled fonts. Skin tokens set typography, spacing, row height and radius.
 - **Theme**: dark by default, respecting the saved light/dark/system choice. Dark has
-  two palettes on a `data-palette` attribute: **Dusk** (default, soft blue-grey
+  two palettes on a `data-palette` attribute in the older skins: **Dusk** (default, soft blue-grey
   surfaces) and **Ink** (pure black). Skin and palette are pre-painted from
   `localStorage` in each app's `index.html`. Flight Deck keeps its own dark colours.
-- **Forge** ([ADR-066](../adr/ADR-066-forge-look-and-shell.md)) is the redesign, offered
-  beside the older skins until it is approved. Its palettes are Graphite, Slate and Black
+- **Forge** ([ADR-066](../adr/ADR-066-forge-look-and-shell.md)) is the redesign and
+  the default. Its palettes are Graphite, Slate and Black
   (`data-forge-dark`) and Mist and White (`data-forge-light`). `--brand` colours what is
   selected, focused and the primary action; use `primary`, never the variable, in pages.
   From 768 px the spacing unit is 3.5 px, so write sizes with spacing utilities (`h-8`)
@@ -264,6 +265,18 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   account menu through `ShellBarContext` (`shell-bar.tsx`), and phones keep the app bar
   and the sidebar sheet. Shape that tokens cannot say is in `styles/forge.css`, or the
   `forge:` variant. Check a shell change in Console and in Forge.
+- **Corners** are named by role, never by size. In Forge they are:
+
+  | Class | Used for | Forge |
+  | --- | --- | --- |
+  | `rounded-xs` | a mark: status square, legend key, timeline segment | 2 px |
+  | `rounded-sm`, `rounded-md` | a control or a row: button, field, menu item, count | 4 px |
+  | `rounded-box` | a box inside a panel, a menu, a popover, a switcher, a tab | 6 px |
+  | `rounded-panel` | a card on the page, a dialog, a box of tabs | 10 px |
+  | `rounded-widget` | a dashboard widget; boxes inside it take 0.6 of it | 10 px |
+  | `rounded-full` | an avatar, a badge, a switch | round |
+
+  The portal and admin lint refuses other sizes (`corner-size`).
 - **Control grammar**: text entry (Input, Textarea, InputGroup) is an inset field
   with a 3:1 border; pickers (Select, SearchableSelect) share that field plus a
   divided chevron; buttons are never inset (outline is a transparent frame);

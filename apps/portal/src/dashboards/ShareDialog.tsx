@@ -152,7 +152,7 @@ export function ShareDialog({
               <RequestError error={targets.error} />
             </div>
 
-            <ul aria-label="People and roles with access" className="divide-y rounded-lg border">
+            <ul aria-label="People and roles with access" className="divide-y rounded-box border">
               {owner && (
                 <li className="flex items-center gap-3 px-3 py-2">
                   <UserRoundIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

@@ -141,7 +141,7 @@ function PointList({
           )}
         </div>
         <RequestError error={nodes.error ?? values.error} />
-        <ul className="flex flex-col divide-y rounded-lg border" aria-label={flat ? "Tags" : "Points"}>
+        <ul className="flex flex-col divide-y rounded-box border" aria-label={flat ? "Tags" : "Points"}>
           {nodes.isPending && <li className="px-3 py-2 text-muted-foreground">Loading…</li>}
           {!nodes.isPending && shown.length === 0 && <li className="px-3 py-2 text-muted-foreground">No points{filter ? " match" : " here"}.</li>}
           {shown.map((node) => {

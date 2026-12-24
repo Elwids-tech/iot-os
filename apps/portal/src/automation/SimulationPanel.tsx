@@ -111,7 +111,7 @@ export function SimulationPanel({ graph, labels, registry, revision, dirty, busy
           </div>
           <ul className="flex flex-col gap-2" aria-label="Node results">
             {graph.nodes.filter((n) => outcomes[n.id]).map((n) => (
-              <li key={n.id} aria-current={n.id === selected || undefined} className="rounded-md border px-3 py-2 text-sm aria-[current=true]:border-primary">
+              <li key={n.id} aria-current={n.id === selected || undefined} className="rounded-box border px-3 py-2 text-sm aria-[current=true]:border-primary">
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate font-medium first-letter:uppercase">{label(n.id)}</span>
                   <Badge variant={outcomeVariant(outcomes[n.id].status)}>{outcomes[n.id].label}</Badge>

@@ -52,7 +52,7 @@ func manifestOf(name, shortName string) *php.Object {
 	for _, field := range [][2]string{
 		{"name", name}, {"short_name", shortName}, {"description", "Monitor devices, dashboards and alerts."},
 		{"id", "/"}, {"start_url", "/"}, {"scope", "/"}, {"display", "standalone"},
-		{"background_color", "#f3f6f9"}, {"theme_color", "#f3f6f9"}, {"lang", "en"},
+		{"background_color", "#f3f4f6"}, {"theme_color", "#f3f4f6"}, {"lang", "en"},
 	} {
 		manifest.Set(field[0], field[1])
 	}

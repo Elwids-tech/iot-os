@@ -4,6 +4,7 @@ import { useRouteError } from "react-router-dom"
 
 import { Button } from "@iot-os/ui/components/button"
 import { EmptyState } from "@iot-os/ui/components/empty-state"
+import { PageHeader } from "@iot-os/ui/components/page-header"
 import { isChunkLoadError } from "@iot-os/ui/lib/stale-chunks"
 import { cn } from "@iot-os/ui/lib/utils"
 
@@ -73,7 +74,7 @@ type ErrorBoundaryProps = {
 /**
  * Catches a render error below it so the rest of the app stays usable. Put it
  * around the page area of a layout, keyed on the pathname, so the navigation
- * keeps working and leaving the page clears the error.
+ * keeps working and leaving the page clears the error, with `PageError` as its fallback.
  */
 class ErrorBoundary extends React.Component<ErrorBoundaryProps, { error: unknown; failed: boolean }> {
   state = { error: null as unknown, failed: false }
@@ -101,6 +102,21 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, { error: unknown
   }
 }
 
+/**
+ * The `fallback` for the page area of a layout. It keeps a page header, which in the
+ * Forge skin carries search, Help and the account menu, so a broken page still offers them.
+ */
+function PageError({ error, reset }: { error: unknown; reset: () => void }) {
+  return (
+    <>
+      <PageHeader title="Something went wrong" />
+      <div className="flex flex-1 items-center justify-center p-4 md:p-(--page-gutter)">
+        <ErrorState error={error} onRetry={reset} className="max-w-lg" />
+      </div>
+    </>
+  )
+}
+
 /** The `errorElement` for a data router's root route: the whole screen, since nothing above it rendered. */
 function RouteError({ className }: { className?: string }) {
   const error = useRouteError()
@@ -111,4 +127,4 @@ function RouteError({ className }: { className?: string }) {
   )
 }
 
-export { ErrorBoundary, ErrorState, RouteError }
+export { ErrorBoundary, ErrorState, PageError, RouteError }

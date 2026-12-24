@@ -155,7 +155,7 @@ export function StateHistoryVisualization({
                 <span
                   aria-hidden
                   className={cn(
-                    "size-3 rounded-sm border",
+                    "size-3 rounded-xs border",
                     !duration.known && "history-unknown",
                   )}
                   style={{
@@ -235,7 +235,7 @@ export function StateHistoryVisualization({
             <Badge variant="outline" className="gap-1.5">
               <span
                 aria-hidden
-                className="history-unknown size-3 rounded-sm border bg-muted-foreground/60"
+                className="history-unknown size-3 rounded-xs border bg-muted-foreground/60"
               />
               Invalid value
             </Badge>

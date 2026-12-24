@@ -1,13 +1,14 @@
 import { useState } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Button } from "@iot-os/ui/components/button"
-import { ErrorBoundary, ErrorState } from "@iot-os/ui/components/error-boundary"
+import { ErrorBoundary, ErrorState, PageError } from "@iot-os/ui/components/error-boundary"
+import { SidebarProvider } from "@iot-os/ui/components/sidebar"
 
 const meta: Meta<typeof ErrorState> = { title: "Components/ErrorState", component: ErrorState }
 export default meta
 
 /** A render error: Try again when the caller can retry, Reload, and the message under Technical details. */
-export const PageError: StoryObj = {
+export const RenderError: StoryObj = {
   render: () => (
     <ErrorState error={new TypeError("Cannot read properties of null (reading 'map')")} onRetry={() => undefined} className="max-w-lg" />
   ),
@@ -43,4 +44,15 @@ export const Boundary: StoryObj = {
       </div>
     )
   },
+}
+
+/** `PageError`, the fallback for a whole page: its header keeps search, Help and the account menu in reach. */
+export const Page: StoryObj = {
+  render: () => (
+    <SidebarProvider className="min-h-0">
+      <div className="w-full">
+        <PageError error={new Error("The page's data had an unexpected shape")} reset={() => {}} />
+      </div>
+    </SidebarProvider>
+  ),
 }

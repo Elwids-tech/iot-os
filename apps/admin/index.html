@@ -11,7 +11,7 @@
       try {
         var skin = localStorage.getItem("iot-skin")
         document.documentElement.dataset.skin =
-          ["instrument", "flight-deck", "forge"].includes(skin) ? skin : "console"
+          ["console", "instrument", "flight-deck"].includes(skin) ? skin : "forge"
         var palette = localStorage.getItem("iot-palette")
         document.documentElement.dataset.palette = palette === "ink" ? "ink" : "dusk"
         // Forge's palettes (forge-palette.tsx); without one, its CSS shows Graphite and Mist.
@@ -19,7 +19,7 @@
         if (["slate", "black"].includes(dark)) document.documentElement.dataset.forgeDark = dark
         if (localStorage.getItem("iot-forge-light") === "white") document.documentElement.dataset.forgeLight = "white"
       } catch (error) {
-        document.documentElement.dataset.skin = "console"
+        document.documentElement.dataset.skin = "forge"
         document.documentElement.dataset.palette = "dusk"
       }
     </script>

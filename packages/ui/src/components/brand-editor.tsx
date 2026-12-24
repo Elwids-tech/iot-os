@@ -238,7 +238,7 @@ export function BrandEditor({
       </div>
       <figure className="flex min-w-0 flex-col gap-2 self-start">
         <figcaption className="text-meta text-muted-foreground">Preview of the sign-in page</figcaption>
-        <div className="flex flex-col gap-4 rounded-lg border bg-sunken p-4">
+        <div className="flex flex-col gap-4 rounded-box border bg-sunken p-4">
           <div className="flex min-w-0 items-center gap-2 rounded-md border bg-card px-2 py-1.5 text-meta">
             {brand.icon ? (
               <img src={brand.icon.url} alt="" className="size-4 shrink-0 rounded-xs" />
@@ -247,7 +247,7 @@ export function BrandEditor({
             )}
             <span className="truncate">{name}</span>
           </div>
-          <div className="flex flex-col items-center gap-3 rounded-lg border bg-card px-4 py-6 text-center shadow-panel">
+          <div className="flex flex-col items-center gap-3 rounded-box border bg-card px-4 py-6 text-center shadow-panel">
             <BrandMark name={name} logo={brand.logo} logoDark={brand.logo_dark} size="lg" showName />
             <p className="text-heading">Sign in</p>
             <div aria-hidden="true" className="flex w-full flex-col gap-2">

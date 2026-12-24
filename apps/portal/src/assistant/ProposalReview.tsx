@@ -126,7 +126,7 @@ function ValueField({
   if (value !== null && typeof value === "object") {
     const entries = Object.entries(value)
     return (
-      <fieldset className="flex min-w-0 flex-col gap-3 rounded-lg border p-3">
+      <fieldset className="flex min-w-0 flex-col gap-3 rounded-box border p-3">
         <legend className="px-1 text-sm font-medium">{label(name)}</legend>
         {entries.length ? (
           <Fields
@@ -742,7 +742,7 @@ export function ProposalReview({
               })}
             </TabsContent>
             <TabsContent value="json">
-              <div className="h-96 overflow-hidden rounded-lg border">
+              <div className="h-96 overflow-hidden rounded-box border">
                 <Suspense fallback={<Skeleton className="h-full" />}>
                   <JsonCode
                     readOnly

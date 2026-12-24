@@ -153,7 +153,7 @@ organizations.
 
 Signing out removes everything the portal kept in the browser for that person: every
 cached response, `sessionStorage` and the personal `localStorage` keys (selected and
-last organization, last dashboard, the bell's last chime, dashboard panel display, the
+last organization, the bell's last chime, dashboard panel display, the
 push device this browser registered). The registry is
 `apps/portal/src/pwa/personal-state.ts`. Display choices that are not about anyone
 stay: theme, skin, palette, the bell's sound switch and table layouts. The app shell in

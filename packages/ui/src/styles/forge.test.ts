@@ -40,6 +40,21 @@ const colours: Record<string, Record<string, string>> = {
   black: { ...dark, ...rule('.dark[data-skin="forge"][data-forge-dark="black"]') },
 }
 
+describe("Forge corners", () => {
+  const body = css.slice(css.indexOf('\n[data-skin="forge"] {'), css.indexOf("\n}", css.indexOf('\n[data-skin="forge"] {')))
+  const value = (name: string) => body.match(new RegExp(`--${name}: ([^;]+);`))?.[1]
+
+  it("gives every control one corner, and rounds a box between it and its card", () => {
+    expect(css).toContain("  --radius: 4px;")
+    expect(value("radius"), "controls keep the kit's 4 px").toBeUndefined()
+    expect(value("corner-sm")).toBe("var(--radius)")
+    expect(value("corner-md")).toBe("var(--radius)")
+    expect(value("box-radius")).toBe("6px")
+    expect(value("panel-radius")).toBe("10px")
+    expect(value("widget-radius")).toBe("10px")
+  })
+})
+
 describe("Forge palettes (ADR-066)", () => {
   it("has colours for every palette offered", () => {
     expect(Object.keys(colours).sort()).toEqual([...forgeDarkPalettes, ...forgeLightPalettes].map((item) => item.value).sort())
@@ -54,6 +69,10 @@ describe("Forge palettes (ADR-066)", () => {
       for (const surface of [c["f-bg"], c["f-card"], c["f-sunken"], c["f-raised"]])
         for (const text of ["brand", "success", "warning", "info", "destructive"])
           expect(contrast(c[text], surface), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      // Destructive buttons and badges stand on a tint of their own colour, stronger in dark.
+      const share = forgeDarkPalettes.some((palette) => palette.value === name) ? 0.2 : 0.1
+      for (const surface of [c["f-bg"], c["f-card"], c["f-sunken"], c["f-raised"]])
+        expect(contrast(c.destructive, mix(c.destructive, surface, share)), `destructive on its tint over ${surface}`).toBeGreaterThanOrEqual(4.5)
       expect(contrast(c["brand-ink"], c.brand), "text on the primary action").toBeGreaterThanOrEqual(4.5)
     })
 

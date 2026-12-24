@@ -182,7 +182,7 @@ function Composer({
           event.target.value = ""
         }}
       />
-      <InputGroup className={cn(dragging && "border-ring ring-3 ring-ring/50")}>
+      <InputGroup className={cn("rounded-box", dragging && "border-ring ring-3 ring-ring/50")}>
         <MarkdownToolbar
           editor={editor}
           source={source}

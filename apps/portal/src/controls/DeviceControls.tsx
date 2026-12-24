@@ -269,7 +269,7 @@ export function DeviceControls({
           return (
             <div
               key={parameter.uuid + device?.applied_configuration_uuid}
-              className="flex min-w-0 flex-col gap-2 rounded-lg border p-3"
+              className="flex min-w-0 flex-col gap-2 rounded-box border p-3"
             >
               <ParameterControl
                 parameter={{

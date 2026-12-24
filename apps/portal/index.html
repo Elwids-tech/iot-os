@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <!-- The kit's light and Dusk --background (tokens.css), as hex. -->
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f6f9" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#101419" />
+    <!-- The kit's Forge skin's Mist and Graphite --background (tokens.css), as hex. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f4f6" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#15181c" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <!-- Filled in by main.tsx, so tests can tell two builds apart (spec 033). -->
@@ -18,7 +18,7 @@
       try {
         var skin = localStorage.getItem("iot-skin")
         document.documentElement.dataset.skin =
-          ["instrument", "flight-deck", "forge"].includes(skin) ? skin : "console"
+          ["console", "instrument", "flight-deck"].includes(skin) ? skin : "forge"
         var palette = localStorage.getItem("iot-palette")
         document.documentElement.dataset.palette = palette === "ink" ? "ink" : "dusk"
         // Forge's palettes (forge-palette.tsx); without one, its CSS shows Graphite and Mist.
@@ -26,7 +26,7 @@
         if (["slate", "black"].includes(dark)) document.documentElement.dataset.forgeDark = dark
         if (localStorage.getItem("iot-forge-light") === "white") document.documentElement.dataset.forgeLight = "white"
       } catch (error) {
-        document.documentElement.dataset.skin = "console"
+        document.documentElement.dataset.skin = "forge"
         document.documentElement.dataset.palette = "dusk"
       }
     </script>

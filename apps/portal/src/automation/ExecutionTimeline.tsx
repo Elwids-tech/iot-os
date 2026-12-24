@@ -44,7 +44,7 @@ function Bar({ fraction, label }: { fraction: number; label: string }) {
 function Evidence({ title, values }: { title: string; values: TimelineStep["inputs"] }) {
   if (!Object.keys(values).length) return null
   return <div className="flex min-w-0 flex-col gap-2"><h4 className="text-meta font-medium">{title}</h4>
-    {Object.entries(values).map(([port, value]) => <div key={port} className="min-w-0 rounded-md border p-3">
+    {Object.entries(values).map(([port, value]) => <div key={port} className="min-w-0 rounded-box border p-3">
       <div className="break-words text-body"><span className="font-medium">{port}: </span>{evidenceText(value)}</div>
       {value.known && <div className="text-meta text-muted-foreground">Observed {timestamp(value.observed_at)}{value.expires_at && !value.expires_at.startsWith("0001-") ? ` · Fresh until ${timestamp(value.expires_at)}` : ""}</div>}
       {value.window && <div className="text-meta text-muted-foreground">Window {value.window}</div>}
@@ -171,8 +171,8 @@ export function ExecutionTimeline({ org, workflowId, registry, evidenceTarget, r
                   const style = { flexGrow: Math.max(1, segment.to - segment.from), flexBasis: 0 }
                   const text = `${band.label}: ${segment.label}, ${clock(segment.from)} to ${clock(segment.to)} (${formatSpan(segment.to - segment.from)})`
                   return segment.tone === "none" || !segment.pointId
-                    ? <div key={index} style={style} title={text} className={cn("rounded-sm", segmentClass[segment.tone])} />
-                    : <button key={index} type="button" style={style} title={text} aria-label={text} className={cn("min-w-0.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", segmentClass[segment.tone])} onClick={() => setSelected(segment.pointId)} />
+                    ? <div key={index} style={style} title={text} className={cn("rounded-xs", segmentClass[segment.tone])} />
+                    : <button key={index} type="button" style={style} title={text} aria-label={text} className={cn("min-w-0.5 rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-ring", segmentClass[segment.tone])} onClick={() => setSelected(segment.pointId)} />
                 })}
               </div>
             </div>)}
@@ -254,7 +254,7 @@ export function ExecutionTimeline({ org, workflowId, registry, evidenceTarget, r
             </Accordion>
             <div className="flex flex-col gap-3"><h3 className="text-heading">Action delivery</h3>
               {!item.intent_ids.length && <p className="text-body text-muted-foreground">Nothing was sent by this evaluation. The steps above show why.</p>}
-              {item.actions?.map((action) => <div key={action.id} id={`evaluation-${item.id}-action-${action.id}`} tabIndex={-1} className="flex flex-col gap-2 rounded-md border p-3">
+              {item.actions?.map((action) => <div key={action.id} id={`evaluation-${item.id}-action-${action.id}`} tabIndex={-1} className="flex flex-col gap-2 rounded-box border p-3">
                 <div className="flex flex-col"><span className="font-medium">{action.device_name ?? (action.node_id ? titleOf(action.node_id) : "Action request")}{action.binding ? ` · ${action.parameter_label ?? action.binding} → ${JSON.stringify(action.value)}` : ""}</span><span className="text-meta text-muted-foreground">{actionLabel(action)}</span></div>
                 {(action.diagnostic || action.command?.diagnostic) && <p className="text-body">{action.command?.diagnostic ?? action.diagnostic}</p>}
                 <ol className="flex flex-col gap-2 border-l pl-4">{actionStages(action).map((stage, index) => <li key={index} className="text-body">{stage.label}<span className="block text-meta text-muted-foreground">{timestamp(stage.at)}</span></li>)}</ol>
