@@ -546,7 +546,7 @@
       "ported_in": "399"
     },
     "alert.index": {
-      "contract": "sha256:c357cd2e5085126d765fc8f97116f2888e3d05dd9ccd20e98eee35150ad5ea84",
+      "contract": "sha256:8337d3b5bd0319e7a2e3ce5ef86a8711f38cdd7d217c61d6e5d82434a95b3da0",
       "ported_in": "400"
     },
     "alert.acknowledgeMany": {

@@ -66,6 +66,7 @@ import {
   SelectValue,
 } from "@iot-os/ui/components/select"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
+import { keepToastsAbove } from "@iot-os/ui/components/sonner"
 import {
   Table,
   TableBody,
@@ -220,6 +221,18 @@ export type DataTableProps<T> = {
   selectAll?: { count: number; onSelect: () => void; loading?: boolean; note?: React.ReactNode }
   /** Menu items for the selected rows, behind Bulk actions; return null for none. */
   bulkActions?: (context: BulkContext<T>) => React.ReactNode
+  /**
+   * A list with one thing to do to the selected rows names it on a button of its own,
+   * instead of Bulk actions. Phones keep it in a bar at the bottom of the screen.
+   */
+  bulkAction?: (context: BulkContext<T>) => React.ReactNode
+  /** The key of the row that is open beside or over the table. */
+  current?: string
+  /**
+   * Called with the row keys of this page in the order they are drawn, groups included,
+   * so a record sheet can step through the rows as they stand.
+   */
+  onOrder?: (keys: string[]) => void
   /** Adds Export CSV to Bulk actions, saved as `<exportName>-<date>.csv`. */
   exportName?: string
   /** Menu items for one row, shown behind a ⋯ button; return null for none. */
@@ -363,6 +376,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     separator,
     selectable = false,
     bulkActions,
+    bulkAction,
     exportName,
     rowActions,
   } = props
@@ -557,6 +571,10 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
     return [...buckets.entries()].sort(([a], [b]) => compareGroups(a, b, groupDesc))
   }, [group, groupDesc, pageRows])
 
+  const order = (grouped ? grouped.flatMap(([, rows]) => rows) : pageRows).map((row) => row.id).join("\n")
+  const tellOrder = React.useEffectEvent((keys: string[]) => props.onOrder?.(keys))
+  React.useEffect(() => tellOrder(order ? order.split("\n") : []), [order])
+
   // The table's first column and the phone card both select with this box.
   const selectBox = (row: (typeof pageRows)[number], className?: string) => (
     <Checkbox
@@ -625,9 +643,11 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
       <TableRow
         key={row.id}
         data-state={row.getIsSelected() ? "selected" : undefined}
+        data-current={row.id === props.current || undefined}
         // Selected rows: a tint, and an edge in the accent colour.
         className={cn(
           "data-[state=selected]:bg-accent data-[state=selected]:hover:bg-accent data-[state=selected]:[&>td:first-child]:shadow-[inset_2px_0_0_var(--primary)]",
+          "data-current:bg-accent data-current:hover:bg-accent data-current:[&>td:first-child]:shadow-[inset_2px_0_0_var(--primary)]",
           href && "cursor-pointer",
         )}
         onClick={
@@ -689,9 +709,9 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
   const hideable = table.getAllLeafColumns().filter((column) => column.getCanHide())
 
   // The page's items may be null when the viewer can do nothing with the selection.
-  const bulkItems = selectedIds.length
-    ? bulkActions?.({ rows: selectedRows, ids: selectedIds, clear: clearSelection })
-    : null
+  const selection = { rows: selectedRows, ids: selectedIds, clear: clearSelection }
+  const bulkButton = selectedIds.length ? bulkAction?.(selection) : null
+  const bulkItems = selectedIds.length ? bulkActions?.(selection) : null
   const bulkMenu = selectedIds.length > 0 && (Boolean(bulkItems) || exportName) ? (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -753,7 +773,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                 }
               : undefined
           }
-          bulk={phone ? null : bulkMenu}
+          bulk={phone ? null : (bulkButton ?? bulkMenu)}
           extra={props.toolbar}
           phone={phone}
           // The same reset as the active filters row: pages clear their URL state in one step.
@@ -851,7 +871,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                   "[&>[data-slot=table-container]]:max-h-[min(32rem,70vh)] [&>[data-slot=table-container]]:overflow-y-auto",
               )}
             >
-              <Table aria-label={label}>
+              <Table aria-label={label} onKeyDown={stepRows}>
                 <TableHeader
                   className={cn(
                     "bg-sunken",
@@ -1005,7 +1025,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                 {pageCount > 1 ? "Select all on this page" : "Select all"}
               </label>
             )}
-            <ul aria-label={label} className="divide-y">
+            <ul aria-label={label} className="divide-y" onKeyDown={stepRows}>
               {loading
                 ? Array.from({ length: 3 }, (_, index) => (
                     <li key={index} className="flex flex-col gap-2 px-3 py-3">
@@ -1114,8 +1134,30 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
           )}
         </PanelFooter>
       </Panel>
+      {phone && bulkButton && (
+        <div
+          ref={keepToastsAbove}
+          data-sticky-bar=""
+          className="sticky bottom-0 z-20 -mx-4 border-t bg-background px-4 py-3 [&>[data-slot=button]]:w-full"
+        >
+          {bulkButton}
+        </div>
+      )}
     </div>
   )
+}
+
+/** From a row's link, J, K and the up and down arrows move to the next one. */
+function stepRows(event: React.KeyboardEvent<HTMLElement>) {
+  const forward = event.key === "ArrowDown" || event.key === "j"
+  if (!forward && event.key !== "ArrowUp" && event.key !== "k") return
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const links = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-row-link]")]
+  const index = links.indexOf(event.target as HTMLElement)
+  const next = index < 0 ? undefined : links[index + (forward ? 1 : -1)]
+  if (!next) return
+  event.preventDefault()
+  next.focus()
 }
 
 function Toolbar<T>({

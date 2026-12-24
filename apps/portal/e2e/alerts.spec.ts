@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { mockAssistant, openAssistant } from "./assistant-mock";
+import { mockAssistant } from "./assistant-mock";
 
 const org = "18b842d4-dbe9-44b7-a82f-8409bf31401a";
 const gps = "18b842d4-dbe9-44b7-a82f-8409bf314d01";
@@ -61,6 +61,7 @@ const offlineAlerts = (): Alert[] => {
     assigned_at: null,
     execution_stopped_reason: null,
     site: { uuid: "s1", name: "Site A", timezone: "UTC" },
+    place: null,
     cause: "death_certificate",
     last_observed_at: null,
     threshold_seconds: 900,
@@ -158,6 +159,7 @@ async function setup(page: Page, manage = true, offline = false) {
     execution_stopped_reason: null,
     devices: [{ uuid: device, name: device === gps ? "GPS tracker" : "Energy meter" }],
     devices_total: 1,
+    place: null,
     ...extra,
   });
   const state = {
@@ -276,6 +278,7 @@ async function setup(page: Page, manage = true, offline = false) {
       state.alerts.filter(
         (a) =>
           (!q.get("condition") || a.condition === q.get("condition")) &&
+          [a.workflow_name, a.device_name].join(" ").toLowerCase().includes((q.get("search") ?? "").toLowerCase()) &&
           (!q.get("acknowledged") ||
             (q.get("acknowledged") === "1") === Boolean(a.acknowledged_at)) &&
           (!q.get("device") ||
@@ -307,6 +310,7 @@ async function setup(page: Page, manage = true, offline = false) {
           last_activated_at: items[0].activated_at,
           latest: items[0],
         }));
+        if (q.get("sort") === "activated") data.reverse();
         return reply({ data, meta: { current_page: 1, last_page: 1, total: data.length } });
       }
       return reply({
@@ -561,6 +565,13 @@ async function setup(page: Page, manage = true, offline = false) {
 const refocus = (page: Page) =>
   page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
+/** The rows of the alerts table. */
+const alertRows = (page: Page) => page.getByRole("table", { name: "Alerts", exact: true }).locator("tbody tr");
+const openFilters = async (page: Page) => {
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  return page.getByRole("dialog", { name: "Filters", exact: true });
+};
+
 async function pick(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -572,38 +583,57 @@ test("filters the list, then acknowledges, assigns, retries and comments in the 
   const { state, errors } = await setup(page);
   await page.goto(base);
   // Active alerts first, repeats of one workflow on one device grouped.
-  const sources = page.getByRole("list", { name: "Alert sources" }).getByRole("listitem");
-  await expect(sources).toHaveCount(1);
+  const rows = alertRows(page);
+  await expect(rows).toHaveCount(1);
   await expect(page.getByRole("radio", { name: "Active 1" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Cleared 2" })).toBeVisible();
-  // Grouping sits with the other filters; the toolbar keeps the condition and the triage tick.
-  await page.getByRole("button", { name: "Filters" }).click();
-  await expect(page.getByRole("radio", { name: "Grouped" })).toBeChecked();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("radio", { name: "Grouped" })).toHaveCount(0);
-  await expect(page.getByText("Episode", { exact: false })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Summary" })).toContainText("Active now");
+  // The figures over the list open the rows they count, and mark the ones on show.
+  const summary = page.getByRole("navigation", { name: "Summary" });
+  await expect(summary.getByRole("link", { name: "Active now: 1" })).toHaveAttribute("aria-current", "true");
+  await summary.getByRole("link", { name: /^Cleared, unacknowledged/ }).click();
+  await expect(page).toHaveURL(/condition=cleared&acknowledged=0$/);
+  await expect(page.getByRole("group", { name: "Active filters" })).toContainText("Acknowledgement: Unacknowledged");
+  await page.getByRole("button", { name: "Remove Acknowledgement filter" }).click();
   await page.getByRole("radio", { name: /^All/ }).click();
   await expect(page).toHaveURL(/condition=all/);
-  await expect(sources).toHaveCount(2);
-  await expect(sources.first()).toContainText("GPS demo geofence — GPS tracker");
-  await expect(sources.first()).toContainText("2 occurrences");
-  await expect(sources.first()).toContainText("Active for 19 min");
-  await expect(sources.nth(1)).toContainText("Cleared after 30 min");
-  // Only a list that mixes conditions says which each row is.
-  await expect(sources.first().getByText("Active", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByRole("radio", { name: "Individual" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("GPS demo geofence");
+  await expect(rows.first().getByRole("link", { name: "GPS tracker", exact: true })).toHaveAttribute("href", `/organizations/${org}/devices/${gps}`);
+  await expect(rows.first().getByText("Active", { exact: true })).toBeVisible();
+  await expect(rows.first()).toContainText("19 min");
+  await expect(rows.first()).toContainText("2 in 5 h");
+  await expect(rows.nth(1).getByText("Cleared", { exact: true })).toBeVisible();
+  await expect(rows.nth(1)).toContainText("30 min");
+  await expect(page.getByText("· 3 alerts, repeats grouped")).toBeVisible();
+
+  // Search asks the server, for the figures on the tabs too.
+  await page.getByRole("searchbox", { name: "Search alerts" }).fill("voltage");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Phase voltage band");
+  await expect(page.getByRole("radio", { name: "All 1" })).toBeChecked();
+  await page.getByRole("searchbox", { name: "Search alerts" }).fill("");
+  await expect(rows).toHaveCount(2);
+  // Oldest first, and back.
+  await page.getByRole("button", { name: "Activated" }).click();
+  await expect(page).toHaveURL(/sort=activated/);
+  await expect(rows.first()).toContainText("Phase voltage band");
+  await page.getByRole("button", { name: "Activated" }).click();
+  await expect(rows.first()).toContainText("GPS demo geofence");
+  // Grouped by device, each heading says what nobody has acknowledged.
+  await page.getByRole("combobox", { name: "Group by" }).click();
+  await page.getByRole("option", { name: "Device", exact: true }).click();
+  await expect(page.getByRole("row", { name: /Device: GPS tracker 1 source 2 unacknowledged/ })).toBeVisible();
+  await page.getByRole("combobox", { name: "Group by" }).click();
+  await page.getByRole("option", { name: "None", exact: true }).click();
+
+  const filters = await openFilters(page);
+  await expect(filters.getByRole("radio", { name: "Grouped" })).toBeChecked();
+  await filters.getByRole("radio", { name: "Individual" }).click();
   await expect(page).toHaveURL(/view=individual/);
-  await page.keyboard.press("Escape");
-  const episodes = page.getByRole("list", { name: "Alerts" }).getByRole("listitem");
-  await expect(episodes).toHaveCount(3);
-  await page.getByLabel("Unacknowledged only").click();
-  await expect(page.getByLabel("Unacknowledged only")).toBeChecked();
+  await expect(rows).toHaveCount(3);
+  await pick(page, "Acknowledgement", "Unacknowledged");
   await expect(page).toHaveURL(/acknowledged=0/);
-  await expect(episodes).toHaveCount(2);
-  // Device and workflow live in the Filters popover; the button counts active ones.
-  await page.getByRole("button", { name: "Filters" }).click();
+  await expect(rows).toHaveCount(2);
   await pick(page, "Device", "GPS tracker");
   await expect(page).toHaveURL(new RegExp(`device=${gps}`));
   await pick(page, "Workflow", "GPS demo geofence");
@@ -611,14 +641,9 @@ test("filters the list, then acknowledges, assigns, retries and comments in the 
   // The picker closes and hands focus back first; then Escape closes Filters.
   await expect(page.getByRole("combobox", { name: "Workflow", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
-  // Individual, the device and the workflow.
-  const filters = page.getByRole("button", { name: "Filters, 3 active" });
-  await expect(filters).toHaveAttribute("aria-expanded", "false");
-  // Filters shows only its icon and count; focus is back on it, so its tooltip names it until Escape.
-  await expect(filters).toHaveText("3");
-  await expect(page.getByRole("tooltip")).toHaveText("Filters, 3 active");
+  // Individual, unacknowledged, the device and the workflow.
+  await expect(page.getByRole("button", { name: "Filters, 4 active" })).toHaveAttribute("aria-expanded", "false");
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expect
     .poll(() =>
       state.queries.some(
@@ -630,21 +655,21 @@ test("filters the list, then acknowledges, assigns, retries and comments in the 
       ),
     )
     .toBe(true);
-  await expect(episodes).toHaveCount(2);
+  await expect(rows).toHaveCount(2);
 
-  await page
-    .getByRole("link", { name: "GPS demo geofence — GPS tracker", exact: true })
-    .first()
-    .click();
+  await rows.first().getByRole("link", { name: "GPS demo geofence — GPS tracker", exact: true }).click();
+  // The details slide in over the list, which waits behind with its row marked.
+  await expect(page.getByRole("dialog", { name: "Alert", exact: true })).toContainText("1 of 2");
+  await expect(rows.first()).toHaveAttribute("data-current", "true");
   const detail = page.getByRole("region", { name: "Alert detail" });
   // The heading names the automation; the device and the occurrence sit around it.
   await expect(
     detail.getByRole("heading", { name: "GPS demo geofence", exact: true }),
   ).toBeVisible();
-  await expect(detail.getByText(/Occurrence 3/)).toBeVisible();
+  await expect(detail.getByText(/· Occurrence 3$/)).toBeVisible();
   // Nothing in the list view says what the automation watches, so no sentence or chart is made up.
   await expect(detail.getByRole("region", { name: "What happened" })).toHaveCount(0);
-  await expect(detail.getByText("Unacknowledged", { exact: true })).toBeVisible();
+  await expect(detail.locator("dl").getByText("Unacknowledged", { exact: true })).toBeVisible();
   await expect(detail.getByRole("link", { name: "GPS tracker" })).toHaveAttribute(
     "href",
     `/organizations/${org}/devices/${gps}`,
@@ -664,7 +689,7 @@ test("filters the list, then acknowledges, assigns, retries and comments in the 
   await expect(detail.getByText("Active", { exact: true }).first()).toBeVisible();
 
   // The other occurrences of this workflow on this device; one cleared one is still unacknowledged.
-  await detail.getByRole("button", { name: "Raised 2 times on this device" }).click();
+  await expect(detail.getByRole("button", { name: "Raised 2 times on this device" })).toHaveAttribute("aria-expanded", "true");
   const occurrences = detail.getByRole("list", { name: "Recent occurrences" });
   await expect(occurrences.getByRole("listitem")).toHaveCount(2);
   await expect(detail.getByRole("link", { name: "Show all 2" })).toHaveAttribute(
@@ -696,6 +721,65 @@ test("filters the list, then acknowledges, assigns, retries and comments in the 
 
   expect(errors).toEqual([]);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
+});
+
+test("the sheet steps through the list, closes to its row, and leaves the assistant within reach", async ({ page }) => {
+  const { errors } = await setup(page);
+  await mockAssistant(page, {});
+  await page.goto(`${base}?condition=all`);
+  const rows = alertRows(page);
+  // Stepping follows the order on screen: by device, the meter comes before the tracker.
+  await page.getByRole("combobox", { name: "Group by" }).click();
+  await page.getByRole("option", { name: "Device", exact: true }).click();
+  await page.getByRole("link", { name: "Phase voltage band — Energy meter" }).click();
+  await expect(page.getByRole("dialog", { name: "Alert", exact: true })).toContainText("1 of 2");
+  await page.keyboard.press("j");
+  await expect(page.getByRole("dialog", { name: "Alert", exact: true }).getByRole("heading", { name: "GPS demo geofence", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("combobox", { name: "Group by" }).click();
+  await page.getByRole("option", { name: "None", exact: true }).click();
+  // Anywhere on the row opens it.
+  await rows.first().getByText("19 min").click();
+  const sheet = page.getByRole("dialog", { name: "Alert", exact: true });
+  await expect(sheet).toBeFocused();
+  await expect(sheet).toContainText("1 of 2");
+  await expect(sheet.getByRole("button", { name: "Previous alert" })).toBeDisabled();
+  await sheet.getByRole("button", { name: "Next alert" }).click();
+  await expect(sheet.getByRole("heading", { name: "Phase voltage band", exact: true })).toBeVisible();
+  await expect(sheet).toContainText("2 of 2");
+  await page.keyboard.press("k");
+  await expect(sheet.getByRole("heading", { name: "GPS demo geofence", exact: true })).toBeVisible();
+  // Its place in the list comes from the address, so the next step need not wait for the alert.
+  for (const [key, position] of [["j", "2 of 2"], ["k", "1 of 2"], ["j", "2 of 2"], ["k", "1 of 2"]]) {
+    await page.keyboard.press(key);
+    await expect(sheet).toContainText(position);
+  }
+  await expect(sheet.getByRole("heading", { name: "GPS demo geofence", exact: true })).toBeVisible();
+  // The page behind cannot be used; the assistant, docked beside the sheet, can.
+  await expect(page.locator('[data-slot="sidebar-inset"]')).toHaveAttribute("inert", "");
+  await sheet.getByRole("button", { name: "Ask the assistant" }).click();
+  const assistant = page.getByRole("complementary", { name: "Assistant", exact: true });
+  await assistant.getByRole("textbox").first().fill("What happened here?");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeVisible();
+  const [beside, docked] = [await sheet.boundingBox(), await assistant.boundingBox()];
+  expect(beside!.x + beside!.width).toBeLessThanOrEqual(docked!.x + 1);
+  await assistant.getByRole("textbox").first().fill("");
+  await assistant.getByRole("button", { name: /^Close/ }).click();
+  // Closing returns to the same list, with the row focused.
+  await sheet.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(`${base}?condition=all`);
+  await expect(rows.first().getByRole("link", { name: "GPS demo geofence — GPS tracker" })).toBeFocused();
+  // J moves down the rows, Enter opens one, Escape closes it.
+  await page.keyboard.press("j");
+  await expect(rows.nth(1).getByRole("link", { name: "Phase voltage band — Energy meter" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sheet.getByRole("heading", { name: "Phase voltage band", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator('[data-slot="sidebar-inset"]')).not.toHaveAttribute("inert");
+  expect(errors).toEqual([]);
 });
 
 test("notification settings live in Settings, list the email state and disable a workflow after confirming", async ({
@@ -808,18 +892,24 @@ test("opening an alert reads its notifications in the bell once", async ({ page 
   expect(errors).toEqual([]);
 });
 
-test("drafts survive crossing the 1280px layout breakpoint", async ({ page }) => {
+test("a comment being written survives turning the phone", async ({ page }) => {
   const { errors } = await setup(page);
+  await page.setViewportSize({ width: 844, height: 390 });
   await page.goto(`${base}/${alertIds.a3}`);
   await page.getByLabel("Add a comment").fill("Draft kept across layouts");
-  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     page.getByRole("heading", { level: 1, name: "GPS demo geofence — GPS tracker" }),
   ).toBeVisible();
   await expect(page.getByLabel("Add a comment")).toHaveValue("Draft kept across layouts");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(page.getByRole("list", { name: "Alert sources" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Alert", exact: true })).toBeVisible();
   await expect(page.getByLabel("Add a comment")).toHaveValue("Draft kept across layouts");
+  // Closing asks first, and discarding it is final.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: /discard/i }).click();
+  await alertRows(page).first().getByRole("link").first().click();
+  await expect(page.getByLabel("Add a comment")).toHaveValue("");
   expect(errors).toEqual([]);
 });
 
@@ -829,11 +919,11 @@ test("mobile shows one pane at a time without sideways scroll", async ({ page })
   await page.goto(base);
   await page.getByRole("link", { name: "GPS demo geofence — GPS tracker", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "GPS demo geofence — GPS tracker" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Alert sources" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Alerts", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
   await page.getByRole("link", { name: "Back to Alerts" }).click();
-  await expect(page.getByRole("list", { name: "Alert sources" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Alerts", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.goto(`${settings}/${geofence}`);
   await expect(page.getByRole("heading", { level: 1, name: "GPS demo geofence" })).toBeVisible();
@@ -847,7 +937,8 @@ test("the assistant sees the open alert and the filters, once readings may go to
   await setup(page);
   await mockAssistant(page, { readings });
   await page.goto(`${base}/${alertIds.a1}?acknowledged=0`);
-  const panel = await openAssistant(page);
+  await page.getByRole("button", { name: "Ask the assistant" }).click();
+  const panel = page.getByRole("complementary", { name: "Assistant", exact: true });
   const line = panel.getByRole("button", { name: /^Sees/ });
   await expect(line).toHaveText("Sees GPS demo geofence — GPS tracker · filtered by condition and acknowledged");
   await line.click();
@@ -855,7 +946,7 @@ test("the assistant sees the open alert and the filters, once readings may go to
   await expect(what.getByRole("listitem").first()).toContainText("Alert");
   readings.enabled = false;
   await page.reload();
-  await openAssistant(page);
+  await page.getByRole("button", { name: "Ask the assistant" }).click();
   await expect(line).toHaveText("Sees which page you are on");
 });
 
@@ -864,14 +955,14 @@ test("viewers read alerts without management actions", async ({ page }) => {
   await page.goto(`${base}/${alertIds.a1}`);
   const detail = page.getByRole("region", { name: "Alert detail" });
   await expect(detail.getByText("Operator Two", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Notification settings" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Notification settings", includeHidden: true })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: "Acknowledge alert" })).toHaveCount(0);
   await expect(detail.getByRole("combobox", { name: "Assignee" })).toHaveCount(0);
   await expect(detail.getByLabel("Add a comment")).toHaveCount(0);
-  await detail.getByRole("button", { name: /^Raised \d+ times on this device/ }).click();
+  await expect(detail.getByRole("button", { name: /^Raised \d+ times on this device/ })).toBeVisible();
   await expect(detail.getByRole("list", { name: "Recent occurrences" })).toBeVisible();
   await expect(detail.getByRole("button", { name: /Acknowledge all cleared/ })).toHaveCount(0);
-  await expect(page.getByRole("checkbox", { name: /^Select/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /^Select/, includeHidden: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Acknowledge selected/ })).toHaveCount(0);
   // The old address redirects into Settings, which explains the missing access.
   await page.goto(`${base}/notifications`);
@@ -940,8 +1031,9 @@ test("acknowledges whole sources after confirming and single selected alerts dir
   const { state, errors } = await setup(page);
   Object.assign(state.alerts[1], { acknowledged_at: null, acknowledged_by: null, acknowledged_by_name: null });
   await page.goto(`${base}?condition=all`);
-  const sources = page.getByRole("list", { name: "Alert sources" }).getByRole("listitem");
-  await expect(sources.first()).toContainText("2 occurrences over 5 h · 2 unacknowledged");
+  const rows = alertRows(page);
+  await expect(rows.first()).toContainText("2 unacknowledged");
+  await expect(rows.first()).toContainText("2 in 5 h");
   await page.getByRole("checkbox", { name: "Select GPS demo geofence — GPS tracker" }).check();
   await expect(page.getByText("1 source selected")).toBeVisible();
   await page.getByRole("button", { name: "Acknowledge selected (2)" }).click();
@@ -952,23 +1044,24 @@ test("acknowledges whole sources after confirming and single selected alerts dir
   await expect(page.getByText("Acknowledged 2 alerts.")).toBeVisible();
   // "All" sends no condition, so every unacknowledged alert of the source is acknowledged.
   expect(state.acknowledgements).toEqual([{ workflow_uuid: geofence, device_uuid: gps }]);
-  await expect(sources.first()).toContainText("all acknowledged");
+  await expect(rows.first()).toContainText("Acknowledged");
   await expect(page.getByRole("checkbox", { name: "Select GPS demo geofence — GPS tracker" })).toBeDisabled();
 
-  await page.getByRole("button", { name: "Filters" }).click();
-  await page.getByRole("radio", { name: "Individual" }).click();
+  await (await openFilters(page)).getByRole("radio", { name: "Individual" }).click();
   await page.keyboard.press("Escape");
-  const rows = page.getByRole("list", { name: "Alerts" }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await expect(page.getByRole("checkbox", { name: "Select every alert on this page" })).toBeEnabled();
-  await page.getByRole("checkbox", { name: "Select every alert on this page" }).check();
+  await page.getByRole("checkbox", { name: "Select all rows on this page" }).check();
   await expect(page.getByRole("checkbox", { name: "Select Phase voltage band — Energy meter, occurrence 2" })).toBeChecked();
   await page.getByRole("button", { name: "Acknowledge selected (1)" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByText("Acknowledged 1 alert.")).toBeVisible();
   expect(state.acknowledgements.at(-1)).toEqual({ alert_uuids: [alertIds.a2] });
-  await expect(page.getByRole("checkbox", { name: "Select every alert on this page" })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: "Select Phase voltage band — Energy meter, occurrence 2" })).toBeDisabled();
   expect(errors).toEqual([]);
+  // The toast fades in: measure its contrast once it has settled.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect?.getTiming().iterations === Infinity),
+  );
   expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([]);
 });
 
@@ -1017,19 +1110,20 @@ test("the event log lives in Alerts, email preferences in Settings, and old link
   await page.goto(`${base}/events`);
   await page.getByRole("tab", { name: "Alerts" }).click();
   await expect(page).toHaveURL(new RegExp(`${base}$`));
-  await expect(page.getByRole("list", { name: "Alert sources" })).toBeVisible();
+  await expect(alertRows(page).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
 test("device offline alerts list beside automations, filter by kind and explain going offline (spec 018)", async ({ page }) => {
   const { state, errors } = await setup(page, true, true);
   await page.goto(base);
-  const sources = page.getByRole("list", { name: "Alert sources" });
-  await expect(sources.getByRole("link", { name: "Device offline — Hot work box 2", exact: true })).toBeVisible();
-  await expect(sources.getByRole("listitem").filter({ hasText: "Hot work box 2" })).toContainText("Missed check-in");
-  await expect(sources.getByRole("link", { name: "GPS demo geofence — GPS tracker", exact: true })).toBeVisible();
+  const rows = alertRows(page);
+  await expect(rows.getByRole("link", { name: "Device offline — Hot work box 2", exact: true })).toBeVisible();
+  await expect(rows.filter({ hasText: "Hot work box 2" })).toContainText("Missed check-in");
+  await expect(rows.filter({ hasText: "Hot work box 2" })).toContainText("Site A");
+  await expect(rows.getByRole("link", { name: "GPS demo geofence — GPS tracker", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Filters" }).click();
+  await openFilters(page);
   await page.getByRole("combobox", { name: "Kind", exact: true }).click();
   await expect(page.getByRole("option")).toHaveText(["Automation", "Device offline", "Gateway offline", "Connection lost", "Override not released"]);
   await page.getByRole("option", { name: "Gateway offline" }).click();
@@ -1038,8 +1132,8 @@ test("device offline alerts list beside automations, filter by kind and explain 
   await page.keyboard.press("Escape");
   await expect.poll(() => state.queries.at(-1)?.getAll("kind[]")).toEqual(["gateway_offline"]);
   await expect(page.getByRole("button", { name: "Filters, 1 active" })).toBeVisible();
-  await expect(sources.getByRole("listitem")).toHaveCount(1);
-  await sources.getByRole("link", { name: "Gateway offline — Yard gateway", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole("link", { name: "Gateway offline — Yard gateway", exact: true }).click();
 
   const detail = page.getByRole("region", { name: "Alert detail" });
   await expect(detail.getByRole("link", { name: "Yard gateway" })).toHaveAttribute("href", `/organizations/${org}/gateways/${yard}`);
@@ -1083,8 +1177,7 @@ test("device offline alerts list beside automations, filter by kind and explain 
 test("acknowledging a device offline source acknowledges its alerts by id, not by workflow", async ({ page }) => {
   const { state, errors } = await setup(page, true, true);
   await page.goto(`${base}?condition=all`);
-  const sources = page.getByRole("list", { name: "Alert sources" });
-  await expect(sources.getByRole("listitem").filter({ hasText: "Hot work box 2" })).toContainText("2 occurrences");
+  await expect(alertRows(page).filter({ hasText: "Hot work box 2" })).toContainText("2 unacknowledged");
   await page.getByRole("checkbox", { name: "Select Device offline — Hot work box 2" }).check();
   await page.getByRole("button", { name: "Acknowledge selected (2)" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Acknowledge" }).click();

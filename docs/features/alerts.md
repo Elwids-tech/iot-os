@@ -42,12 +42,16 @@ it cleared (`cleared_at`).
 - A clear that arrives before its activation fills a historical cleared episode;
   the late activation does not reopen it or send a stale email.
 
-The inbox groups repeats of one workflow on one device (or of one offline subject),
-shows active alerts first, and filters by kind, condition, acknowledgement, device and
-workflow. The workflow filter lists geofence workflows and DAG automations.
-The toolbar keeps the condition and **Unacknowledged only**; grouping, **Assigned to
-me**, kind, device and workflow sit behind **Filters**. A row says Active or Cleared
-only when the list shows both.
+The Alerts page is a table ([`DataTable`](../dev/design-system.md)). Repeats of one
+workflow on one device (or of one offline subject) share a row, and **Repeats** counts
+them. The tabs choose the condition, active first; the figures above them count what
+needs attention, whatever the filters. The search looks at the automation's name, the
+kind, the device, gateway or adapter, and the place. Acknowledgement, kind, device,
+place, workflow, **Assigned to me** and Grouped or Individual sit behind **Filters**; the
+workflow filter lists geofence workflows and DAG automations. All of it is in the
+address, so a filtered list can be shared.
+
+An alert opens in a sheet over the table, at its own address; on phones it is a page.
 
 ### What the detail shows
 
@@ -65,11 +69,13 @@ alert** beside them. Then, in order:
 - A few facts: activated, cleared when it has, acknowledgement, the workflow, and
   dashboards that use the device when there are any.
 - One row for repeats ("Raised 12 times on this device"), which unfolds the recent
-  occurrences and carries **Show all** and **Acknowledge all cleared**.
+  occurrences (open from the start except on phones) and carries **Show all** and
+  **Acknowledge all cleared**.
 - **Activity**: activation, each delivery attempt, deliveries that were never sent
   and why, acknowledgement, assignment, comments and the clear, in time order, with
   the comment box under it. **Delivery details** unfolds the table with devices
-  reached, attempts and **Retry**; it starts open when a delivery failed.
+  reached, attempts and **Retry**; it starts open,
+  on phones only when a delivery failed.
 
 `trigger` is on one alert only (`GET alerts/{uuid}`, acknowledge and assign), never in
 lists, and null for geofence and offline alerts. It is read from the frozen definition
@@ -491,8 +497,8 @@ Under `/api/v1/organizations/{organization}`:
 
 | Method and path | Purpose | Permission |
 | --- | --- | --- |
-| `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`, `override_unreleased`), `muted=0\|1` (default 0 hides muted alerts; nothing is muted yet), `per_page` 1–100 | `Device.view` |
-| `GET alerts/{uuid}`, `GET alerts/{uuid}/comments` | Detail (`kind`, `severity`, device, the devices it concerns as `devices` (at most 100, by name) with `devices_total`, acknowledgement, assignee, stop reason, and `trigger` for automation alerts ([what the detail shows](#what-the-detail-shows))), comments; the workflow fields are null for other kinds. Offline alerts add `subject` (`{type, uuid, name}` of the device, gateway or adapter; `uuid` is null for another organization's gateway that serves hosted devices), `site`, `cause`, `offline_since`, `last_seen_at`, `last_observed_at`, `threshold_seconds`, `threshold_automatic`, `reporting_interval_seconds`, `poll_interval_seconds`, `grace_seconds`, `stopped_reason`, `muted`, `held` and `held_count`; these are null (or false and 0) for automation alerts | `Device.view` |
+| `GET alerts` | List; `condition=active\|cleared`, `acknowledged=0\|1`, `device`, `workflow`, `assignee`, `search` (automation, kind, device, gateway, adapter or place), `sort=activated\|-activated` (default newest first), repeatable `kind[]` (`workflow`, `device_offline`, `gateway_offline`, `connection_lost`, `override_unreleased`), `muted=0\|1` (default 0 hides muted alerts; nothing is muted yet), `per_page` 1–100 | `Device.view` |
+| `GET alerts/{uuid}`, `GET alerts/{uuid}/comments` | Detail (`kind`, `severity`, device, the devices it concerns as `devices` (at most 100, by name) with `devices_total`, acknowledgement, assignee, stop reason, and `trigger` for automation alerts ([what the detail shows](#what-the-detail-shows))), comments; the workflow fields are null for other kinds. `place` is `{uuid, name, path}` of where the device or gateway stands, or the one place all listed devices share, else null; list rows have it too. Offline alerts add `subject` (`{type, uuid, name}` of the device, gateway or adapter; `uuid` is null for another organization's gateway that serves hosted devices), `site`, `cause`, `offline_since`, `last_seen_at`, `last_observed_at`, `threshold_seconds`, `threshold_automatic`, `reporting_interval_seconds`, `poll_interval_seconds`, `grace_seconds`, `stopped_reason`, `muted`, `held` and `held_count`; these are null (or false and 0) for automation alerts | `Device.view` |
 | `POST alerts/{uuid}/acknowledge`, `POST alerts/acknowledge` | Acknowledge one, or several | `Device.manage` |
 | `PUT alerts/{uuid}/assignee`, `POST alerts/{uuid}/comments` | Assign, comment (max 5000 characters) | `Device.manage` |
 | `GET alerts/{uuid}/deliveries`, `POST .../deliveries/{d}/retry` | Delivery history by `channel` (`email` or `push`; push rows add `devices_total`, `devices_reached` and one history row per device with `device_label` and `response_status`), retry with `{retry_generation}` on the delivery's own channel | `Device.manage` |

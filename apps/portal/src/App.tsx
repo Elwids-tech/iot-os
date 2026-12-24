@@ -1194,6 +1194,11 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
   // "/organizations/{org}/{section}/..." keeps its section when switching organization (N1).
   const section = location.pathname.split("/")[3] || "home"
   const openHelp = () => panel.togglePanel("page")
+  // What the panel takes from the page's right side from xl; sheets over the page stand to its left.
+  const docked = panel.open && Boolean(org)
+  useEffect(() => {
+    document.documentElement.style.setProperty("--docked-right", docked ? "440px" : "0px")
+  }, [docked])
   // One conversation everywhere: beside the page in the panel's Ask tab, or on its own page.
   const openAssistant = () => panel.togglePanel("ask")
   const page = location.pathname.split("/")[3]
@@ -1316,7 +1321,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
           className={cn(
             "min-w-0 transition-[padding] duration-200 ease-out",
             // Below xl the assistant overlays the page; from xl it docks beside it.
-            panel.open && org && "xl:pr-[440px]",
+            docked && "xl:pr-[440px]",
             // The assistant's page scrolls its columns, not itself.
             assistantPage && "h-svh overflow-hidden",
           )}

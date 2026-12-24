@@ -266,3 +266,32 @@ function ServerSources() {
  * boxes of rows that cannot be chosen (here, sources already onboarded).
  */
 export const ServerSelection: StoryObj = { render: () => <ServerSources /> }
+
+function OneAction() {
+  const [selection, setSelection] = useState<string[]>([fleet[0].uuid, fleet[2].uuid])
+  return (
+    <DataTable
+      id="story-one-action"
+      label="Devices"
+      noun={["device", "devices"]}
+      rows={fleet.slice(0, 6)}
+      rowKey={(d) => d.uuid}
+      rowLabel={(d) => d.name}
+      current={fleet[1].uuid}
+      columns={[
+        { id: "device", header: "Device", mobile: "title", cell: (d) => <RowLink to={`/devices/${d.uuid}`}>{d.name}</RowLink> },
+        { id: "status", header: "Status", mobile: "badge", cell: (d) => <Status value={d.presence} /> },
+      ]}
+      selectable
+      selection={{ value: selection, onChange: setSelection }}
+      bulkAction={() => <Button size="sm" onClick={() => setSelection([])}>Acknowledge selected ({selection.length})</Button>}
+    />
+  )
+}
+
+/**
+ * A list whose selection has one action shows it as a button in place of the Bulk actions
+ * menu; on phones it sticks to the bottom of the screen. The second row is `current`, the
+ * one open in a record sheet.
+ */
+export const OneBulkAction: StoryObj = { render: () => <OneAction /> }
