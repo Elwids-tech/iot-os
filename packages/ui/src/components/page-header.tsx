@@ -116,7 +116,7 @@ export function PageHeader({
   const backLink = back && (
     <Link
       to={back.to}
-      className="-ml-1 inline-flex h-7 items-center max-md:min-h-11 max-md:min-w-11 max-md:justify-center gap-1 rounded-sm px-1 text-sm whitespace-nowrap text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="-ml-1 tap-target inline-flex h-7 items-center max-md:min-h-9 max-md:min-w-9 max-md:justify-center gap-1 rounded-sm px-1 text-sm whitespace-nowrap text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       <ChevronLeftIcon className="size-4" />
       <span className="sr-only">Back to </span>

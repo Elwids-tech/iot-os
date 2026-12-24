@@ -1,11 +1,11 @@
 import { expect, type Page } from "@playwright/test"
 
 /**
- * The page fits a phone: no sideways scrolling (FR-002), every visible button, input,
- * select, textarea and standalone link offers a target of at least 44 × 44 px (FR-004), and text fields
- * use 16 px text so iOS does not zoom in on focus. A control's hit
- * area includes an absolutely positioned `::before` or `::after` (checkboxes and switches
- * grow theirs on phones). Inline link buttons, copyable text and links inside a sentence
+ * The page fits a phone: no sideways scrolling (FR-002), every visible button,
+ * select and standalone link offers a target of at least 44 × 44 px (FR-004), and text fields
+ * are at least 36 px tall and use 16 px text so iOS does not zoom in on focus. A control's hit
+ * area includes an absolutely positioned `::before` or `::after` (buttons, checkboxes and
+ * switches grow theirs on phones, and are drawn smaller). Inline link buttons, copyable text and links inside a sentence
  * are exempt, as WCAG 2.5.8 exempts targets in a line of text.
  */
 export async function expectPhoneFit(page: Page) {
@@ -73,10 +73,10 @@ export async function expectPhoneFit(page: Page) {
       // Text fields need 16 px text, or iOS zooms the page when they take focus.
       const typed = element.matches("textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file])")
       if (typed && parseFloat(getComputedStyle(element).fontSize) < 16) offenders.push(`${element.tagName.toLowerCase()} "${name}" text ${getComputedStyle(element).fontSize}`)
-      if (width >= 43.5 && height >= 43.5) continue
+      if (width >= 43.5 && height >= (typed ? 35.5 : 43.5)) continue
       offenders.push(`${element.tagName.toLowerCase()}[${element.getAttribute("role") ?? element.getAttribute("type") ?? ""}] "${name}" ${Math.round(width)}×${Math.round(height)}`)
     }
     return offenders
   })
-  expect(small, "controls under 44 × 44 px").toEqual([])
+  expect(small, "controls under 44 × 44 px, or fields under 36 px").toEqual([])
 }

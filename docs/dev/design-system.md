@@ -97,7 +97,7 @@ The release workflow runs the same lint.
 | `local-selected-style` | error | A call site restyling the selected tab or segment (`data-[state=on]:bg-…`) |
 | `bare-toggle-group` | error | An app importing `toggle-group` instead of `SegmentedControl` |
 | `local-status-map` | warning | A local value → `StatusTone` map |
-| `phone-target` | error | A kit `button`, `input`, `select`, `switch` or `textarea` that lost its 44 px phone target ([Phones](#phones)) |
+| `phone-target` | error | A kit `button`, `select` or `switch` that lost its 44 px phone target, or an `input` or `textarea` that lost its phone height ([Phones](#phones)) |
 
 A reviewed exception carries `ui-check: allow <rule>` on the same or the previous
 line. Test and spec files are skipped. `phone-target` reads the kit's own sources, so
@@ -172,10 +172,15 @@ the `md` breakpoint and `useIsMobile()`. Every phone rule is written under `max-
 or behind `useIsMobile()`, so tablets, landscape phones and computers (768 px and up)
 keep their layouts: change nothing at `md` and up for a phone fix.
 
-- **Targets are 44 px.** `Button` (every size, `max-md:min-w-11` too), `Input`,
-  `SelectTrigger` and `SearchableSelect`, `Toggle`, toggle groups and `SegmentedControl`, `TabsTrigger`,
-  `InputGroup` and the sidebar's rows carry `max-md:min-h-11`. `Checkbox`, `RadioGroupItem`
-  and `Switch` grow their hit area (the `after` box) to 44 px, never the box or the track.
+- **Controls are drawn 36 px tall, and their targets are 44 px.** `Button`, `Toggle`,
+  `SelectTrigger`, `SearchableSelect` and boxed tabs are 36 px tall (the `xs` button sizes
+  28 px, and a segment 32 px in its 36 px track). `tap-target` puts an invisible box
+  around them (their `before` box) that brings the target to 44 px, so a control never
+  looks taller than its text needs. Don't clip one with `overflow-hidden`, and leave 8 px
+  between controls stacked on each other, or their targets overlap. `Checkbox`,
+  `RadioGroupItem` and `Switch` do the same with their `after` box.
+- **Fields are 36 px.** An `Input` or `InputGroup` cannot carry such a box. It matches the
+  buttons beside it, and its width makes it easy to tap. The sidebar's rows stay 44 px.
   Link buttons inside a sentence and `CopyText` are text targets and keep the line's
   height. A new interactive control does the same; the `phone-target` guardrail checks
   the kit's.
@@ -184,7 +189,7 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   on phones without moving text; a link that truncates takes `block-link-target`
   instead (its own padding, with a matching negative margin), because `truncate` clips
   an `after` box. `RowLink` already covers its card, `RefLink` carries `link-target`,
-  and `ViewsRail` rows are 44 px. Links inside a sentence need neither.
+  and `ViewsRail` rows have a 44 px target. Links inside a sentence need neither.
   `expectPhoneFit` (`apps/portal/e2e/support/phone-fit.ts`) measures them.
 - **Inputs are 16 px.** `Input` and `Textarea` use `text-base` below `md` (`md:text-sm`
   above), because iOS zooms the page into any field with smaller text.
@@ -207,7 +212,7 @@ keep their layouts: change nothing at `md` and up for a phone fix.
 - **Lists are cards.** `DataTable` shows a card per row: the `mobile: "title"` column,
   the `"badge"` column under it on every card, then the other columns as "Header value"
   lines unless `"hidden"` or empty. Give every column a `mobile` role. The toolbar puts
-  the search on its own row and shows its icons without frames; phones get no Group menu
+  the search on its own row (sort and columns alone share it) and shows its icons without frames; phones get no Group menu
   (cards are never grouped). Property lists read as label and value rows.
 - **Full width.** Side panels (Help and Assistant, the sidebar) and the bell's list open
   the full width of the screen. A grid that holds long text uses a
@@ -224,7 +229,7 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   and grid children `min-w-0`, and let status marks wrap.
 - **Check it.** [`apps/portal/e2e/phone.spec.ts`](../../apps/portal/e2e/phone.spec.ts)
   checks each phone page at 320, 360 and 390 px and with text at 200%: no sideways
-  scroll and no control under 44 × 44 px (`expectPhoneFit`). Storybook's viewport menu
+  scroll and no control with a target under 44 × 44 px (`expectPhoneFit`). Storybook's viewport menu
   has Phone (375 px), Small phone (320 px) and Computer (1280 px); kit components with
   phone rules have a phone story.
 

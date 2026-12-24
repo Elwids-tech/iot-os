@@ -1382,7 +1382,7 @@ function DashboardSwitcher({
           aria-haspopup="dialog"
           aria-expanded={open}
           title="Switch dashboard"
-          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11"
+          className="tap-target inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="truncate">{name}</span>
           <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

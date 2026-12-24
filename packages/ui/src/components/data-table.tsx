@@ -1196,7 +1196,7 @@ function Toolbar<T>({
           )}
         </>
       )}
-      {/* Phones give the search a row of its own, so every list starts the same way. */}
+      {/* Phones give the search a row of its own, unless only the sort and columns icons would sit under it. */}
       <div className="ml-auto flex flex-wrap items-center gap-2 max-md:w-full max-md:justify-end">
         {!phone && extra}
         {search && (
@@ -1205,7 +1205,7 @@ function Toolbar<T>({
             placeholder={search.placeholder}
             value={search.value}
             onChange={(event) => search.onChange(event.target.value)}
-            className="max-md:basis-full"
+            className={extra || filters.length > 0 ? "max-md:basis-full" : "max-md:grow max-md:basis-40"}
           />
         )}
         {phone && extra}

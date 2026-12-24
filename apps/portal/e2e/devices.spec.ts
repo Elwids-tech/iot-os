@@ -605,12 +605,15 @@ test("device toolbar keeps search beside icon buttons and filters by status on t
   await expect(page.getByRole("tooltip")).toHaveCount(0)
   await axe(page)
 
-  // Phones (spec 033): 44 px buttons and the Filters sheet wrap under the search, all on screen.
+  // Phones (spec 033): 36 px buttons with 44 px targets and the Filters sheet wrap under the search, all on screen.
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(toolbar.getByRole("button", { name: "Filters, 1 active" })).toHaveText("Filters1")
   const columns = (await toolbar.getByRole("button", { name: "Columns" }).boundingBox())!
   expect(columns.x + columns.width).toBeLessThanOrEqual(375)
-  expect(Math.min(columns.width, columns.height)).toBeGreaterThanOrEqual(44)
+  expect([columns.width, columns.height]).toEqual([36, 36])
+  // Just outside the drawn button is still the button.
+  const below = { x: columns.x + 18, y: columns.y + 39 }
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label"), below)).toBe("Columns")
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true)

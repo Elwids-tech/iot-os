@@ -38,8 +38,8 @@ On every page the menu button opens the sidebar with the organization switcher a
 user menu, and the bell, **Assistant** and **Help** stay in the header. The bell's list,
 Help and the Assistant open the full width of the screen. The header is an app bar:
 the title wraps to up to three lines, and the page's main action stays in view with the
-rest behind **More actions**. Every button and field is at
-least 44 px tall, and fields use 16 px text so iOS does not zoom in. Pages still fit
+rest behind **More actions**. Buttons and fields are drawn
+36 px tall, and a button answers to a tap within 44 px. Fields use 16 px text so iOS does not zoom in. Pages still fit
 with the phone's text at 200%; long rows wrap.
 
 ## The filter sheet
@@ -175,4 +175,5 @@ the browser's push service for 3 seconds at most. Signed-in API responses are se
 - `e2e/push-settings.spec.ts` stubs notification permission, the worker registration and
   `PushManager`; a real push needs the dev stack with a push key (spec 033 quickstart).
 - `e2e/phone.spec.ts`, in the default config, checks the phone pages at 320, 360 and
-  390 px and with text at 200%: no sideways scrolling, 44 px controls and 16 px fields.
+  390 px and with text at 200%: no sideways scrolling, 44 px targets, and fields 36 px
+  tall with 16 px text.
