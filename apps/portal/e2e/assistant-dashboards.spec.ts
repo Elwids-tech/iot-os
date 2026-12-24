@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import type { Dashboard, DashboardWidget } from "@iot-os/api-client"
 import { mockAssistant, mockRun, openConversation, type MockConversation } from "./assistant-mock"
 
-// Dashboards saved from the conversation (spec 045 US5, FR-029 to FR-034).
+// Dashboards drafted in the conversation and saved by the person (spec 045 US5, FR-029 to FR-034).
 const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a"
 const base = `/organizations/${org}`
 const board = "d0000000-0000-4000-8000-000000000001"
@@ -174,12 +174,75 @@ test("a change is saved and shown at once, and can be taken back", async ({ page
   expect(errors).toEqual([])
 })
 
-test("a change others would see waits for the person, and says who they are", async ({ page }) => {
-  const waiting = kept("three", "pending", { panels: [did("added", now), did("removed", byDay)], audience: { everyone: false, people: ["Vik Rao"], roles: ["Moderator"] } })
+/** A draft with the dashboard as it would be. */
+const drafted = (id: string, status: string, over: object, widgets: DashboardWidget[], subject = "s-1") => ({
+  ...kept(id, status, {
+    document: {
+      name: "Pump room", widgets, folder: null, tags: [], defaults: { range: { mode: "relative", preset: "24h" }, timezone: "utc", refresh: 0 },
+      layouts: { lg: widgets.map((one, n) => ({ i: one.id, x: (n % 2) * 6, y: Math.floor(n / 2) * 12, w: 6, h: 12 })) },
+    },
+    ...over,
+  }),
+  subject_id: subject,
+})
+
+test("a new dashboard is seen before it is saved, and saved from beside the conversation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const draft = drafted("five", "pending", { dashboard: { uuid: null, name: "Pump room" }, panels: [did("added", trend), did("added", byDay)], left_out: ["The running time above 8 kW"] }, [trend, byDay])
+  const old = drafted("four", "superseded", { dashboard: { uuid: null, name: "Pump room" }, panels: [did("added", trend)] }, [trend])
+  const decisions: any[] = []
+  const { writes, errors } = await setup(page, {
+    proposals: [old, draft],
+    decide: (_, body) => {
+      decisions.push(body)
+      Object.assign(draft, { status: "applied", result: savedAs(1, true) })
+      return { result: draft.result, run: null, notice: null }
+    },
+  })
+  await whole(page)
+  const card = group(page, "Draft of Pump room")
+  await expect(card.getByRole("list", { name: "Panels" }).getByRole("listitem")).toHaveText(["Power of Pump 1", "Energy by day"])
+  await expect(card.getByText("Once saved, only you and people who manage dashboards can open it.")).toBeVisible()
+  // The one it went on from says nothing more, and what stands beside has the buttons.
+  await expect(page.getByText(/was not saved/)).toHaveCount(0)
+  await expect(card.getByRole("button", { name: "Save dashboard" })).toBeHidden()
+
+  const side = beside(page)
+  await expect(side.getByText(/^Draft, not saved yet\./)).toBeVisible()
+  await expect(side.getByRole("img", { name: /over time/ })).toBeVisible()
+  await expect(side.getByRole("heading", { name: "Energy by day" })).toBeVisible()
+  await settled(page)
+  expect((await new AxeBuilder({ page }).include("main").analyze()).violations.map((one) => one.id)).toEqual([])
+
+  await side.getByRole("button", { name: "Full-size preview" }).click()
+  const preview = page.getByRole("dialog", { name: "Pump room" })
+  await expect(preview.getByRole("img", { name: /over time/ })).toBeVisible()
+  await settled(page)
+  expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations.map((one) => one.id)).toEqual([])
+  await preview.getByRole("button", { name: "Back to the conversation" }).click()
+  await expect(preview).toHaveCount(0)
+
+  // Put away, the card has them, and shows it again.
+  await side.getByRole("button", { name: "Close the draft" }).click()
+  await expect(card.getByRole("button", { name: "Save dashboard" })).toBeVisible()
+  await card.getByRole("button", { name: "Show beside" }).click()
+  await side.getByRole("button", { name: "Save dashboard" }).click()
+  await expect(group(page, "Saved Pump room")).toBeVisible()
+  await expect(side.getByText("Version 1.")).toBeVisible()
+  expect(decisions).toEqual([{ decision: "approve", content_hash: "hash-five", request_id: expect.any(String) }])
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("a change others would see says what changes and who they are, and is saved from its preview", async ({ page }) => {
+  const waiting = drafted("three", "pending", {
+    panels: [did("added", now), { ...did("changed", trend), what: ["ranges", "scale"] }, did("removed", byDay)], other: ["period"],
+    audience: { everyone: false, people: ["Vik Rao"], roles: ["Moderator"] },
+  }, [trend, now])
   const decisions: any[] = []
   const { requests, errors } = await setup(page, {
     proposals: [waiting],
-    decide: (path, body) => {
+    decide: (_, body) => {
       decisions.push(body)
       Object.assign(waiting, { status: "applied", result: savedAs(2) })
       return { result: waiting.result, run: null, notice: null }
@@ -187,18 +250,46 @@ test("a change others would see waits for the person, and says who they are", as
   })
   await page.goto(`${base}/devices`)
   await openConversation(page, "The pumps")
-  const card = group(page, "Change to Pump room")
+  const card = group(page, "Draft of Pump room")
   await expect(card.getByText("Vik Rao and everyone with the Moderator role can open this dashboard and will see the change.")).toBeVisible()
-  await expect(card.getByRole("list", { name: "What changes" }).getByRole("listitem")).toHaveText(["Add Power now", "Remove Energy by day"])
+  await expect(card.getByRole("list", { name: "What changes" }).getByRole("listitem")).toHaveText([
+    "Add Power now", "Change Power of Pump 1: colour ranges and scale", "Remove Energy by day", "Open with the last 24 hours",
+  ])
+  await card.getByRole("button", { name: "Preview" }).click()
+  const preview = page.getByRole("dialog", { name: "Pump room" })
+  await expect(preview.getByRole("heading", { name: "Power now" })).toBeVisible()
+  await expect(preview.getByText("New", { exact: true })).toHaveCount(1)
+  await expect(preview.getByText("Changed", { exact: true })).toHaveCount(1)
   expect(requests).toEqual([])
-  await card.getByRole("button", { name: "Save change" }).click()
+  await preview.getByRole("button", { name: "Save changes" }).click()
+  await expect(preview).toHaveCount(0)
   await expect(group(page, "Changed Pump room")).toBeVisible()
   expect(decisions).toEqual([{ decision: "approve", content_hash: "hash-three", request_id: expect.any(String) }])
   expect(errors).toEqual([])
 })
 
+test("a draft can be discarded, and then stands no more beside the conversation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const waiting = drafted("three", "pending", { panels: [did("added", now)] }, [trend, byDay, now])
+  const decisions: string[] = []
+  const { writes } = await setup(page, {
+    proposals: [waiting],
+    decide: (_, body) => {
+      decisions.push(body.decision)
+      waiting.status = "dismissed"
+      return { result: null, run: null, notice: null }
+    },
+  })
+  await whole(page)
+  await beside(page).getByRole("button", { name: "Discard" }).click()
+  await expect(page.getByText("Discarded a draft of Pump room")).toBeVisible()
+  await expect(beside(page)).toHaveCount(0)
+  expect(decisions).toEqual(["reject"])
+  expect(writes).toEqual([])
+})
+
 test("a change the dashboard moved on from is not saved, and says so", async ({ page }) => {
-  const waiting = kept("three", "pending", { panels: [did("added", now)], audience: { everyone: true, people: [], roles: [] } })
+  const waiting = drafted("three", "pending", { panels: [did("added", now)], audience: { everyone: true, people: [], roles: [] } }, [trend, byDay, now])
   await setup(page, {
     proposals: [waiting],
     decide: () => {
@@ -209,10 +300,10 @@ test("a change the dashboard moved on from is not saved, and says so", async ({ 
   await page.goto(`${base}/devices`)
   const assistant = await openConversation(page, "The pumps")
   await expect(assistant.getByText("Everyone in Acme can open this dashboard and will see the change.")).toBeVisible()
-  await assistant.getByRole("button", { name: "Save change" }).click()
+  await assistant.getByRole("button", { name: "Save changes" }).click()
   await expect(assistant.getByText(/This dashboard changed after the change was prepared/)).toBeVisible()
-  await expect(assistant.getByText("A change to Pump room was not saved")).toBeVisible()
-  await expect(assistant.getByRole("button", { name: "Save change" })).toHaveCount(0)
+  await expect(assistant.getByText("A draft of Pump room was not saved")).toBeVisible()
+  await expect(assistant.getByRole("button", { name: "Save changes" })).toHaveCount(0)
 })
 
 test("panels for a dashboard being edited join its draft, which Undo takes back", async ({ page }) => {
@@ -238,6 +329,30 @@ test("panels for a dashboard being edited join its draft, which Undo takes back"
   expect(writes).toEqual([])
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await expect(main.getByRole("heading", { name: "Power now" })).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("a panel changed in the editor keeps what the person set, and saving elsewhere waits for them", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const hour = { ...trend, title: "Power by the hour" }
+  const waiting = kept("six", "pending", { panels: [{ ...did("changed", hour), what: ["title"] }, did("removed", byDay)], widgets: [hour], before: [trend], removed: ["p-2"] }, null, "dashboard_panels")
+  const { errors } = await setup(page, {
+    proposals: [waiting],
+    decide: () => {
+      Object.assign(waiting, { status: "applied", result: { dashboard_uuid: board, panels: [hour] } })
+      return { result: waiting.result, run: null, notice: null }
+    },
+  })
+  await page.goto(`${base}/dashboards/${board}`)
+  const assistant = await openConversation(page, "The pumps")
+  await assistant.getByRole("button", { name: "Put into your draft" }).click()
+  await expect(assistant.getByText("Changed Power by the hour and removed Energy by day in your draft of Pump room")).toBeVisible()
+  const main = page.getByRole("main")
+  await expect(main.getByRole("heading", { name: "Power by the hour" })).toBeVisible()
+  await expect(main.getByRole("heading", { name: "Energy by day" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect(main.getByRole("heading", { name: "Power of Pump 1" })).toBeVisible()
+  await expect(main.getByRole("heading", { name: "Energy by day" })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -273,5 +388,22 @@ test("on a phone the card opens the dashboard, and nothing overflows", async ({ 
   expect((await new AxeBuilder({ page }).include("main").analyze()).violations.map((one) => one.id)).toEqual([])
   await card.getByRole("link", { name: "Open Pump room" }).click()
   await expect(page).toHaveURL(new RegExp(`/dashboards/${board}`))
+  expect(errors).toEqual([])
+})
+
+test("on a phone a draft is previewed in the whole window", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const draft = drafted("five", "pending", { dashboard: { uuid: null, name: "Pump room" }, panels: [did("added", trend), did("added", byDay)] }, [trend, byDay])
+  const { errors } = await setup(page, { proposals: [draft] })
+  await whole(page)
+  const card = group(page, "Draft of Pump room")
+  await expect(card.getByRole("button", { name: "Save dashboard" })).toBeVisible()
+  await card.getByRole("button", { name: "Preview" }).click()
+  const preview = page.getByRole("dialog", { name: "Pump room" })
+  await expect(preview.getByRole("heading", { name: "Energy by day" })).toBeVisible()
+  await expect(preview.getByRole("button", { name: "Save dashboard" })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await settled(page)
+  expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations.map((one) => one.id)).toEqual([])
   expect(errors).toEqual([])
 })

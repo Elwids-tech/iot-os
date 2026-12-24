@@ -1322,7 +1322,7 @@
       "ported_in": "458"
     },
     "assistant.show": {
-      "contract": "sha256:af7d198cb52188dbf0ce988ddca5dae13cdb7acdbc4be3b0ef9862a73139cbfb",
+      "contract": "sha256:ddbc6f4a1da95c29dc19d1e3e0bc298415afdd1357b9390854412c732617959a",
       "ported_in": "587"
     },
     "assistant.update": {
@@ -2038,7 +2038,7 @@
       "ported_in": "485"
     },
     "assistant.decide": {
-      "contract": "sha256:0276091d3e092aecfd63e3943e325a79d2841c0d4d2be07e48522a1e2be64a52",
+      "contract": "sha256:7b66a6855496ade3da535517439446530f3983ca78557e18e1379a8f001887bb",
       "ported_in": "587"
     },
     "POST /api/internal/notifications/alertmanager": {

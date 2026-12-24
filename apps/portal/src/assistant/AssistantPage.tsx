@@ -14,9 +14,11 @@ import { ArrowRightIcon, HistoryIcon, PanelRightIcon } from "lucide-react"
 import { useDeviceOrganization } from "../devices/shared"
 import { api } from "../lib/api"
 import { Composer } from "./Composer"
-import { BesideContext } from "./content/DashboardWork"
+import { BesideContext } from "./content/DashboardDraft"
+import { waitingDrafts } from "./content/draftWords"
 import { SetupProgress } from "./content/SetupProgress"
 import { Conversation } from "./Conversation"
+import { DraftBeside } from "./DraftBeside"
 import { ConversationMenu, History } from "./History"
 import { useAssistant } from "./session"
 import { suggestionIcons, useSuggestion } from "./SuggestionList"
@@ -30,8 +32,8 @@ const DashboardBeside = lazy(() => import("./DashboardBeside"))
 
 /**
  * The assistant on a page of its own (spec 045): every conversation on the left, the open
- * one in the middle and, on the right, the dashboard it saved or the steps of the data source
- * being set up. It is the same conversation that docks beside any other page.
+ * one in the middle and, on the right, the dashboard it drafted or saved, or the steps of the
+ * data source being set up. It is the same conversation that docks beside any other page.
  */
 export default function AssistantPage() {
   const { conversation } = useParams()
@@ -46,15 +48,19 @@ export default function AssistantPage() {
   const latest = latestSubject(detail)
   const setup = latest?.kind === "onboarding" && latest.target && latest.allowed && !latest.removed ? latest : null
   const fresh = !selected && !sending && !queued
-  // The dashboard saved last stands beside the conversation until it is closed.
+  // The draft that waits stands beside the conversation, or else the dashboard saved last,
+  // until it is closed. The next draft or save shows itself again.
+  const drafts = waitingDrafts(detail)
   const saves = dashboardProposals(detail).flatMap((item) =>
     item.section === "dashboard_change" && item.status === "applied" && item.result && !Array.isArray(item.changes) ? [item.result] : [],
   )
   const saved = saves.at(-1)
-  const savedKey = saved ? `${saved.dashboard_uuid} ${saved.revision}` : ""
-  const [beside, setBeside] = useState<{ saved: string; shown: string | null } | null>(null)
-  const shown = beside?.saved === savedKey ? beside.shown : (saved?.dashboard_uuid ?? null)
-  const show = (dashboard: string | null) => setBeside({ saved: savedKey, shown: dashboard })
+  const latestDraft = drafts.at(-1)
+  const at = latestDraft?.id ?? (saved ? `${saved.dashboard_uuid} ${saved.revision}` : "")
+  const [beside, setBeside] = useState<{ at: string; shown: string | null } | null>(null)
+  const shown = beside?.at === at ? beside.shown : (latestDraft?.id ?? saved?.dashboard_uuid ?? null)
+  const show = (what: string | null) => setBeside({ at, shown: what })
+  const draftShown = drafts.find((item) => item.id === shown)
   return (
     <BesideContext.Provider value={{ shown, show }}>
       <PageHeader title="Assistant" />
@@ -94,9 +100,14 @@ export default function AssistantPage() {
         </div>
         {shown && (
           <aside aria-label="Dashboard" className="hidden min-w-0 flex-1 flex-col border-l xl:flex">
-            <Suspense fallback={<Skeleton className="m-4 h-64" />}>
-              <DashboardBeside key={shown} dashboard={shown} saves={saves.filter((save) => save.dashboard_uuid === shown)} onClose={() => show(null)} />
-            </Suspense>
+            {draftShown ? (
+              // The next draft of the same dashboard takes its place without starting over.
+              <DraftBeside key={draftShown.subject_id ?? draftShown.id} draft={draftShown} onClose={() => show(null)} />
+            ) : (
+              <Suspense fallback={<Skeleton className="m-4 h-64" />}>
+                <DashboardBeside key={shown} dashboard={shown} saves={saves.filter((save) => save.dashboard_uuid === shown)} onClose={() => show(null)} />
+              </Suspense>
+            )}
           </aside>
         )}
         {setup && !shown && (
@@ -131,8 +142,9 @@ function Start() {
           <div className="flex flex-col gap-1.5">
             <h2 className="text-display">What can I help with?</h2>
             <p className="text-body text-muted-foreground">
-              Ask how something works, or describe what you want set up in {organizationName}. I draft changes for your
-              review. A dashboard you ask for is saved for you alone; nothing else is saved, activated or sent without you.
+              Ask how something works, or describe what you want set up in {organizationName}. Type @ to name a device,
+              an automation or anything else. I draft changes for you to look at; nothing is saved, activated or sent
+              without you.
             </p>
           </div>
           <Composer roomy />

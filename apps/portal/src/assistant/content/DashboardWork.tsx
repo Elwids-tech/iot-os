@@ -1,8 +1,6 @@
-import { createContext, useContext, useState, type ReactNode } from "react"
+import { useContext, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ApiError } from "@iot-os/api-client"
 import type {
-  AssistantAudience,
   AssistantDashboardChange,
   AssistantDashboardProposal,
   AssistantDashboardSaved,
@@ -16,56 +14,23 @@ import { useLocation } from "react-router-dom"
 import { toast } from "sonner"
 import { dashboardPath } from "../../dashboards/model"
 import { ShareDialog } from "../../dashboards/ShareDialog"
-import { errorMessage } from "../../components/forms"
 import { api } from "../../lib/api"
 import { usePortalOrigin } from "../../lib/portal-origin"
-import { useDirtyContext } from "../../lib/unsaved"
 import { newTicketPath } from "../../support/model"
 import { useAssistant, useOpenDashboard } from "../session"
+import { BesideContext, DraftCard, useDecide, What, whyNot } from "./DashboardDraft"
 import { Decided } from "./Decided"
+import { list, waits } from "./draftWords"
 import { WorkLink } from "./WorkLink"
 
 /*
- * Dashboards the conversation saves or changes (spec 045 US5). What only the person sees is
- * saved already, a change others see waits here, and panels for a dashboard that is being
- * edited go to its draft.
+ * Dashboards the conversation works on (spec 045 US5): what the person saved of its drafts,
+ * and panels for a dashboard that is being edited, which go into the person's own draft. The
+ * assistant's draft is in DashboardDraft.
  */
 
 type Change = Extract<AssistantDashboardProposal, { section: "dashboard_change" }>
 type Panels = Extract<AssistantDashboardProposal, { section: "dashboard_panels" }>
-
-/** On a page of its own the conversation can show a dashboard beside it. Null where it cannot. */
-export const BesideContext = createContext<{ shown: string | null; show: (dashboard: string) => void } | null>(null)
-
-const list = (items: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(items)
-/** The usual words for a conflict are about a form that was kept, and there is none here. */
-const whyNot = (error: unknown) =>
-  (error instanceof ApiError && error.status === 409 && (error.payload as { message?: string } | null)?.message) || errorMessage(error)
-const did = { added: "Added", changed: "Changed", removed: "Removed" }
-const will = { added: "Add", changed: "Change", removed: "Remove" }
-
-function What({ change, created = false, words = will }: { change: AssistantDashboardChange; created?: boolean; words?: typeof did }) {
-  return (
-    <div className="flex basis-full flex-col gap-2 text-body">
-      <ul aria-label={created ? "Panels" : "What changes"} className="flex flex-col gap-0.5">
-        {change.renamed && <li>{words === did ? "Renamed" : "Rename"} to {change.dashboard.name}</li>}
-        {change.panels.map((panel) => (
-          <li key={`${panel.change} ${panel.id}`}>{created ? panel.title : `${words[panel.change]} ${panel.title}`}</li>
-        ))}
-      </ul>
-      {change.left_out.length > 0 && (
-        <div className="flex flex-col gap-0.5 border-l-2 pl-2.5 text-muted-foreground">
-          <p className="font-medium text-foreground">Not on the dashboard</p>
-          <ul aria-label="Not on the dashboard" className="flex flex-col gap-0.5">
-            {change.left_out.map((part) => (
-              <li key={part}>{part}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  )
-}
 
 /* ------------------------------------------------------- a saved dashboard */
 
@@ -164,7 +129,7 @@ function SavedDashboard({ proposal, change, saved }: { proposal: Change; change:
         ) : undefined
       }
     >
-      <What change={change} created={saved.created} words={did} />
+      <What change={change} created={saved.created} tense="did" />
       {dashboard && (
         <>
           {beside && beside.shown !== dashboard.uuid && (
@@ -185,68 +150,7 @@ function SavedDashboard({ proposal, change, saved }: { proposal: Change; change:
   )
 }
 
-/* ------------------------------------------------------ what waits for them */
-
-const audienceWords = (audience: AssistantAudience, organization: string) =>
-  audience.everyone
-    ? `Everyone in ${organization} can open this dashboard and will see the change.`
-    : `${list([...audience.people, ...audience.roles.map((role) => `everyone with the ${role} role`)])} can open this dashboard and will see the change.`
-
-function useDecide(proposal: AssistantDashboardProposal) {
-  const { org, selected, perform, refresh, requestId } = useAssistant()
-  return (decision: "approve" | "reject", done?: () => Promise<void> | void) =>
-    perform(async () => {
-      try {
-        await api.assistantDecision(org, selected!, proposal.id, {
-          decision,
-          content_hash: proposal.content_hash,
-          request_id: requestId(`${proposal.id}:${decision}`),
-        })
-        await done?.()
-      } catch (reason) {
-        throw new Error(whyNot(reason))
-      } finally {
-        // Refused, it may be one that no longer fits: the conversation says so.
-        await refresh()
-      }
-    })
-}
-
-function WaitingChange({ proposal, change }: { proposal: Change; change: AssistantDashboardChange & { audience?: AssistantAudience } }) {
-  const { org, organizationName, busy, active, availability } = useAssistant()
-  const { dirty } = useDirtyContext()
-  const cache = useQueryClient()
-  const decide = useDecide(proposal)
-  const locked = busy || active || !availability?.enabled
-  return (
-    <ActionCard
-      role="group"
-      aria-label={`Change to ${change.dashboard.name}`}
-      icon={LayoutDashboardIcon}
-      label="Not saved yet"
-      title={`Change ${change.dashboard.name}?`}
-      description={change.audience && audienceWords(change.audience, organizationName)}
-    >
-      <What change={change} />
-      <Button
-        size="sm"
-        disabled={locked || dirty}
-        onClick={() =>
-          void decide("approve", async () => {
-            toast.success(`${change.dashboard.name} saved`)
-            await cache.invalidateQueries({ queryKey: ["dashboards", org] })
-            await cache.invalidateQueries({ queryKey: ["dashboard", org, change.dashboard.uuid] })
-          })
-        }
-      >
-        Save change
-      </Button>
-      <Button size="sm" variant="outline" disabled={locked} onClick={() => void decide("reject")}>
-        Dismiss
-      </Button>
-    </ActionCard>
-  )
-}
+/* ----------------------------------------------- panels for the open editor */
 
 function WaitingPanels({ proposal, change }: { proposal: Panels; change: Exclude<Panels["changes"], []> }) {
   const { org, busy, active, availability } = useAssistant()
@@ -254,31 +158,43 @@ function WaitingPanels({ proposal, change }: { proposal: Panels; change: Exclude
   const decide = useDecide(proposal)
   const locked = busy || active || !availability?.enabled
   const here = open?.uuid === change.dashboard.uuid ? open : null
-  const count = change.widgets.length
+  const adds = change.panels.filter((panel) => panel.change === "added").length
+  const only = adds === change.panels.length
+  const count = change.panels.length
   return (
     <ActionCard
       role="group"
       aria-label={`Panels for ${change.dashboard.name}`}
       icon={LayoutDashboardIcon}
       label="For your draft"
-      title={`Add ${count === 1 ? "a panel" : `${count} panels`} to ${change.dashboard.name}`}
+      title={`${only ? "Add" : "Change"} ${count === 1 ? "a panel" : `${count} panels`} ${only ? "to" : "in"} ${change.dashboard.name}`}
       description="They join the changes you have not saved. Nothing is saved until you save the dashboard."
     >
       <What change={change} />
       {here ? (
-        <Button size="sm" disabled={locked} onClick={() => void decide("approve", () => here.add(change.widgets))}>
-          Add to your draft
+        <Button size="sm" disabled={locked} onClick={() => void decide("approve", () => here.take(change))}>
+          {only ? "Add to your draft" : "Put into your draft"}
         </Button>
       ) : (
         <Button size="sm" asChild>
-          <WorkLink to={dashboardPath(org, change.dashboard.uuid!)}>Open the dashboard to add {count === 1 ? "it" : "them"}</WorkLink>
+          <WorkLink to={dashboardPath(org, change.dashboard.uuid!)}>Open the dashboard to {only ? "add" : "change"} {count === 1 ? "it" : "them"}</WorkLink>
         </Button>
       )}
       <Button size="sm" variant="outline" disabled={locked} onClick={() => void decide("reject")}>
-        Dismiss
+        Discard
       </Button>
     </ActionCard>
   )
+}
+
+/** "Added A and B to", or "Changed A and removed B in". */
+function intoDraft({ panels }: AssistantDashboardChange) {
+  const said = (["added", "changed", "removed"] as const).flatMap((change) => {
+    const names = panels.filter((panel) => panel.change === change).map((panel) => panel.title)
+    return names.length ? [`${change} ${list(names)}`] : []
+  })
+  const text = list(said)
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)} ${panels.every((panel) => panel.change === "added") ? "to" : "in"}`
 }
 
 /* ------------------------------------------------------ in the conversation */
@@ -286,29 +202,31 @@ function WaitingPanels({ proposal, change }: { proposal: Panels; change: Exclude
 /** A dashboard proposal where it belongs in the conversation: what waits comes last. */
 export function dashboardItems(proposals: AssistantDashboardProposal[]) {
   const items: { id: string; at: string | undefined; content: ReactNode }[] = []
-  for (const proposal of proposals) {
+  for (const [at, proposal] of proposals.entries()) {
     // Emptied by the server when the person may no longer open the dashboard.
     if (Array.isArray(proposal.changes)) continue
+    // A draft the next one went on from says nothing more.
+    if (proposal.status === "superseded" && proposals.slice(at + 1).some((later) => later.section === proposal.section && later.subject_id === proposal.subject_id)) continue
     const name = proposal.changes.dashboard.name
-    const waits = proposal.status === "pending"
+    const pending = proposal.status === "pending"
     let content: ReactNode
     if (proposal.section === "dashboard_change")
-      content = waits ? (
-        <WaitingChange proposal={proposal} change={proposal.changes} />
+      content = waits(proposal) ? (
+        <DraftCard key={proposal.subject_id ?? proposal.id} draft={proposal} />
       ) : proposal.status === "applied" && proposal.result ? (
         <SavedDashboard proposal={proposal} change={proposal.changes} saved={proposal.result} />
       ) : null
     else
-      content = waits ? (
+      content = pending ? (
         <WaitingPanels proposal={proposal} change={proposal.changes} />
       ) : proposal.status === "applied" ? (
-        <Decided applied text={`Added ${list(proposal.changes.panels.map((panel) => panel.title))} to your draft of ${name}`} />
+        <Decided applied text={`${intoDraft(proposal.changes)} your draft of ${name}`} />
       ) : null
     items.push({
       id: proposal.id,
-      at: waits ? undefined : proposal.created_at,
+      at: pending ? undefined : proposal.created_at,
       content: content ?? (
-        <Decided applied={false} text={proposal.status === "dismissed" ? `Dismissed a change to ${name}` : `A change to ${name} was not saved`} />
+        <Decided applied={false} text={proposal.status === "dismissed" ? `Discarded a draft of ${name}` : `A draft of ${name} was not saved`} />
       ),
     })
   }

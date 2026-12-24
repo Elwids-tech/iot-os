@@ -8,6 +8,7 @@ const org = "08b842d4-dbe9-44b7-a82f-8409bf31401a"
 const base = `/organizations/${org}`
 const pump = (n: number) => `1111111${n}-1111-4111-8111-111111111111`
 const dashboard = "77777777-7777-4777-8777-777777777777"
+const automation = "66666666-6666-4666-8666-666666666666"
 const place = "99999999-9999-4999-8999-999999999991"
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString()
 
@@ -64,8 +65,12 @@ async function setup(page: Page) {
       const words = url.searchParams.get("search")?.toLowerCase() ?? ""
       return listed(url.searchParams.get("lifecycle") === "archived" ? [] : [1, 2, 3].map(device).filter((one) => one.name.toLowerCase().includes(words)))
     }
-    if (path.includes("/entities")) return listed([{ uuid: place, name: "Pump house", path: "Plant A / Pump house" }])
+    if (path.includes("/entities")) return listed([{ uuid: place, name: "Pump house", path: "Plant A / Pump house" }].filter((one) => one.name.toLowerCase().includes(url.searchParams.get("q")?.toLowerCase() ?? "")))
     if (path.endsWith("/dashboards")) return json({ data: [{ uuid: dashboard, name: "Pump overview" }] })
+    if (path.endsWith("/workflows")) {
+      const words = url.searchParams.get("search")?.toLowerCase() ?? ""
+      return listed([{ uuid: automation, name: "Pump overheating" }].filter((one) => one.name.toLowerCase().includes(words)))
+    }
     return listed([])
   })
   return errors
@@ -129,7 +134,7 @@ test("sharing the page stops for the conversation and can start again", async ({
   expect(errors).toEqual([])
 })
 
-test("a device, place or dashboard is added by searching for it, also when the page is not shared", async ({ page }) => {
+test("typing @ names a device, an automation or anything else, also when the page is not shared", async ({ page }) => {
   const errors = await setup(page)
   const { requests } = await mockAssistant(page, {
     conversations: [{ id: "c-1", title: "Pumps", share_page: false, runs: [] }],
@@ -139,25 +144,73 @@ test("a device, place or dashboard is added by searching for it, also when the p
   await page.goto(`${base}/devices`)
   const panel = await openConversation(page, "Pumps")
   await expect(panel).toContainText("Not sharing this page.")
-  const add = async (words: string, option: string) => {
-    await panel.getByRole("button", { name: "Add a device, place or dashboard" }).click()
-    await page.getByRole("combobox", { name: "Device, place or dashboard", exact: true }).click()
-    await page.getByRole("combobox", { name: "Search device, place or dashboard" }).fill(words)
-    await page.getByRole("option", { name: option }).click()
-  }
-  await add("pump 3", "Pump 3 · Device")
-  await add("pump", "Pump house · Place")
-  await add("overview", "Pump overview · Dashboard")
-  await panel.getByRole("button", { name: "Leave out Pump house" }).click()
-  await panel.getByLabel("Message the assistant").fill("How is it doing?")
-  await panel.getByRole("button", { name: "Send message" }).click()
+  const box = panel.getByLabel("Message the assistant")
+  const names = page.getByRole("listbox", { name: "What to name in the message" })
+
+  // Everything there is, by kind. The arrows and Enter choose, and the box keeps the focus.
+  await box.pressSequentially("Why did @")
+  await expect(names.getByRole("group")).toHaveCount(5)
+  await expect(names.getByRole("group", { name: "Places" })).toContainText("Pump house")
+  await settled(page)
+  expect((await new AxeBuilder({ page }).include('[data-slot="popover-content"]').analyze()).violations.map((one) => one.id)).toEqual([])
+  await box.pressSequentially("overheat")
+  await expect(names.getByRole("option")).toHaveText(["Pump overheating"])
+  await box.press("Enter")
+  await expect(box).toHaveValue("Why did @Pump overheating ")
+  await expect(names).toHaveCount(0)
+  await expect(box).toBeFocused()
+
+  await box.pressSequentially("start for @pump")
+  await expect(names.getByRole("option", { name: "Pump 3" })).toBeVisible()
+  await expect(names.getByRole("option", { selected: true })).toHaveText(/Pump 1/)
+  await box.press("ArrowDown")
+  await box.press("ArrowDown")
+  await expect(names.getByRole("option", { selected: true })).toHaveText(/Pump 3/)
+  await box.press("Tab")
+  await box.pressSequentially("in @pump h")
+  await names.getByRole("option", { name: "Pump house" }).click()
+  await expect(box).toHaveValue("Why did @Pump overheating start for @Pump 3 in @Pump house ")
+
+  // Deleted from the text, it no longer goes with the message; left out, it stays as words.
+  await box.press("Backspace")
+  await box.press("Backspace")
+  await expect(panel.getByRole("button", { name: "Leave out Pump house" })).toHaveCount(0)
+  // Escape closes the list, not the assistant.
+  await expect(names).toBeVisible()
+  await box.press("Escape")
+  await expect(names).toHaveCount(0)
+  await expect(box).toBeVisible()
+  await panel.getByRole("button", { name: "Leave out Pump 3" }).click()
+  await expect(box).toHaveValue("Why did @Pump overheating start for Pump 3 in @Pump hous")
+
+  // The button is for those who do not know the key.
+  await panel.getByRole("button", { name: "Name a device, an automation or anything else" }).click()
+  await box.pressSequentially("overview")
+  await box.press("Enter")
+  await expect(panel.getByRole("button", { name: "Leave out Pump overview" })).toBeVisible()
+  await box.press("Enter")
   await expect(panel).toContainText("Their gateway is offline.")
-  expect(requests.find((one) => one.path.endsWith("/messages"))!.body.page_context).toEqual({
-    page: "devices",
-    mentions: [{ kind: "device", uuid: pump(3) }, { kind: "dashboard", uuid: dashboard }],
+  expect(requests.find((one) => one.path.endsWith("/messages"))!.body).toMatchObject({
+    text: "Why did @Pump overheating start for Pump 3 in @Pump hous @Pump overview",
+    page_context: { page: "devices", mentions: [{ kind: "automation", uuid: automation }, { kind: "dashboard", uuid: dashboard }] },
   })
-  await expect(panel.getByRole("button", { name: "Leave out Pump 3" })).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test("@ in an address or before other words sends as it is", async ({ page }) => {
+  await setup(page)
+  const { requests } = await mockAssistant(page, { conversations: [{ id: "c-1", title: "Pumps", runs: [] }], readings: on(), onMessage: answered })
+  await page.goto(`${base}/devices`)
+  const panel = await openConversation(page, "Pumps")
+  const box = panel.getByLabel("Message the assistant")
+  const names = page.getByRole("listbox", { name: "What to name in the message" })
+  await box.pressSequentially("Mail ops@example.com")
+  await expect(names).toHaveCount(0)
+  await box.pressSequentially(" at @nothing like it")
+  await expect(names).toHaveCount(0)
+  await box.press("Enter")
+  await expect(panel).toContainText("Their gateway is offline.")
+  expect(requests.find((one) => one.path.endsWith("/messages"))!.body.text).toBe("Mail ops@example.com at @nothing like it")
 })
 
 test("while readings may not go to the provider, filters are not said to be seen", async ({ page }) => {

@@ -17,7 +17,7 @@ import type {
   AssistantEvent,
   AssistantMessageInput,
   AssistantNamedThing,
-  DashboardWidget,
+  AssistantPanelChanges,
 } from "@iot-os/api-client"
 import { ApiError } from "@iot-os/api-client"
 import { api } from "../lib/api"
@@ -195,7 +195,7 @@ export function useAssistantEditor(editor: OpenEditor) {
 export type OpenDashboard = {
   uuid: string
   /** Puts panels in the draft, which it starts when there is none; the person can take them back. */
-  add: (panels: DashboardWidget[]) => void
+  take: (changes: AssistantPanelChanges) => void
 }
 
 /** The dashboard that can take panels, if one is open. */
@@ -210,7 +210,7 @@ export function useAssistantDashboard(open: OpenDashboard | null) {
   const latest = useRef(open)
   latest.current = open
   useEffect(() => {
-    dashboards.set(open && { uuid: open.uuid, add: (panels) => latest.current?.add(panels) })
+    dashboards.set(open && { uuid: open.uuid, take: (changes) => latest.current?.take(changes) })
     return () => dashboards.set(null)
   }, [dashboards, open?.uuid])
 }
