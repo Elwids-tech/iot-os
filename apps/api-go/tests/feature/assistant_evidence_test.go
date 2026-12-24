@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -102,6 +103,42 @@ func Test_assistant_decision_goes_on_with_the_same_assistant(t *testing.T) {
 	run := value[string](t, client, `select id::text from public.assistant_runs where request_id = 'a5c0ffee-0000-4000-8000-0000000002f8'`)
 	if left := provider.writes(&askedReply{id: run, status: http.StatusAccepted}, said{text: "What instead?", in: 10, out: 5}); left.Kind != "profile" || !strings.Contains(provider.tools(0), "switch_work") {
 		t.Errorf("the reply is %+v with %s", left, provider.tools(0))
+	}
+}
+
+// An approval changes what the instructions say of the workspace, so Claude's thinking from
+// before it is not sent back: Claude would refuse the whole request.
+func Test_assistant_goes_on_after_an_approval_with_claude(t *testing.T) {
+	client, provider := scriptedTalks(t, map[string]string{"IOT_ASSISTANT_PROVIDER": "anthropic"})
+	exec(t, client, `delete from public.assistant_settings`)
+	admin := signedInPerson(t, client, "admin@example.test")
+	talk := talkTo(t, admin)
+	propose := called{"ProfileAssistantTools", map[string]any{"action": "preview_section", "arguments_json": `{"section":"identity","summary":"A profile for zone boxes",
+		"changes":[{"operation":"upsert","uuid":null,"values":{"name":"Zone box","code":"zone-box"}}],"evidence":[]}`}}
+	apply, hash := map[string]any{}, ""
+	reads := func() {
+		var proposal struct{ ID, Hash string }
+		if _, err := fmt.Sscan(value[string](t, client, `select id::text || ' ' || content_hash from public.assistant_proposals where conversation_id = ?::uuid`, talk), &proposal.ID, &proposal.Hash); err != nil {
+			t.Fatal(err)
+		}
+		apply["proposal_id"], apply["content_hash"], hash = proposal.ID, proposal.Hash, proposal.Hash
+	}
+	left := provider.writes(ask(t, admin, talk, "Collect our zone boxes", map[string]any{"work": map[string]any{"kind": "onboarding"}}),
+		said{thinks: true, calls: []called{propose}, in: 10, out: 5}, said{thinks: true, calls: []called{{"ApplyProfileSection", apply}}, first: reads, in: 10, out: 5})
+	if left.Status != "awaiting_approval" || len(thoughts(provider.asked[1]["messages"])) != 1 {
+		t.Fatalf("the reply is %+v, sent %s", left, provider.raw[1])
+	}
+
+	answers(t, admin.Send(http.MethodPost, acmeTalks+"/"+talk+"/proposals/"+apply["proposal_id"].(string)+"/decision",
+		map[string]any{"decision": "approve", "content_hash": hash, "request_id": "a5c0ffee-0000-4000-8000-0000000002fa"}, nil), http.StatusOK)
+	run := value[string](t, client, `select id::text from public.assistant_runs where request_id = 'a5c0ffee-0000-4000-8000-0000000002fa'`)
+	left = provider.writes(&askedReply{id: run, status: http.StatusAccepted}, said{text: "It is saved.", in: 10, out: 5})
+	if left.Status != "completed" || left.Answer != "It is saved." {
+		t.Errorf("after the approval the reply is %+v", left)
+	}
+	// The calls and what they answered are sent back all the same.
+	if sent := thoughts(provider.asked[0]["messages"]); len(sent) != 0 || !strings.Contains(provider.raw[0], `"tool_use"`) || len(provider.results(0)) != 2 {
+		t.Errorf("after the approval %d thoughts were sent back: %s", len(sent), provider.raw[0])
 	}
 }
 

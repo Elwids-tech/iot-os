@@ -62,8 +62,8 @@ blocks the release.
 ## On the rebuilt stack
 
 - [x] Quickstart 1, one conversation over three kinds (2026-12-23: a question, onboarding and an automation; the automation asked which device, as none reports temperature)
-- [ ] Quickstart 2, onboarding from a vendor API, a webhook, Sparkplug B and OPC UA. Seen so far (2026-12-23): a webhook up to its adapter draft, whose proposal applied after two unrelated questions
+- [x] Quickstart 2, onboarding from a vendor API, a webhook, Sparkplug B and OPC UA (2026-12-24, with Claude Sonnet 5.5: each ended in an active device with stored readings; the vendor API's card waited through an unrelated question. For Sparkplug B the assistant advised the Add device form, which made the device and its connection kit. Every reply after an approval failed at first with a 400 from Claude; fixed the same day, see [gotchas](../../../docs/dev/gotchas.md))
 - [x] Quickstart 3, full page and docked during a real reply (2026-12-23: the draft and the reply being written survived docking, another page and going back)
-- [ ] Quickstart 4, conversations from before
-- [ ] Quickstart 5, the assistant switched off
+- [x] Quickstart 4, conversations from before (2026-12-24: a database with 17 conversations written by the version before, brought up by `platform:migrate`: every conversation, reply, file, proposal and event was there, a waiting proposal was approved, and an old conversation went on)
+- [x] Quickstart 5, the assistant switched off (2026-12-24: 17 pages opened, the Assistant page says that it is unavailable and lists the old conversations, the guides open, and the API refuses a message)
 - [x] Every screen looked at in light, dark and phone width (2026-12-23)

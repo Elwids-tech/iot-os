@@ -310,6 +310,7 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 		if by := messages[i].ReplayProvider; by != nil && by != php.Value(name) {
 			messages[i].Replay = nil
 		}
+		messages[i].Replay = withoutThinking(messages[i].Replay)
 	}
 	var waiting []toolCall
 	if decided == nil {

@@ -111,7 +111,7 @@ an activated device, with an unrelated question in the middle of one.
 - [x] T042 [US2] Move the checklist mapping, questions, adapter proposal and resume from apps/portal/src/adapters/OnboardingAssistant.tsx to apps/portal/src/assistant/content/, and remove the old file (depends on T034)
 - [x] T043 [US2] Show the adapter page's own setup steps beside a full-page onboarding conversation in apps/portal/src/assistant/AssistantPage.tsx, and as a collapsed line when docked (depends on T042)
 - [x] T044 [US2] Start and continue onboarding through `work` in apps/portal/src/adapters/Routes.tsx and src/devices/DeviceOnboarding.tsx; adapt apps/portal/e2e/onboarding.spec.ts, assistant-firmware.spec.ts and onboarding-firmware.spec.ts without dropping a check (depends on T042)
-- [ ] T045 [US2] Rebuild `portal` and the API family, run quickstart 1 to 5, look at each screen in light, dark and phone width, and complete checklists/parity.md. Anything that fails blocks the release
+- [x] T045 [US2] Rebuild `portal` and the API family, run quickstart 1 to 5, look at each screen in light, dark and phone width, and complete checklists/parity.md. Anything that fails blocks the release
 
 **Checkpoint, MVP**: one assistant replaces four. Release PR 2, 3 and 4 together.
 
