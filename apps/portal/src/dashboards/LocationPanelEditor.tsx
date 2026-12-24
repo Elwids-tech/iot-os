@@ -99,7 +99,7 @@ function UnplacedDevices({ org, bindings, onSaved }: {
         {candidates.length === 1 ? "This device reports coordinates but has" : `These ${candidates.length} devices report coordinates but have`} no saved location.
         {candidates.length > SHOWN && ` The first ${SHOWN} are listed; set up the rest from each device's Overview.`}
       </FieldDescription>
-      <ul className="flex flex-col divide-y rounded-md border">
+      <ul className="flex flex-col divide-y rounded-box border">
         {candidates.slice(0, SHOWN).map((candidate) => <li key={candidate.uuid} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
           <span className="min-w-0 truncate">{candidate.name}</span>
           <Button type="button" variant="outline" size="sm" disabled={opening !== null} onClick={() => open(candidate.uuid)}>

@@ -48,9 +48,9 @@ export default defineConfig({
         start_url: "/",
         scope: "/",
         display: "standalone",
-        // The kit's light --background (tokens.css), as hex because manifests take no oklch().
-        background_color: "#f3f6f9",
-        theme_color: "#f3f6f9",
+        // The Forge skin's light --background (Mist, tokens.css).
+        background_color: "#f3f4f6",
+        theme_color: "#f3f4f6",
         icons: [
           { src: "pwa-64x64.png", sizes: "64x64", type: "image/png" },
           { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },

@@ -12,7 +12,7 @@ function Panel({ className, ...props }: React.ComponentProps<"section">) {
     <section
       data-slot="panel"
       className={cn(
-        "group/panel flex min-w-0 flex-col overflow-hidden rounded-panel bg-card text-body text-card-foreground shadow-panel",
+        "group/panel flex min-w-0 flex-col overflow-hidden rounded-panel in-data-[slot=card]:rounded-box in-data-[slot=dialog-content]:rounded-box in-data-[slot=panel]:rounded-box bg-card text-body text-card-foreground shadow-panel",
         className,
       )}
       {...props}

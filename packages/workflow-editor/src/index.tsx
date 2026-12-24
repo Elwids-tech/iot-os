@@ -1273,7 +1273,7 @@ export function WorkflowEditor({
           </aside>
         )}
       </div>
-      <details className="rounded-lg border p-3">
+      <details className="rounded-box border p-3">
         <summary className="cursor-pointer text-sm font-medium">
           Connections · keyboard editing
         </summary>

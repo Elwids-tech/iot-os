@@ -46,7 +46,7 @@ export function JsonEditor({
     </Suspense>
   )
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border bg-background">
+    <div className="flex min-w-0 flex-col gap-2 rounded-box border bg-background">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b p-2">
         <span className="text-xs font-medium text-muted-foreground">
           {label}

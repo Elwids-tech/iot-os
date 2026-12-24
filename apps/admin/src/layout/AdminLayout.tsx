@@ -28,7 +28,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from "@iot-os/ui/components/sidebar"
-import { ErrorBoundary } from "@iot-os/ui/components/error-boundary"
+import { ErrorBoundary, PageError } from "@iot-os/ui/components/error-boundary"
 import { ShellAccountButton, ShellBarContext } from "@iot-os/ui/components/shell-bar"
 import { useForge } from "@iot-os/ui/components/skin"
 import { AppearanceMenuItems } from "@iot-os/ui/components/theme-picker"
@@ -290,7 +290,7 @@ export function AdminLayout({
       <SidebarProvider>
         <AdminSidebar user={user} isSigningOut={isSigningOut} onSignOut={signOut} />
         <SidebarInset className="min-w-0">
-          <ErrorBoundary resetKey={pathname}>
+          <ErrorBoundary resetKey={pathname} fallback={PageError}>
             <Outlet />
           </ErrorBoundary>
         </SidebarInset>

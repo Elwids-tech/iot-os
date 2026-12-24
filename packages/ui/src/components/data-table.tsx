@@ -798,7 +798,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                     type="button"
                     aria-label={`Remove ${filter.label} filter`}
                     // Phones: the hit area grows to 44 px around the small cross.
-                    className="relative grid size-6 shrink-0 place-items-center rounded text-muted-foreground after:absolute hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:after:-inset-2.5"
+                    className="relative grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground after:absolute hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:after:-inset-2.5"
                     onClick={() => filter.onChange([])}
                   >
                     <XIcon className="size-3.5" />
@@ -905,7 +905,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                             <button
                               type="button"
                               className={cn(
-                                "-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                                "-mx-1 inline-flex items-center gap-1 rounded-sm px-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                                 direction && "text-foreground",
                               )}
                               onClick={() => state.toggleSorting(direction === "asc")}
@@ -964,7 +964,7 @@ export function DataTable<T extends RowData>(props: DataTableProps<T>) {
                                     type="button"
                                     aria-expanded={open}
                                     onClick={toggle}
-                                    className="inline-flex min-h-6 items-center gap-2 rounded text-body focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    className="inline-flex min-h-6 items-center gap-2 rounded-sm text-body focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                   >
                                     <ChevronDownIcon
                                       aria-hidden

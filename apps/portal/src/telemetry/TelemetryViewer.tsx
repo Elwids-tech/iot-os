@@ -369,7 +369,7 @@ function Viewer() {
           />
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-3 rounded-box border p-3 text-sm">
               <Badge variant={live ? "default" : "secondary"}>
                 {live
                   ? `Capturing · ${Math.max(0, Math.ceil((Date.parse(session.expires_at) - now) / 1000))}s remaining`
@@ -439,7 +439,7 @@ function Viewer() {
                 ],
                 ["Evicted / oversized", session.dropped],
               ].map(([label, value]) => (
-                <div className="rounded-md border p-3" key={label}>
+                <div className="rounded-box border p-3" key={label}>
                   <div className="text-xl font-semibold tabular-nums">
                     {value}
                   </div>
@@ -455,7 +455,7 @@ function Viewer() {
               </TabsList>
               <TabsContent value="live">
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                  <section className="min-w-0 rounded-md border">
+                  <section className="min-w-0 rounded-box border">
                     <div className="flex flex-wrap items-center gap-2 border-b p-3">
                       <Input
                         aria-label="Filter messages"
@@ -647,7 +647,7 @@ function Inspector({
   onCompare: () => void
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-md border p-4">
+    <section className="flex min-w-0 flex-col gap-3 rounded-box border p-4">
       <Section
         title="Message inspector"
         meta={<Badge variant="outline">{sample.kind}</Badge>}
@@ -733,7 +733,7 @@ function Stages({
           "Validated / calculated",
           "Persistence",
         ].map((label, i) => (
-          <div key={label} className="rounded-md border p-3">
+          <div key={label} className="rounded-box border p-3">
             <span className="text-xs text-muted-foreground">
               {i < 2 ? "Gateway / protocol" : "Platform processing"}
             </span>
@@ -765,7 +765,7 @@ function Stages({
         />
       )}
       {outcomes.map((o) => (
-        <section key={o.device_uuid} className="min-w-0 rounded-md border p-4">
+        <section key={o.device_uuid} className="min-w-0 rounded-box border p-4">
           <Section
             title="Field lineage and values"
             meta={<Status value={o.status} />}
@@ -869,7 +869,7 @@ function Diagnosis({
   const { start } = useAssistantActions()
   return (
     <div className="grid gap-4 xl:grid-cols-2">
-      <section className="rounded-md border p-4">
+      <section className="rounded-box border p-4">
         <Section
           title="Capture evidence"
           meta={<Badge variant="outline">Read only</Badge>}
@@ -916,7 +916,7 @@ function Diagnosis({
           </Alert>
         </Section>
       </section>
-      <section className="flex min-w-0 flex-col gap-4 rounded-md border p-4">
+      <section className="flex min-w-0 flex-col gap-4 rounded-box border p-4">
         <Section
           title="Ask about this sample"
           meta={<Badge variant="outline">Selected sample only</Badge>}

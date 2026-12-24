@@ -53,12 +53,8 @@ for each dashboard that uses them
 `GET dashboards/{dashboard}` carries `moved_devices` (`device_uuid`, `name`,
 `organization_name`, `cutover_at`) for the devices of its panels that moved away.
 
-**Dashboards** in the sidebar reopens where the viewer last was in Dashboards: the
-dashboard with its time range and variables, or the library if they went back to it
-([`lastPlace.ts`](../../apps/portal/src/dashboards/lastPlace.ts)). It is kept per
-person and organization in the browser; kiosk mode and an open panel editor are not
-remembered, and a dashboard that is archived, deleted or no longer shared falls back
-to the library. The header's back link always opens the library.
+**Dashboards** in the sidebar always opens the library, from a dashboard too; the
+header's back link does the same.
 
 ## Editing
 

@@ -36,7 +36,6 @@ import { usePortalOrigin } from "../lib/portal-origin"
 import { Confirm, errorMessage, RequestError } from "../components/forms"
 import { dashboardPath } from "./model"
 import { dashboardAbilities } from "./access"
-import { forgetDashboardPlace } from "./lastPlace"
 import { ShareDialog } from "./ShareDialog"
 import { downloadJson, exported } from "./importExport"
 import type { DashboardTemplate } from "./templates"
@@ -211,7 +210,6 @@ export function DashboardLibrary({
     const results = await Promise.allSettled(
       list.map((d) => (archive ? api.archiveDashboard(org, d.uuid) : api.restoreDashboard(org, d.uuid))),
     )
-    if (archive && session.data) for (const d of list) forgetDashboardPlace(session.data.id, org, d.uuid)
     for (const d of list) void cache.invalidateQueries({ queryKey: ["dashboard", org, d.uuid] })
     await cache.invalidateQueries({ queryKey: ["dashboards", org] })
     const failed = results.find((r) => r.status === "rejected")

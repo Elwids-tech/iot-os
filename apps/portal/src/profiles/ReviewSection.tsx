@@ -77,7 +77,7 @@ function FirstVersion({ profile }: { profile: DeviceProfileDetail }) {
       <h2 id="review-contents" className="text-sm font-semibold">
         Version 1 will contain
       </h2>
-      <dl className="grid max-w-sm grid-cols-2 rounded-md border">
+      <dl className="grid max-w-sm grid-cols-2 rounded-box border">
         {counts.map(([label, value]) => (
           <div key={label} className="flex flex-col gap-0.5 px-3 py-2 not-first:border-l">
             <dt className="text-meta text-muted-foreground">{label}</dt>

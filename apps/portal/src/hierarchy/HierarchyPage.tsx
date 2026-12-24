@@ -219,7 +219,7 @@ function PresetPrompt({ org, canManage, onCreate }: { org: string; canManage: bo
       <RequestError error={presets.error ?? apply.error} />
       <ul className="grid gap-3 md:grid-cols-3">
         {(presets.data?.data ?? []).map((preset) => (
-          <li key={preset.key} className="flex flex-col gap-3 rounded-lg border p-4">
+          <li key={preset.key} className="flex flex-col gap-3 rounded-box border p-4">
             <div className="flex flex-col gap-1">
               <h3 className="text-body font-medium">{preset.name}</h3>
               <p className="text-meta text-muted-foreground">{preset.description}</p>

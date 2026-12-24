@@ -67,7 +67,7 @@ function GuideMarker({
             event.preventDefault()
             onStop()
           }}
-          className="z-60 flex w-72 flex-col gap-2 rounded-lg border border-primary/60 bg-popover p-3 text-body text-popover-foreground shadow-raised outline-hidden data-open:animate-in data-open:fade-in-0"
+          className="z-60 flex w-72 flex-col gap-2 rounded-box border border-primary/60 bg-popover p-3 text-body text-popover-foreground shadow-raised outline-hidden data-open:animate-in data-open:fade-in-0"
         >
           <div className="flex items-start gap-2.5">
             <span

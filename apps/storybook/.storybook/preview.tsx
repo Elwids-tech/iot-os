@@ -71,15 +71,15 @@ const preview: Preview = {
         icon: "component",
         dynamicTitle: true,
         items: [
+          { value: "forge", title: "Forge" },
           { value: "console", title: "Console" },
           { value: "instrument", title: "Instrument" },
           { value: "flight-deck", title: "Flight deck" },
-          { value: "forge", title: "Forge" },
         ],
       },
     },
   },
-  initialGlobals: { theme: "dark", palette: "dusk", skin: "console" },
+  initialGlobals: { theme: "dark", palette: "graphite", skin: "forge" },
   decorators: [withAppearance],
   parameters: {
     layout: "fullscreen",

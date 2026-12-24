@@ -157,7 +157,7 @@ function Attention({ data, path }: { data: OrganizationOverview; path: (section:
 
 function Summary({ to, icon, title, value, unit, children }: { to: string; icon: ReactNode; title: string; value: number; unit: string; children: ReactNode }) {
   return (
-    <Link to={to} className="group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <Link to={to} className="group rounded-panel outline-none focus-visible:ring-2 focus-visible:ring-ring">
       {/* Phones: compact tiles, two to a row, so Needs attention is close to the top. */}
       <Card className="h-full transition-colors group-hover:bg-muted/40 max-md:[--card-spacing:--spacing(3)]">
         <CardHeader>

@@ -163,7 +163,7 @@ function GeofenceSketch({
           ? "Geofence outline and reported location"
           : "Geofence outline; no current location marker"
       }
-      className="max-h-48 w-full rounded-md border bg-muted text-primary"
+      className="max-h-48 w-full rounded-box border bg-muted text-primary"
     >
       <polygon
         points={polygon.map((p) => draw(p).join(",")).join(" ")}

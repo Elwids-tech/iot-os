@@ -154,7 +154,7 @@ function Start() {
             <h3 className="skin-label text-meta font-medium text-muted-foreground">Right now in {organizationName}</h3>
             <div className="grid gap-2.5 sm:grid-cols-3">
               {now.map((item) => (
-                <Link key={item.id} to={item.to} className="group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Link key={item.id} to={item.to} className="group rounded-panel outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <Card size="sm" className="h-full transition-colors group-hover:bg-muted/40">
                     <CardHeader>
                       <CardTitle className="flex items-start gap-2">

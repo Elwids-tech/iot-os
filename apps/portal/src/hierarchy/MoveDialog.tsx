@@ -71,7 +71,7 @@ export function MoveDialog({
             help="Search by name or path. Only places the type rules allow will accept it."
           />
           {target !== undefined && (
-            <section aria-label="What changes" className="rounded-lg bg-sunken p-3 text-body">
+            <section aria-label="What changes" className="rounded-box bg-sunken p-3 text-body">
               {unchanged ? (
                 <p className="text-muted-foreground">{entity.name} is already there.</p>
               ) : impact.isLoading ? (

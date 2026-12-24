@@ -173,7 +173,7 @@ function OutcomeTiles({
         {shown.map((outcome) => {
           const status = statusOf(outcome, "ingest");
           return (
-            <li key={outcome} className="flex flex-col gap-1 rounded-lg bg-sunken p-3">
+            <li key={outcome} className="flex flex-col gap-1 rounded-box bg-sunken p-3">
               <StatusMark tone={status.tone} className="text-meta text-muted-foreground">
                 {status.label}
               </StatusMark>
@@ -307,7 +307,7 @@ function Polling({
                 ["Duplicates", totals.duplicates],
               ] as const
             ).map(([label, value]) => (
-              <li key={label} className="flex flex-col gap-1 rounded-lg bg-sunken p-3">
+              <li key={label} className="flex flex-col gap-1 rounded-box bg-sunken p-3">
                 <span className="text-meta text-muted-foreground">{label}</span>
                 <span className="text-title tabular-nums">{value.toLocaleString()}</span>
               </li>

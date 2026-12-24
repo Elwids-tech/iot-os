@@ -54,9 +54,9 @@ const defaults: Components = {
     "code",
     "rounded-sm bg-muted px-1 py-0.5 font-mono text-code [pre>&]:bg-transparent [pre>&]:p-0",
   ),
-  pre: styled("pre", "overflow-x-auto rounded-md border bg-sunken p-3 font-mono text-code"),
+  pre: styled("pre", "overflow-x-auto rounded-box border bg-sunken p-3 font-mono text-code"),
   table: ({ node, className, ...props }) => (
-    <div className="max-w-full overflow-x-auto rounded-md border">
+    <div className="max-w-full overflow-x-auto rounded-box border">
       <table className={cn("w-full border-collapse text-meta", className)} {...props} />
     </div>
   ),

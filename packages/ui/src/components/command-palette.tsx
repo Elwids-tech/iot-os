@@ -82,7 +82,7 @@ export function CommandPalette({
               aria-label="Search or jump to"
               className="h-12 w-full bg-transparent text-body outline-none placeholder:text-muted-foreground"
             />
-            <kbd className="hidden rounded border px-1.5 font-mono text-meta text-muted-foreground sm:inline">Esc</kbd>
+            <kbd className="hidden rounded-sm border px-1.5 font-mono text-meta text-muted-foreground sm:inline">Esc</kbd>
           </div>
           <CommandPrimitive.List ref={listRef} className="max-h-[min(60vh,28rem)] overflow-y-auto p-1.5">
             <CommandPrimitive.Empty className="px-3 py-6 text-center text-body text-muted-foreground">

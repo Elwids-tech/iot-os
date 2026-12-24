@@ -11,7 +11,7 @@ export const PERSONAL_KEYS: readonly (string | RegExp)[] = [
   "iot-os.selected-organization",
   // App.tsx: each person's last organization, so the chooser is needed once.
   /^iot-os:last-organization:/,
-  // dashboards/lastPlace.ts: the dashboard each person last opened in each organization.
+  // Written until December 2026: the dashboard each person last opened. Browsers may still hold it.
   /^iot-os:last-dashboard:/,
   // alerts/bell/chime.ts: the alert that last chimed for each person.
   /^iot-os\.alert-bell\.chimed\./,

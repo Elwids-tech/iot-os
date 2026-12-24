@@ -32,7 +32,7 @@ function SegmentedControl({
         if (value) onValueChange?.(value)
       }}
       className={cn(
-        "max-w-full gap-0 rounded-lg bg-sunken p-0.5 shadow-[inset_0_0_0_1px_var(--border)]",
+        "max-w-full gap-0 rounded-box bg-sunken p-0.5 shadow-[inset_0_0_0_1px_var(--border)]",
         // Wrapped lines sit apart on phones, so their targets do not cover each other.
         wrap && "flex-wrap max-md:gap-y-2",
         className,

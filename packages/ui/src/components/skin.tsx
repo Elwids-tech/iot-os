@@ -3,11 +3,14 @@ import * as React from "react"
 export type Skin = "console" | "instrument" | "flight-deck" | "forge"
 
 export const skins: { value: Skin; label: string }[] = [
+  { value: "forge", label: "Forge" },
   { value: "console", label: "Console" },
   { value: "instrument", label: "Instrument" },
   { value: "flight-deck", label: "Flight deck" },
-  { value: "forge", label: "Forge" },
 ]
+
+/** What everyone sees until they choose another (ADR-073). */
+export const DEFAULT_SKIN: Skin = "forge"
 
 // index.html sets data-skin from this key before first paint; keep the two in sync.
 export const SKIN_STORAGE_KEY = "iot-skin"
@@ -23,7 +26,7 @@ const SkinContext = React.createContext<{
 export function SkinProvider({ children }: { children: React.ReactNode }) {
   const [skin, setSkinState] = React.useState<Skin>(() => {
     const current = document.documentElement.dataset.skin
-    return isSkin(current) ? current : "console"
+    return isSkin(current) ? current : DEFAULT_SKIN
   })
   const setSkin = React.useCallback((next: Skin) => {
     // Set the attribute before rendering so computed variables (usePanelGap) are current.

@@ -29,7 +29,7 @@ const tabsListVariants = cva(
     variants: {
       variant: {
         // The same track as SegmentedControl, so a switch inside a panel and a filter look alike.
-        default: "rounded-md bg-sunken p-0.5 shadow-[inset_0_0_0_1px_var(--border)]",
+        default: "rounded-box bg-sunken p-0.5 shadow-[inset_0_0_0_1px_var(--border)]",
         // Page tabs: boxed on the canvas, above the content they switch.
         boxed: cn(boxedTabs, "group-data-[orientation=horizontal]/tabs:h-auto"),
       },

@@ -28,7 +28,7 @@ import { PasskeySignInButton } from "@iot-os/auth/PasskeySignInButton"
 import { SignInFooter, SignInMark, signInHeader } from "@iot-os/auth/SignInBrand"
 import { TwoStepChallenge } from "@iot-os/auth/TwoStepChallenge"
 import { Button } from "@iot-os/ui/components/button"
-import { ErrorBoundary } from "@iot-os/ui/components/error-boundary"
+import { ErrorBoundary, PageError } from "@iot-os/ui/components/error-boundary"
 import {
   Card,
   CardHeader,
@@ -49,7 +49,6 @@ import { OfflineScreen } from "@iot-os/ui/components/offline-screen"
 import { PageHelpContext } from "@iot-os/ui/components/page-help"
 import { helpContextForPath } from "./help/context"
 import { TourProvider } from "./help/tour"
-import { useLastDashboardPath } from "./dashboards/lastPlace"
 import { PortalCommandPalette } from "./components/PortalCommandPalette"
 import {
   DropdownMenu,
@@ -627,7 +626,7 @@ function OrganizationLinks({
       </p>
     )
   return (
-    <ul className="max-w-xl divide-y rounded-lg border bg-card">
+    <ul className="max-w-xl divide-y rounded-panel border bg-card">
       {organizations.map((org) => (
         <li key={org.uuid}>
           <Link
@@ -918,8 +917,6 @@ function PortalSidebar({
   const location = useLocation()
   const { setOpenMobile, isMobile } = useSidebar()
   const closeMobile = () => setOpenMobile(false)
-  // Dashboards reopens the dashboard (or the library) the viewer was last on.
-  const dashboards = useLastDashboardPath(user.id, organization?.uuid ?? "")
   const overview = useOverview(organization)
   const unreadTickets = useSupportUnread(organization?.uuid)
   const installApp = useInstallApp()
@@ -1014,7 +1011,7 @@ function PortalSidebar({
                   <SidebarGroupContent>
                     <SidebarMenu>
                       {items.map((item) => {
-                        const to = item.path === "dashboards" ? dashboards : sectionPath(organization.uuid, item.path)
+                        const to = sectionPath(organization.uuid, item.path)
                         const [count, countLabel] = badges[item.path] ?? []
                         return (
                           <SidebarMenuItem key={item.path}>
@@ -1342,7 +1339,7 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
                 key={section}
                 className="flex min-h-0 flex-1 flex-col animate-in fade-in-0 duration-150"
               >
-                <ErrorBoundary resetKey={location.pathname}>
+                <ErrorBoundary resetKey={location.pathname} fallback={PageError}>
                   <Outlet />
                 </ErrorBoundary>
               </div>

@@ -67,6 +67,7 @@ export default function SettingsRoutes() {
       </Route>
       <Route path="roles/*" element={<RoleRoutes />} />
       <Route path="notifications/:workflowUuid" element={<WorkflowNotificationsPage />} />
+      <Route path="*" element={<Navigate to={`${base}/general`} replace />} />
     </Routes>
   )
 }

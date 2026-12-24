@@ -66,7 +66,7 @@ export function RecoveryCodes({
       </p>
       <ol
         aria-label="Recovery codes"
-        className="grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-lg border bg-muted/40 p-4 font-mono text-code select-all sm:grid-cols-2"
+        className="grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-box border bg-muted/40 p-4 font-mono text-code select-all sm:grid-cols-2"
       >
         {codes.map((code) => (
           <li key={code} className="tabular-nums">

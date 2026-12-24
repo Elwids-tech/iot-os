@@ -93,7 +93,7 @@ export function TwoStepSetup({
         <img
           src={qrImageSource(setup.qr_svg)}
           alt="QR code to add this account to an authenticator app"
-          className="size-44 self-center rounded-lg border bg-card p-2 dark:bg-foreground"
+          className="size-44 self-center rounded-box border bg-card p-2 dark:bg-foreground"
         />
         <div className="flex flex-col gap-1">
           <span className="text-meta text-muted-foreground">Can't scan it? Enter this setup key instead:</span>

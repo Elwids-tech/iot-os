@@ -171,7 +171,7 @@ function Problems({ problems }: { problems: { at: string; reason: Parameters<typ
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-heading">Last problems</h3>
-      <ul className="flex flex-col divide-y rounded-md border text-body">
+      <ul className="flex flex-col divide-y rounded-box border text-body">
         {problems.map((p, i) => (
           <li key={`${p.at}-${i}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2">
             <span>{failureTitle(p.reason)}</span>

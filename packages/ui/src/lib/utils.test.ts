@@ -13,6 +13,11 @@ describe("cn", () => {
     expect(cn("text-title", "text-xs")).toBe("text-xs")
   })
 
+  it("keeps the last named corner", () => {
+    expect(cn("rounded-md", "rounded-box")).toBe("rounded-box")
+    expect(cn("rounded-box p-2", "rounded-panel")).toBe("p-2 rounded-panel")
+  })
+
   it("still merges colours", () => {
     expect(cn("text-meta text-muted-foreground", "text-foreground")).toBe("text-meta text-foreground")
   })

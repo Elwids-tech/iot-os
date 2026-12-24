@@ -232,9 +232,9 @@ export const Dashboard: StoryObj = {
           <span className="text-meta text-muted-foreground">online · 1 offline</span>
         </div>
         <div aria-hidden className="flex gap-1">
-          <span className="widget-glow h-2 flex-1 rounded-[3px] bg-current text-widget-ok" />
-          <span className="widget-glow h-2 flex-1 rounded-[3px] bg-current text-widget-ok" />
-          <span className="h-2 flex-1 rounded-[3px] border border-muted-foreground/60" />
+          <span className="widget-glow h-2 flex-1 rounded-xs bg-current text-widget-ok" />
+          <span className="widget-glow h-2 flex-1 rounded-xs bg-current text-widget-ok" />
+          <span className="h-2 flex-1 rounded-xs border border-muted-foreground/60" />
         </div>
         {(["online", "online", "offline"] as const).map((presence, index) => (
           <div key={index} className="flex items-center justify-between border-t border-border/70 py-1">

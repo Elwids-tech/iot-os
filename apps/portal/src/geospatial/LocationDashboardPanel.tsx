@@ -47,7 +47,7 @@ const either = (items: string[]) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`
 
 /** Controls floating over the map: a quiet glass chip that keeps the map readable around it. */
-const FLOAT = "rounded-[calc(var(--widget-radius)*0.8)] border border-border/70 bg-popover/90 text-popover-foreground shadow-raised backdrop-blur-sm"
+const FLOAT = "rounded-box border border-border/70 bg-popover/90 text-popover-foreground shadow-raised backdrop-blur-sm"
 
 export function LocationDashboardPanel({ org, widget, view }: PanelProps) {
   const controlId = useId()

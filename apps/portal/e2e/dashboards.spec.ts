@@ -2254,7 +2254,7 @@ test("GPS map loads its worker, colours membership, and queries selectable dashe
   expect(errors).toEqual([])
 })
 
-test("Dashboards in the sidebar reopens the dashboard last viewed, or the library", async ({ page }) => {
+test("Dashboards in the sidebar always opens the library", async ({ page }) => {
   const { dashboards } = await library(page)
   const sidebar = page.getByRole("navigation", { name: "Workspace" })
   const dashboardsLink = sidebar.getByRole("link", { name: "Dashboards", exact: true })
@@ -2262,19 +2262,19 @@ test("Dashboards in the sidebar reopens the dashboard last viewed, or the librar
   await page.goto(basePath)
   await page.getByRole("link", { name: "Plant overview", exact: true }).click()
   await expect(page).toHaveURL(plant)
-  await expect(dashboardsLink).toHaveAttribute("href", plant)
 
-  // Away and back: the dashboard opens again, without a stop at the library.
+  // From the dashboard itself.
+  await dashboardsLink.click()
+  await expect(page).toHaveURL(basePath)
+  await expect(page.getByRole("link", { name: "Plant overview", exact: true })).toBeVisible()
+
+  // And from another page, after a dashboard was the last thing open.
+  await page.goto(plant)
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Plant overview")
   await sidebar.getByRole("link", { name: "Devices", exact: true }).click()
   await expect(page).toHaveURL(`/organizations/${org}/devices`)
   await dashboardsLink.click()
-  await expect(page).toHaveURL(plant)
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Plant overview")
-
-  // Choosing the library is remembered too.
-  await page.getByRole("link", { name: "Back to Dashboards" }).click()
   await expect(page).toHaveURL(basePath)
-  await expect(dashboardsLink).toHaveAttribute("href", basePath)
 })
 
 test("a copied dashboard link opens on the billing account's main address", async ({ page, context }) => {

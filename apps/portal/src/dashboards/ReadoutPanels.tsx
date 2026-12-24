@@ -521,7 +521,7 @@ export function DeviceHealthPanel({ org, widget, view }: PanelProps) {
           <span
             key={entries[index].device_uuid}
             className={cn(
-              "h-2 flex-1 rounded-[3px]",
+              "h-2 flex-1 rounded-xs",
               presence === "online" ? "widget-glow bg-current text-widget-ok" : "border border-muted-foreground/60",
             )}
           />

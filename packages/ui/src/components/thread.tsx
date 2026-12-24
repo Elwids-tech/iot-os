@@ -55,7 +55,7 @@ function ThreadMessage({
       data-slot="thread-message"
       data-internal={internal || undefined}
       className={cn(
-        "flex min-w-0 flex-col gap-2 rounded-lg border bg-card px-4 py-3",
+        "flex min-w-0 flex-col gap-2 rounded-box border bg-card px-4 py-3",
         internal && "border-dashed border-warning/60 bg-warning/5",
         className,
       )}

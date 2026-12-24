@@ -2046,6 +2046,7 @@ base("keeps the navigation when a page fails to render, and recovers on leaving 
   await expect(problem).toBeVisible()
   await expect(problem.getByRole("button", { name: "Reload" })).toBeVisible()
   await expect(page.getByRole("link", { name: "Users" })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Account: / })).toBeVisible()
   broken = false
   await page.getByRole("link", { name: "Users" }).click()
 

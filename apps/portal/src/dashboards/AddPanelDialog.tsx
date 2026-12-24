@@ -99,7 +99,7 @@ export function AddPanelDialog({
               </ul>
             )}
             {candidates.length === 0 ? (
-              <div className="flex flex-col gap-2 rounded-md border border-dashed p-6 text-sm text-muted-foreground">
+              <div className="flex flex-col gap-2 rounded-box border border-dashed p-6 text-sm text-muted-foreground">
                 <p className="font-medium text-foreground">Choose one or more parameters</p>
                 <p>Select parameters on the left to see panels drawn with their current data.</p>
               </div>
@@ -112,7 +112,7 @@ export function AddPanelDialog({
                     <article
                       key={suggestion.type}
                       aria-label={`${PANEL_LABELS[suggestion.type]} suggestion`}
-                      className={`flex min-w-0 flex-col gap-2 rounded-md border bg-card p-3 ${index === 0 ? "ring-1 ring-primary" : ""}`}
+                      className={`flex min-w-0 flex-col gap-2 rounded-box border bg-card p-3 ${index === 0 ? "ring-1 ring-primary" : ""}`}
                     >
                       <div className="flex items-center gap-2">
                         <Icon className="size-4 text-muted-foreground" />
@@ -198,7 +198,7 @@ function ParameterPicker({
   })
   const list = devices.data?.pages.flatMap((page) => page.data) ?? []
   return (
-    <section aria-label="Device parameters" className="flex min-h-0 flex-col gap-2 rounded-md border bg-card p-2 md:overflow-hidden">
+    <section aria-label="Device parameters" className="flex min-h-0 flex-col gap-2 rounded-box border bg-card p-2 md:overflow-hidden">
       <Input
         aria-label="Search devices"
         placeholder="Search devices"
