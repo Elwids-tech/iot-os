@@ -550,7 +550,7 @@ function DeviceOnboardingForm() {
           </Button>
         }
       >
-        <Stepper steps={STEPS} current={step} />
+        <Stepper data-guide="device.add.progress" steps={STEPS} current={step} />
       </PageHeader>
       <div className="mx-auto grid w-full max-w-6xl lg:grid-cols-[minmax(0,1fr)_260px]">
         <section
@@ -593,6 +593,7 @@ function DeviceOnboardingForm() {
                 onValueChange={(v) => v && update({ mode: v as Form["mode"] })}
                 className="flex w-full flex-col gap-3"
                 aria-label="How the device sends data"
+                data-guide="device.add.source"
               >
                 <ChoiceCard
                   type="radio"
@@ -693,7 +694,7 @@ function DeviceOnboardingForm() {
               )}
               {(mode === "direct" || mode === "gateway") && (
               <>
-              <FieldGroup>
+              <FieldGroup data-guide="device.add.details">
                 <Field data-invalid={!!errors.profile}>
                   <SearchableSelect
                     label="Device profile"
@@ -825,6 +826,7 @@ function DeviceOnboardingForm() {
               </FieldGroup>
               <div className="flex justify-end">
                 <Button
+                  data-guide="device.add.continue"
                   disabled={
                     busy ||
                     !capabilities.manage ||

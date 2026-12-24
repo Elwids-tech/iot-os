@@ -1,6 +1,8 @@
 // Turns an in-product help guide (apps/api-go/resources/help) into a docs page. The
 // guide stays the single source: these pages are generated at build time.
 const FIELDS = ['contexts', 'keywords', 'questions', 'required_capabilities', 'revision', 'section', 'slug', 'summary', 'title']
+/** What the portal shows on its own pages: steps to mark, and news (spec 045). */
+const PORTAL_ONLY = ['news', 'tours']
 const SECTION_ORDER = [
   'Getting started',
   'Devices',
@@ -28,7 +30,7 @@ export function convertGuide(source, { file, slugs, portalUrl }) {
   }
   const keys = Object.keys(data).sort()
   const missing = FIELDS.filter((field) => !keys.includes(field))
-  const unknown = keys.filter((key) => !FIELDS.includes(key))
+  const unknown = keys.filter((key) => !FIELDS.includes(key) && !PORTAL_ONLY.includes(key))
   if (missing.length) throw new Error(`front matter is missing ${missing.join(', ')}`)
   if (unknown.length) throw new Error(`front matter has unknown fields ${unknown.join(', ')}`)
   if (!Number.isInteger(data.revision) || data.revision < 1) throw new Error('revision must be an integer of 1 or more')

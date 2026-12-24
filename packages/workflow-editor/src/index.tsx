@@ -905,7 +905,7 @@ export function WorkflowEditor({
       }}
     >
       <div className="workflow-workspace" data-panel={panelOpen} data-palette={palette}>
-        <Card size="sm" className="workflow-palette" hidden={!palette}>
+        <Card size="sm" data-guide="automation.nodes" className="workflow-palette" hidden={!palette}>
           <CardHeader>
             <CardTitle>Nodes</CardTitle>
             <CardDescription>Drag onto the canvas</CardDescription>

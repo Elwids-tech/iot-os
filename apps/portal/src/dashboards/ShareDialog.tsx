@@ -108,7 +108,7 @@ export function ShareDialog({
           </RequestError>
         ) : (
           <div className="flex flex-col gap-5">
-            <FieldSet>
+            <FieldSet data-guide="dashboard.share.access">
               <FieldLegend variant="label">Who can open it</FieldLegend>
               <RadioGroup
                 value={access}
@@ -131,7 +131,7 @@ export function ShareDialog({
               </RadioGroup>
             </FieldSet>
 
-            <div className="flex flex-col gap-2">
+            <div data-guide="dashboard.share.people" className="flex flex-col gap-2">
               <SearchableSelect
                 label="Add people or roles"
                 value=""
@@ -215,7 +215,7 @@ export function ShareDialog({
             <Button variant="outline" disabled={save.isPending} onClick={onClose}>
               Cancel
             </Button>
-            <Button disabled={!dirty || save.isPending || !settings.data} onClick={() => save.mutate()}>
+            <Button data-guide="dashboard.share.save" disabled={!dirty || save.isPending || !settings.data} onClick={() => save.mutate()}>
               {save.isPending ? "Saving…" : "Save sharing"}
             </Button>
           </div>

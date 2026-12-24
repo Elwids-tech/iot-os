@@ -68,6 +68,25 @@ may no longer open leaves only the title.
   writes the answer again once when one does not. If it still does not match, the reply's
   `unconfirmed` names it and the portal says so below the text.
 
+### Dashboards from the conversation
+
+Asked to keep what it showed, the assistant saves a dashboard as the person, with the
+dashboards' own checks ([saving](dashboards.md)). The rules are the server's, in
+[`dashboardtools.go`](../../apps/api-go/domain/assistant/dashboardtools.go):
+
+- A new dashboard, and a change to one only the person and people who manage dashboards can
+  open, is saved at once. The card names its panels and what is **Not on the dashboard**,
+  with **Open**, **Share** (the dashboard's own dialog) and, while the assistant's version is
+  the latest, **Undo this change**, which restores the version before it.
+- A change to a dashboard others can open waits, names who will see it, and is saved with
+  **Save change**. If the dashboard changed in the meantime, nothing is saved.
+- While the dashboard has unsaved edits on the person's screen, new panels join that draft
+  (**Add to your draft**) and the person saves them.
+- On the assistant's own page the dashboard stands beside the conversation from 1280 px, read
+  only. Between 1280 and 1535 px the list of conversations then opens from its button.
+- What no panel can do is counted without the person's words, and can become a feature
+  request the person edits and sends.
+
 The platform works fully without AI. Guides and search always work; AI features
 are off until configured.
 
@@ -75,6 +94,23 @@ Code: API [`domain/assistant`](../../apps/api-go/domain/assistant) (agents,
 tools, runs) and [`domain/help`](../../apps/api-go/domain/help); portal
 [`src/assistant`](../../apps/portal/src/assistant), [`src/help`](../../apps/portal/src/help);
 guides [`resources/help`](../../apps/api-go/resources/help).
+
+### Shown on the page
+
+A guide can hold tours: ordered steps, each with a page and a control on it. The assistant
+offers one with `offer_tour`, by an id from a guide the person may read, and the guide itself
+offers it too. **Show me** opens the page and marks each control in turn
+([`tour.tsx`](../../apps/portal/src/help/tour.tsx),
+[`guide-marker.tsx`](../../packages/ui/src/components/guide-marker.tsx)). The person does
+every step: a tour never presses a control, fills a form or saves, and never pulls back
+someone who leaves the page. A control that is not there leaves the written step with nothing
+marked, and a step the person may not do names the permission.
+
+A guide can also hold news. It waits under **New on this page** on the **This page** tab,
+with its count, until the person opens or dismisses it, once per person
+(`help_news_seen`), or until its last day. The rules both must meet are in the
+[contract](../../specs/045-unified-assistant/contracts/guides.md); the portal's `lint` fails
+when a tour names a control that no `data-guide` marks.
 
 ## Safety rules
 
@@ -281,6 +317,23 @@ Troubleshooting, Related guides). Page contexts map to guides in
 change and bump its revision; the tests
 ([`help_test.go`](../../apps/api-go/tests/feature/help_test.go)) load the whole library, and
 loading refuses a guide with missing metadata or headings.
+
+**Write a tour** when a guide's steps are easier seen than read. In the guide's front matter:
+
+1. Add it to `tours` with an `id`, a `title` and up to 8 `steps`. Each step names a `page`
+   (a key of `contexts.json`), a `control`, the `text` a person reads, and what ends it:
+   `done` is `click`, `visit` (the next step's page opens) or `manual` (they choose **Next**).
+   Give a step `required_capabilities` when not everyone who reads the guide may do it.
+2. Mark each control with `data-guide="…"` in the portal. Mark something small: the text
+   stands beside it and should not cover what the person needs next.
+3. Keep the written steps in the guide too. They are what stays when a control is missing.
+4. A page a tour opens needs an address in `pageAddress`
+   ([`context.ts`](../../apps/portal/src/help/context.ts)); its test fails without one.
+
+**Write news** when a page gains something people should know: add it to `news` in the guide
+that explains it, with an `id` that starts with the month, a `title`, a `text`, the `contexts`
+where it shows, an `until` date, and a `tour` if there is one. Keep it to what a person can now
+do. Bump the revision for either.
 
 AI answers (`IOT_HELP_AI_ENABLED=true`, plus the assistant settings below) come from the
 general assistant. It searches the approved excerpts, filtered by the viewer's

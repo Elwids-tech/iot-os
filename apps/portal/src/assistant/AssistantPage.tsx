@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import type { AdapterDirectory, OrganizationOverview } from "@iot-os/api-client"
@@ -14,6 +14,7 @@ import { ArrowRightIcon, HistoryIcon, PanelRightIcon } from "lucide-react"
 import { useDeviceOrganization } from "../devices/shared"
 import { api } from "../lib/api"
 import { Composer } from "./Composer"
+import { BesideContext } from "./content/DashboardWork"
 import { SetupProgress } from "./content/SetupProgress"
 import { Conversation } from "./Conversation"
 import { ConversationMenu, History } from "./History"
@@ -22,12 +23,15 @@ import { suggestionIcons, useSuggestion } from "./SuggestionList"
 import { startTasks } from "./suggestions"
 import { Welcome } from "./Welcome"
 import { WorkingOn } from "./WorkingOn"
-import { latestSubject } from "./work"
+import { dashboardProposals, latestSubject } from "./work"
+
+// The dashboard panels come with it, which most conversations do not need.
+const DashboardBeside = lazy(() => import("./DashboardBeside"))
 
 /**
  * The assistant on a page of its own (spec 045): every conversation on the left, the open
- * one in the middle and, while a data source is being set up, its steps on the right. It is
- * the same conversation that docks beside any other page.
+ * one in the middle and, on the right, the dashboard it saved or the steps of the data source
+ * being set up. It is the same conversation that docks beside any other page.
  */
 export default function AssistantPage() {
   const { conversation } = useParams()
@@ -42,12 +46,21 @@ export default function AssistantPage() {
   const latest = latestSubject(detail)
   const setup = latest?.kind === "onboarding" && latest.target && latest.allowed && !latest.removed ? latest : null
   const fresh = !selected && !sending && !queued
+  // The dashboard saved last stands beside the conversation until it is closed.
+  const saves = dashboardProposals(detail).flatMap((item) =>
+    item.section === "dashboard_change" && item.status === "applied" && item.result && !Array.isArray(item.changes) ? [item.result] : [],
+  )
+  const saved = saves.at(-1)
+  const savedKey = saved ? `${saved.dashboard_uuid} ${saved.revision}` : ""
+  const [beside, setBeside] = useState<{ saved: string; shown: string | null } | null>(null)
+  const shown = beside?.saved === savedKey ? beside.shown : (saved?.dashboard_uuid ?? null)
+  const show = (dashboard: string | null) => setBeside({ saved: savedKey, shown: dashboard })
   return (
-    <>
+    <BesideContext.Provider value={{ shown, show }}>
       <PageHeader title="Assistant" />
       <div className="flex min-h-0 flex-1">
         <History
-          className={cn("shrink-0 border-r lg:flex lg:w-64", listing ? "flex w-full" : "hidden")}
+          className={cn("shrink-0 border-r lg:flex lg:w-64", listing ? "flex w-full" : "hidden", shown && !listing && "xl:max-2xl:hidden")}
           onOpen={(id) => {
             session.open(id)
             setListing(false)
@@ -55,7 +68,7 @@ export default function AssistantPage() {
         />
         <div className={cn("min-h-0 min-w-0 flex-1 flex-col lg:flex", listing ? "hidden" : "flex")}>
           <div className={cn("flex items-start gap-2 px-4 py-2", fresh ? "lg:hidden" : "border-b")}>
-            <Button variant="outline" size="icon-sm" className="lg:hidden" aria-label="All conversations" title="All conversations" onClick={() => setListing(true)}>
+            <Button variant="outline" size="icon-sm" className={cn("lg:hidden", shown && "xl:max-2xl:inline-flex")} aria-label="All conversations" title="All conversations" onClick={() => setListing((open) => !open)}>
               <HistoryIcon />
             </Button>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 self-center">
@@ -79,13 +92,20 @@ export default function AssistantPage() {
             <Conversation wide start={draft.work ? <Welcome kind={draft.work.kind} uuid={draft.work.uuid} /> : null} />
           )}
         </div>
-        {setup && (
+        {shown && (
+          <aside aria-label="Dashboard" className="hidden min-w-0 flex-1 flex-col border-l xl:flex">
+            <Suspense fallback={<Skeleton className="m-4 h-64" />}>
+              <DashboardBeside key={shown} dashboard={shown} saves={saves.filter((save) => save.dashboard_uuid === shown)} onClose={() => show(null)} />
+            </Suspense>
+          </aside>
+        )}
+        {setup && !shown && (
           <aside aria-label="Setup steps" className="hidden w-72 shrink-0 flex-col border-l xl:flex">
             <SetupProgress subject={setup} />
           </aside>
         )}
       </div>
-    </>
+    </BesideContext.Provider>
   )
 }
 
@@ -112,7 +132,7 @@ function Start() {
             <h2 className="text-display">What can I help with?</h2>
             <p className="text-body text-muted-foreground">
               Ask how something works, or describe what you want set up in {organizationName}. I draft changes for your
-              review; nothing is saved, activated or sent without you.
+              review. A dashboard you ask for is saved for you alone; nothing else is saved, activated or sent without you.
             </p>
           </div>
           <Composer roomy />

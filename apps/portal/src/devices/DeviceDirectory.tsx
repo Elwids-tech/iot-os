@@ -325,7 +325,7 @@ export function DeviceDirectory() {
       actions={
         capabilities.manage && (
           <Button size="sm" asChild>
-            <Link to={onboardingPath(org)}>
+            <Link data-guide="devices.add" to={onboardingPath(org)}>
               <PlusIcon data-icon="inline-start" />
               Add device
             </Link>

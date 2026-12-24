@@ -168,6 +168,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/page", Handler: help.Page, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles", Handler: help.Index, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/help/articles/{slug}", Handler: help.Show, SignedIn: true, Organization: true},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/help/news/{id}/seen", Handler: help.Seen, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/context", Handler: administration.Context, SignedIn: true, Organization: true},
 	// The administration routes bind the organization and authorize in the handler, as
 	// the PHP controllers do: platform staff who manage organizations reach any of them.
@@ -980,6 +981,8 @@ var shapes = map[string]*regexp.Regexp{
 	"{preset}": regexp.MustCompile(`^[a-z_]+$`),
 	// A Help article's slug.
 	"{slug}": regexp.MustCompile(`^[a-z][a-z0-9-]*$`),
+	// A piece of the guides' news.
+	"{id}": regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,79}$`),
 	// An AI provider the assistant lists (`whereIn('provider', ...)`).
 	"{provider}": regexp.MustCompile(`^(openai|anthropic)$`),
 	// An allowance kind and an overridable price.

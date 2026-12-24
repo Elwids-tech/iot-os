@@ -23,11 +23,14 @@ func capabilities(ctx context.Context) map[string]bool {
 	in := access.In(ctx)
 
 	return map[string]bool{
-		"devices.view":    in.Can("Device.view"),
-		"devices.manage":  in.Can("Device.manage"),
-		"profiles.view":   in.Can("DeviceProfile.view"),
-		"workflows.view":  in.Can("Workflow.view"),
-		"adapters.manage": settings.From(ctx).Adapters && in.Can("Device.manage"),
+		"devices.view":     in.Can("Device.view"),
+		"devices.manage":   in.Can("Device.manage"),
+		"profiles.view":    in.Can("DeviceProfile.view"),
+		"workflows.view":   in.Can("Workflow.view"),
+		"workflows.manage": in.Can("Workflow.manage"),
+		"adapters.manage":  settings.From(ctx).Adapters && in.Can("Device.manage"),
+		// A dashboard is shared by who made it or manages them all.
+		"dashboards.share": in.Can("Dashboard.create") || in.Can("Dashboard.manage"),
 	}
 }
 
@@ -145,6 +148,11 @@ func Page(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
+	unseen, err := unseenNews(r, lib, fields.Values["context"].(string))
+	if err != nil {
+		return failed(r, err)
+	}
+	found.Set("news", unseen)
 
 	return data(found)
 }
@@ -218,6 +226,11 @@ func Show(r *web.Request) *web.Response {
 		chunks = append(chunks, item)
 	}
 	out.Set("chunks", chunks)
+	tours := php.List{}
+	for _, tour := range a.Tours {
+		tours = append(tours, tour.shown(capabilities(r)))
+	}
+	out.Set("tours", tours)
 
 	return data(out)
 }

@@ -23,6 +23,10 @@
     "title": "Devices",
     "overview": "devices"
   },
+  "devices.onboarding": {
+    "title": "Add a device",
+    "overview": "devices"
+  },
   "devices.overview": {
     "title": "Devices · Overview",
     "overview": "devices"

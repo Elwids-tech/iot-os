@@ -553,10 +553,11 @@ function Editor({ org, id }: { org: string; id: string }) {
             )}
             {running ? (
               <>
-                <Button size="sm" variant={dirty || !layoutDirty ? "outline" : "default"} disabled={busy || !needsSave || automationsOff} title={saveBlocked} onClick={() => void run(async () => void (await save()))}>
+                <Button data-guide="automation.save" size="sm" variant={dirty || !layoutDirty ? "outline" : "default"} disabled={busy || !needsSave || automationsOff} title={saveBlocked} onClick={() => void run(async () => void (await save()))}>
                   {dirty ? "Save draft" : "Save"}
                 </Button>
                 <Button
+                  data-guide="automation.activate"
                   size="sm"
                   disabled={!toApply || Boolean(activationReason)}
                   title={activationReason ?? (toApply ? undefined : "The running revision is up to date.")}
@@ -569,6 +570,7 @@ function Editor({ org, id }: { org: string; id: string }) {
             ) : (
               <>
                 <Button
+                  data-guide="automation.save"
                   size="sm"
                   variant={needsSave ? "default" : "outline"}
                   disabled={busy || archived || automationsOff}
@@ -578,6 +580,7 @@ function Editor({ org, id }: { org: string; id: string }) {
                   Save
                 </Button>
                 <Button
+                  data-guide="automation.activate"
                   size="sm"
                   variant={needsSave ? "outline" : "default"}
                   disabled={Boolean(activationReason)}

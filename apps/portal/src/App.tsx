@@ -48,6 +48,7 @@ import { ConnectionNotice } from "@iot-os/ui/components/connection-notice"
 import { OfflineScreen } from "@iot-os/ui/components/offline-screen"
 import { PageHelpContext } from "@iot-os/ui/components/page-help"
 import { helpContextForPath } from "./help/context"
+import { TourProvider } from "./help/tour"
 import { useLastDashboardPath } from "./dashboards/lastPlace"
 import { PortalCommandPalette } from "./components/PortalCommandPalette"
 import {
@@ -1123,7 +1124,9 @@ function WithAssistant({ organization, page, children }: { organization?: Organi
   if (!organization) return children
   return (
     <AssistantProvider key={organization.uuid} org={organization.uuid} organizationName={organization.name} page={page}>
-      {children}
+      <TourProvider org={organization.uuid} organizationName={organization.name} page={page}>
+        {children}
+      </TourProvider>
     </AssistantProvider>
   )
 }
@@ -1222,12 +1225,12 @@ function PortalShellContent({ user }: { user: AuthenticatedUser }) {
             {!assistantPage && (
               <Button variant="ghost" size="sm" title={forge ? "Assistant" : undefined} aria-expanded={assistantOpen} onClick={openAssistant}>
                 <SparklesIcon data-icon="inline-start" />
-                <span className="max-sm:sr-only">Assistant</span>
+                <span className="max-sm:sr-only @max-5xl/bar:sr-only">Assistant</span>
               </Button>
             )}
             <Button variant="ghost" size="sm" title={forge ? "Help" : undefined} aria-expanded={helpOpen} onClick={openHelp}>
               <BookOpenIcon data-icon="inline-start" />
-              <span className="max-sm:sr-only">Help</span>
+              <span className="max-sm:sr-only @max-5xl/bar:sr-only">Help</span>
             </Button>
           </>
         )}

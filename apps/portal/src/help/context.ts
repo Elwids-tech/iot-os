@@ -1,3 +1,54 @@
+/** What a page about one item is about, for "Open the … you mean". */
+const items = {
+  devices: "device",
+  "device-profiles": "device profile",
+  automation: "automation",
+  geofences: "geofence",
+  hierarchy: "place",
+  integrations: "application",
+  alerts: "alert",
+  dashboards: "dashboard",
+  roles: "role",
+}
+
+/**
+ * Where a page of the guides is: its address and, when it is about one item and none is
+ * known, its list with the word for what to choose there. Null for a page a tour cannot
+ * open, such as a step of an editor.
+ */
+export function pageAddress(org: string, page: string, item?: string): { path: string; choose?: string } | null {
+  const base = `/organizations/${encodeURIComponent(org)}`
+  const [section, tab] = page.split(".") as [string, string | undefined]
+  const known = items[section as keyof typeof items]
+  const about = (rest = "") =>
+    item ? { path: `${base}/${section}/${encodeURIComponent(item)}${rest}` } : { path: `${base}/${section}`, choose: known }
+  const plain: Record<string, string> = {
+    "getting-started": "/home", assistant: "/assistant", devices: "/devices", "device-profiles": "/device-profiles", automation: "/automation",
+    geofences: "/geofences", hierarchy: "/hierarchy", "hierarchy.types": "/hierarchy/types", integrations: "/integrations", alerts: "/alerts",
+    "alerts.events": "/alerts/events", "alerts.preferences": "/alerts/preferences", "alerts.notifications": "/settings/notifications",
+    "devices.onboarding": "/devices/onboard", dashboards: "/dashboards", "dashboards.library": "/dashboards", discovery: "/discovery", gateways: "/gateways", telemetry: "/telemetry",
+    members: "/settings/members", roles: "/settings/roles", "settings.my-notifications": "/settings/my-notifications", "billing.usage": "/settings/usage",
+  }
+  if (page in plain) return { path: base + plain[page] }
+  if (page.split(".").length > 2) return null
+  switch (page) {
+    case "dashboards.workspace":
+    case "geofences.editor":
+    case "hierarchy.entity":
+    case "integrations.application":
+    case "alerts.detail":
+      return about()
+    case "automation.editor":
+      return item ? about() : { path: `${base}/automation/new` }
+    case "devices.measurements":
+      return about("/data")
+    case "devices.controls":
+      return about("/control")
+  }
+  if (section === "devices" || section === "device-profiles") return about(tab === "overview" ? "" : `/${tab}`)
+  return null
+}
+
 /** Resolve only UI page identifiers; resource IDs and form contents never enter Help context. */
 export function helpContextForPath(pathname: string): string {
   const [, root, , section, resource, tab] = pathname.split("/");
@@ -8,6 +59,7 @@ export function helpContextForPath(pathname: string): string {
     case "assistant":
       return "assistant";
     case "devices":
+      if (resource === "onboard") return "devices.onboarding"
       return resource
         ? `devices.${({ data: "measurements", control: "controls" } as Record<string, string>)[tab] ?? (["overview", "measurements", "history", "configuration", "controls", "commands"].includes(tab) ? tab : "overview")}`
         : "devices";

@@ -248,7 +248,7 @@ export function Directory() {
               </DropdownMenuContent>
             </DropdownMenu>
             <Button size="sm" asChild>
-              <Link to={url(org, "new")}>
+              <Link data-guide="automation.new" to={url(org, "new")}>
                 <PlusIcon data-icon="inline-start" />
                 New automation
               </Link>

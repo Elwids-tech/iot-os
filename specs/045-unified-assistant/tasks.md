@@ -198,10 +198,10 @@ figures the platform calculated.
 
 ### PR 11, portal
 
-- [ ] T086 [P] [US5] apps/portal/e2e/assistant-dashboards.spec.ts: save, open beside the conversation, change, undo, confirm a shared one, a conflict, the editor's draft, what was left out, and phone width
-- [ ] T087 [US5] The dashboard beside a full-page conversation in apps/portal/src/assistant/DashboardBeside.tsx with `DashboardGrid`, its access and **Undo this change**, offered only while the assistant's version is the latest
-- [ ] T088 [US5] The saved card with what was left out, the confirmation with who sees it, and the feature request filled in, in apps/portal/src/assistant/content/ (depends on T087)
-- [ ] T089 [US5] Accept panels into the undoable draft in apps/portal/src/dashboards/DashboardWorkspace.tsx, and publish `editing`
+- [x] T086 [P] [US5] apps/portal/e2e/assistant-dashboards.spec.ts: save, open beside the conversation, change, undo, confirm a shared one, a conflict, the editor's draft, what was left out, and phone width
+- [x] T087 [US5] The dashboard beside a full-page conversation in apps/portal/src/assistant/DashboardBeside.tsx with `DashboardGrid`, its access and **Undo this change**, offered only while the assistant's version is the latest
+- [x] T088 [US5] The saved card with what was left out, the confirmation with who sees it, and the feature request filled in, in apps/portal/src/assistant/content/ (depends on T087)
+- [x] T089 [US5] Accept panels into the undoable draft in apps/portal/src/dashboards/DashboardWorkspace.tsx, and publish `editing`
 - [ ] T090 [US5] Update docs/features/dashboards.md and assistant.md, rebuild, and run quickstart 13 to 15. Ask the owner to arrange the five people of quickstart 16 (SC-003, SC-007)
 
 **Checkpoint**: from a question to a private dashboard in one conversation.
@@ -214,24 +214,24 @@ figures the platform calculated.
 
 ### PR 12, tours and news
 
-- [ ] T091 [P] [US6] apps/api-go/tests/feature/help_test.go: each rule of [contracts/guides.md](contracts/guides.md) refused when broken ("At most 8 steps", unknown page, capability or tour, a repeated id), news once per person, after `until`, without permission, and with AI off
-- [ ] T092 [P] [US6] apps/portal/e2e/guide-tours.spec.ts: steps over two pages, a control that is missing, no permission, leaving a tour, keyboard, and reduced motion
-- [ ] T093 [US6] Parse and check `tours` and `news` in apps/api-go/domain/help/catalog.go, add `dashboards.share` to the capabilities in help.go, and return both from `Page` and `Show` (depends on T091)
-- [ ] T094 [US6] Migration for `help_news_seen` and `POST help/news/{id}/seen` in apps/api-go/domain/help/news.go and routes/api.go, with contracts/openapi/openapi.json, conformance/ported.json and packages/api-client/src/help.ts (depends on T093)
-- [ ] T095 [US6] `offer_tour`, by an id from the guides the person may read, in apps/api-go/domain/assistant/generaltools.go (depends on T093)
-- [ ] T096 [P] [US6] packages/ui/src/components/guide-marker.tsx with a story in apps/storybook/src/components/GuideMarker.stories.tsx
-- [ ] T097 [US6] Run a tour across pages in apps/portal/src/help/tour.tsx, and show news on **This page** in HelpPanel.tsx (depends on T094, T096)
-- [ ] T098 [P] [US6] apps/portal/scripts/check-guides.mjs, in the `lint` script of apps/portal/package.json: every control a guide names is marked by a `data-guide` in apps/portal/src
+- [x] T091 [P] [US6] apps/api-go/tests/feature/help_guidance_test.go and domain/help/tours_internal_test.go: each rule of [contracts/guides.md](contracts/guides.md) refused when broken ("At most 8 steps", unknown page, capability or tour, a repeated id), news once per person, after `until`, without permission, and with AI off
+- [x] T092 [P] [US6] apps/portal/e2e/guide-tours.spec.ts: steps over two pages, a control that is missing, no permission, leaving a tour, keyboard, and reduced motion
+- [x] T093 [US6] Parse and check `tours` and `news` in apps/api-go/domain/help/catalog.go, add `dashboards.share` to the capabilities in help.go, and return both from `Page` and `Show` (depends on T091)
+- [x] T094 [US6] Migration for `help_news_seen` and `POST help/news/{id}/seen` in apps/api-go/domain/help/tours.go and routes/api.go, with contracts/openapi/openapi.json, conformance/ported.json and packages/api-client/src/help.ts (depends on T093)
+- [x] T095 [US6] `offer_tour`, by an id from the guides the person may read, in apps/api-go/domain/assistant/tours.go (depends on T093)
+- [x] T096 [P] [US6] packages/ui/src/components/guide-marker.tsx with a story in apps/storybook/src/components/GuideMarker.stories.tsx
+- [x] T097 [US6] Run a tour across pages in apps/portal/src/help/tour.tsx, and show news on **This page** in HelpPanel.tsx (depends on T094, T096)
+- [x] T098 [P] [US6] apps/portal/scripts/check-guides.mjs, in the `lint` script of apps/portal/package.json: every control a guide names is marked by a `data-guide` in apps/portal/src
 
 ### PR 13, the first tours
 
-- [ ] T099 [US6] Write three tours, share a dashboard, add an alert and connect a device, in apps/api-go/resources/help/*.md, mark their controls with `data-guide`, and add the news for the assistant itself
+- [x] T099 [US6] Write three tours, share a dashboard, add an alert and connect a device, in apps/api-go/resources/help/*.md, mark their controls with `data-guide`, and add the news for the assistant itself. Sharing a dashboard and the news came with PR 12
 - [ ] T100 [US6] Describe tours and news for writers in docs/features/assistant.md, rebuild, and run quickstart 17
 
 ## Phase 9: Polish and release
 
 - [ ] T101 [P] After two weeks on the pilot, count switches per reply and refusals in `assistant_activity`, and write what to change in specs/045-unified-assistant/research.md R1
-- [ ] T102 [P] Security review of what reaches the model and what a tool can do: apps/api-go/domain/assistant/{context,generaltools,dashboardtools,switching}.go, with device names and guide text that carry instructions
+- [x] T102 [P] Security review of what reaches the model and what a tool can do: apps/api-go/domain/assistant/{context,generaltools,dashboardtools,switching}.go, with device names and guide text that carry instructions. Findings: [research R11](research.md)
 - [ ] T103 Ship each step to the pilot when the owner asks, the runtime before the API for PR 8, and run that step's quickstart there. Before readings are turned on widely, ask the owner about the shared daily allowance (docs/ops/pilot.md)
 - [ ] T104 Set ADR-067 and ADR-068 in docs/adr/ to Accepted when the owner says so, drop the old conversation columns in apps/api-go/database/platform/platform.go one release after PR 5, and freeze specs/045-unified-assistant/
 

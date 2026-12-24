@@ -15,14 +15,16 @@ Two optional keys in a guide's front matter
   ]}],
 "news": [{
   "id": "2027-01-dashboard-sharing", "contexts": ["dashboards.workspace"],
-  "title": "Share a dashboard with a role", "tour": "dashboards.share", "until": "2027-03-01"}]
+  "title": "Share a dashboard with a role", "text": "Its members open it from the library.",
+  "tour": "dashboards.share", "until": "2027-03-01"}]
 ```
 
 - `id` is unique across the library. `tour` names one in it.
 - `page` is a key of `contexts.json`. A page about one item uses the one in the conversation,
   or asks which.
 - `control` is the value of a `data-guide` attribute in the portal.
-- `done` is `click`, `visit` (the page opens) or `manual` (the person presses **Next**).
+- `done` is `click`, `visit` (the next step's page opens, so there is one and it is another
+  page) or `manual` (the person presses **Next**).
 - At most 8 steps. Loading refuses a guide that breaks these rules, as it does today.
 - `pnpm --filter @iot-os/portal lint` fails when a guide names a control that no portal
   source file marks.
