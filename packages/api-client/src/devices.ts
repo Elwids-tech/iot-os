@@ -411,7 +411,7 @@ export type ComparisonNote = {
   series: number | null
   message: string
 }
-/** Finished figures for two to four readings (spec 045). */
+/** Finished figures for one to four readings (spec 045). */
 export type MeasurementComparison = {
   kind: "number" | "counter" | "state"
   unit: string | null

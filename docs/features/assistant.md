@@ -47,7 +47,8 @@ the period and how many values, never the values themselves.
 
 ### Charts and comparisons
 
-Asked to compare 2 to 4 devices, or one device's periods, the assistant calls `compare`: the
+Asked to compare 2 to 4 devices or one device's periods, or for one reading's average, use or
+running time over a period, the assistant calls `compare`: the
 platform calculates every figure ([comparison](devices.md#comparing-readings)) and a reply
 shows the chart and the table below its text, usually before the text is there. `show_panel`
 shows one chart. Both store a **view** (`assistant_views`): a dashboard panel or a
@@ -62,11 +63,15 @@ may no longer open leaves only the title.
 - The card's menu downloads the readings and the table as CSV, and opens the reading and
   period in the device's **Measurement history**
   (`/devices/{device}/history?parameter=…&from=…&to=…`).
+- A difference reaches the model as a sentence that names both sides, never as a signed
+  number: it turned percentages round ([why](../../specs/045-unified-assistant/research.md)).
+  For the same reason the latest values and the stored points come with a line that says what
+  they do not answer.
 - **Figures are checked** ([`figures.go`](../../apps/api-go/domain/assistant/figures.go)). In
-  a conversation that looked readings up, a number with a unit, a percentage or a duration
-  must match one a tool returned or the person wrote, allowing for rounding. The model
-  writes the answer again once when one does not. If it still does not match, the reply's
-  `unconfirmed` names it and the portal says so below the text.
+  a conversation that looked readings up, a number with a unit, a percentage, a duration or an
+  age ("2 days old") must match one a tool returned or the person wrote, allowing for
+  rounding. The model writes the answer again once when one does not. If it still does not
+  match, the reply's `unconfirmed` names it and the portal says so below the text.
 
 ### Dashboards from the conversation
 
@@ -77,7 +82,8 @@ dashboards' own checks ([saving](dashboards.md)). The rules are the server's, in
 - A new dashboard, and a change to one only the person and people who manage dashboards can
   open, is saved at once. The card names its panels and what is **Not on the dashboard**,
   with **Open**, **Share** (the dashboard's own dialog) and, while the assistant's version is
-  the latest, **Undo this change**, which restores the version before it.
+  the latest, **Undo this change**, which restores the version before it. A new one opens on
+  the period the conversation showed, or the last 6 hours when it showed none.
 - A change to a dashboard others can open waits, names who will see it, and is saved with
   **Save change**. If the dashboard changed in the meantime, nothing is saved.
 - While the dashboard has unsaved edits on the person's screen, new panels join that draft
@@ -393,6 +399,8 @@ environment key when removed, and the active provider's only key cannot be remov
   it ran out of time), with idempotency keys, cancellation and
   recovery of stuck reservations (`assistant:recover`, scheduled every
   minute).
+- A step the provider was too busy for is sent once more after two seconds, unless the person
+  has already read some of it (`streamStep`).
 - The server reserves the per-reply limit before queueing and records reported usage
   afterwards. These are **application guards, not provider billing caps**; keep
   provider-side limits. A reply that fails or is cancelled is charged for the steps it had;

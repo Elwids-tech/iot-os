@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -102,6 +103,8 @@ type figure struct {
 	readings []numberRead
 	// seconds is what a duration comes to and how finely it is given, or nil.
 	seconds *numberRead
+	// age is whether that is how long ago something was.
+	age bool
 }
 
 // timeUnits are the units of a duration, in seconds.
@@ -168,8 +171,9 @@ func figuresIn(answer string, units []string, durations bool) []figure {
 			unit, end, readings = next, numbers[i].end+length, nil
 			total = numberRead{total.value + numbers[i].readings[0].value*timeUnits[next], numbers[i].readings[0].step * timeUnits[next]}
 		}
-		if !spokenOf(answer[:one.start], answer[end:]) {
-			found = append(found, figure{text: plain(answer[one.start:end]), readings: readings, seconds: &total})
+		age := ageAfter.MatchString(answer[end:])
+		if age || !spokenOf(answer[:one.start], answer[end:]) {
+			found = append(found, figure{text: plain(answer[one.start:end]), readings: readings, seconds: &total, age: age})
 		}
 	}
 
@@ -178,13 +182,14 @@ func figuresIn(answer string, units []string, durations bool) []figure {
 
 var (
 	periodBefore = regexp.MustCompile(`(?i)(?:last|past|previous|next|first|final|every|each|per|of)[\s*_]+(?:the[\s*_]+)?$`)
-	agoAfter     = regexp.MustCompile(`(?i)^[\s*_]*(?:ago|old|earlier|later|before|after)\b`)
+	offsetAfter  = regexp.MustCompile(`(?i)^[\s*_]*(?:earlier|later|before|after)\b`)
+	ageAfter     = regexp.MustCompile(`(?i)^[\s*_]*(?:ago|old)\b`)
 )
 
-// spokenOf is whether a duration names a period or an age, not what was measured: "the
-// last 7 days", "42 days ago".
+// spokenOf is whether a duration names a period, not what was measured: "the last 7 days",
+// "2 hours later".
 func spokenOf(before, after string) bool {
-	return periodBefore.MatchString(before) || agoAfter.MatchString(after)
+	return periodBefore.MatchString(before) || offsetAfter.MatchString(after)
 }
 
 func plain(text string) string {
@@ -197,7 +202,10 @@ type knownFigures struct {
 	numbers []float64
 	written []float64
 	seconds []float64
-	units   []string
+	// ages are how long before now each time a tool returned was.
+	ages  []float64
+	now   time.Time
+	units []string
 	// looked is whether stored readings were looked up at all, and timed whether any of
 	// what came back is a duration.
 	looked, timed bool
@@ -233,6 +241,9 @@ func (k *knownFigures) read(value php.Value, key string) {
 			k.seconds = append(k.seconds, number)
 		}
 	case string:
+		if at, isTime := rules.ParseTime(v); isTime {
+			k.ages = append(k.ages, k.now.Sub(at).Seconds())
+		}
 		if key == "unit" {
 			k.unit(v)
 		} else {
@@ -305,6 +316,11 @@ func (k *knownFigures) holds(one figure) bool {
 		}
 	}
 
+	if one.age {
+		// "2 days ago" is said of anything from two days to three.
+		return slices.ContainsFunc(k.ages, func(known float64) bool { return near(*one.seconds, known, one.seconds.step/2+30) })
+	}
+
 	return one.seconds != nil && slices.ContainsFunc(k.seconds, func(known float64) bool { return near(*one.seconds, known, 0.5) })
 }
 
@@ -313,8 +329,8 @@ func (k *knownFigures) holds(one figure) bool {
 // there before the reply. doubted are the ones an earlier answer was
 // kept with, which its being said before does not confirm. An answer in a conversation
 // that looked nothing up is not checked: its figures are the guides' or the person's.
-func unconfirmedIn(answer string, messages []chatMessage, earlier int, doubted []string) []string {
-	known := knownFigures{}
+func unconfirmedIn(answer string, messages []chatMessage, earlier int, doubted []string, now time.Time) []string {
+	known := knownFigures{now: now}
 	read := func(value php.Value) {
 		if text, isText := value.(string); isText {
 			if inside, isJSON := php.Decode([]byte(text)); isJSON {
@@ -358,13 +374,19 @@ func unconfirmedIn(answer string, messages []chatMessage, earlier int, doubted [
 			for _, reading := range one.readings {
 				known.numbers = append(known.numbers, reading.value)
 			}
-			if one.seconds != nil {
+			switch {
+			case one.age:
+				known.ages = append(known.ages, one.seconds.value)
+			case one.seconds != nil:
 				known.seconds = append(known.seconds, one.seconds.value)
 			}
 		}
 	}
 	var missing []string
-	for _, one := range figuresIn(answer, known.units, known.timed) {
+	for _, one := range figuresIn(answer, known.units, known.timed || len(known.ages) > 0) {
+		if one.seconds != nil && !one.age && !known.timed {
+			continue
+		}
 		if !known.holds(one) && !slices.Contains(missing, one.text) {
 			missing = append(missing, one.text)
 		}

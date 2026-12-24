@@ -82,7 +82,7 @@
       "ported_in": "446"
     },
     "measurements.comparison": {
-      "contract": "sha256:61e563663b24684c761c005253f825a2abb907f5e4ff74d11bcb0bb432a1c0b3",
+      "contract": "sha256:ee8d131d91ec4ffff7f2cee9d12f268a6b8e3f92e5fcc2b5e41d1d9727466e0b",
       "ported_in": "583"
     },
     "device.index": {

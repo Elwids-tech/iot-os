@@ -265,6 +265,7 @@ stack. Each refuses non-local targets and cleans up its own fixtures.
 | `verify-profile-migration.mjs` | Moving an organization's devices to a newer version of a profile: `SEED_PASSWORD=... node tooling/verify-profile-migration.mjs --organization <uuid> --profile <uuid>`; `--preview-only` changes nothing |
 | `verify-api-isolation.mjs` | One organization's people cannot read another's data ([above](#the-api)) |
 | `verify-http-adapters.mjs`, `verify-opcua.mjs` | Data sources: a webhook and a polled tracker service; the building simulator from browsing to readings, a batch of activations, its failures and recovery. On a stack seeded with other passwords set `SEED_PASSWORD` and `--email` |
+| `verify-assistant-answers.mjs` | What the assistant answers about simulated machines whose figures are known: 44 questions, on the SDK fixture's `--machines`. **Every question is a paid reply** from the stack's AI provider, so ask whoever pays first. `--only a,b` asks some of them, `--repeat 3` asks each again, and `--out file` keeps the answers, which a person still has to read: a script finds a wrong figure, not a wrong conclusion. The stack's allowance per day and per reply (`IOT_ASSISTANT_DAILY_BUDGET_USD`, `IOT_ASSISTANT_RUN_BUDGET_USD`) has to cover the run |
 | `verify-workflow-components.mjs` | The data-injected workflow overview components render in a standalone host |
 
 ### The SDK fixture
@@ -279,9 +280,11 @@ Makes a temporary organization with three devices, an automation with one active
 and an administrator with a random password, in the database `DATABASE_URL` names (above,
 the development stack's with the defaults of `.env.example`; one on another machine is
 refused). `--telemetry` adds readings; `--dashboard` adds readings and a stopped
-automation whose stored state a panel can show. It writes the private file
-`/tmp/iot-sdk-fixture.json`, waits up to three minutes for `touch /tmp/iot-sdk-release`,
-and deletes what it made. The scripts sign in as that administrator by session
+automation whose stored state a panel can show. `--machines` makes 12 simulated machines
+instead, with two weeks of readings that follow formulas, for `verify-assistant-answers.mjs`;
+no source feeds them, so the runtime calls their latest values inactive. It writes the
+private file `/tmp/iot-sdk-fixture.json`, waits up to three minutes (`--wait 1h` for longer)
+for `touch /tmp/iot-sdk-release`, and deletes what it made. The scripts sign in as that administrator by session
 (`tooling/lib/portal-session.mjs`), because the portal API takes no personal bearer
 tokens.
 

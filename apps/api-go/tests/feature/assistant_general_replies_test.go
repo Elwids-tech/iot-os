@@ -149,3 +149,38 @@ func Test_assistant_activity_keeps_what_was_done(t *testing.T) {
 		t.Errorf("the tool events are %s", events)
 	}
 }
+
+func Test_assistant_reply_when_the_provider_is_busy(t *testing.T) {
+	for name, environment := range map[string]map[string]string{
+		"openai":    {"IOT_ASSISTANT_PROVIDER": "openai", "OPENAI_API_KEY": "sk-recorded-environment-0003"},
+		"anthropic": {"IOT_ASSISTANT_PROVIDER": "anthropic"},
+	} {
+		kind := map[string]string{"openai": "server_is_overloaded", "anthropic": "overloaded_error"}[name]
+		t.Run(name, func(t *testing.T) {
+			client, provider := scriptedTalks(t, environment)
+			exec(t, client, `delete from public.assistant_settings`)
+			admin := signedInPerson(t, client, "admin@example.test")
+			talk := talkTo(t, admin)
+
+			// Nothing of the step was shown yet, so it is sent once more, as it was.
+			left := provider.writes(ask(t, admin, talk, "How do I add a device?", nil),
+				said{calls: []called{{"search_guides", map[string]any{"query": "add a device"}}}, in: 10, out: 5}, said{broken: kind}, said{text: "Open **Devices**.", in: 10, out: 5})
+			if left.Status != "completed" || left.Answer != "Open **Devices**." {
+				t.Errorf("after a second try the reply is %+v", left)
+			}
+			if len(provider.raw) != 3 || provider.raw[1] != provider.raw[2] {
+				t.Errorf("the step was not sent again as it was: %d requests", len(provider.raw))
+			}
+			// Once, not until it works.
+			if left := provider.writes(ask(t, admin, talk, "And a gateway?", nil), said{broken: kind}, said{broken: kind}); left.Status != "failed" {
+				t.Errorf("after two failures the reply is %+v", left)
+			}
+			// What the person has read is not written again, and a wrong request stays wrong.
+			for _, step := range []said{{text: "Open", broken: kind}, {broken: "invalid_request_error"}} {
+				if left := provider.writes(ask(t, admin, talk, "And a site?", nil), step); left.Status != "failed" {
+					t.Errorf("the reply after %+v is %+v", step, left)
+				}
+			}
+		})
+	}
+}

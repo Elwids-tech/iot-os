@@ -211,6 +211,10 @@ func Test_assistant_saves_a_private_dashboard(t *testing.T) {
 	if places := d.dashboard(uuid, `select string_agg((l->>'x') || ':' || (l->>'y'), ' ' order by at) from jsonb_array_elements(d.layouts->'lg') with ordinality x(l, at)`); places != "0:0 6:0 0:12" {
 		t.Errorf("its panels are at %s", places)
 	}
+	// Without a period it opens as the portal's own do, and with one on that.
+	if opens := d.dashboard(uuid, `d.defaults->'range'->>'preset'`); opens != "6h" {
+		t.Errorf("it opens on %s", opens)
+	}
 	event := d.provider.events(d.reply, "dashboard")
 	if !strings.Contains(event, uuid) || !strings.Contains(event, `"created": true`) && !strings.Contains(event, `"created":true`) {
 		t.Errorf("the portal was told %s", event)
@@ -255,6 +259,14 @@ func Test_assistant_saves_a_private_dashboard(t *testing.T) {
 	late := d.saves(map[string]any{"dashboard_uuid": uuid, "revision": 2, "name": "Late"})
 	if late.Code != "conflict" || !strings.Contains(late.Error, "revision 3") || d.dashboard(uuid, `d.name`) != "Pump room" {
 		t.Errorf("a late change answered %+v", late)
+	}
+
+	week := d.saves(map[string]any{"name": "Last week", "period": "7d", "panels": []any{panelOf("Pressure over time", map[string]any{"type": "timeseries"}, pressure)}})
+	if opens := d.dashboard(week.Data.Dashboard.UUID, `(d.defaults->'range'->>'preset') || ' ' || (d.defaults->>'timezone')`); opens != "7d browser" {
+		t.Errorf("the one with a period opens on %s", opens)
+	}
+	if refused := d.saves(map[string]any{"dashboard_uuid": week.Data.Dashboard.UUID, "revision": 1, "period": "30d"}); refused.Code != "invalid_input" || len(refused.Details["period"]) != 1 {
+		t.Errorf("another period for a saved one answered %+v", refused)
 	}
 }
 
