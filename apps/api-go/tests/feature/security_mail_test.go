@@ -53,7 +53,7 @@ func TestTheSecurityChangedMailIsThePHPApplications(t *testing.T) {
 	}
 
 	for i, c := range cases {
-		messages, err := authentication.SecurityChanged{Event: c.event, Details: c.details, App: app, Portal: portal}.Messages(person)
+		messages, err := authentication.SecurityChanged{Event: c.event, Details: c.details, App: app, Portal: portal}.Messages(t.Context(), person)
 		if err != nil {
 			t.Fatal(err)
 		}

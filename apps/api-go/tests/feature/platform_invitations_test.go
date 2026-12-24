@@ -105,7 +105,7 @@ func TestTheSuperAdministratorInvitationMailIsThePHPApplications(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 
-	messages, err := administration.SuperInvitationMail(portal, app, token, expires).Messages(nil)
+	messages, err := administration.SuperInvitationMail(portal, app, token, expires).Messages(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

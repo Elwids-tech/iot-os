@@ -394,8 +394,8 @@ importers:
         specifier: workspace:*
         version: link:../ui
       '@laravel/passkeys':
-        specifier: ^0.4.1
-        version: 0.4.1(react@19.2.8)
+        specifier: ^0.4.2
+        version: 0.4.2(react@19.2.8)
       lucide-react:
         specifier: ^0.468.0
         version: 0.468.0(react@19.2.8)
@@ -1870,8 +1870,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@laravel/passkeys@0.4.1':
-    resolution: {integrity: sha512-og3qrXHy0Q8naRkSg2Yo8BMwvr5P7fEoxqYSN8NGZ0hg44vSGeY8hFUyjnQxZmZcJk2IMWmTFS+O5G3FnCLqlQ==}
+  '@laravel/passkeys@0.4.2':
+    resolution: {integrity: sha512-kIgqkNyKAFJ7nsH2FfjGzdUmztpV+F8qS9h+c/DBf7qK6/K0qvMp7ZChJJkCKEYZVd96b1WNnF6sb5Hojy/xVg==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
@@ -9369,7 +9369,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@laravel/passkeys@0.4.1(react@19.2.8)':
+  '@laravel/passkeys@0.4.2(react@19.2.8)':
     dependencies:
       '@simplewebauthn/browser': 13.3.0
     optionalDependencies:

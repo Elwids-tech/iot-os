@@ -1,6 +1,7 @@
 package signup
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
@@ -111,8 +112,8 @@ type accessRequested struct {
 }
 
 // Messages renders the mail, its Reply-To the person who asked.
-func (n accessRequested) Messages(routes notification.Routes) (notification.Messages, error) {
-	messages, err := n.mailed.Messages(routes)
+func (n accessRequested) Messages(ctx context.Context, routes notification.Routes) (notification.Messages, error) {
+	messages, err := n.mailed.Messages(ctx, routes)
 	if err != nil {
 		return messages, err
 	}

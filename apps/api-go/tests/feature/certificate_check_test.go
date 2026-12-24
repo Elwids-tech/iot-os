@@ -59,7 +59,7 @@ func TestTheCertificateMailIsThePHPApplications(t *testing.T) {
 		}
 		branded := app
 		branded.Brand = m.brand
-		rendered, err := adapters.CertificateMail(branded, "Acme & <Co>", `Line "A"`, m.certificate, m.expires, tests.RecordedAt(t), link).Messages(nil)
+		rendered, err := adapters.CertificateMail(branded, "Acme & <Co>", `Line "A"`, m.certificate, m.expires, tests.RecordedAt(t), link).Messages(t.Context(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

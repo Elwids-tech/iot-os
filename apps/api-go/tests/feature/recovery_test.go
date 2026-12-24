@@ -85,7 +85,7 @@ func TestThePasswordResetMailIsThePHPApplications(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 
-	messages, err := authentication.ResetMail(portal, app, token, person).Messages(person)
+	messages, err := authentication.ResetMail(portal, app, token, person).Messages(t.Context(), person)
 	if err != nil {
 		t.Fatal(err)
 	}

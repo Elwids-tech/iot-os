@@ -301,7 +301,7 @@ type PasswordReset struct {
 }
 
 // Messages renders the mail.
-func (n PasswordReset) Messages(*User) (notification.Messages, error) {
+func (n PasswordReset) Messages(_ context.Context, _ *User) (notification.Messages, error) {
 	subject := "Reset your " + branding.MailProduct(n.App.Brand, "ELWIDS") + " password"
 	message := mailmessage.Message{
 		Subject:    subject,

@@ -347,7 +347,7 @@ type Invitation struct {
 }
 
 // Messages renders the mail.
-func (n Invitation) Messages(notification.Routes) (notification.Messages, error) {
+func (n Invitation) Messages(_ context.Context, _ notification.Routes) (notification.Messages, error) {
 	product := branding.MailProduct(n.App.Brand, "IoT OS")
 	subject := "Join " + n.Organization + " on " + product
 	message := mailmessage.Message{

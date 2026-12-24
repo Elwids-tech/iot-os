@@ -124,7 +124,7 @@ func TestTheInvitationMailIsThePHPApplications(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 
-	messages, err := administration.InvitationMail(portal, app, "Acme & <Co>", token, expires).Messages(nil)
+	messages, err := administration.InvitationMail(portal, app, "Acme & <Co>", token, expires).Messages(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
