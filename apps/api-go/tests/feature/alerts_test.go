@@ -2,6 +2,9 @@ package feature_test
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
 	"testing"
 
 	"go.laravel.com/queuetest"
@@ -76,4 +79,107 @@ func Test_v1_alerts(t *testing.T) {
 	if pushes := jobs.Pushed[devices.DeliverAlertPush](); len(pushes) != 0 {
 		t.Errorf("a push was queued: %+v", pushes)
 	}
+}
+
+// The list finds an alert by what its row says, sorts by when alerts were raised, and says
+// where each device stands.
+func Test_v1_alerts_search_sort_and_place(t *testing.T) {
+	client := tests.New(t)
+	var setup string
+	if err := json.Unmarshal(tests.Recorded(t, "alerts.api.setup").Request.Body, &setup); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, client, setup)
+	exec(t, client, `update public.devices set entity_id = null where name in ('Pump 01', 'Meter 04')`)
+	exec(t, client, `update public.devices set entity_id = (select id from public.entities
+		where organization_id = devices.organization_id order by id limit 1) where name = 'Pump 02'`)
+	place := value[string](t, client, `select e.path from public.entities e join public.devices d on d.entity_id = e.id where d.name = 'Pump 02'`)
+
+	asha := tests.NewBrowser(t, client.Client)
+	asha.SignIn("admin@example.test").AssertOK()
+	path := strings.Split(tests.Recorded(t, "alerts.index.all").Request.Path, "?")[0]
+
+	text := func(value *string) string {
+		if value == nil {
+			return ""
+		}
+
+		return *value
+	}
+	type listed struct {
+		Data []struct {
+			UUID, Kind   string
+			WorkflowName *string `json:"workflow_name"`
+			DeviceName   *string `json:"device_name"`
+			Occurrences  int
+			Place        *struct{ UUID, Name, Path string }
+		}
+		Meta struct{ Total int }
+	}
+	list := func(query url.Values) listed {
+		t.Helper()
+		response := asha.Send(http.MethodGet, path+"?"+query.Encode(), nil, nil)
+		var found listed
+		response.AssertOK()
+		if err := json.Unmarshal([]byte(response.Body), &found); err != nil {
+			t.Fatal(err)
+		}
+
+		return found
+	}
+
+	everything := list(url.Values{"per_page": {"100"}})
+	oldest := list(url.Values{"per_page": {"100"}, "sort": {"activated"}})
+	newest := list(url.Values{"per_page": {"100"}, "sort": {"-activated"}})
+	last := len(everything.Data) - 1
+	if last < 1 || oldest.Data[0].UUID != everything.Data[last].UUID || newest.Data[0].UUID != everything.Data[0].UUID {
+		t.Errorf("sort=activated does not turn the list around")
+	}
+	sources := list(url.Values{"group": {"source"}, "sort": {"activated"}})
+	again := list(url.Values{"group": {"source"}})
+	if sources.Meta.Total != again.Meta.Total || sources.Data[0].Kind != again.Data[len(again.Data)-1].Kind {
+		t.Errorf("sort=activated does not turn the sources around")
+	}
+
+	// By automation, device, kind and place, in any case; the automation's words match as written.
+	for search, want := range map[string]func(name, device, kind, at string) bool{
+		"PUMP PRESSURE":   func(name, _, _, _ string) bool { return name == "Pump pressure" },
+		"two read":        func(name, _, _, _ string) bool { return name == "Two readings" },
+		"meter 04":        func(_, device, _, _ string) bool { return device == "Meter 04" },
+		"gateway offline": func(_, _, kind, _ string) bool { return kind == "gateway_offline" },
+		place:             func(_, _, _, at string) bool { return at == place },
+	} {
+		found := list(url.Values{"search": {search}, "per_page": {"100"}})
+		if found.Meta.Total == 0 {
+			t.Errorf("%q finds nothing", search)
+		}
+		matched := 0
+		for _, alert := range everything.Data {
+			at := ""
+			if alert.Place != nil {
+				at = alert.Place.Path
+			}
+			if want(text(alert.WorkflowName), text(alert.DeviceName), alert.Kind, at) {
+				matched++
+			}
+		}
+		if found.Meta.Total < matched || matched == 0 {
+			t.Errorf("%q finds %d alerts, at least %d expected", search, found.Meta.Total, matched)
+		}
+	}
+	// A wildcard is a character like any other, and another organization's alert stays out.
+	for _, search := range []string{"%", "_", `\`, "no such alert"} {
+		if found := list(url.Values{"search": {search}}); found.Meta.Total != 0 {
+			t.Errorf("%q finds %d alerts", search, found.Meta.Total)
+		}
+	}
+	for _, alert := range everything.Data {
+		placed := text(alert.DeviceName) == "Pump 02"
+		if alert.Kind == "workflow" && (alert.Place != nil) != placed {
+			t.Errorf("the alert of %s has the place %+v", text(alert.DeviceName), alert.Place)
+		}
+	}
+
+	asha.Send(http.MethodGet, path+"?sort=severity", nil, nil).AssertStatus(http.StatusUnprocessableEntity)
+	asha.Send(http.MethodGet, path+"?search="+strings.Repeat("a", 256), nil, nil).AssertStatus(http.StatusUnprocessableEntity)
 }

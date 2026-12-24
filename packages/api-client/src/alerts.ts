@@ -38,6 +38,8 @@ type AlertBase = {
   devices_total: number;
   /** The subject device's site; for a gateway, the site all its listed devices share. */
   site: { uuid: string; name: string; timezone: string } | null;
+  /** Where the device stands in the hierarchy; for a gateway or connection, the place all its devices share. */
+  place: { uuid: string; name: string; path: string } | null;
   cause: ConnectivityCause | null;
   /** When the offline condition began (receipt time). */
   offline_since: string | null;

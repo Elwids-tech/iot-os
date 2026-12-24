@@ -43,7 +43,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 7,
+  "revision": 8,
   "summary": "**Alerts** records live conditions and the team’s response, including acknowledgment, assignment, and comments. It lists automation alerts and the offline alerts the platform raises by itself. Its Event log tab and **My notifications** replace the notification center.",
   "questions": [
     "How do I add an alert?",
@@ -98,9 +98,9 @@
 Viewing requires device viewing permission. Response actions require their respective device management capabilities. My notifications are personal and apply across your organizations.
 
 ## Steps
-1. Open **Alerts**. It shows active alerts first; choose **Cleared** or **All** for history, and filter by kind (**Automation**, **Device offline**, **Gateway offline**), acknowledgment, device, or workflow. An automation’s alert belongs to every device whose readings it checks, so filtering by any of those devices finds it; a device the automation only sends commands to is not one of them.
-2. Repeats of one workflow on one device are grouped with their occurrence count. Choose **Individual** to list every occurrence.
-3. Select an alert to inspect its source, timestamps, evidence, current condition, and the other occurrences of its source.
+1. Open **Alerts**. The tabs show **Active** alerts first; choose **Cleared** or **All** for history. Search by alert, device, gateway, or place, sort by when an alert was activated, and choose **Filters** to narrow the list by acknowledgment, kind (**Automation**, **Device offline**, **Gateway offline**), device, place, workflow, or alerts assigned to you. **Group by** gathers the rows under headings, such as one for each place. An automation’s alert belongs to every device whose readings it checks, so filtering by any of those devices finds it; a device the automation only sends commands to is not one of them.
+2. Repeats of one workflow on one device share a row, and **Repeats** counts them. In **Filters**, choose **Individual** to list every occurrence.
+3. Select an alert to open its details over the list: its source, timestamps, evidence, current condition, and the other occurrences of its source. The arrows (or the **J** and **K** keys) step to the next and previous alert, and **Close** returns to the same place in the list. On a phone the details fill the screen.
 4. Acknowledge it when you have seen it and assign a responsible member where appropriate. To acknowledge several at once, tick them and choose **Acknowledge selected**, or use **Acknowledge all cleared** in an alert’s occurrences.
 5. Add a comment with your findings.
 6. Continue checking the condition until the source reports it cleared.

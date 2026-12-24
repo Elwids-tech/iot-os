@@ -29,6 +29,9 @@ import (
 // alertKinds is Alert::KINDS.
 var alertKinds = []string{"workflow", "device_offline", "gateway_offline", "connection_lost", "override_unreleased"}
 
+// alertKindWords is what the portal calls each kind, for the list's search.
+var alertKindWords = []string{"automation", "device offline", "gateway offline", "connection lost", "override not released"}
+
 // listedAlertDevices is AlertQuery::LISTED_DEVICES.
 const listedAlertDevices = 100
 
@@ -77,6 +80,9 @@ type alertRecord struct {
 	SiteUUID                 *string
 	SiteName                 *string
 	SiteTimezone             *string
+	PlaceUUID                *string
+	PlaceName                *string
+	PlacePath                *string
 	GatewayUUID              *string
 	GatewayName              *string
 	GatewayOrganization      *int64
@@ -92,6 +98,7 @@ const alertRecordQuery = `select a.id, a.uuid::text as uuid, a.organization_id, 
 	dep.stopped_reason as execution_stopped_reason, ack.name as acknowledger_name, asg.id as assignee_id, asg.name as assignee_name,
 	sd.uuid::text as subject_device_uuid, sd.name as subject_device_name,
 	site.uuid::text as site_uuid, site.name as site_name, site.timezone as site_timezone,
+	place.uuid::text as place_uuid, place.name as place_name, place.path as place_path,
 	g.uuid::text as gateway_uuid, g.name as gateway_name, g.organization_id as gateway_organization,
 	ad.uuid::text as adapter_uuid, ad.name as adapter_name
 	from public.automation_alerts a
@@ -102,6 +109,7 @@ const alertRecordQuery = `select a.id, a.uuid::text as uuid, a.organization_id, 
 	left join public.devices sd on sd.id = a.subject_device_id
 	left join public.entities site on site.id = sd.site_id and site.archived_at is null
 		and site.entity_type_id in (select id from public.entity_types where key = 'site')
+	left join public.entities place on place.id = sd.entity_id
 	left join public.sparkplug_gateways g on g.id = a.subject_gateway_id
 	left join public.device_adapters ad on ad.id = a.subject_adapter_id`
 
@@ -156,7 +164,14 @@ type alertSite struct {
 	Timezone *string `json:"timezone"`
 }
 
-// alertView is AlertQuery::view, its keys in the PHP application's order.
+// alertPlace is where the alert's device stands in the hierarchy (spec 009).
+type alertPlace struct {
+	UUID string `json:"uuid"`
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// alertView is AlertQuery::view, its keys in the PHP application's order; place came after.
 type alertView struct {
 	UUID                     string         `json:"uuid"`
 	Episode                  int64          `json:"episode"`
@@ -195,6 +210,7 @@ type alertView struct {
 	Muted                    bool           `json:"muted"`
 	Held                     bool           `json:"held"`
 	HeldCount                int64          `json:"held_count"`
+	Place                    *alertPlace    `json:"place"`
 }
 
 // alertDetail is one alert as the portal's detail shows it: the view and its trigger.
@@ -235,6 +251,7 @@ func alertViews(ctx context.Context, organization int64, alerts []alertRecord) (
 	ids := make([]int64, 0, len(alerts))
 	bound := []string{}
 	gateways := []int64{}
+	several := []int64{}
 	for _, alert := range alerts {
 		ids = append(ids, alert.ID)
 		if alert.workflow() {
@@ -245,15 +262,24 @@ func alertViews(ctx context.Context, organization int64, alerts []alertRecord) (
 		if alert.Kind != nil && *alert.Kind == "gateway_offline" {
 			gateways = append(gateways, alert.ID)
 		}
+		if !alert.workflow() && alert.SubjectDeviceUUID == nil {
+			several = append(several, alert.ID)
+		}
 	}
-	deviceNames := map[string]string{}
+	type boundTo struct {
+		UUID, Name                      string
+		PlaceUUID, PlaceName, PlacePath *string
+	}
+	boundDevices := map[string]boundTo{}
 	if len(bound) > 0 {
-		names, err := db.Select[struct{ UUID, Name string }](ctx, `select uuid::text as uuid, name from public.devices where organization_id = ? and uuid in (?)`, organization, many(bound))
+		found, err := db.Select[boundTo](ctx, `select d.uuid::text as uuid, d.name, place.uuid::text as place_uuid, place.name as place_name, place.path as place_path
+			from public.devices d left join public.entities place on place.id = d.entity_id
+			where d.organization_id = ? and d.uuid in (?)`, organization, many(bound))
 		if err != nil {
 			return nil, err
 		}
-		for _, one := range names {
-			deviceNames[one.UUID] = one.Name
+		for _, one := range found {
+			boundDevices[one.UUID] = one
 		}
 	}
 	listed, err := db.Select[struct {
@@ -299,6 +325,26 @@ func alertViews(ctx context.Context, organization int64, alerts []alertRecord) (
 			}
 		}
 	}
+	// The place of a gateway or connection alert, when every device it lists is at that one place.
+	sharedPlaces := map[int64]*alertPlace{}
+	if len(several) > 0 {
+		places, err := db.Select[struct {
+			AlertID    int64
+			UUID, Name string
+			Path       string
+		}](ctx, `select shared.alert_id, place.uuid::text as uuid, place.name, place.path from (
+			select l.automation_alert_id as alert_id, max(d.entity_id) as entity_id
+			from public.automation_alert_devices l join public.devices d on d.id = l.device_id
+			where d.organization_id = ? and l.automation_alert_id in (?)
+			group by l.automation_alert_id having count(distinct coalesce(d.entity_id, 0)) = 1) shared
+			join public.entities place on place.id = shared.entity_id`, organization, many(several))
+		if err != nil {
+			return nil, err
+		}
+		for _, place := range places {
+			sharedPlaces[place.AlertID] = &alertPlace{place.UUID, place.Name, place.Path}
+		}
+	}
 
 	for _, a := range alerts {
 		view := alertView{
@@ -338,13 +384,17 @@ func alertViews(ctx context.Context, organization int64, alerts []alertRecord) (
 		if a.workflow() {
 			view.DeviceUUID = a.boundDevice()
 			if view.DeviceUUID != nil {
-				if name, known := deviceNames[*view.DeviceUUID]; known {
-					view.DeviceName = &name
+				if device, known := boundDevices[*view.DeviceUUID]; known {
+					view.DeviceName = &device.Name
+					view.Place = alertPlaceOf(device.PlaceUUID, device.PlaceName, device.PlacePath)
 				}
 			}
 		} else {
 			view.DeviceUUID, view.DeviceName = a.SubjectDeviceUUID, a.SubjectDeviceName
 			view.Subject = a.subject()
+			if view.Place = alertPlaceOf(a.PlaceUUID, a.PlaceName, a.PlacePath); view.Place == nil {
+				view.Place = sharedPlaces[a.ID]
+			}
 			if a.SiteUUID != nil {
 				view.Site = &alertSite{UUID: *a.SiteUUID, Name: derefText(a.SiteName), Timezone: a.SiteTimezone}
 			} else {
@@ -355,6 +405,14 @@ func alertViews(ctx context.Context, organization int64, alerts []alertRecord) (
 	}
 
 	return views, nil
+}
+
+func alertPlaceOf(uuid, name, path *string) *alertPlace {
+	if uuid == nil {
+		return nil
+	}
+
+	return &alertPlace{*uuid, derefText(name), derefText(path)}
 }
 
 // subject is Alert::subjectSummary: a gateway of another organization keeps its name only.
@@ -409,6 +467,7 @@ type alertFilter struct {
 	kinds                                         []string
 	muted, acknowledged                           *bool
 	condition, device, entity, workflow, assignee string
+	search                                        string
 	// site is the agent tools' filter: alerts of the devices at one site.
 	site string
 }
@@ -491,6 +550,45 @@ func alertConditions(ctx context.Context, organization int64, f alertFilter) (st
 	if f.assignee != "" {
 		and(`a.assigned_to = ?`, f.assignee)
 	}
+	if search := strings.ToLower(strings.TrimSpace(f.search)); search != "" {
+		// What a row of the list says: its automation or kind, its device, gateway or connection, and its place.
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search) + "%"
+		// The devices are found first: joined in, the planner expects a handful, and compares
+		// every one of thousands with every alert.
+		named, err := db.Select[struct {
+			ID   int64
+			UUID string
+		}](ctx, `select d.id, d.uuid::text as uuid from public.devices d left join public.entities place on place.id = d.entity_id
+			where d.organization_id = ? and (lower(d.name) like ? or lower(place.name) like ? or lower(place.path) like ?)`, organization, like, like, like)
+		if err != nil {
+			return "", nil, err
+		}
+		ids, uuids := make([]string, 0, len(named)), make([]string, 0, len(named))
+		for _, device := range named {
+			ids, uuids = append(ids, strconv.FormatInt(device.ID, 10)), append(uuids, device.UUID)
+		}
+		devices, bound := "{"+strings.Join(ids, ",")+"}", "{"+strings.Join(uuids, ",")+"}"
+		found := `(a.automation_workflow_id in (select id from public.automation_workflows where organization_id = ? and lower(name) like ?)
+			or a.subject_gateway_id in (select id from public.sparkplug_gateways where lower(name) like ?)
+			or a.subject_adapter_id in (select id from public.device_adapters where organization_id = ? and lower(name) like ?)
+			or a.subject_device_id = any(cast(? as bigint[]))
+			or a.id in (select automation_alert_id from public.automation_alert_devices where device_id = any(cast(? as bigint[])))
+			or a.automation_deployment_id in (select dep.id from public.automation_deployments dep
+				where dep.id in (select automation_deployment_id from public.automation_alerts where organization_id = ?)
+				and ` + alertBoundDevice + ` = any(cast(? as text[])))`
+		more := []any{organization, like, like, organization, like, devices, devices, organization, bound}
+		kinds := []string{}
+		for i, kind := range alertKinds {
+			if strings.Contains(alertKindWords[i], search) {
+				kinds = append(kinds, kind)
+			}
+		}
+		if len(kinds) > 0 {
+			found += ` or a.kind in (?)`
+			more = append(more, many(kinds))
+		}
+		and(found+`)`, more...)
+	}
 
 	return strings.Join(where, " and "), args, nil
 }
@@ -560,12 +658,12 @@ func Alerts(r *web.Request) *web.Response {
 		{"condition", "sometimes|in:active,cleared"}, {"acknowledged", "sometimes|boolean"}, {"device", "sometimes|uuid"},
 		{"entity_uuid", "sometimes|uuid"}, {"workflow", "sometimes|uuid"}, {"assignee", "sometimes|integer|min:1"},
 		{"kind", "sometimes|array"}, {"kind.*", "string|in:" + strings.Join(alertKinds, ",")}, {"muted", "sometimes|boolean"},
-		{"group", "sometimes|in:source"}, {"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"},
+		{"group", "sometimes|in:source"}, {"search", "sometimes|string|max:255"}, {"sort", "sometimes|in:activated,-activated"}, {"page", "sometimes|integer|min:1"}, {"per_page", "sometimes|integer|min:1|max:100"},
 	}); invalid.Any() {
 		return invalid.Response()
 	}
 	filter := alertFilter{condition: fieldText(fields, "condition"), device: fieldText(fields, "device"), entity: fieldText(fields, "entity_uuid"),
-		workflow: fieldText(fields, "workflow"), assignee: fieldText(fields, "assignee")}
+		workflow: fieldText(fields, "workflow"), assignee: fieldText(fields, "assignee"), search: fieldText(fields, "search")}
 	if kinds, sent := fields.Get("kind"); sent {
 		if listed, isArray := php.ObjectOf(kinds); isArray {
 			for _, key := range listed.Keys {
@@ -587,19 +685,24 @@ func Alerts(r *web.Request) *web.Response {
 	if asked, sent := fields.Get("page"); sent {
 		page = int(rules.Whole(asked))
 	}
+	// Alerts are numbered as they are raised, so their ids are in order of activation; newest first.
+	order := "desc"
+	if fieldText(fields, "sort") == "activated" {
+		order = "asc"
+	}
 	ctx := r.Context()
 	where, args, err := alertConditions(ctx, in.OrganizationID, filter)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if _, grouped := fields.Get("group"); grouped {
-		return alertSources(r, in, where, args, page, perPage)
+		return alertSources(r, in, where, args, order, page, perPage)
 	}
 	total, err := db.SelectOne[int](ctx, `select count(*) from public.automation_alerts a where `+where, args...)
 	if err != nil {
 		return web.Fail(err)
 	}
-	ids, err := db.Select[int64](ctx, `select a.id from public.automation_alerts a where `+where+` order by a.id desc limit ? offset ?`,
+	ids, err := db.Select[int64](ctx, `select a.id from public.automation_alerts a where `+where+` order by a.id `+order+` limit ? offset ?`,
 		append(args, perPage, (page-1)*perPage)...)
 	if err != nil {
 		return web.Fail(err)
@@ -633,7 +736,7 @@ type alertSource struct {
 
 // alertSources is AlertController::sources: one row per source, the latest matching
 // alert with counts over the matching alerts.
-func alertSources(r *web.Request, in *access.Context, where string, args []any, page, perPage int) *web.Response {
+func alertSources(r *web.Request, in *access.Context, where string, args []any, order string, page, perPage int) *web.Response {
 	ctx := r.Context()
 	grouped := `from public.automation_alerts a left join public.automation_deployments dep on dep.id = a.automation_deployment_id where ` + where +
 		` group by a.kind, a.automation_workflow_id, a.subject_device_id, a.subject_gateway_id, a.subject_adapter_id, ` + alertBoundDevice
@@ -652,7 +755,7 @@ func alertSources(r *web.Request, in *access.Context, where string, args []any, 
 		sum(case when a.acknowledged_at is null then 1 else 0 end) as unacknowledged,
 		sum(case when a.cleared_at is null then 1 else 0 end) as active,
 		min(a.activated_at) as first_activated_at, max(a.activated_at) as last_activated_at `+grouped+
-		` order by latest_id desc limit ? offset ?`, append(args, perPage, (page-1)*perPage)...)
+		` order by latest_id `+order+` limit ? offset ?`, append(args, perPage, (page-1)*perPage)...)
 	if err != nil {
 		return web.Fail(err)
 	}

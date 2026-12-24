@@ -515,27 +515,34 @@ for (const viewport of viewports) {
     test("the Alerts filters sheet holds every filter and rows stack", async ({ page }) => {
       const state = await setup(page)
       await page.goto(alertsPath)
-      const list = page.getByRole("list", { name: "Alert sources" })
+      const list = page.getByRole("list", { name: "Alerts", exact: true })
       await expect(list.getByRole("listitem")).toHaveCount(1)
       await expectPhoneFit(page)
       await expectShellReachable(page)
 
       await page.getByRole("button", { name: "Filters", exact: true }).click()
       const sheet = page.getByRole("dialog", { name: "Filter alerts" })
-      await expect(sheet.getByRole("radiogroup", { name: "Condition" })).toBeVisible()
       await expect(sheet.getByRole("radiogroup", { name: "Repeats" })).toBeVisible()
-      await expect(sheet.getByRole("checkbox", { name: "Unacknowledged only" })).toBeVisible()
       await expect(sheet.getByRole("checkbox", { name: "Assigned to me" })).toBeVisible()
-      for (const filter of ["Kind", "Device", "Workflow"])
+      for (const filter of ["Acknowledgement", "Kind", "Device", "Workflow"])
         await expect(sheet.getByRole("combobox", { name: filter })).toBeVisible()
       await expectPhoneFit(page)
 
-      await sheet.getByRole("checkbox", { name: "Unacknowledged only" }).click()
+      await sheet.getByRole("combobox", { name: "Acknowledgement" }).click()
+      await page.getByRole("option", { name: "Unacknowledged", exact: true }).click()
       await expect.poll(() => state.queries.at(-1)?.get("acknowledged")).toBe("0")
       await sheet.getByRole("button", { name: "Done" }).click()
       await expect(page.getByRole("button", { name: "Filters, 1 active" })).toBeVisible()
 
-      // One stacked row per source: title, device and time; opening it shows the alert alone.
+      // Ticking a card brings Acknowledge up in a bar at the bottom of the screen.
+      await list.getByRole("checkbox").first().click()
+      const bar = page.locator('[data-sticky-bar]')
+      await expect(bar.getByRole("button", { name: /^Acknowledge selected/ })).toBeInViewport()
+      await expectPhoneFit(page)
+      await page.getByRole("button", { name: "Clear selection" }).click()
+      await expect(bar).toHaveCount(0)
+
+      // One stacked card per source: title with the device, state and time; opening it shows the alert alone.
       await list.getByRole("link").first().click()
       await expect(page).toHaveURL(new RegExp(`${alertsPath}/${alertIds.latest}`))
       await expect(page.getByRole("region", { name: "Alert detail" })).toBeVisible()

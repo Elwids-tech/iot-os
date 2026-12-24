@@ -109,7 +109,7 @@ it runs in every app's lint.
 | --- | --- | --- |
 | Tokens | Surfaces (`background` canvas, `card` panel, `popover` raised, `sunken` inside a panel), elevation (`shadow-panel`, `shadow-raised`, `shadow-overlay`), type scale, layout widths (`max-w-reading`, `max-w-form`), motion durations, skins and palettes | [`src/styles/globals.css`](../../packages/ui/src/styles/globals.css) |
 | Primitives | shadcn/ui on Radix, style `radix-nova` | [`components.json`](../../packages/ui/components.json), `src/components` |
-| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `ComparisonTable` (finished figures side by side), `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `ViewTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
+| Product components | `Panel` (+ header, title, actions, content, footer), `DataTable`, `TreeTable`, `ComparisonTable` (finished figures side by side), `PropertyList`, `Freshness`, `RelativeTime`, `RowLink`, `RefLink`, `Status`, `DraftBar`, `InlineName`, `EmptyState`, `ErrorState`, `ErrorBoundary`, `RouteError`, `Pager`, `ViewsRail`, `PageTabs`, `ViewTabs`, `SegmentedControl`, `DurationPicker`, `ShellSearch`, `ShellClock`, `ShellAccountButton` (the Forge top bar), `WidgetCard` (+ header, title, subtitle, body, footer, tile, value), `StatTile` (one reading of a Stat; sized with `statFit`), `RecordSheet`, `SummaryTiles`, `PageHeader`, `CommandPalette`, `FilterBar`, `FilterSheet`, form fields, `Stepper`, `ChoiceCard`, `PermissionMatrix`, `Markdown`, `Thinking`, `Thread`, `TicketThread`, `Composer` (with `useMarkdownEditor` and `MarkdownToolbar`), workflow overview components | `src/components` |
 | Templates | `CollectionPage`, `EntityPage`, `InboxPage`, `WorkspacePage`, `SettingsPage`; `useUrlState` keeps search, filters, view and page in the URL | `src/templates`, `src/hooks` |
 
 `DataTable` (TanStack Table) follows Filament's table structure in every skin. Pages
@@ -130,14 +130,27 @@ describe columns, and the component draws, from the top:
    interval, rows per page and the pages. Cursor APIs without a total get "Load more".
 
 `bulkActions` returns menu items (`DropdownMenuItem`), as `rowActions` does; when a limit
-turns one off, say so in a `DropdownMenuLabel` under it. A server table groups only the
+turns one off, say so in a `DropdownMenuLabel` under it. When a selection has one
+action only, pass it as `bulkAction`, a button in place of the menu (Alerts: Acknowledge
+selected). A server table groups only the
 page it received, and the footer says so. A filter with too many choices to list passes
 its own picker as `control` (Devices: Place). A status that has a tab is left out of the
 filters, so the same choice never shows twice.
 
 On phones each row is a card that keeps the selection box and ⋯ menu, with "Select all"
 above them. The search takes a row of its own, a Sort menu replaces the sortable headers,
-filters open in a sheet, and Bulk actions moves to the selection row.
+filters open in a sheet, and Bulk actions moves to the selection row; a `bulkAction`
+sticks to the bottom of the screen instead.
+
+A record that people read one after another, such as an alert, opens in a `RecordSheet`
+over its list instead of on a page of its own. The list keeps its filters and scroll
+behind it, `current` marks the open row, and the arrows (or J and K) step through the
+rows in the order `onOrder` reports, which follows Group by. Give the record its own address, so a link opens the list with the sheet over it,
+and on phones show the record as a page. The sheet stands to the left of the docked
+assistant and Help. A record with tabs or an editor stays an `EntityPage`.
+
+`SummaryTiles` puts up to three or four figures over a list, each a link to the rows it
+counts. Use them for what needs attention, and `views` for the parts of the list.
 
 `TreeTable` is for a tree too large to load at once, such as the entity hierarchy:
 the page passes a `useLevel` hook that loads one level (top level, or a row's
@@ -202,12 +215,12 @@ keep their layouts: change nothing at `md` and up for a phone fix.
   which then opens above the list. Keep headers that scroll with the page: a sticky
   header with three rows covers a quarter of a phone screen.
 - **The main task under the thumb.** A page's one main action on a phone (Acknowledge
-  on an alert, Acknowledge selected once rows are chosen) sits in a full-width bar stuck
+  on an alert, a table's `bulkAction` once rows are chosen) sits in a full-width bar stuck
   to the bottom of the screen, as the primary button. Show it only while it can act.
 - **Filter sheet.** Lists put their filters in a bottom `FilterSheet` behind one
   **Filters** button with the active count: `DataTable` does it for its own filters,
   `CollectionPage` for its `filters` slot (with `activeFilterCount` and
-  `onResetFilters`), and a page with its own toolbar (Alerts) uses `FilterSheet`
+  `onResetFilters`), and a page with its own toolbar uses `FilterSheet`
   directly. The sheet holds every filter the wider layout has.
 - **Lists are cards.** `DataTable` shows a card per row: the `mobile: "title"` column,
   the `"badge"` column under it on every card, then the other columns as "Header value"

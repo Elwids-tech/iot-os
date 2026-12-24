@@ -19839,6 +19839,27 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "description": "Alerts whose automation, kind, device, gateway, connection or place contains this.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`activated` lists the oldest first; the newest come first otherwise.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "activated",
+                "-activated"
+              ]
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
