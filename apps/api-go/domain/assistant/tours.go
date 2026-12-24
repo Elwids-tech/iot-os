@@ -47,5 +47,5 @@ func (a *workspaceReply) offerTour(ctx context.Context, _ *access.Context, argum
 		}
 	}
 
-	return &devices.AgentResult{Data: object("shown_below_your_answer", tour.Values["title"], "steps_this_person_may_not_do", missing)}, nil, nil
+	return &devices.AgentResult{Data: object("shown_below_your_answer", tour.Values["title"], "steps_this_person_may_not_do", missing, "write_next", wholeAnswer)}, nil, nil
 }

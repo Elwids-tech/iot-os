@@ -63,5 +63,5 @@ func (a *workspaceReply) recordUnmet(ctx context.Context, _ *access.Context, arg
 		return nil, nil, err
 	}
 
-	return &devices.AgentResult{Data: object("shown_below_your_answer", "A feature request the person can edit and send.")}, nil, nil
+	return &devices.AgentResult{Data: object("shown_below_your_answer", "A feature request the person can edit and send.", "write_next", wholeAnswer)}, nil, nil
 }

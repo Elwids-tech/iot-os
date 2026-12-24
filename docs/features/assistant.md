@@ -399,6 +399,13 @@ environment key when removed, and the active provider's only key cannot be remov
   it ran out of time), with idempotency keys, cancellation and
   recovery of stuck reservations (`assistant:recover`, scheduled every
   minute).
+- The general assistant's answer is what it writes after its last tool. Text before a tool
+  is left out: a line the model wrote to itself ("same profile, so check the other"), or an
+  answer it writes again afterwards. A step's first line, up to 300 characters, is therefore
+  held until what follows it is known; a longer text is streamed at once, and stays on the
+  screen until the last version replaces it. When nothing follows, or the reply breaks off,
+  an answer written before a tool that is not a lookup, or already streamed, is kept
+  (`settle` in `replies.go`).
 - A step the provider was too busy for is sent once more after two seconds, unless the person
   has already read some of it (`streamStep`).
 - The server reserves the per-reply limit before queueing and records reported usage

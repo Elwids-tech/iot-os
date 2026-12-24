@@ -143,6 +143,49 @@ type streamed struct {
 	reply     assistantReply
 	buffer    string
 	lastFlush time.Time
+	// held is how a step's text begins, until it is clear that it is not a note.
+	held []piece
+	size int
+	open bool
+	// spare and aside are what was written before a tool the answer went on after, short
+	// or shown already: it is the answer only when nothing follows.
+	spare []piece
+	aside *setAside
+}
+
+type setAside struct {
+	reply  assistantReply
+	answer string
+}
+
+type piece struct{ message, delta string }
+
+// noteLength is the most a model writes to itself before it looks something up.
+const noteLength = 300
+
+// lookups are the tools that only read, and the one that saves a dashboard. A line written
+// before one of them is the model's note to itself ("same profile, so check the other"),
+// never its answer: that comes after.
+var lookups = []string{guidesToolName, "get_overview", findDevicesTool, "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts",
+	listSitesTool, compareTool, listDashboardsTool, getDashboardTool, saveDashboardTool}
+
+// wholeAnswer goes with what a tool that is often the last one answers. Claude's API keeps
+// what the model writes between two tool calls to itself, so it is not in the answer.
+const wholeAnswer = "Your whole answer, now. What you wrote before this call did not reach the person."
+
+// hold keeps a piece back while the step may still turn out to be a note, and answers
+// whether it did.
+func (s *streamed) hold(message, delta string) bool {
+	if s.open {
+		return false
+	}
+	s.held, s.size = append(s.held, piece{message, delta}), s.size+len(delta)
+	said := strings.Builder{}
+	for _, one := range s.held {
+		said.WriteString(one.delta)
+	}
+
+	return s.size <= noteLength && !strings.Contains(strings.TrimLeft(said.String(), " \n"), "\n")
 }
 
 // reply writes the answer, or says why it stopped.
@@ -298,6 +341,53 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 
 		return a.flush(ctx, out, false)
 	}
+	say := func(message, delta string) {
+		shown := out.reply.add(message, delta)
+		a.answer = out.reply.text
+		if !a.correcting {
+			out.buffer += shown
+		}
+	}
+	general := c.Scope == "help" && a.unified()
+	// settle ends a step. What was written before a tool is not the answer: the model is
+	// told to give the whole answer after its last one.
+	settle := func() error {
+		switch {
+		case !general || !a.called:
+			for _, one := range out.held {
+				say(one.message, one.delta)
+			}
+		case out.open:
+			// The person has read it: it stays on the screen until the new one is complete.
+			if err := a.flush(ctx, out, true); err != nil {
+				return err
+			}
+			out.aside = &setAside{out.reply, a.answer}
+			out.reply, a.answer, a.correcting = assistantReply{}, "", true
+		case !a.lookedUp && len(out.held) > 0:
+			out.spare = out.held
+		}
+		out.held, out.size, out.open, a.called, a.lookedUp = nil, 0, false, false, false
+
+		return nil
+	}
+	// settled ends the last step.
+	settled := func(failed bool) error {
+		if err := settle(); err != nil {
+			return err
+		}
+		if out.aside != nil && (failed || a.answer == "") {
+			out.reply, a.answer = out.aside.reply, out.aside.answer
+		}
+		if a.answer == "" {
+			for _, one := range out.spare {
+				say(one.message, one.delta)
+			}
+		}
+		out.aside, out.spare = nil, nil
+
+		return nil
+	}
 	talk := chat{
 		streaming: streaming{
 			generation: generation{Provider: provider, Model: a.model, Key: resolved.Key(provider), Instructions: instructions,
@@ -305,6 +395,9 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 			Tools: agent.Tools, MaxSteps: agent.MaxSteps,
 			// Each provider step (text, tool call, more text) starts a new paragraph.
 			Step: func() error {
+				if err := settle(); err != nil {
+					return err
+				}
 				out.reply.step()
 
 				return tick()
@@ -316,12 +409,22 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 				if c.Scope == "help" {
 					delta = a.cited.text(delta)
 				}
-				shown := out.reply.add(message, delta)
-				a.answer = out.reply.text
-				if a.correcting {
-					return nil
+				if general {
+					if out.hold(message, delta) {
+						return nil
+					}
+					if !out.open {
+						// It is longer than a note, so it is the answer and is shown as it comes.
+						held := out.held
+						out.held, out.open = nil, true
+						for _, one := range held {
+							say(one.message, one.delta)
+						}
+
+						return a.flush(ctx, out, false)
+					}
 				}
-				out.buffer += shown
+				say(message, delta)
 
 				return a.flush(ctx, out, false)
 			},
@@ -330,10 +433,25 @@ func (a *workspaceReply) converse(ctx context.Context, out *streamed, decided *d
 		Messages: messages, Decisions: decided, Waiting: waiting, Answered: kept.answerApprovals,
 		Until: a.until, Spent: a.spent(a.usage), Ended: func() bool { return a.next != nil },
 	}
-	if c.Scope == "help" && a.unified() {
+	if general {
 		talk.Recheck, talk.Restore = a.recheck(ctx, out, len(messages))
+		check, restore := talk.Recheck, talk.Restore
+		talk.Restore = func() {
+			out.held = nil
+			restore()
+		}
+		talk.Recheck = func(messages []chatMessage, again bool) (string, error) {
+			if err := settled(false); err != nil {
+				return "", err
+			}
+
+			return check(messages, again)
+		}
 	}
 	taken, err := converse(ctx, talk)
+	if failed := settled(err != nil); err == nil && failed != nil {
+		return nil, failed
+	}
 	title := ""
 	if x.Prompt != nil {
 		title = *x.Prompt

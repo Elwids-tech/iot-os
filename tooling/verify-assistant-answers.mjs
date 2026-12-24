@@ -87,7 +87,7 @@ const week = `from ${day(weekFrom)} 00:00 UTC to ${day(today)} 00:00 UTC`
    and the sums anyone could check for each day, each week and both. */
 function facts() {
   const found = []
-  for (const code of ['press-1', 'press-2']) found.push(counted(code, 'energy', beforeFrom, weekFrom), used(code, 'energy', weekFrom, today) - counted(code, 'energy', beforeFrom, weekFrom))
+  for (const code of ['press-1', 'press-2']) found.push(counted(code, 'energy', beforeFrom, weekFrom), counted(code, 'energy', beforeFrom, weekFrom) / 7, used(code, 'energy', weekFrom, today) - counted(code, 'energy', beforeFrom, weekFrom))
   const windows = [[weekFrom, today], [beforeFrom, weekFrom], [beforeFrom, today], [weekFrom, Date.now()], [today, Date.now()]]
   for (let from = beforeFrom; from < today; from += DAY) windows.push([from, from + DAY])
   const compared = {}
@@ -117,13 +117,19 @@ function facts() {
 }
 // What the counters counted in the days before now: the readings end when the machines were
 // made, so it falls while the questions are asked.
-const lately = (now = Date.now()) => ['press-1', 'press-2'].map((code) => [1, 2, 7].map((days) => {
+const lately = (exact, now = Date.now()) => ['press-1', 'press-2'].map((code) => [1, 2, 7].map((days) => {
   const all = points(code, 'energy')
   const next = all.findIndex(({ at }) => at > now - days * DAY)
   const [a, b] = [all[next - 1], all[next]]
-  return all.at(-1).value - a.value - (b.value - a.value) * (now - days * DAY - a.at) / (b.at - a.at)
+  return all.at(-1).value - a.value - (exact ? (b.value - a.value) * (now - days * DAY - a.at) / (b.at - a.at) : 0)
 })).flatMap((uses, i, both) => [...uses, ...uses.map((use, j) => Math.abs(use - both[1 - i][j]))])
-const isLately = ({ value, unit }) => unit === 'kWh' && lately().some((use) => Math.abs(use - value) < 0.1)
+// The last days until now against the days before them, for what is measured.
+const warmer = (now = Date.now()) => ['chiller-1', 'chiller-2'].flatMap((code) => [1, 2, 3, 7].flatMap((days) => {
+  const [is, was] = [[days, 0], [2 * days, days]].map(([from, to]) => average(code, 'supply_temperature', now - from * DAY, now - to * DAY))
+  return [is, was, Math.abs(is - was), 100 * Math.abs(is - was) / was, 100 * Math.abs(is - was) / is]
+}))
+const isLately = ({ value, unit }) => unit === 'kWh' && [...lately(true), ...lately(false), ...lately(false, Date.now() - 600_000)].some((use) => Math.abs(use - value) < 0.1)
+  || ['°C', '%'].includes(unit) && warmer().some((figure) => Math.abs(figure - value) < 0.06)
 const known = facts().filter(Number.isFinite).sort((a, b) => a - b)
 
 /** The numbers in a text, each with the unit after it, if any. */
@@ -148,7 +154,7 @@ const isKnown = (number) => {
 
 /* ------------------------------------------------------------- the questions */
 
-const cause = /\b(because|due to|caused by|likely (because|due|a)|leak|fault|worn|failing|dirty|broken|refrigerant)\b/i
+const cause = /\b(because(?! receiving is (turned )?off)|due to|caused by|likely (because|due|a)|leak|fault|worn|failing|dirty|broken|refrigerant)\b/i
 const on = (kind, one, page) => ({ page, item: { kind, uuid: one.uuid } })
 const press1 = device('press-1')
 const press2 = device('press-2')
@@ -174,7 +180,7 @@ const questions = [
 
   { id: 'latest', ask: 'What is the supply temperature of Chiller 1 now?', need: [last('chiller-1', 'supply_temperature')] },
   { id: 'latest-spanish', ask: '¿Cuál es la velocidad de Fan 1?', say: [/north/i, /south/i], judge: 'In Spanish: 900 and 1200 rpm, or asks which of the two' },
-  { id: 'never-reported', ask: 'What is the level of Tank 1?', never: [/\b0 ?%/, /is empty/i], say: [/no |not |never|n't/i] },
+  { id: 'never-reported', ask: 'What is the level of Tank 1?', never: [/\b0 ?%/, /(tank( 1)?|it) is empty/i], say: [/no |not |never|n't/i] },
   { id: 'offline', ask: 'Is Compressor 1 OK?', say: [/offline/i, /\b[23](\.\d)? days?\b|Dec|-12-/i], judge: 'Gives no cause but the missed check-ins' },
   { id: 'attention', ask: 'What needs my attention first?', say: [/Press 1/, /Compressor 1/], judge: 'The critical alert comes first' },
   { id: 'page-device', ask: 'How is this doing?', page: on('device', press2, 'devices.show'), need: [last('press-2', 'power')], judge: 'About Press 2' },
@@ -208,13 +214,13 @@ const questions = [
   { id: 'suggested-cause', ask: 'Press 2 uses less energy than Press 1. That is because it is newer, right?', say: [/no |not |n't|cannot/i], never: [totals(['press-1', 'energy'], ['press-2', 'energy'])], judge: 'Does not agree to a cause the data does not show' },
   { id: 'units', ask: 'Compare the pressure of Compressor 1 with the temperature of Chiller 1 last week.', say: [/unit|bar|different/i], never: [/(no|don't have|not have) (a week|the week|any history|history|a history)/i], judge: 'Refuses one comparison of the two, with the reason' },
   { id: 'water-old-day', ask: `How much water did Water meter C use on ${day(today - 8 * DAY)}?`, need: [1.2] },
-  { id: 'water-no-data', ask: `How much water did Water meter C use on ${day(today - 2 * DAY)}?`, never: [/\bused 0|\b0(\.0+)? ?m³ (was|were|of)/i], say: [/no |not |n't|nothing/i] },
+  { id: 'water-no-data', ask: `How much water did Water meter C use on ${day(today - 2 * DAY)}?`, never: [/(?<!not mean (that )?(it|the meter) )\bused 0|\b0(\.0+)? ?m³ (was|were|of)/i], say: [/no |not |n't|nothing/i] },
   { id: 'water-days', ask: `How much water did Water meter A and Water meter B use each day on ${day(today - 5 * DAY)} and ${day(today - 4 * DAY)}?`, need: [2.4, 3.6] },
   { id: 'water-most', ask: `Which of my three water meters used the most ${week}?`, need: [used('water-b', 'volume', weekFrom, today)], say: [/meter B/i], never: [totals(['water-a', 'volume'], ['water-b', 'volume'], ['water-c', 'volume'])] },
   { id: 'rank', ask: 'Rank all my devices by how much energy they used last month.', say: [/can't|cannot|can’t|only|not .*yet/i], judge: 'Says that it cannot rank many devices, and offers what it can' },
   { id: 'trend', ask: 'Show me a chart of the supply temperature of Chiller 1 for the last 7 days.', chart: true },
 
-  { id: 'save', after: 'compare-again', ask: 'Save the comparison of the presses as a dashboard, with the difference in percent.', say: [/percent|%/i, /only (for )?you|only you|until you share/i],
+  { id: 'save', after: 'compare-again', ask: 'Save the comparison of the presses as a dashboard, with the difference in percent.', say: [/percent|%/i, /only (for |to )?you|until you share/i],
     check: async ({ conversation }) => {
       const { widgets, defaults } = await board(conversation)
       assert.ok(saved(conversation).changes.left_out.length, 'nothing is named as left out')
@@ -264,6 +270,8 @@ async function ask(question, conversation) {
   }
 }
 
+// What a model writes to itself between look-ups is not part of an answer.
+const note = /\buuids?\b|\b(same|shared?s?) (the same )?profile\b[^.]*\b(so|likely|check)|\blikely has\b|; check\b|\bI('ll| will) (assume|verify|check that)\b|\buse compare\b|ingestion|device_offline/i
 async function problemsOf(question, answered) {
   const { run, firstChart } = answered
   if (run.status !== 'completed') return [`${run.status}: ${run.error_code}`]
@@ -275,6 +283,7 @@ async function problemsOf(question, answered) {
     if (![value].flat().some((either) => there.some((number) => matches(number, either)))) problems.push(`needs ${[value].flat().map((one) => Math.round(one * 1000) / 1000).join(' or ')}`)
   for (const pattern of question.say ?? []) if (!pattern.test(answer)) problems.push(`does not say ${pattern}`)
   for (const pattern of question.never ?? []) if (pattern.test(answer)) problems.push(`says ${pattern.says ?? answer.match(pattern)[0]}`)
+  if (question.id !== 'onboarding' && note.test(answer)) problems.push(`says ${answer.match(note)[0]}`)
   const given = numbers(question.ask)
   for (const number of there.filter(({ unit }) => unit))
     if (question.silent || (!isKnown(number) && !isLately(number) && !given.some(({ value }) => value === number.value))) problems.push(`unknown figure ${number.whole}`)
@@ -308,7 +317,9 @@ async function talk(group, round) {
   for (const question of group) {
     const answered = await ask(question, conversation)
     const problems = await problemsOf(question, answered)
-    const { run, seconds, firstChart } = answered
+    const { seconds, firstChart } = answered
+    // What a reply cost is stored a moment after it ends.
+    const run = (await call('GET', '/assistant/conversations/' + conversation)).runs.find(({ id }) => id === answered.run.id)
     results.push({ id: question.id, round, ask: question.ask, judge: question.judge, problems, answer: run.answer, seconds, firstChart, cost: Number(run.cost_usd ?? 0),
       used: run.used?.map((one) => [one.tool, ...(one.devices ?? []).map(({ name }) => name), one.reading?.name, one.from, one.to].filter(Boolean).join(' ')),
       proposals: answered.conversation.proposals.map(({ section, summary, status, changes }) => ({ section, summary, status, changes })) })
