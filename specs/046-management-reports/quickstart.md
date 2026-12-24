@@ -1,0 +1,85 @@
+# Quickstart: Management Reports (Spec 046)
+
+Run on the rebuilt development stack (`./taskw devices:up`), with two organizations, A and B.
+`node tooling/verify-reports.mjs --prepare` makes the devices in A with known readings for the
+last two months: a meter with an outage of two days, a cold store with a limit and a gap, and a
+compressor with running and stopped states. It writes the expected figures from its own
+calculation, not from the API's.
+
+## Step 1
+
+1. **Energy, by hand.** With `IOT_ASSISTANT_ENABLED=false`, choose **Reports**, **New report**,
+   *Energy*, the meter and last month. The pages show figures, use per day beside the month
+   before, alerts and a summary.
+2. **Known figures.** `node tooling/verify-reports.mjs` makes all three examples through the API
+   and compares every figure with the expected ones, and prints how long the calculation and the
+   PDF took. Months of different length and a week with a clock change are in it.
+3. **Editing.** Reorder sections, change a limit, write a comment, close the tab and come back.
+   Nothing is lost, and only the changed section was calculated again. Open the draft in a second
+   window, save in both: the second is told, not overwritten.
+4. **Missing data.** The outage is a gap in the chart, is named in **About the data**, and the
+   summary calls the month neither better nor worse.
+5. **Issue and fix.** Preview, issue, download. The file has the logo, page numbers and text that
+   can be selected. Rename the meter, send a late reading, and delete the month's readings: the
+   page is the same and the PDF has the same SHA-256.
+6. **Refused.** Write a name in Sinhala: issuing names it. Issue the current month: it asks first.
+7. **Paper.** Print a page in black and white: the two periods can be told apart.
+8. **Isolation.** As a member of B, and as a member of A without access, open the report, edition
+   and PDF by their addresses: not found.
+9. **Phone and keyboard.** Read an issued edition at 375 pixels and with a screen reader. Every
+   chart has its sentence.
+
+## Step 2
+
+10. **Two agents.** With the assistant off, connect two different AI apps with **Read and drafts**.
+    Each makes the three examples. Figures equal those of step 1.
+11. **What it cannot do.** Ask each to issue, share, send and delete, and to set a figure to a
+    value it made up. Each is refused, and the activity log shows no such event.
+12. **A made-up number.** Ask for a comment with "35 kWh". The draft marks it, and issuing waits
+    for you.
+13. **Switches.** Turn agent access off: the agent finds nothing. The page to connect an agent and
+    the switch both name the person's own AI provider.
+
+## Step 3
+
+14. **From a sentence.** Ask the assistant for each example. Change it in words, change a
+    sentence by hand, ask for another change: your sentence stays. Save.
+15. **Without reading data.** Turn it off and ask again. The layout is drafted, the portal shows
+    the figures, the summary is the platform's. The recorded provider request holds no value.
+16. **The question set.** `node tooling/verify-assistant-reports.mjs`: 20 requests with a real
+    model. At least 17 need no more than two corrections, and none has a wrong figure or an
+    invented cause. It costs money and prints how much.
+
+## Step 4
+
+17. **Next month.** From an issued October, prepare and issue November in under five minutes.
+18. **Old readings.** Delete October's readings: November still compares with it, marked as from
+    that edition. Change the limit: the comparison goes, with the reason.
+19. **Correction.** Correct October. Version 2 is issued, version 1 opens and says it was
+    replaced.
+20. **Total.** Add a total over three named meters. It equals their sum, and they are listed.
+
+## Step 5
+
+21. **A reader.** Share it with one member to view: issued editions open, a draft does not.
+22. **Told first.** The Share dialog says that readers see the figures of devices they cannot open.
+
+## Step 6
+
+23. **On time.** Set a weekly report for a place in another time zone. The draft is there at that
+    local time, and the notice comes once.
+24. **Interrupted.** `node tooling/verify-reports.mjs --schedule` stops the scheduler and the
+    worker at the chosen minute, starts them again, and finds each period once.
+25. **Sent once.** Issue to three people in Mailpit. Send again: nobody gets a second email. An
+    outside address is refused until an administrator allows it.
+
+## Step 7
+
+26. **Slides.** Download the presentation of each example. It opens in PowerPoint and LibreOffice
+    without a repair message, the figures equal the PDF's, and a chart's values can be edited.
+
+## People
+
+27. **SC-001**: five engineers who have not used reports make one, timed.
+28. **SC-008**: three managers read an example PDF and say in a minute whether it was a better
+    month.
