@@ -143,7 +143,7 @@ an activated device, with an unrelated question in the middle of one.
 - [x] T057 [US3] The line that says what is seen, with remove and **Stop sharing this page**, and mentions with `SearchableSelect`, in apps/portal/src/assistant/PageContextBar.tsx (depends on T056)
 - [x] T058 [P] [US3] The organization's switch in apps/portal/src/agents/AiAppsSettings.tsx, naming the provider before it is turned on
 - [x] T059 [P] [US3] **What this used** in apps/portal/src/assistant/content/Used.tsx, and what needs attention on the start page from the overview, alerts and adapter reads in AssistantPage.tsx
-- [ ] T060 [US3] Update docs/features/assistant.md and access.md, rebuild, and run quickstart 6 to 8 with a simulated gateway taken offline
+- [ ] T060 [US3] Update docs/features/assistant.md and access.md, rebuild, and run quickstart 6 to 8 with a simulated gateway taken offline. Partly run: [research R12](research.md)
 
 **Checkpoint**: the assistant answers live questions where an administrator allows it.
 
@@ -176,7 +176,7 @@ figures the platform calculated.
 - [x] T075 [US4] Draw views in apps/portal/src/assistant/views/: `PanelBody` with a time control and text summary, the table with its limit, CSV, **Open in measurement history** and the note for a changed period (depends on T072, T074)
 - [x] T076 [US4] `views` and the `view` event in contracts/openapi/openapi.json, apps/api-go/conformance/ported.json and packages/api-client/src/assistant.ts
 - [ ] T077 [US4] tooling/verify-assistant-answers.mjs with at least 30 questions on simulated devices with known answers: figures, conclusions, claimed causes, cost and time to the first chart. **Ask the owner before each run: it costs money**
-- [ ] T078 [US4] Rebuild `runtime`, the API family and `portal`, run quickstart 9 to 12, record SC-002 and SC-004 in research.md, and update docs/features/assistant.md
+- [ ] T078 [US4] Rebuild `runtime`, the API family and `portal`, run quickstart 9 to 12, record SC-002 and SC-004 in research.md, and update docs/features/assistant.md. Partly run: [research R12](research.md)
 
 **Checkpoint**: comparison is useful without saving anything. Do not release it below SC-002.
 
@@ -202,7 +202,7 @@ figures the platform calculated.
 - [x] T087 [US5] The dashboard beside a full-page conversation in apps/portal/src/assistant/DashboardBeside.tsx with `DashboardGrid`, its access and **Undo this change**, offered only while the assistant's version is the latest
 - [x] T088 [US5] The saved card with what was left out, the confirmation with who sees it, and the feature request filled in, in apps/portal/src/assistant/content/ (depends on T087)
 - [x] T089 [US5] Accept panels into the undoable draft in apps/portal/src/dashboards/DashboardWorkspace.tsx, and publish `editing`
-- [ ] T090 [US5] Update docs/features/dashboards.md and assistant.md, rebuild, and run quickstart 13 to 15. Ask the owner to arrange the five people of quickstart 16 (SC-003, SC-007)
+- [ ] T090 [US5] Update docs/features/dashboards.md and assistant.md, rebuild, and run quickstart 13 to 15. Ask the owner to arrange the five people of quickstart 16 (SC-003, SC-007). Partly run: [research R12](research.md)
 
 **Checkpoint**: from a question to a private dashboard in one conversation.
 
@@ -226,7 +226,7 @@ figures the platform calculated.
 ### PR 13, the first tours
 
 - [x] T099 [US6] Write three tours, share a dashboard, add an alert and connect a device, in apps/api-go/resources/help/*.md, mark their controls with `data-guide`, and add the news for the assistant itself. Sharing a dashboard and the news came with PR 12
-- [ ] T100 [US6] Describe tours and news for writers in docs/features/assistant.md, rebuild, and run quickstart 17
+- [ ] T100 [US6] Describe tours and news for writers in docs/features/assistant.md, rebuild, and run quickstart 17. Partly run: [research R12](research.md)
 
 ## Phase 9: Polish and release
 
