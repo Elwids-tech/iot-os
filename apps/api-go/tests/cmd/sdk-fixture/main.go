@@ -5,10 +5,12 @@
 // /tmp/iot-sdk-release, and removes all of it, whatever happened.
 //
 //	node tooling/verify-integration-sdk.mjs   while this runs:
-//	GOWORK=off go run ./tests/cmd/sdk-fixture [--telemetry] [--dashboard]
+//	GOWORK=off go run ./tests/cmd/sdk-fixture [--telemetry] [--dashboard] [--machines] [--wait 1h]
 //
 // --telemetry adds measurements and location readings, and --dashboard a stopped automation
-// whose stored state a panel can show. --remove NAME only removes what an interrupted run
+// whose stored state a panel can show. --machines makes simulated machines with two weeks of
+// readings instead (machines.go), for tooling/verify-assistant-answers.mjs, and --wait keeps
+// the records longer than three minutes. --remove NAME only removes what an interrupted run
 // left (NAME is its organization's slug, sdk-check-...). The database is DATABASE_URL, or the development
 // stack's; one on another machine is refused.
 package main
@@ -34,12 +36,13 @@ import (
 const (
 	fixtureFile = "/tmp/iot-sdk-fixture.json"
 	releaseFile = "/tmp/iot-sdk-release"
-	waitFor     = 3 * time.Minute
 )
 
 func main() {
 	telemetry := flag.Bool("telemetry", false, "add measurements and location readings")
 	dashboard := flag.Bool("dashboard", false, "add a stopped automation's stored state (with --telemetry)")
+	simulated := flag.Bool("machines", false, "make simulated machines with two weeks of readings instead")
+	wait := flag.Duration("wait", 3*time.Minute, "how long to keep the records for the checks")
 	left := flag.String("remove", "", "remove what an earlier run left: its organization's slug")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -52,7 +55,13 @@ func main() {
 
 		return
 	}
-	if err := run(ctx, *telemetry || *dashboard, *dashboard); err != nil {
+	create := func(ctx context.Context, f *fixture) error {
+		return f.create(ctx, *telemetry || *dashboard, *dashboard)
+	}
+	if *simulated {
+		create = func(ctx context.Context, f *fixture) error { return f.createMachines(ctx) }
+	}
+	if err := run(ctx, *wait, create); err != nil {
 		fmt.Fprintln(os.Stderr, "sdk-fixture:", err)
 		os.Exit(1)
 	}
@@ -71,7 +80,7 @@ func removeLeft(ctx context.Context, slug string) error {
 	return (&fixture{conn: conn, slug: slug}).remove(ctx)
 }
 
-func run(ctx context.Context, telemetry, dashboard bool) (err error) {
+func run(ctx context.Context, wait time.Duration, create func(context.Context, *fixture) error) (err error) {
 	conn, err := connect(ctx)
 	if err != nil {
 		return err
@@ -91,7 +100,7 @@ func run(ctx context.Context, telemetry, dashboard bool) (err error) {
 		}
 		fmt.Println("Temporary SDK records removed.")
 	}()
-	if err := f.create(ctx, telemetry, dashboard); err != nil {
+	if err := create(ctx, f); err != nil {
 		return err
 	}
 	encoded, err := json.Marshal(f.written)
@@ -103,7 +112,7 @@ func run(ctx context.Context, telemetry, dashboard bool) (err error) {
 		return err
 	}
 	fmt.Println("SDK fixture ready. Run the checks, then: touch " + releaseFile)
-	for until := time.Now().Add(waitFor); time.Now().Before(until); {
+	for until := time.Now().Add(wait); time.Now().Before(until); {
 		if _, err := os.Stat(releaseFile); err == nil {
 			return nil
 		}
@@ -114,7 +123,7 @@ func run(ctx context.Context, telemetry, dashboard bool) (err error) {
 		}
 	}
 
-	return errors.New("no check finished within three minutes")
+	return fmt.Errorf("no check finished within %s", wait)
 }
 
 func connect(ctx context.Context) (*pgx.Conn, error) {
@@ -150,6 +159,54 @@ type fixture struct {
 	written map[string]any
 }
 
+func bareOrganization(ctx context.Context, tx pgx.Tx, name, slug string) (id int64, uuid string, err error) {
+	err = tx.QueryRow(ctx, `with account as (insert into public.billing_accounts (uuid, name, created_at, updated_at) values (gen_random_uuid(), $1, now(), now()) returning id)
+		insert into public.organizations (uuid, name, slug, billing_account_id, created_at, updated_at)
+		select gen_random_uuid(), $1, $2, id, now(), now() from account returning id, uuid::text`, name, slug).Scan(&id, &uuid)
+
+	return id, uuid, err
+}
+
+// newOrganization makes an organization and its administrator, whose role grants what the
+// seeded organizations' does. People reach the portal's API by session, so the checks sign
+// in as this one.
+func newOrganization(ctx context.Context, tx pgx.Tx, name, slug string) (id int64, uuid string, user int64, admin map[string]string, err error) {
+	if id, uuid, err = bareOrganization(ctx, tx, name, slug); err != nil {
+		return
+	}
+	password, email := rand.Text(), slug+"@example.test"
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return
+	}
+	if err = tx.QueryRow(ctx, `insert into public.users (name, email, password, email_verified_at, created_at, updated_at)
+		values ('Temporary SDK admin', $1, $2, now(), now(), now()) returning id`, email, string(hashed)).Scan(&user); err != nil {
+		return
+	}
+	var role int64
+	if err = tx.QueryRow(ctx, `insert into public.roles (name, guard_name, organization_id, display_name, is_default, created_at, updated_at)
+		values ('organization-admin', 'web', $1, 'Organization administrator', true, now(), now()) returning id`, id).Scan(&role); err != nil {
+		return
+	}
+	for _, granted := range []struct {
+		sql  string
+		args []any
+	}{
+		{`insert into public.organization_user (organization_id, user_id) values ($1, $2)`, []any{id, user}},
+		{`insert into public.role_has_permissions (permission_id, role_id)
+			select permission_id, $1 from public.role_has_permissions where role_id =
+				(select id from public.roles where name = 'organization-admin' and organization_id <> $2 order by id limit 1)`, []any{role, id}},
+		{`insert into public.model_has_roles (role_id, model_type, model_id, organization_id)
+			select $1, model_type, $2, $3 from public.model_has_roles order by role_id limit 1`, []any{role, user, id}},
+	} {
+		if _, err = tx.Exec(ctx, granted.sql, granted.args...); err != nil {
+			return
+		}
+	}
+
+	return id, uuid, user, map[string]string{"email": email, "password": password}, nil
+}
+
 // create makes the records in one transaction, so a failure leaves nothing.
 func (f *fixture) create(ctx context.Context, telemetry, dashboard bool) error {
 	tx, err := f.conn.Begin(ctx)
@@ -169,35 +226,14 @@ func (f *fixture) create(ctx context.Context, telemetry, dashboard bool) error {
 		}
 	}
 
-	organization := func(name, slug string) (id int64, uuid string) {
-		one(&id, `with account as (insert into public.billing_accounts (uuid, name, created_at, updated_at) values (gen_random_uuid(), $1, now(), now()) returning id)
-			insert into public.organizations (uuid, name, slug, billing_account_id, created_at, updated_at)
-			select gen_random_uuid(), $1, $2, id, now(), now() from account returning id`, name, slug)
-		one(&uuid, `select uuid::text from public.organizations where id = $1`, id)
-
-		return id, uuid
-	}
-	id, uuid := organization("Temporary SDK check", f.slug)
-	_, foreign := organization("Temporary SDK isolation check", f.slug+"-foreign")
-
-	// People reach the portal's API by session, so the checks sign in as an administrator
-	// of the organization. The role grants what the seeded organizations' does.
-	password, email := rand.Text(), f.slug+"@example.test"
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	id, uuid, user, admin, err := newOrganization(ctx, tx, "Temporary SDK check", f.slug)
 	if err != nil {
 		return err
 	}
-	var user, role int64
-	one(&user, `insert into public.users (name, email, password, email_verified_at, created_at, updated_at)
-		values ('Temporary SDK admin', $1, $2, now(), now(), now()) returning id`, email, string(hashed))
-	do(`insert into public.organization_user (organization_id, user_id) values ($1, $2)`, id, user)
-	one(&role, `insert into public.roles (name, guard_name, organization_id, display_name, is_default, created_at, updated_at)
-		values ('organization-admin', 'web', $1, 'Organization administrator', true, now(), now()) returning id`, id)
-	do(`insert into public.role_has_permissions (permission_id, role_id)
-		select permission_id, $1 from public.role_has_permissions where role_id =
-			(select id from public.roles where name = 'organization-admin' and organization_id <> $2 order by id limit 1)`, role, id)
-	do(`insert into public.model_has_roles (role_id, model_type, model_id, organization_id)
-		select $1, model_type, $2, $3 from public.model_has_roles order by role_id limit 1`, role, user, id)
+	_, foreign, err := bareOrganization(ctx, tx, "Temporary SDK isolation check", f.slug+"-foreign")
+	if err != nil {
+		return err
+	}
 
 	devices := make([]string, 3)
 	for i, code := range []string{"one", "two", "private"} {
@@ -291,7 +327,7 @@ func (f *fixture) create(ctx context.Context, telemetry, dashboard bool) error {
 		return failed
 	}
 	f.written = map[string]any{"organization": uuid, "foreign": foreign, "devices": devices, "alert": alert, "workflow": workflowUUID,
-		"admin": map[string]string{"email": email, "password": password}, "telemetry": nil}
+		"admin": admin, "telemetry": nil}
 	if stored != nil {
 		f.written["telemetry"] = stored
 	}
@@ -343,10 +379,15 @@ func (f *fixture) remove(ctx context.Context) error {
 		`delete from device_runtime.telemetry_events where organization_uuid in ` + uuids,
 		`delete from device_runtime.telemetry_outbox where organization_uuid in ` + uuids,
 		`delete from device_runtime.latest where organization_uuid in ` + uuids,
+		`delete from device_runtime.usage_data_points where organization_uuid in ` + uuids,
+		`delete from public.automation_alert_devices where automation_alert_id in (select id from public.automation_alerts where organization_id in ` + organizations + `)`,
 		`delete from public.automation_alerts where organization_id in ` + organizations,
 		`delete from public.automation_deployments where automation_workflow_id in (select id from public.automation_workflows where organization_id in ` + organizations + `)`,
 		`delete from public.automation_workflows where organization_id in ` + organizations,
+		`delete from public.device_configurations where device_id in (select id from public.devices where organization_id in ` + organizations + `)`,
 		`delete from public.devices where organization_id in ` + organizations,
+		`delete from public.device_profile_artifacts where device_profile_id in (select id from public.device_profiles where organization_id in ` + organizations + `)`,
+		`delete from public.device_profiles where organization_id in ` + organizations,
 		`delete from public.activity_log where organization_id in ` + organizations + ` or causer_type like '%User' and causer_id in ` + person,
 		`delete from public.model_has_roles where organization_id in ` + organizations,
 		`delete from public.organization_user where organization_id in ` + organizations,

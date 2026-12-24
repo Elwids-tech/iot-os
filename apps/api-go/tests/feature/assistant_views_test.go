@@ -122,10 +122,19 @@ func Test_assistant_shows_a_comparison(t *testing.T) {
 		t.Errorf("the second reply shows %+v", views[4:])
 	}
 
+	// One reading over one period has its figures too, with its chart.
+	alone := provider.writes(ask(t, admin, talk, "What was the average on the 1st?", nil),
+		said{calls: compare(map[string]any{"series": periods(reading, "2026-01-01", "2026-01-02")}), in: 10, out: 5}, said{text: "8.25 kW. [guide:none]", in: 10, out: 5})
+	views, _ = viewsIn(t, admin, talk)
+	answered := provider.results(1)
+	if alone.Status != "completed" || strings.Contains(answered[len(answered)-1], "difference") || len(views) != 9 || views[7].Kind != "panel" || views[8].Kind != "comparison" {
+		t.Errorf("one reading answered %q and shows %+v", answered[len(answered)-1], views[7:])
+	}
+
 	// Access lost after the reply: the title stays, and nothing of what it showed.
 	exec(t, client, `update public.devices set organization_id = (select id from public.organizations where slug <> 'acme-manufacturing' order by id limit 1) where uuid = ?::uuid`, boardMeter)
 	views, _ = viewsIn(t, admin, talk)
-	if len(views) != 7 || views[0].Definition != nil || views[1].Definition != nil || views[0].Title == "" {
+	if len(views) != 9 || views[0].Definition != nil || views[1].Definition != nil || views[0].Title == "" {
 		t.Errorf("without the device the views are %+v", views)
 	}
 

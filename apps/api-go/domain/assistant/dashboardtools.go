@@ -41,11 +41,14 @@ const (
 	maxPanelsAtOnce = 12
 )
 
+// dashboardPeriods are the time ranges a dashboard may open with, all of which end now.
+var dashboardPeriods = []string{"15m", "1h", "6h", "24h", "7d", "30d"}
+
 const (
 	listDashboardsText = "List dashboards the person may open, newest change first. Use it to find one they name. Answers with names, revisions, how many devices each shows and may_edit."
 	getDashboardText   = "Read one dashboard: its name, revision, panels with their ids, types, titles and readings, whether the person may change it, and how many others can open it. Read it before you change it."
 	saveDashboardText  = `Save a new dashboard for the person, or change one. A new one opens only for them until they share it. You name what each panel shows; the platform builds the panels, places them and checks everything.
-New: give name and panels. Change: give dashboard_uuid and the revision you read, then only what changes: panels to add, panels with a panel_id to change (give what differs), remove_panels, or a new name. What you do not mention stays. A copy of a dashboard the person may open but not change: give copy_of and name.
+New: give name and panels, and the period this conversation showed. Change: give dashboard_uuid and the revision you read, then only what changes: panels to add, panels with a panel_id to change (give what differs), remove_panels, or a new name. What you do not mention stays. A copy of a dashboard the person may open but not change: give copy_of and name.
 It answers saved, needs_confirmation (others can open it: the person confirms below your answer, and nothing is saved before that) or given_to_editor (the person has it open with unsaved changes: they add the panels to their draft).`
 )
 
@@ -58,6 +61,10 @@ func dashboardToolsOf(a *workspaceReply) []tool {
 	for _, bucket := range dashboards.Buckets() {
 		buckets = append(buckets, bucket)
 	}
+	periods := php.List{}
+	for _, period := range dashboardPeriods {
+		periods = append(periods, period)
+	}
 	text := func(description string) *php.Object { return object("description", description, "type", "string") }
 	reading := object("type", "object", "properties", object("device_uuid", object("type", "string", "format", "uuid"),
 		"parameter_uuid", object("description", "A reading of that device, from get_device_health.", "type", "string", "format", "uuid")),
@@ -65,7 +72,7 @@ func dashboardToolsOf(a *workspaceReply) []tool {
 	panel := object("type", "object", "properties", object(
 		"panel_id", text("The panel to change, from get_dashboard. Leave out to add one."),
 		"title", text("What it shows, in the person's language, without figures."),
-		"type", object("description", "status: the latest values. gauge: up to 4 numbers on a scale. timeseries: numbers of one unit over time. consumption: what up to 4 counters used in each bucket. table: values in rows. controls: writable values the person can set. state_history: on/off or named states over time. color_history: colours over time. Leave out for the one that fits best.",
+		"type", object("description", "status: the latest values. gauge: up to 4 numbers on a scale. timeseries: numbers of one unit over time, and the one for a comparison this conversation showed. consumption: what up to 4 counters used in each bucket. table: the latest values in rows. controls: writable values the person can set. state_history: on/off or named states over time. color_history: colours over time. Leave out for the one that fits best.",
 			"enum", kinds, "type", "string"),
 		"readings", object("type", "array", "minItems", 1, "maxItems", 20, "items", reading),
 		"bucket", object("description", "consumption only: the step of its bars. Leave out for automatic.", "enum", buckets, "type", "string")))
@@ -84,6 +91,8 @@ func dashboardToolsOf(a *workspaceReply) []tool {
 				"revision", object("description", "The revision you read. Required with dashboard_uuid.", "type", "integer"),
 				"copy_of", object("description", "For a new one that starts as a copy of this dashboard.", "type", "string", "format", "uuid"),
 				"name", text("The dashboard's name. Required for a new one."),
+				"period", object("description", "New dashboards only: the time range it opens with, which ends now. The length of the period the person named or this conversation showed. Leave out when there was none.",
+					"enum", periods, "type", "string"),
 				"panels", object("type", "array", "maxItems", maxPanelsAtOnce, "items", panel),
 				"remove_panels", object("description", "The ids of panels to remove.", "type", "array", "items", object("type", "string")),
 				"left_out", object("description", "Each part of what the person asked for, or of what this conversation showed and they want kept, that no panel shows, in their language: a percentage difference, a running time from a limit, a ranking. An empty list when nothing is left out.",
@@ -108,7 +117,7 @@ func (a *workspaceReply) onDashboards(name string, run reads) func(context.Conte
 		if refused != "" {
 			return refused, nil
 		}
-		encoded := enveloped(result)
+		encoded := enveloped(result, "")
 		if len(encoded) > maxReadCharacters {
 			return codedRefusal("too_large", "The dashboard is too large to read here. The person can change it in the portal."), nil
 		}
@@ -209,6 +218,7 @@ func (a *workspaceReply) saveDashboard(ctx context.Context, in *access.Context, 
 	invalid := rules.Validate(arguments, [][2]string{
 		{"dashboard_uuid", "nullable|uuid"}, {"revision", "required_with:dashboard_uuid|nullable|integer|min:1"}, {"copy_of", "nullable|uuid"},
 		{"name", "required_without:dashboard_uuid|nullable|string|max:120"},
+		{"period", "nullable|in:" + strings.Join(dashboardPeriods, ",")},
 		{"panels", "nullable|array|max:" + strconv.Itoa(maxPanelsAtOnce)}, {"panels.*", "array:panel_id,title,type,readings,bucket"},
 		{"panels.*.panel_id", "nullable|string|max:100"}, {"panels.*.title", "nullable|string|max:120"},
 		{"panels.*.type", "nullable|in:" + strings.Join(dashboards.ParameterPanels, ",")},
@@ -303,6 +313,17 @@ func (a *workspaceReply) changed(ctx context.Context, in *access.Context, argume
 		if from.Defaults != nil {
 			document.Set("defaults", from.Defaults)
 		}
+	}
+	if period := text("period"); period != "" {
+		if board != nil {
+			return nil, invalidArgument("period", "Only a new dashboard is given a period. The person sets this one's with its time range, and saves it."), nil
+		}
+		defaults, _ := php.ObjectOf(document.Values["defaults"])
+		if defaults == nil {
+			defaults = dashboards.Defaults()
+		}
+		defaults.Set("range", object("mode", "relative", "preset", period))
+		document.Set("defaults", defaults)
 	}
 	at := func(id string) int {
 		return slices.IndexFunc(panels, func(panel *php.Object) bool { return rules.String(panel.Values["id"]) == id })

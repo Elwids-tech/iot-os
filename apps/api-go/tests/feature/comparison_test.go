@@ -330,7 +330,7 @@ func Test_comparison_refusals(t *testing.T) {
 		}
 	}
 	series := func(all ...any) map[string]any { return map[string]any{"series": all} }
-	refused(422, "series", 0, series(one))
+	refused(422, "series", 0, series())
 	refused(422, "series", 0, series(one, two, c.one(meterTri, powerReading), c.one(pumpOne, pressureReading), c.one(pumpTwo, pressureReading)))
 	refused(422, "already in the comparison", 0, series(one, one))
 	refused(422, "over one period, or one reading over several", 0, series(one, earlier))
@@ -438,14 +438,17 @@ func Test_comparison_agent_tool(t *testing.T) {
 	if compared.failed || compared.Data["kind"] != "number" || len(list(t, compared.Data["figures"])) != 4 {
 		t.Fatalf("compared: %+v", compared)
 	}
-	if refused := agent.call("compare_measurements", map[string]any{"series": []any{one}}); !refused.failed || refused.Error.Code != "invalid_input" {
-		t.Errorf("one series: %+v", refused)
+	if refused := agent.call("compare_measurements", map[string]any{"series": []any{}}); !refused.failed || refused.Error.Code != "invalid_input" {
+		t.Errorf("no series: %+v", refused)
+	}
+	if alone := agent.call("compare_measurements", map[string]any{"series": []any{one}}); alone.failed || len(list(t, alone.Data["figures"])) != 4 {
+		t.Errorf("one series: %+v", alone)
 	}
 	if refused := agent.call("compare_measurements", map[string]any{"series": []any{one, c.one(harbourMtr, powerReading)}}); refused.Error.Code != "not_found" {
 		t.Errorf("a device elsewhere: %+v", refused)
 	}
 	recorded := value[string](t, c.client, `select string_agg(a::text, E'\n' order by a.id) from public.agent_activity a where a::text like '%compare_measurements%'`)
-	if lines := strings.Split(recorded, "\n"); len(lines) != 3 || !strings.Contains(lines[0], pumpOne) || !strings.Contains(lines[0], pumpTwo) {
+	if lines := strings.Split(recorded, "\n"); len(lines) != 4 || !strings.Contains(lines[0], pumpOne) || !strings.Contains(lines[0], pumpTwo) {
 		t.Errorf("recorded %s", recorded)
 	}
 }

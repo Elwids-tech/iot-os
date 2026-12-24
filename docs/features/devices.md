@@ -571,7 +571,7 @@ inputs.
 
 ### Comparing readings
 
-`POST measurements/comparison` compares two to four readings over one period, or one
+`POST measurements/comparison` compares one to four readings over one period, or one
 reading over two to four periods, and answers finished figures with the difference and
 percentage of the second against the first (spec 045,
 [`comparison.go`](../../apps/api-go/domain/devices/comparison.go)). Everything compared has

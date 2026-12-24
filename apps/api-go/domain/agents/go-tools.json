@@ -183,13 +183,13 @@
         {
             "name": "compare_measurements",
             "title": "Compare Measurements",
-            "description": "Compare 2 to 4 readings over one period, or one reading over 2 to 4 periods. Answers finished figures, so nothing needs calculating: for numbers the average, lowest and highest, and with a limit the time above and below it, the averages on each side and how often it rose above; for counters the total and the average, highest and lowest bucket; for states the time in each. Two series also give the difference and percentage, the second against the first. All must be of one unit and one kind. Read the notes before drawing a conclusion: they say when a series covers little of its period or two averages differ.",
+            "description": "Finished figures for a period: of one reading, of up to 4 readings over one period, or of one reading over up to 4 periods. Answers them, so nothing needs calculating: for numbers the average, lowest and highest, and with a limit the time above and below it, the averages on each side and how often it rose above; for counters the total and the average, highest and lowest bucket; for states the time in each. Two series also give the difference and percentage, the second against the first. All must be of one unit and one kind. Read the notes before drawing a conclusion: they say when a series covers little of its period or two averages differ.",
             "inputSchema": {
                 "properties": {
                     "series": {
-                        "description": "What to compare, the baseline first.",
+                        "description": "One reading over one period, or what to compare with the baseline first.",
                         "type": "array",
-                        "minItems": 2,
+                        "minItems": 1,
                         "maxItems": 4,
                         "items": {
                             "type": "object",

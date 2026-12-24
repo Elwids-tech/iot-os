@@ -50,7 +50,7 @@ otherwise use up the message limit. POST because the request is a document; it c
  "limit": 8, "bucket": "1d"}
 ```
 
-- 2 to 4 series: readings over one period, or one reading of one device over several. The same
+- 1 to 4 series: readings over one period, or one reading of one device over several. The same
   reading and period twice is refused.
 - All of one unit and one kind (number, counter or state), or 422 naming the ones that
   differ. `limit` is for numbers, `bucket` (`1h`, `1d`, `1w`, `1mo`, `1y`; a day when left

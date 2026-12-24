@@ -1605,3 +1605,14 @@ The portal is a progressive web app (spec 033,
   refuses both. IPv4-mapped IPv6 addresses are a second trap: the adapter service reads
   `::ffff:127.0.0.1` as IPv4 but `::ffff:7f00:1` as IPv6. `::ffff:0:0/96` is never
   reachable in both the API and the adapter service.
+- **The portal's browser tests take `127.0.0.1:8001` over while they run.** Playwright in
+  `apps/portal` listens there, in front of the development API that Docker publishes on every
+  address, so a script against `127.0.0.1:8001` gets `other side closed` with nothing in the
+  API's log. Another worktree's run does the same. Use `http://[::1]:8001`;
+  `lsof -nP -iTCP:8001 -sTCP:LISTEN` shows who listens.
+- **`gpt-5.4-mini` does not reason unless asked.** Left out, `reasoning.effort` is `none`, and the general assistant then gave the latest value as an average and said that
+  there was no history without looking. Every agent sends `low`
+  ([research R13](../../specs/045-unified-assistant/research.md)).
+- **Do not give a model an example figure it could repeat.** The assistant's instructions
+  said to write an age as "42 days ago", and an answer then called a reading of three days
+  ago "42 days old". Give the value in words with the result instead (`agesIn`).
