@@ -24,8 +24,8 @@
 
 - [x] User scenarios cover primary flows
 - [x] The first slice is useful alone and says what it leaves out
-- [ ] Decision record for keeping issued editions beyond retention (with the plan)
-- [ ] Decision record for own agents saving report drafts (with the plan)
+- [x] Decision record for keeping issued editions beyond retention (ADR-071)
+- [x] Decision record for own agents saving report drafts (ADR-070)
 
 ## Notes
 

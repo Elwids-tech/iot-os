@@ -665,7 +665,7 @@ plan's to choose):
 
 **Recommended: A.** A report needs three chart kinds, not the portal's whole range, and must run
 on a schedule on a single small server. A one-page trial with the current library (line with
-limit and gap, bars for two periods, key figures, table) made a 43 KB file with sharp charts.
+limit and gap, bars for two periods, key figures, table) made a 48 KB file with sharp charts.
 To limit drift, the preview before issuing shows the PDF's own pages, and one set of
 fixtures gives both drawings the same values, gaps and axis limits.
 
@@ -686,6 +686,9 @@ editable chart proves too hard, that kind alone falls back to a picture. Present
 browser adds nothing that opening the PDF full screen does not.
 
 ### For the plan to settle
+
+Settled on 2026-12-24 in the [plan](plan.md): ADR-070 to ADR-072, and
+[research](research.md) R4 (files are stored) and R12 (the existing provider code).
 
 - Decision records: own agents saving report drafts directly, which extends ADR-064 and the one
   exception in principle V beyond dashboards; issued editions and retention;
