@@ -1626,6 +1626,12 @@ The portal is a progressive web app (spec 033,
   of tools that tend to come last, and do not rely on it
   ([assistant](../features/assistant.md)). `gpt-5.4-mini` did neither, so check each
   provider the platform offers ([research R13](../../specs/045-unified-assistant/research.md)).
+- **Claude refuses its own thinking once the instructions change.** From Sonnet 5.5 and Opus
+  5.5 a thinking block is valid only under the instructions, tools and earlier messages it
+  was written under; otherwise the whole request gets a 400, "Invalid `signature` in
+  `thinking` block". A reply that goes on after an approval is given new instructions, as
+  they tell of the workspace, so `withoutThinking` leaves those blocks out. The scripted
+  Claude of the feature tests refuses them the same way.
 - **Do not give a model an example figure it could repeat.** The assistant's instructions
   said to write an age as "42 days ago", and an answer then called a reading of three days
   ago "42 days old". Give the value in words with the result instead (`agesIn`).

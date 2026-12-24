@@ -1,11 +1,13 @@
 package feature_test
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +21,8 @@ import (
 type said struct {
 	text  string
 	calls []called
+	// thinks starts the answer with a thinking block, as Claude's.
+	thinks bool
 	// in and out are the tokens, read and write those of the input the provider kept.
 	in, out, read, write int
 	// broken ends the answer, after its text, with a failure of this kind.
@@ -89,6 +93,14 @@ func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+	if thought := thoughtUnder(asked); strings.Contains(r.URL.Path, "anthropic") && slices.ContainsFunc(thoughts(asked["messages"]), func(each string) bool { return each != thought }) {
+		// Claude's answer to thinking that was written under other instructions or tools.
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"Invalid signature in thinking block."}}`)
+
+		return
+	}
 	step := s.steps[0]
 	s.steps = s.steps[1:]
 	if step.first != nil {
@@ -105,6 +117,12 @@ func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		event("message_start", map[string]any{"message": map[string]any{"id": fmt.Sprint("msg_", n), "type": "message", "role": "assistant", "model": asked["model"], "content": []any{},
 			"usage": map[string]any{"input_tokens": step.in, "cache_creation_input_tokens": step.write, "cache_read_input_tokens": step.read, "output_tokens": 1}}})
 		at := 0
+		if step.thinks {
+			event("content_block_start", map[string]any{"index": at, "content_block": map[string]any{"type": "thinking", "thinking": "", "signature": ""}})
+			event("content_block_delta", map[string]any{"index": at, "delta": map[string]any{"type": "signature_delta", "signature": thoughtUnder(asked)}})
+			event("content_block_stop", map[string]any{"index": at})
+			at++
+		}
 		if step.text != "" {
 			event("content_block_start", map[string]any{"index": at, "content_block": map[string]any{"type": "text", "text": ""}})
 			for _, piece := range pieces(step.text) {
@@ -166,6 +184,29 @@ func (s *scripted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	event("response.completed", map[string]any{"response": map[string]any{"id": fmt.Sprint("resp_", n), "object": "response", "status": "completed", "model": asked["model"], "output": output,
 		"usage": map[string]any{"input_tokens": step.in, "output_tokens": step.out, "input_tokens_details": map[string]any{"cached_tokens": step.read}, "output_tokens_details": map[string]any{"reasoning_tokens": 0}}}})
+}
+
+// thoughtUnder is the signature of what is thought under a request's instructions and tools.
+func thoughtUnder(asked map[string]any) string {
+	under, _ := json.Marshal([]any{asked["system"], asked["tools"]})
+
+	return fmt.Sprintf("%x", sha256.Sum256(under))
+}
+
+// thoughts are the signatures of the thinking a request sends back.
+func thoughts(messages any) []string {
+	var found []string
+	list, _ := messages.([]any)
+	for _, message := range list {
+		blocks, _ := message.(map[string]any)["content"].([]any)
+		for _, block := range blocks {
+			if block, isBlock := block.(map[string]any); isBlock && block["type"] == "thinking" {
+				found = append(found, fmt.Sprint(block["signature"]))
+			}
+		}
+	}
+
+	return found
 }
 
 // pieces are a text as a provider streams it: a few characters at a time.

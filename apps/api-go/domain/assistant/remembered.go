@@ -673,6 +673,17 @@ func withoutReplay(steps []storedStep) []storedStep {
 	return out
 }
 
+// withoutThinking is Claude's output without its thinking. Claude refuses a thinking block
+// when the instructions, tools or earlier messages differ from those it was written under,
+// and the instructions tell of the workspace as it is now, which an approval has changed.
+func withoutThinking(blocks php.List) php.List {
+	return slices.DeleteFunc(slices.Clone(blocks), func(block php.Value) bool {
+		kind := lookup(block, "type")
+
+		return kind == "thinking" || kind == "redacted_thinking"
+	})
+}
+
 // forgetReplay drops the provider's own output from the paused rows: once the
 // conversation has moved on it is never sent again.
 func (m *memory) forgetReplay(ctx context.Context) error {
