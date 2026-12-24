@@ -72,18 +72,18 @@ func Test_assistant_reply_runs_out_of_time(t *testing.T) {
 	// The job has 15 seconds more than the reply.
 	ctx, stop := context.WithTimeout(client.Context(), 15*time.Second+600*time.Millisecond)
 	defer stop()
-	provider.steps = []said{{text: "Looking.", calls: []called{{"search_guides", map[string]any{"query": "devices"}}}, in: 1000, out: 10},
+	provider.steps = []said{{text: "There are two ways.\n\nLooking.", calls: []called{{"search_guides", map[string]any{"query": "devices"}}}, in: 1000, out: 10},
 		{text: "Late.", first: func() { time.Sleep(900 * time.Millisecond) }}}
 	if err := (assistant.RunAssistant{Run: reply.id}).Handle(ctx); err != nil {
 		t.Fatal(err)
 	}
 	left := provider.left(reply.id)
-	if left.Status != "failed" || left.Code != "assistant.out_of_time" || !strings.Contains(left.Message, "ran out of time") || left.Answer != "Looking." || left.Cost < 0.0007 {
+	if left.Status != "failed" || left.Code != "assistant.out_of_time" || !strings.Contains(left.Message, "ran out of time") || left.Answer != "There are two ways.\n\nLooking." || left.Cost < 0.0007 {
 		t.Errorf("the reply is %+v", left)
 	}
 	// The next one knows how far it got.
 	provider.writes(ask(t, admin, talk, "Go on", nil), said{text: "Here.", in: 10, out: 5})
-	if !strings.Contains(provider.raw[0], "Looking.") {
+	if !strings.Contains(provider.raw[0], "There are two ways.") {
 		t.Errorf("the next reply was sent %s", provider.raw[0])
 	}
 }

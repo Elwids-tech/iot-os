@@ -29,6 +29,63 @@ func citedIn(t *testing.T, left replied) citedAnswer {
 	return answer
 }
 
+// A model may write itself a note before it looks something up. That is no part of the
+// answer, and is not shown. An answer it writes again after a tool counts once, as it was
+// written last.
+func Test_assistant_general_reply_leaves_out_notes(t *testing.T) {
+	client, provider := scriptedTalks(t, nil)
+	admin := signedInPerson(t, client, "admin@example.test")
+	talk := talkTo(t, admin)
+	streamed := func(run string) string {
+		return value[string](t, client, `select coalesce(string_agg(payload->>'delta', '' order by id), '') from public.assistant_events where run_id = ?::uuid and type = 'text_delta'`, run)
+	}
+	guides := []called{{"search_guides", map[string]any{"query": "add a device"}}}
+	missing := []called{{"record_unmet", map[string]any{"wanted": "Make coffee", "nearest": "Nothing yet"}}}
+	answer := said{text: "Open **Devices**. [guide:none]", in: 10, out: 5}
+	long := "Devices are added in two ways.\n\nI will look up which."
+
+	for name, one := range map[string]struct {
+		steps []said
+		want  string
+		// shown is what was streamed, when that is not the answer.
+		shown string
+	}{
+		"a note before a lookup":         {steps: []said{{text: "Same profile, so check the other; use its uuid.", calls: guides, in: 10, out: 5}, answer}, want: "Open **Devices**."},
+		"notes before two lookups":       {steps: []said{{text: "First the one.", calls: guides, in: 10, out: 5}, {text: "Then the other.", calls: guides, in: 10, out: 5}, answer}, want: "Open **Devices**."},
+		"an answer again after an offer": {steps: []said{{text: "It cannot do that yet.", calls: missing, in: 10, out: 5}, answer}, want: "Open **Devices**."},
+		"nothing more after an offer":    {steps: []said{{text: "It cannot do that yet.", calls: missing, in: 10, out: 5}, {in: 10, out: 5}}, want: "It cannot do that yet."},
+		"a long answer again":            {steps: []said{{text: long, calls: missing, in: 10, out: 5}, answer}, want: "Open **Devices**.", shown: long},
+		"nothing more after a long one":  {steps: []said{{text: long, calls: missing, in: 10, out: 5}, {in: 10, out: 5}}, want: long},
+		"an answer of a single line":     {steps: []said{answer}, want: "Open **Devices**."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			reply := ask(t, admin, talk, "How do I add a device?", nil)
+			left := provider.writes(reply, one.steps...)
+			if left.Status != "completed" || left.Answer != one.want {
+				t.Errorf("the reply is %+v, not %q", left, one.want)
+			}
+			if one.shown == "" {
+				one.shown = one.want
+			}
+			if text := streamed(reply.id); text != one.shown {
+				t.Errorf("the person was streamed %q", text)
+			}
+		})
+	}
+}
+
+// A reply that breaks off keeps the answer it had begun, without the note before it.
+func Test_assistant_general_reply_breaks_off(t *testing.T) {
+	client, provider := scriptedTalks(t, nil)
+	admin := signedInPerson(t, client, "admin@example.test")
+	reply := ask(t, admin, talkTo(t, admin), "How do I add a device?", nil)
+	left := provider.writes(reply, said{text: "Check the guides first.", calls: []called{{"search_guides", map[string]any{"query": "add a device"}}}, in: 10, out: 5},
+		said{text: "Open Dev", broken: "invalid_request_error"})
+	if left.Status != "failed" || left.Answer != "Open Dev" {
+		t.Errorf("the reply is %+v", left)
+	}
+}
+
 // The general assistant answers from the guides the person may read, and names them.
 func Test_assistant_general_reply_cites_the_guides(t *testing.T) {
 	client, provider := scriptedTalks(t, nil)

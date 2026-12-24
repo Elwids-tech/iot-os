@@ -1617,6 +1617,15 @@ The portal is a progressive web app (spec 033,
 - **`gpt-5.4-mini` does not reason unless asked.** Left out, `reasoning.effort` is `none`, and the general assistant then gave the latest value as an average and said that
   there was no history without looking. Every agent sends `low`
   ([research R13](../../specs/045-unified-assistant/research.md)).
+- **Claude's text between two tool calls does not arrive.** On Sonnet 5.5 and Opus 5.5 it
+  comes back as a [progress update](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates),
+  a thinking block that is empty by default. An answer written before a last call
+  (`record_unmet`, `offer_tour`) was lost, and people got only "I've also drafted a feature
+  request". Text before the first call does arrive, so notes to itself appeared in answers.
+  Tell the model that only what follows its last tool is shown, say it again in the results
+  of tools that tend to come last, and do not rely on it
+  ([assistant](../features/assistant.md)). `gpt-5.4-mini` did neither, so check each
+  provider the platform offers ([research R13](../../specs/045-unified-assistant/research.md)).
 - **Do not give a model an example figure it could repeat.** The assistant's instructions
   said to write an age as "42 days ago", and an answer then called a reading of three days
   ago "42 days old". Give the value in words with the result instead (`agesIn`).

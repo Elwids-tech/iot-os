@@ -50,6 +50,9 @@ type automationReply struct {
 	// While correcting, the answer is written again and what it streams is not shown.
 	unconfirmed []string
 	correcting  bool
+	// called is whether the step ended in a tool, and lookedUp whether that was a lookup.
+	called   bool
+	lookedUp bool
 }
 
 // workerAccess is AssistantAccess::conversation in the worker: the conversation's

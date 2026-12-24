@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,6 +96,7 @@ func (a *workspaceReply) recorded(t tool) tool {
 				return "", err
 			}
 		}
+		a.called, a.lookedUp = a.called || t.Name != switchToolName, a.lookedUp || slices.Contains(lookups, t.Name)
 		started := time.Now()
 		answer, failure := run(ctx, arguments)
 		outcome, reason := outcomeOf(answer, failure)
