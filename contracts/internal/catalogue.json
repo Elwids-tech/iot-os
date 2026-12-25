@@ -186,5 +186,62 @@
     "consumer_tests": [
       "apps/api-go/tests/feature/gate_test.go"
     ]
+  },
+  {
+    "id": "device.thresholds.v1",
+    "group": "control",
+    "schema": "internal/control/device.thresholds.v1.schema.json",
+    "producer": "control_plane",
+    "consumer": "runtime",
+    "dedup": "uuid",
+    "fences": [
+      "revision"
+    ],
+    "reading": "tolerant",
+    "live_check": "none",
+    "producer_tests": [
+      "apps/api-go/tests/feature/shared_contracts_test.go"
+    ],
+    "consumer_tests": [
+      "services/runtime/internal/app/thresholds_test.go"
+    ]
+  },
+  {
+    "id": "device.thresholds.applied.v1",
+    "group": "event",
+    "schema": "internal/events/device.thresholds.applied.v1.schema.json",
+    "producer": "runtime",
+    "consumer": "control_plane",
+    "dedup": "uuid",
+    "fences": [
+      "revision"
+    ],
+    "reading": "tolerant",
+    "live_check": "none",
+    "producer_tests": [
+      "services/runtime/internal/storage/thresholds_integration_test.go"
+    ],
+    "consumer_tests": [
+      "apps/api-go/tests/feature/shared_contracts_test.go"
+    ]
+  },
+  {
+    "id": "threshold.transition.v1",
+    "group": "event",
+    "schema": "internal/events/threshold.transition.v1.schema.json",
+    "producer": "runtime",
+    "consumer": "control_plane",
+    "dedup": "uuid",
+    "fences": [
+      "sequence"
+    ],
+    "reading": "tolerant",
+    "live_check": "none",
+    "producer_tests": [
+      "services/runtime/internal/storage/thresholds_integration_test.go"
+    ],
+    "consumer_tests": [
+      "apps/api-go/tests/feature/shared_contracts_test.go"
+    ]
   }
 ]

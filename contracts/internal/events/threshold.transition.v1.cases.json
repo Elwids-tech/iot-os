@@ -1,0 +1,167 @@
+[
+  {
+    "description": "raised at warning",
+    "valid": true,
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a3",
+      "type": "threshold.transition.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "set_uuid": "48000000-0000-4000-8000-000000000010",
+        "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+        "condition": "above",
+        "episode": 1798200001,
+        "sequence": 1,
+        "transition": "raised",
+        "level": "warning",
+        "value": 6.5,
+        "observed_at": "2026-12-25T10:05:00Z"
+      }
+    }
+  },
+  {
+    "description": "an on/off reading gets worse",
+    "valid": true,
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a3",
+      "type": "threshold.transition.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "set_uuid": "48000000-0000-4000-8000-000000000010",
+        "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+        "condition": "value",
+        "episode": 1798200001,
+        "sequence": 2,
+        "transition": "worsened",
+        "level": "critical",
+        "value": true,
+        "observed_at": "2026-12-25T10:05:00Z"
+      }
+    }
+  },
+  {
+    "description": "ended because the thresholds changed, with no reading",
+    "valid": true,
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a3",
+      "type": "threshold.transition.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "set_uuid": "48000000-0000-4000-8000-000000000010",
+        "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+        "condition": "above",
+        "episode": 1798200001,
+        "sequence": 3,
+        "transition": "ended",
+        "level": "normal",
+        "value": null,
+        "observed_at": "2026-12-25T10:05:00Z",
+        "reason": "thresholds_changed"
+      }
+    }
+  },
+  {
+    "description": "an unknown transition",
+    "valid": false,
+    "error": {
+      "keyword": "enum",
+      "instance_location": "/payload/transition"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a3",
+      "type": "threshold.transition.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "set_uuid": "48000000-0000-4000-8000-000000000010",
+        "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+        "condition": "above",
+        "episode": 1798200001,
+        "sequence": 1,
+        "transition": "muted",
+        "level": "warning",
+        "value": 6.5,
+        "observed_at": "2026-12-25T10:05:00Z"
+      }
+    }
+  },
+  {
+    "description": "no episode",
+    "valid": false,
+    "error": {
+      "keyword": "required",
+      "instance_location": "/payload"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a3",
+      "type": "threshold.transition.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "set_uuid": "48000000-0000-4000-8000-000000000010",
+        "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+        "condition": "above",
+        "sequence": 1,
+        "transition": "raised",
+        "level": "warning",
+        "value": 6.5,
+        "observed_at": "2026-12-25T10:05:00Z"
+      }
+    }
+  },
+  {
+    "description": "sequence zero",
+    "valid": false,
+    "error": {
+      "keyword": "minimum",
+      "instance_location": "/payload/sequence"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a3",
+      "type": "threshold.transition.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "set_uuid": "48000000-0000-4000-8000-000000000010",
+        "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+        "condition": "above",
+        "episode": 1798200001,
+        "sequence": 0,
+        "transition": "raised",
+        "level": "warning",
+        "value": 6.5,
+        "observed_at": "2026-12-25T10:05:00Z"
+      }
+    }
+  },
+  {
+    "description": "a label added by a newer runtime",
+    "valid": false,
+    "tolerant_valid": true,
+    "error": {
+      "keyword": "additionalProperties",
+      "instance_location": "/payload"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a3",
+      "type": "threshold.transition.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "set_uuid": "48000000-0000-4000-8000-000000000010",
+        "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+        "condition": "above",
+        "episode": 1798200001,
+        "sequence": 1,
+        "transition": "raised",
+        "level": "warning",
+        "value": 6.5,
+        "observed_at": "2026-12-25T10:05:00Z",
+        "label": "Warm"
+      }
+    }
+  }
+]

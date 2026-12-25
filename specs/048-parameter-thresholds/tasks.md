@@ -86,11 +86,11 @@ affected containers and check the running app.
 
 **Independent Test**: quickstart 1, an older dashboard.
 
-- [ ] T024 [P] [US7] Tests that a panel's own ranges become a definition keeping names, colours and starting values, a preset colour keeping its level and any other counting as normal, with alerting off, in apps/portal/src/thresholds/convert.test.ts
-- [ ] T025 [US7] **Use for this reading** under a panel's own ranges: every device of the profile or this one, neither preselected; names; no level or alert asked; says it saves at once, what it replaces and which alerts would stop; only with `Threshold.manage`; in apps/portal/src/thresholds/PanelThresholds.tsx and convert.ts
-- [ ] T026 [US7] Say when a panel's own ranges differ from the parameter's; browser test in apps/portal/e2e/thresholds.spec.ts
-- [ ] T081 [US7] Lay the editor out as a table, one row per range or value (FR-049), and open it from a panel in a wide dialog instead of a new tab, in apps/portal/src/thresholds/ThresholdEditor.tsx, ProfileThresholds.tsx and PanelThresholds.tsx; browser test
-- [ ] T082 [US8] Take the number of devices off the assistant's proposal card, in apps/portal/src/assistant/content/ThresholdsProposal.tsx and apps/portal/e2e/assistant.spec.ts
+- [x] T024 [P] [US7] Tests that a panel's own ranges become a definition keeping names, colours and starting values, a preset colour keeping its level and any other counting as normal, with alerting off, in apps/portal/src/thresholds/convert.test.ts
+- [x] T025 [US7] **Use for this reading** under a panel's own ranges: every device of the profile or this one, neither preselected; names; no level or alert asked; says it saves at once, what it replaces and which alerts would stop; only with `Threshold.manage`; in apps/portal/src/thresholds/PanelThresholds.tsx and convert.ts
+- [x] T026 [US7] Say when a panel's own ranges differ from the parameter's; browser test in apps/portal/e2e/thresholds.spec.ts
+- [x] T081 [US7] Lay the editor out as a table, one row per range or value (FR-049), and open it from a panel in a wide dialog instead of a new tab, in apps/portal/src/thresholds/ThresholdEditor.tsx, ProfileThresholds.tsx and PanelThresholds.tsx; browser test
+- [x] T082 [US8] Take the number of devices off the assistant's proposal card, in apps/portal/src/assistant/content/ThresholdsProposal.tsx and apps/portal/e2e/assistant.spec.ts
 
 ## Phase 5: US2 and US4 (PR 4, runtime: documents and evaluator)
 
@@ -98,14 +98,14 @@ affected containers and check the running app.
 
 **Independent Test**: the fixtures, and a simulator against a hand-sent document.
 
-- [ ] T027 [P] [US2] Schemas, fixtures and cases for `device.thresholds.v1`, `device.thresholds.applied.v1` and `threshold.transition.v1`, and `thresholds` in the state snapshot, in contracts/internal/ and catalogue.json
-- [ ] T028 [P] [US2] Shared cases of evaluation.md (SC-002's cycle, straight to critical, margin, below and above, a gap inside a hold, historical and out of order readings, a changed definition) in contracts/thresholds/v1/
-- [ ] T029 [US2] [US4] The evaluator, pure, with timers, margin, pause on silence and re-judging, in services/runtime/internal/thresholds/evaluator.go and evaluator_test.go
-- [ ] T030 [US2] Tables `device_thresholds` and `threshold_states` in services/runtime/internal/storage/schema.sql and thresholds.go
-- [ ] T031 [US2] Reader `threshold-evaluator-v1`, skipping devices without thresholds before the database, and the hold tick that runs only without backlog, in services/runtime/internal/app/thresholds.go
-- [ ] T032 [US2] Take the control message and the snapshot, acknowledge, and write transitions to the outbox, in services/runtime/internal/app/application.go
-- [ ] T033 [US2] Integration tests: restart keeps timers and level, redelivery changes nothing, an older revision is ignored, in services/runtime/internal/storage/thresholds_integration_test.go
-- [ ] T034 [US2] Measure the second reader with the simulators and record the figures in specs/048-parameter-thresholds/research.md
+- [x] T027 [P] [US2] Schemas, fixtures and cases for `device.thresholds.v1`, `device.thresholds.applied.v1` and `threshold.transition.v1`, and `thresholds` in the state snapshot, in contracts/internal/ and catalogue.json
+- [x] T028 [P] [US2] Shared cases of evaluation.md (SC-002's cycle, straight to critical, margin, below and above, a gap inside a hold, historical and out of order readings, a changed definition) in contracts/thresholds/v1/
+- [x] T029 [US2] [US4] The evaluator, pure, with timers, margin, pause on silence and re-judging, in services/runtime/internal/thresholds/evaluator.go and evaluator_test.go
+- [x] T030 [US2] Tables `device_thresholds` and `threshold_states` in services/runtime/internal/storage/schema.sql and thresholds.go
+- [x] T031 [US2] Reader `threshold-evaluator-v1`, skipping devices without thresholds before the database, and the hold tick that runs only without backlog, in services/runtime/internal/app/thresholds.go
+- [x] T032 [US2] Take the control message and the snapshot, acknowledge, and write transitions to the outbox, in services/runtime/internal/app/application.go
+- [x] T033 [US2] Integration tests: restart keeps timers and level, redelivery changes nothing, an older revision is ignored, in services/runtime/internal/storage/thresholds_integration_test.go
+- [x] T034 [US2] Measure the second reader with the simulators and record the figures in specs/048-parameter-thresholds/research.md
 
 ## Phase 6: US2 and US4 (PR 5, API: documents and alerts)
 

@@ -45,6 +45,27 @@ and a gap merely restarts timers.
 automations (ADR-058's idea: one workflow per device and reading, one `warning` per workflow,
 no change of level, and it needs automations turned on).
 
+**Measured (PR 4)**: `BenchmarkPipeline` with 50 simulated devices and ten readings a
+message, each stage draining 3,000 messages alone, on a laptop (Apple M2 Max) with
+TimescaleDB and NATS in Docker. Thresholds are on two readings of every device and are not
+crossed.
+
+| Messages a second | Database 0.23 ms away | 1.7 ms away (2,000 messages) |
+| --- | --- | --- |
+| Threshold reader, no thresholds (skips without a query) | 19,000–20,000 | 19,000 |
+| Threshold reader, thresholds on every device | 630–645 | 126 |
+| Storage consumer, same runs | 260–300 | 73 |
+
+So the reader is faster than the storage step that feeds it, and a device with no
+thresholds costs a decode. It writes one transaction a watched message; batching them is
+the first thing to try if it ever trails. 10,000 devices reporting once a minute are 167
+messages a second: within the first column, and beyond what storage itself carries in the
+second.
+
+On the local stack with a simulated water meter, a warning with a 30 second hold, sent by
+hand over the control queue, was raised 31 seconds after it applied; moving the boundary
+above the reading ended it with `thresholds_changed`.
+
 ## R4. Holding, clearing and silence
 
 **Decision**: per level, a timer for "at this level or worse" and one for "past the clearing

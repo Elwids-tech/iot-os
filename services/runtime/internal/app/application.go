@@ -21,6 +21,7 @@ import (
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/sparkplug/pb"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/storage"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/telemetry"
+	"github.com/Elwids-tech/iot-os/services/runtime/internal/thresholds"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 	"github.com/nats-io/nats.go"
 	"google.golang.org/protobuf/proto"
@@ -63,6 +64,8 @@ const birthWait = 90 * time.Second
 type Application struct {
 	captures          *telemetry.Manager
 	committedFailures atomic.Uint64
+	// thresholdWatches are the documents each device is judged against (spec 048).
+	thresholdWatches sync.Map // thresholds.Watch by device
 	// broadcaster fans committed events out to open telemetry streams; streamsOpen
 	// counts them (spec 030).
 	broadcaster committedBroadcaster
@@ -181,6 +184,10 @@ func New(ctx context.Context, store *storage.Store, logger *slog.Logger, leaders
 	for _, d := range a.definitions {
 		a.connectivity.define(d, time.Now().UTC())
 	}
+	if e = a.loadThresholds(ctx); e != nil {
+		nc.Close()
+		return nil, e
+	}
 	if e = a.subscribe(); e != nil {
 		nc.Close()
 		return nil, e
@@ -196,6 +203,7 @@ func New(ctx context.Context, store *storage.Store, logger *slog.Logger, leaders
 	go a.claimControl(ctx)
 	go a.relay(ctx)
 	go a.relayCommitted(ctx)
+	go a.runThresholds(ctx)
 	go a.maintenance(ctx)
 	go a.reportUsageEvery(ctx, time.Minute)
 	go a.seedConnectivity(ctx)
@@ -251,6 +259,8 @@ func (a *Application) syncState() error {
 			}
 		}
 	}
+	// After the devices, whose settings say how long a reading is current.
+	a.syncThresholds(state.Thresholds)
 	return nil
 }
 func (a *Application) connect(c devices.Connection) error {
@@ -1004,6 +1014,15 @@ func (a *Application) handleControl(ev devices.Event) error {
 		return a.syncState()
 	case "settings.retention.changed.v1":
 		return nil
+	case "device.thresholds.v1":
+		var document thresholds.Document
+		if e := storage.Decode(ev.Payload, &document); e != nil {
+			return permanent(e)
+		}
+		if !document.Addressed() {
+			return permanent(errors.New("thresholds name no device, organization or revision"))
+		}
+		return a.applyThresholds(document, true)
 	case "device.command.v1":
 		var c devices.Command
 		if e := storage.Decode(ev.Payload, &c); e != nil {

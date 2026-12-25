@@ -3,6 +3,7 @@ package feature_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -289,5 +290,28 @@ func Test_shared_contracts_fetch_result(t *testing.T) {
 	}
 	if got.String() != want.String() {
 		t.Errorf("the result became\n%s\nnot\n%s", got.String(), want.String())
+	}
+}
+
+// The runtime judges readings against the definitions this application stores (spec 048):
+// a saved set is a device.thresholds.v1 parameter as it is. The application does not send
+// the document or take device.thresholds.applied.v1 and threshold.transition.v1 yet; this
+// holds it to their shape until it does.
+func Test_shared_contracts_thresholds(t *testing.T) {
+	s := newThresholds(t)
+	saved := s.save(s.warmRanges(0, nil))
+	stored := value[string](t, s.client, `select definition::text from public.threshold_sets where uuid = ?`, saved["uuid"])
+	message := fmt.Sprintf(`{"uuid":"00000000-0000-4000-8000-00000000c048","type":"device.thresholds.v1","payload":{"organization_uuid":"%s","device_uuid":"%s","revision":1,"time_zone":"Asia/Colombo",
+		"parameters":[{"parameter_uuid":"%s","set_uuid":"%s","kind":"numeric","definition":%s}]}}`,
+		organizationUUID(t, s.client, "acme-manufacturing"), coldRoomOne, coldTemperature, saved["uuid"], stored)
+	tests.AssertConforms(t, tests.InternalSchema(t, "control/device.thresholds.v1.schema.json"), message)
+
+	for _, contract := range []string{"device.thresholds.applied.v1", "threshold.transition.v1"} {
+		schema := tests.InternalSchema(t, "events/"+contract+".schema.json")
+		for _, one := range sharedCases(t, "internal/events/"+contract) {
+			if one.Valid {
+				tests.AssertConforms(t, schema, string(one.Data))
+			}
+		}
 	}
 }

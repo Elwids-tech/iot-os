@@ -17,14 +17,16 @@ import (
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/devices"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/rules"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/storage"
+	"github.com/Elwids-tech/iot-os/services/runtime/internal/thresholds"
 	"github.com/nats-io/nats.go"
 )
 
 // BenchmarkPipeline measures what one runtime's serial stages carry, in messages a
 // second (ADR-046): the storage consumer, the committed relay and the automation
-// evaluator, each draining b.N ten-reading messages from 50 devices through the code
-// the runtime runs. "geofences" gives every device one geofence rule; "idle" has no
-// automation, which is the evaluator's cost for a message nothing reads.
+// evaluator and the threshold evaluator, each draining b.N ten-reading messages from 50
+// devices through the code the runtime runs. "geofences" gives every device one geofence
+// rule; "thresholds" gives it thresholds on two readings; "idle" has neither, which is
+// each evaluator's cost for a message nothing reads.
 //
 // It needs an unused database and broker, like the integration tests:
 //
@@ -35,16 +37,12 @@ import (
 // that long, which is what a database on a second host costs. The broker stays local,
 // as it is on both release shapes.
 func BenchmarkPipeline(b *testing.B) {
-	for _, withRules := range []bool{false, true} {
-		name := "idle"
-		if withRules {
-			name = "geofences"
-		}
-		b.Run(name, func(b *testing.B) { benchmarkPipeline(b, withRules) })
+	for _, name := range []string{"idle", "geofences", "thresholds"} {
+		b.Run(name, func(b *testing.B) { benchmarkPipeline(b, name == "geofences", name == "thresholds") })
 	}
 }
 
-func benchmarkPipeline(b *testing.B, withRules bool) {
+func benchmarkPipeline(b *testing.B, withRules, withThresholds bool) {
 	db, broker := os.Getenv("DEVICE_TEST_DATABASE_URL"), os.Getenv("DEVICE_TEST_NATS_URL")
 	if db == "" || broker == "" {
 		b.Skip("Requires isolated database and broker")
@@ -123,6 +121,17 @@ func benchmarkPipeline(b *testing.B, withRules bool) {
 		must(store.Apply(ctx, d, 1, "device.applied.v1"))
 		a.definitions[d.DeviceUUID], a.appliedGeneration[d.DeviceUUID] = d, 1
 		fleet[i] = d
+		if withThresholds {
+			// Boundaries the readings stay under: the cost of judging, not of alerting.
+			limit := 1e12
+			document := thresholds.Document{OrganizationUUID: organization, DeviceUUID: d.DeviceUUID, Revision: 1, TimeZone: "UTC"}
+			for _, p := range profile.Parameters[3:5] {
+				document.Parameters = append(document.Parameters, thresholds.Parameter{ParameterUUID: p.UUID, SetUUID: storage.UUID(), Kind: thresholds.KindNumeric, Definition: thresholds.Definition{HoldSeconds: 300, Ranges: []thresholds.Range{
+					{Key: "r1", Level: thresholds.Normal}, {Key: "r2", From: &limit, Level: thresholds.Warning, Alert: true},
+				}}})
+			}
+			must(a.applyThresholds(document, true))
+		}
 		if withRules {
 			own := rule
 			own.UUID, own.VersionUUID = storage.UUID(), storage.UUID()
@@ -146,6 +155,10 @@ func benchmarkPipeline(b *testing.B, withRules bool) {
 		_, _ = store.Pool.Exec(cleanup, `DELETE FROM device_runtime.outbox WHERE event->'payload'->>'organization_uuid'=$1`, organization)
 		_, _ = store.Pool.Exec(cleanup, `DELETE FROM device_runtime.rule_inputs WHERE event_uuid=ANY($1::uuid[])`, ids)
 		_, _ = store.Pool.Exec(cleanup, `DELETE FROM device_runtime.rule_checkpoint`)
+		for _, d := range fleet {
+			_, _ = store.Pool.Exec(cleanup, `DELETE FROM device_runtime.threshold_states WHERE device_uuid=$1`, d.DeviceUUID)
+			_, _ = store.Pool.Exec(cleanup, `DELETE FROM device_runtime.device_thresholds WHERE device_uuid=$1`, d.DeviceUUID)
+		}
 	}()
 
 	// The ingest path's hand-off, as it leaves handOn: b.N messages waiting to be stored.
@@ -193,6 +206,11 @@ func benchmarkPipeline(b *testing.B, withRules bool) {
 		return err == nil && info.AckFloor.Stream >= uint64(b.N)
 	})
 
+	// The threshold evaluator's consumer starts at new readings, so it exists before them.
+	sub, err := a.thresholdSubscription()
+	must(err)
+	must(sub.Unsubscribe())
+
 	// 2. The committed relay: publish, then mark the row, one event at a time.
 	started := time.Now()
 	for {
@@ -210,7 +228,17 @@ func benchmarkPipeline(b *testing.B, withRules bool) {
 		_, sequence, err := store.RuleCheckpoint(context.Background())
 		return err == nil && sequence >= uint64(b.N)
 	})
+	// 4. The threshold evaluator: a batch read, one transaction a watched message.
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); a.runThresholds(ctx) }()
+	judged := until("judging", func() bool {
+		info, err := js.ConsumerInfo(devices.CommittedTelemetryStream, thresholdConsumer)
+		return err == nil && info.AckFloor.Stream >= uint64(b.N)
+	})
 	b.StopTimer()
+	cancel()
+	<-stopped
+	b.ReportMetric(rate(judged), "judged/s")
 	b.ReportMetric(rate(stored), "stored/s")
 	b.ReportMetric(rate(relayed), "relayed/s")
 	b.ReportMetric(rate(evaluated), "evaluated/s")

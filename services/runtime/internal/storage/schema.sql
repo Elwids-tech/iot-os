@@ -195,4 +195,20 @@ CREATE TABLE IF NOT EXISTS device_runtime.usage_data_points (
 CREATE INDEX IF NOT EXISTS telemetry_outbox_retention ON device_runtime.telemetry_outbox(organization_uuid,created_at) WHERE published_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS runtime_outbox_published ON device_runtime.outbox(published_at) WHERE published_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS rule_inputs_consumed ON device_runtime.rule_inputs(consumed_at);
+-- Parameter thresholds (spec 048): the document each device is judged against, and what
+-- is remembered of each condition. A row is kept when its condition goes, so that the
+-- next alert is numbered after the last.
+CREATE TABLE IF NOT EXISTS device_runtime.device_thresholds (
+ device_uuid uuid PRIMARY KEY, organization_uuid uuid NOT NULL, revision bigint NOT NULL,
+ document jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS device_runtime.threshold_states (
+ device_uuid uuid NOT NULL, parameter_uuid uuid NOT NULL, condition text NOT NULL,
+ organization_uuid uuid NOT NULL, set_uuid uuid NOT NULL, level smallint NOT NULL,
+ episode bigint NOT NULL, sequence integer NOT NULL,
+ up_warning timestamptz, up_critical timestamptz, down_warning timestamptz, down_critical timestamptz,
+ last_observed_at timestamptz, last_value jsonb, due_at timestamptz,
+ PRIMARY KEY (device_uuid, parameter_uuid, condition)
+);
+CREATE INDEX IF NOT EXISTS threshold_states_due ON device_runtime.threshold_states(due_at) WHERE due_at IS NOT NULL;
 RESET statement_timeout;

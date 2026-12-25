@@ -1,0 +1,9 @@
+{
+  "uuid": "48000000-0000-4000-8000-0000000000a2",
+  "type": "device.thresholds.applied.v1",
+  "payload": {
+    "organization_uuid": "48000000-0000-4000-8000-000000000001",
+    "device_uuid": "48000000-0000-4000-8000-000000000002",
+    "revision": 7
+  }
+}

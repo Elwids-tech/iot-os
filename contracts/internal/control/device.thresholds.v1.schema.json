@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/internal/control/device.thresholds.v1.schema.json",
+  "title": "device.thresholds.v1",
+  "description": "What a device's readings are judged against (spec 048). Producer: control plane, written to device_outbox when the thresholds in effect for a device change. Consumer: runtime devices-control. At least once; deduplicate by uuid. Fence: revision (one not higher than the held revision is acknowledged and ignored). The same payload is carried by internal.control-state.v1 for a runtime that starts empty. Counter limits join in a later step of spec 048.",
+  "type": "object",
+  "properties": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "const": "device.thresholds.v1"
+    },
+    "payload": {
+      "$ref": "#/$defs/document"
+    },
+    "lease_token": {
+      "description": "The outbox claim's lease, present when claimed.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "uuid",
+    "type",
+    "payload"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "document": {
+      "type": "object",
+      "properties": {
+        "organization_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "device_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revision": {
+          "description": "Rises with every change; one not higher than the runtime holds is acknowledged and ignored.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "time_zone": {
+          "description": "The device's reporting time zone, for counter periods.",
+          "type": "string",
+          "minLength": 1
+        },
+        "parameters": {
+          "description": "Only alerting sets. An empty list removes them all.",
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "parameter_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "set_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "const": "numeric"
+                  },
+                  "definition": {
+                    "type": "object",
+                    "properties": {
+                      "ranges": {
+                        "description": "Lowest first; exactly one, the lowest, has no start. A range starts at its from, which belongs to it.",
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+                            },
+                            "from": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "label": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "level": {
+                              "enum": [
+                                "normal",
+                                "warning",
+                                "critical"
+                              ]
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$"
+                            },
+                            "alert": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "from",
+                            "label",
+                            "level",
+                            "alert"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "hold_seconds": {
+                        "description": "Seconds a level must hold before it takes effect, and before it eases or clears.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400
+                      },
+                      "margin": {
+                        "description": "How far past a boundary a reading must be to clear it.",
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "ranges",
+                      "hold_seconds",
+                      "margin"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "parameter_uuid",
+                  "set_uuid",
+                  "kind",
+                  "definition"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "parameter_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "set_uuid": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "const": "values"
+                  },
+                  "definition": {
+                    "type": "object",
+                    "properties": {
+                      "values": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "description": "A choice, or true or false for an on/off reading.",
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "label": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "level": {
+                              "enum": [
+                                "normal",
+                                "warning",
+                                "critical"
+                              ]
+                            },
+                            "color": {
+                              "type": "string",
+                              "pattern": "^#[0-9a-fA-F]{6}$"
+                            },
+                            "alert": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "label",
+                            "level",
+                            "alert"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "hold_seconds": {
+                        "description": "Seconds a level must hold before it takes effect, and before it eases or clears.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400
+                      }
+                    },
+                    "required": [
+                      "values",
+                      "hold_seconds"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "parameter_uuid",
+                  "set_uuid",
+                  "kind",
+                  "definition"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      },
+      "required": [
+        "organization_uuid",
+        "device_uuid",
+        "revision",
+        "time_zone",
+        "parameters"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

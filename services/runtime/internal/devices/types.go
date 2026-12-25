@@ -3,6 +3,8 @@ package devices
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/Elwids-tech/iot-os/services/runtime/internal/thresholds"
 )
 
 type Source struct {
@@ -204,6 +206,8 @@ type ControlState struct {
 	Connections []Connection  `json:"connections"`
 	Devices     []DeviceState `json:"devices"`
 	Retention   []Retention   `json:"retention"`
+	// Thresholds are each device's document in effect (spec 048).
+	Thresholds []thresholds.Document `json:"thresholds,omitempty"`
 }
 type Telemetry struct {
 	CaptureID  string     `json:"capture_id,omitempty"`
