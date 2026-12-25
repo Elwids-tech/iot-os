@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/internal/events/device.thresholds.applied.v1.schema.json",
+  "title": "device.thresholds.applied.v1",
+  "description": "The runtime's answer to device.thresholds.v1 (spec 048). Producer: runtime, written to device_runtime.outbox in the transaction that takes the document, or refuses it. Consumer: control plane. At least once; deduplicate by uuid. Fence: revision.",
+  "type": "object",
+  "properties": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "const": "device.thresholds.applied.v1"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "organization_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "device_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "error": {
+          "description": "Why the document was not taken; the previous one stays in force.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "organization_uuid",
+        "device_uuid",
+        "revision"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "uuid",
+    "type",
+    "payload"
+  ],
+  "additionalProperties": false
+}

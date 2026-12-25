@@ -12,7 +12,10 @@ Versioned schemas with fixtures and cases in `contracts/internal`, listed in
 ```
 
 Only alerting sets are sent. An empty `parameters` removes them all. A revision not higher
-than the one held is acknowledged and ignored.
+than the one held is acknowledged and ignored. Until PR 9 the kinds are `numeric` and
+`values`; the schema refuses others. A document for another organization than the one held
+starts the device's alerts afresh without a transition: the control plane ends the old
+organization's alerts with the move.
 
 ## `events/device.thresholds.applied.v1`
 
@@ -24,8 +27,10 @@ than the one held is acknowledged and ignored.
 `sequence`, `transition` (`raised`, `worsened`, `eased`, `cleared`, `ended`), `level`,
 `value`, `observed_at`, optional `reason`, and for counters `period_start`, `period_end`.
 
-The event id is derived from device, parameter, condition, episode and sequence. The API
-applies each once, ignores a transition for an alert it already ended, and counts the
+`observed_at` is when the hold completed, or when changed thresholds applied; `value` is the
+reading judged, null when none was current. `episode` rises with each alert but does not start
+at 1. The event id is derived from device, parameter, condition, episode and sequence. The API
+applies each once, orders the changes of an alert by `sequence`, ignores a transition for an alert it already ended, and counts the
 allowance on `raised` only.
 
 ## `state/internal.control-state`

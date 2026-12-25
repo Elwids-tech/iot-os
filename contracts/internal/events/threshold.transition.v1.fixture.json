@@ -1,0 +1,17 @@
+{
+  "uuid": "48000000-0000-4000-8000-0000000000a3",
+  "type": "threshold.transition.v1",
+  "payload": {
+    "organization_uuid": "48000000-0000-4000-8000-000000000001",
+    "device_uuid": "48000000-0000-4000-8000-000000000002",
+    "set_uuid": "48000000-0000-4000-8000-000000000010",
+    "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+    "condition": "above",
+    "episode": 1798200001,
+    "sequence": 1,
+    "transition": "raised",
+    "level": "warning",
+    "value": 6.5,
+    "observed_at": "2026-12-25T10:05:00Z"
+  }
+}

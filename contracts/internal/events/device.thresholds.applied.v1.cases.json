@@ -1,0 +1,82 @@
+[
+  {
+    "description": "the revision is in force",
+    "valid": true,
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a2",
+      "type": "device.thresholds.applied.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7
+      }
+    }
+  },
+  {
+    "description": "refused, with why",
+    "valid": true,
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a2",
+      "type": "device.thresholds.applied.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7,
+        "error": "Thresholds that alert need a normal range."
+      }
+    }
+  },
+  {
+    "description": "no revision",
+    "valid": false,
+    "error": {
+      "keyword": "required",
+      "instance_location": "/payload"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a2",
+      "type": "device.thresholds.applied.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002"
+      }
+    }
+  },
+  {
+    "description": "an empty error",
+    "valid": false,
+    "error": {
+      "keyword": "minLength",
+      "instance_location": "/payload/error"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a2",
+      "type": "device.thresholds.applied.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7,
+        "error": ""
+      }
+    }
+  },
+  {
+    "description": "a field added by a newer runtime",
+    "valid": false,
+    "tolerant_valid": true,
+    "error": {
+      "keyword": "additionalProperties",
+      "instance_location": "/payload"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a2",
+      "type": "device.thresholds.applied.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7,
+        "parameters": 2
+      }
+    }
+  }
+]

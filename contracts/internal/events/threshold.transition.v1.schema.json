@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://iot-os.local/contracts/internal/events/threshold.transition.v1.schema.json",
+  "title": "threshold.transition.v1",
+  "description": "A threshold alert changes level (spec 048). Producer: runtime threshold evaluator, written to device_runtime.outbox in the transaction that stores the new state. Consumer: control plane, which keeps one alert per device, parameter, condition and episode. At least once; deduplicate by uuid, a UUID v5 of device, parameter, condition, episode and sequence. Fence: sequence within an episode. Counter periods join in a later step of spec 048.",
+  "type": "object",
+  "properties": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "const": "threshold.transition.v1"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "organization_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "device_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "set_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "parameter_uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "condition": {
+          "description": "The side of the reading the alert is about.",
+          "enum": [
+            "above",
+            "below",
+            "value"
+          ]
+        },
+        "episode": {
+          "description": "Numbers the alert: rises each time the condition is raised.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "sequence": {
+          "description": "Rises with every change of one episode, from 1 at raised.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "transition": {
+          "enum": [
+            "raised",
+            "worsened",
+            "eased",
+            "cleared",
+            "ended"
+          ]
+        },
+        "level": {
+          "description": "The level after the change; normal when cleared or ended.",
+          "enum": [
+            "normal",
+            "warning",
+            "critical"
+          ]
+        },
+        "value": {
+          "description": "The reading the change was judged on; null when there was none.",
+          "type": [
+            "number",
+            "string",
+            "boolean",
+            "null"
+          ]
+        },
+        "observed_at": {
+          "description": "When the hold completed, or when changed thresholds were applied.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "description": "Why an ended alert ended.",
+          "enum": [
+            "thresholds_changed"
+          ]
+        }
+      },
+      "required": [
+        "organization_uuid",
+        "device_uuid",
+        "set_uuid",
+        "parameter_uuid",
+        "condition",
+        "episode",
+        "sequence",
+        "transition",
+        "level",
+        "value",
+        "observed_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "uuid",
+    "type",
+    "payload"
+  ],
+  "additionalProperties": false
+}

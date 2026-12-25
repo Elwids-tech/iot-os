@@ -102,14 +102,15 @@ All new tables are removed with their organization (`administration/platformdele
 
 ### `threshold_states`
 
-One row per device, parameter and condition.
+One row per device, parameter and condition, kept when the condition goes.
 
 | Field | Meaning |
 | --- | --- |
 | `level` | 0 none, 1 warning, 2 critical: the open alert's |
-| `episode`, `sequence` | numbering for events |
+| `organization_uuid`, `set_uuid` | whose alert it is and which set it came from, for events |
+| `episode`, `sequence` | numbering for events; `episode` starts from the Unix time the condition was first watched, so a runtime that lost its state does not repeat one |
 | `up_since`, `down_since` | per level, null when not running |
-| `last_observed_at`, `last_value`, `stream_sequence` | ordering and redelivery |
+| `last_observed_at`, `last_value` | ordering and redelivery |
 | `due_at` | earliest time a timer can complete |
 | `period_start`, `period_end`, `settled`, `settled_through`, `dirty` | counters only |
 

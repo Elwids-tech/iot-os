@@ -1,0 +1,433 @@
+[
+  {
+    "description": "numbers and an on/off reading",
+    "valid": true,
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a1",
+      "type": "device.thresholds.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7,
+        "time_zone": "Asia/Colombo",
+        "parameters": [
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+            "set_uuid": "48000000-0000-4000-8000-000000000010",
+            "kind": "numeric",
+            "definition": {
+              "ranges": [
+                {
+                  "key": "r1",
+                  "from": null,
+                  "label": "Normal",
+                  "level": "normal",
+                  "alert": false
+                },
+                {
+                  "key": "r2",
+                  "from": 5,
+                  "label": "Warm",
+                  "level": "warning",
+                  "alert": true,
+                  "color": "#2e90fa"
+                },
+                {
+                  "key": "r3",
+                  "from": 8,
+                  "label": "Too warm",
+                  "level": "critical",
+                  "alert": true
+                }
+              ],
+              "hold_seconds": 300,
+              "margin": 0.5
+            }
+          },
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000004",
+            "set_uuid": "48000000-0000-4000-8000-000000000011",
+            "kind": "values",
+            "definition": {
+              "values": [
+                {
+                  "value": "true",
+                  "label": "Open",
+                  "level": "critical",
+                  "alert": true
+                },
+                {
+                  "value": "false",
+                  "label": "Shut",
+                  "level": "normal",
+                  "alert": false
+                }
+              ],
+              "hold_seconds": 60
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "description": "an empty list removes every threshold",
+    "valid": true,
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a1",
+      "type": "device.thresholds.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 8,
+        "time_zone": "Asia/Colombo",
+        "parameters": []
+      }
+    }
+  },
+  {
+    "description": "revision zero",
+    "valid": false,
+    "error": {
+      "keyword": "minimum",
+      "instance_location": "/payload/revision"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a1",
+      "type": "device.thresholds.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 0,
+        "time_zone": "Asia/Colombo",
+        "parameters": [
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+            "set_uuid": "48000000-0000-4000-8000-000000000010",
+            "kind": "numeric",
+            "definition": {
+              "ranges": [
+                {
+                  "key": "r1",
+                  "from": null,
+                  "label": "Normal",
+                  "level": "normal",
+                  "alert": false
+                },
+                {
+                  "key": "r2",
+                  "from": 5,
+                  "label": "Warm",
+                  "level": "warning",
+                  "alert": true,
+                  "color": "#2e90fa"
+                },
+                {
+                  "key": "r3",
+                  "from": 8,
+                  "label": "Too warm",
+                  "level": "critical",
+                  "alert": true
+                }
+              ],
+              "hold_seconds": 300,
+              "margin": 0.5
+            }
+          },
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000004",
+            "set_uuid": "48000000-0000-4000-8000-000000000011",
+            "kind": "values",
+            "definition": {
+              "values": [
+                {
+                  "value": "true",
+                  "label": "Open",
+                  "level": "critical",
+                  "alert": true
+                },
+                {
+                  "value": "false",
+                  "label": "Shut",
+                  "level": "normal",
+                  "alert": false
+                }
+              ],
+              "hold_seconds": 60
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "description": "no time zone",
+    "valid": false,
+    "error": {
+      "keyword": "required",
+      "instance_location": "/payload"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a1",
+      "type": "device.thresholds.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7,
+        "parameters": [
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+            "set_uuid": "48000000-0000-4000-8000-000000000010",
+            "kind": "numeric",
+            "definition": {
+              "ranges": [
+                {
+                  "key": "r1",
+                  "from": null,
+                  "label": "Normal",
+                  "level": "normal",
+                  "alert": false
+                },
+                {
+                  "key": "r2",
+                  "from": 5,
+                  "label": "Warm",
+                  "level": "warning",
+                  "alert": true,
+                  "color": "#2e90fa"
+                },
+                {
+                  "key": "r3",
+                  "from": 8,
+                  "label": "Too warm",
+                  "level": "critical",
+                  "alert": true
+                }
+              ],
+              "hold_seconds": 300,
+              "margin": 0.5
+            }
+          },
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000004",
+            "set_uuid": "48000000-0000-4000-8000-000000000011",
+            "kind": "values",
+            "definition": {
+              "values": [
+                {
+                  "value": "true",
+                  "label": "Open",
+                  "level": "critical",
+                  "alert": true
+                },
+                {
+                  "value": "false",
+                  "label": "Shut",
+                  "level": "normal",
+                  "alert": false
+                }
+              ],
+              "hold_seconds": 60
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "description": "a kind the runtime does not judge",
+    "valid": false,
+    "error": {
+      "keyword": "oneOf",
+      "instance_location": "/payload/parameters/0"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a1",
+      "type": "device.thresholds.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7,
+        "time_zone": "Asia/Colombo",
+        "parameters": [
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+            "set_uuid": "48000000-0000-4000-8000-000000000010",
+            "kind": "text",
+            "definition": {
+              "ranges": [
+                {
+                  "key": "r1",
+                  "from": null,
+                  "label": "Normal",
+                  "level": "normal",
+                  "alert": false
+                },
+                {
+                  "key": "r2",
+                  "from": 5,
+                  "label": "Warm",
+                  "level": "warning",
+                  "alert": true,
+                  "color": "#2e90fa"
+                },
+                {
+                  "key": "r3",
+                  "from": 8,
+                  "label": "Too warm",
+                  "level": "critical",
+                  "alert": true
+                }
+              ],
+              "hold_seconds": 300,
+              "margin": 0.5
+            }
+          },
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000004",
+            "set_uuid": "48000000-0000-4000-8000-000000000011",
+            "kind": "values",
+            "definition": {
+              "values": [
+                {
+                  "value": "true",
+                  "label": "Open",
+                  "level": "critical",
+                  "alert": true
+                },
+                {
+                  "value": "false",
+                  "label": "Shut",
+                  "level": "normal",
+                  "alert": false
+                }
+              ],
+              "hold_seconds": 60
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "description": "a hold longer than a day",
+    "valid": false,
+    "error": {
+      "keyword": "oneOf",
+      "instance_location": "/payload/parameters/0"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a1",
+      "type": "device.thresholds.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7,
+        "time_zone": "Asia/Colombo",
+        "parameters": [
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000004",
+            "set_uuid": "48000000-0000-4000-8000-000000000011",
+            "kind": "values",
+            "definition": {
+              "values": [
+                {
+                  "value": "true",
+                  "label": "Open",
+                  "level": "critical",
+                  "alert": true
+                },
+                {
+                  "value": "false",
+                  "label": "Shut",
+                  "level": "normal",
+                  "alert": false
+                }
+              ],
+              "hold_seconds": 86401
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "description": "recipients stay in the control plane",
+    "valid": false,
+    "tolerant_valid": true,
+    "error": {
+      "keyword": "additionalProperties",
+      "instance_location": "/payload"
+    },
+    "data": {
+      "uuid": "48000000-0000-4000-8000-0000000000a1",
+      "type": "device.thresholds.v1",
+      "payload": {
+        "organization_uuid": "48000000-0000-4000-8000-000000000001",
+        "device_uuid": "48000000-0000-4000-8000-000000000002",
+        "revision": 7,
+        "time_zone": "Asia/Colombo",
+        "parameters": [
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+            "set_uuid": "48000000-0000-4000-8000-000000000010",
+            "kind": "numeric",
+            "definition": {
+              "ranges": [
+                {
+                  "key": "r1",
+                  "from": null,
+                  "label": "Normal",
+                  "level": "normal",
+                  "alert": false
+                },
+                {
+                  "key": "r2",
+                  "from": 5,
+                  "label": "Warm",
+                  "level": "warning",
+                  "alert": true,
+                  "color": "#2e90fa"
+                },
+                {
+                  "key": "r3",
+                  "from": 8,
+                  "label": "Too warm",
+                  "level": "critical",
+                  "alert": true
+                }
+              ],
+              "hold_seconds": 300,
+              "margin": 0.5
+            }
+          },
+          {
+            "parameter_uuid": "48000000-0000-4000-8000-000000000004",
+            "set_uuid": "48000000-0000-4000-8000-000000000011",
+            "kind": "values",
+            "definition": {
+              "values": [
+                {
+                  "value": "true",
+                  "label": "Open",
+                  "level": "critical",
+                  "alert": true
+                },
+                {
+                  "value": "false",
+                  "label": "Shut",
+                  "level": "normal",
+                  "alert": false
+                }
+              ],
+              "hold_seconds": 60
+            }
+          }
+        ],
+        "recipients": [
+          1
+        ]
+      }
+    }
+  }
+]

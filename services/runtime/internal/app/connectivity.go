@@ -1198,6 +1198,20 @@ func (t *connectivityTracker) commit(change connectivityChange) {
 	}
 }
 
+// offlineAfter is the device's Offline after in effect, false when it has none yet.
+func (t *connectivityTracker) offlineAfter(device string, now time.Time) (time.Duration, bool) {
+	if t == nil {
+		return 0, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	track, ok := t.devices[device]
+	if !ok {
+		return 0, false
+	}
+	return track.threshold(now)
+}
+
 // active lists the subjects being monitored, whose rows the daily cleanup keeps.
 func (t *connectivityTracker) active() []string {
 	if t == nil {

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://iot-os.local/contracts/internal/state/internal.control-state.v1.schema.json",
   "title": "internal.control-state.v1",
-  "description": "The control plane's desired state, GET /api/internal/devices/state. Producer: control plane RuntimeController::state, built with a fixed number of queries. Consumer: runtime syncState every 30 seconds and on start (MQTT connections, pending activations and deactivations, each device's offline-alert settings) and the daily retention cleanup. Read on demand, not delivered: no deduplication. Fences: each device's generation (activation) and connectivity.generation (settings; an equal generation is applied).",
+  "description": "The control plane's desired state, GET /api/internal/devices/state. Producer: control plane RuntimeController::state, built with a fixed number of queries. Consumer: runtime syncState every 30 seconds and on start (MQTT connections, pending activations and deactivations, each device's offline-alert settings) and the daily retention cleanup. Read on demand, not delivered: no deduplication. Fences: each device's generation (activation) and connectivity.generation (settings; an equal generation is applied). Thresholds: each device's current device.thresholds.v1 payload, for a runtime that starts empty (spec 048); one not newer than the runtime holds is ignored without an answer.",
   "type": "object",
   "properties": {
     "connections": {
@@ -262,6 +262,12 @@
           "cutoff"
         ],
         "additionalProperties": false
+      }
+    },
+    "thresholds": {
+      "type": "array",
+      "items": {
+        "$ref": "../control/device.thresholds.v1.schema.json#/$defs/document"
       }
     }
   },

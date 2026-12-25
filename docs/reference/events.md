@@ -42,6 +42,7 @@ needs reconciliation ([incident runbook](../ops/incident-runbook.md)).
 | `devices-control-inbox` | `IOT_DEVICE_EVENTS` | POSTs runtime events to the API in ordered batches |
 | `devices-storage` | `IOT_DEVICE_TELEMETRY` | Writes observations, latest values, diagnostics and the committed outbox in one transaction |
 | `workflow-evaluator-v1` | `IOT_COMMITTED_TELEMETRY` | Evaluates geofence rules and DAGs; state, timers, transitions, intents and checkpoint commit together |
+| `threshold-evaluator-v1` | `IOT_COMMITTED_TELEMETRY` | Judges readings against [parameter thresholds](../../specs/048-parameter-thresholds/contracts/evaluation.md) (spec 048); state and transitions commit together. A device with none costs no query. No checkpoint: a missed reading only leaves its timers as they were |
 | `committed-demo` (example) | `IOT_COMMITTED_TELEMETRY` | [`cmd/committed-consumer`](../../services/runtime/cmd/committed-consumer), a reference consumer with a file checkpoint |
 
 The first three are push consumers with explicit acknowledgement. `devices-control`
@@ -81,6 +82,7 @@ applied, or set aside as a dead letter.
 | `workflow.deploy.v2` | DAG deployment ([`workflowdeploy.go`](../../apps/api-go/domain/devices/workflowdeploy.go)) | Activate or disable a DAG execution |
 | `connection.changed.v1` | Broker provisioning | Re-read `GET /api/internal/devices/state` |
 | `device.connectivity-settings.v1` | Not written yet; offline-alert settings changes will write it | Apply a device's offline-alert settings, ignoring a lower `generation` |
+| `device.thresholds.v1` | Not written yet; threshold changes will write it (spec 048) | Take the device's thresholds, ignoring a revision not higher than the one held, judge open alerts again and answer `device.thresholds.applied.v1` |
 | `settings.retention.changed.v1` | Retention change | No-op; retention is read from state |
 
 Contracts, each with a fixture and cases:
@@ -94,6 +96,8 @@ Contracts, each with a fixture and cases:
   and [`device-configuration.v2`](../../contracts/devices/v2/configuration.schema.json),
   with an `adapter` binding for adapter-backed devices.
 - Deployments and workflows: [`contracts/rules`](../../contracts/rules).
+- `device.thresholds.v1`, a device's alerting thresholds:
+  [`internal/control/device.thresholds.v1.schema.json`](../../contracts/internal/control/device.thresholds.v1.schema.json).
 - `device.connectivity-settings.v1`, a device's effective offline-alert settings:
   [`internal/control/device.connectivity-settings.v1.schema.json`](../../contracts/internal/control/device.connectivity-settings.v1.schema.json).
 - The `GET /api/internal/devices/state` snapshot (`internal.control-state.v1`):
@@ -104,6 +108,8 @@ Contracts, each with a fixture and cases:
   every device gets the defaults: enabled, stays connected (connects to report for an
   adapter device, with its adapter's poll interval), automatic, 120 s, generation 0.
   The runtime applies an equal generation, so a changed snapshot takes effect.
+  The snapshot's optional `thresholds` are `device.thresholds.v1` payloads; the runtime
+  takes those newer than it holds. The API does not send them yet.
 
 The other control messages have no contract yet. The API's producer test
 ([`kept_device_contracts_test.go`](../../apps/api-go/tests/feature/kept_device_contracts_test.go))
@@ -141,6 +147,8 @@ generations, operations or sessions.
 | `workflow.membership.v1` | Geofence `entered` / `exited` |
 | `automation.intent.v1` | A DAG action request, re-authorized by `automation-worker` |
 | `device.connectivity.v1` | An offline episode of a device, gateway or adapter source `opened`, `cleared` or `stopped` ([below](#offline-episodes)) |
+| `device.thresholds.applied.v1` | A device's thresholds are in force, or were refused (`error`), at a `revision`. The API does not take it yet (spec 048) |
+| `threshold.transition.v1` | A threshold alert was `raised`, `worsened`, `eased`, `cleared` or `ended`, per device, reading, `condition` and `episode`, in `sequence` order. The API does not take it yet (spec 048) |
 | `usage.data_points.v1` | Every minute: cumulative counts of stored readings per organization and UTC hour, for billing ([below](#data-point-usage)) |
 
 ### Offline episodes

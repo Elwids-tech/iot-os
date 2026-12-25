@@ -1,0 +1,1728 @@
+[
+  {
+    "description": "warning, critical, warning and normal is one alert with four changes (SC-002)",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 4
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 120,
+        "value": 6
+      },
+      {
+        "at": 180,
+        "value": 9
+      },
+      {
+        "at": 240,
+        "value": 9
+      },
+      {
+        "at": 300,
+        "value": 6
+      },
+      {
+        "at": 360,
+        "value": 6
+      },
+      {
+        "at": 420,
+        "value": 4
+      },
+      {
+        "at": 480,
+        "value": 4
+      }
+    ],
+    "transitions": [
+      {
+        "at": 120,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      },
+      {
+        "at": 240,
+        "condition": "above",
+        "transition": "worsened",
+        "level": "critical",
+        "episode": 1,
+        "sequence": 2,
+        "value": 9
+      },
+      {
+        "at": 360,
+        "condition": "above",
+        "transition": "eased",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 3,
+        "value": 6
+      },
+      {
+        "at": 480,
+        "condition": "above",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 4,
+        "value": 4
+      }
+    ]
+  },
+  {
+    "description": "straight to critical is raised at critical, once",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 4
+      },
+      {
+        "at": 60,
+        "value": 9
+      },
+      {
+        "at": 120,
+        "value": 9
+      },
+      {
+        "at": 180,
+        "value": 9
+      }
+    ],
+    "transitions": [
+      {
+        "at": 120,
+        "condition": "above",
+        "transition": "raised",
+        "level": "critical",
+        "episode": 1,
+        "sequence": 1,
+        "value": 9
+      }
+    ]
+  },
+  {
+    "description": "crossing back and forth inside the hold raises nothing",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 30,
+        "value": 4
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "value": 4
+      },
+      {
+        "at": 120,
+        "value": 6
+      },
+      {
+        "at": 150,
+        "value": 4
+      },
+      {
+        "at": 600,
+        "tick": true
+      }
+    ],
+    "transitions": []
+  },
+  {
+    "description": "without a margin, back under the boundary clears",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "value": 4.9
+      },
+      {
+        "at": 150,
+        "value": 4.9
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      },
+      {
+        "at": 150,
+        "condition": "above",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 4.9
+      }
+    ]
+  },
+  {
+    "description": "inside the margin a reading neither clears nor counts towards clearing",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0.5
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "value": 4.7
+      },
+      {
+        "at": 150,
+        "value": 4.7
+      },
+      {
+        "at": 210,
+        "value": 4.7
+      },
+      {
+        "at": 240,
+        "value": 4.4
+      },
+      {
+        "at": 300,
+        "value": 4.4
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      },
+      {
+        "at": 300,
+        "condition": "above",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 4.4
+      }
+    ]
+  },
+  {
+    "description": "below and above are two alerts on one reading",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Empty",
+            "level": "critical",
+            "alert": true
+          },
+          {
+            "key": "r2",
+            "from": 10,
+            "label": "Low",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 20,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r4",
+            "from": 80,
+            "label": "High",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r5",
+            "from": 90,
+            "label": "Full",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 85
+      },
+      {
+        "at": 60,
+        "value": 85
+      },
+      {
+        "at": 120,
+        "value": 15
+      },
+      {
+        "at": 180,
+        "value": 15
+      },
+      {
+        "at": 240,
+        "value": 5
+      },
+      {
+        "at": 300,
+        "value": 5
+      },
+      {
+        "at": 360,
+        "value": 50
+      },
+      {
+        "at": 420,
+        "value": 50
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 85
+      },
+      {
+        "at": 180,
+        "condition": "above",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 15
+      },
+      {
+        "at": 180,
+        "condition": "below",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 15
+      },
+      {
+        "at": 300,
+        "condition": "below",
+        "transition": "worsened",
+        "level": "critical",
+        "episode": 1,
+        "sequence": 2,
+        "value": 5
+      },
+      {
+        "at": 420,
+        "condition": "below",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 3,
+        "value": 50
+      }
+    ]
+  },
+  {
+    "description": "time without a current reading is not counted towards the hold",
+    "window_seconds": 120,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 300,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 400,
+        "tick": true
+      },
+      {
+        "at": 600,
+        "value": 6
+      },
+      {
+        "at": 660,
+        "value": 6
+      },
+      {
+        "at": 720,
+        "value": 6
+      }
+    ],
+    "transitions": [
+      {
+        "at": 720,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      }
+    ]
+  },
+  {
+    "description": "a hold completes on the tick with no new reading",
+    "window_seconds": 120,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 70,
+        "tick": true
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      }
+    ]
+  },
+  {
+    "description": "nothing completes once the latest reading is no longer current",
+    "window_seconds": 120,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 300,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 400,
+        "tick": true
+      }
+    ],
+    "transitions": []
+  },
+  {
+    "description": "a hold that completed while a reading was current counts, however late it is seen",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 2000,
+        "value": 4
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      }
+    ]
+  },
+  {
+    "description": "historical, bad and out of order readings change nothing",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 30,
+        "value": 4,
+        "historical": true
+      },
+      {
+        "at": 40,
+        "value": 4,
+        "quality": "bad"
+      },
+      {
+        "at": 45,
+        "value": 4,
+        "quality": "uncertain"
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 50,
+        "value": 4
+      },
+      {
+        "at": 120,
+        "value": 6
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      }
+    ]
+  },
+  {
+    "description": "lowered boundaries ease an open alert at once",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 9
+      },
+      {
+        "at": 60,
+        "value": 9
+      },
+      {
+        "at": 90,
+        "thresholds": {
+          "kind": "numeric",
+          "definition": {
+            "ranges": [
+              {
+                "key": "r1",
+                "from": null,
+                "label": "Normal",
+                "level": "normal",
+                "alert": false
+              },
+              {
+                "key": "r2",
+                "from": 5,
+                "label": "Warm",
+                "level": "warning",
+                "alert": true
+              },
+              {
+                "key": "r3",
+                "from": 10,
+                "label": "Too warm",
+                "level": "critical",
+                "alert": true
+              }
+            ],
+            "hold_seconds": 60,
+            "margin": 0
+          }
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "critical",
+        "episode": 1,
+        "sequence": 1,
+        "value": 9
+      },
+      {
+        "at": 90,
+        "condition": "above",
+        "transition": "eased",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 2,
+        "value": 9
+      }
+    ]
+  },
+  {
+    "description": "thresholds the reading is no longer in end the alert",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "thresholds": {
+          "kind": "numeric",
+          "definition": {
+            "ranges": [
+              {
+                "key": "r1",
+                "from": null,
+                "label": "Normal",
+                "level": "normal",
+                "alert": false
+              },
+              {
+                "key": "r2",
+                "from": 7,
+                "label": "Warm",
+                "level": "warning",
+                "alert": true
+              },
+              {
+                "key": "r3",
+                "from": 8,
+                "label": "Too warm",
+                "level": "critical",
+                "alert": true
+              }
+            ],
+            "hold_seconds": 60,
+            "margin": 0
+          }
+        }
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "condition": "above",
+        "transition": "ended",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 6,
+        "reason": "thresholds_changed"
+      }
+    ]
+  },
+  {
+    "description": "removed thresholds end the alert",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "thresholds": null
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "condition": "above",
+        "transition": "ended",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 6,
+        "reason": "thresholds_changed"
+      }
+    ]
+  },
+  {
+    "description": "with no current reading an open alert stays and is judged on the next",
+    "window_seconds": 120,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 1000,
+        "thresholds": {
+          "kind": "numeric",
+          "definition": {
+            "ranges": [
+              {
+                "key": "r1",
+                "from": null,
+                "label": "Normal",
+                "level": "normal",
+                "alert": false
+              },
+              {
+                "key": "r2",
+                "from": 7,
+                "label": "Warm",
+                "level": "warning",
+                "alert": true
+              },
+              {
+                "key": "r3",
+                "from": 8,
+                "label": "Too warm",
+                "level": "critical",
+                "alert": true
+              }
+            ],
+            "hold_seconds": 60,
+            "margin": 0
+          }
+        }
+      },
+      {
+        "at": 1060,
+        "value": 6
+      },
+      {
+        "at": 1120,
+        "value": 6
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      },
+      {
+        "at": 1120,
+        "condition": "above",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 6
+      }
+    ]
+  },
+  {
+    "description": "thresholds saved while already out of range open after the hold",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 10,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 12,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "thresholds": {
+          "kind": "numeric",
+          "definition": {
+            "ranges": [
+              {
+                "key": "r1",
+                "from": null,
+                "label": "Normal",
+                "level": "normal",
+                "alert": false
+              },
+              {
+                "key": "r2",
+                "from": 5,
+                "label": "Warm",
+                "level": "warning",
+                "alert": true
+              },
+              {
+                "key": "r3",
+                "from": 8,
+                "label": "Too warm",
+                "level": "critical",
+                "alert": true
+              }
+            ],
+            "hold_seconds": 60,
+            "margin": 0
+          }
+        }
+      },
+      {
+        "at": 149,
+        "tick": true
+      },
+      {
+        "at": 150,
+        "tick": true
+      }
+    ],
+    "transitions": [
+      {
+        "at": 150,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      }
+    ]
+  },
+  {
+    "description": "saving the same boundaries does not restart the timers",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 30,
+        "thresholds": {
+          "kind": "numeric",
+          "definition": {
+            "ranges": [
+              {
+                "key": "r1",
+                "from": null,
+                "label": "Normal",
+                "level": "normal",
+                "alert": false
+              },
+              {
+                "key": "r2",
+                "from": 5,
+                "label": "Warm",
+                "level": "warning",
+                "alert": true
+              },
+              {
+                "key": "r3",
+                "from": 8,
+                "label": "Too warm",
+                "level": "critical",
+                "alert": true
+              }
+            ],
+            "hold_seconds": 60,
+            "margin": 0
+          }
+        }
+      },
+      {
+        "at": 60,
+        "value": 6
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      }
+    ]
+  },
+  {
+    "description": "a hold of zero raises and clears on the first reading",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 0,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 10,
+        "value": 4
+      }
+    ],
+    "transitions": [
+      {
+        "at": 0,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      },
+      {
+        "at": 10,
+        "condition": "above",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 4
+      }
+    ]
+  },
+  {
+    "description": "an on/off reading",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "values",
+      "definition": {
+        "values": [
+          {
+            "value": "true",
+            "label": "Open",
+            "level": "critical",
+            "alert": true
+          },
+          {
+            "value": "false",
+            "label": "Shut",
+            "level": "normal",
+            "alert": false
+          }
+        ],
+        "hold_seconds": 60
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": true
+      },
+      {
+        "at": 60,
+        "value": true
+      },
+      {
+        "at": 120,
+        "value": false
+      },
+      {
+        "at": 180,
+        "value": false
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "value",
+        "transition": "raised",
+        "level": "critical",
+        "episode": 1,
+        "sequence": 1,
+        "value": true
+      },
+      {
+        "at": 180,
+        "condition": "value",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": false
+      }
+    ]
+  },
+  {
+    "description": "with only a warning alerting, a critical reading is at warning",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": false
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 9
+      },
+      {
+        "at": 60,
+        "value": 9
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 9
+      }
+    ]
+  },
+  {
+    "description": "with only critical alerting, leaving critical clears",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": false
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 120,
+        "value": 9
+      },
+      {
+        "at": 180,
+        "value": 9
+      },
+      {
+        "at": 240,
+        "value": 6
+      },
+      {
+        "at": 300,
+        "value": 6
+      }
+    ],
+    "transitions": [
+      {
+        "at": 180,
+        "condition": "above",
+        "transition": "raised",
+        "level": "critical",
+        "episode": 1,
+        "sequence": 1,
+        "value": 9
+      },
+      {
+        "at": 300,
+        "condition": "above",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 6
+      }
+    ]
+  },
+  {
+    "description": "the next crossing is another alert",
+    "window_seconds": 900,
+    "thresholds": {
+      "kind": "numeric",
+      "definition": {
+        "ranges": [
+          {
+            "key": "r1",
+            "from": null,
+            "label": "Normal",
+            "level": "normal",
+            "alert": false
+          },
+          {
+            "key": "r2",
+            "from": 5,
+            "label": "Warm",
+            "level": "warning",
+            "alert": true
+          },
+          {
+            "key": "r3",
+            "from": 8,
+            "label": "Too warm",
+            "level": "critical",
+            "alert": true
+          }
+        ],
+        "hold_seconds": 60,
+        "margin": 0
+      }
+    },
+    "steps": [
+      {
+        "at": 0,
+        "value": 6
+      },
+      {
+        "at": 60,
+        "value": 6
+      },
+      {
+        "at": 90,
+        "value": 4
+      },
+      {
+        "at": 150,
+        "value": 4
+      },
+      {
+        "at": 210,
+        "value": 6
+      },
+      {
+        "at": 270,
+        "value": 6
+      }
+    ],
+    "transitions": [
+      {
+        "at": 60,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 1,
+        "sequence": 1,
+        "value": 6
+      },
+      {
+        "at": 150,
+        "condition": "above",
+        "transition": "cleared",
+        "level": "normal",
+        "episode": 1,
+        "sequence": 2,
+        "value": 4
+      },
+      {
+        "at": 270,
+        "condition": "above",
+        "transition": "raised",
+        "level": "warning",
+        "episode": 2,
+        "sequence": 1,
+        "value": 6
+      }
+    ]
+  }
+]

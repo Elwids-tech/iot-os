@@ -164,5 +164,70 @@
       "platform_days": 400,
       "cutoff": "2025-10-01T00:00:00+00:00"
     }
+  ],
+  "thresholds": [
+    {
+      "organization_uuid": "48000000-0000-4000-8000-000000000001",
+      "device_uuid": "48000000-0000-4000-8000-000000000002",
+      "revision": 7,
+      "time_zone": "Asia/Colombo",
+      "parameters": [
+        {
+          "parameter_uuid": "48000000-0000-4000-8000-000000000003",
+          "set_uuid": "48000000-0000-4000-8000-000000000010",
+          "kind": "numeric",
+          "definition": {
+            "ranges": [
+              {
+                "key": "r1",
+                "from": null,
+                "label": "Normal",
+                "level": "normal",
+                "alert": false
+              },
+              {
+                "key": "r2",
+                "from": 5,
+                "label": "Warm",
+                "level": "warning",
+                "alert": true,
+                "color": "#2e90fa"
+              },
+              {
+                "key": "r3",
+                "from": 8,
+                "label": "Too warm",
+                "level": "critical",
+                "alert": true
+              }
+            ],
+            "hold_seconds": 300,
+            "margin": 0.5
+          }
+        },
+        {
+          "parameter_uuid": "48000000-0000-4000-8000-000000000004",
+          "set_uuid": "48000000-0000-4000-8000-000000000011",
+          "kind": "values",
+          "definition": {
+            "values": [
+              {
+                "value": "true",
+                "label": "Open",
+                "level": "critical",
+                "alert": true
+              },
+              {
+                "value": "false",
+                "label": "Shut",
+                "level": "normal",
+                "alert": false
+              }
+            ],
+            "hold_seconds": 60
+          }
+        }
+      ]
+    }
   ]
 }
