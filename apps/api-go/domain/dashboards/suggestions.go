@@ -27,8 +27,8 @@ type Candidate struct {
 	Writable bool
 }
 
-// Suggestion is a kind of panel and why it fits.
-type Suggestion struct{ Kind, Reason string }
+// Suggestion is a kind of panel and why it fits, with its ready-made layout if it has one.
+type Suggestion struct{ Kind, Reason, Preset string }
 
 // ParameterPanels are the kinds that show readings, in the order of the gallery.
 var ParameterPanels = []string{"status", "gauge", "timeseries", "consumption", "table", "controls", "state_history", "color_history"}
@@ -205,9 +205,12 @@ func Suggest(candidates []Candidate) []Suggestion {
 	}
 	var ranked []Suggestion
 	add := func(kind, reason string) {
-		if !slices.ContainsFunc(ranked, func(s Suggestion) bool { return s.Kind == kind }) && Incompatible(kind, candidates) == "" {
-			ranked = append(ranked, Suggestion{kind, reason})
+		if !slices.ContainsFunc(ranked, func(s Suggestion) bool { return s.Kind == kind && s.Preset == "" }) && Incompatible(kind, candidates) == "" {
+			ranked = append(ranked, Suggestion{Kind: kind, Reason: reason})
 		}
+	}
+	if preset := presetFor(candidates); preset != nil {
+		ranked = append(ranked, Suggestion{Kind: "status", Preset: preset.Name, Reason: preset.Reason})
 	}
 	single := len(candidates) == 1
 	either := func(one, several string) string {
@@ -281,9 +284,9 @@ func (p placed) meets(o placed) bool {
 	return p.x < o.x+o.w && p.x+p.w > o.x && p.y < o.y+o.h && p.y+p.h > o.y
 }
 
-// Place gives each new panel a place in every saved layout: half the width, in the first
-// gap, or with bottom under everything.
-func Place(layouts php.Value, ids []string, bottom bool) *php.Object {
+// Place gives each new panel a place in every saved layout: half the width unless its kind is
+// made for another size, in the first gap, or with bottom under everything.
+func Place(layouts php.Value, panels []*php.Object, bottom bool) *php.Object {
 	saved, _ := php.ObjectOf(layouts)
 	if saved == nil || len(saved.Keys) == 0 {
 		saved = php.NewObject()
@@ -304,8 +307,9 @@ func Place(layouts php.Value, ids []string, bottom bool) *php.Object {
 				there = append(there, placed{rules.String(get(item, "i")), rules.Whole(get(item, "x")), rules.Whole(get(item, "y")), rules.Whole(get(item, "w")), rules.Whole(get(item, "h"))})
 			}
 		}
-		for _, id := range ids {
-			one := placed{id: id, w: max(1, columns/2), h: newPanelRows}
+		for _, panel := range panels {
+			width, height := sizeOf(panel)
+			one := placed{id: rules.String(get(panel, "id")), w: max(1, columns*width/GridColumns), h: height}
 			if bottom {
 				one.under(there, columns)
 			} else {
@@ -373,18 +377,24 @@ func Compose(ctx context.Context, organization int64, ask Ask) (*php.Object, []P
 	if err != nil || len(problems) > 0 {
 		return nil, problems, err
 	}
-	kind := ask.Kind
+	kind, preset := ask.Kind, ""
 	if kind == "" {
-		kind = Suggest(candidates)[0].Kind
+		first := Suggest(candidates)[0]
+		kind, preset = first.Kind, first.Preset
 	} else if why := Incompatible(kind, candidates); why != "" {
 		var fitting []string
 		for _, one := range Suggest(candidates) {
-			fitting = append(fitting, one.Kind)
+			if one.Preset == "" {
+				fitting = append(fitting, one.Kind)
+			}
 		}
 
 		return nil, []Problem{{Field: "type", Message: why + " These readings fit: " + strings.Join(fitting, ", ") + "."}}, nil
 	}
 	settings := php.NewObject()
+	if preset != "" {
+		settings.Set("preset", preset)
+	}
 	switch kind {
 	case "controls":
 		settings.Set("columns", "auto")

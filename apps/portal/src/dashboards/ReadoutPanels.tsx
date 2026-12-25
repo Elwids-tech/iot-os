@@ -51,6 +51,7 @@ import {
   NEUTRAL,
   appliedParameters,
   profilePrecision,
+  readingTime,
   seriesColor,
   sourceKey,
   TONE_BANDS,
@@ -58,6 +59,8 @@ import {
 import { useDevices, useLatest, useNow } from "./panelData"
 import type { PanelProps } from "./registry"
 import { displayStates, stateFor, TONE_COLOR } from "./profileDisplay"
+
+export { readingTime }
 
 export function formatReading(value: unknown, precision?: number) {
   return typeof value === "number"
@@ -127,14 +130,6 @@ function useReadings(org: string, sources: DashboardSource[], view: DashboardVie
     }
   })
 }
-
-/** Receipt of the value shown: the retained valid value when the latest sample was invalid. */
-export const readingTime = (reading: Measurement) =>
-  reading.last_valid_received_at &&
-  reading.value !== null &&
-  reading.value !== undefined
-    ? reading.last_valid_received_at
-    : reading.received_at
 
 /** The kit tone of a band whose colour is one of the named tone colours, else none. */
 export function bandTone(band: DashboardBand): StatusTone | undefined {

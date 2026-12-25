@@ -51,7 +51,7 @@ func Test_panel_suggestions_are_the_portals(t *testing.T) {
 		}
 		var want []Suggestion
 		for _, expected := range each(one.Values["expected"]) {
-			want = append(want, Suggestion{rules.String(expected.Values["type"]), rules.String(expected.Values["reason"])})
+			want = append(want, Suggestion{Kind: rules.String(expected.Values["type"]), Reason: rules.String(expected.Values["reason"]), Preset: rules.String(expected.Values["preset"])})
 		}
 		if got := Suggest(candidates); !slices.Equal(got, want) {
 			t.Errorf("%s suggests %v, not %v", id, got, want)
@@ -75,12 +75,17 @@ func Test_panel_places_are_the_portals(t *testing.T) {
 		t.Fatalf("only %d cases", len(cases))
 	}
 	for _, one := range cases {
-		var ids []string
+		var panels []*php.Object
 		added, _ := php.ObjectOf(one.Values["add"])
 		for _, key := range added.Keys {
-			ids = append(ids, rules.String(added.Values[key]))
+			// A panel is named by its id, or given with its preset.
+			panel, isPanel := php.ObjectOf(added.Values[key])
+			if !isPanel {
+				panel = object("id", added.Values[key])
+			}
+			panels = append(panels, panel)
 		}
-		got, want := php.EncodeCanonical(Place(one.Values["existing"], ids, one.Values["placement"] == php.Value("bottom"))), php.EncodeCanonical(one.Values["expected"])
+		got, want := php.EncodeCanonical(Place(one.Values["existing"], panels, one.Values["placement"] == php.Value("bottom"))), php.EncodeCanonical(one.Values["expected"])
 		if got != want {
 			t.Errorf("%v places %s, not %s", one.Values["id"], got, want)
 		}

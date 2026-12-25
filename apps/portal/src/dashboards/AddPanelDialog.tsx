@@ -23,8 +23,9 @@ import { PANEL_ICONS } from "./icons"
 import { formatReading } from "./ReadoutPanels"
 import { PanelBody, widgetRegistry } from "./registry"
 import { followNewPanel } from "./thresholds"
+import { PRESETS } from "./presets"
 import { VisualizationPicker } from "./VisualizationPicker"
-import { OTHER_PANELS, panelFor, suggestPanels, type Candidate, type PanelType } from "./suggest"
+import { choiceKey, choiceName, OTHER_PANELS, panelFor, presetsOf, suggestPanels, type Candidate, type PanelType } from "./suggest"
 
 const key = (c: Pick<Candidate, "device" | "parameter">) => `${c.device.uuid}:${c.parameter.uuid}`
 
@@ -55,6 +56,10 @@ export function AddPanelDialog({
   const [selected, setSelected] = useState<Map<string, Candidate>>(() => new Map(initial.map((c) => [key(c), c])))
   const candidates = [...selected.values()]
   const suggestions = suggestPanels(candidates).slice(0, 3)
+  /** Selects every reading of a ready-made card at once, so its card is the first suggestion. */
+  function selectAll(candidates: Candidate[]) {
+    setSelected(new Map(candidates.map((candidate) => [key(candidate), candidate])))
+  }
   function toggle(candidate: Candidate) {
     setSelected((current) => {
       const next = new Map(current)
@@ -77,7 +82,7 @@ export function AddPanelDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 gap-4 overflow-auto md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:overflow-hidden">
-          <ParameterPicker org={org} view={view} selected={selected} onToggle={toggle} />
+          <ParameterPicker org={org} view={view} selected={selected} onToggle={toggle} onSelectAll={selectAll} />
           <section aria-label="Suggested panels" className="flex min-h-0 flex-col gap-3 md:overflow-auto">
             {candidates.length > 0 && (
               <ul aria-label="Selected parameters" className="flex flex-wrap gap-1.5">
@@ -107,17 +112,17 @@ export function AddPanelDialog({
             ) : (
               <div className="grid gap-3 lg:grid-cols-3">
                 {suggestions.map((suggestion, index) => {
-                  const panel = panelFor(suggestion.type, candidates)
+                  const panel = panelFor(suggestion.type, candidates, suggestion.preset)
                   const Icon = PANEL_ICONS[suggestion.type]
                   return (
                     <article
-                      key={suggestion.type}
-                      aria-label={`${PANEL_LABELS[suggestion.type]} suggestion`}
+                      key={choiceKey(suggestion)}
+                      aria-label={`${choiceName(suggestion)} suggestion`}
                       className={`flex min-w-0 flex-col gap-2 rounded-box border bg-card p-3 ${index === 0 ? "ring-1 ring-primary" : ""}`}
                     >
                       <div className="flex items-center gap-2">
                         <Icon className="size-4 text-muted-foreground" />
-                        <span className="font-medium">{PANEL_LABELS[suggestion.type]}</span>
+                        <span className="font-medium">{choiceName(suggestion)}</span>
                         {index === 0 && <Badge className="ml-auto">Best fit</Badge>}
                       </div>
                       <div className="pointer-events-none h-44 overflow-hidden rounded-sm border bg-background p-2" aria-hidden>
@@ -142,9 +147,10 @@ export function AddPanelDialog({
                 <div className="max-w-sm">
                   <VisualizationPicker
                     value={suggestions[0]?.type ?? "status"}
+                    preset={suggestions[0]?.preset}
                     candidates={candidates}
-                    onChange={(type: PanelType) => {
-                      void followNewPanel(org, panelFor(type, OTHER_PANELS.includes(type) ? [] : candidates)).then(onCustomize)
+                    onChange={(type: PanelType, preset) => {
+                      void followNewPanel(org, panelFor(type, OTHER_PANELS.includes(type) ? [] : candidates, preset)).then(onCustomize)
                       close()
                     }}
                   />
@@ -182,11 +188,13 @@ function ParameterPicker({
   view,
   selected,
   onToggle,
+  onSelectAll,
 }: {
   org: string
   view: DashboardView
   selected: Map<string, Candidate>
   onToggle: (candidate: Candidate) => void
+  onSelectAll: (candidates: Candidate[]) => void
 }) {
   const [search, setSearch] = useState("")
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -223,7 +231,7 @@ function ParameterPicker({
                   {device.profile && <span className="truncate text-xs text-muted-foreground">{device.profile.name}</span>}
                 </button>
                 {expanded === device.uuid && (
-                  <DeviceParameters org={org} view={view} device={device} selected={selected} onToggle={onToggle} />
+                  <DeviceParameters org={org} view={view} device={device} selected={selected} onToggle={onToggle} onSelectAll={onSelectAll} />
                 )}
               </li>
             ))}
@@ -254,12 +262,14 @@ function DeviceParameters({
   device,
   selected,
   onToggle,
+  onSelectAll,
 }: {
   org: string
   view: DashboardView
   device: { uuid: string; name: string }
   selected: Map<string, Candidate>
   onToggle: (candidate: Candidate) => void
+  onSelectAll: (candidates: Candidate[]) => void
 }) {
   const detail = useQuery({
     queryKey: ["dashboard-device", org, device.uuid],
@@ -272,8 +282,22 @@ function DeviceParameters({
   if (detail.isPending) return <Skeleton className="ml-6 h-16" />
   if (!parameters.length)
     return <p className="ml-6 p-2 text-xs text-muted-foreground">No applied profile parameters yet.</p>
+  const cards = detail.data ? presetsOf(detail.data) : []
   return (
     <ul aria-label={`${device.name} parameters`} className="ml-4 flex flex-col border-l pl-2">
+      {cards.map(({ preset, candidates: marked }) => (
+        <li key={preset} className="px-1 py-1">
+          <Button
+            variant="outline"
+            className="h-auto w-full flex-col items-start gap-0 rounded-box py-1.5 text-left whitespace-normal"
+            aria-pressed={selected.size === marked.length && marked.every((one) => selected.has(key(one)))}
+            onClick={() => onSelectAll(marked)}
+          >
+            <span>{PRESETS[preset].name}</span>
+            <span className="text-meta font-normal text-muted-foreground">{PRESETS[preset].description}</span>
+          </Button>
+        </li>
+      ))}
       {parameters.map((parameter) => {
         const candidate: Candidate = { device, parameter, writable: writable.has(parameter.uuid) }
         const id = `parameter-${device.uuid}-${parameter.uuid}`

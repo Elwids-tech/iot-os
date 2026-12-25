@@ -246,7 +246,7 @@ export function withLayout(
   let layouts: DashboardLayout = {}
   const placed = widgets.map((widget) => {
     const id = crypto.randomUUID()
-    layouts = appendLayout(layouts, id)
+    layouts = appendLayout(layouts, { ...widget, id })
     return { ...widget, id }
   })
   return { widgets: placed, layouts }

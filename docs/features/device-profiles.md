@@ -89,6 +89,15 @@ own state names, keeping any label a person already gave. `display.widget` picks
 a control for writable parameters (for example `color` with
 `format: "hex_color"`). Hints never change stored values.
 
+`display_config.group` and `display_config.role` (**Behavior → Stands for**) say what a number
+is of its device: one of a group with a short name, such as `L1`, `Zone 4` or `Pump 2`, or
+with `role: "total"` the figure of the whole device, never both
+([ADR-076](../adr/ADR-076-profiles-mark-totals-and-groups.md)). What it measures comes from its
+unit and kind. [Ready-made cards](dashboards.md#ready-made-cards) find their readings by these
+marks. For an energy meter, the energy counter is the total, and each phase's current and
+voltage (phase to neutral) have that phase's group. Marks reach a device with the published
+version that is activated on it.
+
 ## Incoming conversions and calculations
 
 An **incoming conversion** normalizes one received measurement before storage. A

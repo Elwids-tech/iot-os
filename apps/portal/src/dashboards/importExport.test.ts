@@ -49,6 +49,15 @@ describe("export", () => {
 })
 
 describe("import", () => {
+  it("takes a Stat panel's rows and ready-made card, and refuses what is neither", () => {
+    const stat = (config: object) => parse(withWidget({ ...exported.widgets[0], config }))
+    const { device_name: _name, ...reading } = source
+    const rows = { sources: [{ ...reading, row: 2 }], layout: "rows", rows: [{ bar: false }, { label: "Supply", bar: true }] }
+    expect(stat(rows).definitions[0].widgets[0].config).toEqual(rows)
+    const card = { sources: [reading], preset: "energy_meter", compare_limit: 0 }
+    expect(stat(card).definitions[0].widgets[0].config).toEqual(card)
+    for (const wrong of [{ rows: [{ colour: "red" }] }, { preset: "steam_meter" }, { compare_limit: 101 }]) expect(stat({ ...rows, ...wrong }).errors).toHaveLength(1)
+  })
   it("doubles rows from files exported before rows were halved, and keeps newer ones", () => {
     const old = { ...exported, layouts: { lg: [{ i: "w1", x: 0, y: 3, w: 6, h: 6 }] } }
     expect(parse(old).definitions[0].layouts.lg).toEqual([{ i: "w1", x: 0, y: 6, w: 6, h: 12 }])

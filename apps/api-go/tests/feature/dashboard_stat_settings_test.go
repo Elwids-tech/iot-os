@@ -114,6 +114,33 @@ func Test_stat_panel_display_settings(t *testing.T) {
 			t.Errorf("%s %v: %d %s", key, wrong, status, body)
 		}
 	}
+	// Rows and the energy meter card (spec 050): the other of the two leaves nothing behind.
+	if status, config, body = save("status", map[string]any{"layout": "rows", "compare_limit": 20, "rows": []any{map[string]any{}, map[string]any{"label": "Air", "bar": true}}}, map[string]any{"row": 2}); status != http.StatusOK {
+		t.Fatalf("save rows: %d %s", status, body)
+	}
+	if _, limited := config["compare_limit"]; config["layout"] != "rows" || limited || object(t, list(t, config["sources"])[0])["row"] != float64(2) {
+		t.Errorf("rows are saved as %v", config)
+	}
+	if said := list(t, config["rows"]); len(said) != 2 || object(t, said[1])["label"] != "Air" || object(t, said[1])["bar"] != true {
+		t.Errorf("the rows say %v", config["rows"])
+	}
+	if status, config, body = save("status", map[string]any{"preset": "energy_meter", "layout": "rows", "compare_limit": 0}, map[string]any{"row": 2}); status != http.StatusOK {
+		t.Fatalf("save the card: %d %s", status, body)
+	}
+	if _, rows := config["layout"]; config["preset"] != "energy_meter" || rows || config["compare_limit"] != float64(0) || object(t, list(t, config["sources"])[0])["row"] != nil {
+		t.Errorf("the card is saved as %v", config)
+	}
+	for key, wrong := range map[string]any{"rows": []any{map[string]any{"colour": "red"}}, "layout": "table", "preset": "steam_meter", "compare_limit": 101} {
+		if status, _, body := save("status", map[string]any{key: wrong}, nil); status != http.StatusUnprocessableEntity {
+			t.Errorf("%s %v: %d %s", key, wrong, status, body)
+		}
+	}
+	if status, _, body := save("status", map[string]any{"layout": "rows"}, map[string]any{"row": 9}); status != http.StatusUnprocessableEntity {
+		t.Errorf("a ninth row: %d %s", status, body)
+	}
+	if status, _, body := save("timeseries", map[string]any{"preset": "energy_meter"}, nil); status != http.StatusUnprocessableEntity {
+		t.Errorf("a time series with a preset: %d %s", status, body)
+	}
 	// No other panel takes them.
 	if status, _, body := save("timeseries", map[string]any{"align": "right"}, nil); status != http.StatusUnprocessableEntity {
 		t.Errorf("a time series with an alignment: %d %s", status, body)

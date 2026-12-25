@@ -174,9 +174,10 @@ export function ParameterEditor({
     key: "display_config" | "reporting_config" | "counter_config",
     field: string,
     value: JsonValue | undefined,
+    from = values[key],
   ) {
     try {
-      set(key, updateConfig(values[key], field, value))
+      set(key, updateConfig(from, field, value))
     } catch (reason) {
       setError(reason)
       setTab("advanced")
@@ -548,6 +549,14 @@ export function ParameterEditor({
                   disabled={disabled}
                   onChange={(field, value) =>
                     configuration("display_config", field, value)
+                  }
+                  onMark={(role, group) =>
+                    configuration(
+                      "display_config",
+                      "role",
+                      role,
+                      updateConfig(values.display_config, "group", group),
+                    )
                   }
                 />
                 <Separator />

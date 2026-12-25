@@ -14,17 +14,19 @@ import {
   PopoverTrigger,
 } from "@iot-os/ui/components/popover"
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react"
-import { PANEL_LABELS } from "./model"
 import { PANEL_ICONS } from "./icons"
 import { widgetRegistry } from "./registry"
 import {
   OTHER_PANELS,
   PARAMETER_PANELS,
+  choiceKey,
+  choiceName,
   incompatibility,
   suggestPanels,
   type Candidate,
   type PanelType,
 } from "./suggest"
+import type { Preset } from "./presets"
 
 /**
  * One Visualization control instead of a strip of every panel type. Opens a
@@ -33,39 +35,44 @@ import {
  */
 export function VisualizationPicker({
   value,
+  preset,
   candidates,
   onChange,
   disabled,
 }: {
   value: PanelType
+  /** The ready-made card a Stat panel has now. */
+  preset?: Preset
   candidates: Candidate[]
-  onChange: (type: PanelType) => void
+  onChange: (type: PanelType, preset?: Preset) => void
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const suggestions = suggestPanels(candidates)
-  const suggested = new Set(suggestions.map((s) => s.type))
+  const suggested = new Set(suggestions.filter((s) => !s.preset).map((s) => s.type))
   const Icon = PANEL_ICONS[value]
-  const choose = (type: PanelType) => {
-    setOpen(false)
-    if (type !== value) onChange(type)
-  }
-  const item = (type: PanelType, detail: string, unavailable?: string | null) => {
+  const current = choiceName({ type: value, preset })
+  const item = (type: PanelType, detail: string, unavailable?: string | null, card?: Preset) => {
+    const name = choiceName({ type, preset: card })
+    const chosen = type === value && card === preset
     const ItemIcon = PANEL_ICONS[type]
     return (
       <CommandItem
-        key={type}
-        value={`${PANEL_LABELS[type]} ${detail}`}
+        key={choiceKey({ type, preset: card })}
+        value={`${name} ${detail}`}
         disabled={Boolean(unavailable)}
-        onSelect={() => choose(type)}
+        onSelect={() => {
+          setOpen(false)
+          if (!chosen) onChange(type, card)
+        }}
         className="items-start gap-3 py-2"
       >
         <ItemIcon className="mt-0.5 text-muted-foreground" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="font-medium">{PANEL_LABELS[type]}</span>
+          <span className="font-medium">{name}</span>
           <span className="text-xs text-muted-foreground">{unavailable ?? detail}</span>
         </span>
-        {type === value && <CheckIcon className="mt-0.5" aria-label="Current" />}
+        {chosen && <CheckIcon className="mt-0.5" aria-label="Current" />}
       </CommandItem>
     )
   }
@@ -77,14 +84,14 @@ export function VisualizationPicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          aria-label={`Visualization: ${PANEL_LABELS[value]}`}
+          aria-label={`Visualization: ${current}`}
           disabled={disabled}
           className="h-auto w-full rounded-box justify-start gap-3 py-2 text-left"
         >
           <Icon className="text-muted-foreground" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-xs font-normal text-muted-foreground">Visualization</span>
-            <span className="truncate font-medium">{PANEL_LABELS[value]}</span>
+            <span className="truncate font-medium">{current}</span>
           </span>
           <ChevronsUpDownIcon data-icon="inline-end" />
         </Button>
@@ -96,7 +103,7 @@ export function VisualizationPicker({
             <CommandEmpty>No visualization matches.</CommandEmpty>
             {suggestions.length > 0 && (
               <CommandGroup heading="Suggested for this data">
-                {suggestions.map((s) => item(s.type, s.reason))}
+                {suggestions.map((s) => item(s.type, s.reason, null, s.preset))}
               </CommandGroup>
             )}
             <CommandGroup heading={suggestions.length ? "Other visualizations" : "Visualizations"}>

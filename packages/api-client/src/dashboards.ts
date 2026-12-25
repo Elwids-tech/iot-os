@@ -17,6 +17,8 @@ export type DashboardSource = {
   state_colors?: DashboardStateColor[];
   /** Stat: `true` writes large numbers short (12.5 kWh for 12,480 Wh). Absent means in full; `false` is never stored. */
   shorten?: boolean;
+  /** Stat with `layout: "rows"`: the row it stands in, 1 to 8. */
+  row?: number;
   /** Ranges come from the reading's thresholds (spec 048); `thresholds` is then empty. Absent means the panel's own. */
   follow_thresholds?: boolean;
   /** This panel's colours for ranges or states of a followed reading, over their own. */
@@ -27,6 +29,9 @@ export type DashboardRangeColor = { key: string; color: string };
 export type DashboardStateColor = { value: string | boolean; color: string };
 export type StatusWidgetSource = DashboardSource;
 export type DashboardControlColumns = "auto" | 1 | 2 | 3 | 4;
+/** A row of a Stat panel laid out in rows: its name, and a bar under each value against the row's largest. */
+export type StatRow = { label?: string; bar?: boolean };
+
 export type StatusWidgetConfig = {
   sources: DashboardSource[];
   workflow_uuid?: string;
@@ -50,6 +55,14 @@ export type StatusWidgetConfig = {
   value_layout?: "stacked" | "side";
   /** Stat: `false` hides the trend under each value. Absent means shown; `true` is never stored. */
   trend?: boolean;
+  /** Stat: `rows` puts readings in the rows their `row` names. Absent means tiles, which is never stored. */
+  layout?: "cells" | "rows";
+  /** Stat: a ready-made card of one device, which finds its readings by the profile's marks (spec 050). */
+  preset?: "energy_meter";
+  /** Stat with `layout: "rows"`: what is said of each row, the first row first. */
+  rows?: StatRow[];
+  /** Stat with a preset that compares groups: from how many percent off the average one is named; 0 never says so. Absent means the preset's own. */
+  compare_limit?: number;
   /** Gauge scale; required for gauge panels, min < max. */
   min?: number;
   max?: number;

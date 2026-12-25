@@ -106,7 +106,7 @@ keys.
 
 | Type | Shows | Config |
 | --- | --- | --- |
-| `status` | [Stat](#stat-panels): latest values with their trend, a line about the time range and one freshness line | parameter `sources`, thresholds, `align`, `value_size`, `unit_style`, `detail`, `color_mode`, `value_layout`, `trend`; `shorten` per source |
+| `status` | [Stat](#stat-panels): latest values with their trend, a line about the time range and one freshness line | parameter `sources`, thresholds, `align`, `value_size`, `unit_style`, `detail`, `color_mode`, `value_layout`, `trend`, `layout`, `rows`, `preset`, `compare_limit`; `shorten` and `row` per source |
 | `gauge` | Up to four values on a radial scale with bands | `min` < `max`, 1–4 numeric sources |
 | `table` | Latest values of any type in rows | 1–100 sources |
 | `controls` | Writable parameters that follow reported state ([devices](devices.md#commands-and-controls)) | sources, `columns` |
@@ -140,6 +140,9 @@ A `status` panel draws one tile per reading
 | `trend` | shown; `false` hides it |
 | `shorten` (per source) | in full; `true` writes 12,480 Wh as 12.5 kWh |
 
+| `layout` | tiles; `rows` is [readings in rows](#readings-in-rows) |
+| `preset` | none; `energy_meter` is the [energy meter card](#ready-made-cards) |
+
 - **The default is the absent key.** The API and the importer drop it, so dashboards
   saved earlier are not rewritten.
 - **One size per panel.** `statFit` ([`stat.ts`](../../packages/ui/src/lib/stat.ts))
@@ -148,6 +151,54 @@ A `status` panel draws one tile per reading
   chosen size does not fit, and which value is too long.
 - **History only where it shows.** The panel asks for history when it has room for the
   trend or the line, and shares the chart panels' cache.
+
+### Readings in rows
+
+`layout: "rows"` works for any readings of any devices: up to 8 rows of 8, with the `row` of
+each source. `rows` lists what is said of each row, the first row first: a `label` at its
+start and `bar: true` for a bar under each value, measured against the largest of its row.
+Bars need numbers of one unit; a row that mixes units shows none. The kit's
+[`RowsCard`](../../packages/ui/src/components/rows-card.tsx) draws it, and the ready-made
+cards too.
+
+### Ready-made cards
+
+A `preset` fills the rows for one kind of device
+([spec 050](../../specs/050-energy-meter-card/spec.md),
+[ADR-076](../adr/ADR-076-profiles-mark-totals-and-groups.md)). It is data:
+[`presets.ts`](../../apps/portal/src/dashboards/presets.ts) says which quantities it shows,
+its words, limits and size, and
+[`presets.go`](../../apps/api-go/domain/dashboards/presets.go) which readings the API and
+the assistant pick. A new preset is an entry in both, its name in the API client's type,
+and a case in the suggestion fixture.
+
+- **Readings come from the profile's marks** (`display_config.group` and `role`, see
+  [device profiles](device-profiles.md#units-and-display-hints)) and their units, read from
+  the applied profile when the card is drawn, never from names. Groups are the columns, in
+  the profile's order and by their own names; a device without groups has one column. When
+  the first row is not marked, a group is left out of it, or two readings have the same
+  mark, the card says so. The saved sources only name the device, labels and decimals.
+- **Use** is the [counter increase](#latest-values-versus-history) from midnight in the
+  site's time zone. It is a dash, never 0, when the device has not reported.
+- **The comparison** ([`compare.ts`](../../apps/portal/src/dashboards/compare.ts)) is over
+  the first row: the largest distance of a group from the average, as a part of that
+  average. It is named from `compare_limit` percent (absent is the preset's own, `0` is off)
+  once it has lasted as long as the preset says. A group with nothing while all the others
+  carry load is said at once and is not switched off by the limit. How long comes from the
+  stored readings of the last 24 hours, asked for only when the sentence needs it.
+- **Sizes**: a panel lower than about 200 px of content keeps the headline, the first row and
+  what is wrong. Every text size is in
+  [`ROWS_TEXT`](../../packages/ui/src/lib/rows-card.ts).
+- The panel picker offers a card first for a device whose profile marks its first row and
+  another of its readings. The assistant can make one: it fills in the marked readings, or
+  says that they are not marked.
+
+**`energy_meter`** shows use today, the current (with bars) and voltage of each phase,
+apparent power, use this month and the meter's total. Its limit is 10% for 10 minutes; under
+2 A on average nothing is compared, zero is under 0.1 A and load is 1 A or more. Apparent
+power is the profile's own reading or calculation marked `total`, else the sum of volts ×
+amps ÷ 1000, in kVA, never kW. A meter without voltages has neither row nor apparent power,
+and a single-phase meter has one column and no comparison.
 
 ### Latest values versus history
 

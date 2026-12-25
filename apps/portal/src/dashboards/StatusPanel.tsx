@@ -1,14 +1,14 @@
 import { ColorMark } from "@iot-os/ui/components/color-mark"
 import { RelativeTime } from "@iot-os/ui/components/freshness"
 import { CircleAlert } from "lucide-react"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import type { Measurement } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
 import { StatusMark } from "@iot-os/ui/components/status-mark"
 import { StatTile } from "@iot-os/ui/components/stat-tile"
 import { useWidgetSignal, WidgetFooter } from "@iot-os/ui/components/widget-card"
-import { statColumns, statEms, statFit, type StatBox } from "@iot-os/ui/lib/stat"
+import { statColumns, statEms, statFit } from "@iot-os/ui/lib/stat"
 import { cn } from "@iot-os/ui/lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@iot-os/ui/components/tooltip"
 import {
@@ -50,6 +50,7 @@ import {
 } from "./ReadoutPanels"
 import type { PanelProps } from "./registry"
 import { useConnection } from "../pwa/connection"
+import { useBox } from "./useBox"
 import {
   numberDetail,
   numberSummary,
@@ -460,25 +461,6 @@ export function StatusPanel({
   )
 }
 
-/** The size of the element the ref is on, known before it is first painted. */
-function useBox(): [(node: HTMLElement | null) => void, StatBox | null] {
-  const [box, setBox] = useState<StatBox | null>(null)
-  const observer = useRef<ResizeObserver | null>(null)
-  const ref = useCallback((node: HTMLElement | null) => {
-    observer.current?.disconnect()
-    observer.current = null
-    if (!node) return
-    const read = () => {
-      const next = { width: node.clientWidth, height: node.clientHeight }
-      setBox((was) => (was?.width === next.width && was.height === next.height ? was : next))
-    }
-    read()
-    observer.current = new ResizeObserver(read)
-    observer.current.observe(node)
-  }, [])
-  return [ref, box]
-}
-
 /** Small trend line over the dashboard range; decorative, the table carries the values. */
 function Sparkline({
   values,
@@ -521,7 +503,7 @@ type FreshnessRow = {
 }
 
 /** One freshness line for the whole panel instead of repeating it in every cell. */
-function Freshness({
+export function Freshness({
   rows,
   now,
   timezone,

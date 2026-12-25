@@ -18,18 +18,22 @@
     "time range",
     "save",
     "graph",
-    "display"
+    "display",
+    "energy meter",
+    "phase",
+    "kVA"
   ],
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 4,
+  "revision": 5,
   "summary": "Dashboards combine device readings, history, location, controls, and workflow information in one view.",
   "questions": [
     "How do I add a chart to a dashboard?",
     "What is the dashed line labelled with an automation on my chart?",
     "Why is my graph empty?",
-    "How do I share a dashboard?"
+    "How do I share a dashboard?",
+    "How do I show an energy meter?"
   ],
   "tours": [
     {
@@ -81,6 +85,19 @@ You need permission to view dashboards. Making one needs permission to create da
 4. Choose **Save** to keep dashboard changes.
 5. Return to viewing mode to monitor data. Use the dashboard library for reusable dashboards and panels.
 6. Choose **Share** to let other people open it. Choose who can open it, add people or roles with view or edit access, and save.
+
+## Energy meter card
+For a meter whose device profile marks its readings, **Add panel** offers **Energy meter** first. The card shows the energy used today, counted from midnight at the meter's site, then the current and voltage of each phase side by side, the apparent power now and the energy used this month. The meter's own running total is in small print. A meter with one phase has one column, and what a meter does not measure is left out.
+
+- **Uneven phases** are named when one phase differs from the average of all of them by 10% or more for at least 10 minutes. Change the limit in the panel editor, or turn off **Say when phases are uneven** for a meter with single-phase loads. Very small currents are not compared.
+- **L2 has no current** means that one phase reads zero while the others carry load. It is always shown.
+- **No load** means the meter reports and all its currents are zero.
+- When the meter is offline its last readings are faded with their date, and today is a dash: the use is not known.
+- **kVA** is apparent power, volts times amps. It is not kW, which also needs the power factor.
+- If the card says **Phases are not marked**, open the device profile, set **Stands for** on its current, voltage and energy parameters, publish it, and put the new version on the device.
+
+## Readings in rows
+Rows are for any readings that belong together, from one device or several. Edit a Status panel and choose **Rows** under **Layout**. Start new rows in the list of readings, up to 8 rows of 8. A row can have a name, and **Bars** under its values that compare the readings with the same unit.
 
 ## Alert limits on charts
 A time series panel draws the value at which a running automation raises an alert on the reading it shows, labelled with the automation’s name, for example “Pump safety > 25 °C”. The line comes from the automation, so it moves when the automation is changed and activated, and goes when the automation is turned off. It is separate from the panel’s **Thresholds**, which only colour the panel.

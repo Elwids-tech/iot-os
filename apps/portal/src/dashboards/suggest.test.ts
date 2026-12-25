@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import type { DashboardLayout, DashboardSource, DeviceProfileParameter } from "@iot-os/api-client"
+import type { DashboardLayout, DashboardSource, DashboardWidget, DeviceProfileParameter } from "@iot-os/api-client"
 import fixture from "../../../../contracts/dashboards/v1/panel-suggestions.fixture.json"
 import { appendLayout, COLORS, NEUTRAL } from "./model"
 import {
@@ -25,7 +25,8 @@ type SuggestionCase = {
 type LayoutCase = {
   id: string
   existing: DashboardLayout
-  add: string[]
+  /** A panel by its id, or with the preset that gives it a size of its own. */
+  add: (string | Pick<DashboardWidget, "id" | "config">)[]
   placement: "available" | "bottom"
   expected: DashboardLayout
 }
@@ -69,7 +70,7 @@ describe("panel suggestions", () => {
   })
 
   it.each(layouts.map((entry) => [entry.id, entry] as const))("places panels: %s", (_, entry) => {
-    expect(entry.add.reduce((result, id) => appendLayout(result, id, entry.placement), entry.existing)).toEqual(entry.expected)
+    expect(entry.add.reduce((result, panel) => appendLayout(result, typeof panel === "string" ? { id: panel } : panel, entry.placement), entry.existing)).toEqual(entry.expected)
   })
 
   it("shares the palette and neutral band with the server", () => {

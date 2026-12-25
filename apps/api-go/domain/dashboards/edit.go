@@ -54,6 +54,9 @@ func SettingOf(config *php.Object, name string) php.Value {
 	case "columns":
 		return "auto"
 	}
+	if preset := PresetOf(get(config, "preset")); name == "compare_limit" && preset != nil {
+		return php.Int(int64(preset.Limit))
+	}
 	if usual, known := statDefaults[name]; known {
 		return usual
 	}

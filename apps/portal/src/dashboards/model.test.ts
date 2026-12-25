@@ -247,7 +247,7 @@ describe("configuration and layout", () => {
       lg: [{ i: "one", x: 0, y: 0, w: 6, h: 10 }],
       xs: [{ i: "one", x: 0, y: 0, w: 1, h: 10 }],
     };
-    const next = appendLayout(original, "two");
+    const next = appendLayout(original, { id: "two" });
     expect(next.lg?.[1]).toEqual({ i: "two", x: 6, y: 0, w: 6, h: 12 });
     expect(next.xs?.[1].w).toBe(1);
     expect(original.lg).toHaveLength(1);
@@ -258,7 +258,7 @@ describe("configuration and layout", () => {
       lg: [{ i: "one", x: 0, y: 40, w: 6, h: 12 }],
       xs: [{ i: "one", x: 0, y: 80, w: 1, h: 16 }],
     };
-    const result = appendLayout(layouts, "two", "bottom");
+    const result = appendLayout(layouts, { id: "two" }, "bottom");
     expect(result.lg?.[1]).toEqual({ i: "two", x: 0, y: 52, w: 6, h: 12 });
     expect(result.xs?.[1]).toEqual({ i: "two", x: 0, y: 96, w: 1, h: 12 });
     expect(layouts.lg).toHaveLength(1);
@@ -271,7 +271,7 @@ describe("configuration and layout", () => {
           { i: "tall", x: 6, y: 0, w: 6, h: 60 },
         ],
       },
-      "two",
+      { id: "two" },
       "bottom",
     );
     expect(result.lg?.[2]).toEqual({ i: "two", x: 6, y: 60, w: 6, h: 12 });

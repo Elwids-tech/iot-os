@@ -15,6 +15,8 @@ import { configurationProfile } from "@iot-os/api-client"
 import { verticalCompactor } from "react-grid-layout/core"
 import { csvCell, isColorSource } from "../history/model"
 import { TONE_COLOR } from "./profileDisplay"
+import { PRESETS as CARDS } from "./presets"
+import { rowsError } from "./statRows"
 
 export const DEFAULT_VIEW: DashboardView = {
   range: { mode: "relative", preset: "6h" },
@@ -178,7 +180,13 @@ export function widgetError(widget: DashboardWidget): string | null {
         ? "Add up to 50 devices."
         : null
   }
-  if (!widget.config.sources.length) return "Add at least one parameter."
+  if (!widget.config.sources.length) return widget.config.preset ? "Choose the device this card shows." : "Add at least one parameter."
+  if (widget.type === "status") {
+    const limit = widget.config.compare_limit
+    if (limit !== undefined && !(limit >= 0 && limit <= 100)) return "The limit must be from 0 to 100 percent."
+    const rows = rowsError(widget.config)
+    if (rows) return rows
+  }
   for (const source of widget.config.sources) {
     if (
       source.precision !== null &&
@@ -229,6 +237,13 @@ export function widgetError(widget: DashboardWidget): string | null {
     return "Colour history requires parameters configured as colour controls."
   return null
 }
+/** When the value shown was read: the last valid one's time while a newer reading is invalid. */
+export const readingTime = (reading: Measurement) =>
+  reading.last_valid_received_at &&
+  reading.value !== null &&
+  reading.value !== undefined
+    ? reading.last_valid_received_at
+    : reading.received_at
 export function bandFor(
   source: DashboardSource,
   reading?: Measurement,
@@ -458,6 +473,12 @@ export const ROW_PITCH = 24
 export const MAX_ROWS = 200
 /** New panels: half the columns wide and this many rows high, as the API places them. */
 export const NEW_PANEL_ROWS = 12
+/**
+ * How large a new panel is on the computer's grid: a card made for one device is narrower
+ * than the half width other panels start with. The API places panels the same way.
+ */
+export const newPanelSize = (panel?: { config?: Pick<DashboardWidget["config"], "preset"> }) =>
+  panel?.config?.preset ? CARDS[panel.config.preset].size : { w: GRID_COLUMNS.lg / 2, h: NEW_PANEL_ROWS }
 export const rowHeight = (gap: number) => ROW_PITCH - gap / 2
 /** The fewest rows that fit `pixels` of panel height. */
 export const rowsFor = (pixels: number, gap: number) =>
@@ -559,9 +580,11 @@ export function responsiveLayouts(
 }
 export function appendLayout(
   layouts: DashboardLayout,
-  id: string,
+  panel: Pick<DashboardWidget, "id"> & Partial<Pick<DashboardWidget, "config">>,
   placement: "available" | "bottom" = "available",
 ): DashboardLayout {
+  const { id } = panel
+  const size = newPanelSize(panel)
   const entries = Object.keys(layouts).length
     ? Object.entries(layouts)
     : [["lg", []] as const]
@@ -569,8 +592,8 @@ export function appendLayout(
     entries.map(([key, items]) => {
       const existing = items ?? []
       const cols = GRID_COLUMNS[key] ?? 12
-      const w = Math.max(1, Math.floor(cols / 2)),
-        h = NEW_PANEL_ROWS
+      const w = Math.max(1, Math.floor((cols * size.w) / GRID_COLUMNS.lg)),
+        h = size.h
       if (placement === "bottom") {
         // Under the lowest panel, so the grid's upward compaction keeps it at the bottom.
         const lowest = [...existing].sort((a, b) => b.y + b.h - (a.y + a.h))[0]
@@ -633,7 +656,7 @@ export function takePanels<T extends Pick<Dashboard, "widgets" | "layouts">>(cur
     })
   const added = widgets.filter((widget) => !kept.some((one) => one.id === widget.id))
   const layouts = Object.fromEntries(Object.entries(current.layouts).map(([key, items]) => [key, items?.filter((item) => !gone.has(item.i))]))
-  return { ...current, widgets: [...kept, ...structuredClone(added)], layouts: added.reduce<DashboardLayout>((all, widget) => appendLayout(all, widget.id), layouts) }
+  return { ...current, widgets: [...kept, ...structuredClone(added)], layouts: added.reduce<DashboardLayout>((all, widget) => appendLayout(all, widget), layouts) }
 }
 
 /** The same panels as they were in `before`, with everything done to the others since. */

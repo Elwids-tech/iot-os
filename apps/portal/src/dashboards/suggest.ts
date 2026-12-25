@@ -8,6 +8,7 @@ import { writableParameters } from "../controls/model"
 import { isColorParameter } from "../history/model"
 import { appliedParameters, COLORS, NEUTRAL, PANEL_LABELS, newWidget } from "./model"
 import { displayRange, visualizationHint } from "./profileDisplay"
+import { findReadings, listed, offered, PRESETS, PRESET_KEYS, type Preset } from "./presets"
 
 export type PanelType = DashboardWidget["type"]
 
@@ -19,7 +20,20 @@ export type Candidate = {
   writable: boolean
 }
 
-export type Suggestion = { type: PanelType; reason: string }
+/** `preset` names the ready-made card of a Stat panel, when that is what fits. */
+export type Suggestion = { type: PanelType; reason: string; preset?: Preset }
+/** What a choice of panel is called, and its key in a list. */
+export const choiceName = ({ type, preset }: Pick<Suggestion, "type" | "preset">) => (preset ? PRESETS[preset].name : PANEL_LABELS[type])
+export const choiceKey = ({ type, preset }: Pick<Suggestion, "type" | "preset">) => preset ?? type
+
+/** The ready-made card made of exactly these readings of one device, as its profile marks them. */
+export function presetFor(candidates: Candidate[]): Preset | undefined {
+  if (new Set(candidates.map((c) => c.device.uuid)).size !== 1) return undefined
+  return PRESET_KEYS.find((preset) => {
+    const found = findReadings(PRESETS[preset], candidates.map((c) => c.parameter))
+    return found !== null && offered(found) && listed(found).length === candidates.length
+  })
+}
 
 /** Panel types that show device parameters, in gallery order. */
 export const PARAMETER_PANELS: PanelType[] = [
@@ -90,9 +104,11 @@ export function suggestPanels(candidates: Candidate[]): Suggestion[] {
   const parameters = candidates.map((c) => c.parameter)
   const ranked: Suggestion[] = []
   const add = (type: PanelType, reason: string) => {
-    if (!ranked.some((s) => s.type === type) && !incompatibility(type, candidates))
+    if (!ranked.some((s) => s.type === type && !s.preset) && !incompatibility(type, candidates))
       ranked.push({ type, reason })
   }
+  const preset = presetFor(candidates)
+  if (preset) ranked.push({ type: "status", preset, reason: PRESETS[preset].description })
   const single = parameters.length === 1 ? parameters[0] : null
   const hint = single ? HINTS[visualizationHint(single) ?? ""] : undefined
   if (hint) add(hint, "Suggested by the device profile.")
@@ -153,7 +169,7 @@ export function sourceFor(
 }
 
 /** A new panel of this type for the candidates, with profile defaults applied. */
-export function panelFor(type: PanelType, candidates: Candidate[]): DashboardWidget {
+export function panelFor(type: PanelType, candidates: Candidate[], preset?: Preset): DashboardWidget {
   const widget = newWidget(type)
   if (OTHER_PANELS.includes(type)) return widget
   const sources = candidates.map((c, index) => sourceFor(c.device, c.parameter, index))
@@ -164,6 +180,8 @@ export function panelFor(type: PanelType, candidates: Candidate[]): DashboardWid
       : devices.size === 1
         ? `${candidates[0].device.name} · ${PANEL_LABELS[type]}`
         : PANEL_LABELS[type]
+  if (type === "status" && preset)
+    return { ...widget, title: candidates[0]?.device.name ?? PRESETS[preset].name, description: PRESETS[preset].name, config: { sources, preset } }
   const config = { ...widget.config, sources }
   if (type === "gauge") {
     const ranges = candidates.map((c) => displayRange(c.parameter)).filter((r) => r !== null)
@@ -207,3 +225,28 @@ export function candidatesFor(
   })
 }
 
+
+/** A device's readings that its profile marks for a ready-made card, in the card's order. */
+const markedFor = (device: DeviceDetail, preset: Preset): Candidate[] => {
+  const found = findReadings(PRESETS[preset], appliedParameters(device))
+  return found ? listed(found).map((parameter) => ({ device: { uuid: device.uuid, name: device.name }, parameter, writable: false })) : []
+}
+/** The ready-made cards a device's profile marks enough for, with their readings. */
+export const presetsOf = (device: DeviceDetail) =>
+  PRESET_KEYS.map((preset) => ({ preset, candidates: markedFor(device, preset) })).filter((one) => presetFor(one.candidates) === one.preset)
+
+/**
+ * The ready-made card of a device: the readings its profile marks, keeping how the ones the
+ * panel had look. A device whose profile marks none keeps one reading, so the panel can be
+ * saved and says what is missing.
+ */
+export function presetPanel(preset: Preset, device: DeviceDetail, had: DashboardSource[] = []): DashboardWidget {
+  const candidates = markedFor(device, preset)
+  const first = appliedParameters(device)[0]
+  const panel = panelFor("status", candidates.length ? candidates : first ? [{ device, parameter: first, writable: false }] : [], preset)
+  const sources = panel.config.sources.map((source) => {
+    const { row: _row, ...kept } = had.find((one) => one.device_uuid === source.device_uuid && one.parameter_uuid === source.parameter_uuid) ?? source
+    return kept
+  })
+  return { ...panel, title: device.name, config: { ...panel.config, sources } }
+}
