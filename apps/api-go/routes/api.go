@@ -615,6 +615,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/execution", Handler: devices.WorkflowExecution, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/location-overview", Handler: devices.WorkflowLocationOverview, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/workflows/{workflow}/alert-overview", Handler: devices.WorkflowAlertOverview, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/workflows/{workflow}/alert-mute", Handler: devices.MuteWorkflowAlert, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/archive", Handler: devices.ArchiveWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/workflows/{workflow}/restore", Handler: devices.RestoreWorkflow, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/alerts", Handler: devices.Alerts, SignedIn: true, Organization: true},

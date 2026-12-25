@@ -89,7 +89,7 @@ func runningTargetOf(ctx context.Context, deployment int64) (*runningTarget, err
 		OrganizationUUID string
 	}](ctx, `select w.id, w.uuid::text as uuid, w.name, w.deployment_generation, w.desired_deployment_uuid::text as desired_deployment_uuid,
 		w.applied_deployment_uuid::text as applied_deployment_uuid, w.pending_operation_uuid::text as pending_operation_uuid,
-		w.notification_settings::text as notification_settings, w.organization_id, (select o.uuid::text from public.organizations o where o.id = w.organization_id) as organization_uuid
+		w.notification_settings::text as notification_settings, w.alerts_muted_at, w.alerts_muted_until, w.organization_id, (select o.uuid::text from public.organizations o where o.id = w.organization_id) as organization_uuid
 		from public.automation_workflows w where w.id = ? for update of w`, deployments[0].AutomationWorkflowID)
 	if err != nil {
 		return nil, err

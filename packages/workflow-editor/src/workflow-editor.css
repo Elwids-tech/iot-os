@@ -102,6 +102,19 @@
   width: 14px;
   height: 14px;
 }
+/* The control sits in the heading without making the row taller. */
+.workflow-node-control {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin: -5px -5px -5px 0;
+}
+.workflow-node-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 20px;
+  color: var(--foreground);
+}
 .workflow-node-summary {
   margin-left: 20px;
   color: var(--muted-foreground);

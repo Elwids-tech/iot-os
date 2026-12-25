@@ -3415,6 +3415,10 @@ export class ApiClient {
   archiveWorkflow(org: string, id: string) {
     return this.data<import("./archive").ArchiveState>(`/api/v1/organizations/${encodeURIComponent(org)}/workflows/${encodeURIComponent(id)}/archive`, "POST")
   }
+  /** Mutes the automation's alert for some minutes, or until unmuted without them; null unmutes. Workflow.manage and Workflow.activate. */
+  muteWorkflowAlert(org: string, id: string, mute: { minutes?: number } | null) {
+    return this.data<import("./alerts").AlertMute | null>(`/api/v1/organizations/${encodeURIComponent(org)}/workflows/${encodeURIComponent(id)}/alert-mute`, "PUT", mute ? { muted: true, ...mute } : { muted: false })
+  }
   /** Brings an archived automation back; it stays off until activated. Workflow.manage. */
   restoreWorkflow(org: string, id: string) {
     return this.data<import("./archive").ArchiveState>(`/api/v1/organizations/${encodeURIComponent(org)}/workflows/${encodeURIComponent(id)}/restore`, "POST")

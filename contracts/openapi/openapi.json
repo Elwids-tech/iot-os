@@ -45958,6 +45958,127 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/workflows/{workflow}/alert-mute": {
+      "put": {
+        "operationId": "workflow.muteAlert",
+        "description": "While muted, nobody gets an email, a push or a bell notification of the automation's alert; it is still recorded and listed, and the automation's other actions go on. It takes effect at once and changes neither the draft nor the deployment. Needs `Workflow.manage` and `Workflow.activate`; 409 for an archived automation, 422 for a geofence workflow. Asking for the state it is already in changes nothing.",
+        "summary": "Mutes or unmutes the automation's alert",
+        "tags": [
+          "Dag"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "workflow",
+            "in": "path",
+            "required": true,
+            "description": "The workflow UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mute in effect, or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "$ref": "#/components/schemas/AlertMute"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "example": {
+                  "data": {
+                    "muted_at": "2026-12-24T09:30:00+00:00",
+                    "muted_until": "2026-12-24T10:30:00+00:00",
+                    "muted_by": {
+                      "user_id": 42,
+                      "name": "Ana Silva"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "muted"
+                ],
+                "properties": {
+                  "muted": {
+                    "type": "boolean"
+                  },
+                  "minutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 43200,
+                    "description": "How long the mute lasts, from now. Left out or null, it lasts until somebody unmutes. Only with `muted: true`."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/organizations/{organization}/workflows/{workflow}/alert-overview": {
       "get": {
         "operationId": "workflow.alertOverview",
@@ -51515,6 +51636,55 @@
           "combined"
         ],
         "title": "AlertLimitResource"
+      },
+      "AlertMute": {
+        "type": "object",
+        "description": "The mute in effect on an automation's alert (spec 047).",
+        "required": [
+          "muted_at",
+          "muted_until",
+          "muted_by"
+        ],
+        "properties": {
+          "muted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "muted_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it ends by itself; null when it lasts until somebody unmutes."
+          },
+          "muted_by": {
+            "description": "Who muted it; null when that person was deleted.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "user_id",
+                  "name"
+                ],
+                "properties": {
+                  "user_id": {
+                    "type": "integer"
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
       },
       "AlertNotificationResource": {
         "type": "object",

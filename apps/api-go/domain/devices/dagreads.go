@@ -205,6 +205,7 @@ func DagIndex(r *web.Request) *web.Response {
 			moved = name
 		}
 		item.Set("moved_to", moved)
+		item.Set("alert_mute", alertMute(ctx, w))
 		for _, key := range summaries[i].Keys {
 			item.Set(key, summaries[i].Values[key])
 		}

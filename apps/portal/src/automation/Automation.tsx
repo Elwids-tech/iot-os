@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { queryOptions, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ApiError, type ArchivedBy, type MovedDevice } from "@iot-os/api-client";
+import { ApiError, type AlertMute, type ArchivedBy, type MovedDevice } from "@iot-os/api-client";
 import {
   WorkflowEditor,
   nodeLabel,
@@ -97,6 +97,7 @@ import {
 import { activationUnavailableReason, isRunning, unappliedChanges } from "./activation";
 import { CarriedProposal } from "../assistant/content/AutomationProposal";
 import { useAssistantActions, useAssistantEditor } from "../assistant/session";
+import { alertNodeExtras } from "./AlertMute";
 import { ExecutionTimeline } from "./ExecutionTimeline";
 import type { RuntimeState } from "./execution-model";
 import { SimulationPanel } from "./SimulationPanel";
@@ -129,6 +130,8 @@ type Saved = {
   moved_devices?: MovedDevice[];
   /** Why its commands are not being sent: writing is off, or the approver lost the permission (spec 040 FR-035). */
   commands_held?: { reason: string; message: string; at: string } | null;
+  /** The mute in effect on its alert, if any (spec 047). */
+  alert_mute?: AlertMute | null;
 };
 type Page<T> = {
   data: T[];
@@ -338,6 +341,14 @@ function Editor({ org, id }: { org: string; id: string }) {
   const canManage = capabilities?.manage ?? true;
   // Turning automations on is the directory's Enable automation preview: Workflow.activate.
   const canTurnOn = Boolean(capabilities?.activate);
+  // The alert node's bell. Stable between renders, as the canvas lays its nodes out again when it changes.
+  const alertNode = graph.nodes.find((node) => node.type === "action.alert.v1")?.id;
+  const mute = live?.alert_mute ?? null;
+  const canMute = canManage && canTurnOn && !live?.archived_at;
+  const extras = useMemo(
+    () => (alertNode && saved?.uuid ? { [alertNode]: alertNodeExtras({ org, workflowId: saved.uuid, mute, canMute }) } : undefined),
+    [alertNode, saved?.uuid, org, canMute, mute?.muted_at, mute?.muted_until],
+  );
   async function turnOnAutomations() {
     if (!settings.data) return;
     await api.automation(org, "/dag/settings", "PUT", { ...settings.data.data, enabled: true });
@@ -823,6 +834,7 @@ function Editor({ org, id }: { org: string; id: string }) {
               onLayoutChange={setLayout}
               onSelectionChange={setSelectedNode}
               outcomes={outcomes}
+              extras={extras}
               resourceNames={names}
               palette={tab !== "simulation"}
               panel={

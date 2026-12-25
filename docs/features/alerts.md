@@ -318,9 +318,31 @@ grants.
   and **Settings → Notifications** under `FRONTEND_URL`, so the recipient can
   acknowledge from the portal in one click.
 - If the alert clears before its activation email is sent, that email is cancelled.
+- A [muted](#muting) automation sends nothing, and mail still waiting is cancelled.
 - The worker rechecks membership, verification, permission, subscription, personal
   preferences and the applied execution before every send; losing access or
   disabling notifications cancels pending mail.
+
+### Muting
+
+A DAG automation's alert can be muted from the bell on its **Alert** node, for 1 hour,
+8 hours, 1 day or until someone unmutes it (spec 047,
+[`alertmute.go`](../../apps/api-go/domain/devices/alertmute.go)). While it is muted
+nobody gets an email, a push or a bell notification. The alert is still recorded,
+listed, counted against the [allowance](#alert-allowance) and sent to integrations, and
+the automation's commands and events go on.
+
+- It takes effect at once: `PUT workflows/{w}/alert-mute` with `muted` and optional
+  `minutes` (1 to 43,200) neither saves nor activates, and needs `Workflow.manage` and
+  `Workflow.activate`. Archived automations answer 409, geofence workflows 422. The
+  activity log records it.
+- It is per automation, as a graph has at most one alert node, and holds for everyone.
+  A timed mute ends by itself.
+- An alert raised while muted (`automation_alerts.muted`) stays unannounced: it sends no
+  recovery notice either, even after unmuting. One announced before the mute sends no
+  recovery notice if it clears while muted.
+- `alert_mute` on the automation and in the directory says since when, until when and by
+  whom. The node and the automations list show it to everyone who can view them.
 
 ### Personal preferences
 

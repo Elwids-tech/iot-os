@@ -180,6 +180,8 @@ var activityActions = map[string]catalogued{
 	"workflow.draft_saved":                       {"saved automation", kindOf("workflow")},
 	"workflow.deployment_requested":              {"deployed automation", kindOf("workflow")},
 	"workflow.notifications_updated":             {"changed the notifications of automation", kindOf("workflow")},
+	"workflow.alerts_muted":                      {"muted the alert of automation", kindOf("workflow")},
+	"workflow.alerts_unmuted":                    {"unmuted the alert of automation", kindOf("workflow")},
 	"workflow.archived":                          {"archived automation", kindOf("workflow")},
 	"workflow.moved_out":                         {"moved out automation", kindOf("workflow")},
 	"workflow.moved_in":                          {"moved in automation", kindOf("workflow")},

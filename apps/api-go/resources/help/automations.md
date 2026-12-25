@@ -21,7 +21,7 @@
   "required_capabilities": [
     "workflows.view"
   ],
-  "revision": 2,
+  "revision": 3,
   "summary": "Automations connect telemetry conditions to explicit actions using a visual workflow. Simulation and execution evidence help you check behavior.",
   "questions": [
     "How do I build a rule from device data?",
@@ -46,6 +46,8 @@ The organization must have automation enabled. Viewing requires workflow viewing
 
 ## Expected result
 A saved draft is separate from the deployed generation. New evaluations use the acknowledged deployed version.
+
+The bell on an **Alert** node mutes its notifications while the automation's other actions keep running; see [Configure notification recipients](/help/alert-notifications).
 
 ## Troubleshooting
 Unconnected inputs, unavailable device settings, or missing command grants can block validation or activation. Layout edits do not establish execution behavior. **Stop all automation actions**, under **Emergency stop** at the bottom of **Automations**, asks for confirmation and then stops new action dispatch; already dispatched commands may still arrive.

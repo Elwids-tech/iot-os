@@ -1,0 +1,146 @@
+import { test, expect, type Page } from "@playwright/test"
+import AxeBuilder from "@axe-core/playwright"
+
+// Muting an automation's alert from its node (spec 047), against a mocked API.
+const org = "28b842d4-dbe9-44b7-a82f-8409bf31401a"
+const flow = "28b842d4-dbe9-44b7-a82f-8409bf314a01"
+const base = `/organizations/${org}/automation`
+
+type Mute = { muted_at: string; muted_until: string | null; muted_by: { user_id: number; name: string } } | null
+const until = (minutes?: number): Mute => ({
+  muted_at: new Date().toISOString(),
+  muted_until: minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : null,
+  muted_by: { user_id: 1, name: "Operator" },
+})
+const type = (name: string, label: string, inputs: object, outputs: object) => ({
+  type: name, label, inputs, outputs, config_schema: { type: "object", properties: {} }, stateful: false, permissions: [], simulation: true,
+})
+
+async function setup(page: Page, { mute = null as Mute, activate = true, refuse = false } = {}) {
+  const state = { mute, sent: [] as unknown[], writes: [] as string[], errors: [] as string[] }
+  page.on("pageerror", (error) => state.errors.push(error.message))
+  page.on("console", (message) => {
+    if (message.type() === "error" && !message.text().includes("Failed to load resource")) state.errors.push(message.text())
+  })
+  const context = {
+    uuid: org, name: "Cold Store", slug: "cold-store",
+    capabilities: {
+      manage_administration: false,
+      devices: { view: true, manage: true, connections: true, activate: true, command: true },
+      automation: { view: true, manage: true, activate },
+      features: {},
+    },
+  }
+  const automation = () => ({
+    uuid: flow, name: "Cold room", draft_revision: 2, definition_hash: "a", layout: null, layout_revision: 0,
+    deployment_generation: 0, deployment_status: "draft", archived_at: null, moved_to: null, commands_held: null, alert_mute: state.mute,
+  })
+  await page.route("**/api/**", async (route) => {
+    const request = route.request(), path = new URL(request.url()).pathname
+    const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
+    if (request.method() !== "GET") state.writes.push(`${request.method()} ${path.split("/").pop()}`)
+    if (path === "/api/v1/me")
+      return json({ data: { id: 1, name: "Operator", email: "operator@example.test", email_verified_at: "2026-01-01", capabilities: { platform_administration: false }, organizations: [context] } })
+    if (path.endsWith("/context")) return json({ data: context })
+    if (path.endsWith("/dag/settings")) return json({ data: { enabled: true, stopped: false, revision: 1 } })
+    if (path.endsWith("/dag/node-types"))
+      return json({ data: [
+        type("source.schedule.v1", "Schedule", {}, { out: "boolean" }),
+        type("action.alert.v1", "Alert", { in: "boolean" }, {}),
+        type("action.event.v1", "Event", { in: "boolean" }, {}),
+      ] })
+    if (path.endsWith("/alert-mute")) {
+      const body = request.postDataJSON()
+      state.sent.push(body)
+      if (refuse) return json({ message: "The automation is archived." }, 409)
+      state.mute = body.muted ? until(body.minutes) : null
+      return json({ data: state.mute })
+    }
+    if (path.endsWith("/workflows/dag"))
+      return json({ data: [{ ...automation(), triggers: [], last_deployment: null, last_issue: null }], meta: { current_page: 1, last_page: 1, total: 1, archived_count: 0 } })
+    if (path.endsWith(`/workflows/${flow}`))
+      return json({ data: { ...automation(), workflow: {
+        schema_version: "automation-workflow.v2", bindings: [],
+        nodes: [
+          { id: "when", type: "source.schedule.v1", config: {} },
+          { id: "tell", type: "action.alert.v1", config: { title: "Cold room is warm", severity: "warning" } },
+          { id: "note", type: "action.event.v1", config: {} },
+        ],
+        edges: [
+          { source: "when", source_port: "out", target: "tell", target_port: "in" },
+          { source: "when", source_port: "out", target: "note", target_port: "in" },
+        ],
+      } } })
+    return json({ data: [], meta: { current_page: 1, last_page: 1, total: 0, unread: 0 } })
+  })
+  return state
+}
+
+const axe = async (page: Page, within = "body") => {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
+  expect((await new AxeBuilder({ page }).include(within).withTags(["wcag2a", "wcag2aa"]).analyze()).violations).toEqual([])
+}
+
+test("the bell on the alert node mutes and unmutes at once, keeping unsaved edits", async ({ page }) => {
+  const state = await setup(page)
+  await page.goto(`${base}/${flow}`)
+  const node = page.locator('.react-flow__node[data-id="tell"]')
+  await expect(node).toBeVisible()
+  await expect(page.locator('.react-flow__node[data-id="note"]').getByRole("button")).toHaveCount(0)
+
+  // An unsaved edit, which muting must leave alone.
+  const name = page.getByRole("textbox", { name: "Name", exact: true })
+  await name.fill("Cold room, renamed")
+
+  await node.getByRole("button", { name: "Mute this alert" }).click()
+  await expect(page.getByRole("menu")).toContainText("The alert still shows under Alerts")
+  // An open menu hides the page behind it, whose controls it also keeps focus from.
+  await axe(page, '[role="menu"]')
+  // The keys that delete a node belong to the canvas, not to the menu over it.
+  await page.keyboard.press("Delete")
+  await page.getByRole("menuitem", { name: "For 1 hour" }).click()
+  await expect(node.getByText(/^Muted until (.+ )?\d\d:\d\d$/)).toBeVisible()
+  expect(state.sent).toEqual([{ muted: true, minutes: 60 }])
+  await axe(page)
+
+  await node.getByRole("button", { name: /^Alert muted until/ }).click()
+  await page.getByRole("menuitem", { name: "Until I unmute" }).click()
+  await expect(node.getByText("Muted", { exact: true })).toBeVisible()
+  // With the keyboard alone.
+  await node.getByRole("button", { name: /^Alert muted/ }).focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("menuitem", { name: "Unmute", exact: true })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(node.getByRole("button", { name: "Mute this alert" })).toBeVisible()
+  await expect(node.getByText(/Muted/)).toHaveCount(0)
+
+  expect(state.sent.slice(1)).toEqual([{ muted: true }, { muted: false }])
+  expect(state.writes).toEqual(["PUT alert-mute", "PUT alert-mute", "PUT alert-mute"])
+  await expect(name).toHaveValue("Cold room, renamed")
+  await expect(page.locator(".react-flow__node")).toHaveCount(3)
+  // The bell neither selects the node nor opens its settings.
+  await expect(page.locator('.workflow-node[data-selected="true"]')).toHaveCount(0)
+  expect(state.errors).toEqual([])
+})
+
+test("somebody who may not activate sees the mute without the bell, and the list shows it", async ({ page }) => {
+  const state = await setup(page, { mute: until(), activate: false })
+  await page.goto(`${base}/${flow}`)
+  const node = page.locator('.react-flow__node[data-id="tell"]')
+  await expect(node.getByText("Muted", { exact: true })).toBeVisible()
+  await expect(node.getByRole("button")).toHaveCount(0)
+  await page.goto(base)
+  await expect(page.getByRole("row", { name: /Cold room/ }).getByText("Alert muted")).toBeVisible()
+  await axe(page)
+  expect(state.errors).toEqual([])
+})
+
+test("a refused mute says why and changes nothing", async ({ page }) => {
+  await setup(page, { refuse: true })
+  await page.goto(`${base}/${flow}`)
+  const node = page.locator('.react-flow__node[data-id="tell"]')
+  await node.getByRole("button", { name: "Mute this alert" }).click()
+  await page.getByRole("menuitem", { name: "Until I unmute" }).click()
+  await expect(page.getByText("The automation is archived.")).toBeVisible()
+  await expect(node.getByRole("button", { name: "Mute this alert" })).toBeVisible()
+})

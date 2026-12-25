@@ -257,6 +257,8 @@ try {
   const endpoint = `http://127.0.0.1:${env.ports.push}/verify/${channel}`;
   const endpointHash = createHash("sha256").update(endpoint).digest("hex");
   sql(`update public.push_devices set endpoint = '${laravelEncrypt(endpoint)}', endpoint_hash = '${endpointHash}' where uuid = '${pushDevice.uuid}'`);
+  // First with the alert muted (spec 047): the command goes out and nobody is told.
+  await api("PUT", path + "/alert-mute", { muted: true, minutes: 60 });
   await api("POST", path + "/deployments", operation, 202);
   await api("POST", path + "/deployments", operation, 202);
   await until(
@@ -282,32 +284,49 @@ try {
       (a) => a.kind === "action.alert.v1" && a.status === "succeeded",
     ),
   );
+  const inBell = (r) => r.data.filter((n) => JSON.stringify(n).includes(saved.name));
+  const listed = async () =>
+    (await api("GET", `/api/v1/organizations/${resources.org}/alerts`)).data.filter((a) => JSON.stringify(a).includes(saved.name));
+  const unfolded = (text) => text.replace(/=\r\n/g, "").replace(/\r\n[ \t]+/g, " ");
+  const aboutIt = (messages) =>
+    messages.filter((m) => m.to.some((to) => to.includes(me.email)) && unfolded(m.message).includes(saved.name));
+  const toBrowser = (requests) => requests.filter((r) => r.path === `/verify/${channel}`);
+  assert.equal((await listed()).length, 1, "A muted alert is still listed");
+  // Then turned off, unmuted and activated again, which raises a new alert.
+  await api("POST", path + "/deployments", {
+    operation_uuid: randomUUID(), draft_revision: saved.draft_revision, expected_generation: 1, target_state: "inactive", command_grants: [],
+  }, 202);
+  const off = await until("Turned off", () => api("GET", path), (r) => r.data.deployment_status === "inactive");
+  assert.equal((await api("PUT", path + "/alert-mute", { muted: false })).data, null);
+  await api("POST", path + "/deployments", {
+    ...operation, operation_uuid: randomUUID(), expected_generation: off.data.deployment_generation,
+  }, 202);
   const bell = await until(
     "Alert in the bell",
     () => api("GET", `/api/v1/organizations/${resources.org}/alert-notifications`),
-    (r) => r.data.some((n) => JSON.stringify(n).includes(saved.name)),
+    (r) => inBell(r).length > 0,
   );
   assert.ok(bell.meta.unread >= 1, JSON.stringify(bell.meta));
-  const unfolded = (text) => text.replace(/=\r\n/g, "").replace(/\r\n[ \t]+/g, " ");
   const mail = await until(
     "Alert in the mailbox",
     () => landed(mailDirectory(env.directory)),
-    (messages) =>
-      messages.some(
-        (m) => m.to.some((to) => to.includes(me.email)) && unfolded(m.message).includes(saved.name),
-      ),
+    (messages) => aboutIt(messages).length > 0,
   );
-  assert.ok(mail.length > 0);
   const pushed = await until(
     "Alert pushed to the browser",
     () => landed(pushDirectory(env.directory)),
-    (requests) => requests.some((r) => r.path === `/verify/${channel}`),
+    (requests) => toBrowser(requests).length > 0,
   );
   const delivered = pushed.find((r) => r.path === `/verify/${channel}`);
   assert.equal(delivered.headers["content-encoding"], "aes128gcm");
   assert.match(delivered.headers.authorization ?? "", /^vapid t=.+, k=.+/);
   const payload = JSON.parse(readPush(Buffer.from(delivered.body, "base64"), browser));
   assert.match(payload.url, new RegExp(`/organizations/${resources.org}/alerts`), JSON.stringify(payload));
+  // One of each: the muted alert, raised before this one, told nobody.
+  assert.equal(inBell(bell).length, 1, "The muted alert stayed out of the bell");
+  assert.equal(aboutIt(mail).length, 1, "The muted alert sent no email");
+  assert.equal(toBrowser(pushed).length, 1, "The muted alert sent no push");
+  assert.equal((await listed()).length, 2, "Both alerts are listed");
   const health = (await api("GET", base + "/dag/health")).data;
   assert.equal(health.consumer_healthy, true);
   console.log(
@@ -316,6 +335,7 @@ try {
   console.log(
     "PASS real committed telemetry → finalized DAG join → durable alert + authorized MQTT command → observed target; activation retry deduplicated",
   );
+  console.log("PASS a muted alert is recorded and tells nobody, while its command is sent");
   console.log(
     "PASS the alert reached the bell, the mailbox and a subscribed browser (decrypted push)",
   );
