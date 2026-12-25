@@ -127,7 +127,7 @@ groups:
       environment: local
     annotations:
       summary: A current DAG execution is suspended
-      description: Inspect the workflow trace and stopped reason before reactivation.
+      description: Inspect the workflow trace and stopped reason, then reactivate the automation or turn it off.
       dashboard_url: http://localhost:3000/d/iot-local/local-operations
       runbook_url: http://localhost:9101/runbook
   - alert: DagConsumerUnhealthy

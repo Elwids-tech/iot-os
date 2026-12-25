@@ -298,8 +298,11 @@ func metrics(ctx context.Context) (string, error) {
 	clock := now.UTC().Format("2006-01-02 15:04:05")
 	g.add("dag_due_timers", one(`select count(*) from device_runtime.dag_executions where enabled and next_timer <= ?`, clock), "")
 	g.add("dag_oldest_timer_seconds", age(unix, oldest(`select extract(epoch from min(next_timer))::float8 from device_runtime.dag_executions where enabled`)), "")
-	g.add("dag_suspended", one(`select count(*) from (select distinct on (workflow_uuid) enabled, stopped_reason from device_runtime.dag_executions
-		order by workflow_uuid, started_at desc) latest where not enabled and stopped_reason not in ('disabled', 'superseded')`), "")
+	// Only a run its automation still holds as applied: turning the automation off or
+	// archiving it clears that, while the run keeps the reason the runtime stopped it for.
+	g.add("dag_suspended", one(`select count(*) from device_runtime.dag_executions e
+		join public.automation_workflows w on w.uuid = e.workflow_uuid and w.applied_deployment_uuid = e.operation_uuid
+		where not e.enabled and e.stopped_reason not in ('disabled', 'superseded')`), "")
 	if err != nil {
 		return "", err
 	}
