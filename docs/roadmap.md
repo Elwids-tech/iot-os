@@ -104,9 +104,6 @@ Grouped by area. Links point at the decision or doc that explains the item.
 
 ### Automation and alerts
 
-- **Mute an automation's alert** ([spec 047](../specs/047-mute-automation-alerts/spec.md)):
-  from the alert node, for a while or until unmuted, while the automation's commands keep
-  running.
 - **Retire workflow v1.** Move geofences onto DAG automation (the `geofence.v1` node
   exists), move the remaining v1 endpoints from `Device.*` to `Workflow.*`, and let
   the dashboard alert picker list DAG workflows (the Alerts workflow filter and

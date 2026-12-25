@@ -1505,6 +1505,10 @@
       "contract": "sha256:67d6ff5df82cc64120e382a72b8f029bbb4b467edfb329bb9b889d2c2b0a7ebd",
       "ported_in": "472"
     },
+    "workflow.muteAlert": {
+      "contract": "sha256:e1cad4c6a3e104bd83f24a1d54cfe2c867fd354f8fbcaa9c96eb2c6bd8ef9c96",
+      "ported_in": "047"
+    },
     "dag.archive": {
       "contract": "sha256:254493f35b76adf61eabaef78bde991582f14ec66391186b9a8ac89466e05e4a",
       "ported_in": "472"

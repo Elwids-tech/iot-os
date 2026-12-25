@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArchiveIcon, EllipsisIcon, OctagonXIcon, PlusIcon, WorkflowIcon } from "lucide-react";
+import { ArchiveIcon, BellOffIcon, EllipsisIcon, OctagonXIcon, PlusIcon, WorkflowIcon } from "lucide-react";
 import { toast } from "sonner";
-import type { ArchivedBy, ArchiveFilter } from "@iot-os/api-client";
+import type { AlertMute, ArchivedBy, ArchiveFilter } from "@iot-os/api-client";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@iot-os/ui/components/alert";
 import {
   AlertDialog,
@@ -38,6 +38,7 @@ import { useUrlState } from "@iot-os/ui/hooks/use-url-state";
 import { CollectionPage } from "@iot-os/ui/templates/collection-page";
 import { api } from "../lib/api";
 import { Confirm, errorMessage, RequestError } from "../components/forms";
+import { muteLabel } from "./alert-mute";
 import { deploymentState, lastActivity, triggerSummary, type DirectorySummary } from "./directory";
 
 type Row = DirectorySummary & {
@@ -46,6 +47,7 @@ type Row = DirectorySummary & {
   draft_revision: number;
   archived_at?: string | null;
   archived_by?: ArchivedBy | null;
+  alert_mute?: AlertMute | null;
   /** Archived because it moved to this organization (spec 031). */
   moved_to?: string | null;
 };
@@ -147,6 +149,12 @@ export function Directory() {
                 Draft revision {w.draft_revision}
                 {live !== undefined && live !== w.draft_revision && ` · live revision ${live}`}
               </p>
+              {w.alert_mute && (
+                <p className="flex items-center gap-1 text-meta">
+                  <BellOffIcon className="size-3 shrink-0" aria-hidden="true" />
+                  {muteLabel(w.alert_mute.muted_until)}
+                </p>
+              )}
             </>
           );
         },

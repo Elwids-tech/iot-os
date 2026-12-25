@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-24
 
-**Status**: Accepted
+**Status**: Built and frozen (2026-12-24). Lasting behaviour: [alerts](../../docs/features/alerts.md#muting)
 
 **Input**: Owner request, 2026-12-24: "I think there should be a way to mute alerts on
 the automation as well. Just in case there are other things going on in an automation

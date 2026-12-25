@@ -289,3 +289,11 @@ export type WorkflowDeploymentInput = {
   draft_revision: number;
   expected_generation: number;
 };
+
+/** The mute in effect on an automation's alert: nobody is told of it, while it is still recorded (spec 047). */
+export type AlertMute = {
+  muted_at: string
+  /** When it ends by itself; null when it lasts until somebody unmutes. */
+  muted_until: string | null
+  muted_by: { user_id: number; name: string | null } | null
+}

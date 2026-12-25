@@ -56,12 +56,17 @@ type workflowRow struct {
 	ArchivedBy           *int64
 	ArchiverName         *string
 	ArchivedByMoveID     *int64
+	AlertsMutedAt        *time.Time
+	AlertsMutedUntil     *time.Time
+	AlertsMutedBy        *int64
+	MuterName            *string
 }
 
 const workflowColumns = `w.id, w.uuid::text as uuid, w.organization_id, w.name, w.draft_revision, w.workflow::text as workflow, w.definition_hash,
 	w.deployment_generation, w.deployment_status, w.desired_deployment_uuid::text as desired, w.applied_deployment_uuid::text as applied,
 	w.pending_operation_uuid::text as pending, w.layout::text as layout, w.layout_revision, w.archived_at, w.archived_by,
-	archiver.name as archiver_name, w.archived_by_move_id`
+	archiver.name as archiver_name, w.archived_by_move_id, w.alerts_muted_at, w.alerts_muted_until, w.alerts_muted_by,
+	(select muter.name from public.users muter where muter.id = w.alerts_muted_by) as muter_name`
 
 func loadWorkflow(ctx context.Context, id int64) (workflowRow, error) {
 	return db.SelectOne[workflowRow](ctx, `select `+workflowColumns+` from public.automation_workflows w
@@ -198,6 +203,7 @@ func dagView(ctx context.Context, w workflowRow) (*php.Object, error) {
 	}
 	view.Set("active_revision", active)
 	view.Set("commands_held", held)
+	view.Set("alert_mute", alertMute(ctx, w))
 
 	return view, nil
 }

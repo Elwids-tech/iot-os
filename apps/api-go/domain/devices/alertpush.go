@@ -561,8 +561,11 @@ func (j DeliverPushSummary) Handle(ctx context.Context) error {
 
 			return nil
 		}
-		counts, err := db.SelectOne[struct{ Linked, Active int64 }](ctx, `select count(*) as linked, count(*) filter (where a.cleared_at is null) as active
-			from public.automation_alert_deliveries d join public.automation_alerts a on a.id = d.automation_alert_id where d.push_summary_id = ?`, summary.ID)
+		counts, err := db.SelectOne[struct{ Linked, Active, Muted int64 }](ctx, `select count(*) as linked, count(*) filter (where cleared_at is null and not muted) as active,
+				count(*) filter (where muted) as muted
+			from (select a.cleared_at, w.alerts_muted_at is not null and (w.alerts_muted_until is null or w.alerts_muted_until > ?) as muted
+				from public.automation_alert_deliveries d join public.automation_alerts a on a.id = d.automation_alert_id
+				left join public.automation_workflows w on w.id = a.automation_workflow_id where d.push_summary_id = ?) linked`, now, summary.ID)
 		if err != nil {
 			return err
 		}
@@ -589,6 +592,8 @@ func (j DeliverPushSummary) Handle(ctx context.Context) error {
 				return err
 			case !allows:
 				reason = "Recipient push preferences are off for this level or organization."
+			case counts.Active == 0 && counts.Muted > 0:
+				reason = "Every alert in the summary has cleared or is muted."
 			case counts.Linked == 0 || counts.Active == 0:
 				reason = "Every alert in the summary has cleared."
 			}
@@ -606,7 +611,7 @@ func (j DeliverPushSummary) Handle(ctx context.Context) error {
 			"organization", phpArray("uuid", organization.UUID, "name", php.Limit(organization.Name, pushName)),
 			"alert", nil,
 			"occurred_at", zulu(ends),
-			"count", php.Int(max(1, counts.Linked)),
+			"count", php.Int(max(1, counts.Linked-counts.Muted)),
 			"url", "/organizations/"+organization.UUID+"/alerts?condition=active&acknowledged=0",
 		)
 		sent, err := pushToDevices(ctx, summary.UserID, organization.BillingAccountID, payload)

@@ -323,8 +323,8 @@ type recipientVerdict struct {
 // checkRecipient is AlertRecipientCheck::forEmail and ::forPush, the checks every send
 // repeats: the alert is an automation's, the recipient is still a verified member who
 // may view devices, their preferences allow the channel and level (and for push, a
-// device that reaches the organization), the automation still names them, its
-// execution has not stopped or been replaced, and an activation has not cleared yet.
+// device that reaches the organization), the automation still names them and its alert
+// is not muted, its execution has not stopped or been replaced, and an activation has not cleared yet.
 func checkRecipient(ctx context.Context, delivery alertDelivery, channel string) (*recipientVerdict, error) {
 	var verdict recipientVerdict
 	alerts, err := db.Select[struct {
@@ -355,8 +355,8 @@ func checkRecipient(ctx context.Context, delivery alertDelivery, channel string)
 	}
 	verdict.alert.UUID, verdict.alert.Episode, verdict.alert.ActivatedAt, verdict.alert.ClearedAt = alert.UUID, alert.Episode, alert.ActivatedAt, alert.ClearedAt
 	workflows, err := db.Select[automationWorkflow](ctx, `select id, uuid::text as uuid, name, deployment_generation, desired_deployment_uuid::text as desired_deployment_uuid,
-		applied_deployment_uuid::text as applied_deployment_uuid, pending_operation_uuid::text as pending_operation_uuid, notification_settings::text as notification_settings
-		from public.automation_workflows where id = ?`, alert.WorkflowID)
+		applied_deployment_uuid::text as applied_deployment_uuid, pending_operation_uuid::text as pending_operation_uuid, notification_settings::text as notification_settings,
+		alerts_muted_at, alerts_muted_until from public.automation_workflows where id = ?`, alert.WorkflowID)
 	if err != nil {
 		return nil, err
 	}
@@ -435,6 +435,8 @@ func checkRecipient(ctx context.Context, delivery alertDelivery, channel string)
 		verdict.cancel = preference
 	case !rules.Truthy(enabled) || !named || (delivery.Type == "cleared" && !rules.Truthy(onClear)):
 		verdict.cancel = "Notification subscription was removed or disabled."
+	case workflow.mutedNow(ctx):
+		verdict.cancel = "The automation's alert is muted."
 	case deployment.StoppedReason != nil || deployment.Status == "failed" || workflow.DesiredDeploymentUUID == nil:
 		verdict.cancel = "Workflow execution has stopped or disable was requested."
 	case delivery.Type == "activated" && alert.ClearedAt != nil:

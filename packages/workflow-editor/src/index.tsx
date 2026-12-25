@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
+  type SyntheticEvent,
 } from "react";
 import {
   Background,
@@ -92,6 +93,7 @@ import type {
   Layout,
   NodeType,
   NodeOutcome,
+  NodeExtra,
   Diagnostic,
   WorkflowNode,
 } from "./types";
@@ -111,6 +113,7 @@ type NodeData = {
   summary: string;
   errors: string[];
   outcome?: NodeOutcome;
+  extra?: NodeExtra;
   [key: string]: unknown;
 };
 const fitOptions = { padding: 0.16, minZoom: 0.15, maxZoom: 1 };
@@ -120,6 +123,8 @@ const fieldLabel = (key: string) => {
 };
 // Outcomes that pass usable evidence downstream; their outgoing edges animate.
 const flowing = new Set(["matched", "triggered", "evaluated"]);
+
+const keepFromCanvas = (event: SyntheticEvent) => event.stopPropagation();
 
 /** A side with one port gets an unlabelled handle on the card edge; several ports get labelled rows. */
 const GraphNode = memo(function GraphNode({
@@ -158,10 +163,17 @@ const GraphNode = memo(function GraphNode({
             {issues}
           </span>
         )}
+        {/* The control is the host's, not the canvas's: using it neither selects, drags nor deletes the node. */}
+        {data.extra?.control && (
+          <span className="workflow-node-control nodrag nopan" onClick={keepFromCanvas} onDoubleClick={keepFromCanvas} onKeyDown={keepFromCanvas}>
+            {data.extra.control}
+          </span>
+        )}
       </div>
       <p className="workflow-node-summary text-meta" title={data.summary}>
         {data.summary}
       </p>
+      {data.extra?.note && <p className="workflow-node-note text-meta">{data.extra.note}</p>}
       {data.outcome && (
         <p className="workflow-node-outcome text-meta" title={data.outcome.reason}>
           <span aria-hidden="true" />
@@ -179,6 +191,7 @@ const GraphNode = memo(function GraphNode({
                   {rowInputs[i] && (
                     <>
                       <Handle
+                        role="img"
                         type="target"
                         id={rowInputs[i]}
                         position={Position.Left}
@@ -193,6 +206,7 @@ const GraphNode = memo(function GraphNode({
                     <>
                       {rowOutputs[i]}
                       <Handle
+                        role="img"
                         type="source"
                         id={rowOutputs[i]}
                         position={Position.Right}
@@ -208,6 +222,7 @@ const GraphNode = memo(function GraphNode({
       )}
       {inputs.length === 1 && (
         <Handle
+          role="img"
           type="target"
           id={inputs[0]}
           position={Position.Left}
@@ -216,6 +231,7 @@ const GraphNode = memo(function GraphNode({
       )}
       {outputs.length === 1 && (
         <Handle
+          role="img"
           type="source"
           id={outputs[0]}
           position={Position.Right}
@@ -295,6 +311,7 @@ export function WorkflowEditor({
   catalog,
   panel,
   outcomes,
+  extras,
   resourceNames,
   onSelectionChange,
   palette = true,
@@ -319,6 +336,8 @@ export function WorkflowEditor({
   panel?: { label: string; description?: ReactNode; content: ReactNode };
   /** Per-node results to highlight on the canvas, keyed by node ID. */
   outcomes?: Record<string, NodeOutcome>;
+  /** Host controls and notes on node cards, keyed by node ID; keep the object stable between renders. */
+  extras?: Record<string, NodeExtra>;
   /** Device and parameter names by UUID, so node summaries can name what bindings point at. */
   resourceNames?: ResourceNames;
   onSelectionChange?: (nodeId: string) => void;
@@ -503,6 +522,7 @@ export function WorkflowEditor({
             .filter((d) => d.node_id === node.id)
             .map((d) => d.message),
           outcome: outcomes?.[node.id],
+          extra: extras?.[node.id],
         },
         selected: selected === node.id,
       })),
@@ -516,6 +536,7 @@ export function WorkflowEditor({
       lookup,
       diagnostics,
       outcomes,
+      extras,
       resourceNames,
       selected,
     ],

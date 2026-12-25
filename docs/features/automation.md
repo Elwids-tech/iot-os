@@ -289,7 +289,8 @@ re-checks the organization stop, the exact deployment, the deploying user's
 `Workflow.activate` and `Device.command`, grants, binding generation, deadlines
 and per-target limits, then:
 
-- **Alert**: opens or clears the workflow's alert episode ([alerts](alerts.md)).
+- **Alert**: opens or clears the workflow's alert episode ([alerts](alerts.md)). The
+  bell on the node [mutes](alerts.md#muting) its notifications without touching the draft.
   One alert lifecycle per graph; the first binding is the device shown in alert
   and integration views.
 - **Event**: journals `automation.triggered.v1` for webhook subscribers.
@@ -329,6 +330,7 @@ Under `/api/v1/organizations/{organization}/workflows`
 | `GET dag/node-types`, `GET dag`, `GET {w}`, `GET dag/resources`, `GET dag/health` | Registry, directory (`archived=only\|include`, `meta.archived_count`), read, bindable parameters (`controllable=1` also needs `Device.command`), consumer health | `Workflow.view` |
 | `POST dag/validate`, `POST /`, `PUT {w}`, `PUT {w}/layout`, `POST {w}/simulate`, scenario writes and runs | Authoring and testing | `Workflow.manage` |
 | `POST {w}/deployments`, `PUT dag/settings`, `POST dag/commands/{c}/reconcile` | Activation, preview and emergency stop, reconciliation | `Workflow.activate` |
+| `PUT {w}/alert-mute` | Mute or unmute its alert's notifications | `Workflow.manage` and `Workflow.activate` |
 | `POST {w}/archive` | Turn off and hide | `Workflow.manage` and `Workflow.activate` |
 | `POST {w}/restore` | Bring back, off | `Workflow.manage` |
 | `GET {w}/execution`, `{w}/actions`, `{w}/series`, `{w}/timeline`, `{w}/timeline/{evaluation}` | Runtime state, action outcomes, timeline | `Workflow.view` |

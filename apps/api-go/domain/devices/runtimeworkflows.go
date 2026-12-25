@@ -88,6 +88,8 @@ type automationWorkflow struct {
 	AppliedDeploymentUUID *string
 	PendingOperationUUID  *string
 	NotificationSettings  *string
+	AlertsMutedAt         *time.Time
+	AlertsMutedUntil      *time.Time
 }
 
 type automationDeployment struct {
@@ -120,8 +122,8 @@ func targetOf(ctx context.Context, organization, workflow, deployment any, lock 
 		locked = " for update"
 	}
 	workflows, err := db.Select[automationWorkflow](ctx, `select id, uuid::text as uuid, name, deployment_generation, desired_deployment_uuid::text as desired_deployment_uuid,
-		applied_deployment_uuid::text as applied_deployment_uuid, pending_operation_uuid::text as pending_operation_uuid, notification_settings::text as notification_settings
-		from public.automation_workflows where organization_id = ? and uuid = ? limit 1`+locked, target.organization.ID, workflow)
+		applied_deployment_uuid::text as applied_deployment_uuid, pending_operation_uuid::text as pending_operation_uuid, notification_settings::text as notification_settings,
+		alerts_muted_at, alerts_muted_until from public.automation_workflows where organization_id = ? and uuid = ? limit 1`+locked, target.organization.ID, workflow)
 	if err != nil {
 		return nil, err
 	}
@@ -495,9 +497,10 @@ type workflowAlert struct {
 	ActivationTransitionID *string
 	ClearTransitionID      *string
 	StoppedReason          *string
+	Muted                  bool
 }
 
-const workflowAlertColumns = `id, uuid::text as uuid, episode, activated_at, cleared_at, acknowledged_at, activation_transition_id, clear_transition_id, stopped_reason`
+const workflowAlertColumns = `id, uuid::text as uuid, episode, activated_at, cleared_at, acknowledged_at, activation_transition_id, clear_transition_id, stopped_reason, muted`
 
 // projectAlert is AlertProjector::project: a transition opens or closes its episode's
 // alert, once, with its line in the event log, its event for applications and its
@@ -535,6 +538,7 @@ func projectAlert(ctx context.Context, target *automationTarget, transition map[
 	alert := locked[0]
 	active := transition["type"] == "activated"
 	column, stamp, done := "clear_transition_id", "cleared_at", alert.ClearTransitionID
+	muted := w.mutedNow(ctx)
 	if active {
 		column, stamp, done = "activation_transition_id", "activated_at", alert.ActivationTransitionID
 	}
@@ -543,8 +547,8 @@ func projectAlert(ctx context.Context, target *automationTarget, transition map[
 		return nil
 	}
 	occurred, _ := rules.ParseTime(transition["occurred_at"].(string))
-	if _, err := db.Exec(ctx, `update public.automation_alerts set `+column+` = ?, `+stamp+` = ?, updated_at = ? where id = ?`,
-		transition["id"], wallClock(occurred), now, alert.ID); err != nil {
+	if _, err := db.Exec(ctx, `update public.automation_alerts set `+column+` = ?, `+stamp+` = ?, muted = muted or ?, updated_at = ? where id = ?`,
+		transition["id"], wallClock(occurred), active && muted, now, alert.ID); err != nil {
 		return err
 	}
 	if reread, err := db.Select[workflowAlert](ctx, `select `+workflowAlertColumns+` from public.automation_alerts where id = ?`, alert.ID); err != nil || len(reread) == 0 {
@@ -577,6 +581,10 @@ func projectAlert(ctx context.Context, target *automationTarget, transition map[
 	// A late activation fills history without reopening or notifying an already
 	// cleared episode, and a clear that comes first never invents an activation.
 	if (active && alert.ClearedAt != nil) || (!active && alert.ActivatedAt == nil) {
+		return nil
+	}
+	// Muted, or raised while muted: nobody is told, not even that it cleared (spec 047).
+	if muted || alert.Muted {
 		return nil
 	}
 	var settings php.Value

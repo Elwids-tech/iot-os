@@ -130,6 +130,7 @@ var lateChanges = []lateChange{
 		(select jsonb_build_array(id) from public.users where email = 'viewer@example.test'))`, "Notification subscription was removed or disabled."},
 	{"disable requested", `update public.automation_workflows set desired_deployment_uuid = null`, "Workflow execution has stopped or disable was requested."},
 	{"execution stopped", `update public.automation_deployments set stopped_reason = 'Superseded.' where uuid = '` + coldRoomRuns + `'`, "Workflow execution has stopped or disable was requested."},
+	{"alert muted", `update public.automation_workflows set alerts_muted_at = now() where uuid = '` + coldRoom + `'`, "The automation's alert is muted."},
 	{"execution replaced", `update public.automation_workflows set applied_deployment_uuid = '00000000-0000-4000-8000-0000000f0051' where uuid = '` + coldRoom + `'`, "Workflow execution was replaced."},
 }
 

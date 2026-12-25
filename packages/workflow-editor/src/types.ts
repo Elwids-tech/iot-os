@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export type Binding = {
   role: string;
   device_uuid: string;
@@ -63,6 +65,11 @@ export type NodeOutcome = {
   status: "matched" | "not_matched" | "triggered" | "suppressed" | "active" | "waiting" | "evaluated" | (string & {});
   label: string;
   reason?: string;
+};
+/** What the host adds to a node's card: a control at the end of its heading, and a line below its summary. */
+export type NodeExtra = {
+  control?: ReactNode;
+  note?: ReactNode;
 };
 export type Diagnostic = {
   node_id?: string;
