@@ -37,12 +37,12 @@ export function DeviceStateConfig({ org, node, graph, onChange }: { org: string;
   const stale = Boolean(device && selectedBindings.some(b => b.device_uuid !== device.device_uuid || b.configuration_uuid !== device.configuration_uuid || b.generation !== device.generation || !device.parameters.some(p => p.uuid === b.parameter_uuid)))
   const change = (values: Record<string, unknown>) => onChange(updateDeviceSettings(graph, node, device, values))
   return <>
-    <SearchableSelect label="Controllable device" value={deviceId} selectedLabel={device?.name} options={(resources.data?.data ?? []).map(d => ({ value: d.device_uuid, label: d.name }))} search={search} onSearchChange={s => { setSearch(s); setPage(1) }} page={page} hasNextPage={page < (resources.data?.meta.last_page ?? 1)} onPageChange={setPage} loading={resources.isFetching} emptyText="No controllable devices found." onChange={id => {
+    <SearchableSelect label="Device" value={deviceId} selectedLabel={device?.name} options={(resources.data?.data ?? []).map(d => ({ value: d.device_uuid, label: d.name }))} search={search} onSearchChange={s => { setSearch(s); setPage(1) }} page={page} hasNextPage={page < (resources.data?.meta.last_page ?? 1)} onPageChange={setPage} loading={resources.isFetching} emptyText="No controllable devices found." onChange={id => {
       setChosen(id)
       onChange(updateDeviceSettings(graph, node, undefined, {}))
     }} />
     <RequestError error={resources.error ?? selected.error} />
-    <FieldDescription>Select the settings this node should change. Other settings stay unchanged. These are draft values; devices receive commands only when the activated automation triggers.</FieldDescription>
+    {device && <FieldDescription>Tick what this node should set. The rest stays as it is, and nothing is sent until the automation is active.</FieldDescription>}
     {deviceId && selected.isPending && <Skeleton className="h-32 w-full" />}
     {deviceId && selected.isSuccess && !device && <Alert variant="destructive"><AlertDescription>This device is no longer available for control. Select another device.</AlertDescription></Alert>}
     {stale && <Alert variant="destructive"><AlertDescription>The device configuration changed. Choose settings again to bind this node to the currently applied configuration.</AlertDescription></Alert>}

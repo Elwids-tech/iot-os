@@ -6,6 +6,9 @@ import {
   estimatedSize,
   nodeSummary,
   portsOf,
+  inputUnit,
+  orderedSettings,
+  settingText,
   NODE_SIZE,
 } from "./presentation";
 import type { Binding, Workflow, WorkflowNode } from "./types";
@@ -160,6 +163,29 @@ describe("arrange", () => {
   it("estimates taller cards for labelled port rows only", () => {
     expect(estimatedSize(1, 1)).toEqual(NODE_SIZE);
     expect(estimatedSize(2, 1).height).toBeGreaterThan(NODE_SIZE.height);
+  });
+});
+
+describe("node settings", () => {
+  it("orders settings as they are read, with unknown ones last", () => {
+    const keys = orderedSettings("window.v1", { extra: 1, aggregate: 1, slide_seconds: 1, duration_seconds: 1 }).map(([key]) => key);
+    expect(keys).toEqual(["aggregate", "duration_seconds", "slide_seconds", "extra"]);
+  });
+  it("puts words on runtime values and falls back to the key", () => {
+    expect(settingText("compare.v1", "operator").choices?.gte).toBe("Greater than or equal to");
+    expect(settingText("future.v1", "grace_seconds")).toEqual({ label: "Grace seconds" });
+  });
+  it("takes a threshold's unit from the reading that arrives", () => {
+    const binding = { role: "t", device_uuid: "d", configuration_uuid: "c", generation: 1, parameter_uuid: "p", data_type: "number" as const, unit: "°C", fresh_seconds: 30 };
+    const hot = { id: "hot", type: "compare.v1", config: { operator: "gt", value: 25 } };
+    const workflow: Workflow = {
+      schema_version: "automation-workflow.v2",
+      bindings: [binding],
+      nodes: [{ id: "t", type: "source.parameter.v1", config: { binding: "t" } }, hot],
+      edges: [{ source: "t", source_port: "out", target: "hot", target_port: "in" }],
+    };
+    expect(inputUnit(hot, workflow)).toBe("°C");
+    expect(inputUnit(hot, { ...workflow, edges: [] })).toBeUndefined();
   });
 });
 

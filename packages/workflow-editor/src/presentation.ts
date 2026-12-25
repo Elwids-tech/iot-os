@@ -375,7 +375,7 @@ const appearances: Record<string, Omit<NodeAppearance, "label">> = {
     category: "Inputs",
     tone: "info",
     Icon: RadioIcon,
-    description: "Read a parameter from an applied device configuration.",
+    description: "Read one parameter of a device.",
   },
   "constant.v1": {
     category: "Inputs",
@@ -405,7 +405,7 @@ const appearances: Record<string, Omit<NodeAppearance, "label">> = {
     category: "Conditions",
     tone: "warning",
     Icon: GitCompareArrowsIcon,
-    description: "Compare a numeric reading against a threshold.",
+    description: "Check a reading against a threshold.",
   },
   "boolean.v1": {
     category: "Conditions",
@@ -423,13 +423,13 @@ const appearances: Record<string, Omit<NodeAppearance, "label">> = {
     category: "Conditions",
     tone: "warning",
     Icon: ActivityIcon,
-    description: "Use separate thresholds to activate and clear a condition.",
+    description: "Turn true above one threshold and false below another.",
   },
   "window.v1": {
     category: "Timing & correlation",
     tone: "primary",
     Icon: Clock3Icon,
-    description: "Aggregate readings over a finalized time window.",
+    description: "Count, sum or average readings over a time window.",
   },
   "join.v1": {
     category: "Timing & correlation",
@@ -442,7 +442,7 @@ const appearances: Record<string, Omit<NodeAppearance, "label">> = {
     category: "Timing & correlation",
     tone: "primary",
     Icon: TimerIcon,
-    description: "Require a condition to remain true for a duration.",
+    description: "Pass a condition once it has stayed true for a while.",
   },
   "cooldown.v1": {
     category: "Timing & correlation",
@@ -460,14 +460,14 @@ const appearances: Record<string, Omit<NodeAppearance, "label">> = {
     category: "Actions",
     tone: "success",
     Icon: SendIcon,
-    description: "Emit an event through existing integrations.",
+    description: "Send an event to your integrations.",
   },
   "action.command.v1": {
     category: "Actions",
     tone: "commanded",
     Icon: PowerIcon,
     description:
-      "Control a device: turn an alarm or RGB LED on/off, or set a parameter. Requires an activation grant. Fires when the condition becomes true (including the first known true value).",
+      "Set a device's controls when the condition becomes true. You approve the commands when you activate.",
   },
 };
 // Bundled labels mirror services/runtime/internal/dag/registry.go so a node
@@ -530,3 +530,88 @@ export const paletteCategories = [
   "Actions",
   "Other",
 ];
+
+/** The unit of the reading that arrives on a node's input. */
+export function inputUnit(node: WorkflowNode, workflow: Workflow): string | undefined {
+  return input({ workflow }, node.id, "in").unit;
+}
+
+/** How a node's setting reads in its panel: the runtime's own key and values stay out of sight. */
+export type SettingText = {
+  label: string;
+  /** Runtime value → the words shown for it. */
+  choices?: Record<string, string>;
+  /** Symbols for choices short enough to show side by side; the words name them. */
+  symbols?: Record<string, string>;
+  /** "reading" stands for the unit of the reading that arrives. */
+  unit?: "seconds" | "m" | "reading";
+  help?: string;
+};
+const oftenest: SettingText = { label: "At most once every", unit: "seconds" };
+const convertible: Record<string, string> = {
+  C: "°C", F: "°F", K: "Kelvin (K)", Pa: "Pascal (Pa)", kPa: "Kilopascal (kPa)", bar: "Bar", m: "Metres (m)", cm: "Centimetres (cm)",
+};
+/** In the order the panel shows them. */
+const settings: Record<string, Record<string, SettingText>> = {
+  "constant.v1": { value: { label: "Value" } },
+  "math.v1": {
+    operator: {
+      label: "Operation",
+      choices: { add: "Add a and b", subtract: "Subtract b from a", multiply: "Multiply a by b", divide: "Divide a by b" },
+      symbols: { add: "+", subtract: "−", multiply: "×", divide: "÷" },
+    },
+  },
+  "convert.v1": { from: { label: "From", choices: convertible }, to: { label: "To", choices: convertible } },
+  "geofence.v1": {
+    condition: { label: "True when the location is", choices: { outside: "Outside", inside: "Inside" } },
+    uncertainty_metres: {
+      label: "Position uncertainty",
+      unit: "m",
+      help: "Closer to the boundary than this, the result is unknown.",
+    },
+  },
+  "compare.v1": {
+    operator: {
+      label: "True when the reading is",
+      choices: { gt: "Greater than", gte: "Greater than or equal to", lt: "Less than", lte: "Less than or equal to", eq: "Equal to" },
+      symbols: { gt: ">", gte: "≥", lt: "<", lte: "≤", eq: "=" },
+    },
+    value: { label: "Threshold", unit: "reading" },
+  },
+  "boolean.v1": { operator: { label: "True when", choices: { and: "All are true", or: "Any is true" } } },
+  "hysteresis.v1": {
+    activate_above: { label: "Turns true above", unit: "reading" },
+    clear_below: { label: "Turns false below", unit: "reading", help: "Between the two, it keeps its last state." },
+  },
+  "window.v1": {
+    aggregate: { label: "Calculate", choices: aggregates },
+    duration_seconds: { label: "Window length", unit: "seconds" },
+    slide_seconds: { label: "Start a new window every", unit: "seconds" },
+    lateness_seconds: { label: "Wait for late readings", unit: "seconds" },
+    minimum_samples: { label: "Minimum readings", help: "With fewer readings, the window has no result." },
+  },
+  "join.v1": {
+    mode: {
+      label: "Match",
+      choices: { latest: "Latest readings", window: "Same window" },
+    },
+  },
+  "sustained.v1": { seconds: { label: "Must stay true for", unit: "seconds" } },
+  "cooldown.v1": { seconds: { ...oftenest, label: "Pass at most once every" } },
+  "action.alert.v1": { title: { label: "Alert title", help: "Shown in the alerts list and in notifications." } },
+  "action.event.v1": { name: { label: "Event name", help: "Integrations receive the event under this name." }, cooldown_seconds: oftenest },
+  "action.command.v1": {
+    cooldown_seconds: oftenest,
+    ttl_seconds: { label: "Command expires after", unit: "seconds", help: "A command not delivered by then is dropped." },
+  },
+};
+export const settingText = (type: string, key: string): SettingText => {
+  const text = key.replaceAll("_", " ");
+  return settings[type]?.[key] ?? { label: text.charAt(0).toUpperCase() + text.slice(1) };
+};
+/** A node's settings in reading order; ones this editor does not know follow. */
+export function orderedSettings<T>(type: string, schema: Record<string, T>): [string, T][] {
+  const known = Object.keys(settings[type] ?? {});
+  const at = (key: string) => (known.includes(key) ? known.indexOf(key) : known.length);
+  return Object.entries(schema).sort(([a], [b]) => at(a) - at(b));
+}

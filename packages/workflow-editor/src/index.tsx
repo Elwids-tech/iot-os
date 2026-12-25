@@ -40,7 +40,7 @@ import {
   CardDescription,
   CardContent,
 } from "@iot-os/ui/components/card";
-import { Field, FieldGroup, FieldLabel } from "@iot-os/ui/components/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@iot-os/ui/components/field";
 import {
   CheckboxField,
   SelectField,
@@ -49,6 +49,7 @@ import {
 } from "@iot-os/ui/components/form-fields";
 import { InlineName } from "@iot-os/ui/components/inline-name";
 import { Input } from "@iot-os/ui/components/input";
+import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control";
 import { SearchableSelect } from "@iot-os/ui/components/searchable-select";
 import { Alert, AlertDescription } from "@iot-os/ui/components/alert";
 import {
@@ -89,6 +90,11 @@ import {
   paletteCategories,
   NODE_SIZE,
   portsOf,
+  duration,
+  inputUnit,
+  orderedSettings,
+  settingText,
+  type SettingText,
   type ResourceNames,
 } from "./presentation";
 import type {
@@ -120,12 +126,20 @@ type NodeData = {
   [key: string]: unknown;
 };
 const fitOptions = { padding: 0.16, minZoom: 0.15, maxZoom: 1 };
-const fieldLabel = (key: string) => {
-  const text = key.replaceAll("_", " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
 // Outcomes that pass usable evidence downstream; their outgoing edges animate.
 const flowing = new Set(["matched", "triggered", "evaluated"]);
+
+/** An issue without a control of its own names the input or setting it is about. */
+function issueText({ field, message }: Diagnostic, type: string) {
+  const [part, key] = field.split(".");
+  // One input needs no name, and a message about an output names it.
+  if (part === "inputs" && key && key !== "in" && !message.startsWith("Output "))
+    return `Input ${key}: ${message}`;
+  // The binding and the command settings have no single control to name.
+  return part === "config" && key && key !== "binding" && key !== "settings"
+    ? `${settingText(type, key).label}: ${message}`
+    : message;
+}
 
 const keepFromCanvas = (event: SyntheticEvent) => event.stopPropagation();
 
@@ -379,6 +393,8 @@ const NODE_DRAG_THRESHOLD = 4;
 type Choice = { value: string; label: string };
 // Short, static option lists use a plain select; longer ones get search (shadcn: 2–7 options).
 const SELECT_LIMIT = 7;
+/** Up to this many choices show side by side. */
+const SEGMENT_LIMIT = 2;
 
 /** Without the catalog, keep existing connections drawable from the graph's own edges. */
 function edgeDefinition(node: WorkflowNode, workflow: Workflow): NodeType {
@@ -831,7 +847,7 @@ export function WorkflowEditor({
   // that take an `error`; the rest stay in the alert list below the fields.
   const configFields =
     node && definition
-      ? Object.entries(definition.config_schema)
+      ? orderedSettings(node.type, definition.config_schema)
           .filter(([key]) => key !== "binding")
           .map(([key, f]) => {
             const custom = renderConfig?.(node, key, update);
@@ -840,7 +856,7 @@ export function WorkflowEditor({
                 ? workflow.bindings.find((b) => b.role === node.config.binding)
                     ?.data_type
                 : undefined;
-            const control: "custom" | "object" | "toggle" | "select" | "search" | "text" =
+            const control: "custom" | "object" | "toggle" | "segments" | "select" | "search" | "text" =
               custom != null
                 ? "custom"
                 : f.type === "object"
@@ -848,9 +864,11 @@ export function WorkflowEditor({
                   : bound === "boolean"
                     ? "toggle"
                     : f.enum
-                      ? f.enum.length <= SELECT_LIMIT
-                        ? "select"
-                        : "search"
+                      ? f.enum.length <= SEGMENT_LIMIT || settingText(node.type, key).symbols
+                        ? "segments"
+                        : f.enum.length <= SELECT_LIMIT
+                          ? "select"
+                          : "search"
                       : "text";
             return { key, f, custom, control, bound };
           })
@@ -861,7 +879,7 @@ export function WorkflowEditor({
   // The compiler names config fields `config.<key>`.
   const inlineKeys = new Set(
     configFields
-      .filter((c) => c.control === "object" || c.control === "select" || c.control === "text")
+      .filter((c) => c.control === "object" || c.control === "segments" || c.control === "select" || c.control === "text")
       .map((c) => `config.${c.key}`),
   );
   const fieldError = (key: string) => {
@@ -891,6 +909,7 @@ export function WorkflowEditor({
             const value = String(node.config[key] ?? "");
             const optional = !f.required;
             const error = fieldError(key);
+            const text = settingText(node.type, key);
             const set = (next: unknown) =>
               update({ ...node, config: { ...node.config, [key]: next } });
             if (control === "object")
@@ -916,13 +935,25 @@ export function WorkflowEditor({
                   onCheckedChange={set}
                 />
               );
+            if (control === "segments")
+              return (
+                <SegmentsField
+                  key={key}
+                  id={id}
+                  text={text}
+                  options={f.enum ?? []}
+                  value={value}
+                  error={error}
+                  onChange={set}
+                />
+              );
             if (control === "select" || control === "search") {
-              const choices = (f.enum ?? []).map((v) => ({ value: v, label: v }));
+              const choices = (f.enum ?? []).map((v) => ({ value: v, label: text.choices?.[v] ?? v }));
               return control === "select" ? (
                 <SelectField
                   key={key}
                   id={id}
-                  label={fieldLabel(key)}
+                  label={text.label}
                   value={value}
                   options={choices}
                   optional={optional}
@@ -932,7 +963,7 @@ export function WorkflowEditor({
               ) : (
                 <SearchableSelect
                   key={key}
-                  label={fieldLabel(key)}
+                  label={text.label}
                   value={value}
                   options={matching(id, choices)}
                   {...searchProps(id)}
@@ -945,7 +976,15 @@ export function WorkflowEditor({
               <TextField
                 key={key}
                 id={id}
-                label={fieldLabel(key)}
+                label={text.label}
+                unit={text.unit === "reading" ? inputUnit(node, workflow) : text.unit}
+                help={
+                  [
+                    // Whole minutes and up read better in words than as a count of seconds.
+                    text.unit === "seconds" && Number(value) >= 60 && `${duration(value)}.`,
+                    text.help,
+                  ].filter(Boolean).join(" ") || undefined
+                }
                 type={f.type === "number" ? "number" : "text"}
                 min={f.minimum}
                 max={f.maximum}
@@ -970,24 +1009,28 @@ export function WorkflowEditor({
         .map((d, i) => (
           <Alert key={i} variant="destructive">
             <AlertDescription>
-              {d.field}: {d.message}
+              {issueText(d, node!.type)}
             </AlertDescription>
           </Alert>
         ))}
-      {node && <TechnicalDetails node={node} definition={definition} />}
-      {node && (
-        <Button variant="outline" onClick={deleteSelectedNode}>
-          <TrashIcon data-icon="inline-start" />
-          Delete node
-        </Button>
+      {node && definition && (
+        <NodeConnections
+          node={node}
+          definition={definition}
+          workflow={workflow}
+          titleOf={(n) => nodeName(n, layout.labels) ?? labelOf(n)}
+          onOpen={select}
+        />
       )}
+      {node && <TechnicalDetails node={node} definition={definition} />}
     </FieldGroup>
   );
+  const appearance = !panel && node ? nodeAppearance(node.type) : undefined;
   const panelTitle = panel?.label ?? nodeTitle ?? "Node settings";
   const panelDescription = panel
     ? panel.description
     : node
-      ? `${labelOf(node)}. ${nodeAppearance(node.type).description} Changes stay in your draft.`
+      ? nodeAppearance(node.type).description
       : "Select a node on the canvas to configure it. Changes stay in your draft.";
   const editor = (
     <div
@@ -1082,7 +1125,9 @@ export function WorkflowEditor({
                               onDragEnd={() => setDragging(false)}
                               onClick={() => add(type.type)}
                             >
-                              <Icon data-icon="inline-start" />
+                              <span aria-hidden="true" className="workflow-node-tile size-7">
+                                <Icon />
+                              </span>
                               <span className="min-w-0 flex-1 whitespace-normal">
                                 {nodeLabel(type.type, type.label)}
                               </span>
@@ -1316,6 +1361,15 @@ export function WorkflowEditor({
             aria-labelledby={`${panelId}-title`}
           >
             <div className="workflow-panel-header">
+              {appearance && (
+                <span
+                  aria-hidden="true"
+                  className="workflow-node-tile size-9"
+                  style={{ "--node-accent": `var(--${appearance.tone})` } as CSSProperties}
+                >
+                  <appearance.Icon className="size-4.5" />
+                </span>
+              )}
               <div className="min-w-0 flex-1">
                 {!panel && node ? (
                   <>
@@ -1327,7 +1381,7 @@ export function WorkflowEditor({
                       ref={nodeNameRef}
                       key={node.id}
                       label="Node name"
-                      className="h-7 max-w-none min-w-0 text-heading"
+                      className="h-7 max-w-none min-w-0 text-heading placeholder:text-foreground"
                       value={layout.labels?.[node.id] ?? ""}
                       placeholder={nodeName(node) ?? labelOf(node)}
                       maxLength={80}
@@ -1347,8 +1401,14 @@ export function WorkflowEditor({
                     {panelTitle}
                   </h2>
                 )}
+                {appearance && node && (
+                  <p className="text-meta text-muted-foreground">
+                    {/* An unnamed node already has its kind as its title. */}
+                    {nodeTitle === labelOf(node) ? appearance.category : `${appearance.category} · ${labelOf(node)}`}
+                  </p>
+                )}
                 {panelDescription && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className={appearance ? "mt-1.5 text-meta" : "text-xs text-muted-foreground"}>
                     {panelDescription}
                   </p>
                 )}
@@ -1370,6 +1430,15 @@ export function WorkflowEditor({
             <div className="workflow-panel-body">
               {panel ? panel.content : inspector}
             </div>
+            {!panel && node && (
+              <div className="workflow-panel-footer">
+                <span className="text-meta text-muted-foreground">Changes stay in your draft</span>
+                <Button variant="destructive" size="sm" onClick={deleteSelectedNode}>
+                  <TrashIcon data-icon="inline-start" />
+                  Delete node
+                </Button>
+              </div>
+            )}
           </aside>
         )}
       </div>
@@ -1401,6 +1470,137 @@ export function WorkflowEditor({
   );
 }
 
+/** One choice out of a few, side by side; symbols are spelled out below for the one chosen. */
+function SegmentsField({
+  id,
+  text,
+  options,
+  value,
+  error,
+  onChange,
+}: {
+  id: string;
+  text: SettingText;
+  options: string[];
+  value: string;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  const words = (option: string) => text.choices?.[option] ?? option;
+  const help = text.symbols && options.includes(value) ? words(value) : text.help;
+  return (
+    <Field data-invalid={Boolean(error)}>
+      <FieldLabel id={`${id}-label`}>{text.label}</FieldLabel>
+      <SegmentedControl
+        id={id}
+        value={value}
+        onValueChange={onChange}
+        aria-labelledby={`${id}-label`}
+        className="w-full"
+      >
+        {options.map((option) => (
+          <SegmentedControlItem
+            key={option}
+            value={option}
+            className="flex-1"
+            aria-label={text.symbols ? words(option) : undefined}
+            title={text.symbols ? words(option) : undefined}
+          >
+            {text.symbols?.[option] ?? words(option)}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      {help && <FieldDescription>{help}</FieldDescription>}
+      {error && <FieldError>{error}</FieldError>}
+    </Field>
+  );
+}
+
+/** What each input takes and where each output goes; a name opens that node. */
+function NodeConnections({
+  node,
+  definition,
+  workflow,
+  titleOf,
+  onOpen,
+}: {
+  node: WorkflowNode;
+  definition: NodeType;
+  workflow: Workflow;
+  titleOf: (node: WorkflowNode) => string;
+  onOpen: (id: string) => void;
+}) {
+  const ports = portsOf(definition, node.id, workflow.edges);
+  const sides = [
+    { title: "Inputs", ports: ports.inputs, required: Object.keys(definition.inputs ?? {}) },
+    { title: "Goes to", ports: [...ports.outputs].sort((a, b) => Number(b === "true") - Number(a === "true")), required: [] as string[] },
+  ].map((side, index) => ({
+    ...side,
+    rows: side.ports.map((port) => ({
+      port,
+      // A node fed on several of its inputs is named once.
+      ends: workflow.nodes.filter((n) =>
+        workflow.edges.some((e) =>
+          index
+            ? e.source === node.id && e.source_port === port && e.target === n.id
+            : e.target === node.id && e.target_port === port && e.source === n.id,
+        ),
+      ),
+    })),
+  }));
+  return (
+    <section aria-label="Connections" className="workflow-connections">
+      {sides
+        .filter((side) => side.ports.length > 0)
+        .map((side) => (
+          <div key={side.title}>
+            <h3 className="text-meta text-muted-foreground">{side.title}</h3>
+            <ul data-ports={side.ports.length > 1}>
+              {side.rows.map(({ port, ends }) => (
+                <li key={port}>
+                  {(side.ports.length > 1 || side.required.length > 1) && (
+                    <span className="workflow-connection-port">{port}</span>
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+                    {ends.map((end) => (
+                      <Button
+                        key={end.id}
+                        variant="ghost"
+                        size="xs"
+                        className="max-w-full px-1.5"
+                        aria-label={`Open ${titleOf(end)}`}
+                        onClick={() => onOpen(end.id)}
+                      >
+                        <NodeIcon type={end.type} />
+                        <span className="truncate">{titleOf(end)}</span>
+                      </Button>
+                    ))}
+                    {!ends.length && (
+                      <span
+                        className={
+                          side.required.includes(port)
+                            ? "px-1.5 text-meta text-warning"
+                            : "px-1.5 text-meta text-muted-foreground"
+                        }
+                      >
+                        {side.title === "Inputs" && !side.required.includes(port) ? "Free" : "Not connected"}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+    </section>
+  );
+}
+
+function NodeIcon({ type }: { type: string }) {
+  const { Icon, tone } = nodeAppearance(type);
+  return <Icon data-icon="inline-start" aria-hidden="true" style={{ color: `var(--${tone})` }} />;
+}
+
 function TechnicalDetails({
   node,
   definition,
@@ -1418,7 +1618,7 @@ function TechnicalDetails({
         <Button
           variant="ghost"
           size="sm"
-          className="group/technical w-fit px-1.5 text-muted-foreground"
+          className="group/technical -ml-1.5 w-fit px-1.5 text-muted-foreground"
         >
           <ChevronRightIcon
             data-icon="inline-start"
@@ -1428,7 +1628,7 @@ function TechnicalDetails({
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-1.5 pt-1 text-xs">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 pt-1 text-xs">
           <dt className="text-muted-foreground">Node type</dt>
           <dd>
             <Tooltip>
@@ -1488,7 +1688,7 @@ function ObjectField({
   return (
     <TextareaField
       id={id}
-      label={`${fieldLabel(label)} (GeoJSON)`}
+      label={`${settingText("", label).label} (GeoJSON)`}
       optional={optional}
       error={invalid ? "Enter a valid JSON object." : error}
       value={text}

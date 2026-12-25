@@ -38,12 +38,37 @@ const ports: Record<string, [string, Record<string, string> | null, Record<strin
   "action.event.v1": ["Integration event", boolean, null],
   "action.command.v1": ["Set device state", boolean, null],
 }
+const between = (minimum: number, maximum: number) => ({ type: "number", required: true, minimum, maximum })
+const oneOf = (...values: string[]) => ({ type: "string", required: true, enum: values })
+const text = { type: "string", required: true }
+const any = { type: "number", required: true }
+const units = oneOf("C", "F", "K", "Pa", "kPa", "bar", "m", "cm")
+const settings: Record<string, NodeType["config_schema"]> = {
+  "constant.v1": { value: any },
+  "geofence.v1": { condition: oneOf("outside", "inside"), geometry: { type: "object", required: true }, uncertainty_metres: between(0, 10000) },
+  "math.v1": { operator: oneOf("add", "subtract", "multiply", "divide") },
+  "convert.v1": { from: units, to: units },
+  "compare.v1": { operator: oneOf("gt", "gte", "lt", "lte", "eq"), value: any },
+  "boolean.v1": { operator: oneOf("and", "or") },
+  "window.v1": { aggregate: oneOf("count", "sum", "min", "max", "average"), duration_seconds: between(1, 86400), lateness_seconds: between(0, 3600), minimum_samples: between(1, 10000), slide_seconds: between(1, 86400) },
+  "join.v1": { mode: oneOf("latest", "window") },
+  "hysteresis.v1": { activate_above: any, clear_below: any },
+  "sustained.v1": { seconds: between(1, 86400) },
+  "cooldown.v1": { seconds: between(1, 86400) },
+  "action.alert.v1": { title: text },
+  "action.event.v1": { cooldown_seconds: between(1, 86400), name: text },
+  "action.command.v1": { cooldown_seconds: between(1, 86400), ttl_seconds: between(1, 300) },
+}
+const more = (type: string, kind: (port: string) => string) =>
+  type === "join.v1" || type === "boolean.v1" ? Object.fromEntries([..."cdefghij"].map((port) => [port, kind(port)])) : undefined
 const registry: NodeType[] = Object.entries(ports).map(([type, [label, inputs, outputs]]) => ({
   type,
   label,
   inputs,
   outputs,
-  config_schema: {},
+  config_schema: settings[type] ?? {},
+  optional_inputs: more(type, () => (type === "join.v1" ? "any" : "boolean")),
+  optional_outputs: type === "join.v1" ? more(type, (port) => `input:${port}`) : undefined,
   stateful: false,
   permissions: null,
   simulation: true,
@@ -161,7 +186,7 @@ function Editor({ workflow, diagnostics = [], outcomes }: { workflow: Workflow; 
 /** Compact cards: one header row and the configured value. Single ports are unlabelled handles on the edges. */
 export const GpsAlarm: StoryObj = { render: () => <Editor workflow={gps} /> }
 
-/** All sixteen node types. Geofence, Arithmetic, Boolean logic, Correlate inputs and Branch keep labelled port rows. */
+/** All sixteen node types; select one for its settings. Geofence, Arithmetic, Boolean logic, Correlate inputs and Branch keep labelled port rows. */
 export const EveryNodeType: StoryObj = { render: () => <Editor workflow={plant} /> }
 
 /** Issues show as a count in the header; simulation outcomes add a chip under the summary. */

@@ -268,24 +268,29 @@
 }
 .workflow-palette-node {
   width: 100%;
-  min-height: 42px;
+  min-height: 40px;
   height: auto;
   justify-content: flex-start;
-  padding: 9px 10px;
+  gap: 10px;
+  padding: 5px 8px 5px 6px;
   text-align: left;
   white-space: normal;
   cursor: grab;
-  border-color: color-mix(in srgb, var(--node-accent) 55%, var(--card));
-  background: color-mix(in srgb, var(--node-accent) 15%, var(--card));
-  color: var(--card-foreground);
 }
 .workflow-palette-node:hover {
-  background: color-mix(in srgb, var(--node-accent) 25%, var(--card));
+  border-color: color-mix(in srgb, var(--node-accent) 55%, var(--card));
 }
 .workflow-palette-node:active {
   cursor: grabbing;
 }
-.workflow-palette-node > svg:first-child {
+/* The kind of a node in its colour, on a calm surface. */
+.workflow-node-tile {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--box-radius);
+  background: color-mix(in srgb, var(--node-accent) 16%, var(--card));
   color: var(--node-accent);
 }
 .workflow-palette-node > svg:last-child {
@@ -340,9 +345,9 @@
   flex-shrink: 0;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 10px 10px 16px;
-  border-bottom: 1px solid var(--workflow-outline);
+  gap: 12px;
+  padding: 14px 10px 14px 16px;
+  border-bottom: 1px solid var(--border);
 }
 .workflow-panel-body {
   flex: 1;
@@ -350,6 +355,47 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 16px;
+}
+.workflow-panel-footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.workflow-connections {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+/* A node without settings starts with its connections. */
+.workflow-connections:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.workflow-connections ul {
+  display: grid;
+  margin: 4px 0 0 -6px;
+}
+/* Port names share a column as wide as the longest one. */
+.workflow-connections ul[data-ports="true"] {
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-left: 0;
+}
+.workflow-connections li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: 6px;
+  min-height: 28px;
+}
+.workflow-connection-port {
+  color: var(--muted-foreground);
+  font-size: 12px;
 }
 /* Narrow editors: the panel overlays the canvas edge instead of squeezing it. No backdrop. */
 @container workflow-editor (max-width: 1099px) {

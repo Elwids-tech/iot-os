@@ -12,8 +12,8 @@ const until = (minutes?: number): Mute => ({
   muted_until: minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : null,
   muted_by: { user_id: 1, name: "Operator" },
 })
-const type = (name: string, label: string, inputs: object, outputs: object) => ({
-  type: name, label, inputs, outputs, config_schema: { type: "object", properties: {} }, stateful: false, permissions: [], simulation: true,
+const type = (name: string, label: string, inputs: object, outputs: object, config_schema: object = {}) => ({
+  type: name, label, inputs, outputs, config_schema, stateful: false, permissions: [], simulation: true,
 })
 
 async function setup(page: Page, { mute = null as Mute, activate = true, refuse = false } = {}) {
@@ -47,7 +47,12 @@ async function setup(page: Page, { mute = null as Mute, activate = true, refuse 
       return json({ data: [
         type("source.schedule.v1", "Schedule", {}, { out: "boolean" }),
         type("action.alert.v1", "Alert", { in: "boolean" }, {}),
-        type("action.event.v1", "Event", { in: "boolean" }, {}),
+        type("action.event.v1", "Event", { in: "boolean" }, {}, {
+          cooldown_seconds: { type: "number", required: true, minimum: 1, maximum: 86400 }, name: { type: "string", required: true },
+        }),
+        type("compare.v1", "Compare", { in: "number" }, { out: "boolean" }, {
+          operator: { type: "string", required: true, enum: ["gt", "gte", "lt", "lte", "eq"] }, value: { type: "number", required: true },
+        }),
       ] })
     if (path.endsWith("/alert-mute")) {
       const body = request.postDataJSON()
@@ -219,5 +224,31 @@ test("node groups fold and stay folded, and the editor fills the page", async ({
     await expect.poll(async () => { const { under, scroll } = await space(); return `${under >= 0 && under <= 32} ${scroll <= 0} (${under}, ${scroll})` }).toMatch(/^true true/)
   }
   await axe(page)
+  expect(state.errors).toEqual([])
+})
+
+test("a node's settings read in words and lead to the nodes around it", async ({ page }) => {
+  const state = await setup(page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto(`${base}/${flow}`)
+  const panel = page.getByRole("complementary", { name: "Note", exact: true })
+  await page.locator('.react-flow__node[data-id="note"]').click()
+  await expect(panel.getByRole("textbox", { name: "Event name" })).toBeVisible()
+  await panel.getByRole("spinbutton", { name: "At most once every" }).fill("5400")
+  await expect(panel.getByText("1 h 30 min")).toBeVisible()
+  // The schedule that feeds it is one press away.
+  await panel.getByRole("button", { name: "Open When" }).click()
+  await expect(page.getByRole("complementary", { name: "When", exact: true }).getByRole("button", { name: "Open Tell" })).toBeVisible()
+
+  await page.locator(".workflow-palette").getByRole("button", { name: /^Compare/ }).click()
+  const compare = page.getByRole("complementary", { name: "Compare", exact: true })
+  await expect(compare.getByText("Greater than", { exact: true })).toBeVisible()
+  await compare.getByRole("radio", { name: "Less than", exact: true }).click()
+  await expect(compare.getByRole("radio", { name: "Less than", exact: true })).toBeChecked()
+  await expect(compare.getByRole("region", { name: "Connections" })).toContainText("Not connected")
+  await axe(page)
+  await compare.getByRole("button", { name: "Delete node" }).click()
+  await expect(compare).toHaveCount(0)
+  await expect(page.locator(".react-flow__node")).toHaveCount(3)
   expect(state.errors).toEqual([])
 })
