@@ -1,19 +1,23 @@
-import type { ReactNode } from "react"
-import { Link } from "react-router-dom"
+import { useState, type ReactNode } from "react"
 import type { DashboardSource, DashboardWidget, DeviceDetail } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { ColorPicker } from "@iot-os/ui/components/color-picker"
 import { FormSection } from "@iot-os/ui/components/form-fields"
 import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
-import { LEVEL_COLORS, bandColor, sourceKey } from "../dashboards/model"
+import { appliedParameters, LEVEL_COLORS, bandColor, sourceKey, thresholdError } from "../dashboards/model"
+import { stateChoices } from "../dashboards/StateColorsSection"
 import { followable, followedSource, rangeColor, useEffectiveThresholds } from "../dashboards/thresholds"
-import { deviceProfile, profilePath, useDeviceOrganization } from "../devices/shared"
+import { deviceProfile, useDeviceOrganization } from "../devices/shared"
 import { LEVEL_PRESETS } from "./ThresholdList"
-import { summaryOf } from "./model"
+import { panelRows, sameAs, stateRows } from "./convert"
+import { stateOptions, summaryOf, thresholdKind } from "./model"
+import { ThresholdDialog } from "./ThresholdDialog"
+import { UseForReading } from "./UseForReading"
 
 /**
  * The panel editor's thresholds: follow the reading's, adding only the colours
- * this panel draws differently, or keep display-only ranges of its own (`own`).
+ * this panel draws differently, or keep display-only ranges of its own (`own`),
+ * which can become the reading's.
  */
 export function PanelThresholds({
   org,
@@ -33,19 +37,74 @@ export function PanelThresholds({
 }) {
   const rows = useEffectiveThresholds(org, source ? [source.device_uuid] : [])
   const canManage = useDeviceOrganization().query.data?.capabilities?.thresholds?.manage ?? false
+  const [editing, setEditing] = useState(false)
   const applies = source
     ? rows.find((row) => row.device_uuid === source.device_uuid)?.thresholds.find((t) => t.parameter_uuid === source.parameter_uuid)
     : undefined
   const offered = followable(type, applies)
-  if (!source || (!offered && !source.follow_thresholds)) return own(false)
+  if (!source) return own(false)
 
   const following = source.follow_thresholds === true
-  const profile = device ? deviceProfile(device) : null
-  const edit = canManage && profile && (
-    <Button asChild size="sm" variant="outline">
-      <Link to={`${profilePath(org, profile.uuid)}/thresholds`} target="_blank" rel="noreferrer">
-        Edit thresholds (new tab)
-      </Link>
+  // Looked up only where something is made of it, as before there was anything to manage.
+  const profile = device && (canManage || offered || following) ? deviceProfile(device) : null
+  const parameter = appliedParameters(device).find((item) => item.uuid === source.parameter_uuid)
+  const manages = canManage && profile && device && parameter
+
+  // What this panel draws of its own, where the reading could take it as its thresholds.
+  const drawn = () => {
+    if (!parameter || following || (source.unit ?? null) !== (parameter.unit ?? null)) return null
+    const kind = thresholdKind(parameter)
+    if (kind === "numeric" && type !== "state_history")
+      return source.thresholds.length && !thresholdError(source) ? { kind, rows: () => panelRows(source) } : null
+    if (kind !== "values" || type !== "state_history" || !source.state_colors?.length) return null
+    return {
+      kind,
+      rows: () => {
+        const colours = stateChoices(source, parameter)
+        return stateRows(
+          stateOptions(parameter).map((state) => {
+            const choice = colours.find((item) => String(item.value) === state.value)
+            return { ...state, color: choice?.color ?? choice?.profileColor ?? LEVEL_COLORS.normal }
+          }),
+        )
+      },
+    }
+  }
+  const usable = drawn()
+  const same = Boolean(usable && applies && !applies.unit_changed && sameAs(usable.kind, usable.rows(), applies.definition))
+  const use = manages && usable && !same && (
+    <div className="flex flex-col items-start gap-2 rounded-box border border-dashed p-3">
+      <p className="text-meta text-muted-foreground">
+        {applies
+          ? "These colour this panel only. Should the reading use them instead?"
+          : "These colour this panel only and alert nobody. Do they describe the reading itself?"}
+      </p>
+      <UseForReading
+        key={sourceKey(source)}
+        org={org}
+        profile={{ uuid: profile.uuid, name: profile.name }}
+        parameter={parameter}
+        device={{ uuid: device.uuid, name: device.name }}
+        kind={usable.kind}
+        drawn={usable.rows}
+        replaces={Boolean(applies)}
+        onUsed={(follows) => {
+          if (follows) patchSource({ follow_thresholds: true, thresholds: [], range_colors: undefined, state_colors: undefined })
+        }}
+      />
+    </div>
+  )
+  if (!offered && !following)
+    return (
+      <>
+        {own(false)}
+        {use}
+      </>
+    )
+
+  const edit = manages && (
+    <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+      Edit thresholds
     </Button>
   )
   const definition = applies?.definition
@@ -93,8 +152,11 @@ export function PanelThresholds({
 
         {!following ? (
           <p className="text-meta text-muted-foreground">
-            The reading’s thresholds are: {applies && summaryOf(applies.definition, applies.unit)}. Colours set here are for this panel
-            only and never alert.
+            {applies &&
+              (same
+                ? "These are the same as the reading’s thresholds. "
+                : `${usable ? "These differ from the reading’s thresholds" : "The reading’s thresholds are"}: ${summaryOf(applies.definition, applies.unit)}. `)}
+            Colours set here are for this panel only and never alert.
           </p>
         ) : !offered ? (
           <>
@@ -150,6 +212,17 @@ export function PanelThresholds({
           </>
         )}
         {!following && own(true)}
+        {use}
+        {editing && manages && (
+          <ThresholdDialog
+            org={org}
+            profile={{ uuid: profile.uuid, name: profile.name }}
+            parameter={parameter}
+            device={{ uuid: device.uuid, name: device.name }}
+            ownValues={applies?.source === "device"}
+            onClose={() => setEditing(false)}
+          />
+        )}
       </div>
     </FormSection>
   )

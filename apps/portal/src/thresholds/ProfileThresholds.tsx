@@ -54,7 +54,7 @@ export default function ProfileThresholds() {
 
   const setOf = (uuid: string) => sets.data.find((set) => set.parameter_uuid === uuid && !set.device_uuid)
   const stored = setOf(current.parameter.uuid)
-  const overrides = sets.data.filter((set) => set.parameter_uuid === current.parameter.uuid && set.device_uuid).length
+  const overrides = sets.data.some((set) => set.parameter_uuid === current.parameter.uuid && set.device_uuid)
 
   return (
     <div className="grid min-w-0 items-start gap-(--panel-gap) lg:grid-cols-[16rem_minmax(0,56rem)]">
@@ -97,7 +97,7 @@ export default function ProfileThresholds() {
           <PanelTitle id="threshold-reading">{current.parameter.label}</PanelTitle>
           <PanelDescription className="ml-auto">
             Every device of this profile
-            {overrides > 0 && `, except ${overrides} with ${overrides === 1 ? "its" : "their"} own values`}
+            {overrides && ", unless it has its own values"}
           </PanelDescription>
         </PanelHeader>
         <PanelContent>
