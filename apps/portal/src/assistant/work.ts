@@ -1,5 +1,6 @@
 import type {
   AssistantDashboardProposal,
+  AssistantThresholdsProposal,
   AssistantDetail,
   AssistantEvidence,
   AssistantMessageInput,
@@ -37,14 +38,20 @@ export type OpenEditor = {
   showEvidence: (target: EvidenceTarget) => void
 }
 
-const forDashboard = (proposal: AssistantProposal | AssistantDashboardProposal): proposal is AssistantDashboardProposal =>
+type AnyProposal = AssistantProposal | AssistantDashboardProposal | AssistantThresholdsProposal
+
+const forDashboard = (proposal: AnyProposal): proposal is AssistantDashboardProposal =>
   proposal.section === "dashboard_change" || proposal.section === "dashboard_panels"
 
-/** The proposals for a profile or an automation: a dashboard's are saved and shown in their own way. */
+const forThresholds = (proposal: AnyProposal): proposal is AssistantThresholdsProposal => proposal.section === "thresholds"
+
+/** The proposals for a profile or an automation: a dashboard's and thresholds are saved and shown in their own way. */
 export const draftProposals = (detail: AssistantDetail | null | undefined) =>
-  detail?.proposals.filter((proposal): proposal is AssistantProposal => !forDashboard(proposal)) ?? []
+  detail?.proposals.filter((proposal): proposal is AssistantProposal => !forDashboard(proposal) && !forThresholds(proposal)) ?? []
 
 export const dashboardProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forDashboard) ?? []
+
+export const thresholdProposals = (detail: AssistantDetail | null | undefined) => detail?.proposals.filter(forThresholds) ?? []
 
 export const kindLabels: Record<AssistantSubjectKind, string> = {
   general: "Question",

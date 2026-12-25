@@ -175,12 +175,12 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 
 **Independent Test**: quickstart 5, the assistant part.
 
-- [ ] T068 [P] [US8] Tests: tools in general, onboarding and profile subjects; a proposal saves nothing; apply needs `Threshold.manage` and a current revision; scope `profile` or `device`; no stored reading while readings are off; in apps/api-go/tests/feature/assistant_thresholds_test.go and assistant_general_replies_test.go
-- [ ] T069 [US8] `read_thresholds` and `propose_thresholds` in apps/api-go/domain/assistant/thresholdtools.go, registered in replies.go, activity labels in activity.go
-- [ ] T070 [US8] Proposal section `thresholds`, decided before the subject scope checks, with scope, in apps/api-go/domain/assistant/proposals.go
-- [ ] T071 [US8] Instructions in general_prompt.txt, onboarding_prompt.txt, profile_prompt.txt and switching.go; supplied values count as allowed figures in figures.go
-- [ ] T072 [US8] The card with ranges, recipients, scope and the preview the portal asks for itself, in apps/portal/src/assistant/content/ThresholdsProposal.tsx; keep it out of ProfileSections.tsx
-- [ ] T073 [US8] Browser test in apps/portal/e2e/assistant.spec.ts; docs/features/assistant.md, apps/api-go/resources/help/assistant.md; a set of recorded requests
+- [ ] T068 [P] [US8] Tests: tools in general, onboarding and profile subjects; a proposal saves nothing; apply needs `Threshold.manage` and a current revision; scope `profile` or `device`; no stored reading while readings are off; in apps/api-go/tests/feature/assistant_thresholds_test.go and assistant_general_replies_test.go (Done except a test that readings stay unread while they are off: the measurement tools already hold that.)
+- [x] T069 [US8] `read_thresholds` and `propose_thresholds` in apps/api-go/domain/assistant/thresholdtools.go, registered in replies.go, activity labels in activity.go
+- [x] T070 [US8] Proposal section `thresholds`, decided before the subject scope checks, with scope, in apps/api-go/domain/assistant/proposals.go
+- [ ] T071 [US8] Instructions in general_prompt.txt, onboarding_prompt.txt, profile_prompt.txt and switching.go; supplied values count as allowed figures in figures.go (Done as one paragraph appended in replies.go where the tools are offered, so the other prompts and their recorded requests are unchanged; proposed figures reach the check through the tool results.)
+- [ ] T072 [US8] The card with ranges, recipients, scope and the preview the portal asks for itself, in apps/portal/src/assistant/content/ThresholdsProposal.tsx; keep it out of ProfileSections.tsx (Card done. Recipients and the preview wait for alerting (PRs 4 to 8).)
+- [ ] T073 [US8] Browser test in apps/portal/e2e/assistant.spec.ts; docs/features/assistant.md, apps/api-go/resources/help/assistant.md; a set of recorded requests (Browser test and docs done. The recorded requests against a live model are left.)
 
 ## Phase 13: US9 (PR 12, offers)
 

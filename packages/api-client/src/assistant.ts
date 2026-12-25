@@ -114,6 +114,31 @@ export type AssistantDashboardProposal = Omit<AssistantProposal, "section" | "ch
         result: { dashboard_uuid: string; panels: import("./dashboards").DashboardWidget[] } | null
       }
   )
+/** One reading's thresholds as the assistant proposes them (spec 048 story 8). */
+export type AssistantThresholds = {
+  profile: { uuid: string; name: string; devices: number }
+  /** The device the person spoke of; `null` when the proposal is about the profile. */
+  device: { uuid: string; name: string } | null
+  /** Set when they said whether it is that device alone or all of its profile. */
+  applies_to: "device" | "profile" | null
+  parameter: { uuid: string; key: string; label: string; unit: string | null; kind: "numeric" | "values" }
+  definition: import("./thresholds").ThresholdDefinition
+  /** What the values come from. */
+  basis: string
+  current: {
+    profile: import("./thresholds").ThresholdDefinition | null
+    device: import("./thresholds").ThresholdDefinition | null
+  }
+}
+/**
+ * Thresholds proposed in the conversation, which the person saves or discards. `changes` is
+ * an empty list once the person may no longer see what it was about.
+ */
+export type AssistantThresholdsProposal = Omit<AssistantProposal, "section" | "changes" | "before" | "evidence" | "diagnostics" | "result"> & {
+  section: "thresholds"
+  changes: { items: AssistantThresholds[] } | []
+  result: { saved: { profile_uuid: string; parameter_uuid: string; device_uuid: string | null }[] } | null
+}
 /** What the person wanted and no panel does, for them to edit and send. */
 export type AssistantFeatureRequest = {
   category: "cross_device_total" | "grouping" | "ranking" | "formula" | "custom_visualization" | "sharing_or_kiosk" | "other"
@@ -214,7 +239,7 @@ export type FirmwareOffer = {
 export type AssistantDetail = AssistantConversation & {
   runs: AssistantRun[]
   sources: AssistantSource[]
-  proposals: (AssistantProposal | AssistantDashboardProposal)[]
+  proposals: (AssistantProposal | AssistantDashboardProposal | AssistantThresholdsProposal)[]
   /** Left out when no onboarding is in the conversation. */
   adapter_proposals?: OnboardingProposal[]
   onboarding_state: OnboardingState | null

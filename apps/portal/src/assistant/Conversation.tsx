@@ -24,6 +24,7 @@ import { Composer } from "./Composer"
 import { Answer } from "./content/Answer"
 import { AutomationProposal } from "./content/AutomationProposal"
 import { dashboardItems, FeatureRequest } from "./content/DashboardWork"
+import { thresholdItems } from "./content/ThresholdsProposal"
 import { Decided, decisions } from "./content/Decided"
 import { FirmwareOfferCard } from "./content/FirmwareOffer"
 import { OnboardingWork } from "./content/OnboardingWork"
@@ -34,7 +35,7 @@ import { standing } from "./mentions"
 import { keptInWords } from "./pageContext"
 import { useAssistant } from "./session"
 import { WithTags } from "./things"
-import { dashboardProposals, draftProposals, latestSubject, subjectsInOrder } from "./work"
+import { dashboardProposals, thresholdProposals, draftProposals, latestSubject, subjectsInOrder } from "./work"
 
 const time = (value?: string | null) => (value ? Date.parse(value) : Infinity)
 
@@ -165,6 +166,7 @@ export function Conversation({
     for (const { id, at, text, applied } of decisions(detail))
       items.push({ id, at: time(at), content: <Decided text={text} applied={applied} /> })
   for (const { id, at, content } of dashboardItems(dashboardProposals(detail))) items.push({ id, at: time(at), content })
+  for (const { id, at, content } of thresholdItems(thresholdProposals(detail))) items.push({ id, at: time(at), content })
   // A firmware starter sits where it was offered; it needs the assistant enabled.
   if (enabled)
     for (const subject of subjects) {

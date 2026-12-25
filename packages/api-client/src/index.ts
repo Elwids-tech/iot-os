@@ -3312,6 +3312,8 @@ export class ApiClient {
       decision: "approve" | "reject"
       content_hash: string
       request_id: string
+      /** For thresholds of a tagged device: that device alone, or its whole profile. */
+      scope?: "device" | "profile"
     },
   ) {
     return this.data<{

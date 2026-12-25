@@ -333,6 +333,10 @@ func Decide(r *web.Request) *web.Response {
 
 		return refused
 	}
+	// Thresholds go with whatever is worked on: the person's permission to manage them decides.
+	if proposal.Section == thresholdsSection && proposal.ConversationID == c.ID {
+		return decideThresholds(r, in, c, proposal)
+	}
 	if c.Scope != "profile" && c.Scope != "onboarding" && c.Scope != "dashboard" {
 		return api.Message(http.StatusUnprocessableEntity, "Use the proposal in the automation editor, then save and review activation separately.")
 	}
