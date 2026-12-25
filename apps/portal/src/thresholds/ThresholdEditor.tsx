@@ -1,12 +1,13 @@
 import type { ThresholdKind } from "@iot-os/api-client"
 import { ColorPicker } from "@iot-os/ui/components/color-picker"
 import { Input } from "@iot-os/ui/components/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@iot-os/ui/components/table"
 import { LEVEL_COLORS, bandColor } from "../dashboards/model"
 import { LEVEL_PRESETS, ThresholdList } from "./ThresholdList"
 import { MAX_RANGES, addedThreshold, sortRows, withColor, withPreset, type Row } from "./model"
 
 /**
- * The rows of a reading's thresholds: the list of a number, or a name and colour for each
+ * The rows of a reading's thresholds: the table of a number, or a name and colour for each
  * state of a switch or choice. It only edits; ThresholdForm saves.
  */
 export function ThresholdEditor({
@@ -45,42 +46,48 @@ export function ThresholdEditor({
       />
     )
 
-  const columns = "grid-cols-[minmax(0,7rem)_2rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,10rem)_2rem_minmax(0,1fr)]"
-
   return (
-    <div className="flex flex-col gap-2">
-      <div aria-hidden className={`grid gap-2 text-meta text-muted-foreground ${columns}`}>
-        <span>Device sends</span>
-        <span />
-        <span>Show as</span>
-      </div>
-      <ul className="flex flex-col gap-2">
+    <Table className="table-fixed">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="w-11 px-1">
+            <span className="sr-only">Colour</span>
+          </TableHead>
+          <TableHead className="w-28 px-1 sm:w-40">Device sends</TableHead>
+          <TableHead className="px-1">Show as</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {rows.map((row) => {
           const name = stateNames[row.value!] ?? row.value!
           return (
-            <li key={row.id} className={`grid items-center gap-2 ${columns}`}>
-              <span className="truncate font-mono text-meta">{row.value}</span>
-              <ColorPicker
-                label={`${name}: colour`}
-                color={bandColor(colourOf(row))}
-                value={colourOf(row)}
-                presets={LEVEL_PRESETS}
-                preset={row.color ? undefined : row.level}
-                disabled={disabled}
-                onPreset={(level) => change(row.id, (other) => withPreset(other, level as Row["level"]))}
-                onColor={(color) => change(row.id, (other) => withColor(other, color))}
-              />
-              <Input
-                aria-label={`${name}: name`}
-                value={row.label}
-                maxLength={80}
-                disabled={disabled}
-                onChange={(event) => change(row.id, (other) => ({ ...other, label: event.target.value }))}
-              />
-            </li>
+            <TableRow key={row.id} className="hover:bg-transparent">
+              <TableCell className="px-1">
+                <ColorPicker
+                  label={`${name}: colour`}
+                  color={bandColor(colourOf(row))}
+                  value={colourOf(row)}
+                  presets={LEVEL_PRESETS}
+                  preset={row.color ? undefined : row.level}
+                  disabled={disabled}
+                  onPreset={(level) => change(row.id, (other) => withPreset(other, level as Row["level"]))}
+                  onColor={(color) => change(row.id, (other) => withColor(other, color))}
+                />
+              </TableCell>
+              <TableCell className="truncate px-1 font-mono text-meta">{row.value}</TableCell>
+              <TableCell className="px-1">
+                <Input
+                  aria-label={`${name}: name`}
+                  value={row.label}
+                  maxLength={80}
+                  disabled={disabled}
+                  onChange={(event) => change(row.id, (other) => ({ ...other, label: event.target.value }))}
+                />
+              </TableCell>
+            </TableRow>
           )
         })}
-      </ul>
-    </div>
+      </TableBody>
+    </Table>
   )
 }

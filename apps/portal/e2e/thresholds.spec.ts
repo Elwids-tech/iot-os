@@ -10,7 +10,7 @@ const device = "d0000000-0000-4000-8000-000000000001"
 
 type Saved = Record<string, unknown> & { definition: { ranges: unknown[] } }
 
-async function setup(page: Page, options: { manage?: boolean } = {}) {
+async function setup(page: Page, options: { manage?: boolean; reading?: "bare" | "alerting"; onOff?: boolean } = {}) {
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
   const saves: Saved[] = []
@@ -45,6 +45,7 @@ async function setup(page: Page, options: { manage?: boolean } = {}) {
     parameter_group_uuid: null,
     sort_order: 1,
     published: true,
+    ...(options.onOff ? { data_type: "boolean", unit: null } : {}),
   }
   const detail = {
     uuid: profile,
@@ -109,6 +110,27 @@ async function setup(page: Page, options: { manage?: boolean } = {}) {
       { key: "r2", from: 5, label: "Warm", level: "warning", alert: false },
     ],
   }
+  const storedSet = (stored: unknown, revision: number) => ({
+    uuid: "e0000000-0000-4000-8000-000000000001",
+    profile_uuid: profile,
+    parameter_uuid: temperature,
+    parameter_key: "temperature",
+    parameter_label: "Air temperature",
+    device_uuid: null,
+    kind: "numeric",
+    unit: "°C",
+    unit_changed: false,
+    parameter_removed: false,
+    definition: stored,
+    recipients: [],
+    notify_on_clear: true,
+    revision,
+    updated_at: "2026-09-01T00:00:00Z",
+    updated_by: null,
+  })
+  if (options.reading === "alerting")
+    sets = [storedSet({ ranges: [definition.ranges[0], { ...definition.ranges[1], alert: true }] }, 1)]
+  let saved: unknown
   await page.route("**/api/**", async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -123,26 +145,10 @@ async function setup(page: Page, options: { manage?: boolean } = {}) {
     if (path === `${base}/thresholds` && request.method() === "PUT") {
       const body = request.postDataJSON() as Saved
       saves.push(body)
-      const saved = {
-        uuid: "e0000000-0000-4000-8000-000000000001",
-        profile_uuid: profile,
-        parameter_uuid: temperature,
-        parameter_key: "temperature",
-        parameter_label: "Air temperature",
-        device_uuid: null,
-        kind: "numeric",
-        unit: "°C",
-        unit_changed: false,
-        parameter_removed: false,
-        definition: body.definition,
-        recipients: [],
-        notify_on_clear: true,
-        revision: 1,
-        updated_at: "2026-09-01T00:00:00Z",
-        updated_by: null,
-      }
-      sets = [saved]
-      return json({ data: saved })
+      saved = body.definition
+      const stored = storedSet(body.definition, 1)
+      sets = [stored]
+      return json({ data: stored })
     }
     if (path === `${base}/thresholds`) return json({ data: sets })
     if (path === `${base}/thresholds/effective`)
@@ -150,16 +156,33 @@ async function setup(page: Page, options: { manage?: boolean } = {}) {
         data: [
           {
             device_uuid: device,
-            thresholds: [
-              { parameter_uuid: temperature, parameter_key: "temperature", parameter_label: "Air temperature", set_uuid: "s1", source: "profile", kind: "numeric", unit: "°C", unit_changed: false, definition },
-            ],
+            // A bare reading has nothing until something is saved.
+            thresholds:
+              options.reading === "bare" && !saved
+                ? []
+                : [{ parameter_uuid: temperature, parameter_key: "temperature", parameter_label: "Air temperature", set_uuid: "s1", source: "profile", kind: "numeric", unit: "°C", unit_changed: false, definition: saved ?? definition }],
           },
         ],
       })
     if (path === `${base}/dashboards`) return json({ data: [dashboard] })
     if (path === `${base}/dashboards/first`) return json({ data: dashboard })
     if (path === `${base}/devices/${device}`)
-      return json({ data: { uuid: device, name: "cold-room-1", lifecycle: "active", configurations: [], applied_configuration_uuid: null, last_applied_configuration_uuid: null } })
+      return json({
+        data: {
+          uuid: device,
+          name: "cold-room-1",
+          lifecycle: "active",
+          applied_configuration_uuid: "applied",
+          last_applied_configuration_uuid: "applied",
+          configurations: [
+            {
+              uuid: "applied",
+              profile_uuid: profile,
+              definition: { profile_canonical_json: JSON.stringify({ profile: { uuid: profile, name: "Cold room sensors" }, parameters: [reading] }) },
+            },
+          ],
+        },
+      })
     if (path === `${base}/devices`) return json({ data: [{ uuid: device, name: "cold-room-1" }], meta: { current_page: 1, last_page: 1, total: 1 } })
     if (path.endsWith("/measurements/latest"))
       return json({
@@ -271,5 +294,96 @@ test("the panel editor follows the reading and keeps only colours of its own", a
 
   await page.getByRole("radio", { name: "Own colours only" }).click()
   await expect(page.getByRole("button", { name: "Add threshold" })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("edits the reading's thresholds without leaving the panel", async ({ page }) => {
+  const { errors, saves } = await setup(page, { reading: "alerting" })
+  await page.goto(`/organizations/${org}/dashboards/first?edit-panel=following`)
+
+  await page.getByRole("button", { name: "Edit thresholds" }).click()
+  const dialog = page.getByRole("dialog", { name: "Air temperature thresholds" })
+  await expect(dialog.getByRole("columnheader", { name: "From" })).toBeVisible()
+  await dialog.getByRole("spinbutton", { name: "Threshold 1: from" }).fill("6")
+  await accessible(page)
+  await dialog.getByRole("button", { name: "Save thresholds" }).click()
+
+  await expect(dialog).toBeHidden()
+  // What was already alerting still is: the editor keeps it.
+  expect(saves[0]).toMatchObject({ profile, revision: 1, definition: { ranges: [{ from: null }, { key: "r2", from: 6, alert: true }] } })
+  await expect(page.getByText("6 °C and above")).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("uses a panel's own ranges for the reading once the devices are chosen", async ({ page }) => {
+  const { errors, saves } = await setup(page, { reading: "bare" })
+  await page.goto(`/organizations/${org}/dashboards/first?edit-panel=own`)
+
+  await page.getByRole("button", { name: "Use for this reading" }).click()
+  const dialog = page.getByRole("dialog", { name: "Use these for Air temperature" })
+  const confirm = dialog.getByRole("button", { name: "Use for this reading" })
+  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0)
+  await expect(confirm).toBeDisabled()
+  await dialog.getByRole("radio", { name: "All devices that use Cold room sensors" }).click()
+  await dialog.getByRole("textbox", { name: "Name of 3 °C and above" }).fill("High")
+  await accessible(page)
+  await confirm.click()
+
+  await expect(dialog).toBeHidden()
+  expect(saves[0]).not.toHaveProperty("device")
+  expect(saves[0]).toMatchObject({
+    profile,
+    parameter: temperature,
+    revision: 0,
+    definition: {
+      ranges: [
+        { from: null, label: "Current", level: "normal", color: "#64748b", alert: false },
+        // The panel drew it in the warning preset's colour.
+        { from: 3, label: "High", level: "warning", alert: false },
+      ],
+    },
+  })
+  await expect(page.getByRole("radio", { name: "From the reading" })).toBeChecked()
+  await expect(page.getByText("3 °C and above")).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("says which alerts replacing the reading's thresholds would stop", async ({ page }) => {
+  const { saves } = await setup(page, { reading: "alerting" })
+  await page.goto(`/organizations/${org}/dashboards/first?edit-panel=own`)
+
+  await expect(page.getByText("These differ from the reading’s thresholds", { exact: false })).toBeVisible()
+  await page.getByRole("button", { name: "Replace the reading’s thresholds" }).click()
+  const dialog = page.getByRole("dialog", { name: "Use these for Air temperature" })
+  await dialog.getByRole("radio", { name: "Only cold-room-1" }).click()
+  await expect(dialog.getByText("Alerting stops for", { exact: false })).toHaveCount(0)
+  await dialog.getByRole("radio", { name: "All devices that use Cold room sensors" }).click()
+  await expect(dialog.getByText("Alerting stops for Warm.", { exact: false })).toBeVisible()
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  expect(saves).toEqual([])
+})
+
+test("offers neither to someone who may not manage thresholds", async ({ page }) => {
+  await setup(page, { manage: false })
+  await page.goto(`/organizations/${org}/dashboards/first?edit-panel=own`)
+  await expect(page.getByRole("radio", { name: "Own colours only" })).toBeChecked()
+  await expect(page.getByRole("button", { name: /Use for this reading|Replace the reading/ })).toHaveCount(0)
+
+  await page.goto(`/organizations/${org}/dashboards/first?edit-panel=following`)
+  await expect(page.getByRole("radio", { name: "From the reading" })).toBeChecked()
+  await expect(page.getByRole("button", { name: "Edit thresholds" })).toHaveCount(0)
+})
+
+test("names an on/off reading's states in a table", async ({ page }) => {
+  const { errors, saves } = await setup(page, { onOff: true })
+  await page.goto(`/organizations/${org}/device-profiles/${profile}/thresholds`)
+
+  await expect(page.getByRole("columnheader", { name: "Device sends" })).toBeVisible()
+  await page.getByRole("textbox", { name: "On: name" }).fill("Door open")
+  await accessible(page)
+  await page.getByRole("button", { name: "Save thresholds" }).click()
+
+  await expect.poll(() => saves.length).toBe(1)
+  expect(saves[0]).toMatchObject({ definition: { values: [{ value: "true", label: "Door open" }, { value: "false", label: "Off" }] } })
   expect(errors).toEqual([])
 })

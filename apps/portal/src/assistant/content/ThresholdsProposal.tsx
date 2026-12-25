@@ -71,7 +71,7 @@ function Reading({ item, scope }: { item: AssistantThresholds; scope: Scope | un
       {replaced && <p className="text-meta text-muted-foreground">Replaces: {summaryOf(replaced, parameter.unit)}</p>}
       {!device && (
         <p className="text-meta text-muted-foreground">
-          Every device that uses {profile.name} follows it ({profile.devices} now), unless it has its own.
+          Every device that uses {profile.name} follows it, unless it has its own.
         </p>
       )}
     </section>
@@ -83,9 +83,8 @@ function Whom({ items, value, onChange }: { items: AssistantThresholds[]; value:
   const id = useId()
   const devices = [...new Set(items.map((item) => item.device!.name))]
   const profiles = new Map(items.map((item) => [item.profile.uuid, item.profile]))
-  const all = [...profiles.values()].reduce((sum, profile) => sum + profile.devices, 0)
-  const only = devices.length === 1 ? `Only ${devices[0]}` : `Only these ${devices.length} devices`
-  const every = profiles.size === 1 ? `All ${all} devices that use ${items[0].profile.name}` : `All ${all} devices of their profiles`
+  const only = `Only ${devices.join(", ")}`
+  const every = profiles.size === 1 ? `All devices that use ${items[0].profile.name}` : "All devices of their profiles"
   return (
     <RadioGroup aria-label="Which devices" className="basis-full" value={value ?? ""} onValueChange={(next) => onChange(next as Scope)}>
       {(

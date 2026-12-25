@@ -175,7 +175,7 @@ A `status` panel draws one tile per reading
 The ranges of a reading can be set once, on its device profile (**Device profiles →
 Thresholds**), with another set for one device where it differs (the device's
 Overview). The editor follows Grafana's: a number's thresholds are one
-list with **Add threshold** above it, the highest value first and **Base** at the bottom,
+table with **Add threshold** above it, the highest value first and **Base** at the bottom,
 which covers everything below the lowest. A low limit is a row near the bottom, and may be
 negative. Each row has a name and a colour; the colour picker offers the Normal, Warning
 and Critical presets above free colours. On/off and choice readings list each value the
@@ -199,6 +199,19 @@ reading that has thresholds does so from the start. In the panel editor **Own co
 only** turns following off and starts from what the panel was showing. Saved
 dashboards without the key render as before. If the reading's unit changes, followed
 ranges are not applied until the thresholds are saved again.
+
+A person with `Threshold.manage` can work on the reading's thresholds from the panel
+editor:
+
+- **Edit thresholds** opens the same table in a dialog: the device's own values where it
+  has them, else the profile's.
+- **Use for this reading**, under a panel's own ranges or state colours, saves them as
+  the reading's, for every device of the profile or for this one; neither is chosen
+  beforehand. Names, colours and starting values are kept, a preset colour keeps its
+  level and any other counts as normal, and nothing alerts. It saves at once, not with
+  the dashboard, and the panel then follows. Where the reading already has thresholds
+  the button reads **Replace the reading's thresholds**, and the dialog says what is
+  replaced.
 
 ### Charts
 
