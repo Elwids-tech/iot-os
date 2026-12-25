@@ -12,10 +12,13 @@ import {
 } from "react";
 import {
   Background,
-  MarkerType,
+  BaseEdge,
   Handle,
   Position,
   ReactFlow,
+  getBezierPath,
+  getSmoothStepPath,
+  type EdgeProps,
   type NodeProps,
   type Node,
   type Connection,
@@ -40,7 +43,6 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@iot-os/ui/components/field";
 import {
   CheckboxField,
-  FormSection,
   SelectField,
   TextField,
   TextareaField,
@@ -126,6 +128,21 @@ const flowing = new Set(["matched", "triggered", "evaluated"]);
 
 const keepFromCanvas = (event: SyntheticEvent) => event.stopPropagation();
 
+/**
+ * Ports work from the keyboard as with a click: Enter on one port, then on another,
+ * connects them. The key stays with the port, or it would select the node.
+ */
+const port = {
+  role: "button",
+  tabIndex: 0,
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) event.currentTarget.click();
+  },
+};
+
 /** A side with one port gets an unlabelled handle on the card edge; several ports get labelled rows. */
 const GraphNode = memo(function GraphNode({
   data,
@@ -138,9 +155,14 @@ const GraphNode = memo(function GraphNode({
   const { Icon, tone } = nodeAppearance(data.node.type);
   const name = data.name;
   const issues = data.errors.length;
+  const title = name ?? data.label;
   return (
     <article
       className="workflow-node"
+      // A click on a port starts or ends a connection; it does not select the node.
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest(".react-flow__handle")) event.stopPropagation();
+      }}
       style={{ "--node-accent": `var(--${tone})` } as CSSProperties}
       data-selected={selected}
       data-invalid={issues > 0}
@@ -191,11 +213,11 @@ const GraphNode = memo(function GraphNode({
                   {rowInputs[i] && (
                     <>
                       <Handle
-                        role="img"
+                        {...port}
                         type="target"
                         id={rowInputs[i]}
                         position={Position.Left}
-                        aria-label={`Input ${rowInputs[i]}`}
+                        aria-label={`${title}: input ${rowInputs[i]}`}
                       />
                       {rowInputs[i]}
                     </>
@@ -206,11 +228,11 @@ const GraphNode = memo(function GraphNode({
                     <>
                       {rowOutputs[i]}
                       <Handle
-                        role="img"
+                        {...port}
                         type="source"
                         id={rowOutputs[i]}
                         position={Position.Right}
-                        aria-label={`Output ${rowOutputs[i]}`}
+                        aria-label={`${title}: output ${rowOutputs[i]}`}
                       />
                     </>
                   )}
@@ -222,25 +244,104 @@ const GraphNode = memo(function GraphNode({
       )}
       {inputs.length === 1 && (
         <Handle
-          role="img"
+          {...port}
           type="target"
           id={inputs[0]}
           position={Position.Left}
-          aria-label={`Input ${inputs[0]}`}
+          aria-label={`${title}: input ${inputs[0]}`}
         />
       )}
       {outputs.length === 1 && (
         <Handle
-          role="img"
+          {...port}
           type="source"
           id={outputs[0]}
           position={Position.Right}
-          aria-label={`Output ${outputs[0]}`}
+          aria-label={`${title}: output ${outputs[0]}`}
         />
       )}
     </article>
   );
 });
+
+// The arrowhead's length, and the gap it leaves before the port.
+const ARROW = 8;
+const ARROW_GAP = 3;
+
+/**
+ * A connection: a curve, or a stepped line around the nodes where it runs backwards, that
+ * enters its port level behind a small arrowhead. Colours and widths are in the stylesheet.
+ */
+function FlowEdge({ id, sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, interactionWidth }: EdgeProps) {
+  const tip = targetX - ARROW_GAP;
+  const line = { sourceX, sourceY, sourcePosition, targetX: tip - ARROW + 1, targetY, targetPosition };
+  const [path] =
+    line.targetX > sourceX ? getBezierPath(line) : getSmoothStepPath({ ...line, borderRadius: 14, offset: 24 });
+  return (
+    <>
+      <BaseEdge id={id} path={path} interactionWidth={interactionWidth} />
+      <path className="workflow-edge-arrow" d={`M${tip} ${targetY}l${-ARROW} -4.5v9z`} />
+    </>
+  );
+}
+
+const CLOSED_GROUPS = "workflow-editor:closed-groups";
+
+/** The palette groups this browser keeps closed. */
+function useClosedGroups() {
+  const [closed, setClosed] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(CLOSED_GROUPS) ?? "[]");
+      return Array.isArray(saved) ? saved.filter((group) => typeof group === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (group: string, open: boolean) => {
+    const next = [...closed.filter((name) => name !== group), ...(open ? [] : [group])];
+    setClosed(next);
+    try {
+      localStorage.setItem(CLOSED_GROUPS, JSON.stringify(next));
+    } catch {
+      // Storage is off: the groups still open and close on this page.
+    }
+  };
+  return [closed, toggle] as const;
+}
+
+function PaletteGroup({
+  title,
+  count,
+  open,
+  onOpenChange,
+  children,
+}: {
+  title: string;
+  count: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} className="workflow-palette-group">
+      <h3>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" size="sm" className="group/palette w-full justify-start gap-1.5 px-1.5 not-hover:aria-expanded:bg-transparent">
+            <ChevronRightIcon
+              data-icon="inline-start"
+              className="text-muted-foreground transition-transform group-data-[state=open]/palette:rotate-90"
+            />
+            <span className="skin-label min-w-0 flex-1 truncate text-left text-sm font-semibold">{title}</span>
+            <span className="text-meta text-muted-foreground tabular-nums" aria-hidden="true">{count}</span>
+          </Button>
+        </CollapsibleTrigger>
+      </h3>
+      <CollapsibleContent>
+        <div className="workflow-palette-nodes">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
 
 function CanvasButton({
   label,
@@ -272,6 +373,7 @@ function CanvasButton({
   );
 }
 const nodeTypes = { automation: GraphNode };
+const edgeTypes = { flow: FlowEdge };
 /** How far, in screen pixels, a pointer moves on a node before it drags rather than clicks. */
 const NODE_DRAG_THRESHOLD = 4;
 type Choice = { value: string; label: string };
@@ -353,6 +455,7 @@ export function WorkflowEditor({
   const nodeNameRef = useRef<HTMLInputElement>(null);
   const panelId = useId();
   const [dragging, setDragging] = useState(false);
+  const [closedGroups, toggleGroup] = useClosedGroups();
   const [paletteSearch, setPaletteSearch] = useState("");
   const hostPanel = Boolean(panel);
   const [panelOpen, setPanelOpen] = useState(hostPanel);
@@ -491,8 +594,6 @@ export function WorkflowEditor({
     });
     requestAnimationFrame(() => requestAnimationFrame(fit));
   };
-  const [source, setSource] = useState("");
-  const [target, setTarget] = useState("");
   // The shared SearchableSelect leaves filtering to the host: one search string per picker.
   const [searches, setSearches] = useState<Record<string, string>>({});
   const searchProps = (picker: string) => ({
@@ -553,18 +654,8 @@ export function WorkflowEditor({
           target: e.target,
           sourceHandle: e.source_port,
           targetHandle: e.target_port,
-          type: "smoothstep",
+          type: "flow",
           animated: active,
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            width: 18,
-            height: 18,
-            color: connected || chosen
-              ? "var(--primary)"
-              : active
-                ? "var(--success)"
-                : "var(--muted-foreground)",
-          },
           className:
             [connected && "workflow-edge-connected", active && "workflow-edge-active"]
               .filter(Boolean)
@@ -741,18 +832,6 @@ export function WorkflowEditor({
       .toLowerCase()
       .includes(paletteSearch.toLowerCase()),
   );
-  const nodeChoices = workflow.nodes.map((n) => ({
-    value: n.id,
-    label: nodeName(n, layout.labels) ?? `${labelOf(n)} · ${n.id}`,
-  }));
-  const choiceLabel = new Map(nodeChoices.map((c) => [c.value, c.label]));
-  const ports = (direction: "inputs" | "outputs") =>
-    workflow.nodes.flatMap((n) =>
-      Object.keys(lookup.get(n.type)?.[direction] ?? {}).map((port) => ({
-        value: `${n.id}:${port}`,
-        label: `${choiceLabel.get(n.id)} · ${port}`,
-      })),
-    );
   const nodeTitle = node && (nodeName(node, layout.labels) ?? labelOf(node));
   // Classify each config field once so diagnostics can attach to the controls
   // that take an `error`; the rest stay in the alert list below the fields.
@@ -919,7 +998,7 @@ export function WorkflowEditor({
   const editor = (
     <div
       data-expanded={expanded}
-      className="workflow-editor flex min-w-0 flex-col gap-4"
+      className="workflow-editor flex min-w-0 flex-1 flex-col gap-4"
       onKeyDown={(event) => {
         handleEscapeKey(event);
         handleDeleteKey(event);
@@ -971,7 +1050,16 @@ export function WorkflowEditor({
                 );
                 if (!choices.length) return null;
                 return (
-                  <FormSection key={category} title={category} className="gap-2">
+                  <PaletteGroup
+                    key={category}
+                    title={category}
+                    count={choices.length}
+                    // A search shows what it finds.
+                    open={Boolean(paletteSearch) || !closedGroups.includes(category)}
+                    onOpenChange={(open) => {
+                      if (!paletteSearch) toggleGroup(category, open);
+                    }}
+                  >
                     {choices.map((type) => {
                       const { Icon, tone, description } = nodeAppearance(
                         type.type,
@@ -1013,7 +1101,7 @@ export function WorkflowEditor({
                         </Tooltip>
                       );
                     })}
-                  </FormSection>
+                  </PaletteGroup>
                 );
               })
             )}
@@ -1142,11 +1230,8 @@ export function WorkflowEditor({
                 if (event) userViewport.current = true;
               }}
               onPaneClick={deselect}
-              connectionLineStyle={{
-                stroke: "var(--primary)",
-                strokeWidth: 3,
-              }}
               nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
               onNodeClick={(_, n) => {
                 select(n.id);
                 setPanelOpen(true);
@@ -1223,10 +1308,10 @@ export function WorkflowEditor({
             />
             <span>
               Drag the canvas to pan · Scroll to zoom · Select a node to
-              configure · Delete removes the selected node or connection while
-              the canvas has focus
+              configure · Drag between ports, or press Enter on each, to connect ·
+              Delete removes the selected node or connection
             </span>
-            <span className="ml-auto hidden sm:inline">Left → right</span>
+            <span className="ml-auto hidden whitespace-nowrap sm:inline">Left → right</span>
           </div>
         </section>
         {panelOpen && (
@@ -1294,83 +1379,19 @@ export function WorkflowEditor({
           </aside>
         )}
       </div>
-      <details className="rounded-box border p-3">
-        <summary className="cursor-pointer text-sm font-medium">
-          Connections · keyboard editing
-        </summary>
-        <Card className="mt-3">
-          <CardHeader>
-            <CardTitle>Connections</CardTitle>
-            <CardDescription>
-              Connect ports here or on the canvas.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <div className="grid gap-3 md:grid-cols-2">
-              <SearchableSelect
-                label="Output port"
-                value={source}
-                options={matching("source", ports("outputs"))}
-                {...searchProps("source")}
-                onChange={setSource}
-              />
-              <SearchableSelect
-                label="Input port"
-                value={target}
-                options={matching("target", ports("inputs"))}
-                {...searchProps("target")}
-                onChange={setTarget}
-              />
-            </div>
-            <Button
-              variant="outline"
-              disabled={!source || !target}
-              onClick={() => {
-                const [s, sp] = source.split(":");
-                const [t, tp] = target.split(":");
-                connect({
-                  source: s,
-                  sourceHandle: sp,
-                  target: t,
-                  targetHandle: tp,
-                });
-              }}
-            >
-              Connect ports
-            </Button>
-            {workflow.edges.map((edge, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between gap-2 text-sm"
-              >
-                <span>
-                  {choiceLabel.get(edge.source) ?? edge.source}.{edge.source_port} →{" "}
-                  {choiceLabel.get(edge.target) ?? edge.target}.{edge.target_port}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Remove connection ${i + 1}`}
-                  onClick={() =>
-                    onChange({
-                      ...workflow,
-                      edges: workflow.edges.filter((_, j) => i !== j),
-                    })
-                  }
-                >
-                  <TrashIcon />
-                </Button>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </details>
     </div>
   );
   return (
     <Dialog open={expanded} onOpenChange={setExpanded}>
       {expanded ? (
-        <DialogContent className="inset-0 left-0 top-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-auto rounded-none p-4 sm:max-w-none">
+        <DialogContent
+          // Not the palette's search, where undo is the field's own and phones open a keyboard.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+          }}
+          className="inset-0 left-0 top-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col overflow-auto rounded-none p-4 sm:max-w-none"
+        >
           <DialogHeader>
             <DialogTitle>Flow editor</DialogTitle>
             <DialogDescription>
