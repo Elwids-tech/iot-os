@@ -17,7 +17,7 @@ import {
   MapPinIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { Workflow, WorkflowEdge, WorkflowNode } from "./types";
+import type { NodeType, Workflow, WorkflowEdge, WorkflowNode } from "./types";
 
 /** A connection named by its ends, which stay put when other connections are added or removed. */
 export const edgeKey = (e: WorkflowEdge) =>
@@ -31,6 +31,32 @@ const PORT_ROW = 20;
 const COLUMN_GAP = 72;
 // Leaves room for a simulation outcome chip, which adds 20px to a card.
 const ROW_GAP = 32;
+/**
+ * The ports a node shows: the ones it always has, the optional ones in use, and the first
+ * free optional input once the others are connected.
+ */
+export function portsOf(
+  definition: Pick<NodeType, "inputs" | "outputs" | "optional_inputs" | "optional_outputs">,
+  nodeId: string,
+  edges: Workflow["edges"],
+): { inputs: string[]; outputs: string[] } {
+  const inputs = Object.keys(definition.inputs ?? {});
+  const outputs = Object.keys(definition.outputs ?? {});
+  const more = Object.keys(definition.optional_inputs ?? {}).sort();
+  if (!more.length) return { inputs, outputs };
+  const fed = new Set(edges.filter((e) => e.target === nodeId).map((e) => e.target_port));
+  // An output whose input was removed stays while something is still connected to it.
+  const read = new Set(edges.filter((e) => e.source === nodeId).map((e) => e.source_port));
+  const free = inputs.every((port) => fed.has(port)) ? more.find((port) => !fed.has(port)) : undefined;
+  return {
+    inputs: [...inputs, ...more.filter((port) => fed.has(port) || port === free)],
+    outputs: [
+      ...outputs,
+      ...Object.keys(definition.optional_outputs ?? {}).sort().filter((port) => fed.has(port) || read.has(port)),
+    ],
+  };
+}
+
 /** Size before React Flow measures a node, from its port rows. */
 export function estimatedSize(inputs: number, outputs: number): NodeSize {
   const rows = Math.max(inputs > 1 ? inputs : 0, outputs > 1 ? outputs : 0);
@@ -184,6 +210,13 @@ function settingsOf(node: WorkflowNode): [string, unknown][] {
   return typeof binding === "string" && binding ? [[binding, value]] : [];
 }
 
+/** " + 3 more" for the inputs after a and b. */
+function others(ctx: Context, nodeId: string): string {
+  const count = ctx.workflow?.edges.filter(
+    (e) => e.target === nodeId && e.target_port !== "a" && e.target_port !== "b",
+  ).length;
+  return count ? ` + ${count} more` : "";
+}
 /** What arrives on a node's input port: the upstream reading's name and unit. */
 function input(ctx: Context, nodeId: string, port: string, depth = 0): Reading {
   const edge = ctx.workflow?.edges.find(
@@ -272,7 +305,7 @@ function summary(ctx: Context, node: WorkflowNode, depth: number): string {
     case "math.v1":
       return `${from("a", "A")} ${operator} ${from("b", "B")}`;
     case "boolean.v1":
-      return `${from("a", "A")} ${String(c.operator).toUpperCase()} ${from("b", "B")}`;
+      return `${from("a", "A")} ${String(c.operator).toUpperCase()} ${from("b", "B")}${others(ctx, node.id)}`;
     case "convert.v1":
       return `${unitLabel(c.from) || "?"} → ${unitLabel(c.to) || "?"}`;
     case "window.v1": {
@@ -285,7 +318,7 @@ function summary(ctx: Context, node: WorkflowNode, depth: number): string {
         .join(" · ");
     }
     case "join.v1":
-      return `${from("a", "A")} + ${from("b", "B")} · ${c.mode === "window" ? "windows" : "latest"}`;
+      return `${from("a", "A")} + ${from("b", "B")}${others(ctx, node.id)} · ${c.mode === "window" ? "windows" : "latest"}`;
     case "branch.v1": {
       const condition = input(ctx, node.id, "in", depth).name;
       return condition ? `If ${inline(condition)}` : "Route true or false";
@@ -378,7 +411,7 @@ const appearances: Record<string, Omit<NodeAppearance, "label">> = {
     category: "Conditions",
     tone: "warning",
     Icon: ListFilterIcon,
-    description: "Combine two conditions using AND or OR.",
+    description: "Combine 2 to 10 conditions with AND or OR.",
   },
   "branch.v1": {
     category: "Conditions",
@@ -403,7 +436,7 @@ const appearances: Record<string, Omit<NodeAppearance, "label">> = {
     tone: "primary",
     Icon: GitMergeIcon,
     description:
-      "Match fresh readings or aligned windows from multiple sources.",
+      "Bring 2 to 10 readings or windows from different sources together.",
   },
   "sustained.v1": {
     category: "Timing & correlation",

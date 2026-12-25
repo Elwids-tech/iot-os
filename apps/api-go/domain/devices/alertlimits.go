@@ -259,7 +259,13 @@ func (g limitGraph) conditions(target, port string, inverted bool, held int64, c
 	case "cooldown.v1":
 		return up("in", inverted, held, combined)
 	case "boolean.v1":
-		return append(up("a", inverted, held, true), up("b", inverted, held, true)...)
+		// Up to ten inputs; an unconnected one adds nothing.
+		found := []alertLimit{}
+		for _, port := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
+			found = append(found, up(port, inverted, held, true)...)
+		}
+
+		return found
 	case "branch.v1":
 		if from[1] != "true" && from[1] != "false" {
 			return nil
