@@ -6,6 +6,7 @@ import type {
   DeviceProfileParameter,
 } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
+import { ColorPicker } from "@iot-os/ui/components/color-picker"
 import {
   Field,
   FieldDescription,
@@ -17,7 +18,8 @@ import { Input } from "@iot-os/ui/components/input"
 import { PlusIcon } from "lucide-react"
 import { validationOptions } from "../controls/model"
 import { stateColor, stateLabel } from "../history/model"
-import { appliedParameters, MAX_STATE_COLORS, NEUTRAL, TONE_BANDS } from "./model"
+import { LEVEL_PRESETS } from "../thresholds/ThresholdList"
+import { appliedParameters, bandColor, LEVEL_COLORS, MAX_STATE_COLORS, NEUTRAL, TONE_BANDS } from "./model"
 import { displayStates, stateFor } from "./profileDisplay"
 
 export type StateChoice = {
@@ -76,10 +78,12 @@ export function stateChoices(
 
 /** State history: a colour per value for the selected parameter, over the profile's tones. */
 export function StateColorsSection({
+  embedded,
   source,
   device,
   patchSource,
 }: {
+  embedded?: boolean
   source?: DashboardSource
   device?: DeviceDetail
   patchSource: (patch: Partial<DashboardSource>) => void
@@ -115,8 +119,8 @@ export function StateColorsSection({
     typed !== "" &&
     chosen.length < MAX_STATE_COLORS &&
     !choices.some((choice) => String(choice.value) === typed)
-  return (
-    <FormSection level={2} title="State colours">
+  const body = (
+    <>
       <FieldGroup>
         <FieldDescription>
           Colours for {source.label} on this panel only. Values without a panel
@@ -129,12 +133,14 @@ export function StateColorsSection({
                 key={keyOf(choice.value)}
                 className="flex min-h-(--row-h) items-center gap-3 border-b py-1"
               >
-                <Input
-                  type="color"
-                  aria-label={`Colour for ${choice.label}`}
-                  className="w-12 shrink-0 p-1"
+                <ColorPicker
+                  label={`Colour for ${choice.label}`}
+                  color={bandColor(choice.color ?? choice.profileColor)}
                   value={choice.color ?? choice.profileColor}
-                  onChange={(e) => setColor(choice.value, e.target.value)}
+                  presets={LEVEL_PRESETS}
+                  preset={LEVEL_PRESETS.find((item) => LEVEL_COLORS[item.value] === (choice.color ?? choice.profileColor))?.value}
+                  onPreset={(level) => setColor(choice.value, LEVEL_COLORS[level as keyof typeof LEVEL_COLORS])}
+                  onColor={(color) => setColor(choice.value, color)}
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{choice.label}</p>
@@ -194,6 +200,11 @@ export function StateColorsSection({
           </form>
         )}
       </FieldGroup>
+    </>
+  )
+  return embedded ? body : (
+    <FormSection level={2} title="State colours">
+      {body}
     </FormSection>
   )
 }

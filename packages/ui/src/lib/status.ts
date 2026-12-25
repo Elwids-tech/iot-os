@@ -112,12 +112,6 @@ const domains = {
     stopped: { tone: "critical", label: "Stopped" },
     not_deployed: { tone: "muted", label: "Not deployed" },
   },
-  /** The level of a reading's threshold range or state (spec 048). */
-  threshold: {
-    normal: { tone: "good", label: "Normal" },
-    warning: { tone: "warning", label: "Warning" },
-    critical: { tone: "critical", label: "Critical" },
-  },
   /** One of the three switches for writing to a building's server (spec 040). */
   building_writes: {
     on: { tone: "good", label: "On" },

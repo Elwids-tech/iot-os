@@ -174,9 +174,18 @@ A `status` panel draws one tile per reading
 
 The ranges of a reading can be set once, on its device profile (**Device profiles →
 Thresholds**), with another set for one device where it differs (the device's
-Overview). A range has a name, a colour and a level it counts as: normal, warning or
-critical. The three levels are presets that fill name and colour, and both can be changed.
-On/off and choice readings give each state the same three instead. Setting them needs
+Overview). The editor follows Grafana's: a number's thresholds are one
+list with **Add threshold** above it, the highest value first and **Base** at the bottom,
+which covers everything below the lowest. A low limit is a row near the bottom, and may be
+negative. Each row has a name and a colour; the colour picker offers the Normal, Warning
+and Critical presets above free colours. On/off and choice readings list each value the
+device sends with the name and colour to show. A preset also sets the level that alerting
+will use; a free colour counts as normal.
+A panel the assistant adds follows a reading's thresholds as one a person adds does. It
+reads what such a panel draws, can give it ranges of its own, and can make it follow
+again.
+
+Setting them needs
 `Threshold.manage`; they take effect when saved, without publishing the profile
 ([spec 048](../../specs/048-parameter-thresholds/spec.md),
 [ADR-074](../adr/ADR-074-parameter-thresholds.md)). Limits on a counter's use and

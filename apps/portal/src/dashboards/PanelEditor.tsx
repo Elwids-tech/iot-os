@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   WidgetBody,
   WidgetCard,
@@ -12,6 +12,7 @@ import type {
   DashboardSource,
   DashboardView,
   DashboardWidget,
+  ThresholdLevel,
 } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
 import { PageHeader } from "@iot-os/ui/components/page-header"
@@ -56,7 +57,7 @@ import { Choice, RequestError } from "../components/forms"
 import { PERIOD_LABELS } from "./calendar"
 import {
   appliedParameters,
-  COLORS,
+  LEVEL_COLORS,
   NEUTRAL,
   newWidget,
   numeric,
@@ -84,6 +85,7 @@ import { LocationSettings } from "./LocationPanelEditor"
 import { StateColorsSection } from "./StateColorsSection"
 import { FOLLOWING_TYPES, followNewSources, useEffectiveThresholds } from "./thresholds"
 import { PanelThresholds } from "../thresholds/PanelThresholds"
+import { LEVEL_PRESETS, ThresholdList } from "../thresholds/ThresholdList"
 import { StatLookSection } from "./StatLookSection"
 import type { StatSizeNote } from "./stat"
 
@@ -628,15 +630,16 @@ export function PanelEditor({
               source={source}
               device={source ? devices(source.device_uuid)?.data : undefined}
               patchSource={patchSource}
-              own={
+              own={(embedded) =>
                 widget.type === "state_history" ? (
                   <StateColorsSection
+                    embedded={embedded}
                     source={source}
                     device={source ? devices(source.device_uuid)?.data : undefined}
                     patchSource={patchSource}
                   />
                 ) : (
-                  <ThresholdsSection widget={widget} source={source} update={update} patchSource={patchSource} />
+                  <ThresholdsSection embedded={embedded} widget={widget} source={source} update={update} patchSource={patchSource} />
                 )
               }
             />
@@ -999,12 +1002,77 @@ function DevicesSection({
   )
 }
 
+/**
+ * A panel's own thresholds, in the same list a reading's are set in. Stored as a Base
+ * and rules in any order, so each row is given an id that moves with it.
+ */
+function SourceThresholds({ source, patchSource }: { source: DashboardSource; patchSource: (patch: Partial<DashboardSource>) => void }) {
+  const [ids] = useState<WeakMap<object, string>>(() => new WeakMap())
+  const made = useRef(0)
+  const idOf = (rule: object) => {
+    let id = ids.get(rule)
+    if (!id) ids.set(rule, (id = `rule-${++made.current}`))
+    return id
+  }
+  const at = (value: number) => (Number.isFinite(value) ? value : Infinity)
+  const rules = source.thresholds
+  const sorted = [...rules].sort((a, b) => (at(a.value) === at(b.value) ? 0 : at(a.value) - at(b.value)))
+  const presetOf = (color: string) => LEVEL_PRESETS.find((item) => LEVEL_COLORS[item.value] === color.toLowerCase())?.value
+  const nameFor = (name: string, level: ThresholdLevel) =>
+    name.trim() && !LEVEL_PRESETS.some((item) => item.label === name) ? name : LEVEL_PRESETS.find((item) => item.value === level)!.label
+  const patch = (id: string, change: { value?: number; label?: string; color?: string }) => {
+    if (id === "base") {
+      patchSource({ base: { ...source.base, ...(change.label === undefined ? {} : { label: change.label }), ...(change.color ? { color: change.color } : {}) } })
+      return
+    }
+    patchSource({
+      thresholds: rules.map((rule) => {
+        if (idOf(rule) !== id) return rule
+        const next = { ...rule, ...change }
+        ids.set(next, id)
+        return next
+      }),
+    })
+  }
+
+  return (
+    <ThresholdList
+      rows={[
+        { id: "base", name: source.base.label, from: "", color: source.base.color, preset: presetOf(source.base.color) },
+        ...sorted.map((rule) => ({
+          id: idOf(rule),
+          name: rule.label,
+          from: Number.isFinite(rule.value) ? String(rule.value) : "",
+          color: rule.color,
+          preset: presetOf(rule.color),
+        })),
+      ]}
+      unit={source.unit}
+      max={101}
+      onAdd={() => patchSource({ thresholds: [...rules, { value: NaN, label: "Warning", color: LEVEL_COLORS.warning }] })}
+      onName={(id, label) => patch(id, { label })}
+      onFrom={(id, from) => patch(id, { value: from === "" ? NaN : Number(from) })}
+      onPreset={(id, level) => {
+        const name = id === "base" ? source.base.label : rules.find((rule) => idOf(rule) === id)!.label
+        patch(id, { color: LEVEL_COLORS[level], label: nameFor(name, level) })
+      }}
+      onColor={(id, color) => patch(id, { color })}
+      onRemove={(id) => patchSource({ thresholds: rules.filter((rule) => idOf(rule) !== id) })}
+      onSettle={() => {
+        if (sorted.some((rule, index) => rule !== rules[index])) patchSource({ thresholds: sorted })
+      }}
+    />
+  )
+}
+
 function ThresholdsSection({
+  embedded,
   widget,
   source,
   update,
   patchSource,
 }: {
+  embedded?: boolean
   widget: Widget
   source?: DashboardSource
   update: SetWidget
@@ -1013,154 +1081,32 @@ function ThresholdsSection({
   const [copyOpen, setCopyOpen] = useState(false)
   const [targets, setTargets] = useState<string[]>([])
   const issue = source ? thresholdError(source) : null
-  return (
-    <FormSection level={2} title="Thresholds">
+  const body = (
+    <>
       {source && numeric(source) ? (
         <FieldGroup>
           <FieldDescription>
-            Rules for {source.label} only. Lower bounds are inclusive. Colours
-            are display rules, not alarms.
+            {embedded ? "" : `For ${source.label} only. `}Each value starts a colour; Base covers everything below the
+            lowest.{embedded ? "" : " Colours are display rules, not alarms."}
           </FieldDescription>
-          <FieldSet>
-            <FieldLegend>Base band</FieldLegend>
-            <FieldDescription>
-              {source.thresholds.some((t) => Number.isFinite(t.value))
-                ? `Values below ${Math.min(...source.thresholds.map((t) => t.value).filter(Number.isFinite))}`
-                : "All values until a threshold is added"}
-            </FieldDescription>
-            <FieldGroup className="grid grid-cols-[1fr_5rem] gap-3">
-              <Field>
-                <FieldLabel htmlFor="base-label">Label</FieldLabel>
-                <Input
-                  id="base-label"
-                  maxLength={80}
-                  value={source.base.label}
-                  onChange={(e) =>
-                    patchSource({ base: { ...source.base, label: e.target.value } })
-                  }
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="base-color">Colour</FieldLabel>
-                <Input
-                  id="base-color"
-                  type="color"
-                  value={source.base.color}
-                  onChange={(e) =>
-                    patchSource({ base: { ...source.base, color: e.target.value } })
-                  }
-                />
-              </Field>
-            </FieldGroup>
-          </FieldSet>
-          {source.thresholds.map((rule, index) => {
-            const next = source.thresholds
-              .filter((t) => t.value > rule.value)
-              .sort((a, b) => a.value - b.value)[0]
-            const patchRule = (patch: Partial<typeof rule>) =>
-              patchSource({
-                thresholds: source.thresholds.map((t, i) =>
-                  i === index ? { ...t, ...patch } : t,
-                ),
-              })
-            return (
-              <FieldSet key={index} className="border-t pt-3">
-                <FieldLegend>Band {index + 1}</FieldLegend>
-                <FieldDescription>
-                  {Number.isFinite(rule.value)
-                    ? `${rule.value} ≤ value${next ? ` < ${next.value}` : ", no upper limit"}`
-                    : "Enter a boundary"}
-                </FieldDescription>
-                <FieldGroup className="grid grid-cols-[1fr_1fr_4rem] gap-2">
-                  <Field data-invalid={Boolean(issue)}>
-                    <FieldLabel htmlFor={`threshold-${index}`}>From</FieldLabel>
-                    <Input
-                      id={`threshold-${index}`}
-                      type="number"
-                      step="any"
-                      value={Number.isFinite(rule.value) ? rule.value : ""}
-                      aria-invalid={Boolean(issue)}
-                      onChange={(e) =>
-                        patchRule({
-                          value: e.target.value === "" ? NaN : Number(e.target.value),
-                        })
-                      }
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor={`threshold-label-${index}`}>Label</FieldLabel>
-                    <Input
-                      id={`threshold-label-${index}`}
-                      value={rule.label}
-                      maxLength={80}
-                      onChange={(e) => patchRule({ label: e.target.value })}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor={`threshold-color-${index}`}>Colour</FieldLabel>
-                    <Input
-                      id={`threshold-color-${index}`}
-                      type="color"
-                      value={rule.color}
-                      onChange={(e) => patchRule({ color: e.target.value })}
-                    />
-                  </Field>
-                </FieldGroup>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="self-start"
-                  onClick={() =>
-                    patchSource({
-                      thresholds: source.thresholds.filter((_, i) => i !== index),
-                    })
-                  }
-                >
-                  <Trash2Icon data-icon="inline-start" />
-                  Remove band {index + 1}
-                </Button>
-              </FieldSet>
-            )
-          })}
+          <SourceThresholds key={sourceKey(source)} source={source} patchSource={patchSource} />
           {issue && <FieldError>{issue}</FieldError>}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              disabled={source.thresholds.length >= 100}
-              onClick={() =>
-                patchSource({
-                  thresholds: [
-                    ...source.thresholds,
-                    {
-                      value: NaN,
-                      label: `Band ${source.thresholds.length + 1}`,
-                      color: COLORS[source.thresholds.length % COLORS.length],
-                    },
-                  ],
-                })
-              }
-            >
-              <PlusIcon data-icon="inline-start" />
-              Add threshold
-            </Button>
-            <Button
-              variant="outline"
-              disabled={
-                Boolean(issue) || widget.config.sources.filter(numeric).length < 2
-              }
-              onClick={() => {
-                setTargets([])
-                setCopyOpen(true)
-              }}
-            >
-              <CopyIcon data-icon="inline-start" />
-              Copy thresholds
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            className="self-start"
+            disabled={Boolean(issue) || widget.config.sources.filter(numeric).length < 2}
+            onClick={() => {
+              setTargets([])
+              setCopyOpen(true)
+            }}
+          >
+            <CopyIcon data-icon="inline-start" />
+            Copy thresholds
+          </Button>
         </FieldGroup>
       ) : (
         <p className="text-sm text-muted-foreground">
-          Choose a numeric parameter to set threshold bands.
+          Choose a numeric parameter to set thresholds.
         </p>
       )}
       <AlertDialog open={copyOpen} onOpenChange={setCopyOpen}>
@@ -1168,7 +1114,7 @@ function ThresholdsSection({
           <AlertDialogHeader>
             <AlertDialogTitle>Copy thresholds from {source?.label}</AlertDialogTitle>
             <AlertDialogDescription>
-              Replace the Base band and all threshold rules on the selected
+              Replace the Base colour and all thresholds on the selected
               parameters in this draft. Check the target units before copying.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1230,6 +1176,11 @@ function ThresholdsSection({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </>
+  )
+  return embedded ? body : (
+    <FormSection level={2} title="Thresholds">
+      {body}
     </FormSection>
   )
 }

@@ -548,7 +548,7 @@ test("multiple dashboards, explicit apply/save, and save before switching", asyn
   await page.getByRole("menuitem", { name: "Edit panel", exact: true }).click()
   await page.getByLabel("Panel title", { exact: true }).fill("Cooling status")
   await page.getByRole("button", { name: "Add threshold", exact: true }).click()
-  await page.getByLabel("From", { exact: true }).nth(3).fill("50")
+  await page.getByRole("spinbutton", { name: "Threshold 4: from" }).fill("50")
   await page
     .getByRole("button", { name: "Apply to dashboard", exact: true })
     .click()

@@ -71,7 +71,7 @@ affected containers and check the running app.
 - [x] T015 [US1] Both keys in apps/api-go/domain/dashboards/definition.go, apps/portal/src/dashboards/importExport.ts and packages/api-client/src/dashboards.ts (FR-019)
 - [x] T016 [US1] Batched effective read, asked again every 45 s and on Refresh, and the one resolving function, in apps/portal/src/dashboards/thresholds.ts
 - [x] T017 [US1] Use it for every panel at once, in `PanelBody` of apps/portal/src/dashboards/registry.tsx
-- [x] T018 [US1] The thresholds editor (ranges or values, label, level), reusable, in apps/portal/src/thresholds/ThresholdEditor.tsx, with a story for any new kit part in apps/storybook
+- [x] T018 [US1] The thresholds editor (Grafana's list for numbers and value mappings for states: name and colour, with Normal, Warning and Critical presets in the kit's colour picker), reusable, in apps/portal/src/thresholds/ThresholdEditor.tsx, with a story for any new kit part in apps/storybook
 - [x] T019 [US1] A **Thresholds** tab of the profile page, with the readings on the left and the editor beside them, in apps/portal/src/thresholds/ProfileThresholds.tsx and apps/portal/src/profiles/ProfileWorkspace.tsx
 - [x] T020 [US6] Device page: a **Thresholds** column in Latest measurements, a card with **Use different values** and **Follow the profile**, in apps/portal/src/thresholds/DeviceThresholds.tsx and apps/portal/src/devices/DeviceOverview.tsx
 - [x] T021 [US1] Panel editor: follow the parameter or own colours, the level colour overrides, and the ranges read only without `Threshold.manage`, in apps/portal/src/dashboards/PanelEditor.tsx; new panels of a parameter with thresholds follow by default (FR-013)
@@ -128,7 +128,7 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 
 - [ ] T044 [P] [US2] Preview tests: counts equal the evaluator's on stored readings, at most 50 devices, `truncated` and `history_from`, in services/runtime/internal/thresholds/preview_test.go and apps/api-go/tests/feature/thresholds_preview_test.go
 - [ ] T045 [US2] `POST /internal/thresholds/preview` in services/runtime/internal/thresholds/preview.go and app/http.go, and `POST thresholds/preview` in apps/api-go/domain/thresholds/preview.go with its contract
-- [ ] T046 [US2] [US4] **Alert** per range or value, hold time, clearing margin, in-force status and the preview in apps/portal/src/thresholds/ThresholdEditor.tsx
+- [ ] T046 [US2] [US4] **Alert** per range or value with its level (which alert it raises; the editor does not ask before this, so free colours are stored as normal), hold time, clearing margin, in-force status and the preview in apps/portal/src/thresholds/ThresholdEditor.tsx
 - [ ] T047 [US2] Threshold alerts in apps/portal/src/alerts/Alerts.tsx, AlertDetail.tsx and model.ts: level, the boundary crossed, history, the reading around it; no longer treated as a connectivity alert
 - [ ] T048 [US2] Browser test in apps/portal/e2e/thresholds.spec.ts and alerts.spec.ts
 - [ ] T049 [US2] Document in docs/features/alerts.md, apps/api-go/resources/help/alerts.md and a new help guide `thresholds.md` with apps/api-go/resources/help/contexts.json

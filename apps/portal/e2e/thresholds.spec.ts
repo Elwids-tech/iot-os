@@ -188,15 +188,35 @@ async function accessible(page: Page) {
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
 }
 
-test("sets a reading's ranges on its profile", async ({ page }) => {
+test("sets a reading's thresholds on its profile, low limits included", async ({ page }) => {
   const { errors, saves } = await setup(page)
   await page.goto(`/organizations/${org}/device-profiles/${profile}/thresholds`)
 
   await expect(page.getByRole("tab", { name: "Thresholds" })).toHaveAttribute("aria-selected", "true")
-  await page.getByRole("button", { name: "Add warning range" }).click()
-  await page.getByRole("spinbutton", { name: "Range 2: from" }).fill("5")
-  await page.getByRole("textbox", { name: "Range 2: name" }).fill("Warm")
-  await page.getByLabel("Range 2: colour").fill("#2e90fa")
+  await page.getByRole("button", { name: "Add threshold" }).click()
+  await expect(page.getByRole("spinbutton", { name: "Threshold 1: from" })).toBeFocused()
+  await page.getByRole("spinbutton", { name: "Threshold 1: from" }).fill("5")
+  await page.getByRole("textbox", { name: "Threshold 1: name" }).fill("Warm")
+  await page.getByRole("button", { name: "Threshold 1: colour" }).click()
+  await page.getByRole("textbox", { name: "Hex colour" }).fill("#2e90fa")
+  await page.getByRole("textbox", { name: "Hex colour" }).press("Enter")
+
+  // A low limit is a row below the others, and Base takes the colour of what is under it.
+  await page.getByRole("button", { name: "Base: colour" }).click()
+  // Named by picker: the one just closed is still fading out.
+  await page.getByRole("dialog", { name: "Base: colour" }).getByRole("button", { name: "Critical" }).click()
+  await page.getByRole("textbox", { name: "Base: name" }).fill("Freezing")
+  await page.getByRole("button", { name: "Add threshold" }).click()
+  await page.getByRole("spinbutton", { name: "Threshold 2: from" }).fill("-20")
+  await page.getByRole("button", { name: "Threshold 2: colour" }).click()
+  await page.getByRole("dialog", { name: "Threshold 2: colour" }).getByRole("button", { name: "Normal" }).click()
+  await page.getByRole("textbox", { name: "Threshold 2: name" }).click()
+
+  // Once the row is left, the list reads from the highest down.
+  await page.getByRole("textbox", { name: "Base: name" }).click()
+  await expect(page.getByRole("spinbutton", { name: "Threshold 1: from" })).toHaveValue("-20")
+  await expect(page.getByRole("spinbutton", { name: /: from$/ }).first()).toHaveValue("5")
+  await expect(page.getByRole("combobox")).toHaveCount(0)
   await accessible(page)
   await page.getByRole("button", { name: "Save thresholds" }).click()
 
@@ -207,8 +227,9 @@ test("sets a reading's ranges on its profile", async ({ page }) => {
     revision: 0,
     definition: {
       ranges: [
-        { from: null, label: "Normal", level: "normal", alert: false },
-        { from: 5, label: "Warm", level: "warning", color: "#2e90fa", alert: false },
+        { from: null, label: "Freezing", level: "critical", alert: false },
+        { from: -20, label: "Normal", level: "normal", alert: false },
+        { from: 5, label: "Warm", level: "normal", color: "#2e90fa", alert: false },
       ],
     },
   })
@@ -241,8 +262,10 @@ test("the panel editor follows the reading and keeps only colours of its own", a
   await page.goto(`/organizations/${org}/dashboards/first?edit-panel=following`)
 
   await expect(page.getByRole("radio", { name: "From the reading" })).toBeChecked()
-  await expect(page.getByText("5 °C and above · warning")).toBeVisible()
-  await page.getByLabel("Colour of Warm on this panel").fill("#ff00ff")
+  await expect(page.getByText("5 °C and above")).toBeVisible()
+  await page.getByRole("button", { name: "Colour of Warm on this panel" }).click()
+  await page.getByRole("textbox", { name: "Hex colour" }).fill("#ff00ff")
+  await page.getByRole("textbox", { name: "Hex colour" }).press("Enter")
   await expect(page.getByRole("button", { name: "Reset colours" })).toBeVisible()
   await accessible(page)
 

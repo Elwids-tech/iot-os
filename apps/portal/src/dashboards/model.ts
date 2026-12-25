@@ -151,16 +151,16 @@ export function appliedParameters(device?: DeviceDetail) {
   return configuration ? configurationProfile(configuration).parameters : []
 }
 export function thresholdError(source: DashboardSource): string | null {
-  if (!source.base.label.trim()) return "Give the Base band a label."
+  if (!source.base.label.trim()) return "Give the Base threshold a name."
   if (source.thresholds.some((t) => !Number.isFinite(t.value)))
-    return "Every boundary must be a finite number."
+    return "Enter a value for each threshold."
   if (
     new Set(source.thresholds.map((t) => t.value)).size !==
     source.thresholds.length
   )
-    return "Threshold boundaries must be unique."
+    return "Two thresholds have the same value."
   if (source.thresholds.some((t) => !t.label.trim()))
-    return "Give every threshold a label."
+    return "Give every threshold a name."
   return null
 }
 export function widgetError(widget: DashboardWidget): string | null {

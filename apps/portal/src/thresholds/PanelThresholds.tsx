@@ -2,12 +2,13 @@ import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import type { DashboardSource, DashboardWidget, DeviceDetail } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
+import { ColorPicker } from "@iot-os/ui/components/color-picker"
 import { FormSection } from "@iot-os/ui/components/form-fields"
 import { SegmentedControl, SegmentedControlItem } from "@iot-os/ui/components/segmented-control"
-import { LEVEL_COLORS, sourceKey } from "../dashboards/model"
+import { LEVEL_COLORS, bandColor, sourceKey } from "../dashboards/model"
 import { followable, followedSource, rangeColor, useEffectiveThresholds } from "../dashboards/thresholds"
 import { deviceProfile, profilePath, useDeviceOrganization } from "../devices/shared"
-import { ColorSwatch } from "./ColorSwatch"
+import { LEVEL_PRESETS } from "./ThresholdList"
 import { summaryOf } from "./model"
 
 /**
@@ -27,8 +28,8 @@ export function PanelThresholds({
   source?: DashboardSource
   device?: DeviceDetail
   patchSource: (patch: Partial<DashboardSource>) => void
-  /** The editor of the panel's own ranges or state colours. */
-  own: ReactNode
+  /** The editor of the panel's own ranges or state colours; embedded, it has no heading of its own. */
+  own: (embedded: boolean) => ReactNode
 }) {
   const rows = useEffectiveThresholds(org, source ? [source.device_uuid] : [])
   const canManage = useDeviceOrganization().query.data?.capabilities?.thresholds?.manage ?? false
@@ -36,7 +37,7 @@ export function PanelThresholds({
     ? rows.find((row) => row.device_uuid === source.device_uuid)?.thresholds.find((t) => t.parameter_uuid === source.parameter_uuid)
     : undefined
   const offered = followable(type, applies)
-  if (!source || (!offered && !source.follow_thresholds)) return own
+  if (!source || (!offered && !source.follow_thresholds)) return own(false)
 
   const following = source.follow_thresholds === true
   const profile = device ? deviceProfile(device) : null
@@ -56,8 +57,9 @@ export function PanelThresholds({
     return above === null ? `${from}${unit} and above` : `${from} to ${above}${unit}`
   }
   const listed = definition?.values
-    ? definition.values.map((state) => ({ ...state, id: state.value, detail: `Counts as ${state.level}` }))
-    : ranges.map((range, index) => ({ ...range, id: range.key ?? "", detail: `${bounds(range.from, ranges[index + 1]?.from)} · ${range.level}` }))
+    ? definition.values.map((state) => ({ ...state, id: state.value, detail: undefined }))
+    : // The highest first and the lowest last, as the list that sets them shows them.
+      ranges.map((range, index) => ({ ...range, id: range.key ?? "", detail: bounds(range.from, ranges[index + 1]?.from) })).reverse()
   const recolour = (id: string, color: string | undefined) => {
     const others = (source.range_colors ?? []).filter((chosen) => chosen.key !== id)
     const next = color ? [...others, { key: id, color }] : others
@@ -91,8 +93,8 @@ export function PanelThresholds({
 
         {!following ? (
           <p className="text-meta text-muted-foreground">
-            {source.label} has thresholds of its own: {applies && summaryOf(applies.definition, applies.unit)}. This panel shows different
-            colours of its own, which never alert.
+            The reading’s thresholds are: {applies && summaryOf(applies.definition, applies.unit)}. Colours set here are for this panel
+            only and never alert.
           </p>
         ) : !offered ? (
           <>
@@ -113,12 +115,19 @@ export function PanelThresholds({
                   <li key={row.id} className="flex min-h-12 items-center gap-3 py-1.5">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{row.label}</span>
-                      <span className="block truncate text-meta text-muted-foreground">{row.detail}</span>
+                      {row.detail && <span className="block truncate text-meta text-muted-foreground">{row.detail}</span>}
                     </span>
-                    <ColorSwatch
+                    <ColorPicker
                       label={`Colour of ${row.label} on this panel`}
+                      color={bandColor(rangeColor(source, row.id, row))}
                       value={rangeColor(source, row.id, row)}
-                      onChange={(color) => recolour(row.id, color === own.toLowerCase() ? undefined : color)}
+                      presets={LEVEL_PRESETS}
+                      preset={LEVEL_PRESETS.find((item) => LEVEL_COLORS[item.value] === rangeColor(source, row.id, row))?.value}
+                      onPreset={(level) => {
+                        const color = LEVEL_COLORS[level as keyof typeof LEVEL_COLORS]
+                        recolour(row.id, color === own ? undefined : color)
+                      }}
+                      onColor={(color) => recolour(row.id, color === own.toLowerCase() ? undefined : color)}
                     />
                     <span className="w-16 text-meta text-muted-foreground">
                       {source.range_colors?.some((chosen) => chosen.key === row.id) ? "This panel" : "Default"}
@@ -136,11 +145,11 @@ export function PanelThresholds({
               )}
             </div>
             <p className="text-meta text-muted-foreground">
-              Values, names and levels come from the reading. A colour picked here changes this panel only.
+              Values and names come from the reading. A colour picked here changes this panel only.
             </p>
           </>
         )}
-        {!following && own}
+        {!following && own(true)}
       </div>
     </FormSection>
   )

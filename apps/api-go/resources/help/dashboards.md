@@ -94,7 +94,7 @@ A time series panel draws the value at which a running automation raises an aler
 - To hide them on one panel, edit the panel and turn off **Show alert limits** under **Display**.
 
 ## Thresholds that follow a reading
-Ranges can be set once for a reading instead of on every panel. Open a device profile, choose **Thresholds**, pick the reading, and give each range a name, a colour and a starting value. Start from the **Normal**, **Warning** or **Critical** preset, change its name and colour as you like, choose what it counts as, and save. A device that needs different values gets them from its **Overview**. Setting thresholds needs permission to manage them.
+Thresholds can be set once for a reading instead of on every panel. Open a device profile, choose **Thresholds** and pick the reading. **Base** covers the lowest values. **Add threshold** adds a row with the value it starts at and a name; the highest is listed first, and a low limit, negative or not, is simply a row near the bottom. Click a row's colour to choose **Normal**, **Warning**, **Critical** or any other colour. For an on/off or choice reading, give each value the device sends a name and a colour. Then save. A device that needs different values gets them from its **Overview**. Setting thresholds needs permission to manage them.
 
 A new panel of a reading with thresholds follows them. In the panel editor, **From the reading** keeps the panel in step with them and lets you change the colour of a range on this panel only; **Own colours only** gives the panel ranges of its own. A threshold does not raise an alert yet; an automation does.
 

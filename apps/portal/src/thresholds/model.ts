@@ -83,23 +83,41 @@ export function rowsOf(kind: ThresholdKind, definition: ThresholdDefinition | un
 
 const presetName = (level: ThresholdLevel) => LEVELS.find((item) => item.value === level)!.label
 
-/** A new range above the others, from a preset. */
-export function addedRange(level: ThresholdLevel): Row {
-  return { id: rowId(), from: "", label: presetName(level), level, alert: false }
+/** A new threshold, a warning until another colour is picked. */
+export function addedThreshold(): Row {
+  return { id: rowId(), from: "", label: presetName("warning"), level: "warning", alert: false }
 }
 
-/** A row counted as another level: a preset's name follows the level, the user's own stays. */
-export function withLevel(row: Row, level: ThresholdLevel): Row {
-  const preset = LEVELS.some((item) => item.label === row.label)
-  return { ...row, level, label: preset ? presetName(level) : row.label }
+/**
+ * A row given a preset: its colour and level, and its name where the row has none of
+ * its own. A state keeps what it is called.
+ */
+export function withPreset(row: Row, level: ThresholdLevel): Row {
+  const named = row.label.trim() !== "" && !LEVELS.some((item) => item.label === row.label)
+  return { ...row, level, color: undefined, label: named ? row.label : presetName(level) }
+}
+
+/**
+ * A row given a colour of its own. It is normal until thresholds alert, when the level
+ * is asked for beside the switch that turns alerting on.
+ */
+export function withColor(row: Row, color: string): Row {
+  return { ...row, level: "normal", color }
+}
+
+/** Base first, then from the lowest value up; a row still waiting for one stays on top. */
+export function sortRows(rows: Row[]): Row[] {
+  const at = (row: Row) => (row.from.trim() === "" || !Number.isFinite(Number(row.from)) ? Infinity : Number(row.from))
+  const [base, ...above] = rows
+  return [base, ...above.sort((a, b) => (at(a) === at(b) ? 0 : at(a) - at(b)))]
 }
 
 export function rowsError(kind: ThresholdKind, rows: Row[]): string | null {
-  if (rows.some((row) => !row.label.trim())) return "Give every row a label."
+  if (rows.some((row) => !row.label.trim())) return "Give every row a name."
   if (kind !== "numeric") return null
   const starts = rows.slice(1).map((row) => row.from.trim())
-  if (starts.some((from) => from === "" || !Number.isFinite(Number(from)))) return "Enter where each range starts."
-  if (new Set(starts.map(Number)).size !== starts.length) return "Two ranges start at the same value."
+  if (starts.some((from) => from === "" || !Number.isFinite(Number(from)))) return "Enter a value for each threshold."
+  if (new Set(starts.map(Number)).size !== starts.length) return "Two thresholds have the same value."
   return null
 }
 
@@ -143,15 +161,13 @@ export function levelOf(definition: ThresholdDefinition, value: unknown): { leve
   )
 }
 
-/** Everything that is not normal, in a line: "Cold below 0 · Warm from 5 · Too warm from 8 °C". */
+/** The ranges or states by name, in a line: "Cold below 0 · Warm from 5 · Too warm from 8 °C". */
 export function summaryOf(definition: ThresholdDefinition, unit: string | null): string {
-  if (definition.values) {
-    const named = definition.values.filter((state) => state.level !== "normal").map((state) => `${state.label} is ${state.level}`)
-    return named.length ? named.join(" · ") : "Every state is normal"
-  }
+  if (definition.values) return definition.values.map((state) => state.label).join(" · ")
   const ranges = [...(definition.ranges ?? [])].sort((a, b) => (a.from ?? -Infinity) - (b.from ?? -Infinity))
+  // A range left as the Normal preset is what the others are read against.
   const named = ranges.flatMap((range, index) => {
-    if (range.level === "normal") return []
+    if (range.level === "normal" && range.label === "Normal") return []
     return range.from === null ? [`${range.label} below ${ranges[index + 1]?.from ?? "any value"}`] : [`${range.label} from ${range.from}`]
   })
   if (!named.length) return "Every value is normal"

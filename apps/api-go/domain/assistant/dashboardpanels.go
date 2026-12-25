@@ -87,6 +87,7 @@ func panelSchema() *php.Object {
 		"color", text("status, gauge, consumption, timeseries: the colour of its line, bar or trend. "+colourText),
 		"ranges", list("status, gauge, timeseries, table: colour ranges of a number, each up to where the next starts. They replace the ones there are; an empty list removes them.", ranges),
 		"state_colors", list("state_history: the colour of each state. An empty list goes back to the profile's.", states),
+		"follow_thresholds", yes("status, gauge, timeseries, table, state_history: take the ranges from the reading's thresholds, as a new panel does where it has them. false keeps what it shows as its own; giving ranges or state_colors does that too."),
 	)
 	place := nested("x", described("Column, 0 to 11.", "type", "integer"), "y", described("Row; 0 is the top.", "type", "integer"),
 		"width", described("1 to 12 columns.", "type", "integer"), "height", described("Rows of 24 pixels.", "type", "integer"))
@@ -133,14 +134,14 @@ func panelRules() [][2]string {
 		{"panels.*.settings.range_labels", "nullable|boolean"}, {"panels.*.settings.alert_limits", "nullable|boolean"}, {"panels.*.settings.trend", "nullable|boolean"},
 		{"panels.*.settings.show_trails", "nullable|boolean"}, {"panels.*.settings.show_labels", "nullable|boolean"},
 		{"panels.*.reading_settings", "nullable|array|max:20"},
-		{"panels.*.reading_settings.*", "array:device_uuid,parameter_uuid,label,decimals,shorten,color,ranges,state_colors"},
+		{"panels.*.reading_settings.*", "array:device_uuid,parameter_uuid,label,decimals,shorten,color,ranges,state_colors,follow_thresholds"},
 		{"panels.*.reading_settings.*.device_uuid", "nullable|uuid"}, {"panels.*.reading_settings.*.parameter_uuid", "nullable|uuid"},
 		{"panels.*.reading_settings.*.label", "nullable|string|max:120"}, {"panels.*.reading_settings.*.decimals", "nullable|integer|between:0,10"},
 		{"panels.*.reading_settings.*.shorten", "nullable|boolean"}, {"panels.*.reading_settings.*.color", "nullable|string|max:20"},
 		{"panels.*.reading_settings.*.ranges", "nullable|array|max:20"}, {"panels.*.reading_settings.*.ranges.*", "array:from,label,color"},
 		{"panels.*.reading_settings.*.ranges.*.from", "nullable|numeric"}, {"panels.*.reading_settings.*.ranges.*.label", "required|string|max:80"},
 		{"panels.*.reading_settings.*.ranges.*.color", "required|string|max:20"},
-		{"panels.*.reading_settings.*.state_colors", "nullable|array|max:50"}, {"panels.*.reading_settings.*.state_colors.*", "array:state,color"},
+		{"panels.*.reading_settings.*.follow_thresholds", "nullable|boolean"}, {"panels.*.reading_settings.*.state_colors", "nullable|array|max:50"}, {"panels.*.reading_settings.*.state_colors.*", "array:state,color"},
 		{"panels.*.reading_settings.*.state_colors.*.state", "present"}, {"panels.*.reading_settings.*.state_colors.*.color", "required|string|max:20"},
 		{"panels.*.place", "nullable|array:x,y,width,height"}, {"panels.*.place.x", "nullable|integer|between:0,11"}, {"panels.*.place.y", "nullable|integer|between:0,2000"},
 		{"panels.*.place.width", "nullable|integer|between:1,12"}, {"panels.*.place.height", "nullable|integer|between:2,100"},
@@ -324,11 +325,19 @@ func ofReadings(ctx context.Context, in *access.Context, asked, was *php.Object,
 		return nil, problems, err
 	}
 	fresh, _ := php.ObjectOf(built.Values["config"])
+	applying, err := followedBy(ctx, in.OrganizationID, values(fresh.Values["sources"]))
+	if err != nil {
+		return nil, nil, err
+	}
 	sources := php.List{}
 	for _, source := range values(fresh.Values["sources"]) {
 		kept := slices.IndexFunc(old, func(one php.Value) bool { return readingOf(one) == readingOf(source) })
 		if kept >= 0 {
 			source = old[kept]
+		} else if added, isObject := php.ObjectOf(source); isObject && applying[readingOf(added)].fits(rules.String(built.Values["type"])) {
+			// A new reading follows its thresholds wherever it has them (FR-013).
+			follow(added)
+			source = added
 		}
 		sources = append(sources, source)
 	}
@@ -395,6 +404,9 @@ var lookOf = []struct {
 		return c.Numeric() && slices.Contains([]string{"status", "gauge", "timeseries", "table"}, kind)
 	}},
 	{"state_colors", "Only a state_history panel has colours for states.", func(kind string, _ dashboards.Candidate) bool { return kind == "state_history" }},
+	{"follow_thresholds", "Thresholds are followed on status, gauge, timeseries, table and state_history panels.", func(kind string, _ dashboards.Candidate) bool {
+		return slices.Contains([]string{"status", "gauge", "timeseries", "table", "state_history"}, kind)
+	}},
 }
 
 // dressed sets how the panel's readings look.
@@ -411,6 +423,10 @@ func dressed(ctx context.Context, in *access.Context, config *php.Object, kind s
 	if len(problems) > 0 {
 		return panelProblem("readings", "The panel shows a reading its device no longer has. Give the readings it should show."), nil
 	}
+	applying, err := followedBy(ctx, in.OrganizationID, sources)
+	if err != nil {
+		return nil, err
+	}
 	for i, one := range asked {
 		look, _ := php.ObjectOf(one)
 		field := "reading_settings." + strconv.Itoa(i)
@@ -424,6 +440,9 @@ func dressed(ctx context.Context, in *access.Context, config *php.Object, kind s
 		if len(meant) == 0 {
 			return panelProblem(field, "The panel does not show that reading."), nil
 		}
+		if rules.Truthy(look.Values["follow_thresholds"]) && (look.Values["ranges"] != nil || look.Values["state_colors"] != nil) {
+			return panelProblem(field+".follow_thresholds", "Give ranges or follow the reading's thresholds, not both."), nil
+		}
 		for _, setting := range lookOf {
 			value := look.Values[setting.field]
 			if value == nil {
@@ -435,7 +454,7 @@ func dressed(ctx context.Context, in *access.Context, config *php.Object, kind s
 					continue
 				}
 				source, _ := php.ObjectOf(sources[at])
-				if why := dress(source, setting.field, value, candidates[at]); why != "" {
+				if why := dress(source, setting.field, value, candidates[at], kind, applying); why != "" {
 					return panelProblem(field+"."+setting.field, why), nil
 				}
 				sources[at], set = source, true
@@ -453,8 +472,20 @@ func dressed(ctx context.Context, in *access.Context, config *php.Object, kind s
 const colourProblem = "Give the colour as good, info, warning, critical, neutral or #rrggbb."
 
 // dress sets one setting of a reading, or says why it cannot be.
-func dress(source *php.Object, field string, value php.Value, candidate dashboards.Candidate) string {
+func dress(source *php.Object, field string, value php.Value, candidate dashboards.Candidate, kind string, applying followed) string {
 	switch field {
+	case "follow_thresholds":
+		if !rules.Truthy(value) {
+			applying.unfollow(source)
+
+			return ""
+		}
+		if !applying[readingOf(source)].fits(kind) {
+			return "That reading has no thresholds to follow. Give ranges instead, or set them on the Thresholds page of its device profile."
+		}
+		follow(source)
+		source.Delete("range_colors")
+		source.Delete("state_colors")
 	case "label":
 		source.Set("label", strings.TrimSpace(rules.String(value)))
 	case "decimals":
@@ -488,6 +519,9 @@ func dress(source *php.Object, field string, value php.Value, candidate dashboar
 		}
 		source.Set("base", lowest)
 		source.Set("thresholds", thresholds)
+		// Ranges of its own are what the panel shows from now on.
+		source.Delete("follow_thresholds")
+		source.Delete("range_colors")
 	case "state_colors":
 		states, coloured := candidate.States(), php.List{}
 		for _, one := range values(value) {
@@ -506,6 +540,9 @@ func dress(source *php.Object, field string, value php.Value, candidate dashboar
 				return "The states of this reading are " + strings.Join(states, ", ") + "."
 			}
 			coloured = append(coloured, object("value", state, "color", colour))
+		}
+		if len(coloured) > 0 {
+			applying.unfollow(source)
 		}
 		source.Delete("state_colors")
 		if len(coloured) > 0 {
@@ -554,7 +591,7 @@ func (a *workspaceReply) ownRanges(ctx context.Context, panel *php.Object) (bool
 /* ------------------------------------------------------- a panel as it is */
 
 // shownPanel is a panel as the assistant reads it, in the words it writes one with.
-func shownPanel(panel *php.Object, layouts php.Value) *php.Object {
+func shownPanel(panel *php.Object, layouts php.Value, applying followed) *php.Object {
 	kind := rules.String(panel.Values["type"])
 	shown := object("id", panel.Values["id"], "type", kind, "title", panel.Values["title"])
 	if description := rules.String(panel.Values["description"]); description != "" {
@@ -569,6 +606,10 @@ func shownPanel(panel *php.Object, layouts php.Value) *php.Object {
 		for _, source := range sources {
 			one := object("device_uuid", lookup(source, "device_uuid"), "device", lookup(source, "device_name"),
 				"parameter_uuid", lookup(source, "parameter_uuid"), "reading", lookup(source, "label"), "unit", lookup(source, "unit"))
+			if follows(source) {
+				one.Set("follows_thresholds", true)
+				source = applying.drawn(source)
+			}
 			if decimals := lookup(source, "precision"); decimals != nil {
 				one.Set("decimals", decimals)
 			}
@@ -693,6 +734,7 @@ func panelDiffers(was, is *php.Object) php.List {
 		}
 		old := before[at]
 		add("ranges", alike(rangesOf(old), rangesOf(source)))
+		add("ranges", alike(lookup(old, "follow_thresholds"), lookup(source, "follow_thresholds")))
 		for name, key := range map[string]string{"label": "label", "decimals": "precision", "color": "color", "state_colors": "state_colors", "shorten": "shorten"} {
 			add(name, alike(lookup(old, key), lookup(source, key)))
 		}

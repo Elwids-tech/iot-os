@@ -55,8 +55,16 @@ What exists today, and what this feature has to respect:
 - Q: What may a widget override? → A: The colours. It does not change values, names,
   levels or whether a range alerts.
 - Q: Are the levels' names and colours fixed? → A: No (2026-12-25). Each range or state
-  has its own name and colour. Normal, Warning and Critical are presets that fill both;
-  each range still counts as one of the three, which is what alerting uses.
+  has its own name and colour. The colour picker offers the Normal, Warning and Critical
+  presets above free colours; each range still has one of the three levels, which is what
+  alerting uses.
+- Q: How does the editor lay thresholds out? → A: As Grafana does (2026-12-25). One
+  **Add threshold**, the highest value first, **Base** at the bottom for everything below
+  the lowest. Low and negative limits are ordinary rows. On/off and choice readings are
+  value mappings: the value sent, the name to show and its colour.
+- Q: Is the level asked for on its own? → A: Not until thresholds alert (2026-12-25). A
+  preset sets it and a free colour counts as normal. The alerting screens ask which alert
+  each range raises, free colours included, next to the switch that turns it on.
 - Q: What happens when a warning becomes critical? → A: The same alert is updated. It
   clears only when the reading is back to normal.
 - Q: Do thresholds differ by parameter type? → A: Yes: ranges for numbers, a level per
