@@ -68,6 +68,49 @@ func TestTheOperationsEndpointsAreOffUnlessOperationsAreOn(t *testing.T) {
 
 const metricsToken = "metrics-token-for-the-go-tests-000000000001"
 
+// A run the runtime suspended counts while its automation still holds it as applied, and
+// no longer once the automation is turned off or archived, whatever is asked for after.
+func TestASuspendedAutomationCountsUntilItIsTurnedOff(t *testing.T) {
+	client := tests.NewWithEnv(t, map[string]string{"IOT_OPS_ENABLED": "true", "IOT_METRICS_TOKEN": metricsToken})
+	browser := tests.NewBrowser(t, client.Client)
+	suspended := func() string {
+		t.Helper()
+		res := browser.Send("GET", "/internal/ops/metrics", nil, map[string]string{"Authorization": "Bearer " + metricsToken})
+		if res.Status != 200 {
+			t.Fatalf("metrics: %d %s", res.Status, res.Body)
+		}
+		for _, line := range strings.Split(res.Body, "\n") {
+			if count, found := strings.CutPrefix(line, "iot_dag_suspended "); found {
+				return count
+			}
+		}
+		t.Fatal("iot_dag_suspended is not reported")
+		return ""
+	}
+	const workflow, operation = "00000000-0000-4000-8000-0000000d0001", "00000000-0000-4000-8000-0000000d0002"
+	exec(t, client, `delete from device_runtime.dag_intents`)
+	exec(t, client, `delete from device_runtime.dag_executions`)
+	exec(t, client, `insert into public.automation_workflows (uuid, organization_id, name, workflow, definition, definition_hash, deployment_status, desired_deployment_uuid, applied_deployment_uuid)
+		select '`+workflow+`', min(id), 'Watch', '{}', '{}', repeat('b', 64), 'applied', '`+operation+`', '`+operation+`' from public.organizations`)
+	exec(t, client, `insert into device_runtime.dag_executions (operation_uuid, workflow_uuid, organization_uuid, definition, definition_hash, state, started_at, updated_at)
+		select '`+operation+`', '`+workflow+`', o.uuid, '{}', repeat('b', 64), '{}', now(), now() from public.organizations o order by o.id limit 1`)
+
+	for _, step := range []struct{ name, change, want string }{
+		{"running", ``, "0"},
+		{"suspended", `update device_runtime.dag_executions set enabled = false, stopped_reason = 'binding_changed: power'`, "1"},
+		{"turning off, not yet confirmed", `update public.automation_workflows set desired_deployment_uuid = null where uuid = '` + workflow + `'`, "1"},
+		{"turned off", `update public.automation_workflows set applied_deployment_uuid = null, deployment_status = 'inactive' where uuid = '` + workflow + `'`, "0"},
+		{"a later activation failed", `update public.automation_workflows set deployment_status = 'failed' where uuid = '` + workflow + `'`, "0"},
+	} {
+		if step.change != "" {
+			exec(t, client, step.change)
+		}
+		if got := suspended(); got != step.want {
+			t.Errorf("%s: %s suspended, want %s", step.name, got, step.want)
+		}
+	}
+}
+
 func TestReadinessAsksTheRuntime(t *testing.T) {
 	ready := true
 	runtime := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
