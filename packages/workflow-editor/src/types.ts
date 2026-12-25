@@ -41,6 +41,10 @@ export type NodeType = {
   label: string;
   inputs: Record<string, string> | null;
   outputs: Record<string, string> | null;
+  /** Ports that may stay unconnected; the editor offers them one at a time. */
+  optional_inputs?: Record<string, string>;
+  /** Each passes on the optional input of the same name. */
+  optional_outputs?: Record<string, string>;
   config_schema: Record<
     string,
     {

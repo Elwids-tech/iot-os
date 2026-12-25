@@ -1235,6 +1235,216 @@
       ]
     },
     {
+      "name": "combined_ten_ports",
+      "why": "A third condition on the last of the ten input ports, with ports in between left free.",
+      "workflow": {
+        "schema_version": "automation-workflow.v2",
+        "uuid": "11111111-1111-4111-a111-111111111111",
+        "version_uuid": "33333333-3333-4333-a333-333333333333",
+        "organization_uuid": "11111111-1111-4111-a111-111111111111",
+        "bindings": [
+          {
+            "role": "temperature",
+            "device_uuid": "22222222-2222-4222-a222-222222222222",
+            "configuration_uuid": "33333333-3333-4333-a333-333333333333",
+            "generation": 1,
+            "parameter_uuid": "44444444-4444-4444-a444-444444444444",
+            "data_type": "number",
+            "unit": "C",
+            "fresh_seconds": 120
+          },
+          {
+            "role": "pressure",
+            "device_uuid": "55555555-5555-4555-a555-555555555555",
+            "configuration_uuid": "66666666-6666-4666-a666-666666666666",
+            "generation": 1,
+            "parameter_uuid": "77777777-7777-4777-a777-777777777777",
+            "data_type": "number",
+            "unit": "kPa",
+            "fresh_seconds": 120
+          },
+          {
+            "role": "flow",
+            "device_uuid": "88888888-8888-4888-a888-888888888888",
+            "configuration_uuid": "99999999-9999-4999-a999-999999999999",
+            "generation": 1,
+            "parameter_uuid": "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+            "data_type": "number",
+            "unit": "L/min",
+            "fresh_seconds": 120
+          }
+        ],
+        "nodes": [
+          {
+            "id": "temperature",
+            "type": "source.parameter.v1",
+            "config": {
+              "binding": "temperature"
+            }
+          },
+          {
+            "id": "pressure",
+            "type": "source.parameter.v1",
+            "config": {
+              "binding": "pressure"
+            }
+          },
+          {
+            "id": "flow",
+            "type": "source.parameter.v1",
+            "config": {
+              "binding": "flow"
+            }
+          },
+          {
+            "id": "join",
+            "type": "join.v1",
+            "config": {
+              "mode": "latest"
+            }
+          },
+          {
+            "id": "hot",
+            "type": "compare.v1",
+            "config": {
+              "operator": "gt",
+              "value": 25
+            }
+          },
+          {
+            "id": "high",
+            "type": "compare.v1",
+            "config": {
+              "operator": "gt",
+              "value": 100
+            }
+          },
+          {
+            "id": "fast",
+            "type": "compare.v1",
+            "config": {
+              "operator": "gt",
+              "value": 50
+            }
+          },
+          {
+            "id": "both",
+            "type": "boolean.v1",
+            "config": {
+              "operator": "or"
+            }
+          },
+          {
+            "id": "alert",
+            "type": "action.alert.v1",
+            "config": {
+              "title": "Pump safety"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "source": "temperature",
+            "source_port": "out",
+            "target": "join",
+            "target_port": "a"
+          },
+          {
+            "source": "pressure",
+            "source_port": "out",
+            "target": "join",
+            "target_port": "b"
+          },
+          {
+            "source": "join",
+            "source_port": "a",
+            "target": "hot",
+            "target_port": "in"
+          },
+          {
+            "source": "join",
+            "source_port": "b",
+            "target": "high",
+            "target_port": "in"
+          },
+          {
+            "source": "hot",
+            "source_port": "out",
+            "target": "both",
+            "target_port": "a"
+          },
+          {
+            "source": "high",
+            "source_port": "out",
+            "target": "both",
+            "target_port": "b"
+          },
+          {
+            "source": "both",
+            "source_port": "out",
+            "target": "alert",
+            "target_port": "in"
+          },
+          {
+            "source": "flow",
+            "source_port": "out",
+            "target": "join",
+            "target_port": "j"
+          },
+          {
+            "source": "join",
+            "source_port": "j",
+            "target": "fast",
+            "target_port": "in"
+          },
+          {
+            "source": "fast",
+            "source_port": "out",
+            "target": "both",
+            "target_port": "j"
+          }
+        ]
+      },
+      "limits": [
+        {
+          "device_uuid": "22222222-2222-4222-a222-222222222222",
+          "parameter_uuid": "44444444-4444-4444-a444-444444444444",
+          "role": "raise",
+          "operator": "gt",
+          "value": 25,
+          "unit": "C",
+          "aggregate": null,
+          "window_seconds": null,
+          "held_seconds": null,
+          "combined": true
+        },
+        {
+          "device_uuid": "55555555-5555-4555-a555-555555555555",
+          "parameter_uuid": "77777777-7777-4777-a777-777777777777",
+          "role": "raise",
+          "operator": "gt",
+          "value": 100,
+          "unit": "kPa",
+          "aggregate": null,
+          "window_seconds": null,
+          "held_seconds": null,
+          "combined": true
+        },
+        {
+          "device_uuid": "88888888-8888-4888-a888-888888888888",
+          "parameter_uuid": "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",
+          "role": "raise",
+          "operator": "gt",
+          "value": 50,
+          "unit": "L/min",
+          "aggregate": null,
+          "window_seconds": null,
+          "held_seconds": null,
+          "combined": true
+        }
+      ]
+    },
+    {
       "name": "combined_then_held",
       "why": "A hold after the conditions are combined applies to each.",
       "workflow": {

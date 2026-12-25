@@ -100,6 +100,10 @@ Settings dispatch independently: not atomic, no ordering guarantee.
 - Ports are named and typed. Joining branches from different sources needs a
   `join` node. Unknown, false and skipped stay distinct. Arithmetic has no
   scripting; compound units are rejected.
+- `join` and `boolean` take 2–10 inputs, ports `a` to `j`; `c` onwards are optional and
+  the editor offers the next free one. A join gives nothing until every connected input
+  has a usable value, so one silent device holds back all of them; the execution names
+  the inputs it waits for.
 - Windows use observed time with UTC epoch alignment: duration 1–86,400 s, slide
   divides duration, at most 100 overlapping windows, lateness 0–3,600 s. Averages
   are arithmetic means of samples. Partial windows after activation are skipped and

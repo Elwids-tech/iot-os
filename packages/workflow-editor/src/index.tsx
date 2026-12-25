@@ -88,6 +88,7 @@ import {
   nodeName,
   paletteCategories,
   NODE_SIZE,
+  portsOf,
   type ResourceNames,
 } from "./presentation";
 import type {
@@ -111,7 +112,7 @@ type NodeData = {
   name?: string;
   category: string;
   node: WorkflowNode;
-  definition: NodeType;
+  ports: { inputs: string[]; outputs: string[] };
   summary: string;
   errors: string[];
   outcome?: NodeOutcome;
@@ -148,8 +149,7 @@ const GraphNode = memo(function GraphNode({
   data,
   selected,
 }: NodeProps<Node<NodeData>>) {
-  const inputs = Object.keys(data.definition.inputs ?? {});
-  const outputs = Object.keys(data.definition.outputs ?? {});
+  const { inputs, outputs } = data.ports;
   const rowInputs = inputs.length > 1 ? inputs : [];
   const rowOutputs = outputs.length > 1 ? outputs : [];
   const { Icon, tone } = nodeAppearance(data.node.type);
@@ -561,14 +561,8 @@ export function WorkflowEditor({
   const defaultPositions = useMemo(() => {
     const sizes = new Map(
       workflow.nodes.map((n) => {
-        const definition = lookup.get(n.type) ?? edgeDefinition(n, workflow);
-        return [
-          n.id,
-          estimatedSize(
-            Object.keys(definition.inputs ?? {}).length,
-            Object.keys(definition.outputs ?? {}).length,
-          ),
-        ];
+        const { inputs, outputs } = portsOf(lookup.get(n.type) ?? edgeDefinition(n, workflow), n.id, workflow.edges);
+        return [n.id, estimatedSize(inputs.length, outputs.length)];
       }),
     );
     return arrangeNodes(workflow, (id) => sizes.get(id) ?? NODE_SIZE);
@@ -617,7 +611,7 @@ export function WorkflowEditor({
           name: nodeName(node, layout.labels),
           category: nodeAppearance(node.type).category,
           node,
-          definition: lookup.get(node.type) ?? edgeDefinition(node, workflow),
+          ports: portsOf(lookup.get(node.type) ?? edgeDefinition(node, workflow), node.id, workflow.edges),
           summary: nodeSummary(node, workflow, resourceNames, layout.labels),
           errors: diagnostics
             .filter((d) => d.node_id === node.id)
@@ -1456,9 +1450,9 @@ function TechnicalDetails({
           {definition && (
             <>
               <dt className="text-muted-foreground">Inputs</dt>
-              <dd>{ports(definition.inputs)}</dd>
+              <dd>{ports({ ...definition.inputs, ...definition.optional_inputs })}</dd>
               <dt className="text-muted-foreground">Outputs</dt>
-              <dd>{ports(definition.outputs)}</dd>
+              <dd>{ports({ ...definition.outputs, ...definition.optional_outputs })}</dd>
               <dt className="text-muted-foreground">State</dt>
               <dd>
                 {definition.stateful

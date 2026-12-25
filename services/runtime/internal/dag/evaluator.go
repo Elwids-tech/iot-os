@@ -3,7 +3,9 @@ package dag
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,6 +51,25 @@ func merge(a, b Value, value any) Value {
 		v.At = b.At
 	}
 	return v
+}
+
+// mergeAll merges every connected input in port order and names the ones without a
+// usable value. The merged value itself is the first port's.
+func mergeAll(in map[string]Value) (Value, []string) {
+	waiting := []string{}
+	all := Value{}
+	for i, port := range slices.Sorted(maps.Keys(in)) {
+		value := in[port]
+		if !value.Known {
+			waiting = append(waiting, port)
+		}
+		if i == 0 {
+			all = value
+		} else {
+			all = merge(all, value, all.Value)
+		}
+	}
+	return all, waiting
 }
 
 // Step clones state. Only its committed result may replace the previous state.
@@ -234,20 +255,20 @@ func (p *Plan) StepThrough(previous State, event *devices.CommittedTelemetry, at
 				ns.Value = v
 				out["out"] = v
 			case "join.v1":
-				a, b := in["a"], in["b"]
-				valid := a.Known && b.Known && a.Window == b.Window
-				if str(n.Config, "mode") == "window" {
-					valid = valid && a.Window != ""
+				all, waiting := mergeAll(in)
+				if len(waiting) == 0 && (str(n.Config, "mode") == "window") != (all.Window != "") {
+					all = unknown("join waiting for matching inputs")
 				}
-				if str(n.Config, "mode") == "latest" {
-					valid = valid && a.Window == ""
-				}
-				if valid {
-					out["a"] = merge(a, b, a.Value)
-					out["b"] = merge(a, b, b.Value)
-				} else {
-					out["a"] = unknown("join waiting for matching inputs")
-					out["b"] = out["a"]
+				for port, value := range in {
+					if len(waiting) > 0 {
+						out[port] = unknown("join waiting for matching inputs: " + strings.Join(waiting, ", "))
+						continue
+					}
+					out[port] = all
+					if all.Known {
+						value.Expires, value.At, value.Token = all.Expires, all.At, all.Token
+						out[port] = value
+					}
 				}
 			case "math.v1":
 				a, b := in["a"], in["b"]
@@ -316,14 +337,20 @@ func (p *Plan) StepThrough(previous State, event *devices.CommittedTelemetry, at
 				}
 				out["out"] = v
 			case "boolean.v1":
-				a, aok := boolean(in["a"])
-				b, bok := boolean(in["b"])
-				v = merge(in["a"], in["b"], false)
-				if aok && bok && v.Known {
-					v.Value = a && b
-					if str(n.Config, "operator") == "or" {
-						v.Value = a || b
+				var waiting []string
+				v, waiting = mergeAll(in)
+				if len(waiting) > 0 {
+					v = unknown("missing input: " + strings.Join(waiting, ", "))
+				}
+				if v.Known {
+					or := str(n.Config, "operator") == "or"
+					result := !or
+					for _, value := range in {
+						if b, _ := boolean(value); b == or {
+							result = or
+						}
 					}
+					v.Value = result
 				}
 				out["out"] = v
 			case "branch.v1":

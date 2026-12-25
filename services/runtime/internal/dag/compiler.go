@@ -4,14 +4,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/rules"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 )
 
 var uuid = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 var id = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`)
+
+// portType is the data type of a port the node always has, or may have.
+func portType(always, optional map[string]string, port string) (string, bool) {
+	if kind, ok := always[port]; ok {
+		return kind, true
+	}
+	kind, ok := optional[port]
+	return kind, ok
+}
 
 func Compile(w Workflow) (*Plan, []Diagnostic) {
 	d := []Diagnostic{}
@@ -187,8 +198,8 @@ func Compile(w Workflow) (*Plan, []Diagnostic) {
 	for _, e := range w.Edges {
 		a, aok := nodes[e.Source]
 		b, bok := nodes[e.Target]
-		_, out := registry[a.Type].Outputs[e.SourcePort]
-		_, in := registry[b.Type].Inputs[e.TargetPort]
+		_, out := portType(registry[a.Type].Outputs, registry[a.Type].OptionalOutputs, e.SourcePort)
+		_, in := portType(registry[b.Type].Inputs, registry[b.Type].OptionalInputs, e.TargetPort)
 		key := e.Target + ":" + e.TargetPort
 		if !aok || !bok || !out || !in || used[key] {
 			fail(e.Target, "edges", "port", "Invalid edge or multiple producers for one input")
@@ -198,6 +209,11 @@ func Compile(w Workflow) (*Plan, []Diagnostic) {
 		p.Incoming[e.Target] = append(p.Incoming[e.Target], e)
 		degree[e.Target]++
 		adj[e.Source] = append(adj[e.Source], e.Target)
+	}
+	for _, e := range w.Edges {
+		if _, optional := registry[nodes[e.Source].Type].OptionalOutputs[e.SourcePort]; optional && !used[e.Source+":"+e.SourcePort] {
+			fail(e.Source, "inputs."+e.SourcePort, "required", "Output "+e.SourcePort+" is in use, but its input is not connected")
+		}
 	}
 	ready := []string{}
 	for key, n := range nodes {
@@ -236,7 +252,7 @@ func Compile(w Workflow) (*Plan, []Diagnostic) {
 		sources := map[string]bool{}
 		for _, e := range p.Incoming[n.ID] {
 			got := types[e.Source+":"+e.SourcePort]
-			want := t.Inputs[e.TargetPort]
+			want, _ := portType(t.Inputs, t.OptionalInputs, e.TargetPort)
 			inputTypes[e.TargetPort] = got
 			inputUnits[e.TargetPort] = units[e.Source+":"+e.SourcePort]
 			if want != "any" && got != want {
@@ -278,15 +294,18 @@ func Compile(w Workflow) (*Plan, []Diagnostic) {
 				}
 			}
 		}
-		for port, kind := range t.Outputs {
+		outputs := maps.Clone(t.Outputs)
+		for port, kind := range t.OptionalOutputs {
+			if used[n.ID+":"+port] {
+				outputs[port] = kind
+			}
+		}
+		for port, kind := range outputs {
 			if kind == "binding" {
 				kind = p.Bindings[str(n.Config, "binding")].DataType
 			}
-			if kind == "input:a" {
-				kind = inputTypes["a"]
-			}
-			if kind == "input:b" {
-				kind = inputTypes["b"]
+			if from, ok := strings.CutPrefix(kind, "input:"); ok {
+				kind = inputTypes[from]
 			}
 			types[n.ID+":"+port] = kind
 			unit := inputUnits["in"]

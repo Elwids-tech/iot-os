@@ -5,6 +5,7 @@ import {
   edgeKey,
   estimatedSize,
   nodeSummary,
+  portsOf,
   NODE_SIZE,
 } from "./presentation";
 import type { Binding, Workflow, WorkflowNode } from "./types";
@@ -159,6 +160,36 @@ describe("arrange", () => {
   it("estimates taller cards for labelled port rows only", () => {
     expect(estimatedSize(1, 1)).toEqual(NODE_SIZE);
     expect(estimatedSize(2, 1).height).toBeGreaterThan(NODE_SIZE.height);
+  });
+});
+
+describe("portsOf", () => {
+  const letters = [..."cdefghij"];
+  const join = {
+    inputs: { a: "any", b: "any" },
+    outputs: { a: "input:a", b: "input:b" },
+    optional_inputs: Object.fromEntries(letters.map((port) => [port, "any"])),
+    optional_outputs: Object.fromEntries(letters.map((port) => [port, `input:${port}`])),
+  };
+  const feed = (...ports: string[]) => ports.map((port) => ({ source: `s_${port}`, source_port: "out", target: "join", target_port: port }));
+  const shown = (edges: Workflow["edges"]) => {
+    const { inputs, outputs } = portsOf(join, "join", edges);
+    return `${inputs.join("")}/${outputs.join("")}`;
+  };
+
+  it("offers the next free input once the others are connected, up to ten", () => {
+    expect(shown([])).toBe("ab/ab");
+    expect(shown(feed("a"))).toBe("ab/ab");
+    expect(shown(feed("a", "b"))).toBe("abc/ab");
+    expect(shown(feed("a", "b", "c"))).toBe("abcd/abc");
+    expect(shown(feed("a", "b", ...letters))).toBe("abcdefghij/abcdefghij");
+  });
+  it("offers a freed port again and keeps an output still in use", () => {
+    expect(shown(feed("a", "b", "d"))).toBe("abcd/abd");
+    expect(shown([...feed("a", "b"), { source: "join", source_port: "c", target: "hot", target_port: "in" }])).toBe("abc/abc");
+  });
+  it("leaves other nodes as they are", () => {
+    expect(portsOf({ inputs: { a: "number", b: "number" }, outputs: { out: "number" } }, "sum", [])).toEqual({ inputs: ["a", "b"], outputs: ["out"] });
   });
 });
 

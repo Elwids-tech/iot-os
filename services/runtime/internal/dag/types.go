@@ -78,14 +78,17 @@ type Field struct {
 	Max      *float64 `json:"maximum,omitempty"`
 }
 type NodeType struct {
-	Type        string            `json:"type"`
-	Label       string            `json:"label"`
-	Inputs      map[string]string `json:"inputs"`
-	Outputs     map[string]string `json:"outputs"`
-	Config      map[string]Field  `json:"config_schema"`
-	Stateful    bool              `json:"stateful"`
-	Permissions []string          `json:"permissions"`
-	Simulation  bool              `json:"simulation"`
+	Type    string            `json:"type"`
+	Label   string            `json:"label"`
+	Inputs  map[string]string `json:"inputs"`
+	Outputs map[string]string `json:"outputs"`
+	// Ports a graph may leave unconnected. An optional output exists while its input is connected.
+	OptionalInputs  map[string]string `json:"optional_inputs,omitempty"`
+	OptionalOutputs map[string]string `json:"optional_outputs,omitempty"`
+	Config          map[string]Field  `json:"config_schema"`
+	Stateful        bool              `json:"stateful"`
+	Permissions     []string          `json:"permissions"`
+	Simulation      bool              `json:"simulation"`
 }
 type Value struct {
 	Known   bool      `json:"known"`
