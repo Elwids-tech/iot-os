@@ -35,6 +35,10 @@ const (
 	DeviceReleaseOverride = "Device.release-override"
 )
 
+// ThresholdManage is setting a parameter's thresholds (spec 048): its own permission, so
+// that editing a dashboard never changes who is alerted. Reading them needs Device.view.
+const ThresholdManage = "Threshold.manage"
+
 // What a person may do with an organization's dashboards (the PHP application's
 // DashboardPermission).
 const (

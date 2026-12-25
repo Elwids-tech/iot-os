@@ -29,6 +29,7 @@ import (
 	"app/domain/integrations"
 	"app/domain/profiles"
 	"app/domain/signup"
+	"app/domain/thresholds"
 	"app/domain/tickets"
 	"app/support/api"
 	"app/support/input"
@@ -667,6 +668,10 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.Access, SignedIn: true, Organization: true},
 	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/dashboards/{dashboard}/access", Handler: dashboards.UpdateAccess, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/dashboard-share-targets", Handler: dashboards.ShareTargets, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Index, SignedIn: true, Organization: true},
+	{Method: http.MethodPut, Path: "/v1/organizations/{organization}/thresholds", Handler: thresholds.Save, SignedIn: true, Organization: true},
+	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/thresholds/effective", Handler: thresholds.EffectiveRead, SignedIn: true, Organization: true},
+	{Method: http.MethodDelete, Path: "/v1/organizations/{organization}/thresholds/{set}", Handler: thresholds.Destroy, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/events/checkpoint", Handler: integrations.EventCheckpoint, Throttle: &integrationLimit, Application: "events:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/events", Handler: integrations.Events, Throttle: &integrationLimit, Application: "events:read"},
 	{Method: http.MethodGet, Path: "/integration/v1/organizations/{organization}/devices/{uuid}/telemetry/latest", Handler: integrations.TelemetryLatest, Throttle: &integrationLimit, Application: "telemetry:read"},
@@ -968,7 +973,7 @@ var uuids = map[string]bool{
 	"{ticket}": true, "{attachment}": true, "{geofence}": true, "{type}": true, "{entity}": true, "{taxRate}": true, "{billingPlan}": true, "{billingAccount}": true,
 	"{adapter}": true, "{adapterProposal}": true, "{credential}": true, "{proposal}": true, "{secret}": true, "{conversation}": true, "{source}": true,
 	"{profile}": true, "{group}": true, "{parameter}": true, "{address}": true, "{invoice}": true, "{creditNote}": true,
-	"{binding}": true, "{scenario}": true, "{migration}": true,
+	"{binding}": true, "{scenario}": true, "{migration}": true, "{set}": true,
 }
 
 // numbers are the path parameters the PHP routes constrained to numbers (`whereNumber`),

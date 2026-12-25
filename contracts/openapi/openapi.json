@@ -43589,6 +43589,339 @@
         "x-schema-status": "pending"
       }
     },
+    "/v1/organizations/{organization}/thresholds": {
+      "get": {
+        "operationId": "threshold.index",
+        "summary": "The organization's sets of thresholds",
+        "description": "The profiles' sets, each before its devices' overrides. `profile` keeps one profile's sets and `device` one device's overrides. Needs `Device.view`.",
+        "tags": [
+          "Threshold"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "description": "Only this device profile's sets.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "device",
+            "in": "query",
+            "required": false,
+            "description": "Only this device's overrides.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ThresholdSet"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      },
+      "put": {
+        "operationId": "threshold.save",
+        "summary": "Saves the thresholds of a reading, or one device's override",
+        "description": "Makes or replaces one set: the profile's for that reading, or with `device` that device's override. Send `revision` 0 for a new set and the set's `revision` to replace it; a save from another revision is refused with 409. The kind follows the reading: a number takes ranges, an on/off or choice reading a level per value, a counter limits per period, and other readings take none. Nothing is published and no device is reconfigured. Needs `Threshold.manage`.",
+        "tags": [
+          "Threshold"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ThresholdSet"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "profile",
+                  "parameter",
+                  "revision",
+                  "definition",
+                  "recipients"
+                ],
+                "properties": {
+                  "profile": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "parameter": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The reading's parameter UUID in that profile."
+                  },
+                  "device": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
+                    "description": "Save this device's override; it must use the profile."
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "definition": {
+                    "$ref": "#/components/schemas/ThresholdDefinition"
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    },
+                    "maxItems": 20,
+                    "description": "User ids of members who can view the organization's devices."
+                  },
+                  "notify_on_clear": {
+                    "type": "boolean",
+                    "description": "True when not given."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/organizations/{organization}/thresholds/effective": {
+      "get": {
+        "operationId": "threshold.effective",
+        "summary": "What applies to up to 100 devices",
+        "description": "For each device asked, in the order asked, the thresholds of each reading of the profile it runs: its own override, else the profile's. Needs `Device.view`.",
+        "tags": [
+          "Threshold"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "devices",
+            "in": "query",
+            "required": true,
+            "description": "Up to 100 device UUIDs, comma separated.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each device with its thresholds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/DeviceThresholds"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
+    "/v1/organizations/{organization}/thresholds/{set}": {
+      "delete": {
+        "operationId": "threshold.destroy",
+        "summary": "Removes a set of thresholds",
+        "description": "A removed override leaves its device to follow the profile again. Needs `Threshold.manage`.",
+        "tags": [
+          "Threshold"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "set",
+            "in": "path",
+            "required": true,
+            "description": "The set's UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true
+      }
+    },
     "/v1/organizations/{organization}/tickets": {
       "get": {
         "operationId": "ticket.index",
@@ -55169,6 +55502,25 @@
           }
         }
       },
+      "DeviceThresholds": {
+        "type": "object",
+        "required": [
+          "device_uuid",
+          "thresholds"
+        ],
+        "properties": {
+          "device_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "thresholds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveThreshold"
+            }
+          }
+        }
+      },
       "DraftConflictError": {
         "type": "object",
         "description": "409 when a device-profile draft changed since the caller read it.",
@@ -55204,6 +55556,65 @@
           "note"
         ],
         "title": "DraftInvoiceRequest"
+      },
+      "EffectiveThreshold": {
+        "type": "object",
+        "required": [
+          "parameter_uuid",
+          "parameter_key",
+          "parameter_label",
+          "set_uuid",
+          "source",
+          "kind",
+          "unit",
+          "unit_changed",
+          "definition"
+        ],
+        "properties": {
+          "parameter_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parameter_key": {
+            "type": "string"
+          },
+          "parameter_label": {
+            "type": "string"
+          },
+          "set_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "profile",
+              "device"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "numeric",
+              "values",
+              "counter"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The unit the set was written in."
+          },
+          "unit_changed": {
+            "type": "boolean",
+            "description": "The device's reading is in another unit than the set was written in."
+          },
+          "definition": {
+            "$ref": "#/components/schemas/ThresholdDefinition"
+          }
+        }
       },
       "EntityPage": {
         "type": "object",
@@ -62683,6 +63094,311 @@
           "model"
         ],
         "title": "TestAssistantConnectionRequest"
+      },
+      "ThresholdDefinition": {
+        "type": "object",
+        "required": [],
+        "properties": {
+          "ranges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThresholdRange"
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Numeric readings."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThresholdValue"
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "On/off and choice readings."
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThresholdLimit"
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Counters: use per period."
+          },
+          "hold_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "Numbers, on/off and choice readings. 300 when not given."
+          },
+          "margin": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Numbers only: the clearing margin, 0 when not given."
+          }
+        },
+        "description": "One kind's settings: `ranges` for a number, `values` for an on/off or choice reading, `limits` for a counter. With any range alerting there is a normal range, the normal ranges are next to each other and levels never fall moving away from them."
+      },
+      "ThresholdLimit": {
+        "type": "object",
+        "required": [
+          "label",
+          "level",
+          "amount",
+          "alert",
+          "period"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Unique within the set. Optional when saving (one is given), always present in answers."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "warning",
+              "critical"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Use within one period, in the reading's unit."
+          },
+          "alert": {
+            "type": "boolean"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ThresholdPeriod"
+          }
+        }
+      },
+      "ThresholdPeriod": {
+        "type": "object",
+        "required": [
+          "unit",
+          "every",
+          "anchor"
+        ],
+        "properties": {
+          "unit": {
+            "type": "string",
+            "enum": [
+              "hour",
+              "day",
+              "week",
+              "month"
+            ]
+          },
+          "every": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 366
+          },
+          "anchor": {
+            "type": "string",
+            "description": "The local date and time periods are counted from, `YYYY-MM-DDTHH:MM`, in the device's reporting time zone."
+          }
+        }
+      },
+      "ThresholdPerson": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ThresholdRange": {
+        "type": "object",
+        "required": [
+          "from",
+          "label",
+          "level",
+          "alert"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Unique within the set. Optional when saving (one is given), always present in answers."
+          },
+          "from": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Where the range starts, which belongs to it. Null only for the lowest range, given first; the others follow in ascending order."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "warning",
+              "critical"
+            ]
+          },
+          "alert": {
+            "type": "boolean",
+            "description": "Only `warning` and `critical` may alert."
+          }
+        }
+      },
+      "ThresholdSet": {
+        "type": "object",
+        "required": [
+          "uuid",
+          "profile_uuid",
+          "parameter_uuid",
+          "parameter_key",
+          "parameter_label",
+          "device_uuid",
+          "kind",
+          "unit",
+          "unit_changed",
+          "parameter_removed",
+          "definition",
+          "recipients",
+          "notify_on_clear",
+          "revision",
+          "updated_at",
+          "updated_by"
+        ],
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "profile_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parameter_uuid": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parameter_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parameter_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device_uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The device an override is for; null for the profile's set."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "numeric",
+              "values",
+              "counter"
+            ]
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reading's unit when the set was saved."
+          },
+          "unit_changed": {
+            "type": "boolean",
+            "description": "The profile's reading now has another unit; saving again confirms the values."
+          },
+          "parameter_removed": {
+            "type": "boolean",
+            "description": "The profile no longer has this reading."
+          },
+          "definition": {
+            "$ref": "#/components/schemas/ThresholdDefinition"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThresholdPerson"
+            },
+            "description": "Those of the saved recipients who can still view the organization's devices."
+          },
+          "notify_on_clear": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ThresholdPerson"
+              }
+            ]
+          }
+        },
+        "description": "An organization's thresholds for one reading of a profile, or one device's override of them (spec 048)."
+      },
+      "ThresholdValue": {
+        "type": "object",
+        "required": [
+          "value",
+          "label",
+          "level",
+          "alert"
+        ],
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "The reading's value; `true` or `false` for an on/off reading."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "warning",
+              "critical"
+            ]
+          },
+          "alert": {
+            "type": "boolean"
+          }
+        }
       },
       "TicketPriority": {
         "type": "string",

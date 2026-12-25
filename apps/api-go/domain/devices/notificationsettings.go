@@ -71,7 +71,7 @@ func UpdateNotificationSettings(r *web.Request) *web.Response {
 		return api.Message(http.StatusUnprocessableEntity, "Select at least one recipient.")
 	}
 	for _, id := range ids {
-		may, err := mayReceiveAlerts(ctx, in.OrganizationID, id)
+		may, err := MayReceiveAlerts(ctx, in.OrganizationID, id)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -192,9 +192,9 @@ func NotificationRecipients(r *web.Request) *web.Response {
 	return runtime.JSON(answer)
 }
 
-// mayReceiveAlerts is the check on each recipient: a verified member of the
+// MayReceiveAlerts is the check on each recipient of an alert: a verified member of the
 // organization who may view devices there.
-func mayReceiveAlerts(ctx context.Context, organization, user int64) (bool, error) {
+func MayReceiveAlerts(ctx context.Context, organization, user int64) (bool, error) {
 	verified, err := db.Select[bool](ctx, `select true from public.users u join public.organization_user m on m.user_id = u.id
 		where u.id = ? and u.email_verified_at is not null and m.organization_id = ?`, user, organization)
 	if err != nil || len(verified) == 0 {
