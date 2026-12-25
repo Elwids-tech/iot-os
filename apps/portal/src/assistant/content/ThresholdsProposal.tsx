@@ -107,8 +107,11 @@ function Waiting({ proposal, items }: { proposal: AssistantThresholdsProposal; i
   const { org, selected, busy, active, perform, refresh, requestId } = useAssistant()
   const forget = useForgetThresholds(org)
   const choose = items.filter((item) => item.device && item.profile.devices > 1)
-  const said = new Set(choose.map((item) => item.applies_to))
-  const [scope, setScope] = useState<Scope | undefined>(said.size === 1 ? ([...said][0] ?? undefined) : undefined)
+  // The person chooses (FR-037). Only a change to thresholds a device already has of its own
+  // starts chosen: what the assistant took them to mean does not.
+  const [scope, setScope] = useState<Scope | undefined>(
+    choose.length && choose.every((item) => item.current.device) ? "device" : undefined,
+  )
   const decide = (decision: "approve" | "reject") =>
     perform(async () => {
       try {
