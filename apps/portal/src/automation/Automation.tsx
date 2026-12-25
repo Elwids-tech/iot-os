@@ -32,7 +32,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@iot-os/ui/components/field";
-import { SwitchField } from "@iot-os/ui/components/form-fields";
+import { SwitchField, TextField } from "@iot-os/ui/components/form-fields";
 import { DraftBar } from "@iot-os/ui/components/draft-bar";
 import { InlineName } from "@iot-os/ui/components/inline-name";
 import { WorkspacePage } from "@iot-os/ui/templates/workspace-page";
@@ -1258,38 +1258,26 @@ function BindingPicker({
         }}
       />
       {binding && (
-        <Field>
-          <FieldLabel htmlFor={`fresh-${node.id}`}>
-            Reading freshness (seconds)
-          </FieldLabel>
-          <Input
-            id={`fresh-${node.id}`}
-            type="number"
-            min={1}
-            max={86400}
-            value={binding.fresh_seconds}
-            aria-describedby={hint ? `fresh-${node.id}-hint` : undefined}
-            onChange={(e) =>
-              onChange({
-                ...graph,
-                bindings: graph.bindings.map((b) =>
-                  b.role === binding.role
-                    ? { ...b, fresh_seconds: Number(e.target.value) }
-                    : b,
-                ),
-              })
-            }
-          />
-          {hint && (
-            <FieldDescription
-              id={`fresh-${node.id}-hint`}
-              role={warning ? "status" : undefined}
-              className={warning ? "text-warning" : undefined}
-            >
-              {hint}
-            </FieldDescription>
-          )}
-        </Field>
+        <TextField
+          id={`fresh-${node.id}`}
+          label="Ignore readings older than"
+          type="number"
+          unit="seconds"
+          min={1}
+          max={86400}
+          value={binding.fresh_seconds}
+          help={hint && <span role={warning ? "status" : undefined} className={warning ? "text-warning" : undefined}>{hint}</span>}
+          onChange={(e) =>
+            onChange({
+              ...graph,
+              bindings: graph.bindings.map((b) =>
+                b.role === binding.role
+                  ? { ...b, fresh_seconds: Number(e.target.value) }
+                  : b,
+              ),
+            })
+          }
+        />
       )}
     </>
   );

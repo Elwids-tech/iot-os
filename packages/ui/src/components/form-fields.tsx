@@ -12,6 +12,7 @@ import {
   FieldLabel,
 } from "@iot-os/ui/components/field"
 import { Input } from "@iot-os/ui/components/input"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@iot-os/ui/components/input-group"
 import {
   Select,
   SelectContent,
@@ -50,23 +51,34 @@ function TextField({
   help,
   error,
   optional,
+  unit,
   className,
   ...props
-}: React.ComponentProps<typeof Input> & FieldChrome) {
+}: React.ComponentProps<typeof Input> & FieldChrome & {
+  /** Shown inside the field after the value: "seconds", "°C". */
+  unit?: string
+}) {
   const generated = React.useId()
   const id = props.id ?? generated
+  const control = {
+    ...props,
+    id,
+    "aria-invalid": Boolean(error),
+    "aria-describedby": describedBy(id, help, error),
+  }
   return (
     <Field data-invalid={Boolean(error)} data-disabled={props.disabled}>
       <FieldLabel htmlFor={id} optional={optional}>
         {label}
       </FieldLabel>
-      <Input
-        {...props}
-        id={id}
-        className={className}
-        aria-invalid={Boolean(error)}
-        aria-describedby={describedBy(id, help, error)}
-      />
+      {unit ? (
+        <InputGroup className={className}>
+          <InputGroupInput {...control} />
+          <InputGroupAddon align="inline-end" className="font-normal">{unit}</InputGroupAddon>
+        </InputGroup>
+      ) : (
+        <Input {...control} className={className} />
+      )}
       {help && <FieldDescription id={id + "-help"}>{help}</FieldDescription>}
       {error && <FieldError id={id + "-error"}>{error}</FieldError>}
     </Field>

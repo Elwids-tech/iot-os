@@ -57,7 +57,10 @@ unavailable, existing graphs stay viewable but nodes cannot be added.
 Clicking a node opens its settings, with the node's name as the panel title; type
 there to rename it. Names are stored with the layout (`layout.labels`, by node ID,
 up to 80 characters), so renaming never changes the definition or needs
-activation. Clicking empty canvas or pressing Escape closes the panel; to edit
+activation. Settings read in plain words with their unit (labels, choices and order
+are in `packages/workflow-editor/src/presentation.ts`; a setting it does not know
+falls back to its key). Below them the panel lists what each input takes and where
+each output goes, and a name there opens that node. Clicking empty canvas or pressing Escape closes the panel; to edit
 another node, click it.
 
 Clicking a connection selects it. Delete or Backspace (the Mac delete key) removes
