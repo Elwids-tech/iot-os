@@ -142,7 +142,7 @@ function Editor({ workflow, diagnostics = [], outcomes }: { workflow: Workflow; 
   const [graph, setGraph] = useState(workflow)
   const [layout, setLayout] = useState<Layout>({ positions: {} })
   return (
-    <div className="p-4">
+    <div className="flex h-dvh flex-col p-4">
       <WorkflowEditor
         workflow={graph}
         layout={layout}

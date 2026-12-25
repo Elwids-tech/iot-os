@@ -62,7 +62,12 @@ another node, click it.
 
 Clicking a connection selects it. Delete or Backspace (the Mac delete key) removes
 the selected node or connection while the canvas has focus, never while a field or
-menu has it.
+menu has it. **Undo** and **Redo** also answer to ⌘Z and ⇧⌘Z, or Ctrl+Z and Ctrl+Shift+Z
+(Ctrl+Y); in a text field those keys undo the typing. Without a mouse, press Enter on
+an output port and then on an input port to connect them.
+
+The palette's groups fold, and each browser remembers which are closed; a search opens
+them all. The editor fills the height of the page.
 
 | Group | Nodes |
 | --- | --- |

@@ -98,6 +98,7 @@ import { activationUnavailableReason, isRunning, unappliedChanges } from "./acti
 import { CarriedProposal } from "../assistant/content/AutomationProposal";
 import { useAssistantActions, useAssistantEditor } from "../assistant/session";
 import { alertNodeExtras } from "./AlertMute";
+import { historyKeys, historyShortcut } from "./history-keys";
 import { ExecutionTimeline } from "./ExecutionTimeline";
 import type { RuntimeState } from "./execution-model";
 import { SimulationPanel } from "./SimulationPanel";
@@ -501,6 +502,26 @@ function Editor({ org, id }: { org: string; id: string }) {
     setFuture((f) => f.slice(1));
     setSimulation(undefined);
   };
+  // The latest undo and redo, for one listener that lasts as long as the page.
+  const shortcuts = useRef<Record<"undo" | "redo", (() => void) | undefined>>({ undo: undefined, redo: undefined });
+  useEffect(() => {
+    shortcuts.current = { undo: history.length && !busy ? undo : undefined, redo: future.length && !busy ? redo : undefined };
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const step = historyShortcut(event);
+      if (!step || event.defaultPrevented) return;
+      const target = event.target instanceof Element ? event.target : null;
+      // Text fields undo their own typing, and an open dialog or menu is not the draft, unless it is the expanded editor.
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]')) return;
+      const dialog = target?.closest('[role="dialog"], [role="alertdialog"]');
+      if (dialog && !dialog.querySelector(".workflow-editor")) return;
+      event.preventDefault();
+      shortcuts.current[step]?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   useAssistantEditor({
     uuid: saved?.uuid,
     name,
@@ -606,19 +627,19 @@ function Editor({ org, id }: { org: string; id: string }) {
         tools={<>          <div role="group" aria-label="Undo and redo" className="flex items-center">
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Undo" disabled={!history.length || busy} onClick={undo}>
+                <Button variant="ghost" size="icon-sm" aria-label="Undo" aria-keyshortcuts="Meta+Z Control+Z" disabled={!history.length || busy} onClick={undo}>
                   <Undo2Icon />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Undo</TooltipContent>
+              <TooltipContent>Undo ({historyKeys.undo})</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Redo" disabled={!future.length || busy} onClick={redo}>
+                <Button variant="ghost" size="icon-sm" aria-label="Redo" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y" disabled={!future.length || busy} onClick={redo}>
                   <Redo2Icon />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Redo</TooltipContent>
+              <TooltipContent>Redo ({historyKeys.redo})</TooltipContent>
             </Tooltip>
           </div>
 </>}
@@ -787,7 +808,7 @@ function Editor({ org, id }: { org: string; id: string }) {
               <AlertDescription>{d.message}</AlertDescription>
             </Alert>
           ))}
-        <Tabs value={tab} onValueChange={setTab}>
+        <Tabs value={tab} onValueChange={setTab} className="flex-1">
           <TabsList variant="boxed" aria-label="Workflow views">
             <TabsTrigger value="editor">Editor</TabsTrigger>
             <TabsTrigger value="simulation">Simulation</TabsTrigger>

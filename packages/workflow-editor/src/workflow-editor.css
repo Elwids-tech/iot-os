@@ -25,11 +25,11 @@
   flex: 1;
   min-height: 0;
   --xy-background-color: var(--workflow-surface);
-  --xy-edge-stroke: var(--muted-foreground);
-  --xy-edge-stroke-width: 2.5;
-  --xy-edge-stroke-selected: var(--primary);
+  --xy-edge-stroke: var(--edge-color);
+  --xy-edge-stroke-width: 1.75;
+  --xy-edge-stroke-selected: var(--edge-color);
   --xy-connectionline-stroke: var(--primary);
-  --xy-connectionline-stroke-width: 3;
+  --xy-connectionline-stroke-width: 2;
   --xy-selection-background-color: color-mix(
     in srgb,
     var(--primary) 12%,
@@ -153,13 +153,51 @@
   right: -0.5px;
 }
 .workflow-node .react-flow__handle:hover,
-.workflow-node .react-flow__handle.connectingto {
+.workflow-node .react-flow__handle.connectingto,
+.workflow-node .react-flow__handle.clickconnecting {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--node-accent) 25%, transparent);
 }
+/* A connection's line and arrowhead share one colour; the later state wins. */
+.workflow-canvas .react-flow__edge {
+  --edge-color: color-mix(in srgb, var(--muted-foreground) 80%, var(--workflow-surface));
+}
+.workflow-canvas .react-flow__edge-path {
+  stroke: var(--edge-color);
+  stroke-linecap: round;
+  transition: stroke 120ms;
+}
+.workflow-edge-arrow {
+  fill: var(--edge-color);
+  stroke: var(--edge-color);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: fill 120ms, stroke 120ms;
+}
+/* The dashes that run along an active line stay off its arrowhead. */
+.workflow-canvas .react-flow__edge.animated .workflow-edge-arrow {
+  stroke-dasharray: none;
+  animation: none;
+}
+.workflow-canvas .react-flow__edge:hover {
+  --edge-color: var(--foreground);
+}
+.workflow-canvas .react-flow__edge.workflow-edge-active {
+  --edge-color: var(--success);
+}
+.workflow-canvas .react-flow__edge.workflow-edge-connected,
+.workflow-canvas .react-flow__edge.selected,
+.workflow-canvas .react-flow__edge:focus-visible {
+  --edge-color: var(--primary);
+}
 .workflow-canvas .workflow-edge-connected .react-flow__edge-path,
-.workflow-canvas .react-flow__edge.selected .react-flow__edge-path {
-  stroke: var(--primary);
-  stroke-width: 3.5;
+.workflow-canvas .react-flow__edge.selected .react-flow__edge-path,
+.workflow-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke-width: 2.5;
+}
+.workflow-node .react-flow__handle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
 }
 .workflow-canvas .react-flow__attribution {
   background: var(--card);
@@ -196,13 +234,14 @@
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
   gap: 16px;
-  height: max(560px, calc(100dvh - 285px));
-  max-height: 1000px;
+  /* Fills a host that is a flex column; the basis keeps a long palette scrolling in its own list. */
+  flex: 1 1 500px;
+  min-height: 500px;
+  grid-template-rows: minmax(0, 1fr);
 }
 .workflow-editor[data-expanded="true"] .workflow-workspace {
-  height: calc(100dvh - 115px);
+  flex-basis: 400px;
   min-height: 400px;
-  max-height: none;
 }
 .workflow-palette {
   min-height: 0;
@@ -212,11 +251,20 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 20px;
+  gap: 8px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-bottom: 12px;
+}
+.workflow-palette-group {
+  flex-shrink: 0;
+}
+.workflow-palette-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 8px;
 }
 .workflow-palette-node {
   width: 100%;
@@ -256,8 +304,7 @@
   .workflow-editor[data-expanded="true"] .workflow-workspace {
     display: flex;
     flex-direction: column;
-    height: auto;
-    max-height: none;
+    flex: none;
   }
   .workflow-palette {
     height: 260px;
@@ -393,10 +440,6 @@
   border-radius: var(--radius-xs);
   background: var(--outcome);
 }
-.workflow-canvas .workflow-edge-active .react-flow__edge-path {
-  stroke: var(--success);
-}
-
 /* Hosts can hide the palette (e.g. while simulating) to give the canvas its width. */
 .workflow-workspace[data-palette="false"] > .workflow-palette {
   display: none;

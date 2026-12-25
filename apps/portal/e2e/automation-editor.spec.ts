@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
 
-// Muting an automation's alert from its node (spec 047), against a mocked API.
+// The automation editor against a mocked API: muting an alert from its node (spec 047), and the keyboard.
 const org = "28b842d4-dbe9-44b7-a82f-8409bf31401a"
 const flow = "28b842d4-dbe9-44b7-a82f-8409bf314a01"
 const base = `/organizations/${org}/automation`
@@ -86,7 +86,7 @@ test("the bell on the alert node mutes and unmutes at once, keeping unsaved edit
   await page.goto(`${base}/${flow}`)
   const node = page.locator('.react-flow__node[data-id="tell"]')
   await expect(node).toBeVisible()
-  await expect(page.locator('.react-flow__node[data-id="note"]').getByRole("button")).toHaveCount(0)
+  await expect(page.locator('.react-flow__node[data-id="note"]').getByRole("button", { name: /mute/i })).toHaveCount(0)
 
   // An unsaved edit, which muting must leave alone.
   const name = page.getByRole("textbox", { name: "Name", exact: true })
@@ -128,7 +128,7 @@ test("somebody who may not activate sees the mute without the bell, and the list
   await page.goto(`${base}/${flow}`)
   const node = page.locator('.react-flow__node[data-id="tell"]')
   await expect(node.getByText("Muted", { exact: true })).toBeVisible()
-  await expect(node.getByRole("button")).toHaveCount(0)
+  await expect(node.getByRole("button", { name: /mute/i })).toHaveCount(0)
   await page.goto(base)
   await expect(page.getByRole("row", { name: /Cold room/ }).getByText("Alert muted")).toBeVisible()
   await axe(page)
@@ -143,4 +143,81 @@ test("a refused mute says why and changes nothing", async ({ page }) => {
   await page.getByRole("menuitem", { name: "Until I unmute" }).click()
   await expect(page.getByText("The automation is archived.")).toBeVisible()
   await expect(node.getByRole("button", { name: "Mute this alert" })).toBeVisible()
+})
+
+test("nodes are connected and changes undone from the keyboard", async ({ page }) => {
+  const state = await setup(page)
+  await page.goto(`${base}/${flow}`)
+  const edges = page.locator(".react-flow__edge")
+  await expect(edges).toHaveCount(2)
+  await expect(page.getByText("keyboard editing")).toHaveCount(0)
+
+  // A connection is removed with Delete, and comes back.
+  const toNote = page.getByRole("group", { name: "Connection from when to note" })
+  await toNote.focus()
+  await page.keyboard.press("Enter")
+  await page.keyboard.press("Delete")
+  await expect(edges).toHaveCount(1)
+  await page.keyboard.press("Control+z")
+  await expect(edges).toHaveCount(2)
+  await page.keyboard.press("Control+Shift+z")
+  await expect(edges).toHaveCount(1)
+  await page.keyboard.press("Meta+z")
+  await expect(edges).toHaveCount(2)
+  await page.keyboard.press("Control+y")
+  await expect(edges).toHaveCount(1)
+
+  // Joined again port to port, without selecting a node on the way.
+  await page.getByRole("button", { name: /^When: output out/ }).focus()
+  await page.keyboard.press("Enter")
+  await page.getByRole("button", { name: /^Note: input in/ }).focus()
+  await page.keyboard.press("Enter")
+  await expect(toNote).toBeAttached()
+  await expect(edges).toHaveCount(2)
+  await expect(page.locator('.workflow-node[data-selected="true"]')).toHaveCount(0)
+
+  // In a text field the keys are the field's own.
+  await page.getByRole("textbox", { name: "Name", exact: true }).focus()
+  await page.keyboard.press("Control+z")
+  await expect(edges).toHaveCount(2)
+
+  // The expanded editor is a dialog, and undoes too.
+  await page.getByRole("button", { name: "Expand editor" }).click()
+  await expect(page.getByRole("dialog")).toBeVisible()
+  await page.keyboard.press("Control+z")
+  await expect(page.getByRole("dialog").locator(".react-flow__edge")).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await axe(page)
+  expect(state.errors).toEqual([])
+})
+
+test("node groups fold and stay folded, and the editor fills the page", async ({ page }) => {
+  const state = await setup(page)
+  await page.setViewportSize({ width: 1440, height: 1200 })
+  await page.goto(`${base}/${flow}`)
+  const group = page.getByRole("button", { name: "Actions", exact: true })
+  const alert = page.locator(".workflow-palette").getByRole("button", { name: /^Alert/ })
+  await expect(alert).toBeVisible()
+  await group.click()
+  await expect(group).toHaveAttribute("aria-expanded", "false")
+  await expect(alert).toHaveCount(0)
+  await page.reload()
+  await expect(group).toHaveAttribute("aria-expanded", "false")
+  // A search looks inside closed groups.
+  await page.getByRole("textbox", { name: "Search nodes" }).fill("alert")
+  await expect(alert).toBeVisible()
+  await page.getByRole("textbox", { name: "Search nodes" }).fill("")
+  await expect(alert).toHaveCount(0)
+
+  const space = () => page.locator(".workflow-workspace").evaluate((element) => ({
+    under: document.documentElement.clientHeight - element.getBoundingClientRect().bottom,
+    scroll: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+  }))
+  for (const height of [1200, 860]) {
+    await page.setViewportSize({ width: 1440, height })
+    await expect.poll(async () => { const { under, scroll } = await space(); return `${under >= 0 && under <= 32} ${scroll <= 0} (${under}, ${scroll})` }).toMatch(/^true true/)
+  }
+  await axe(page)
+  expect(state.errors).toEqual([])
 })
