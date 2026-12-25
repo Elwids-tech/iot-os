@@ -2284,6 +2284,22 @@
     "connection.activityMine": {
       "contract": "sha256:d792d73ee1a440d163b29a86e0df80b36545969a0c1fb24c6401ab47fd87634f",
       "ported_in": "565"
+    },
+    "threshold.index": {
+      "contract": "sha256:5fd1054e7b560b03243cd905f336a75f611c1405b8a8724b16b47067592d3fab",
+      "ported_in": "048"
+    },
+    "threshold.save": {
+      "contract": "sha256:72410f9f6dc869a9f87b6cdb07a59cfc6f063233abe5df2bbad79bb528068416",
+      "ported_in": "048"
+    },
+    "threshold.effective": {
+      "contract": "sha256:911463f0924838ffbd6c27ffd4cd02064d51968f545bc0de33c6813514d500f8",
+      "ported_in": "048"
+    },
+    "threshold.destroy": {
+      "contract": "sha256:cfe9ad46dc106f2e38a1492c888cc1e84b7a809bff7b50fd23bdc8a2f953b702",
+      "ported_in": "048"
     }
   }
 }

@@ -47,6 +47,7 @@ const permissionLabels: Record<string, string> = {
   "Device.activate": "Activate and deactivate devices",
   "Device.command": "Send device commands",
   "Device.move": "Move devices to another organization",
+  "Threshold.manage": "Manage reading thresholds",
   "Workflow.view": "View automations",
   "Workflow.manage": "Edit automations",
   "Workflow.activate": "Activate automations",

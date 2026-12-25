@@ -57,6 +57,7 @@ import type {
   WaitingInvoice,
 } from "./billing"
 import { connection } from "./connection"
+import type { DeviceThresholds, ThresholdSet, ThresholdSetInput } from "./thresholds"
 import type { OrganizationSecurity, PasskeyEndpoints, SecuritySettings, TwoStepAnswer, TwoStepMethod, TwoStepSetup } from "./security"
 import type { SignUpConfig, SignUpConfirmation, SignUpInput, SignUpLinkProblem, SignUpQuery, SignUpRecord, SignUpSettings, SignUpSettingsValues, SignUpStatus } from "./sign-up"
 export * from "./dashboards"
@@ -77,6 +78,7 @@ export * from "./billing"
 export * from "./branding"
 export * from "./activity"
 export * from "./entities"
+export * from "./thresholds"
 export type * from "./security"
 export type * from "./sign-up"
 
@@ -863,6 +865,31 @@ export class ApiClient {
       method: "POST",
       body: JSON.stringify(input),
     })
+  }
+
+  /** The threshold sets of an organization, of one profile or one device's overrides. */
+  thresholds(org: string, query: { profile?: string; device?: string } = {}): Promise<ThresholdSet[]> {
+    const parameters = new URLSearchParams()
+    if (query.profile) parameters.set("profile", query.profile)
+    if (query.device) parameters.set("device", query.device)
+    const search = parameters.toString()
+
+    return this.data<ThresholdSet[]>(this.thresholdsPath(org) + (search ? `?${search}` : ""))
+  }
+  /** What applies to each reading of up to 100 devices. */
+  effectiveThresholds(org: string, devices: string[], signal?: AbortSignal): Promise<DeviceThresholds[]> {
+    const parameters = new URLSearchParams({ devices: devices.join(",") })
+
+    return this.data<DeviceThresholds[]>(`${this.thresholdsPath(org)}/effective?${parameters}`, "GET", undefined, signal)
+  }
+  saveThresholds(org: string, input: ThresholdSetInput): Promise<ThresholdSet> {
+    return this.data<ThresholdSet>(this.thresholdsPath(org), "PUT", input)
+  }
+  async deleteThresholds(org: string, set: string): Promise<void> {
+    await this.request(`${this.thresholdsPath(org)}/${encodeURIComponent(set)}`, { method: "DELETE" })
+  }
+  private thresholdsPath(org: string) {
+    return `/api/v1/organizations/${encodeURIComponent(org)}/thresholds`
   }
 
   runtimeStatus(org: string) {

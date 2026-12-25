@@ -48,3 +48,26 @@ func Test_v1_admin_organization_deletion(t *testing.T) {
 	}
 	organizationEffects(t, client, "platform-deletion.effects")
 }
+
+// Threshold sets need nothing from an organization's deletion (spec 048): each belongs
+// to a device profile, which keeps the organization until it is deleted, and goes with
+// its profile, an override with its device too.
+func Test_threshold_sets_go_with_their_profile_and_device(t *testing.T) {
+	s := newThresholds(t)
+	s.save(s.warmRanges(0, nil))
+	s.save(s.warmRanges(0, func(body map[string]any) { body["device"] = coldRoomTwo }))
+	count := func() int { return value[int](t, s.client, `select count(*) from public.threshold_sets`) }
+
+	exec(t, s.client, `delete from public.device_configurations where device_id = (select id from public.devices where uuid = ?::uuid)`, coldRoomTwo)
+	exec(t, s.client, `delete from public.devices where uuid = ?::uuid`, coldRoomTwo)
+	if left := count(); left != 2 {
+		t.Errorf("%d sets after the device, want the profile's and Harbour Shop's", left)
+	}
+	// Its versions, which keep a profile themselves, first.
+	exec(t, s.client, `delete from public.device_configurations where device_id = (select id from public.devices where uuid = ?::uuid)`, harbourRoom)
+	exec(t, s.client, `delete from public.device_profile_artifacts where device_profile_id = (select id from public.device_profiles where uuid = ?::uuid)`, harbourProfile)
+	exec(t, s.client, `delete from public.device_profiles where uuid = ?::uuid`, harbourProfile)
+	if left := count(); left != 1 {
+		t.Errorf("%d sets after the profile, want the other profile's", left)
+	}
+}

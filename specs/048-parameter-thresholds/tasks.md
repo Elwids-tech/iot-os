@@ -42,21 +42,21 @@ affected containers and check the running app.
 
 - [x] T001 Write spec, plan, research, data model, contracts, quickstart and tasks in specs/048-parameter-thresholds/
 - [x] T002 Write docs/adr/ADR-074-parameter-thresholds.md and index it in docs/adr/README.md
-- [ ] T003 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges PR 0
+- [x] T003 Run `python3 tooling/docs/check_links.py`; the owner reviews and merges PR 0
 
 ## Phase 2: Foundational (PR 1, API: sets and permission)
 
 **Goal**: thresholds can be saved, read and removed. Blocks every later phase.
 
-- [ ] T004 [P] Tests for the rules of data-model.md: exactly one range with `from: null`, others ascending and different, a normal range when any alerts, normal ranges next to each other, levels never falling away from them, only warning and critical alerting, at most 10 ranges, 50 values and 10 limits, `hold_seconds` 0 to 86,400, `margin` 0 or more, `period.every` 1 to 366, a period longer than retention, in apps/api-go/domain/thresholds/definition_internal_test.go
-- [ ] T005 [P] Tests `Test_v1_...` for list, save (409 on a stale `revision`), override, delete and effective read of up to 100 devices; another organization answers 404, a member without `Threshold.manage` cannot write, without `Device.view` cannot read, in apps/api-go/tests/feature/thresholds_test.go
-- [ ] T006 [P] Test that every role and person with `Device.manage` gets `Threshold.manage`, within an organization's ceiling, in apps/api-go/tests/feature/threshold_permissions_test.go
-- [ ] T007 Migration for `threshold_sets` (unique per organization and parameter without a device, and per organization, parameter and device) and the grant of `Threshold.manage`, a new file in apps/api-go/database/platform/ listed in apps/api-go/database/platform/platform.go
-- [ ] T008 [P] `Threshold.manage` in apps/api-go/domain/authorization/authorization.go and permissions.go, apps/api-go/domain/administration/defaultroles.go and packages/ui/src/lib/permission-labels.ts
-- [ ] T009 Definitions of the three kinds, the kind from the parameter's data type and counter kind, and the rules, in apps/api-go/domain/thresholds/definition.go
-- [ ] T010 Save, read, delete and the effective read (device override, else profile), with the unit check and activity log entries, in apps/api-go/domain/thresholds/sets.go and effective.go, and apps/api-go/domain/audit/catalogue_list.go
-- [ ] T011 Operations in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/thresholds.ts
-- [ ] T012 [P] Add the tables to apps/api-go/domain/administration/platformdeletion.go and apps/api-go/tests/feature/platform_deletion_test.go
+- [x] T004 [P] Tests for the rules of data-model.md: exactly one range with `from: null`, others ascending and different, a normal range when any alerts, normal ranges next to each other, levels never falling away from them, only warning and critical alerting, at most 10 ranges, 50 values and 10 limits, `hold_seconds` 0 to 86,400, `margin` 0 or more, `period.every` 1 to 366, a period longer than retention, in apps/api-go/domain/thresholds/definition_internal_test.go
+- [x] T005 [P] Tests `Test_v1_...` for list, save (409 on a stale `revision`), override, delete and effective read of up to 100 devices; another organization answers 404, a member without `Threshold.manage` cannot write, without `Device.view` cannot read, in apps/api-go/tests/feature/thresholds_test.go
+- [x] T006 [P] Test that every role and person with `Device.manage` gets `Threshold.manage`, within an organization's ceiling, in apps/api-go/tests/feature/threshold_permissions_test.go
+- [x] T007 Migration for `threshold_sets` (unique per organization and parameter without a device, and per organization, parameter and device) and the grant of `Threshold.manage`, a new file in apps/api-go/database/platform/ listed in apps/api-go/database/platform/platform.go
+- [x] T008 [P] `Threshold.manage` in apps/api-go/domain/authorization/authorization.go and permissions.go, apps/api-go/domain/administration/defaultroles.go (unchanged: the administrator takes the whole ceiling) and packages/ui/src/lib/permission-labels.ts
+- [x] T009 Definitions of the three kinds, the kind from the parameter's data type and counter kind, and the rules, in apps/api-go/domain/thresholds/definition.go
+- [x] T010 Save, read, delete and the effective read (device override, else profile), with the unit check and activity log entries, in apps/api-go/domain/thresholds/sets.go and effective.go, and apps/api-go/domain/audit/catalogue_list.go
+- [x] T011 Operations in contracts/openapi/openapi.json, apps/api-go/routes/api.go and packages/api-client/src/thresholds.ts
+- [x] T012 [P] Add the tables to apps/api-go/domain/administration/platformdeletion.go and apps/api-go/tests/feature/platform_deletion_test.go (`platformdeletion.go` unchanged: a set belongs to a profile, which blocks the deletion, and goes with it)
 
 **Checkpoint**: sets round-trip through the API; nothing else changes.
 

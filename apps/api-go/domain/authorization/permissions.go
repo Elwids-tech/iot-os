@@ -12,7 +12,7 @@ var All = []Permission{
 	{"Role.view-any", "Role"}, {"Role.view", "Role"}, {"Role.create", "Role"}, {"Role.update", "Role"}, {"Role.delete", "Role"}, {"Role.restore", "Role"}, {"Role.force-delete", "Role"},
 	{"DeviceProfile.view-any", "DeviceProfile"}, {"DeviceProfile.view", "DeviceProfile"}, {"DeviceProfile.create", "DeviceProfile"}, {"DeviceProfile.update", "DeviceProfile"}, {"DeviceProfile.delete-draft", "DeviceProfile"}, {"DeviceProfile.validate", "DeviceProfile"}, {"DeviceProfile.publish", "DeviceProfile"},
 	{"TransportBinding.manage", "DeviceProfile"},
-	{"Device.view", "Device"}, {"Device.manage", "Device"}, {"Device.manage-connections", "Device"}, {"Device.activate", "Device"}, {"Device.move", "Device"},
+	{"Device.view", "Device"}, {"Device.manage", "Device"}, {"Device.manage-connections", "Device"}, {"Device.activate", "Device"}, {"Device.move", "Device"}, {"Threshold.manage", "Device"},
 	{"Device.command", "Control"}, {"Device.release-override", "Control"},
 	{"Adapter.write-access", "Control"},
 	{"Workflow.view", "Workflow"}, {"Workflow.manage", "Workflow"}, {"Workflow.activate", "Workflow"},

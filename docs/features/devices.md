@@ -842,6 +842,7 @@ name, `search` by name or slug, `page`, `per_page`).
 | `Device.move` | Move devices to another organization of the billing account; needed in both | Admin |
 | `Adapter.write-access` | Give a connection to a building's server its write sign-in, and turn its writing on or off (spec 040) | Admin |
 | `Device.release-override` | Release an [override](#overrides) somebody else made (spec 040) | Admin |
+| `Threshold.manage` | Set and remove the [thresholds](../../specs/048-parameter-thresholds/spec.md) of a profile's readings and of one device, over the API for now; given to whoever held `Device.manage` (spec 048) | Admin |
 
 `Device.command`, `Adapter.write-access` and `Device.release-override` are listed
 under **Control** on the role page. No built-in role but the organization
