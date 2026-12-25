@@ -128,6 +128,22 @@ tools, runs) and [`domain/help`](../../apps/api-go/domain/help); portal
 [`src/assistant`](../../apps/portal/src/assistant), [`src/help`](../../apps/portal/src/help);
 guides [`resources/help`](../../apps/api-go/resources/help).
 
+### Thresholds from the conversation
+
+`read_thresholds` reads a profile's [thresholds](dashboards.md), and a device's own.
+`propose_thresholds` proposes them for up to 20 readings of numbers, on/off and choice
+kinds; counters' usage limits are not offered yet. Nothing is saved by the tool or by
+saying yes: a card shows each range with its name and colour, what it is based on, what it
+replaces and which devices it affects, and the person chooses **Save thresholds** or
+**Discard**. Saving checks `Threshold.manage` and the revision that was read at that moment,
+through the same rules as the editor; a set that changed meanwhile is refused and the
+proposal withdrawn. For a tagged device whose profile has others, the person chooses the
+device or the profile. A proposal keeps who is told and which ranges alert as they were.
+
+The tools are offered in general, device profile and onboarding work
+([`thresholdtools.go`](../../apps/api-go/domain/assistant/thresholdtools.go),
+[`ThresholdsProposal.tsx`](../../apps/portal/src/assistant/content/ThresholdsProposal.tsx)).
+
 ### Shown on the page
 
 A guide can hold tours: ordered steps, each with a page and a control on it. The assistant

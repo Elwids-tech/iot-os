@@ -70,7 +70,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.devices.*", "array:device_uuid,device_name"},
 		{"widgets.*.config.devices.*.device_uuid", "required|uuid"},
 		{"widgets.*.config.devices.*.device_name", "sometimes|string|max:255"},
-		{"widgets.*.config.sources.*", "array:device_uuid,parameter_uuid,device_name,label,unit,data_type,format,display_widget,precision,color,base,thresholds,state_colors,shorten"},
+		{"widgets.*.config.sources.*", "array:device_uuid,parameter_uuid,device_name,label,unit,data_type,format,display_widget,precision,color,base,thresholds,state_colors,shorten,follow_thresholds,range_colors"},
 		{"widgets.*.config.sources.*.device_uuid", "required|uuid"},
 		{"widgets.*.config.sources.*.parameter_uuid", "required|uuid"},
 		{"widgets.*.config.sources.*.device_name", "sometimes|string|max:255"},
@@ -81,6 +81,11 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.sources.*.display_widget", "nullable|string|max:100"},
 		{"widgets.*.config.sources.*.precision", "nullable|integer|between:0,10"},
 		{"widgets.*.config.sources.*.shorten", "sometimes|boolean"},
+		{"widgets.*.config.sources.*.follow_thresholds", "sometimes|boolean"},
+		{"widgets.*.config.sources.*.range_colors", "sometimes|array|max:50"},
+		{"widgets.*.config.sources.*.range_colors.*", "array:key,color"},
+		{"widgets.*.config.sources.*.range_colors.*.key", "required|string|max:191"},
+		{"widgets.*.config.sources.*.range_colors.*.color", "required|" + hexColour},
 		{"widgets.*.config.sources.*.color", "required|" + hexColour},
 		{"widgets.*.config.sources.*.base", "required|array:label,color"},
 		{"widgets.*.config.sources.*.base.label", "required|string|max:80"},
@@ -612,6 +617,15 @@ func checkSource(path, kind string, source *php.Object, devices map[string]board
 		} else {
 			source.Delete("shorten")
 		}
+	}
+	// Following the reading's thresholds is for panels that draw them; the ranges are
+	// then never stored, only the colours this panel gives their levels (spec 048).
+	if follow, found := source.Get("follow_thresholds"); found && filterBoolean(follow) && isOneOf(kind, "status", "timeseries", "gauge", "table", "state_history") {
+		source.Set("follow_thresholds", true)
+		source.Set("thresholds", php.List{})
+	} else {
+		source.Delete("follow_thresholds")
+		source.Delete("range_colors")
 	}
 	thresholds, _ := php.ObjectOf(get(source, "thresholds"))
 	if !numeric && (len(thresholds.Keys) > 0 || kind == "timeseries") {

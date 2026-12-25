@@ -8,7 +8,8 @@ and rules: [contracts](contracts), [data model](data-model.md).
 ## 1. Thresholds and panels (stories 1, 6, 7)
 
 Set warning 5 and critical 8 on the temperature from the profile page. Add a Stat and a time
-series panel for both devices; both show the ranges. Recolour warning on one panel. Change 5
+series panel for both devices; both show the ranges. Give a range its own name and colour,
+then recolour it on one panel. Change 5
 to 6 and watch the open dashboard follow within a minute. Override one device. Open an older
 dashboard: unchanged.
 

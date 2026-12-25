@@ -106,6 +106,8 @@ export type Organization = {
     administration?: AdministrationCapabilities
     device_profiles?: DeviceProfileCapabilities
     devices?: DeviceCapabilities
+    /** Thresholds on readings (spec 048); seeing them needs `devices.view`. Older payloads omit it. */
+    thresholds?: { manage: boolean }
     /** The entity hierarchy (spec 009). Older payloads omit it. */
     entities?: import("./entities").EntityCapabilities
     /** Dashboard permissions of their own. Older payloads omit it. */
@@ -3310,6 +3312,8 @@ export class ApiClient {
       decision: "approve" | "reject"
       content_hash: string
       request_id: string
+      /** For thresholds of a tagged device: that device alone, or its whole profile. */
+      scope?: "device" | "profile"
     },
   ) {
     return this.data<{

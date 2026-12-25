@@ -66,17 +66,17 @@ affected containers and check the running app.
 
 **Independent Test**: [quickstart](quickstart.md) 1.
 
-- [ ] T013 [P] [US1] Tests that a following source resolves thresholds into `base` and `thresholds` with level and override colours, per device, and that a source without the flag is unchanged, in apps/portal/src/dashboards/thresholds.test.ts
-- [ ] T014 [P] [US1] Server tests that `follow_thresholds` and `level_colors` (`normal`, `warning`, `critical`, six digit colours) are kept, and dropped by types without colours, in apps/api-go/domain/dashboards/definition_internal_test.go
-- [ ] T015 [US1] Both keys in apps/api-go/domain/dashboards/definition.go, apps/portal/src/dashboards/importExport.ts and packages/api-client/src/dashboards.ts (FR-019)
-- [ ] T016 [US1] Batched effective read, asked again every 45 s and on Refresh, and the one resolving function, in apps/portal/src/dashboards/thresholds.ts
-- [ ] T017 [US1] Use it in apps/portal/src/dashboards/StatusPanel.tsx, ReadoutPanels.tsx, TimeSeriesPanel.tsx and StateHistoryPanel.tsx
-- [ ] T018 [US1] The thresholds editor (ranges or values, label, level), reusable, in apps/portal/src/thresholds/ThresholdEditor.tsx, with a story for any new kit part in apps/storybook
-- [ ] T019 [US1] A **Thresholds** tab of the profile page, with the readings on the left and the editor beside them, in apps/portal/src/thresholds/ProfileThresholds.tsx and apps/portal/src/profiles/ProfileWorkspace.tsx
-- [ ] T020 [US6] Device page: a **Thresholds** column in Latest measurements, a card with **Use different values** and **Follow the profile**, in apps/portal/src/thresholds/DeviceThresholds.tsx and apps/portal/src/devices/DeviceOverview.tsx
-- [ ] T021 [US1] Panel editor: follow the parameter or own colours, the level colour overrides, and the ranges read only without `Threshold.manage`, in apps/portal/src/dashboards/PanelEditor.tsx; new panels of a parameter with thresholds follow by default (FR-013)
-- [ ] T022 [US1] Browser test with axe in apps/portal/e2e/thresholds.spec.ts; an older dashboard renders as before (SC-005)
-- [ ] T023 [US1] Document thresholds in docs/features/dashboards.md, docs/features/devices.md and apps/api-go/resources/help/dashboards.md
+- [x] T013 [P] [US1] Tests that a following source resolves thresholds into `base` and `thresholds` with level and override colours, per device, and that a source without the flag is unchanged, in apps/portal/src/dashboards/thresholds.test.ts
+- [x] T014 [P] [US1] Server tests that `follow_thresholds` and `level_colors` (`normal`, `warning`, `critical`, six digit colours) are kept, and dropped by types without colours, in apps/api-go/domain/dashboards/definition_internal_test.go
+- [x] T015 [US1] Both keys in apps/api-go/domain/dashboards/definition.go, apps/portal/src/dashboards/importExport.ts and packages/api-client/src/dashboards.ts (FR-019)
+- [x] T016 [US1] Batched effective read, asked again every 45 s and on Refresh, and the one resolving function, in apps/portal/src/dashboards/thresholds.ts
+- [x] T017 [US1] Use it for every panel at once, in `PanelBody` of apps/portal/src/dashboards/registry.tsx
+- [x] T018 [US1] The thresholds editor (Grafana's list for numbers and value mappings for states: name and colour, with Normal, Warning and Critical presets in the kit's colour picker), reusable, in apps/portal/src/thresholds/ThresholdEditor.tsx, with a story for any new kit part in apps/storybook
+- [x] T019 [US1] A **Thresholds** tab of the profile page, with the readings on the left and the editor beside them, in apps/portal/src/thresholds/ProfileThresholds.tsx and apps/portal/src/profiles/ProfileWorkspace.tsx
+- [x] T020 [US6] Device page: a **Thresholds** column in Latest measurements, a card with **Use different values** and **Follow the profile**, in apps/portal/src/thresholds/DeviceThresholds.tsx and apps/portal/src/devices/DeviceOverview.tsx
+- [x] T021 [US1] Panel editor: follow the parameter or own colours, the level colour overrides, and the ranges read only without `Threshold.manage`, in apps/portal/src/dashboards/PanelEditor.tsx; new panels of a parameter with thresholds follow by default (FR-013)
+- [x] T022 [US1] Browser test with axe in apps/portal/e2e/thresholds.spec.ts; an older dashboard renders as before (SC-005)
+- [x] T023 [US1] Document thresholds in docs/features/dashboards.md, docs/features/devices.md and apps/api-go/resources/help/dashboards.md
 
 **Checkpoint**: usable with no alerting.
 
@@ -128,7 +128,7 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 
 - [ ] T044 [P] [US2] Preview tests: counts equal the evaluator's on stored readings, at most 50 devices, `truncated` and `history_from`, in services/runtime/internal/thresholds/preview_test.go and apps/api-go/tests/feature/thresholds_preview_test.go
 - [ ] T045 [US2] `POST /internal/thresholds/preview` in services/runtime/internal/thresholds/preview.go and app/http.go, and `POST thresholds/preview` in apps/api-go/domain/thresholds/preview.go with its contract
-- [ ] T046 [US2] [US4] **Alert** per range or value, hold time, clearing margin, in-force status and the preview in apps/portal/src/thresholds/ThresholdEditor.tsx
+- [ ] T046 [US2] [US4] **Alert** per range or value with its level (which alert it raises; the editor does not ask before this, so free colours are stored as normal), hold time, clearing margin, in-force status and the preview in apps/portal/src/thresholds/ThresholdEditor.tsx
 - [ ] T047 [US2] Threshold alerts in apps/portal/src/alerts/Alerts.tsx, AlertDetail.tsx and model.ts: level, the boundary crossed, history, the reading around it; no longer treated as a connectivity alert
 - [ ] T048 [US2] Browser test in apps/portal/e2e/thresholds.spec.ts and alerts.spec.ts
 - [ ] T049 [US2] Document in docs/features/alerts.md, apps/api-go/resources/help/alerts.md and a new help guide `thresholds.md` with apps/api-go/resources/help/contexts.json
@@ -175,12 +175,12 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 
 **Independent Test**: quickstart 5, the assistant part.
 
-- [ ] T068 [P] [US8] Tests: tools in general, onboarding and profile subjects; a proposal saves nothing; apply needs `Threshold.manage` and a current revision; scope `profile` or `device`; no stored reading while readings are off; in apps/api-go/tests/feature/assistant_thresholds_test.go and assistant_general_replies_test.go
-- [ ] T069 [US8] `read_thresholds` and `propose_thresholds` in apps/api-go/domain/assistant/thresholdtools.go, registered in replies.go, activity labels in activity.go
-- [ ] T070 [US8] Proposal section `thresholds`, decided before the subject scope checks, with scope, in apps/api-go/domain/assistant/proposals.go
-- [ ] T071 [US8] Instructions in general_prompt.txt, onboarding_prompt.txt, profile_prompt.txt and switching.go; supplied values count as allowed figures in figures.go
-- [ ] T072 [US8] The card with ranges, recipients, scope and the preview the portal asks for itself, in apps/portal/src/assistant/content/ThresholdsProposal.tsx; keep it out of ProfileSections.tsx
-- [ ] T073 [US8] Browser test in apps/portal/e2e/assistant.spec.ts; docs/features/assistant.md, apps/api-go/resources/help/assistant.md; a set of recorded requests
+- [ ] T068 [P] [US8] Tests: tools in general, onboarding and profile subjects; a proposal saves nothing; apply needs `Threshold.manage` and a current revision; scope `profile` or `device`; no stored reading while readings are off; in apps/api-go/tests/feature/assistant_thresholds_test.go and assistant_general_replies_test.go (Done except a test that readings stay unread while they are off: the measurement tools already hold that.)
+- [x] T069 [US8] `read_thresholds` and `propose_thresholds` in apps/api-go/domain/assistant/thresholdtools.go, registered in replies.go, activity labels in activity.go
+- [x] T070 [US8] Proposal section `thresholds`, decided before the subject scope checks, with scope, in apps/api-go/domain/assistant/proposals.go
+- [ ] T071 [US8] Instructions in general_prompt.txt, onboarding_prompt.txt, profile_prompt.txt and switching.go; supplied values count as allowed figures in figures.go (Done as one paragraph appended in replies.go where the tools are offered, so the other prompts and their recorded requests are unchanged; proposed figures reach the check through the tool results.)
+- [ ] T072 [US8] The card with ranges, recipients, scope and the preview the portal asks for itself, in apps/portal/src/assistant/content/ThresholdsProposal.tsx; keep it out of ProfileSections.tsx (Card done. Recipients and the preview wait for alerting (PRs 4 to 8).)
+- [ ] T073 [US8] Browser test in apps/portal/e2e/assistant.spec.ts; docs/features/assistant.md, apps/api-go/resources/help/assistant.md; a set of recorded requests (Browser test and docs done. The recorded requests against a live model are left.)
 
 ## Phase 13: US9 (PR 12, offers)
 

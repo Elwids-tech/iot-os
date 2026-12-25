@@ -114,6 +114,10 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 		if a.conversation.Scope == "help" {
 			agent.Tools = slices.Concat(agent.Tools, readingToolsOf(a), viewToolsOf(a), dashboardToolsOf(a))
 		}
+		if a.conversation.Scope != "automation" {
+			agent.Tools = append(agent.Tools, thresholdToolsOf(a)...)
+			agent.Instructions = andAlso(agent.Instructions, thresholdsPrompt)
+		}
 		agent.Tools = append(agent.Tools, switchTool(a))
 	}
 	for i := range agent.Tools {
@@ -121,6 +125,15 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 	}
 
 	return agent, nil
+}
+
+// andAlso adds a paragraph to the instructions.
+func andAlso(instructions func(context.Context, *conversation, string) (string, error), more string) func(context.Context, *conversation, string) (string, error) {
+	return func(ctx context.Context, c *conversation, brand string) (string, error) {
+		said, err := instructions(ctx, c, brand)
+
+		return said + "\n\n" + more, err
+	}
 }
 
 // unified is whether the message came from the assistant that covers every kind of work
@@ -168,7 +181,8 @@ const noteLength = 300
 // before one of them is the model's note to itself ("same profile, so check the other"),
 // never its answer: that comes after.
 var lookups = []string{guidesToolName, "get_overview", findDevicesTool, "get_device_health", "get_measurements", "get_ingestion_diagnostics", "list_alerts",
-	listSitesTool, compareTool, listDashboardsTool, getDashboardTool, draftDashboardTool, decideDraftTool, findItemsTool}
+	listSitesTool, compareTool, listDashboardsTool, getDashboardTool, draftDashboardTool, decideDraftTool, findItemsTool,
+	readThresholdsTool, proposeThresholdsTool}
 
 // wholeAnswer goes with what a tool that is often the last one answers. Claude's API keeps
 // what the model writes between two tool calls to itself, so it is not in the answer.

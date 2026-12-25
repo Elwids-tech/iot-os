@@ -2286,15 +2286,15 @@
       "ported_in": "565"
     },
     "threshold.index": {
-      "contract": "sha256:5fd1054e7b560b03243cd905f336a75f611c1405b8a8724b16b47067592d3fab",
+      "contract": "sha256:73bf28dbffebe7b0fd00777c4c45ed2b8cff65b84f02a1fbcae5c397d637157b",
       "ported_in": "048"
     },
     "threshold.save": {
-      "contract": "sha256:72410f9f6dc869a9f87b6cdb07a59cfc6f063233abe5df2bbad79bb528068416",
+      "contract": "sha256:489b50a038c377b486fb9eb1adcb2e66d4a2f152e149233f4140e89ad18d4884",
       "ported_in": "048"
     },
     "threshold.effective": {
-      "contract": "sha256:911463f0924838ffbd6c27ffd4cd02064d51968f545bc0de33c6813514d500f8",
+      "contract": "sha256:74e1991089be5af2bb6388d7e74c5eb9b4f294a19e6068f657c4292511face57",
       "ported_in": "048"
     },
     "threshold.destroy": {

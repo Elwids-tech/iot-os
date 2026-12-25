@@ -121,6 +121,21 @@ func askedDevices(r *web.Request) ([]string, *web.Response) {
 	return uuids, nil
 }
 
+// Applying is what applies to each of uuids that is a device of the organization.
+func Applying(ctx context.Context, organization int64, uuids []string) ([]DeviceThresholds, error) {
+	found, err := db.Select[struct{ UUID string }](ctx, `select uuid::text as uuid from public.devices where organization_id = ? and uuid = any(?::uuid[])`, organization, uuids)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	known := make([]string, len(found))
+	for i, one := range found {
+		known[i] = one.UUID
+	}
+	shown, _, err := effective(ctx, organization, known)
+
+	return shown, err
+}
+
 // effective is what applies to the organization's devices, in the order asked. missing is
 // the first UUID that is not a device of the organization.
 func effective(ctx context.Context, organization int64, uuids []string) (shown []DeviceThresholds, missing string, err error) {

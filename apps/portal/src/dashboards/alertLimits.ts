@@ -31,12 +31,12 @@ export function limitDevices(config: Pick<StatusWidgetConfig, "sources" | "alert
  * Collects the devices asked for within a moment into one request of at most `size`
  * devices, so a dashboard of many panels asks once. Each caller gets its device's rows.
  */
-export function createLimitBatcher(
-  request: (org: string, deviceIds: string[]) => Promise<AlertLimit[]>,
+export function createLimitBatcher<Row extends { device_uuid: string } = AlertLimit>(
+  request: (org: string, deviceIds: string[]) => Promise<Row[]>,
   wait = 25,
   size = 100,
 ) {
-  type Waiter = { id: string; resolve: (rows: AlertLimit[]) => void; reject: (reason: unknown) => void }
+  type Waiter = { id: string; resolve: (rows: Row[]) => void; reject: (reason: unknown) => void }
   const pending = new Map<string, Waiter[]>()
   async function flush(org: string) {
     const waiters = pending.get(org) ?? []
@@ -54,7 +54,7 @@ export function createLimitBatcher(
     }
   }
   return (org: string, id: string) =>
-    new Promise<AlertLimit[]>((resolve, reject) => {
+    new Promise<Row[]>((resolve, reject) => {
       const waiters = pending.get(org)
       if (waiters) waiters.push({ id, resolve, reject })
       else {

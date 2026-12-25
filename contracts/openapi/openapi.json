@@ -63154,6 +63154,11 @@
             "type": "string",
             "description": "Unique within the set. Optional when saving (one is given), always present in answers."
           },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "The row's own colour; absent, it has its level's."
+          },
           "label": {
             "type": "string",
             "maxLength": 80
@@ -63241,6 +63246,11 @@
               "null"
             ],
             "description": "Where the range starts, which belongs to it. Null only for the lowest range, given first; the others follow in ascending order."
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "The row's own colour; absent, it has its level's."
           },
           "label": {
             "type": "string",
@@ -63382,6 +63392,11 @@
           "value": {
             "type": "string",
             "description": "The reading's value; `true` or `false` for an on/off reading."
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "description": "The row's own colour; absent, it has its level's."
           },
           "label": {
             "type": "string",

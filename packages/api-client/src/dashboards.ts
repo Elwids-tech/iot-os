@@ -17,7 +17,13 @@ export type DashboardSource = {
   state_colors?: DashboardStateColor[];
   /** Stat: `true` writes large numbers short (12.5 kWh for 12,480 Wh). Absent means in full; `false` is never stored. */
   shorten?: boolean;
+  /** Ranges come from the reading's thresholds (spec 048); `thresholds` is then empty. Absent means the panel's own. */
+  follow_thresholds?: boolean;
+  /** This panel's colours for ranges or states of a followed reading, over their own. */
+  range_colors?: DashboardRangeColor[];
 };
+/** `key` is a range's key, or a state's value. */
+export type DashboardRangeColor = { key: string; color: string };
 export type DashboardStateColor = { value: string | boolean; color: string };
 export type StatusWidgetSource = DashboardSource;
 export type DashboardControlColumns = "auto" | 1 | 2 | 3 | 4;

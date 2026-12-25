@@ -22,6 +22,7 @@ import { useLatest } from "./panelData"
 import { PANEL_ICONS } from "./icons"
 import { formatReading } from "./ReadoutPanels"
 import { PanelBody, widgetRegistry } from "./registry"
+import { followNewPanel } from "./thresholds"
 import { VisualizationPicker } from "./VisualizationPicker"
 import { OTHER_PANELS, panelFor, suggestPanels, type Candidate, type PanelType } from "./suggest"
 
@@ -124,10 +125,10 @@ export function AddPanelDialog({
                       </div>
                       <p className="text-xs text-muted-foreground">{suggestion.reason}</p>
                       <div className="mt-auto flex flex-wrap gap-2">
-                        <Button size="sm" onClick={() => { onAdd(panel); close() }}>
+                        <Button size="sm" onClick={() => { void followNewPanel(org, panel).then(onAdd); close() }}>
                           Add panel
                         </Button>
-                        <Button size="sm" variant="outline" onClick={() => { onCustomize(panel); close() }}>
+                        <Button size="sm" variant="outline" onClick={() => { void followNewPanel(org, panel).then(onCustomize); close() }}>
                           Customize
                         </Button>
                       </div>
@@ -143,7 +144,7 @@ export function AddPanelDialog({
                     value={suggestions[0]?.type ?? "status"}
                     candidates={candidates}
                     onChange={(type: PanelType) => {
-                      onCustomize(panelFor(type, OTHER_PANELS.includes(type) ? [] : candidates))
+                      void followNewPanel(org, panelFor(type, OTHER_PANELS.includes(type) ? [] : candidates)).then(onCustomize)
                       close()
                     }}
                   />

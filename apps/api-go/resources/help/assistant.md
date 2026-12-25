@@ -55,11 +55,12 @@ AI must be enabled on the server and have remaining allowance. Reading guides an
 3. Type **@** in your message to name a device, an automation, a dashboard, a place, a device profile, a data source or a gateway, and choose it from the list. It gets a coloured tag; a name without one is only words. The line above the message box says what else goes with your message, such as the page's item. Choose the cross on one to leave it out.
 4. Ask about devices, alerts and past readings, or ask to compare two devices or two periods, where your organization allows it. An administrator turns this on in **Settings**, **AI apps**, **The portal's assistant**. The chart and table below an answer are read by the platform. Change their period there, download them, or open them in the device's measurement history from the menu on the chart.
 5. Ask for a dashboard, or for a change to one: its widgets, their scale, colours, colour ranges, texts, size and period. The assistant shows a draft with your readings. Choose **Preview** to see it in full, ask for more changes, and choose **Save dashboard** or **Save changes** to keep it, or **Discard**. Only you and people who manage dashboards can open a new one until you choose **Share**. **Undo this change** brings the version before a saved change back.
-6. Review each proposal before you apply it. An automation goes to the editor's draft with **Use this draft**, or with **Open in the editor** from another page; save and activate it there.
-7. Choose **Open full page** or **Dock beside the page** to move the conversation. Your draft and a reply being written stay with it.
-8. Search **Conversations** to find an earlier one. Rename or delete the open one under **Conversation actions**. Choose **Stop** to end a reply.
-9. Choose **Help** at the top of any page for its guide and what is **New on this page**, or **All guides** to search.
-10. When an answer offers **Show me**, choose it to be taken to the page. The portal marks each control in turn, and you do the step yourself. Press Escape or choose **Stop** to end it.
+6. Ask for thresholds: what is normal, too high or too low for a reading of a device or device profile. The assistant shows each range, what it is based on and which devices it affects. For one device, choose whether it is that device only or every device of its profile. Choose **Save thresholds** or **Discard**. You need permission to manage thresholds. Panels that follow a reading's thresholds draw them; they do not send alerts.
+7. Review each proposal before you apply it. An automation goes to the editor's draft with **Use this draft**, or with **Open in the editor** from another page; save and activate it there.
+8. Choose **Open full page** or **Dock beside the page** to move the conversation. Your draft and a reply being written stay with it.
+9. Search **Conversations** to find an earlier one. Rename or delete the open one under **Conversation actions**. Choose **Stop** to end a reply.
+10. Choose **Help** at the top of any page for its guide and what is **New on this page**, or **All guides** to search.
+11. When an answer offers **Show me**, choose it to be taken to the page. The portal marks each control in turn, and you do the step yourself. Press Escape or choose **Stop** to end it.
 
 ## Expected result
 Answers about the portal come from the approved guides and link to them. Proposals wait for your review; a message saying yes does not authorize publication, activation, or commands. Your conversations are private to you.

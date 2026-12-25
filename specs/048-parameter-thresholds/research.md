@@ -112,7 +112,7 @@ requires an automation name.
 
 ## R10. Dashboards
 
-**Decision**: a source gains `follow_thresholds` and `level_colors`. One portal function turns
+**Decision**: a source gains `follow_thresholds` and `range_colors`. One portal function turns
 thresholds into the `base` and `thresholds` shapes the panels already draw. The portal reads
 thresholds for a dashboard in one batched request and asks again every 45 seconds, as alert
 limits do (spec 037).

@@ -37,6 +37,8 @@ var toolLabels = map[string]string{
 	draftDashboardTool:          "Drafting the dashboard",
 	decideDraftTool:             "Settling the draft",
 	findItemsTool:               "Looking for it by name",
+	readThresholdsTool:          "Reading the thresholds",
+	proposeThresholdsTool:       "Preparing thresholds",
 	unmetToolName:               "Noting what is missing",
 	tourToolName:                "Finding what to show",
 

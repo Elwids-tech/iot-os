@@ -55,6 +55,7 @@ import { writableParameters } from "../controls/model"
 import { PANEL_LABELS } from "../dashboards/model"
 import { PANEL_ICONS } from "../dashboards/icons"
 import { panelFor, suggestPanels, type Candidate, type PanelType } from "../dashboards/suggest"
+import { followNewPanel } from "../dashboards/thresholds"
 
 type DetailsForm = Omit<DeviceInput, "tags" | "attributes" | "site_uuid" | "entity_uuid"> & {
   /** Where it sits in the hierarchy (spec 009); empty for nowhere. */
@@ -290,7 +291,8 @@ export function AddToDashboard({
     setBusy(true)
     setError(null)
     try {
-      const widget: DashboardWidget = panelFor(panelType, candidates)
+      // A reading with thresholds is followed from the start.
+      const widget: DashboardWidget = await followNewPanel(org, panelFor(panelType, candidates))
       let dashboard: Dashboard
       if (selected === NEW_DASHBOARD) {
         dashboard = await api.createDashboard(org, {

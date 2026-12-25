@@ -285,9 +285,13 @@ func (a *workspaceReply) getDashboard(ctx context.Context, in *access.Context, a
 	if err != nil {
 		return nil, nil, err
 	}
+	applying, err := followedBy(ctx, in.OrganizationID, sourcesOf(panels))
+	if err != nil {
+		return nil, nil, err
+	}
 	listed := php.List{}
 	for _, panel := range panels {
-		listed = append(listed, shownPanel(panel, document.Values["layouts"]))
+		listed = append(listed, shownPanel(panel, document.Values["layouts"], applying))
 	}
 	shown := object("uuid", found.uuid(), "name", document.Values["name"], "saved", found.board != nil, "draft_waits", found.draft != nil,
 		"opens_with", document.Values["defaults"], "folder", document.Values["folder"], "tags", document.Values["tags"], "panels", listed)
@@ -859,19 +863,23 @@ func (a *workspaceReply) answerDraft(ctx context.Context, wanted *change, sectio
 	if err != nil {
 		return nil, nil, err
 	}
+	applying, err := followedBy(ctx, a.conversation.OrganizationID, sourcesOf(panels))
+	if err != nil {
+		return nil, nil, err
+	}
 	now, own, outside := php.List{}, php.List{}, php.List{}
 	for _, panel := range panels {
 		id := rules.String(panel.Values["id"])
 		if !slices.Contains(wanted.touched, id) {
 			continue
 		}
-		now = append(now, shownPanel(panel, wanted.document.Values["layouts"]))
+		now = append(now, shownPanel(panel, wanted.document.Values["layouts"], applying))
 		if chosen, err := a.ownRanges(ctx, panel); err != nil {
 			return nil, nil, err
 		} else if chosen {
 			own = append(own, panel.Values["title"])
 		}
-		if offScale(panel) {
+		if offScale(panel, applying) {
 			outside = append(outside, panel.Values["title"])
 		}
 	}
@@ -910,15 +918,25 @@ func (a *workspaceReply) answerDraft(ctx context.Context, wanted *change, sectio
 	return &devices.AgentResult{Data: answer, Targets: targets}, nil, nil
 }
 
+// sourcesOf are the sources of all these panels.
+func sourcesOf(panels []*php.Object) php.List {
+	found := php.List{}
+	for _, panel := range panels {
+		found = append(found, values(lookup(panel, "config", "sources"))...)
+	}
+
+	return found
+}
+
 // offScale is whether a gauge has a colour range that starts outside its scale.
-func offScale(panel *php.Object) bool {
+func offScale(panel *php.Object, applying followed) bool {
 	if panel.Values["type"] != "gauge" {
 		return false
 	}
 	least, _ := rules.Numeric(lookup(panel, "config", "min"))
 	most, _ := rules.Numeric(lookup(panel, "config", "max"))
 	for _, source := range values(lookup(panel, "config", "sources")) {
-		for _, threshold := range values(lookup(source, "thresholds")) {
+		for _, threshold := range values(lookup(applying.drawn(source), "thresholds")) {
 			if from, _ := rules.Numeric(lookup(threshold, "value")); from < least || from >= most {
 				return true
 			}

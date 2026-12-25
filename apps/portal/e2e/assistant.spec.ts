@@ -346,3 +346,67 @@ test("on a phone the list and the conversation take turns and fit the screen", a
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
   expect(errors).toEqual([])
 })
+
+test("proposed thresholds say whom they are for and are saved only by the person", async ({ page }) => {
+  const errors = await setup(page)
+  const item = {
+    profile: { uuid: "p-1", name: "Cold room sensor", devices: 4 },
+    device: { uuid: "d-1", name: "Cold room 2" },
+    applies_to: null,
+    parameter: { uuid: "r-1", key: "temperature", label: "Temperature", unit: "°C", kind: "numeric" },
+    definition: {
+      ranges: [
+        { key: "r1", from: null, label: "Fine", level: "normal", alert: false },
+        { key: "r2", from: 8, label: "Too warm", level: "critical", alert: false },
+      ],
+    },
+    basis: "You said above 8 °C is too warm.",
+    current: { profile: null, device: null },
+  }
+  let status = "pending"
+  const sent: unknown[] = []
+  await mockAssistant(page, {
+    conversations: [
+      {
+        id: "c-limits",
+        title: "Cold room limits",
+        runs: [mockRun("r-9", "Cold room 2 is too warm above 8 °C.", "Here are the thresholds to review.")],
+        detail: () => ({
+          proposals: [
+            {
+              id: "t-1",
+              section: "thresholds",
+              summary: "Thresholds for Temperature",
+              status,
+              draft_revision: null,
+              content_hash: "a".repeat(64),
+              changes: { items: [item] },
+              result: null,
+              created_at: ago(1),
+            },
+          ],
+        }),
+      },
+    ],
+    decide: (_path, body) => {
+      sent.push(body)
+      status = "applied"
+      return { result: { saved: [] }, run: null, notice: null }
+    },
+  })
+  await page.goto(`${base}/assistant/c-limits`)
+
+  const card = page.getByRole("group", { name: "Thresholds for Temperature" })
+  await expect(card.getByRole("region", { name: "Temperature (°C)" })).toContainText("from 8 °C · Critical")
+  await expect(card).toContainText("below 8 °C · Normal")
+  await expect(card).toContainText("Based on: You said above 8 °C is too warm.")
+  await expect(card.getByRole("button", { name: "Save thresholds" })).toBeDisabled()
+  await settled(page)
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+
+  await card.getByRole("radio", { name: "Only Cold room 2" }).check()
+  await card.getByRole("button", { name: "Save thresholds" }).click()
+  await expect(page.getByText("Saved thresholds for Temperature")).toBeVisible()
+  expect(sent).toMatchObject([{ decision: "approve", scope: "device", content_hash: "a".repeat(64) }])
+  expect(errors).toEqual([])
+})

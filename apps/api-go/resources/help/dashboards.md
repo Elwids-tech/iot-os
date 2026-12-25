@@ -23,7 +23,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 3,
+  "revision": 4,
   "summary": "Dashboards combine device readings, history, location, controls, and workflow information in one view.",
   "questions": [
     "How do I add a chart to a dashboard?",
@@ -83,7 +83,7 @@ You need permission to view dashboards. Making one needs permission to create da
 6. Choose **Share** to let other people open it. Choose who can open it, add people or roles with view or edit access, and save.
 
 ## Alert limits on charts
-A time series panel draws the value at which a running automation raises an alert on the reading it shows, labelled with the automation’s name, for example “Pump safety > 25 °C”. The line comes from the automation, so it moves when the automation is changed and activated, and goes when the automation is turned off. It is separate from the panel’s own **Thresholds**, which only colour the panel.
+A time series panel draws the value at which a running automation raises an alert on the reading it shows, labelled with the automation’s name, for example “Pump safety > 25 °C”. The line comes from the automation, so it moves when the automation is changed and activated, and goes when the automation is turned off. It is separate from the panel’s **Thresholds**, which only colour the panel.
 
 - The label and the **Alert limits** list under the chart say how the reading is checked: an average, minimum or maximum over a time window, how long the condition must hold, and whether other conditions also have to be met.
 - An automation that turns on above one value and off below another draws both, and marks the lower one as the value that clears the alert.
@@ -92,6 +92,11 @@ A time series panel draws the value at which a running automation raises an aler
 - A suspended automation is listed as suspended and not checking, with no line.
 - At most 8 lines are drawn on one chart; the list names every limit.
 - To hide them on one panel, edit the panel and turn off **Show alert limits** under **Display**.
+
+## Thresholds that follow a reading
+Thresholds can be set once for a reading instead of on every panel. Open a device profile, choose **Thresholds** and pick the reading. **Base** covers the lowest values. **Add threshold** adds a row with the value it starts at and a name; the highest is listed first, and a low limit, negative or not, is simply a row near the bottom. Click a row's colour to choose **Normal**, **Warning**, **Critical** or any other colour. For an on/off or choice reading, give each value the device sends a name and a colour. Then save. A device that needs different values gets them from its **Overview**. Setting thresholds needs permission to manage them.
+
+A new panel of a reading with thresholds follows them. In the panel editor, **From the reading** keeps the panel in step with them and lets you change the colour of a range on this panel only; **Own colours only** gives the panel ranges of its own. A threshold does not raise an alert yet; an automation does.
 
 ## Expected result
 The saved dashboard reopens with its configured panels. Viewing-time changes and saved viewing defaults are different; save defaults when you want them retained.

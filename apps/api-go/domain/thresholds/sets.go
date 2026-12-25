@@ -313,41 +313,17 @@ func Save(r *web.Request) *web.Response {
 		return invalid.Response()
 	}
 	profileUUID, _ := fields.Values["profile"].(string)
-	found, err := profileOf(ctx, in.OrganizationID, profileUUID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if found == nil {
-		return api.Message(http.StatusNotFound, "No query results for model ["+profileClass+"] "+profileUUID)
-	}
 	parameterUUID, _ := fields.Values["parameter"].(string)
-	readings, err := db.Select[parameter](ctx, `select key, label, kind, data_type, unit, validation_logic::text as validation_logic
-		from public.profile_parameters where uuid = ?::uuid and device_profile_id = ?`, parameterUUID, found.ID)
+	named, _ := fields.Values["device"].(string)
+	found, about, override, wanted, refused, err := subjectOf(ctx, in.OrganizationID, profileUUID, parameterUUID, named)
 	if err != nil {
 		return web.Fail(err)
 	}
-	if len(readings) == 0 {
-		return api.Refused("parameter", "This profile has no such reading.")
+	if refused != nil {
+		return refused
 	}
-	about := readings[0]
-	kind := kindOf(about.Kind, about.DataType)
-	if kind == "" {
-		return api.Refused("parameter", notWatchable)
-	}
-	var override *device
-	if named, _ := fields.Values["device"].(string); named != "" {
-		if override, err = deviceOf(ctx, in.OrganizationID, named); err != nil {
-			return web.Fail(err)
-		}
-		if override == nil {
-			return api.Message(http.StatusNotFound, "No query results for model ["+php.Device+"] "+named)
-		}
-		if override.ProfileID == nil || *override.ProfileID != found.ID {
-			return api.Refused("device", "This device does not use this profile.")
-		}
-	}
-	checked := subject{kind: kind, options: about.options()}
-	if kind == KindCounter {
+	checked := subject{kind: wanted.kind, options: about.options()}
+	if wanted.kind == KindCounter {
 		if checked.retentionDays, err = devices.RetentionDays(ctx, in.OrganizationID); err != nil {
 			return web.Fail(err)
 		}
@@ -363,11 +339,7 @@ func Save(r *web.Request) *web.Response {
 	if refused != nil {
 		return refused
 	}
-	wanted := setValues{profileID: found.ID, parameterUUID: strings.ToLower(parameterUUID), kind: kind, unit: about.Unit,
-		definition: definition, recipients: recipients, notifyOnClear: true}
-	if override != nil {
-		wanted.deviceID = &override.ID
-	}
+	wanted.definition, wanted.recipients = definition, recipients
 	if sent, given := fields.Values["notify_on_clear"]; given {
 		wanted.notifyOnClear = input.Bool(sent)
 	}
@@ -395,6 +367,58 @@ func Save(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(map[string]any{"data": shown[0]})
+}
+
+// subjectOf is what a set is about: the profile, its reading, the device of an override,
+// and the values of the set that follow from them. refused is why there can be none.
+func subjectOf(ctx context.Context, organization int64, profileUUID, parameterUUID, deviceUUID string) (
+	found *profile, about parameter, override *device, wanted setValues, refused *web.Response, err error) {
+	if found, err = profileOf(ctx, organization, profileUUID); err != nil {
+		return
+	}
+	if found == nil {
+		refused = api.Message(http.StatusNotFound, "No query results for model ["+profileClass+"] "+profileUUID)
+
+		return
+	}
+	readings, err := db.Select[parameter](ctx, `select key, label, kind, data_type, unit, validation_logic::text as validation_logic
+		from public.profile_parameters where uuid = ?::uuid and device_profile_id = ?`, parameterUUID, found.ID)
+	if err != nil {
+		return
+	}
+	if len(readings) == 0 {
+		refused = api.Refused("parameter", "This profile has no such reading.")
+
+		return
+	}
+	about = readings[0]
+	kind := kindOf(about.Kind, about.DataType)
+	if kind == "" {
+		refused = api.Refused("parameter", notWatchable)
+
+		return
+	}
+	if deviceUUID != "" {
+		if override, err = deviceOf(ctx, organization, deviceUUID); err != nil {
+			return
+		}
+		if override == nil {
+			refused = api.Message(http.StatusNotFound, "No query results for model ["+php.Device+"] "+deviceUUID)
+
+			return
+		}
+		if override.ProfileID == nil || *override.ProfileID != found.ID {
+			refused = api.Refused("device", "This device does not use this profile.")
+
+			return
+		}
+	}
+	wanted = setValues{profileID: found.ID, parameterUUID: strings.ToLower(parameterUUID), kind: kind, unit: about.Unit, notifyOnClear: true}
+	if override != nil {
+		wanted.deviceID = &override.ID
+	}
+
+	return
 }
 
 // recipientIDs are the recipients sent, each of whom must be able to be told.

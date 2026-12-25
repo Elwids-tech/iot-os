@@ -162,7 +162,7 @@ func Test_assistant_general_reply_when_help_is_off(t *testing.T) {
 	}
 }
 
-const generalTools = "search_guides get_overview find_devices get_device_health get_measurements get_ingestion_diagnostics list_alerts list_sites compare show_panel list_dashboards get_dashboard find_items draft_dashboard decide_draft record_unmet offer_tour switch_work"
+const generalTools = "search_guides get_overview find_devices get_device_health get_measurements get_ingestion_diagnostics list_alerts list_sites compare show_panel list_dashboards get_dashboard find_items draft_dashboard decide_draft record_unmet offer_tour read_thresholds propose_thresholds switch_work"
 
 // The tools of every kind, in full: one that publishes, activates, deploys, deletes,
 // shares, changes access or sends a command must not be added unnoticed (FR-038).
@@ -171,8 +171,8 @@ func Test_assistant_tools_are_these(t *testing.T) {
 	admin := signedInPerson(t, client, "admin@example.test")
 	talk := talkTo(t, admin)
 	for kind, want := range map[string]string{
-		"general": generalTools, "profile": "ProfileAssistantTools ApplyProfileSection switch_work",
-		"onboarding": "OnboardingTools ProfileAssistantTools ApplyProfileSection switch_work", "automation": "WorkflowAssistantTools switch_work",
+		"general": generalTools, "profile": "ProfileAssistantTools ApplyProfileSection read_thresholds propose_thresholds switch_work",
+		"onboarding": "OnboardingTools ProfileAssistantTools ApplyProfileSection read_thresholds propose_thresholds switch_work", "automation": "WorkflowAssistantTools switch_work",
 	} {
 		provider.writes(ask(t, admin, talk, "Hello", map[string]any{"work": map[string]any{"kind": kind}}), said{text: "Hello.", in: 10, out: 5})
 		if tools := provider.tools(0); tools != want {

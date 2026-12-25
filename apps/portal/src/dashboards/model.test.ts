@@ -74,13 +74,13 @@ describe("per-parameter thresholds", () => {
         ...source,
         thresholds: [source.thresholds[0], source.thresholds[0]],
       }),
-    ).toMatch(/unique/);
+    ).toMatch(/same value/);
     expect(
       thresholdError({
         ...source,
         thresholds: [{ ...source.thresholds[0], value: NaN }],
       }),
-    ).toMatch(/finite/);
+    ).toMatch(/Enter a value/);
     expect(thresholdError(source)).toBeNull();
   });
   it("creates panels without domain-specific rules and validates chart units", () => {
