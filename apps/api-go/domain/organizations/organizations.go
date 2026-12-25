@@ -125,6 +125,9 @@ type Capabilities struct {
 		WriteAccess     bool `json:"write_access"`
 		ReleaseOverride bool `json:"release_override"`
 	} `json:"devices"`
+	Thresholds struct {
+		Manage bool `json:"manage"`
+	} `json:"thresholds"`
 	Entities struct {
 		View        bool `json:"view"`
 		Manage      bool `json:"manage"`
@@ -247,6 +250,8 @@ func capabilities(organization Organization, member Member, deployment *settings
 	c.Devices.Move = can("Device.move")
 	c.Devices.WriteAccess = can("Adapter.write-access")
 	c.Devices.ReleaseOverride = can("Device.release-override")
+
+	c.Thresholds.Manage = can("Threshold.manage")
 
 	c.Entities.View = can("Entity.view")
 	c.Entities.Manage = can("Entity.manage")

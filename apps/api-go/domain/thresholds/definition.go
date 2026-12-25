@@ -43,7 +43,10 @@ const (
 // periodDays is the longest a period of each unit can be, in days.
 var periodDays = map[string]float64{"hour": 1.0 / 24, "day": 1, "week": 7, "month": 31}
 
-var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+var (
+	keyPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+	colourPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+)
 
 // anchorLayout is the local date and time a period is counted from.
 const anchorLayout = "2006-01-02T15:04"
@@ -65,7 +68,9 @@ type Range struct {
 	From  *float64 `json:"from"`
 	Label string   `json:"label"`
 	Level string   `json:"level"`
-	Alert bool     `json:"alert"`
+	// Color is the row's own colour; absent, it has its level's.
+	Color string `json:"color,omitempty"`
+	Alert bool   `json:"alert"`
 }
 
 // Value is one value of an on/off or choice reading; an on/off one is "true" or "false".
@@ -73,6 +78,7 @@ type Value struct {
 	Value string `json:"value"`
 	Label string `json:"label"`
 	Level string `json:"level"`
+	Color string `json:"color,omitempty"`
 	Alert bool   `json:"alert"`
 }
 
@@ -81,6 +87,7 @@ type Limit struct {
 	Key    string  `json:"key"`
 	Label  string  `json:"label"`
 	Level  string  `json:"level"`
+	Color  string  `json:"color,omitempty"`
 	Amount float64 `json:"amount"`
 	Alert  bool    `json:"alert"`
 	Period Period  `json:"period"`
@@ -208,6 +215,20 @@ func (p *parser) list(object *php.Object, key string, most int, what string) []*
 	return objects
 }
 
+// colour is the row's own colour, "" when it has none.
+func (p *parser) colour(row *php.Object, path string) string {
+	sent, _ := row.Get("color")
+	if sent == nil {
+		return ""
+	}
+	colour, _ := sent.(string)
+	if !colourPattern.MatchString(colour) {
+		p.fail(path+".color", "A colour is six hex digits, such as #f5a623.")
+	}
+
+	return colour
+}
+
 // common reads what every row carries: its label, its level and whether it alerts.
 func (p *parser) common(row *php.Object, path string) (label, level string, alert bool) {
 	sent, _ := row.Get("label")
@@ -280,9 +301,10 @@ func (p *parser) ranges(object *php.Object) []Range {
 	ordered := true
 	for i, row := range rows {
 		path := "definition.ranges." + strconv.Itoa(i)
-		p.only(row, path, []string{"key", "from", "label", "level", "alert"})
+		p.only(row, path, []string{"key", "from", "label", "level", "color", "alert"})
 		ranges[i].Key = p.key(row, path, "range", taken)
 		ranges[i].Label, ranges[i].Level, ranges[i].Alert = p.common(row, path)
+		ranges[i].Color = p.colour(row, path)
 		sent, found := row.Get("from")
 		if !found || sent == nil {
 			unbounded++
@@ -369,7 +391,7 @@ func (p *parser) values(object *php.Object, options []string) []Value {
 	seen := map[string]bool{}
 	for i, row := range rows {
 		path := "definition.values." + strconv.Itoa(i)
-		p.only(row, path, []string{"value", "label", "level", "alert"})
+		p.only(row, path, []string{"value", "label", "level", "color", "alert"})
 		sent, _ := row.Get("value")
 		value, isText := sent.(string)
 		switch {
@@ -383,6 +405,7 @@ func (p *parser) values(object *php.Object, options []string) []Value {
 		seen[value] = true
 		values[i].Value = value
 		values[i].Label, values[i].Level, values[i].Alert = p.common(row, path)
+		values[i].Color = p.colour(row, path)
 	}
 
 	return values
@@ -397,9 +420,10 @@ func (p *parser) limits(object *php.Object, retentionDays int) []Limit {
 	taken := map[string]bool{}
 	for i, row := range rows {
 		path := "definition.limits." + strconv.Itoa(i)
-		p.only(row, path, []string{"key", "label", "level", "amount", "alert", "period"})
+		p.only(row, path, []string{"key", "label", "level", "color", "amount", "alert", "period"})
 		limits[i].Key = p.key(row, path, "limit", taken)
 		limits[i].Label, limits[i].Level, limits[i].Alert = p.common(row, path)
+		limits[i].Color = p.colour(row, path)
 		sent, _ := row.Get("amount")
 		amount, isNumber := number(sent)
 		if !isNumber || amount <= 0 {

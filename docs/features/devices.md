@@ -617,6 +617,15 @@ server (`sort=name|code|last_seen|created`, `-` for descending). Clicking a devi
 code copies it in full, and the button beside a name copies the name. **Quick edit**
 in a row's ⋯ menu changes the name, description and tags without leaving the list.
 
+## Thresholds
+
+A device follows the thresholds of its [profile](device-profiles.md)'s readings. Its
+Overview lists each reading with **Follows <profile>**, **This device's own values** or
+**None set**, shows the range the latest value is in, and lets a person with
+`Threshold.manage` set different values for this device or return to the profile's.
+[Dashboard panels](dashboards.md#thresholds-of-a-reading) that follow a reading use the
+same ranges.
+
 ## Commands and controls
 
 A parameter is controllable when it has `reports_state` and `accepts_command` and
@@ -842,7 +851,7 @@ name, `search` by name or slug, `page`, `per_page`).
 | `Device.move` | Move devices to another organization of the billing account; needed in both | Admin |
 | `Adapter.write-access` | Give a connection to a building's server its write sign-in, and turn its writing on or off (spec 040) | Admin |
 | `Device.release-override` | Release an [override](#overrides) somebody else made (spec 040) | Admin |
-| `Threshold.manage` | Set and remove the [thresholds](../../specs/048-parameter-thresholds/spec.md) of a profile's readings and of one device, over the API for now; given to whoever held `Device.manage` (spec 048) | Admin |
+| `Threshold.manage` | Set and remove the [thresholds](../../specs/048-parameter-thresholds/spec.md) of a profile's readings and of one device; given to whoever held `Device.manage` (spec 048) | Admin |
 
 `Device.command`, `Adapter.write-access` and `Device.release-override` are listed
 under **Control** on the role page. No built-in role but the organization

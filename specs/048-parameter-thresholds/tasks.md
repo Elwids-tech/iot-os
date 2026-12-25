@@ -66,17 +66,17 @@ affected containers and check the running app.
 
 **Independent Test**: [quickstart](quickstart.md) 1.
 
-- [ ] T013 [P] [US1] Tests that a following source resolves thresholds into `base` and `thresholds` with level and override colours, per device, and that a source without the flag is unchanged, in apps/portal/src/dashboards/thresholds.test.ts
-- [ ] T014 [P] [US1] Server tests that `follow_thresholds` and `level_colors` (`normal`, `warning`, `critical`, six digit colours) are kept, and dropped by types without colours, in apps/api-go/domain/dashboards/definition_internal_test.go
-- [ ] T015 [US1] Both keys in apps/api-go/domain/dashboards/definition.go, apps/portal/src/dashboards/importExport.ts and packages/api-client/src/dashboards.ts (FR-019)
-- [ ] T016 [US1] Batched effective read, asked again every 45 s and on Refresh, and the one resolving function, in apps/portal/src/dashboards/thresholds.ts
-- [ ] T017 [US1] Use it in apps/portal/src/dashboards/StatusPanel.tsx, ReadoutPanels.tsx, TimeSeriesPanel.tsx and StateHistoryPanel.tsx
-- [ ] T018 [US1] The thresholds editor (ranges or values, label, level), reusable, in apps/portal/src/thresholds/ThresholdEditor.tsx, with a story for any new kit part in apps/storybook
-- [ ] T019 [US1] A **Thresholds** tab of the profile page, with the readings on the left and the editor beside them, in apps/portal/src/thresholds/ProfileThresholds.tsx and apps/portal/src/profiles/ProfileWorkspace.tsx
-- [ ] T020 [US6] Device page: a **Thresholds** column in Latest measurements, a card with **Use different values** and **Follow the profile**, in apps/portal/src/thresholds/DeviceThresholds.tsx and apps/portal/src/devices/DeviceOverview.tsx
-- [ ] T021 [US1] Panel editor: follow the parameter or own colours, the level colour overrides, and the ranges read only without `Threshold.manage`, in apps/portal/src/dashboards/PanelEditor.tsx; new panels of a parameter with thresholds follow by default (FR-013)
-- [ ] T022 [US1] Browser test with axe in apps/portal/e2e/thresholds.spec.ts; an older dashboard renders as before (SC-005)
-- [ ] T023 [US1] Document thresholds in docs/features/dashboards.md, docs/features/devices.md and apps/api-go/resources/help/dashboards.md
+- [x] T013 [P] [US1] Tests that a following source resolves thresholds into `base` and `thresholds` with level and override colours, per device, and that a source without the flag is unchanged, in apps/portal/src/dashboards/thresholds.test.ts
+- [x] T014 [P] [US1] Server tests that `follow_thresholds` and `level_colors` (`normal`, `warning`, `critical`, six digit colours) are kept, and dropped by types without colours, in apps/api-go/domain/dashboards/definition_internal_test.go
+- [x] T015 [US1] Both keys in apps/api-go/domain/dashboards/definition.go, apps/portal/src/dashboards/importExport.ts and packages/api-client/src/dashboards.ts (FR-019)
+- [x] T016 [US1] Batched effective read, asked again every 45 s and on Refresh, and the one resolving function, in apps/portal/src/dashboards/thresholds.ts
+- [x] T017 [US1] Use it for every panel at once, in `PanelBody` of apps/portal/src/dashboards/registry.tsx
+- [x] T018 [US1] The thresholds editor (ranges or values, label, level), reusable, in apps/portal/src/thresholds/ThresholdEditor.tsx, with a story for any new kit part in apps/storybook
+- [x] T019 [US1] A **Thresholds** tab of the profile page, with the readings on the left and the editor beside them, in apps/portal/src/thresholds/ProfileThresholds.tsx and apps/portal/src/profiles/ProfileWorkspace.tsx
+- [x] T020 [US6] Device page: a **Thresholds** column in Latest measurements, a card with **Use different values** and **Follow the profile**, in apps/portal/src/thresholds/DeviceThresholds.tsx and apps/portal/src/devices/DeviceOverview.tsx
+- [x] T021 [US1] Panel editor: follow the parameter or own colours, the level colour overrides, and the ranges read only without `Threshold.manage`, in apps/portal/src/dashboards/PanelEditor.tsx; new panels of a parameter with thresholds follow by default (FR-013)
+- [x] T022 [US1] Browser test with axe in apps/portal/e2e/thresholds.spec.ts; an older dashboard renders as before (SC-005)
+- [x] T023 [US1] Document thresholds in docs/features/dashboards.md, docs/features/devices.md and apps/api-go/resources/help/dashboards.md
 
 **Checkpoint**: usable with no alerting.
 

@@ -1,4 +1,5 @@
 import type {
+  ThresholdLevel,
   AssistantPanelChanges,
   Dashboard,
   DashboardBand,
@@ -74,6 +75,12 @@ export const TONE_BANDS = {
   warning: "#844600",
   critical: "#be1218",
 } as const
+/** The colour a threshold range has until it gets its own (spec 048). */
+export const LEVEL_COLORS: Record<ThresholdLevel, string> = {
+  normal: TONE_BANDS.good,
+  warning: TONE_BANDS.warning,
+  critical: TONE_BANDS.critical,
+}
 /** Neutral bands read as muted text colour and tone bands as the skin's tone colours, in every skin. */
 export function bandColor(color: string) {
   if (color === NEUTRAL.color) return "var(--muted-foreground)"

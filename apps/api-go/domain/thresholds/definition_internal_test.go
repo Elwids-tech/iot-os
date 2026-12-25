@@ -151,6 +151,17 @@ func Test_definition_defaults_and_keys(t *testing.T) {
 	}
 }
 
+func Test_definition_row_colours(t *testing.T) {
+	kept, invalid := parse(sent(t, `{"ranges": [{"from": null, "label": "Fine", "level": "normal", "color": "#2E90fa"}, {"from": 5, "label": "Warm", "level": "warning"}]}`),
+		subject{kind: KindNumeric})
+	if kept == nil || kept.Ranges[0].Color != "#2E90fa" || kept.Ranges[1].Color != "" {
+		t.Fatalf("got %+v %+v", kept, invalid)
+	}
+	if refused, _ := parse(sent(t, `{"values": [{"value": "true", "label": "Open", "level": "critical", "color": "red"}]}`), subject{kind: KindValues}); refused != nil {
+		t.Fatalf("a colour that is not hex was kept: %+v", refused)
+	}
+}
+
 func Test_definition_kind_of_a_reading(t *testing.T) {
 	for reading, want := range map[[2]string]string{
 		{"measurement", "number"}: KindNumeric, {"state", "integer"}: KindNumeric, {"derived", "number"}: KindNumeric,

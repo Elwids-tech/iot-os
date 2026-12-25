@@ -931,6 +931,7 @@ export function DashboardWorkspace({
           "dashboard-workflow-alerts",
           "dashboard-location-map",
           "dashboard-alert-limits",
+          "dashboard-thresholds",
         ])
           void cache.invalidateQueries({ queryKey: [key, org] })
       }}

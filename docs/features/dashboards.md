@@ -90,9 +90,10 @@ and import doubles files exported without `row_height: 24`. Leaving with unsaved
 changes offers save, discard or stay; a revision conflict keeps the draft. Panels
 can be duplicated, removed or shown fullscreen.
 
-Status thresholds are per-source numeric lower bounds with an explicit base band;
+A source's own thresholds are numeric lower bounds with an explicit base band;
 lower bounds are inclusive. They are display rules, not alarms. The value an
 automation really alerts at is drawn separately, as an [alert limit](#alert-limits).
+A source can instead [follow the reading's thresholds](#thresholds-of-a-reading).
 
 State history panels can set their own colour per value (`state_colors`, up to 50
 per source: booleans as `true`/`false`, enum values as text). Values without one use
@@ -168,6 +169,27 @@ A `status` panel draws one tile per reading
 - **Location and alerts** read live state independently of the time range. A
   missing, stale, invalid or historical fix never implies a safe location; unknown
   accuracy stays unknown. Acknowledging an alert does not clear its condition.
+
+### Thresholds of a reading
+
+The ranges of a reading can be set once, on its device profile (**Device profiles →
+Thresholds**), with another set for one device where it differs (the device's
+Overview). A range has a name, a colour and a level it counts as: normal, warning or
+critical. The three levels are presets that fill name and colour, and both can be changed.
+On/off and choice readings give each state the same three instead. Setting them needs
+`Threshold.manage`; they take effect when saved, without publishing the profile
+([spec 048](../../specs/048-parameter-thresholds/spec.md),
+[ADR-074](../adr/ADR-074-parameter-thresholds.md)). Limits on a counter's use and
+alerting from thresholds are not available yet.
+
+A panel source with `follow_thresholds` shows those ranges and changes when they do,
+read again every 45 seconds and on **Refresh**. It stores no ranges of its own, only
+`range_colors` where this panel draws a range or state in another colour than its own.
+Stat, gauge, table, time series and state history panels can follow; a new panel of a
+reading that has thresholds does so from the start. In the panel editor **Own colours
+only** turns following off and starts from what the panel was showing. Saved
+dashboards without the key render as before. If the reading's unit changes, followed
+ranges are not applied until the thresholds are saved again.
 
 ### Charts
 

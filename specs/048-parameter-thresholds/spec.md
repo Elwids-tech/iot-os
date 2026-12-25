@@ -20,7 +20,8 @@ sending, and adding them when a person tags a device and asks.
 
 A **parameter** is one reading a device reports, described by its device profile. A
 **threshold** says that some values of that reading, or some amount of use, deserve
-attention. A **level** says how much: normal, warning or critical.
+attention. A **level** says how much: normal, warning or critical. Each range or state also
+has its own name and colour.
 
 What exists today, and what this feature has to respect:
 
@@ -51,8 +52,11 @@ What exists today, and what this feature has to respect:
 - Q: Are alerts from value thresholds the same thing as automation alerts? → A: No. They
   come directly from thresholds; automations stay for complex cases.
 - Q: Where are the ranges set? → A: On the parameter, reused by dashboard widgets.
-- Q: What may a widget override? → A: The default colours. It does not change values,
+- Q: What may a widget override? → A: The colours. It does not change values, names,
   levels or whether a range alerts.
+- Q: Are the levels' names and colours fixed? → A: No (2026-12-25). Each range or state
+  has its own name and colour. Normal, Warning and Critical are presets that fill both;
+  each range still counts as one of the three, which is what alerting uses.
 - Q: What happens when a warning becomes critical? → A: The same alert is updated. It
   clears only when the reading is back to normal.
 - Q: Do thresholds differ by parameter type? → A: Yes: ranges for numbers, a level per
@@ -82,7 +86,7 @@ profile, and confirm both show the ranges and follow a later change.
 
 1. **Given** thresholds saved for a parameter, **When** a person who can view the device
    opens a panel of that reading that follows the parameter, **Then** it shows the ranges
-   with their labels and the default colour of each level.
+   with their names and colours.
 2. **Given** that panel, **When** an editor gives the warning range another colour,
    **Then** only that panel changes colour, and its values and levels stay those of the
    parameter.
@@ -370,9 +374,9 @@ discovery, and confirm one offer for the profile and none after it is dismissed 
   reconfiguring a device.
 - **FR-004**: A numeric reading's thresholds MUST divide all its values into ranges, as
   panel ranges do today: a lowest range, and further ranges that each start at a value,
-  which belongs to them. Each range has a label and a level. Warning and critical ranges
+  which belongs to them. Each range has a name, a colour and a level. Warning and critical ranges
   may lie above the normal ones, below them, or both.
-- **FR-005**: An on/off or choice reading MUST take a level per value.
+- **FR-005**: An on/off or choice reading MUST take a name, a colour and a level per value.
 - **FR-006**: A counter MUST take limits on use per period, each with a level. Periods are
   hourly, daily (with a start time), weekly (with a start day), monthly (with a start day)
   and custom (every N hours, days, weeks or months from a chosen start), in the device's
@@ -397,9 +401,9 @@ discovery, and confirm one offer for the profile and none after it is dismissed 
 
 - **FR-013**: A panel MUST be able to follow its parameter's thresholds. New panels of a
   parameter with thresholds MUST do so.
-- **FR-014**: A following panel MUST take values, levels and labels from the thresholds in
+- **FR-014**: A following panel MUST take values, levels, names and colours from the thresholds in
   force for each of its devices, and MUST NOT store them.
-- **FR-015**: A panel MUST be able to override the default colour of each level, and
+- **FR-015**: A panel MUST be able to override the colour of each range or state, and
   nothing else about the thresholds.
 - **FR-016**: A panel MUST keep the option of its own display-only ranges, which never
   alert. Dashboards saved before this feature MUST keep theirs, unchanged, until a person
@@ -503,9 +507,10 @@ discovery, and confirm one offer for the profile and none after it is dismissed 
 - **Threshold set**: an organization's thresholds for one parameter of a profile, or an
   override for one device: its ranges, value levels or period limits; hold time; clearing
   margin; which alert; recipients.
-- **Range / value / limit**: a condition with a label and a level.
-- **Level**: normal, warning or critical; gives the default colour.
-- **Panel colour override**: a colour a panel uses in place of a level's default.
+- **Range / value / limit**: a condition with a name, a colour and a level.
+- **Level**: normal, warning or critical; what alerting uses. It gives the colour until the
+  range has its own.
+- **Panel colour override**: a colour a panel uses in place of a range's or state's own.
 - **Threshold alert**: one episode for a device and parameter, whose level can change,
   with a history of those changes.
 - **Period use**: what a counter has used in its current period.

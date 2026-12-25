@@ -44,6 +44,7 @@ import {
   useSaveLocationBinding,
 } from "../geospatial/LocationBindingSheet"
 import { ConnectivitySection } from "./ConnectivitySection"
+import { DeviceThresholds, ThresholdCell, useDeviceThresholds } from "../thresholds/DeviceThresholds"
 import {
   configurationSummary,
   groupAlerts,
@@ -134,6 +135,7 @@ export function DeviceOverview({
         className="flex min-w-0 flex-col gap-6 xl:border-l xl:pl-6"
       >
         {phone && <DeviceAlerts org={org} device={device} />}
+        <DeviceThresholds org={org} device={device} />
         <DeviceLocation org={org} device={device} editable={editable && device.lifecycle !== "archived"} />
         <DeviceDetails org={org} device={device} />
         {device.lifecycle === "active" && <ConnectivitySection org={org} device={device} />}
@@ -199,6 +201,8 @@ function LatestReadout({
     ]),
   )
   const precision = parameterPrecisions(device)
+  // The column appears once a reading of this device has thresholds.
+  const thresholds = useDeviceThresholds(org, device)
 
   if (!configured)
     return (
@@ -266,6 +270,7 @@ function LatestReadout({
                 <TableHead className="max-md:hidden">Key</TableHead>
                 <TableHead>{ranges[range].label} trend</TableHead>
                 <TableHead className="text-right">Value</TableHead>
+                {thresholds.size > 0 && <TableHead>Threshold</TableHead>}
                 <TableHead>Quality</TableHead>
                 <TableHead className="text-right">Observed</TableHead>
                 {onAdd && <TableHead className="w-0"><span className="sr-only">Actions</span></TableHead>}
@@ -289,6 +294,11 @@ function LatestReadout({
                       <span className="ml-1 text-muted-foreground">{r.unit}</span>
                     )}
                   </TableCell>
+                  {thresholds.size > 0 && (
+                    <TableCell className="max-w-64">
+                      <ThresholdCell effective={thresholds.get(r.parameter_uuid)} value={r.quality === "good" ? r.value : undefined} />
+                    </TableCell>
+                  )}
                   <TableCell title={r.diagnostic || undefined}>
                     <Status value={r.quality} />
                     {/* Why a value is unknown or uncertain, as the source said it (spec 038). */}

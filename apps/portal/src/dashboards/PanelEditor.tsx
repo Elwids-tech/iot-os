@@ -82,13 +82,13 @@ import {
 } from "./suggest"
 import { LocationSettings } from "./LocationPanelEditor"
 import { StateColorsSection } from "./StateColorsSection"
+import { FOLLOWING_TYPES, followNewSources, useEffectiveThresholds } from "./thresholds"
+import { PanelThresholds } from "../thresholds/PanelThresholds"
 import { StatLookSection } from "./StatLookSection"
 import type { StatSizeNote } from "./stat"
 
 type Widget = DashboardWidget
 type SetWidget = (update: (current: Widget) => Widget) => void
-const THRESHOLD_TYPES: Widget["type"][] = ["status", "gauge", "timeseries", "table"]
-
 /** Full-page panel editor. Apply changes the dashboard draft only; Save dashboard shares it. */
 export function PanelEditor({
   initial,
@@ -621,19 +621,24 @@ export function PanelEditor({
               )}
             </FormSection>
           )}
-          {widget.type === "state_history" && (
-            <StateColorsSection
+          {FOLLOWING_TYPES.includes(widget.type) && (
+            <PanelThresholds
+              org={org}
+              type={widget.type}
               source={source}
               device={source ? devices(source.device_uuid)?.data : undefined}
               patchSource={patchSource}
-            />
-          )}
-          {THRESHOLD_TYPES.includes(widget.type) && (
-            <ThresholdsSection
-              widget={widget}
-              source={source}
-              update={update}
-              patchSource={patchSource}
+              own={
+                widget.type === "state_history" ? (
+                  <StateColorsSection
+                    source={source}
+                    device={source ? devices(source.device_uuid)?.data : undefined}
+                    patchSource={patchSource}
+                  />
+                ) : (
+                  <ThresholdsSection widget={widget} source={source} update={update} patchSource={patchSource} />
+                )
+              }
             />
           )}
         </div>
@@ -729,6 +734,7 @@ function DataSection({
         )
       : appliedParameters(device.data)
   const limit = widget.type === "gauge" || widget.type === "consumption" ? 4 : 100
+  const chosenThresholds = useEffectiveThresholds(org, deviceId ? [deviceId] : [])
   function addSource() {
     const parameter = parameters.find((p) => p.uuid === parameterId)
     if (!parameter || !device.data) return
@@ -740,9 +746,11 @@ function DataSection({
     if (widget.config.sources.some((s) => sourceKey(s) === sourceKey(next)))
       return
     onSelect(widget.config.sources.length)
+    // A reading with thresholds is followed from the start.
+    const [added] = followNewSources({ ...widget, config: { ...widget.config, sources: [next] } }, chosenThresholds).config.sources
     update((current) => ({
       ...current,
-      config: { ...current.config, sources: [...current.config.sources, next] },
+      config: { ...current.config, sources: [...current.config.sources, added] },
     }))
     setParameterId("")
     setParameterSearch("")
@@ -1205,6 +1213,8 @@ function ThresholdsSection({
                         targets.includes(sourceKey(s))
                           ? {
                               ...s,
+                              follow_thresholds: undefined,
+                              range_colors: undefined,
                               base: { ...source.base },
                               thresholds: source.thresholds.map((t) => ({ ...t })),
                             }

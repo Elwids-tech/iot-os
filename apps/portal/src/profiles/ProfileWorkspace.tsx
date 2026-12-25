@@ -41,6 +41,7 @@ import { ParametersSection } from "./ParametersSection"
 import { CalculationsSection } from "./CalculationsSection"
 import { ReviewSection } from "./ReviewSection"
 import { FirmwareSection } from "./FirmwareSection"
+import ProfileThresholds from "../thresholds/ProfileThresholds"
 import { ConflictReview } from "./ConflictReview"
 import {
   TextField,
@@ -65,6 +66,7 @@ const sections = [
   { key: "overview", label: "Overview" },
   { key: "parameters", label: "Parameters" },
   { key: "calculations", label: "Calculations" },
+  { key: "thresholds", label: "Thresholds" },
   { key: "firmware", label: "Firmware" },
   { key: "review", label: "Review" },
 ]
@@ -80,7 +82,9 @@ function Workspace() {
   const cache = useQueryClient()
   const base =
     "/organizations/" + studio.org + "/device-profiles/" + profile.uuid
-  const current = sections.some((item) => item.key === section)
+  // Reading thresholds needs to see devices.
+  const tabs = sections.filter((item) => item.key !== "thresholds" || deviceCapabilities.view)
+  const current = tabs.some((item) => item.key === section)
     ? section
     : "overview"
   // ponytail: the show endpoint has no devices_count, so read it from the list filtered by code.
@@ -227,7 +231,7 @@ function Workspace() {
         }
         tabs={
           <TabsList variant="boxed" aria-label="Profile sections">
-            {sections.map((item) => (
+            {tabs.map((item) => (
               <TabsTrigger key={item.key} value={item.key} className="flex-none">
                 {item.label}
               </TabsTrigger>
@@ -243,6 +247,8 @@ function Workspace() {
             <ParametersSection />
           ) : current === "calculations" ? (
             <CalculationsSection />
+          ) : current === "thresholds" ? (
+            <ProfileThresholds />
           ) : current === "firmware" ? (
             <FirmwareSection />
           ) : (

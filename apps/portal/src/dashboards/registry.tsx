@@ -11,6 +11,7 @@ import {
   TextPanel,
 } from "./ReadoutPanels"
 import { PANEL_LABELS } from "./model"
+import { useFollowedWidget } from "./thresholds"
 import type { StatSizeNote } from "./stat"
 const TimeSeriesPanel = lazy(() => import("./TimeSeriesPanel"))
 const StateHistoryPanel = lazy(() => import("./StateHistoryPanel"))
@@ -154,9 +155,10 @@ export type PanelProps = {
 }
 export function PanelBody(props: PanelProps) {
   const Renderer = widgetRegistry[props.widget.type]?.renderer
+  const widget = useFollowedWidget(props.org, props.widget)
   return Renderer ? (
     <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-      <Renderer {...props} />
+      <Renderer {...props} widget={widget} />
     </Suspense>
   ) : (
     <p>Unsupported panel type.</p>

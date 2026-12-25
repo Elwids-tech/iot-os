@@ -29,7 +29,7 @@ Unique: (organization, parameter) without a device, and (organization, parameter
 
 ```json
 {"ranges": [{"key": "r1", "from": null, "label": "Normal", "level": "normal", "alert": false},
-            {"key": "r2", "from": 5, "label": "Warm", "level": "warning", "alert": true},
+            {"key": "r2", "from": 5, "label": "Warm", "level": "warning", "color": "#2e90fa", "alert": true},
             {"key": "r3", "from": 8, "label": "Too warm", "level": "critical", "alert": true}],
  "hold_seconds": 300, "margin": 0.5}
 ```
@@ -129,6 +129,7 @@ Counter alerts only rise, and end with their period.
 
 ## Dashboard source, new keys
 
-`follow_thresholds` (bool) and `level_colors` (`{"normal"?, "warning"?, "critical"?}`, six
-digit colours). With `follow_thresholds` the stored `thresholds` are empty. Both keys join
+`follow_thresholds` (bool) and `range_colors` (a list of `{"key", "color"}`, up to 50: a
+range's key or a state's value, and a six digit colour). Each range, value and limit may
+carry its own `color`; without one it has its level's. With `follow_thresholds` the stored `thresholds` are empty. Both keys join
 the server's allowlist, the importer's and `packages/api-client`.

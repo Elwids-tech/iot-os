@@ -2,6 +2,7 @@ import type {
   Dashboard,
   DashboardInput,
   DashboardLayout,
+  DashboardRangeColor,
   DashboardSource,
   DashboardView,
   DashboardWidget,
@@ -139,6 +140,14 @@ function readBand(value: unknown, path: string) {
   }
 }
 
+function readRangeColors(value: unknown, path: string): DashboardRangeColor[] {
+  return list(value, path, MAX_STATE_COLORS).map((item, i) => {
+    const at = `${path}.${i}`
+    const chosen = object(item, at, ["key", "color"])
+    return { key: text(chosen.key, `${at}.key`, 191), color: pattern(chosen.color, `${at}.color`, HEX, "a colour like #2563eb") }
+  })
+}
+
 // device_name keys are allowed but not sent; the server sets them from the device.
 function readSource(value: unknown, path: string): DashboardSource {
   const s = object(value, path, [
@@ -156,6 +165,8 @@ function readSource(value: unknown, path: string): DashboardSource {
     "thresholds",
     "state_colors",
     "shorten",
+    "follow_thresholds",
+    "range_colors",
   ])
   return {
     device_uuid: pattern(s.device_uuid, `${path}.device_uuid`, UUID, "a UUID"),
@@ -177,6 +188,8 @@ function readSource(value: unknown, path: string): DashboardSource {
       return { value: number(rule.value, `${at}.value`), ...readBand({ label: rule.label, color: rule.color }, at) }
     }),
     ...(flag(s.shorten, `${path}.shorten`) ? { shorten: true } : {}),
+    ...(flag(s.follow_thresholds, `${path}.follow_thresholds`) ? { follow_thresholds: true } : {}),
+    ...(s.range_colors === undefined ? {} : { range_colors: readRangeColors(s.range_colors, `${path}.range_colors`) }),
     ...(s.state_colors === undefined
       ? {}
       : {

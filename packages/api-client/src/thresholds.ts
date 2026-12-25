@@ -14,10 +14,12 @@ export type ThresholdRange = {
   from: number | null
   label: string
   level: ThresholdLevel
+  /** The range's own colour, `#rrggbb`; absent, it has its level's. */
+  color?: string
   alert: boolean
 }
 
-export type ThresholdValue = { value: string; label: string; level: ThresholdLevel; alert: boolean }
+export type ThresholdValue = { value: string; label: string; level: ThresholdLevel; color?: string; alert: boolean }
 
 export type ThresholdPeriod = {
   unit: "hour" | "day" | "week" | "month"
@@ -31,6 +33,7 @@ export type ThresholdLimit = {
   key?: string
   label: string
   level: "warning" | "critical"
+  color?: string
   amount: number
   alert: boolean
   period: ThresholdPeriod
