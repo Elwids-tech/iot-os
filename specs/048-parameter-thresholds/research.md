@@ -124,7 +124,8 @@ thresholds cannot travel with them.
 ## R11. The seven day preview
 
 **Decision**: the runtime replays stored readings through the same evaluator and returns
-counts per device; the API passes them to the portal. At most 50 devices a request.
+counts per device; the API passes them to the portal, only when a person asks. At most 50
+devices a request.
 
 **Rationale**: the preview then cannot disagree with what will happen. The existing summary
 call counts upward crossings of one limit with no hold or margin. Figures never enter a model

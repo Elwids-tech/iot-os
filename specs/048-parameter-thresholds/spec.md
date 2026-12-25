@@ -75,6 +75,16 @@ What exists today, and what this feature has to respect:
   chosen start.
 - Q: Where does the assistant come in? → A: It offers thresholds at the moments a device
   is set up, and adds them when a person tags a device and asks.
+- Q: Is every threshold an alert? → A: No (2026-12-25). Ranges may only colour. A person
+  draws them on a panel, may then use them for the reading, and turns alerting on
+  separately, range by range.
+- Q: How are thresholds edited from a panel? → A: In a dialog over the panel editor
+  (2026-12-25): a table with one row for each range, value or limit, holding its name,
+  start, alert switch and level. Hold time, margin and recipients are set once for the
+  reading, in a line under the rows.
+- Q: When are devices and past alerts counted? → A: Only when a person asks, with a button
+  (2026-12-25). No threshold screen shows a number of devices or the 7 day preview by
+  itself.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -240,24 +250,38 @@ the overridden device does not move.
 
 ### User Story 7 - Keep the ranges already drawn (Priority: P2)
 
-A person has spent time on ranges in their dashboards. They turn one panel's ranges into
-the parameter's thresholds, choosing each range's level.
+A person draws ranges on a panel, or has spent time on them in their dashboards, and is
+asked nothing while doing it. If the ranges describe the reading and not only that panel,
+they press **Use for this reading**. Nothing alerts until they turn it on.
 
-**Why this priority**: it is how existing work starts to alert, by choice.
+**Why this priority**: it is how drawn colours lead to alerts without typing a limit twice,
+and how existing work is kept.
 
-**Independent Test**: open a dashboard saved before this feature, confirm it is unchanged
-and silent, then save one panel's ranges to the parameter.
+**Independent Test**: draw ranges on a panel, use them for the reading, and confirm that
+nothing alerts and that another panel can follow them; open a dashboard saved before this
+feature and confirm it is unchanged and silent.
 
 **Acceptance Scenarios**:
 
 1. **Given** a dashboard saved before this feature, **When** it is opened, **Then** its
    panels look as before and raise no alert.
-2. **Given** a panel with its own ranges, **When** a person who may manage thresholds saves
-   them to the parameter, **Then** they choose a level for each range and whether it
-   alerts, before anything is saved.
-3. **Given** a parameter that already has thresholds, **When** a panel still has its own
+2. **Given** a panel with its own ranges, **When** a person who may manage thresholds
+   chooses **Use for this reading**, **Then** they choose every device of the profile or
+   this device only, neither preselected, check the names, and are told it saves at once.
+   No level and no alert is asked: a preset colour keeps its level and any other colour
+   counts as normal.
+3. **Given** they have confirmed, **When** the panel is drawn again, **Then** it follows the
+   reading and looks the same. The reading's thresholds stay even if the dashboard is then
+   not saved.
+4. **Given** a parameter that already has thresholds, **When** a panel still has its own
    ranges, **Then** it keeps them until someone switches it to follow the parameter, and
-   its editor says they differ.
+   its editor says they differ. Using them for the reading says what it replaces, and which
+   alerts would stop, before anything is saved.
+5. **Given** a person who may not manage thresholds, **When** they edit a panel, **Then**
+   neither using its ranges for the reading nor editing the reading's thresholds is offered.
+6. **Given** a panel that follows its reading, **When** the person chooses to edit the
+   thresholds, **Then** a dialog with the table opens over the panel editor, and they do not
+   leave it.
 
 ---
 
@@ -277,7 +301,7 @@ inspect the proposal and its scope, and confirm nothing alerts until it is saved
 
 1. **Given** a tagged device whose profile has other devices, **When** the person asks for
    thresholds, **Then** they choose between this device only and every device of the
-   profile, with the number of devices shown, before anything is saved.
+   profile before anything is saved.
 2. **Given** several tagged devices of different profiles, **When** the person asks,
    **Then** one proposal groups the thresholds by profile.
 3. **Given** a dashboard with ranges, **When** a person asks for alerts on them, **Then**
@@ -404,6 +428,10 @@ discovery, and confirm one offer for the profile and none after it is dismissed 
   changed.
 - **FR-012**: Managing thresholds MUST be its own permission, given by default to those
   who may manage devices. Editing a dashboard MUST NOT grant it.
+- **FR-049**: Wherever thresholds are edited, each range, value or limit MUST be one row of
+  a table holding what belongs to it. The hold time, clearing margin and recipients belong
+  to the reading and MUST be shown once beneath the rows, only where a row alerts. Counter
+  limits show the recipients alone.
 
 **Dashboards**
 
@@ -417,8 +445,10 @@ discovery, and confirm one offer for the profile and none after it is dismissed 
   alert. Dashboards saved before this feature MUST keep theirs, unchanged, until a person
   switches.
 - **FR-017**: The panel editor MUST let a person who may manage thresholds edit the
-  parameter's thresholds there, saying that the change affects other dashboards and
-  alerting, and MUST let them save a panel's own ranges to the parameter.
+  parameter's thresholds in a dialog over the editor, saying that the change affects other
+  dashboards and alerting, and MUST let them use a panel's own ranges for the reading, for
+  every device of the profile or for one, neither preselected, without asking for a level
+  or an alert.
 - **FR-018**: A Consumption panel MUST draw counter limits where its bars are for the
   limit's period, and MUST NOT draw a limit of another period as a line; it lists it.
 - **FR-019**: A dashboard export, copy or template MUST carry whether a panel follows the
@@ -483,9 +513,10 @@ discovery, and confirm one offer for the profile and none after it is dismissed 
   assistant MUST ask.
 - **FR-039**: The assistant MUST use stored readings only where the organization allows
   them to reach the AI provider. Where it does not, it asks for the values.
-- **FR-040**: A proposal and the editor MUST show how many alerts the thresholds would have
-  raised over the past 7 days, or on how many of those days a daily limit would have been
-  passed, and MUST say when there is not enough history. The platform works this out and
+- **FR-040**: A proposal and the editor MUST let a person ask how many alerts the
+  thresholds would have raised over the past 7 days, or on how many of those days a daily
+  limit would have been passed, and MUST say when there is not enough history. Nothing is
+  worked out, and no devices are counted, until they ask. The platform works this out and
   shows it to the person; it sends no readings to the AI provider.
 
 **Offers while setting up**
@@ -555,7 +586,7 @@ discovery, and confirm one offer for the profile and none after it is dismissed 
 - A separate permission for thresholds (FR-012) was not discussed; it keeps dashboard
   editors from changing who is alerted.
 - The 7 day preview (FR-040) was not asked for. It is there to stop noisy thresholds
-  before they are saved.
+  before they are saved, and runs only when asked for.
 - The hold time applies to easing and clearing as well as raising, so that a reading
   sitting on a boundary does not open and close alerts, even with no margin.
 - The routes and personal subscriptions of spec 018 are not built. This feature gives each

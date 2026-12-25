@@ -71,8 +71,9 @@ docs for what it changes (FR-048), and ticks its tasks.
   device page (override);
   panels that follow, with level colours (Stat, Gauge, Table, time series, state history).
   No **Alert** switch yet.
-- **PR 3, panel editor.** Edit the parameter's thresholds from a panel; save a panel's own
-  ranges to the parameter, choosing levels.
+- **PR 3, panel editor.** Thresholds as a table, edited in a dialog from a panel as well as
+  on the profile page; **Use for this reading** turns a panel's own ranges into the
+  reading's, asking for no level.
 
 ### Step 2: alerts on numbers and states (stories 2, 4)
 
@@ -81,7 +82,7 @@ docs for what it changes (FR-048), and ticks its tasks.
 - **PR 5, API.** Reconciler and sweep, in-force status, projector, alert kind in inbox,
   detail, history and device rows, allowance, deactivation, move and organization deletion.
 - **PR 6, portal and preview.** **Alert** switch, hold and margin, in-force status, alert
-  pages, and the 7 day preview (runtime call, API operation, editor).
+  pages, and the 7 day preview on request (runtime call, API operation, editor).
 
 PRs 4 and 5 are released together ([order](contracts/runtime.md#order-of-release)).
 
@@ -99,8 +100,8 @@ PRs 4 and 5 are released together ([order](contracts/runtime.md#order-of-release
 
 ### Step 5: the assistant (story 8)
 
-- **PR 11.** Tools, proposal, card with scope and preview, prompts, help, a set of recorded
-  requests.
+- **PR 11.** Tools, proposal, card with scope and preview on request, prompts, help, a set
+  of recorded requests.
 
 ### Step 6: offers (story 9)
 
