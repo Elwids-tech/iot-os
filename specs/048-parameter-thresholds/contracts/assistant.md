@@ -14,8 +14,8 @@ Saving takes a `scope` per item, `profile` or `device`, which the person picks o
 where the profile has other devices (FR-037). It checks permission and each set's revision
 again and calls the editor's save. A later proposal supersedes a pending one.
 
-The card shows each range, level, hold, recipients, the devices affected and the preview. The
-portal asks for the preview itself, so its figures reach no model. Numbers the person or the
+The card shows each range, level, hold and recipients, and counts no devices. When the person
+asks for the preview, the portal fetches it itself, so its figures reach no model. Numbers the person or the
 proposal supplied count as allowed figures in a reply.
 
 ## Offers

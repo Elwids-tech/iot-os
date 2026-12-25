@@ -30,8 +30,8 @@ automation per device and reading would not give a single alert that changes lev
   calculations or commands.
 - The assistant proposes thresholds and a person saves them.
 - Each range or state has its own name and colour. Its level is one of normal, warning and
-  critical, the severities alerting already uses. The editor follows Grafana's
-  thresholds and value mappings; its presets set all three, a free colour counts as normal,
+  critical, the severities alerting already uses. The editor is a table that follows
+  Grafana's thresholds and value mappings; its presets set all three, a free colour counts as normal,
   and the level is asked for on its own only where a range can alert.
   There is no organization-wide list of levels.
 

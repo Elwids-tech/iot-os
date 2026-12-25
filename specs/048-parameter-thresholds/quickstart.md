@@ -34,8 +34,8 @@ the hour: the alert ends, no message.
 
 ## 5. Assistant and offers (stories 8, 9)
 
-Tag one device and ask for thresholds; check the scope choice, the 7 day preview and that
-nothing changes before **Save**. Turn stored readings off and ask again: it asks for values.
+Tag one device and ask for thresholds; check the scope choice, that the 7 day preview appears
+only when asked for and that nothing changes before **Save**. Turn stored readings off and ask again: it asks for values.
 Onboard a device of a profile without thresholds: one offer. Dismiss it, onboard another:
 none. With `IOT_ASSISTANT_ENABLED=false` the offer opens the editor.
 

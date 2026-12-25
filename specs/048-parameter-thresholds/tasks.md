@@ -86,9 +86,11 @@ affected containers and check the running app.
 
 **Independent Test**: quickstart 1, an older dashboard.
 
-- [ ] T024 [P] [US7] Tests that own ranges convert to a definition only when every range has a chosen level, in apps/portal/src/thresholds/convert.test.ts
-- [ ] T025 [US7] **Edit parameter thresholds** and **Save to parameter** with a level per range, saying it affects other dashboards, in apps/portal/src/dashboards/PanelEditor.tsx and apps/portal/src/thresholds/convert.ts
+- [ ] T024 [P] [US7] Tests that a panel's own ranges become a definition keeping names, colours and starting values, a preset colour keeping its level and any other counting as normal, with alerting off, in apps/portal/src/thresholds/convert.test.ts
+- [ ] T025 [US7] **Use for this reading** under a panel's own ranges: every device of the profile or this one, neither preselected; names; no level or alert asked; says it saves at once, what it replaces and which alerts would stop; only with `Threshold.manage`; in apps/portal/src/thresholds/PanelThresholds.tsx and convert.ts
 - [ ] T026 [US7] Say when a panel's own ranges differ from the parameter's; browser test in apps/portal/e2e/thresholds.spec.ts
+- [ ] T081 [US7] Lay the editor out as a table, one row per range or value (FR-049), and open it from a panel in a wide dialog instead of a new tab, in apps/portal/src/thresholds/ThresholdEditor.tsx, ProfileThresholds.tsx and PanelThresholds.tsx; browser test
+- [ ] T082 [US8] Take the number of devices off the assistant's proposal card, in apps/portal/src/assistant/content/ThresholdsProposal.tsx and apps/portal/e2e/assistant.spec.ts
 
 ## Phase 5: US2 and US4 (PR 4, runtime: documents and evaluator)
 
@@ -128,7 +130,7 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 
 - [ ] T044 [P] [US2] Preview tests: counts equal the evaluator's on stored readings, at most 50 devices, `truncated` and `history_from`, in services/runtime/internal/thresholds/preview_test.go and apps/api-go/tests/feature/thresholds_preview_test.go
 - [ ] T045 [US2] `POST /internal/thresholds/preview` in services/runtime/internal/thresholds/preview.go and app/http.go, and `POST thresholds/preview` in apps/api-go/domain/thresholds/preview.go with its contract
-- [ ] T046 [US2] [US4] **Alert** per range or value with its level (which alert it raises; the editor does not ask before this, so free colours are stored as normal), hold time, clearing margin, in-force status and the preview in apps/portal/src/thresholds/ThresholdEditor.tsx
+- [ ] T046 [US2] [US4] **Alert** switch and level on each row (the level is not asked before this, so free colours are stored as normal); hold time, clearing margin and in-force status once in a line under the rows, shown where a row alerts; the preview on a button, in apps/portal/src/thresholds/ThresholdEditor.tsx
 - [ ] T047 [US2] Threshold alerts in apps/portal/src/alerts/Alerts.tsx, AlertDetail.tsx and model.ts: level, the boundary crossed, history, the reading around it; no longer treated as a connectivity alert
 - [ ] T048 [US2] Browser test in apps/portal/e2e/thresholds.spec.ts and alerts.spec.ts
 - [ ] T049 [US2] Document in docs/features/alerts.md, apps/api-go/resources/help/alerts.md and a new help guide `thresholds.md` with apps/api-go/resources/help/contexts.json
@@ -150,7 +152,7 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 
 **Independent Test**: quickstart 3.
 
-- [ ] T056 [US3] Recipients (the person preselected), recovery switch and mute in apps/portal/src/thresholds/ThresholdEditor.tsx and DeviceThresholds.tsx
+- [ ] T056 [US3] Recipients (the person preselected) and the recovery switch in the line under the rows, and mute, in apps/portal/src/thresholds/ThresholdEditor.tsx and DeviceThresholds.tsx
 - [ ] T057 [US3] Mute on the alert page and the `thresholds` choice in apps/portal/src/alerts/AlertDetail.tsx and EmailPreferences.tsx; threshold entries in apps/portal/src/alerts/bell/AlertBell.tsx
 - [ ] T058 [US3] Browser tests in apps/portal/e2e/thresholds.spec.ts and alert-bell.spec.ts; docs/features/alerts.md and apps/api-go/resources/help/alert-notifications.md
 
@@ -167,7 +169,7 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 
 - [ ] T063 [P] [US5] Tests: one alert per period and per kind of period, `period_ended` sends nothing, current use in the effective read, in apps/api-go/tests/feature/threshold_counter_test.go
 - [ ] T064 [US5] Send counter sets, project period alerts and report current use in apps/api-go/domain/thresholds/reconcile.go, effective.go and apps/api-go/domain/devices/runtimethresholds.go
-- [ ] T065 [US5] Period limits (hourly, daily, weekly, monthly, custom) with current use in apps/portal/src/thresholds/CounterLimits.tsx
+- [ ] T065 [US5] Period limits (hourly, daily, weekly, monthly, custom) as rows of the same table, with current use on a button, in apps/portal/src/thresholds/CounterLimits.tsx
 - [ ] T066 [US5] Draw a limit whose period is the bar's with its usual start, and list the others, in apps/portal/src/dashboards/ConsumptionPanel.tsx (FR-018)
 - [ ] T067 [US5] Browser test and docs: apps/portal/e2e/thresholds.spec.ts, apps/api-go/resources/help/thresholds.md
 
@@ -179,7 +181,7 @@ with PR 4 ([order](contracts/runtime.md#order-of-release)).
 - [x] T069 [US8] `read_thresholds` and `propose_thresholds` in apps/api-go/domain/assistant/thresholdtools.go, registered in replies.go, activity labels in activity.go
 - [x] T070 [US8] Proposal section `thresholds`, decided before the subject scope checks, with scope, in apps/api-go/domain/assistant/proposals.go
 - [ ] T071 [US8] Instructions in general_prompt.txt, onboarding_prompt.txt, profile_prompt.txt and switching.go; supplied values count as allowed figures in figures.go (Done as one paragraph appended in replies.go where the tools are offered, so the other prompts and their recorded requests are unchanged; proposed figures reach the check through the tool results.)
-- [ ] T072 [US8] The card with ranges, recipients, scope and the preview the portal asks for itself, in apps/portal/src/assistant/content/ThresholdsProposal.tsx; keep it out of ProfileSections.tsx (Card done. Recipients and the preview wait for alerting (PRs 4 to 8).)
+- [ ] T072 [US8] The card with ranges, recipients, scope and the preview the portal fetches when asked, in apps/portal/src/assistant/content/ThresholdsProposal.tsx; keep it out of ProfileSections.tsx (Card done. Recipients and the preview wait for alerting (PRs 4 to 8).)
 - [ ] T073 [US8] Browser test in apps/portal/e2e/assistant.spec.ts; docs/features/assistant.md, apps/api-go/resources/help/assistant.md; a set of recorded requests (Browser test and docs done. The recorded requests against a live model are left.)
 
 ## Phase 13: US9 (PR 12, offers)
