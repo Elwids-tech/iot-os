@@ -17,6 +17,7 @@ import { csvCell, isColorSource } from "../history/model"
 import { TONE_COLOR } from "./profileDisplay"
 import { PRESETS as CARDS } from "./presets"
 import { rowsError } from "./statRows"
+import { MAX_BOARD_READINGS } from "./stateWords"
 
 export const DEFAULT_VIEW: DashboardView = {
   range: { mode: "relative", preset: "6h" },
@@ -230,6 +231,8 @@ export function widgetError(widget: DashboardWidget): string | null {
     )
   )
     return "State history requires boolean or enum parameters."
+  if (widget.type === "state_history" && widget.config.layout && widget.config.sources.length > MAX_BOARD_READINGS)
+    return `A board shows up to ${MAX_BOARD_READINGS} parameters.`
   if (
     widget.type === "color_history" &&
     widget.config.sources.some((source) => !isColorSource(source))
@@ -469,16 +472,25 @@ export const GRID_COLUMNS: Record<string, number> = { lg: 12, md: 10, sm: 6, xs:
  * when rows were halved.
  */
 export const ROW_PITCH = 24
+/** The same with the gap the usual skin keeps between panels. */
+const SPACED_PITCH = 28
 /** The tallest panel, in rows (the API accepts the same). */
 export const MAX_ROWS = 200
 /** New panels: half the columns wide and this many rows high, as the API places them. */
 export const NEW_PANEL_ROWS = 12
 /**
  * How large a new panel is on the computer's grid: a card made for one device is narrower
- * than the half width other panels start with. The API places panels the same way.
+ * than the half width other panels start with, and a board of states is wider. The API places
+ * panels the same way.
  */
-export const newPanelSize = (panel?: { config?: Pick<DashboardWidget["config"], "preset"> }) =>
-  panel?.config?.preset ? CARDS[panel.config.preset].size : { w: GRID_COLUMNS.lg / 2, h: NEW_PANEL_ROWS }
+export const newPanelSize = (panel?: { config?: Partial<Pick<DashboardWidget["config"], "preset" | "layout" | "sources">> }) => {
+  const config = panel?.config
+  if (config?.preset) return CARDS[config.preset].size
+  if (config?.layout === "wall") return { w: GRID_COLUMNS.lg, h: 30 }
+  // 33 pixels a row and 260 for the rest, as the API places them.
+  if (config?.layout === "board") return { w: GRID_COLUMNS.lg, h: Math.min(45, Math.ceil((33 * Math.max(config.sources?.length ?? 0, 2) + 260) / SPACED_PITCH)) }
+  return { w: GRID_COLUMNS.lg / 2, h: NEW_PANEL_ROWS }
+}
 export const rowHeight = (gap: number) => ROW_PITCH - gap / 2
 /** The fewest rows that fit `pixels` of panel height. */
 export const rowsFor = (pixels: number, gap: number) =>
@@ -535,6 +547,10 @@ export const PHONE_MIN_ROWS: Partial<Record<DashboardWidget["type"], number>> = 
   alerts: 16,
 }
 
+/** On a phone a board's strips stand under the names and a wall is one column, so both are as tall as their readings need. */
+const phoneBoardRows = ({ layout, sources }: Pick<DashboardWidget["config"], "layout" | "sources">) =>
+  layout === "board" ? Math.ceil((52 * sources.length + 330) / SPACED_PITCH) : layout === "wall" ? Math.ceil((132 * sources.length + 100) / SPACED_PITCH) : 0
+
 /**
  * Scale missing desktop layouts; never replace an explicitly saved breakpoint.
  * With `phone` (a screen under 768 px, where nobody edits), the one-column layouts always
@@ -544,16 +560,18 @@ export const PHONE_MIN_ROWS: Partial<Record<DashboardWidget["type"], number>> = 
  */
 export function responsiveLayouts(
   layouts: DashboardLayout,
-  phone?: { widgets: Pick<DashboardWidget, "id" | "type">[] },
+  phone?: { widgets: (Pick<DashboardWidget, "id" | "type"> & Partial<Pick<DashboardWidget, "config">>)[] },
 ): DashboardLayout {
   const result = cleanLayouts(layouts)
   const primary = result.lg ? "lg" : Object.keys(result)[0]
   const original = result[primary] ?? []
   const originalCols = GRID_COLUMNS[primary] ?? 12
-  const kinds = new Map(phone?.widgets.map((widget) => [widget.id, widget.type]))
+  const shown = new Map(phone?.widgets.map((widget) => [widget.id, widget]))
   const minimum = (id: string) => {
-    const kind = kinds.get(id)
-    return (kind && PHONE_MIN_ROWS[kind]) || 1
+    const widget = shown.get(id)
+    if (!widget) return 1
+    const board = widget.type === "state_history" && widget.config ? phoneBoardRows(widget.config) : 0
+    return Math.min(MAX_ROWS, board || PHONE_MIN_ROWS[widget.type] || 1)
   }
   for (const [key, cols] of Object.entries(GRID_COLUMNS)) {
     const derivePhone = phone && cols === 1 && key !== primary

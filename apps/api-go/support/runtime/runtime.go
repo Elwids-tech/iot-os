@@ -64,7 +64,12 @@ func GetWithin(ctx context.Context, timeout time.Duration, path string, query []
 // Post sends the runtime a JSON body, as RuntimeClient::request does for anything but
 // a read, and returns its answer as Get does.
 func Post(ctx context.Context, path string, body php.Value) (php.Value, *web.Response, error) {
-	return send(ctx, Timeout, http.MethodPost, path, php.Encode(body))
+	return PostWithin(ctx, Timeout, path, body)
+}
+
+// PostWithin is Post with the time the runtime has to answer.
+func PostWithin(ctx context.Context, timeout time.Duration, path string, body php.Value) (php.Value, *web.Response, error) {
+	return send(ctx, timeout, http.MethodPost, path, php.Encode(body))
 }
 
 func send(ctx context.Context, timeout time.Duration, method, path string, body []byte) (php.Value, *web.Response, error) {

@@ -3,6 +3,7 @@ import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query"
 import { ApiError } from "@iot-os/api-client"
 import type {
   AlertLimit,
+  BoardStates,
   CounterBucket,
   CounterIncrease,
   DashboardSource,
@@ -16,7 +17,7 @@ import type {
 import { api } from "../lib/api"
 import { createLimitBatcher } from "./alertLimits"
 import { effectiveBucket, periodWindow } from "./calendar"
-import { historyRefresh, resolveRange } from "./model"
+import { historyRefresh, PRESETS, resolveRange } from "./model"
 import { telemetryRequest } from "./requests"
 
 const unique = (ids: string[]) => [...new Set(ids)]
@@ -140,6 +141,56 @@ export function useStateHistory(
       retry: 1,
     })),
   })
+}
+
+/** The least time between two questions for a board: each reads the whole period of every reading. */
+const BOARD_REFRESH = 10_000
+const WALL_SPAN = 3_600_000
+
+export const boardStatesKey = (org: string, widget: DashboardWidget, view: DashboardView) => {
+  const { sources, period, layout } = widget.config
+  return [
+    "dashboard-board-states",
+    org,
+    layout === "wall" ? "now" : (period ?? JSON.stringify(view.range)),
+    JSON.stringify(sources.map((source) => [source.device_uuid, source.parameter_uuid, source.running_values])),
+  ]
+}
+
+/**
+ * The states of a board's readings, in one question for the whole panel (spec 051). A wall
+ * shows only what is so now, whatever the dashboard's period, so it asks for the last hour.
+ */
+export function useBoardStates(org: string, widget: DashboardWidget, view: DashboardView, window: { from: string; to: string }) {
+  const { sources, period, layout } = widget.config
+  const wall = layout === "wall"
+  const now = wall || Boolean(period) || view.range.mode === "relative"
+  const span = wall ? WALL_SPAN : period === "month" ? PRESETS["30d"] : period ? PRESETS["7d"] : view.range.mode === "relative" ? PRESETS[view.range.preset] : 0
+  const interval = now && view.refresh ? Math.max(view.refresh * 1000, BOARD_REFRESH, Math.round(span / 20_000)) : false
+  const query = useQuery({
+    queryKey: boardStatesKey(org, widget, view),
+    queryFn: ({ signal }) =>
+      telemetryRequest(signal, () =>
+        api.boardStates(org, {
+          series: sources.map(({ device_uuid, parameter_uuid, running_values }) => ({ device_uuid, parameter_uuid, ...(running_values?.length ? { running: running_values } : {}) })),
+          ...(wall
+            ? { from: new Date(Date.now() - WALL_SPAN).toISOString(), to: new Date().toISOString() }
+            : period
+              ? { period: period as "today" | "7d" | "month" }
+              : view.range.mode === "relative"
+                ? resolveRange(view.range)
+                : window),
+        }, signal),
+      ),
+    enabled: sources.length > 0,
+    staleTime: Infinity,
+    gcTime: 30000,
+    refetchInterval: interval,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  })
+  return { ...query, counting: interval !== false }
 }
 
 /** Where a moved device's readings from before its move were recorded, when they are shared (spec 031). */
@@ -351,6 +402,16 @@ export function panelCsvRows(
     })
     return rows.length
       ? [["bucket_start", "device", "parameter", "increase", "unit", "bucket", "timezone", "samples", "resets", "partial"], ...rows]
+      : []
+  }
+  if (widget.type === "state_history" && widget.config.layout) {
+    const answer = cache.getQueryData<BoardStates>(boardStatesKey(org, widget, view))
+    const rows = (answer?.series ?? []).map((one, index) => [
+      one.device.name ?? sources[index]?.device_name, sources[index]?.label, one.state, one.value, one.since, one.last_reading_at,
+      ...(widget.config.layout === "board" ? [one.running_percent, one.running_ms / 1000, one.stopped_ms / 1000, one.unknown_ms / 1000, answer!.from, answer!.until] : []),
+    ])
+    return rows.length
+      ? [["device", "parameter", "state", "value", "since", "last_reading_at", ...(widget.config.layout === "board" ? ["running_percent", "running_seconds", "stopped_seconds", "no_data_seconds", "from", "to"] : [])], ...rows]
       : []
   }
   if (widget.type === "state_history" || widget.type === "color_history") {

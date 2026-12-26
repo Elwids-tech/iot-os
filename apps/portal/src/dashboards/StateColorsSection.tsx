@@ -21,6 +21,7 @@ import { stateColor, stateLabel } from "../history/model"
 import { LEVEL_PRESETS } from "../thresholds/ThresholdList"
 import { appliedParameters, bandColor, LEVEL_COLORS, MAX_STATE_COLORS, NEUTRAL, TONE_BANDS } from "./model"
 import { displayStates, stateFor } from "./profileDisplay"
+import { runningValues, sourceStates } from "./stateWords"
 
 export type StateChoice = {
   value: string | boolean
@@ -40,20 +41,20 @@ const keyOf = (value: string | boolean) => `${typeof value}:${String(value)}`
  * profile's allowed values and labelled states, then any value the panel colours itself.
  */
 export function stateChoices(
-  source: Pick<DashboardSource, "data_type" | "state_colors">,
+  source: Pick<DashboardSource, "data_type" | "state_colors" | "state_labels" | "running_values">,
   parameter?: DeviceProfileParameter,
 ): StateChoice[] {
-  const states = displayStates(parameter)
+  const states = sourceStates(source, parameter)
   const chosen = source.state_colors ?? []
   const listed: (string | boolean)[] =
     source.data_type === "boolean"
       ? [true, false]
       : [
           ...(parameter ? (validationOptions(parameter) ?? []) : []),
-          ...states.map((state) => state.value),
+          ...displayStates(parameter).map((state) => state.value),
         ].filter((value): value is string => typeof value === "string")
   const seen = new Set<string>()
-  const values = [...listed, ...chosen.map((entry) => entry.value)].filter((value) => {
+  const values = [...listed, ...chosen.map((entry) => entry.value), ...(source.state_labels ?? []).map((entry) => entry.value), ...(source.running_values ?? [])].filter((value) => {
     const key = keyOf(value)
     if (seen.has(key)) return false
     seen.add(key)
@@ -81,9 +82,12 @@ export function StateColorsSection({
   embedded,
   source,
   device,
+  board,
   patchSource,
 }: {
   embedded?: boolean
+  /** On a board or a wall a state without a colour of its own is green when it runs and amber when it does not. */
+  board?: boolean
   source?: DashboardSource
   device?: DeviceDetail
   patchSource: (patch: Partial<DashboardSource>) => void
@@ -100,7 +104,11 @@ export function StateColorsSection({
   const parameter = appliedParameters(device).find(
     (p) => p.uuid === source.parameter_uuid,
   )
-  const choices = stateChoices(source, parameter)
+  const running = runningValues(source, parameter)
+  const usual = board ? "usual colour" : "profile colour"
+  const choices = stateChoices(source, parameter).map((choice) =>
+    board ? { ...choice, profileColor: running.includes(choice.value) ? TONE_BANDS.good : TONE_BANDS.warning } : choice,
+  )
   const chosen = source.state_colors ?? []
   const setColors = (next: DashboardStateColor[]) =>
     patchSource({ state_colors: next.length ? next : undefined })
@@ -123,8 +131,10 @@ export function StateColorsSection({
     <>
       <FieldGroup>
         <FieldDescription>
-          Colours for {source.label} on this panel only. Values without a panel
-          colour use the device profile's.
+          Colours for {source.label} on this panel only.{" "}
+          {board
+            ? "Without a panel colour, running is green and anything else is amber."
+            : "Values without a panel colour use the device profile's."}
         </FieldDescription>
         {choices.length > 0 ? (
           <ul aria-label={`State colours for ${source.label}`} className="flex flex-col border-t">
@@ -145,7 +155,7 @@ export function StateColorsSection({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{choice.label}</p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {choice.color ? "Panel colour" : "Profile colour"}
+                    {choice.color ? "Panel colour" : board ? "Usual colour" : "Profile colour"}
                     {choice.label !== String(choice.value) &&
                       ` · ${String(choice.value)}`}
                   </p>
@@ -156,12 +166,12 @@ export function StateColorsSection({
                     variant="ghost"
                     aria-label={
                       choice.listed
-                        ? `Use the profile colour for ${choice.label}`
+                        ? `Use the ${usual} for ${choice.label}`
                         : `Remove ${choice.label}`
                     }
                     onClick={() => clear(choice.value)}
                   >
-                    {choice.listed ? "Use profile colour" : "Remove"}
+                    {choice.listed ? `Use ${usual}` : "Remove"}
                   </Button>
                 )}
               </li>

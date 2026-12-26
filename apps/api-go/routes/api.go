@@ -431,6 +431,7 @@ var Operations = []Operation{
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/state-history", Handler: devices.MeasurementStateHistory, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/measurements/increase", Handler: devices.MeasurementIncrease, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/measurements/comparison", Handler: devices.MeasurementComparison, SignedIn: true, Organization: true, Throttle: &comparisonLimit},
+	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/measurements/states", Handler: devices.MeasurementStates, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/overview", Handler: devices.Overview, SignedIn: true, Organization: true},
 	{Method: http.MethodGet, Path: "/v1/organizations/{organization}/devices/{device}/connectivity", Handler: devices.DeviceConnectivity, SignedIn: true, Organization: true},
 	{Method: http.MethodPost, Path: "/v1/organizations/{organization}/devices", Handler: devices.StoreDevice, SignedIn: true, Organization: true},

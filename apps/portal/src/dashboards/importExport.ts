@@ -12,6 +12,7 @@ import type {
 import { DEFAULT_VIEW, fileName, MAX_ROWS, MAX_STATE_COLORS, ROW_PITCH, saveFile } from "./model"
 import { PRESET_KEYS } from "./presets"
 import { MAX_STAT_ROWS } from "./statRows"
+import { BOARD_PERIODS, STATE_LAYOUTS } from "./stateWords"
 import { STAT_KEYS, STAT_OPTIONS, withStat } from "./stat"
 
 /** The portable part of a dashboard; ids, revision and per-user fields stay behind. */
@@ -65,6 +66,7 @@ const CONFIG_KEYS: Partial<Record<DashboardWidget["type"], string[]>> = {
   device_health: ["sources", "devices"],
   consumption: ["sources", "bucket", "period"],
   timeseries: ["sources", "columns", "workflow_uuid", "alert_limits"],
+  state_history: ["sources", "columns", "workflow_uuid", "layout", "order", "text_size", "period"],
 }
 const BREAKPOINTS = ["lg", "md", "sm", "xs", "xxs"] as const
 // Read-only fields an API response carries; accepted and dropped.
@@ -151,6 +153,8 @@ function readRangeColors(value: unknown, path: string): DashboardRangeColor[] {
   })
 }
 
+const readState = (value: unknown, path: string) => (typeof value === "boolean" ? value : text(value, path, 120))
+
 // device_name keys are allowed but not sent; the server sets them from the device.
 function readSource(value: unknown, path: string): DashboardSource {
   const s = object(value, path, [
@@ -171,6 +175,8 @@ function readSource(value: unknown, path: string): DashboardSource {
     "follow_thresholds",
     "range_colors",
     "row",
+    "running_values",
+    "state_labels",
   ])
   return {
     device_uuid: pattern(s.device_uuid, `${path}.device_uuid`, UUID, "a UUID"),
@@ -195,6 +201,18 @@ function readSource(value: unknown, path: string): DashboardSource {
     ...(flag(s.shorten, `${path}.shorten`) ? { shorten: true } : {}),
     ...(flag(s.follow_thresholds, `${path}.follow_thresholds`) ? { follow_thresholds: true } : {}),
     ...(s.range_colors === undefined ? {} : { range_colors: readRangeColors(s.range_colors, `${path}.range_colors`) }),
+    ...(s.running_values === undefined
+      ? {}
+      : { running_values: list(s.running_values, `${path}.running_values`, MAX_STATE_COLORS).map((value, i) => readState(value, `${path}.running_values.${i}`)) }),
+    ...(s.state_labels === undefined
+      ? {}
+      : {
+          state_labels: list(s.state_labels, `${path}.state_labels`, MAX_STATE_COLORS).map((item, i) => {
+            const at = `${path}.state_labels.${i}`
+            const named = object(item, at, ["value", "label"])
+            return { value: readState(named.value, `${at}.value`), label: text(named.label, `${at}.label`, 40) }
+          }),
+        }),
     ...(s.state_colors === undefined
       ? {}
       : {
@@ -202,7 +220,7 @@ function readSource(value: unknown, path: string): DashboardSource {
             const at = `${path}.state_colors.${i}`
             const chosen = object(item, at, ["value", "color"])
             return {
-              value: typeof chosen.value === "boolean" ? chosen.value : text(chosen.value, `${at}.value`, 120),
+              value: readState(chosen.value, `${at}.value`),
               color: pattern(chosen.color, `${at}.color`, HEX, "a colour like #2563eb"),
             }
           }),
@@ -269,6 +287,19 @@ function readWidget(value: unknown, path: string): DashboardWidget {
   if (type === "consumption") {
     if (c.bucket !== undefined) config.bucket = oneOf(c.bucket, `${at}.bucket`, ["auto", "15m", "1h", "1d", "1w", "1mo"] as const)
     if (c.period !== undefined) config.period = oneOf(c.period, `${at}.period`, ["dashboard", "today", "7d", "month", "12mo"] as const)
+  }
+  if (type === "state_history") {
+    // The usual choice is the absent key, and timelines have no others.
+    const layout = c.layout === undefined ? "timeline" : oneOf(c.layout, `${at}.layout`, ["timeline", ...STATE_LAYOUTS] as const)
+    const order = c.order === undefined ? "attention" : oneOf(c.order, `${at}.order`, ["attention", "fixed"] as const)
+    const size = c.text_size === undefined ? "normal" : oneOf(c.text_size, `${at}.text_size`, ["normal", "large"] as const)
+    const period = c.period === undefined ? "dashboard" : oneOf(c.period, `${at}.period`, BOARD_PERIODS)
+    if (layout !== "timeline") {
+      config.layout = layout
+      if (size === "large") config.text_size = size
+      if (layout === "board" && order === "fixed") config.order = order
+      if (layout === "board" && period !== "dashboard") config.period = period
+    }
   }
   if (type === "text") config.text = text(c.text, `${at}.text`, 4000)
   if (type === "device_health")

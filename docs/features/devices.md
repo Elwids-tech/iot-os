@@ -591,6 +591,27 @@ than 5% apart, a first or last bucket cut by the period (in the total only), and
 changed too often to count. It is limited to 30 a minute for each person, apart from every
 other limit. The runtime reads each series once, in `GET /internal/measurements/summary`.
 
+### States of many readings
+
+`POST measurements/states` answers the states of up to 30 boolean or enum readings over one
+period, for a [board](dashboards.md#state-board-and-wall) (spec 051,
+[`states.go`](../../apps/api-go/domain/devices/states.go)). Each entry of `series` names a
+device, a parameter and, when it is not the usual, the values that count as `running`; the
+period is `period` (`today`, `7d`, `month`) or `from` and `to`. For each it answers:
+
+- `state`: `running`, `stopped` or `unknown`. It is unknown when the latest-value rule calls
+  the value stale. `last_reading_at` says when it was last heard.
+- `since`, and `since_exact: false` when the beginning is older than the seven days before the
+  period that are searched.
+- `running_ms`, `stopped_ms` and `unknown_ms` up to `until`, and `running_percent`, which is of
+  the known time only.
+- `timeline`, in at most a few hundred parts; `sampled` when it is coarser than the readings.
+
+It counts running, reporting and not reporting over all of them. A reading whose device is gone
+or in another organization has `available: false` and is unknown. Time before a device moved to
+the organization has no data. The runtime reads all of them in one internal request,
+`POST /internal/measurements/states`.
+
 ## Sites, tags and attributes
 
 Devices are placed in the organization's [hierarchy](hierarchy.md) (**Devices →
@@ -822,6 +843,7 @@ Organization routes are under `/api/v1/organizations/{organization}`
 | `devices/{d}/activate`, `deactivate`, `lifecycle`, `operations/{op}` | Acknowledged configuration and lifecycle operations |
 | `devices/{d}/measurements/latest`, `history`, `records`, `state-history`, `increase` | Latest values, aggregated and raw history, state timelines, counter consumption |
 | `measurements/comparison` | [Comparing readings](#comparing-readings) |
+| `measurements/states` | [States of many readings](#states-of-many-readings) |
 | `devices/{d}/commands`, `commands/send`, `commands/{c}/confirm`, `cancel` | Command log and sending |
 | `overrides` (`state=open\|ended`), `devices/{d}/overrides`, `devices/{d}/overrides/release`, `settings/override-duration` | [Overrides](#overrides): what is out of automatic, releasing, the duration offered first |
 | `sparkplug-connections`, `gateways` (`kind=gateway\|adapter`), `discovery-candidates` | Sources and discovery review |

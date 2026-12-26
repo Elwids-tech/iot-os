@@ -927,6 +927,7 @@ export function DashboardWorkspace({
           "dashboard-latest",
           "dashboard-history",
           "dashboard-state-history",
+          "dashboard-board-states",
           "dashboard-workflow-location",
           "dashboard-workflow-alerts",
           "dashboard-location-map",
@@ -944,6 +945,8 @@ export function DashboardWorkspace({
       )}
     </TimeControls>
   )
+  // One wall is what the whole screen is for: it fills it, instead of keeping its place on the grid.
+  const wall = kiosk && dashboard.widgets.length === 1 && dashboard.widgets[0].type === "state_history" && dashboard.widgets[0].config.layout === "wall" ? dashboard.widgets[0] : null
   if (kiosk)
     // Portaled outside #root, which is inert meanwhile, so the shell is out of
     // the tab order and screen reader browse mode.
@@ -971,7 +974,13 @@ export function DashboardWorkspace({
           {/* A phone keeps Exit kiosk in view and gives the time range a row. */}
           {phone && timeControls(false)}
         </PageHeader>
-        <div className="p-4">{grid}</div>
+        {wall ? (
+          <div className="min-h-0 flex-1 overflow-auto p-4">
+            <PanelBody {...bodyProps} widget={wall} alone />
+          </div>
+        ) : (
+          <div className="p-4">{grid}</div>
+        )}
         {fullscreen}
       </div>,
       document.body,

@@ -25,7 +25,7 @@ import { PanelBody, widgetRegistry } from "./registry"
 import { followNewPanel } from "./thresholds"
 import { PRESETS } from "./presets"
 import { VisualizationPicker } from "./VisualizationPicker"
-import { choiceKey, choiceName, OTHER_PANELS, panelFor, presetsOf, suggestPanels, type Candidate, type PanelType } from "./suggest"
+import { choiceKey, choiceName, OTHER_PANELS, panelFor, presetsOf, suggestPanels, type Candidate } from "./suggest"
 
 const key = (c: Pick<Candidate, "device" | "parameter">) => `${c.device.uuid}:${c.parameter.uuid}`
 
@@ -112,7 +112,7 @@ export function AddPanelDialog({
             ) : (
               <div className="grid gap-3 lg:grid-cols-3">
                 {suggestions.map((suggestion, index) => {
-                  const panel = panelFor(suggestion.type, candidates, suggestion.preset)
+                  const panel = panelFor(suggestion.type, candidates, suggestion.preset, suggestion.layout)
                   const Icon = PANEL_ICONS[suggestion.type]
                   return (
                     <article
@@ -148,9 +148,10 @@ export function AddPanelDialog({
                   <VisualizationPicker
                     value={suggestions[0]?.type ?? "status"}
                     preset={suggestions[0]?.preset}
+                    layout={suggestions[0]?.layout}
                     candidates={candidates}
-                    onChange={(type: PanelType, preset) => {
-                      void followNewPanel(org, panelFor(type, OTHER_PANELS.includes(type) ? [] : candidates, preset)).then(onCustomize)
+                    onChange={({ type, preset, layout }) => {
+                      void followNewPanel(org, panelFor(type, OTHER_PANELS.includes(type) ? [] : candidates, preset, layout)).then(onCustomize)
                       close()
                     }}
                   />

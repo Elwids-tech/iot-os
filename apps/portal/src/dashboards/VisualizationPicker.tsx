@@ -24,9 +24,9 @@ import {
   incompatibility,
   suggestPanels,
   type Candidate,
+  type Choice,
   type PanelType,
 } from "./suggest"
-import type { Preset } from "./presets"
 
 /**
  * One Visualization control instead of a strip of every panel type. Opens a
@@ -36,34 +36,39 @@ import type { Preset } from "./presets"
 export function VisualizationPicker({
   value,
   preset,
+  layout,
   candidates,
   onChange,
   disabled,
 }: {
   value: PanelType
   /** The ready-made card a Stat panel has now. */
-  preset?: Preset
+  preset?: Choice["preset"]
+  /** How a State history shows its readings now, when not as timelines. */
+  layout?: Choice["layout"]
   candidates: Candidate[]
-  onChange: (type: PanelType, preset?: Preset) => void
+  onChange: (choice: Choice) => void
   disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const suggestions = suggestPanels(candidates)
-  const suggested = new Set(suggestions.filter((s) => !s.preset).map((s) => s.type))
+  const suggested = new Set(suggestions.filter((s) => !s.preset && !s.layout).map((s) => s.type))
   const Icon = PANEL_ICONS[value]
-  const current = choiceName({ type: value, preset })
-  const item = (type: PanelType, detail: string, unavailable?: string | null, card?: Preset) => {
-    const name = choiceName({ type, preset: card })
-    const chosen = type === value && card === preset
+  const now: Choice = { type: value, preset, layout }
+  const current = choiceName(now)
+  const item = (choice: Choice, detail: string, unavailable?: string | null) => {
+    const { type } = choice
+    const name = choiceName(choice)
+    const chosen = choiceKey(choice) === choiceKey(now)
     const ItemIcon = PANEL_ICONS[type]
     return (
       <CommandItem
-        key={choiceKey({ type, preset: card })}
+        key={choiceKey(choice)}
         value={`${name} ${detail}`}
         disabled={Boolean(unavailable)}
         onSelect={() => {
           setOpen(false)
-          if (!chosen) onChange(type, card)
+          if (!chosen) onChange(choice)
         }}
         className="items-start gap-3 py-2"
       >
@@ -103,16 +108,16 @@ export function VisualizationPicker({
             <CommandEmpty>No visualization matches.</CommandEmpty>
             {suggestions.length > 0 && (
               <CommandGroup heading="Suggested for this data">
-                {suggestions.map((s) => item(s.type, s.reason, null, s.preset))}
+                {suggestions.map((s) => item({ type: s.type, preset: s.preset, layout: s.layout }, s.reason))}
               </CommandGroup>
             )}
             <CommandGroup heading={suggestions.length ? "Other visualizations" : "Visualizations"}>
               {PARAMETER_PANELS.filter((type) => !suggested.has(type)).map((type) =>
-                item(type, widgetRegistry[type].description, incompatibility(type, candidates)),
+                item({ type }, widgetRegistry[type].description, incompatibility(type, candidates)),
               )}
             </CommandGroup>
             <CommandGroup heading="Without device parameters">
-              {OTHER_PANELS.map((type) => item(type, widgetRegistry[type].description))}
+              {OTHER_PANELS.map((type) => item({ type }, widgetRegistry[type].description))}
             </CommandGroup>
           </CommandList>
         </Command>

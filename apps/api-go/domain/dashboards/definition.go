@@ -43,7 +43,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.type", "required|in:" + panelTypes},
 		{"widgets.*.title", "required|string|max:120"},
 		{"widgets.*.description", "nullable|string|max:1000"},
-		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend,layout,rows,preset,compare_limit"},
+		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend,layout,rows,preset,compare_limit,order,text_size"},
 		{"widgets.*.config.sources", "present|array|max:100"},
 		{"widgets.*.config.workflow_uuid", "sometimes|uuid"},
 		{"widgets.*.config.location_device_uuids", "sometimes|array|max:100"},
@@ -60,12 +60,14 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.color_mode", "sometimes|in:value,background,none"},
 		{"widgets.*.config.value_layout", "sometimes|in:stacked,side"},
 		{"widgets.*.config.trend", "sometimes|boolean"},
-		{"widgets.*.config.layout", "sometimes|in:" + statLayouts},
+		{"widgets.*.config.layout", "sometimes|in:" + statLayouts + ",timeline," + boardLayouts},
 		{"widgets.*.config.rows", "sometimes|array|max:" + strconv.Itoa(maxRows)},
 		{"widgets.*.config.rows.*", "array:label,bar"},
 		{"widgets.*.config.rows.*.label", "sometimes|nullable|string|max:60"},
 		{"widgets.*.config.rows.*.bar", "sometimes|boolean"},
 		{"widgets.*.config.preset", "sometimes|nullable|in:" + strings.Join(StatPresets(), ",")},
+		{"widgets.*.config.order", "sometimes|in:" + boardOrders},
+		{"widgets.*.config.text_size", "sometimes|in:" + boardTextSizes},
 		{"widgets.*.config.compare_limit", "sometimes|numeric|between:0,100"},
 		{"widgets.*.config.trail_window", "sometimes|in:1h,6h,24h,7d"},
 		{"widgets.*.config.columns", "sometimes|in:auto,1,2,3,4"},
@@ -78,7 +80,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.devices.*", "array:device_uuid,device_name"},
 		{"widgets.*.config.devices.*.device_uuid", "required|uuid"},
 		{"widgets.*.config.devices.*.device_name", "sometimes|string|max:255"},
-		{"widgets.*.config.sources.*", "array:device_uuid,parameter_uuid,device_name,label,unit,data_type,format,display_widget,precision,color,base,thresholds,state_colors,shorten,follow_thresholds,range_colors,row"},
+		{"widgets.*.config.sources.*", "array:device_uuid,parameter_uuid,device_name,label,unit,data_type,format,display_widget,precision,color,base,thresholds,state_colors,shorten,follow_thresholds,range_colors,row,running_values,state_labels"},
 		{"widgets.*.config.sources.*.device_uuid", "required|uuid"},
 		{"widgets.*.config.sources.*.parameter_uuid", "required|uuid"},
 		{"widgets.*.config.sources.*.device_name", "sometimes|string|max:255"},
@@ -108,6 +110,12 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.sources.*.state_colors.*", "array:value,color"},
 		{"widgets.*.config.sources.*.state_colors.*.value", "required|state_value"},
 		{"widgets.*.config.sources.*.state_colors.*.color", "required|" + hexColour},
+		{"widgets.*.config.sources.*.running_values", "sometimes|array|max:50"},
+		{"widgets.*.config.sources.*.running_values.*", "required|state_value"},
+		{"widgets.*.config.sources.*.state_labels", "sometimes|array|max:50"},
+		{"widgets.*.config.sources.*.state_labels.*", "array:value,label"},
+		{"widgets.*.config.sources.*.state_labels.*.value", "required|state_value"},
+		{"widgets.*.config.sources.*.state_labels.*.label", "nullable|string|max:40"},
 		{"layouts", "present|array:lg,md,sm,xs,xxs"},
 		{"layouts.*", "array|max:100"},
 		{"layouts.*.*", "array:i,x,y,w,h"},
@@ -144,6 +152,7 @@ var panelSettings = map[string][]string{
 	"device_health": {"sources", "devices"},
 	"consumption":   {"sources", "bucket", "period"},
 	"timeseries":    {"sources", "columns", "workflow_uuid", "alert_limits"},
+	"state_history": {"sources", "columns", "workflow_uuid", "layout", "order", "text_size", "period"},
 }
 
 // statDefaults are what a Stat panel does without a setting. Like alert limits, the
@@ -156,6 +165,15 @@ var statDefaults = map[string]string{
 	"color_mode":   "value",
 	"value_layout": "stacked",
 	"layout":       "cells",
+}
+
+// layoutsOf are the layouts a kind of panel has.
+func layoutsOf(kind string) []string {
+	if kind == "state_history" {
+		return StateLayouts()
+	}
+
+	return StatLayouts()
 }
 
 // gridColumns are the columns of each saved layout.
@@ -370,6 +388,9 @@ func checkPanel(ctx context.Context, organization int64, path string, widget *ph
 			return &refused{path + ".config", "This panel type does not accept these settings."}, nil
 		}
 	}
+	if layout := get(config, "layout"); layout != nil && !isOneOf(layout, layoutsOf(kind)...) {
+		return &refused{path + ".config.layout", "This panel type does not have this layout."}, nil
+	}
 	// Alert limits are drawn unless a time series panel turns them off: "on" is the
 	// absent key, so a saved dashboard never gains it.
 	if limits, found := config.Get("alert_limits"); found {
@@ -525,6 +546,11 @@ func checkPanel(ctx context.Context, organization int64, path string, widget *ph
 			return problem, nil
 		}
 	}
+	if kind == "state_history" {
+		if problem := checkBoard(path, config, sources, devices); problem != nil {
+			return problem, nil
+		}
+	}
 	config.Set("sources", php.Array(sources))
 	if kind == "consumption" {
 		if len(sources.Keys) > 4 {
@@ -601,29 +627,18 @@ func checkSource(path, kind string, source *php.Object, devices map[string]board
 	if kind != "state_history" {
 		// Kept by the editor when a panel changes type; only State history uses them.
 		source.Delete("state_colors")
-	} else if colours, _ := php.ObjectOf(get(source, "state_colors")); colours != nil {
-		values := map[string]bool{}
-		for _, ci := range colours.Keys {
-			entry, _ := php.ObjectOf(colours.Values[ci])
-			value := get(entry, "value")
-			_, isBool := value.(bool)
-			if isBool != (dataType == "boolean") {
-				message := "Enter the state value as text."
-				if dataType == "boolean" {
-					message = "Colour On (true) or Off (false)."
-				}
-
-				return &refused{path + ".state_colors." + ci + ".value", message}
-			}
-			key := "s:" + rules.String(value)
-			if isBool {
-				key = "b:" + rules.String(value)
-			}
-			if values[key] {
-				return &refused{path + ".state_colors." + ci + ".value", "Colour each state once."}
-			}
-			values[key] = true
-		}
+	} else if problem := checkStateValues(path+".state_colors", "value", listOf(get(source, "state_colors")), dataType == "boolean", "Colour On (true) or Off (false).", "Colour each state once."); problem != nil {
+		return problem
+	}
+	// What the states are called is for State history and Stat panels; which values count as
+	// running, for a board (checkBoard).
+	if kind != "state_history" {
+		source.Delete("running_values")
+	}
+	if kind != "state_history" && kind != "status" {
+		source.Delete("state_labels")
+	} else if problem := checkLabels(path, source); problem != nil {
+		return problem
 	}
 	// Kept by the editor when a panel changes type; only a Stat has rows.
 	if kind != "status" {

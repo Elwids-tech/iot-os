@@ -78,6 +78,24 @@ describe("import", () => {
     expect(parse(withWidget({ ...panel, config: { sources: [{ ...state, state_colors: [{ value: 1, color: "#000000" }] }] } })).errors[0]).toContain("state_colors.0.value must be text")
   })
 
+  it("round trips a board of states, without the usual choices", () => {
+    const door = { ...source, data_type: "boolean", unit: null, precision: null, thresholds: [], running_values: [false], state_labels: [{ value: false, label: "Open" }] }
+    const panel = (config: object) => ({ id: "s", schema_version: 2, type: "state_history", title: "Doors", description: "", config: { sources: [door], ...config } })
+    const board = { layout: "board", order: "fixed", text_size: "large", period: "today" }
+    const file = exportFile({ ...withWidget(panel(board)), uuid: "x" } as unknown as Dashboard)
+    const back = parse(file)
+    expect(back.errors).toEqual([])
+    expect(back.definitions[0].widgets[0].config).toMatchObject(board)
+    expect(back.definitions[0].widgets[0].config.sources[0]).toMatchObject({ running_values: [false], state_labels: [{ value: false, label: "Open" }] })
+    // A wall has no order or period, and timelines none of it.
+    const only = (config: object) => Object.keys(parse(withWidget(panel(config))).definitions[0].widgets[0].config).sort()
+    expect(only({ ...board, layout: "wall" })).toEqual(["layout", "sources", "text_size"])
+    expect(only({ ...board, layout: "timeline" })).toEqual(["sources"])
+    expect(parse(withWidget(panel({ layout: "cells" }))).errors[0]).toContain("layout must be one of")
+    expect(parse(withWidget(panel({ layout: "board", period: "12mo" }))).errors[0]).toContain("period must be one of")
+    expect(parse(withWidget({ ...panel({ layout: "board" }), type: "color_history" })).errors).not.toEqual([])
+  })
+
   it("carries a time series panel's alert limits switch, and never a limit", () => {
     const chart = { id: "chart", schema_version: 2, type: "timeseries", title: "History", description: "", config: { sources: [source] } }
     const off = { ...chart, config: { sources: [source], alert_limits: false } }

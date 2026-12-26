@@ -22,7 +22,10 @@ import (
 //go:embed schema.sql
 var schema string
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool *pgxpool.Pool
+	runs runStarts
+}
 
 // querier is a pool or a transaction.
 type querier interface {

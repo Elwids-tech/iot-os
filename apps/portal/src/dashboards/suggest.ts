@@ -3,11 +3,13 @@ import type {
   DashboardWidget,
   DeviceDetail,
   DeviceProfileParameter,
+  StateLayout,
 } from "@iot-os/api-client"
 import { writableParameters } from "../controls/model"
 import { isColorParameter } from "../history/model"
 import { appliedParameters, COLORS, NEUTRAL, PANEL_LABELS, newWidget } from "./model"
 import { displayRange, visualizationHint } from "./profileDisplay"
+import { LAYOUT_NAMES, MAX_BOARD_READINGS, usualRunning } from "./stateWords"
 import { findReadings, listed, offered, PRESETS, PRESET_KEYS, type Preset } from "./presets"
 
 export type PanelType = DashboardWidget["type"]
@@ -20,11 +22,12 @@ export type Candidate = {
   writable: boolean
 }
 
-/** `preset` names the ready-made card of a Stat panel, when that is what fits. */
-export type Suggestion = { type: PanelType; reason: string; preset?: Preset }
+/** `preset` names the ready-made card of a Stat panel and `layout` the board or wall of a State history, when that is what fits. */
+export type Suggestion = { type: PanelType; reason: string; preset?: Preset; layout?: StateLayout }
+export type Choice = Pick<Suggestion, "type" | "preset" | "layout">
 /** What a choice of panel is called, and its key in a list. */
-export const choiceName = ({ type, preset }: Pick<Suggestion, "type" | "preset">) => (preset ? PRESETS[preset].name : PANEL_LABELS[type])
-export const choiceKey = ({ type, preset }: Pick<Suggestion, "type" | "preset">) => preset ?? type
+export const choiceName = ({ type, preset, layout }: Choice) => (preset ? PRESETS[preset].name : layout ? LAYOUT_NAMES[layout] : PANEL_LABELS[type])
+export const choiceKey = ({ type, preset, layout }: Choice) => preset ?? layout ?? type
 
 /** The ready-made card made of exactly these readings of one device, as its profile marks them. */
 export function presetFor(candidates: Candidate[]): Preset | undefined {
@@ -104,12 +107,15 @@ export function suggestPanels(candidates: Candidate[]): Suggestion[] {
   const parameters = candidates.map((c) => c.parameter)
   const ranked: Suggestion[] = []
   const add = (type: PanelType, reason: string) => {
-    if (!ranked.some((s) => s.type === type && !s.preset) && !incompatibility(type, candidates))
+    if (!ranked.some((s) => s.type === type && !s.preset && !s.layout) && !incompatibility(type, candidates))
       ranked.push({ type, reason })
   }
   const preset = presetFor(candidates)
   if (preset) ranked.push({ type: "status", preset, reason: PRESETS[preset].description })
   const single = parameters.length === 1 ? parameters[0] : null
+  // Several readings that are running or not fit one board, whatever else they can do.
+  const onBoard = !single && parameters.length <= MAX_BOARD_READINGS && parameters.every((p) => stateful(p) && usualRunning(p).length > 0)
+  if (onBoard) ranked.push({ type: "state_history", layout: "board", reason: "Which are running, for how long, and the share of the time." })
   const hint = single ? HINTS[visualizationHint(single) ?? ""] : undefined
   if (hint) add(hint, "Suggested by the device profile.")
   if (candidates.every((c) => c.writable))
@@ -120,6 +126,7 @@ export function suggestPanels(candidates: Candidate[]): Suggestion[] {
   } else if (parameters.every(stateful)) {
     add("status", single ? "Shows the current state with its label." : "Shows each current state with its label.")
     add("state_history", "Shows time spent in each state.")
+    if (onBoard) ranked.push({ type: "state_history", layout: "wall", reason: "Large tiles in fixed places, for a TV." })
   } else if (parameters.every(numeric)) {
     const ranges = parameters.map(displayRange)
     const ranged = ranges.every(Boolean)
@@ -169,7 +176,7 @@ export function sourceFor(
 }
 
 /** A new panel of this type for the candidates, with profile defaults applied. */
-export function panelFor(type: PanelType, candidates: Candidate[], preset?: Preset): DashboardWidget {
+export function panelFor(type: PanelType, candidates: Candidate[], preset?: Preset, layout?: StateLayout): DashboardWidget {
   const widget = newWidget(type)
   if (OTHER_PANELS.includes(type)) return widget
   const sources = candidates.map((c, index) => sourceFor(c.device, c.parameter, index))
@@ -183,6 +190,7 @@ export function panelFor(type: PanelType, candidates: Candidate[], preset?: Pres
   if (type === "status" && preset)
     return { ...widget, title: candidates[0]?.device.name ?? PRESETS[preset].name, description: PRESETS[preset].name, config: { sources, preset } }
   const config = { ...widget.config, sources }
+  if (type === "state_history" && layout) return { ...widget, title: devices.size === 1 ? title.replace(PANEL_LABELS[type], LAYOUT_NAMES[layout]) : LAYOUT_NAMES[layout], config: { ...config, layout } }
   if (type === "gauge") {
     const ranges = candidates.map((c) => displayRange(c.parameter)).filter((r) => r !== null)
     if (ranges.length) {

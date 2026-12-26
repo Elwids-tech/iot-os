@@ -432,6 +432,55 @@ export type MeasurementComparison = {
   /** What to know before trusting the figures. */
   notes: ComparisonNote[]
 }
+/** Up to 30 on/off or named readings over one period, for a board of machines (spec 051). */
+export type BoardStatesQuery = {
+  series: Array<{
+    device_uuid: string
+    parameter_uuid: string
+    /** Which values count as running. Without it: on, or the states the device profile calls good. */
+    running?: Array<string | boolean>
+  }>
+} & ({ period: "today" | "7d" | "month" } | { from: string; to: string })
+export type BoardStateKind = "running" | "stopped" | "unknown"
+export type BoardStateSeries = {
+  device: { uuid: string; name: string | null }
+  parameter: {
+    uuid: string
+    name: string | null
+    data_type: string | null
+    states: Array<{ value: string | number | boolean | null; label: string | null; tone: string | null }>
+  }
+  /** False when the reading is gone, or the device is not in the organization. */
+  available: boolean
+  presence: string
+  /** `unknown` when it does not report, or its value is too old by the platform's rule. */
+  state: BoardStateKind
+  value: unknown
+  /** Since when it has been in this state; `since_exact` is false when it has been longer than that. */
+  since: string | null
+  since_exact: boolean
+  last_reading_at: string | null
+  running_ms: number
+  stopped_ms: number
+  unknown_ms: number
+  /** Of the time with data: the unknown time is in neither part. */
+  running_percent: number | null
+  timeline: Array<{ from: string; to: string; state: BoardStateKind; value: unknown }>
+  /** The timeline is drawn coarser than the readings; the times are exact. */
+  sampled: boolean
+}
+export type BoardStates = {
+  from: string
+  to: string
+  /** What the answer is true at: now, or the end of a period that is over. */
+  until: string
+  live: boolean
+  timezone: string
+  running: number
+  reporting: number
+  not_reporting: number
+  series: BoardStateSeries[]
+}
 /** Counter consumption per calendar bucket. Days and months start in `timezone`. */
 export type CounterIncrease = {
   from: string

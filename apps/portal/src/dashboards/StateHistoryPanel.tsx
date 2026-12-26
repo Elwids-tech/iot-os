@@ -16,7 +16,9 @@ import {
 import { api } from "../lib/api"
 import { RequestError } from "../components/forms"
 import { StateHistoryVisualization } from "../history/StateHistoryVisualization"
-import { displayStates } from "./profileDisplay"
+import { StateBoardPanel } from "./StateBoardPanel"
+import { sourceStates } from "./stateWords"
+import type { PanelProps } from "./registry"
 import { appliedParameters, sourceKey } from "./model"
 import { recordedInName, useStateHistory } from "./panelData"
 
@@ -88,7 +90,8 @@ export function HistoryStatePanel({
                 colors={colour ? undefined : source.state_colors}
                 timezone={view.timezone}
                 group={group}
-                states={displayStates(
+                states={sourceStates(
+                  source,
                   appliedParameters(device).find((p) => p.uuid === source.parameter_uuid),
                 )}
                 recordedIn={recordedInName(device)}
@@ -108,7 +111,9 @@ export function HistoryStatePanel({
 }
 
 export default function StateHistoryPanel(
-  props: ComponentProps<typeof HistoryStatePanel>,
+  props: ComponentProps<typeof HistoryStatePanel> & Pick<PanelProps, "alone">,
 ) {
+  // A type from before keeps its timelines: only a chosen layout is drawn another way.
+  if (props.widget.config.layout) return <StateBoardPanel {...props} />
   return <HistoryStatePanel {...props} />
 }

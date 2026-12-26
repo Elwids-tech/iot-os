@@ -15,6 +15,10 @@ export type DashboardSource = {
   thresholds: DashboardThreshold[];
   /** State history: this panel's colour for a boolean or enum value, over the profile's tone. */
   state_colors?: DashboardStateColor[];
+  /** State history on a board or a wall: the values that count as running. Absent means on, or the states the profile calls good. */
+  running_values?: (string | boolean)[];
+  /** State history and Stat: what states are called where the device profile does not name them. */
+  state_labels?: DashboardStateLabel[];
   /** Stat: `true` writes large numbers short (12.5 kWh for 12,480 Wh). Absent means in full; `false` is never stored. */
   shorten?: boolean;
   /** Stat with `layout: "rows"`: the row it stands in, 1 to 8. */
@@ -27,10 +31,14 @@ export type DashboardSource = {
 /** `key` is a range's key, or a state's value. */
 export type DashboardRangeColor = { key: string; color: string };
 export type DashboardStateColor = { value: string | boolean; color: string };
+export type DashboardStateLabel = { value: string | boolean; label: string };
 export type StatusWidgetSource = DashboardSource;
 export type DashboardControlColumns = "auto" | 1 | 2 | 3 | 4;
 /** A row of a Stat panel laid out in rows: its name, and a bar under each value against the row's largest. */
 export type StatRow = { label?: string; bar?: boolean };
+
+/** How a State history panel shows its readings, besides as timelines. */
+export type StateLayout = "board" | "wall";
 
 export type StatusWidgetConfig = {
   sources: DashboardSource[];
@@ -55,8 +63,15 @@ export type StatusWidgetConfig = {
   value_layout?: "stacked" | "side";
   /** Stat: `false` hides the trend under each value. Absent means shown; `true` is never stored. */
   trend?: boolean;
-  /** Stat: `rows` puts readings in the rows their `row` names. Absent means tiles, which is never stored. */
-  layout?: "cells" | "rows";
+  /**
+   * Stat: `rows` puts readings in the rows their `row` names; absent means tiles. State history:
+   * `board` has a row for each reading and `wall` a large tile (spec 051); absent means timelines.
+   */
+  layout?: "cells" | "rows" | StateLayout;
+  /** State history with `layout: "board"`: `fixed` keeps the order of the readings. Absent puts what is not running first. */
+  order?: "fixed";
+  /** State history on a board or a wall. Absent means normal. */
+  text_size?: "large";
   /** Stat: a ready-made card of one device, which finds its readings by the profile's marks (spec 050). */
   preset?: "energy_meter";
   /** Stat with `layout: "rows"`: what is said of each row, the first row first. */
@@ -72,7 +87,7 @@ export type StatusWidgetConfig = {
   devices?: { device_uuid: string; device_name?: string }[];
   /** Consumption bars: "auto" picks a size from the range. Calendar periods choose their own. */
   bucket?: ConsumptionBucket;
-  /** Consumption window: the dashboard range, or a calendar period in each device's time zone. */
+  /** Consumption, and State history on a board (not 12mo). The window: the dashboard range, or a calendar period in each device's time zone. */
   period?: ConsumptionPeriod;
 };
 export type ConsumptionBucket = "auto" | "15m" | "1h" | "1d" | "1w" | "1mo";
