@@ -579,8 +579,14 @@ export function PanelEditor({
                       id="source-label"
                       value={source.label}
                       maxLength={120}
+                      aria-describedby={stateLayout ? "source-label-help" : undefined}
                       onChange={(e) => patchSource({ label: e.target.value })}
                     />
+                    {stateLayout && (
+                      <FieldDescription id="source-label-help">
+                        A label of your own, such as Machine 01, is the name on the {stateLayout}. It has to differ from the others.
+                      </FieldDescription>
+                    )}
                   </Field>
                   <ValueField
                     label="Profile unit"

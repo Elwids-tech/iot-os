@@ -22,6 +22,8 @@ export type BoardStripPart = { from: number; to: number; state: BoardState; colo
 export type BoardItem = {
   id: string
   name: string
+  /** What it is of, such as its device, where the name does not say. */
+  about?: string
   state: BoardState
   /** What the state is called: Running, Open, No data. */
   word: string
@@ -44,6 +46,10 @@ export type BoardGroup = { label?: string; items: BoardRowItem[] }
 
 /** How many run, of how many that report. */
 export type BoardCount = { running: number; reporting: number; silent: number; word: string }
+
+/** The name in full with what it is of, for hovering, and read out after the name. */
+const fullName = ({ name, about }: BoardItem) => (about ? `${name} (${about})` : name)
+const About = ({ about }: BoardItem) => (about ? <span className="sr-only"> ({about})</span> : null)
 
 const COLORS: Record<Exclude<BoardState, "unknown">, string> = { running: "var(--success)", stopped: "var(--warning)" }
 const colorOf = (state: BoardState, color?: string) => (state === "unknown" ? undefined : (color ?? COLORS[state]))
@@ -165,7 +171,7 @@ export function StateBoard({ count, note, groups, ticks, until, shareLabel, expl
                 style={{ minHeight: `${text.line}rem` }}
               >
                 <span className="flex min-w-0 items-center gap-2 @[40rem]:contents">
-                  <span className="min-w-0 truncate font-semibold" style={{ fontSize: `${text.name}rem` }} title={item.name}>{item.name}</span>
+                  <span className="min-w-0 truncate font-semibold" style={{ fontSize: `${text.name}rem` }} title={fullName(item)}>{item.name}<About {...item} /></span>
                   <span className="flex shrink-0 items-center gap-1.5 @[40rem]:min-w-0" title={item.title}>
                     <StateMark state={item.state} color={item.color} />
                     <span className="truncate" style={{ fontSize: `${text.name}rem` }}>{item.word}</span>
@@ -250,7 +256,7 @@ export function StateWall({ title, count, items, time, late, size = "normal", bo
               style={{ borderColor: colorOf(item.state, item.color), ...(fit.scrolls ? { height: px(WALL_TILE.height) } : {}) }}
             >
               <span className="flex items-center justify-between font-semibold" style={{ padding: `${px(text.padding * 0.75)}px ${px(text.padding)}px 0`, gap: px(16) }}>
-                <span className="min-w-0 truncate" style={{ fontSize: px(name), lineHeight: 1.25 }} title={item.name}>{item.name}</span>
+                <span className="min-w-0 truncate" style={{ fontSize: px(name), lineHeight: 1.25 }} title={fullName(item)}>{item.name}<About {...item} /></span>
                 <span className="flex max-w-[60%] shrink-0 items-center" style={{ gap: px(14) }}>
                   <StateMark state={item.state} color={item.color} size={px(text.mark)} />
                   <span className="truncate" style={{ fontSize: px(text.word), lineHeight: 1.25 }}>{item.word}</span>

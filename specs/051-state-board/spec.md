@@ -73,6 +73,13 @@ is not running, for how long, and how much of the day did each run.
 2. **Given** a request in words, **Then** the assistant can set the layout, order, period, text
    size, running states and names, and is refused what a person would be.
 
+### User Story 5 - Short names (Priority: P2)
+
+1. **Given** a reading whose label on the panel differs from the profile's, **Then** its row and
+   tile have that label as their name, and the device's name is in the tooltip and read out.
+2. **Given** labels nobody changed, **Then** the names are as without this story.
+3. **Given** labels that would make two names alike, **Then** those readings keep their usual names.
+
 ### Edge Cases
 
 - A state older than the platform looks back: "over 7 d".

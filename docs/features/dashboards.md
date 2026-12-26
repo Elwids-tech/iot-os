@@ -212,6 +212,10 @@ A State history panel can show many readings at once ([spec 051](../../specs/051
 
 - Both take 1 to 30 boolean or enum readings, of any devices, and ask one question for all of
   them: `POST measurements/states` ([devices](devices.md#states-of-many-readings)).
+- A row or tile has the `label` a person gave the reading: one that differs from the
+  parameter's label in the profile. Otherwise it has the device's name, or the reading's where
+  a device has several. A label that would make two names alike is not used. The device is in
+  the name's tooltip and is read out.
 - `running_values` per source says which values count as running. Without it, on does, or the
   states the profile gives the tone `good`. An enum without either is refused.
 - `state_labels` per source names states the profile does not. It works on a Stat panel too,
