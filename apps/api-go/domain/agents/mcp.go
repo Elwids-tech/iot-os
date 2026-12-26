@@ -48,6 +48,8 @@ var toolOrder = []string{"get_overview", "find_devices", "get_device_health", "g
 type agentTool struct {
 	name, level string
 	entry       *php.Object
+	// activity is what a call is recorded as; nil records the tool's name.
+	activity func(arguments *php.Object) string
 }
 
 var agentTools = func() []agentTool {
@@ -728,7 +730,7 @@ func instructions(ctx context.Context, call *agentCall) string {
 	closing := "Never ask the person for passwords, keys or device credentials."
 	if call.level == "draft" {
 		access = "Read and drafts"
-		closing += " Dashboards you save are the person's and start private to them (a change keeps a dashboard's access): give them the `portal_url` so they can open it, ask for changes, and share it when they choose."
+		closing += " Dashboards you save are the person's and start private to them (a change keeps a dashboard's access): give them the `portal_url` so they can open it, ask for changes, and share it when they choose." + preparedWork
 	}
 	if call.wide() {
 		return "You are connected to " + settings.From(ctx).AppName + " as " + call.user.Name + ", with " + access + " access, in every organization this person can open that allows agents. You see only what this person may see in each.\n\n" +
@@ -807,9 +809,10 @@ func schemaFor(call *agentCall, tool agentTool) *php.Object {
 	return entry
 }
 
-// paginate is CursorPaginator over a list, `per_page` at most 50 and 15 by default.
+// paginate is CursorPaginator over a list, `per_page` at most 50, which is also the default:
+// some clients read only the first page.
 func paginate(request rpcRequest, items php.List, key string) (*php.Object, []*php.Object, *rpcFailure) {
-	perPage := 15
+	perPage := 50
 	switch asked := request.get("per_page").(type) {
 	case nil:
 	case php.Int:

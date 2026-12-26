@@ -461,8 +461,10 @@ environment key when removed, and the active provider's only key cannot be remov
 - `store=false` disables OpenAI Responses API storage; it does not imply zero provider
   retention. Selected content is sent to the provider, and the portal names it.
 
-A person's own AI agent does not use these assistants: it connects at `/mcp`
-([agents](agents.md)).
+A person's own AI agent does not use these assistants: it connects at `/mcp`. It gets the
+same tools, and what it proposes waits in a conversation here, marked as the agent's
+([agents](agents.md#the-assistants-tools)). The assistant does not go on after a decision
+on it.
 
 ## API
 

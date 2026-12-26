@@ -1,0 +1,375 @@
+{
+    "catalogue_version": 1,
+    "server": "iot-os",
+    "build": "go",
+    "tools": [
+        {
+            "name": "search_guides",
+            "title": "Search Guides",
+            "description": "Find approved guide excerpts about using the portal that this person may read. Answers with excerpts. Query with the words a guide would use, such as the name of a screen or a button.",
+            "inputSchema": {
+                "properties": {
+                    "query": {
+                        "description": "What to look for, at most 500 characters.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "query"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Search Guides",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": ""
+        },
+        {
+            "name": "find_items",
+            "title": "Find Items",
+            "description": "Find an automation, a place in the hierarchy, a device profile, a data source, a gateway or an area on the map (geofence) by name, for its uuid: an automation for an alerts panel or work_on_automation, a place or a profile for find_devices, a geofence for a map.",
+            "inputSchema": {
+                "properties": {
+                    "kind": {
+                        "enum": [
+                            "automation",
+                            "place",
+                            "profile",
+                            "data_source",
+                            "gateway",
+                            "geofence"
+                        ],
+                        "type": "string"
+                    },
+                    "search": {
+                        "description": "Part of the name. Leave out to list them.",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "kind"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Find Items",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": ""
+        },
+        {
+            "name": "read_thresholds",
+            "title": "Read Thresholds",
+            "description": "Read the thresholds of a device profile's readings: what counts as normal, warning or critical for each, with names and colours, and the devices that have their own. Give device_uuid for one device and its profile, or profile_uuid. Read before you propose.",
+            "inputSchema": {
+                "properties": {
+                    "profile_uuid": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "device_uuid": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Read Thresholds",
+                "readOnlyHint": true,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "access_level": "read",
+            "permission": "Device.view"
+        },
+        {
+            "name": "propose_thresholds",
+            "title": "Propose Thresholds",
+            "description": "Propose thresholds for one or several readings. Nothing is saved: at portal_url the person sees the ranges and saves or discards them. Give every reading in one call; a new call replaces the proposal that waits.\nFor a number give ranges, lowest first: the lowest has no \"from\", each other one starts at its \"from\". For an on/off or choice reading give values, with \"true\" and \"false\" for on/off. Level is normal, warning or critical. Give a color only when the person asks for one.\nGive device_uuid when they speak of one device. Naming a device does not say whether the change is for it alone: leave applies_to out unless they said \"only this device\" or \"all of them\", and say that they choose that at portal_url.\nbasis says to the person what the values come from, such as \"You gave 95 % as fully shut.\": their words, a dashboard's ranges, the profile, or readings you looked at. Without one, ask instead.",
+            "inputSchema": {
+                "properties": {
+                    "thresholds": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "profile_uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "parameter_uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "device_uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "applies_to": {
+                                    "type": "string",
+                                    "enum": [
+                                        "device",
+                                        "profile"
+                                    ]
+                                },
+                                "ranges": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "from": {
+                                                "type": "number",
+                                                "description": "Where the range starts. Leave out for the lowest."
+                                            },
+                                            "label": {
+                                                "description": "Its name, such as Too warm.",
+                                                "type": "string"
+                                            },
+                                            "level": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "normal",
+                                                    "warning",
+                                                    "critical"
+                                                ]
+                                            },
+                                            "color": {
+                                                "description": "#rrggbb, only for a colour of its own. Without it, its level's.",
+                                                "type": "string"
+                                            },
+                                            "key": {
+                                                "description": "The key of the row this one replaces, as read.",
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "label",
+                                            "level"
+                                        ]
+                                    }
+                                },
+                                "values": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "value": {
+                                                "description": "The reading's value.",
+                                                "type": "string"
+                                            },
+                                            "label": {
+                                                "description": "Its name, such as Too warm.",
+                                                "type": "string"
+                                            },
+                                            "level": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "normal",
+                                                    "warning",
+                                                    "critical"
+                                                ]
+                                            },
+                                            "color": {
+                                                "description": "#rrggbb, only for a colour of its own. Without it, its level's.",
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "value",
+                                            "label",
+                                            "level"
+                                        ]
+                                    }
+                                },
+                                "hold_seconds": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 86400,
+                                    "description": "How long a level must last. Leave out to keep it."
+                                },
+                                "margin": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "description": "How far back a number must come to clear. Leave out to keep it."
+                                },
+                                "basis": {
+                                    "description": "One sentence: what these values come from.",
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "profile_uuid",
+                                "parameter_uuid",
+                                "basis"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "thresholds"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Propose Thresholds",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "access_level": "draft",
+            "permission": "Threshold.manage"
+        },
+        {
+            "name": "work_on_device_profile",
+            "title": "Work On Device Profile",
+            "description": "Call rules {} once before you start: how to do this work well, with examples. brief {} tells what is being worked on now, with its uuid, its saved draft and what became of your latest proposals. Give the same uuid in every call about the same thing. One new thing of a kind is worked on at a time: give its uuid, from brief or find_items, once the person has applied it. Nothing here saves, deploys, publishes or activates: a proposal waits for the person at portal_url.\n\nAuthorized profile workspace tools. Actions: schema (editable fields and required/optional questions), read_target, find_profiles (query), read_profile (uuid), record_facts (facts array of field, value string, source_id (omit for what the person said in chat), location, certainty explicit|inferred|uncertain), preview_section (section, summary, changes array of {operation: upsert|remove, uuid or null, values}, evidence array of {field, origin, source_id?, location?, note?}), validate, test_calculation (expression object, samples object), offer_firmware (profile_uuid, target such as linux or esp32-esp-idf, role direct|gateway: shows the person a card that downloads a credential-free firmware starter for a published profile). Evidence origin is user_stated for what the person said in chat (no source_id), source for a file you read (say which in note), user_confirmed, suggested for your own defaults, or unresolved (blocks applying). Arguments are encoded as a JSON object to support the existing extensible JSON Logic and profile schema. No action saves a profile; preview_section returns an immutable review proposal. The person approves it at portal_url.",
+            "inputSchema": {
+                "properties": {
+                    "uuid": {
+                        "description": "The device profile to work on. Leave out for a new one.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "action": {
+                        "enum": [
+                            "rules",
+                            "brief",
+                            "schema",
+                            "read_target",
+                            "find_profiles",
+                            "read_profile",
+                            "record_facts",
+                            "preview_section",
+                            "validate",
+                            "test_calculation",
+                            "offer_firmware"
+                        ],
+                        "type": "string"
+                    },
+                    "arguments": {
+                        "description": "The action's arguments. Leave out when there are none.",
+                        "type": "object"
+                    }
+                },
+                "required": [
+                    "action"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Work On Device Profile",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "access_level": "draft",
+            "permission": "DeviceProfile.view"
+        },
+        {
+            "name": "work_on_data_source",
+            "title": "Work On Data Source",
+            "description": "Call rules {} once before you start: how to do this work well, with examples. brief {} tells what is being worked on now, with its uuid, its saved draft and what became of your latest proposals. Give the same uuid in every call about the same thing. One new thing of a kind is worked on at a time: give its uuid, from brief or find_items, once the person has applied it. Nothing here saves, deploys, publishes or activates: a proposal waits for the person at portal_url.\n\nDevice onboarding tools. Actions: find {kind: adapters|profiles, query?}; recommend_path {path: direct|gateway|adapter, source_type?: platform|vendor|webhook|poll, reason}; propose_adapter {mode: reuse, adapter_uuid, artifact_uuid, source, summary} to continue on an existing ADAPTER from find adapters (only when its profile is the one these devices need and its source settings match theirs), or {mode: create, name, artifact_uuid, source, summary, code?, fixtures?} to create a new adapter for a published profile (artifact_uuid from find profiles; source holds non-secret settings such as {type: poll, request: {method, url, query}, credentials: {placement, name}, records, cursor}); status {}; samples {limit?}; fetch_now {}; test_decoder {code, fixtures?: [{topic?, payload, source?}] (1-10 samples, such as the ones the person pasted), inputs?: fixtures|samples, artifact_uuid? (the profile to test against before an adapter is chosen)}; propose_change {summary, evidence, code?, source?, fixtures?, remove_fixtures? (numbers n of saved samples from status, removed when applied)}; repropose {proposal_uuid} remakes an outdated change from pending_proposals against the current draft and retires the old card; next_step {step: credentials|secret|test|deploy|activate|cursor, message}; offer_firmware {profile_uuid (uuid from find profiles), target (a firmware target id such as linux or esp32-esp-idf), role: direct|gateway} shows the person a card that downloads a credential-free firmware starter for a published profile. OPC UA (spec 038): opcua_browse {connection_uuid?, parent? (a node as nsu=<namespace URI>;<node id> from an earlier answer; none for the top), cursor?, search? (text to find below parent)} lists the saved connections when connection_uuid is left out and no OPC UA data source is being worked on; opcua_read {connection_uuid?, nodes: [nsu=...;...] (1-50)} reads current values with their quality; propose_point_map {summary, point_map, connection_uuid?, mode?: change|create, name? and artifact_uuid? (for create: a new data source for a published device type from find profiles), evidence?} proposes collecting those points. connection_uuid defaults to the bound OPC UA data source's connection. status, samples, fetch_now, propose_change and next_step need uuid, the data source (after a reuse or create proposal is applied). No action reveals credentials or secrets, accepts a certificate, deploys or activates.",
+            "inputSchema": {
+                "properties": {
+                    "uuid": {
+                        "description": "The data source (adapter) to work on. Leave out for a new one.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "action": {
+                        "enum": [
+                            "rules",
+                            "brief",
+                            "find",
+                            "recommend_path",
+                            "propose_adapter",
+                            "status",
+                            "samples",
+                            "fetch_now",
+                            "test_decoder",
+                            "propose_change",
+                            "repropose",
+                            "next_step",
+                            "offer_firmware",
+                            "opcua_browse",
+                            "opcua_read",
+                            "propose_point_map"
+                        ],
+                        "type": "string"
+                    },
+                    "arguments": {
+                        "description": "The action's arguments. Leave out when there are none.",
+                        "type": "object"
+                    }
+                },
+                "required": [
+                    "action"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Work On Data Source",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": true
+            },
+            "access_level": "draft",
+            "permission": "Device.manage"
+        },
+        {
+            "name": "work_on_automation",
+            "title": "Work On Automation",
+            "description": "Call rules {} once before you start: how to do this work well, with examples. brief {} tells what is being worked on now, with its uuid, its saved draft and what became of your latest proposals. Give the same uuid in every call about the same thing. One new thing of a kind is worked on at a time: give its uuid, from brief or find_items, once the person has applied it. Nothing here saves, deploys, publishes or activates: a proposal waits for the person at portal_url.\n\nAutomation draft tools: discover {device_search?:string,control_search?:string,geofence_search?:string} fetches schema and named resources in ONE call; prefer it when building a workflow. schema {}, find_devices {search?:string,page?:integer,controllable?:boolean,device_uuid?:uuid}, find_geofences {search?:string,page?:integer}, preview_workflow {summary:string,workflow:object}. Searches use the same organization and permissions as the editor; pagination metadata indicates more results. No tool saves or activates a workflow or sends device commands.",
+            "inputSchema": {
+                "properties": {
+                    "uuid": {
+                        "description": "The automation to work on. Leave out for a new one.",
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "action": {
+                        "enum": [
+                            "rules",
+                            "brief",
+                            "discover",
+                            "schema",
+                            "find_devices",
+                            "find_geofences",
+                            "preview_workflow"
+                        ],
+                        "type": "string"
+                    },
+                    "arguments": {
+                        "description": "The action's arguments. Leave out when there are none.",
+                        "type": "object"
+                    }
+                },
+                "required": [
+                    "action"
+                ],
+                "type": "object"
+            },
+            "annotations": {
+                "title": "Work On Automation",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": false
+            },
+            "access_level": "draft",
+            "permission": "Workflow.manage"
+        }
+    ]
+}

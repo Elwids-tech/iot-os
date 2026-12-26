@@ -77,7 +77,9 @@ The development stack runs it ([local setup](../../docs/dev/local-setup.md)).
    must be `correct`, and the report says why one is not.
 
 A new agent tool goes in `contracts/agents/tools.json` or `go-tools.json`, copied to
-`domain/agents` and named in `toolOrder`.
+`domain/agents` and named in `toolOrder`. A tool of the portal's assistant (`toolsFor`)
+reaches agents by itself: run `UPDATE_CONTRACTS=1 go test ./domain/assistant -run Contract`,
+or give the reason it must not in `notOutside` (`domain/assistant/outsidetools.go`).
 
 ## Changing the schema
 

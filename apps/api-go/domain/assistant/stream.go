@@ -31,6 +31,9 @@ type tool struct {
 	Handle            func(ctx context.Context, arguments php.Value) (string, error)
 	// Approval is whether a person decides before each call runs.
 	Approval bool
+	// Read is the same tool for an agent outside (outsidetools.go), of a tool that only reads
+	// and needs no conversation.
+	Read reads
 }
 
 // streaming is a streamed prompt: the generation, its tools, how many steps it may take,

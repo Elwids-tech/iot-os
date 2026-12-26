@@ -92,7 +92,7 @@ func thresholdToolsOf(a *workspaceReply) []tool {
 
 	return []tool{
 		{Name: readThresholdsTool, Description: readThresholdsText, Required: php.List{},
-			Properties: object("profile_uuid", id(), "device_uuid", id()), Handle: a.onDashboards(readThresholdsTool, a.readThresholds)},
+			Properties: object("profile_uuid", id(), "device_uuid", id()), Handle: a.onDashboards(readThresholdsTool, a.readThresholds), Read: a.readThresholds},
 		{Name: proposeThresholdsTool, Description: proposeThresholdsText, Required: php.List{"thresholds"},
 			Properties: object("thresholds", object("type", "array", "maxItems", maxThresholdsAtOnce, "items", item)),
 			Handle:     a.onDashboards(proposeThresholdsTool, a.proposeThresholds)},
@@ -366,6 +366,10 @@ func (a *workspaceReply) proposeThresholds(ctx context.Context, in *access.Conte
 	}
 	if err := a.keepThresholds(ctx, summary, object("items", items)); err != nil {
 		return nil, nil, err
+	}
+
+	if a.run.Agent != nil {
+		return &devices.AgentResult{Data: object("proposed", proposed, "saved", false, "about_alerts", coloursOnly)}, nil, nil
 	}
 
 	return &devices.AgentResult{Data: object("proposed", proposed, "saved", false,

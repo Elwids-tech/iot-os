@@ -10,7 +10,10 @@ dashboard tools (`list_dashboards`, `get_dashboard`, `save_dashboard`,
 ([ADR-060](../../../docs/adr/ADR-060-new-work-in-the-go-build.md)). Since
 [ADR-064](../../../docs/adr/ADR-064-agents-save-dashboards.md) (2026-12-22) agents save
 dashboards directly; `prepare_dashboard`, `prepare_dashboard_copies` and
-`get_review_status` are withdrawn.
+`get_review_status` are withdrawn. Since
+[ADR-078](../../../docs/adr/ADR-078-agents-do-what-the-assistant-does.md) (2026-12-25) the
+tools of the portal's assistant are offered too, listed in
+`contracts/agents/assistant-tools.json` ([below](#tools-of-the-portals-assistant-adr-078)).
 
 ## Server instructions (sent to every client)
 
@@ -27,7 +30,9 @@ The Go build ends them, for both levels, at "Never ask the person for passwords,
 device credentials." and adds, for **Read and drafts**: "Dashboards you save are the
 person's and start private to them (a change keeps a dashboard's access): give them the
 `portal_url` so they can open it, ask for changes, and share it when they choose."
-(ADR-064).
+(ADR-064). After that, since ADR-078: "Changes you prepare with the `work_on_...` tools and
+`propose_thresholds` are proposals: nothing is saved until the person approves them in the
+portal, so give them the `portal_url` of the result."
 
 ## Common rules
 
@@ -158,6 +163,21 @@ Devices the person may not view, or that are not in the organization, are refuse
 
 `prepare_device_registration` with `{direct: true}` adds a `next_steps` entry linking
 to the device's connection kit page. The kit itself is never returned (FR-032).
+
+## Tools of the portal's assistant (ADR-078)
+
+`search_guides`, `find_items` and `read_thresholds` for both levels;
+`propose_thresholds`, `work_on_device_profile`, `work_on_data_source` and
+`work_on_automation` for **Read and drafts**. Their input is in
+`contracts/agents/assistant-tools.json`; permissions and behaviour are in
+[agents](../../../docs/features/agents.md#the-assistants-tools). They stand in for
+`prepare_profile_section`, `test_decoder` and `prepare_decoder_revision` above.
+`prepare_device_registration` is not built.
+
+The work tools take `{uuid?, action, arguments?}` and answer
+`{"data": {"result": {…}, "portal_url": "…"}}`. `portal_url` is there when something waits
+for the person. `openWorldHint` is true for `work_on_data_source`, which can read a
+vendor's API or an OPC UA server.
 
 ## Not provided
 

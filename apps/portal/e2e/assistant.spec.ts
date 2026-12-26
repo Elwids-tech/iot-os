@@ -410,3 +410,43 @@ test("proposed thresholds say whom they are for and are saved only by the person
   expect(sent).toMatchObject([{ decision: "approve", scope: "device", content_hash: "a".repeat(64) }])
   expect(errors).toEqual([])
 })
+
+// What the person's own agent prepared over MCP (ADR-078): it waits here also while the
+// portal's assistant is off, and nobody asked it here.
+test("what a person's own agent prepared waits for them, with the assistant off", async ({ page }) => {
+  const errors = await setup(page)
+  const decided: string[] = []
+  const mock = await mockAssistant(page, {
+    enabled: false,
+    conversations: [
+      {
+        id: "c-agent", title: "Prepared by Claude", kind: "profile",
+        runs: [mockRun("r-agent", "", null, { status: "completed", agent: "Claude" })],
+        detail: () => ({
+          proposals: [
+            {
+              id: "p-agent", section: "identity", summary: "A profile for zone boxes", status: decided.length ? "applied" : "pending",
+              draft_revision: null, content_hash: "b".repeat(64), before: {}, evidence: [], diagnostics: [], result: null, created_at: ago(4),
+              changes: [{ operation: "upsert", uuid: null, values: { name: "Zone box", code: "zone-box" } }],
+            },
+          ],
+        }),
+      },
+    ],
+    decide: (path) => {
+      decided.push(path)
+      return { result: { profile_uuid: profile, draft_revision: 1, profile_name: "Zone box" }, run: null, notice: null }
+    },
+  })
+  await page.goto(`${base}/assistant/c-agent`)
+  const talk = page.getByRole("region", { name: "Conversation" })
+  await expect(talk.getByText("Claude prepared this. Nothing is saved until you approve it.")).toBeVisible()
+  await expect(talk.getByText("No response text.")).toHaveCount(0)
+  await expect(talk.getByText("Zone box").first()).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  await talk.getByRole("button", { name: "Review section" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: /^(Approve|Save)/ }).click()
+  await expect.poll(() => decided).toEqual(["/conversations/c-agent/proposals/p-agent/decision"])
+  expect(mock.requests).toHaveLength(1)
+  expect(errors).toEqual([])
+})

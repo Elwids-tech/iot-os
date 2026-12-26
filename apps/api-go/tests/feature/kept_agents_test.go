@@ -40,6 +40,13 @@ func aimed(d *drafting, device, site, dashboard string) map[string]map[string]an
 		"get_dashboard":             {"dashboard_uuid": dashboard},
 		"save_dashboard":            {"name": "Changed", "dashboard_uuid": dashboard, "revision": 1, "document": noteDocument()},
 		"copy_dashboard":            {"source_dashboard_uuid": dashboard, "devices": []any{map[string]any{"device_uuid": device}}},
+		"search_guides":             {"query": "iso-b"},
+		"find_items":                {"kind": "place", "search": "iso-b"},
+		"read_thresholds":           {"device_uuid": device},
+		"propose_thresholds":        {"thresholds": []any{map[string]any{"device_uuid": device, "parameter_uuid": "00000000-0000-4000-8000-0000000a0001", "ranges": []any{map[string]any{"label": "Fine", "level": "normal"}}, "basis": "You said so."}}},
+		"work_on_device_profile":    {"action": "find_profiles", "arguments": map[string]any{"query": "iso-b"}},
+		"work_on_data_source":       {"action": "find", "arguments": map[string]any{"kind": "adapters", "query": "iso-b"}},
+		"work_on_automation":        {"action": "find_devices", "arguments": map[string]any{"device_uuid": device}},
 	}
 }
 
@@ -88,6 +95,10 @@ func Test_agent_tools_refuse_a_member_without_permissions(t *testing.T) {
 	delete(calls["find_devices"], "site_uuid")
 	delete(calls["list_alerts"], "site_uuid")
 	for _, tool := range agent.list() {
+		// The guides are for everyone who uses the portal.
+		if tool == "search_guides" {
+			continue
+		}
 		got := agent.call(tool, calls[tool])
 		if !got.failed || got.Error.Code != "permission" && got.Error.Code != "not_found" {
 			t.Errorf("%s answered without permission: %+v", tool, got)

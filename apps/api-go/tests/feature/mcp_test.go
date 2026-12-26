@@ -186,24 +186,28 @@ func Test_mcp_tool_catalogue(t *testing.T) {
 }
 
 // withGoTools changes the PHP application's recorded tool lists to this build's: its
-// own tools (contracts/agents/go-tools.json) follow the PHP application's, those a read
+// own tools (contracts/agents/go-tools.json, then the assistant's) follow the PHP application's, those a read
 // connection may use for one, all of them for a connection that also prepares drafts.
 // A page that stops before the PHP tools end is unchanged. The server's instructions
 // become this build's (withGoInstructions).
 func withGoTools(t *testing.T) func(name string, body []byte) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../contracts/agents/go-tools.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var catalogue struct {
-		Tools []map[string]any `json:"tools"`
-	}
-	if err := json.Unmarshal(raw, &catalogue); err != nil {
-		t.Fatal(err)
+	var tools []map[string]any
+	for _, file := range []string{"go-tools.json", "assistant-tools.json"} {
+		raw, err := os.ReadFile("../../../../contracts/agents/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var catalogue struct {
+			Tools []map[string]any `json:"tools"`
+		}
+		if err := json.Unmarshal(raw, &catalogue); err != nil {
+			t.Fatal(err)
+		}
+		tools = append(tools, catalogue.Tools...)
 	}
 	var read, all []any
-	for _, tool := range catalogue.Tools {
+	for _, tool := range tools {
 		// Offered only on a connection to all of a person's organizations (spec 044).
 		if tool["name"] == "list_organizations" {
 			continue
@@ -259,7 +263,8 @@ func withGoInstructions(body []byte) []byte {
 	}
 	closing := "Never ask the person for passwords, keys or device credentials."
 	if strings.Contains(text, "with Read and drafts access") {
-		closing += " Dashboards you save are the person's and start private to them (a change keeps a dashboard's access): give them the `portal_url` so they can open it, ask for changes, and share it when they choose."
+		closing += " Dashboards you save are the person's and start private to them (a change keeps a dashboard's access): give them the `portal_url` so they can open it, ask for changes, and share it when they choose." +
+			" Changes you prepare with the `work_on_...` tools and `propose_thresholds` are proposals: nothing is saved until the person approves them in the portal, so give them the `portal_url` of the result."
 	}
 
 	return []byte(strings.ReplaceAll(text, phpClosing, closing))

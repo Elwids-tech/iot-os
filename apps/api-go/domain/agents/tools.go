@@ -78,8 +78,12 @@ func runTool(r *web.Request, call *agentCall, tool agentTool, arguments *php.Obj
 		// (tools_internal_test.go holds it there).
 		return toolError(ordered("error", ordered("code", "unavailable", "message", "This tool is not available in this build of the API yet.")))
 	}
+	recorded := tool.name
+	if tool.activity != nil {
+		recorded = tool.activity(arguments)
+	}
 	fail := func(targets []string, outcome, code, message string, details *php.Object) *php.Object {
-		if err := recordActivity(ctx, call, tool.name, targets, outcome, code, started); err != nil {
+		if err := recordActivity(ctx, call, recorded, targets, outcome, code, started); err != nil {
 			r.Report(err)
 		}
 		failed := ordered("code", code, "message", message)
@@ -160,13 +164,13 @@ func runTool(r *web.Request, call *agentCall, tool agentTool, arguments *php.Obj
 			message = "The request could not be completed."
 		}
 
-		return fail(nil, outcome, code, message, nil)
+		return fail(nil, outcome, code, message, refusal.Details)
 	case refusal != nil && refusal.NotFound:
 		return fail(nil, "refused", "not_found", "Not found, or you may not see it.", nil)
 	case refusal != nil:
 		return fail(nil, "refused", "permission", "You do not have permission for this in "+call.organizationName+".", nil)
 	}
-	return answered(r, call, tool.name, started, result)
+	return answered(r, call, recorded, started, result)
 }
 
 // answered is a tool's result in the envelope of contracts/mcp-tools.md, recorded. On a

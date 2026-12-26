@@ -97,6 +97,20 @@ export function Conversation({
   const items: { id: string; at: number; anchor?: boolean; content: ReactNode }[] = []
   for (const run of detail?.runs ?? []) {
     const at = time(run.created_at)
+    // What the person's own agent prepared: nobody asked it here, and its cards follow.
+    if (run.agent) {
+      items.push({
+        id: `${run.id}-agent`,
+        at,
+        anchor: true,
+        content: (
+          <Marker>
+            <MarkerContent>{run.agent} prepared this. Nothing is saved until you approve it.</MarkerContent>
+          </Marker>
+        ),
+      })
+      continue
+    }
     // What has its tag in the message is not said again under it.
     const named = standing(run.prompt, run.page_context?.mentions ?? [])
     const beside = keptInWords(run.page_context && { ...run.page_context, mentions: run.page_context.mentions?.filter((thing) => !named.some(({ uuid }) => uuid === thing.uuid)) })
@@ -167,8 +181,8 @@ export function Conversation({
       items.push({ id, at: time(at), content: <Decided text={text} applied={applied} /> })
   for (const { id, at, content } of dashboardItems(dashboardProposals(detail))) items.push({ id, at: time(at), content })
   for (const { id, at, content } of thresholdItems(thresholdProposals(detail))) items.push({ id, at: time(at), content })
-  // A firmware starter sits where it was offered; it needs the assistant enabled.
-  if (enabled)
+  // A firmware starter sits where it was offered; the assistant's own needs it enabled.
+  if (enabled || detail?.runs.some((run) => run.agent))
     for (const subject of subjects) {
       const offer = subject.state?.firmware_offer
       if (offer)

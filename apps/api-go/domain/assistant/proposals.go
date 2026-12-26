@@ -44,6 +44,7 @@ type proposalRow struct {
 	Result         *string
 	CreatedAt      *time.Time
 	SubjectID      *string
+	RunID          *string
 }
 
 // about is whether the proposal is one of the conversation's subject: a proposal belongs
@@ -54,7 +55,7 @@ func (p *proposalRow) about(c *conversation) bool {
 
 const proposalColumns = `id::text as id, conversation_id::text as conversation_id, section, summary, status, draft_revision, content_hash,
 	changes::text as changes, before::text as before, evidence::text as evidence, diagnostics::text as diagnostics, result::text as result, created_at,
-	subject_id::text as subject_id from public.assistant_proposals`
+	subject_id::text as subject_id, run_id::text as run_id from public.assistant_proposals`
 
 func proposalByID(ctx context.Context, id string, lock bool) (*proposalRow, error) {
 	locking := ""
@@ -415,6 +416,13 @@ func Decide(r *web.Request) *web.Response {
 	}
 	if c.Scope == "dashboard" {
 		// Nothing goes on by itself: what the person decided is told with their next message.
+		return respondData(object("result", result, "run", nil, "notice", nil), http.StatusOK)
+	}
+	outside, err := preparedOutside(r, c.ID, proposal.RunID)
+	if err != nil {
+		return failed(r, err)
+	}
+	if outside {
 		return respondData(object("result", result, "run", nil, "notice", nil), http.StatusOK)
 	}
 	fresh, err := c.again(r)

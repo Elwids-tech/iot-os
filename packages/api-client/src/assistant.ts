@@ -156,6 +156,8 @@ export type AssistantRun = {
     | "failed"
     | "cancelled"
   prompt: string
+  /** The person's own agent whose call this was, over MCP. Absent for the assistant's replies. */
+  agent?: string
   answer: string | null
   source_ids: string[]
   usage: Record<string, number> | null

@@ -90,6 +90,7 @@ the code as evidence.
 | [ADR-074](ADR-074-parameter-thresholds.md) | Thresholds on a profile's parameter, or one device, alert on their own: evaluated by the runtime, one alert that changes level, in the same inbox; automations unchanged; amends ADR-058 | Proposed |
 | [ADR-076](ADR-076-profiles-mark-totals-and-groups.md) | A device profile marks a parameter as the figure of the whole device or as one of a named group (a phase, a zone, a pump); ready-made dashboard cards are data that find their readings by those marks and the unit, never by names, and are a setting of Stat, not a new panel type | Proposed |
 | [ADR-077](ADR-077-states-on-a-board.md) | What counts as running is a setting whose usual answer is on, or the states a profile calls good; a silent reading is unknown, never running or stopped; a share is of the time with data; the server calculates a board in one request | Proposed |
+| [ADR-078](ADR-078-agents-do-what-the-assistant-does.md) | A person's own agent can do over MCP what the portal's assistant can: one list of tools, with a short list of explained exceptions and a test; what it proposes waits in a conversation of the portal, and only the person applies it; no new access level | Proposed |
 
 ## Template
 

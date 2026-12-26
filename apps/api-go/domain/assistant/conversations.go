@@ -663,12 +663,14 @@ type run struct {
 	Tour             *string
 	SubjectID        *string
 	SubjectKind      *string
+	// Agent is the name of the person's own agent whose call this was, nil for a reply.
+	Agent *string
 }
 
 const runColumns = `id::text as id, conversation_id::text as conversation_id, request_id::text as request_id, status, prompt, source_ids::text as source_ids,
 	answer, usage::text as usage, cost_usd::float8 as cost_usd, reserved_usd::float8 as reserved_usd, error_code, error_message, started_at, created_at,
 	execution_context::text as execution_context, help_context::text as help_context, help_answer::text as help_answer,
-	page_context::text as page_context, evidence::text as evidence, used::text as used, unconfirmed::text as unconfirmed, feature_request::text as feature_request, tour, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
+	page_context::text as page_context, evidence::text as evidence, used::text as used, unconfirmed::text as unconfirmed, feature_request::text as feature_request, tour, agent, subject_id::text as subject_id, (select kind from public.assistant_subjects where id = subject_id) as subject_kind from public.assistant_runs`
 
 // decoded is an `array` cast: the column's JSON as PHP arrays, or null.
 func decoded(column *string) php.Value {
@@ -693,6 +695,11 @@ func runData(r *web.Request, c *conversation, x *run) (*php.Object, error) {
 	data := object("id", x.ID, "request_id", x.RequestID, "status", x.Status, "prompt", textOrNull(x.Prompt), "answer", textOrNull(x.Answer),
 		"source_ids", decoded(x.SourceIDs), "usage", decoded(x.Usage), "cost_usd", php.Float(x.CostUSD), "error_code", textOrNull(x.ErrorCode),
 		"error_message", textOrNull(x.ErrorMessage), "created_at", stampOrNull(x.CreatedAt), "execution", references(decoded(x.ExecutionContext)))
+	if x.Agent != nil {
+		data.Set("agent", *x.Agent)
+
+		return data, nil
+	}
 	if x.PageContext != nil {
 		data.Set("subject_id", textOrNull(x.SubjectID))
 		data.Set("subject_kind", textOrNull(x.SubjectKind))
@@ -1036,7 +1043,13 @@ func recoverAll(ctx context.Context) error { return recoverWhere(ctx, ``) }
 
 // Recover is `assistant:recover`, every minute: the replies stopped workers left
 // release their reservations and close.
-func Recover(ctx context.Context) error { return recoverAll(ctx) }
+func Recover(ctx context.Context) error {
+	if err := dropStoppedCalls(ctx); err != nil {
+		return err
+	}
+
+	return recoverAll(ctx)
+}
 
 // A deletion check recovers an organization's replies first
 // (OrganizationDeletion::reservedAssistantRuns).

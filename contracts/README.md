@@ -24,7 +24,7 @@ valid and invalid examples.
 | [`definitions/device-profiles`](definitions/README.md) | Example compiled profile definitions | Simulator preparation, seeders, tests |
 | [`units/v1`](units/v1) | Unit catalogue (`units.json`) | Profile authoring (`GET /api/v1/units`) |
 | [`openapi`](openapi) | `openapi.json`, the OpenAPI 3.1 description of `/api/v1` and `/api/integration/v1`, edited by hand; `unlisted-routes.json`, the routes it leaves out and why ([the rules](#the-openapi-contract), [API surface](../docs/reference/api.md#contract)) | The API's conformance gate, the docs site, the SDK and client-library types |
-| [`agents`](agents) | `tools.json`, the tools an AI agent finds at `/mcp`, and `go-tools.json`, those declared outside it; edited by hand | The API's agent tests, the docs site |
+| [`agents`](agents) | `tools.json`, the tools an AI agent finds at `/mcp`, `go-tools.json`, those declared outside it, both edited by hand, and `assistant-tools.json`, those of the portal's assistant, written by its test (`UPDATE_CONTRACTS=1`) | The API's agent tests, the docs site |
 | [`firmware/v1`](firmware/v1) | Device brief and starter manifest, with the fixture profiles and settings that starters are built from (specs 026, 027) | API firmware tests, `tooling/firmware` |
 | [`sparkplug`](sparkplug) | Eclipse Tahu `sparkplug_b.proto` pinned in `upstream.json`, binary fixtures with `expected.json` | Runtime decoder, simulators ([Sparkplug](../docs/reference/sparkplug.md)) |
 
