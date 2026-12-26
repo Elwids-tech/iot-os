@@ -107,10 +107,40 @@ describe("a board of states", () => {
     expect(show([{ ...named, value: "rest", state: "stopped" }], { sources: [source(1, { data_type: "enum" })] }).items[0].word).toBe("rest")
   })
 
-  it("names each by its device, or by its label on one device", () => {
-    const one = [series(1), series(1)]
-    expect(show(one, { sources: [source(1, { label: "Left" }), source(1, { label: "Right" })] }).items.map((item) => item.name)).toEqual(["Left", "Right"])
-    expect(show([...one, series(2)], { sources: [source(1, { label: "Left" }), source(1, { label: "Right" }), source(2)] }).items.map((item) => item.name)).toEqual(["Pump 1 · Left", "Pump 1 · Right", "Pump 2 · On"])
+  describe("names", () => {
+    /** Readings of these devices, each with its label in the profile and on the panel. */
+    const names = (...of: [device: number, profile: string | null, label: string][]) =>
+      show(
+        of.map(([device, name]) => series(device, { parameter: { uuid: "p", name, data_type: "boolean", states: [] } })),
+        { sources: of.map(([device, , label], index) => source(device, { label, parameter_uuid: `p${index}` })) },
+      ).items.map((item) => item.name)
+
+    it("are the devices' while nobody changed a label", () => {
+      expect(names([1, "On", "On"], [2, "On", "On"])).toEqual(["Pump 1", "Pump 2"])
+      expect(names([1, "On", "On"])).toEqual(["Pump 1"])
+      expect(names([1, "Left", "Left"], [1, "Right", "Right"])).toEqual(["Left", "Right"])
+      expect(names([1, "Left", "Left"], [1, "Right", "Right"], [2, "On", "On"])).toEqual(["Pump 1 · Left", "Pump 1 · Right", "Pump 2 · On"])
+      // Empty, or its profile is not known.
+      expect(names([1, "On", " "], [2, null, "Mill"])).toEqual(["Pump 1", "Pump 2"])
+    })
+    it("are the labels a person wrote", () => {
+      expect(names([1, "On", "Mill"], [2, "On", "On"])).toEqual(["Mill", "Pump 2"])
+      expect(names([1, "On", "Mill"])).toEqual(["Mill"])
+      expect(names([1, "Left", "Mill"], [1, "Right", "Right"])).toEqual(["Mill", "Right"])
+      expect(names([1, "Left", "Mill"], [1, "Right", "Right"], [2, "On", "On"])).toEqual(["Mill", "Pump 1 · Right", "Pump 2 · On"])
+    })
+    it("are never alike because of a label", () => {
+      expect(names([1, "On", "Mill"], [2, "On", "mill "], [3, "On", "Saw"])).toEqual(["Pump 1", "Pump 2", "Saw"])
+      // A label that is another device's name, and one that becomes so when that one gives way.
+      expect(names([1, "On", "Pump 2"], [2, "On", "On"])).toEqual(["Pump 1", "Pump 2"])
+      expect(names([1, "On", "Mill"], [2, "On", "Mill"], [3, "On", "Pump 1"])).toEqual(["Pump 1", "Pump 2", "Pump 3"])
+      expect(names([1, "Left", "Mill"], [1, "Right", "Mill"])).toEqual(["Left", "Right"])
+    })
+    it("still say their device", () => {
+      const [named, plain] = show([series(1), series(2)], { sources: [source(1, { label: "Mill" }), source(2)] }).items
+      expect(named).toMatchObject({ name: "Mill", about: "Pump 1 · On" })
+      expect(plain.about).toBeUndefined()
+    })
   })
 
   it("says when the period is over", () => {

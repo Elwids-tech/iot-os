@@ -29,7 +29,7 @@
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 6,
+  "revision": 7,
   "summary": "Dashboards combine device readings, history, location, controls, and workflow information in one view.",
   "questions": [
     "How do I add a chart to a dashboard?",
@@ -107,6 +107,7 @@ Rows are for any readings that belong together, from one device or several. Edit
 Choose several on/off readings, or readings with named states, and **Add panel** offers **State board** first. It has one row for each: its state, for how long, a strip of the period, and the share of the time it ran. Those that are not running are at the top, the longest first. For a TV, choose **Wall** under **Layout**: large tiles that keep their places. With the wall as the dashboard's only panel, **Kiosk** fills the screen with it.
 
 - **What counts as running** is on, or the states the device profile marks as good. Change it for a reading in the panel editor under **States**, where you can also name the states, such as Open and Shut. The button there copies this to the other readings with the same states.
+- **Names** are the devices' own, or the readings' where one device has several. To use a shorter one, write it under **Display label** in the panel editor. Two readings cannot have the same name, so a label that repeats another is not used. Point at a name to see its device.
 - **No data** means that a device is offline or its last reading is too old. It is neither running nor idle: it is left out of the count, and its last time is shown.
 - **The percentage** is of the time with data. Hatched time has none and is left out.
 - **Over** before a time means that it has been so for longer than the platform looked back.

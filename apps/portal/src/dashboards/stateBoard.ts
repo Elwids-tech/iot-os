@@ -14,7 +14,7 @@ import { withPanelNames } from "./stateWords"
 const DAY = 86_400_000
 const NO_DATA = "No data"
 
-type Row = { source: DashboardSource; series: BoardStateSeries; word: string; color?: string; words: Words; name: string }
+type Row = { source: DashboardSource; series: BoardStateSeries; word: string; color?: string; words: Words } & Name
 type Words = { of: (value: unknown, state: BoardStateSeries["state"]) => string; running: string | null; stopped: string | null }
 
 const labelsOf = (series: BoardStateSeries): StateLabel[] =>
@@ -37,13 +37,47 @@ function wordsOf(source: DashboardSource, series: BoardStateSeries): Words {
 /** The word all of them share, or null. */
 const shared = (words: (string | null)[]) => (words.length > 0 && words[0] !== null && words.every((word) => word === words[0]) ? words[0] : null)
 
-/** "Compressor 02" where each reading is of its own device, its label where one device has them all. */
-function nameIn(rows: { source: DashboardSource; series: BoardStateSeries }[]) {
+type Pair = { source: DashboardSource; series: BoardStateSeries }
+/** What a row or tile is called, and what it is of when the name does not say. */
+type Name = { name: string; about?: string }
+
+/** A label a person wrote: not the profile's own. Where the profile's is not known, nobody can tell. */
+function ownLabel({ source, series }: Pair): string | null {
+  const [label, usual] = [source.label.trim(), series.parameter.name?.trim()]
+  return label && usual && label !== usual ? label : null
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/**
+ * The name of each reading: the label a person gave it, else its device where each reading is
+ * of its own device, else the reading, with its device where there are several. A label that
+ * would make two of them alike is not used.
+ */
+export function namesOf(rows: Pair[]): Name[] {
   const devices = new Set(rows.map((row) => row.source.device_uuid)).size
-  return ({ source, series }: (typeof rows)[number]) => {
-    const device = series.device.name ?? source.device_name ?? "Device"
-    return devices === rows.length && rows.length > 1 ? device : devices === 1 && rows.length > 1 ? source.label : rows.length === 1 ? device : `${device} · ${source.label}`
+  const deviceOf = ({ source, series }: Pair) => series.device.name ?? source.device_name ?? "Device"
+  const reading = (row: Pair) => {
+    const twice = rows.some((other) => other !== row && other.source.device_uuid === row.source.device_uuid && same(other.source.label, row.source.label))
+    return (twice && row.series.parameter.name) || row.source.label
   }
+  const usual = rows.map((row) => (devices === rows.length ? deviceOf(row) : devices === 1 ? reading(row) : `${deviceOf(row)} · ${reading(row)}`))
+  const labels = rows.map(ownLabel)
+  const names = rows.map((_, index) => labels[index] ?? usual[index])
+  // One that gives way can take the name another has, so this goes on until none does.
+  for (let changed = true; changed; ) {
+    const alike = names.map((name, index) => names.some((other, at) => at !== index && same(other, name)))
+    changed = false
+    alike.forEach((is, index) => {
+      if (!is || names[index] === usual[index]) return
+      names[index] = usual[index]
+      changed = true
+    })
+  }
+  return rows.map((row, index) => {
+    const named = names[index] === labels[index] && names[index] !== usual[index]
+    return { name: names[index], about: named ? `${deviceOf(row)} · ${row.series.parameter.name}` : undefined }
+  })
 }
 
 export type BoardClock = {
@@ -69,8 +103,8 @@ const colorIn = (source: DashboardSource, value: unknown) => {
   return chosen && bandColor(chosen)
 }
 
-function item({ source, series, word, color, name }: Row, until: number, { elapsed, timezone }: BoardClock): BoardItem {
-  const base = { id: `${source.device_uuid}:${source.parameter_uuid}`, name, state: series.state, color, word }
+function item({ source, series, word, color, name, about }: Row, until: number, { elapsed, timezone }: BoardClock): BoardItem {
+  const base = { id: `${source.device_uuid}:${source.parameter_uuid}`, name, about, state: series.state, color, word }
   if (!series.available) return { ...base, word: "Not available", span: null, title: "The device no longer has this reading, or is not in this organization." }
   if (series.state === "unknown")
     return {
@@ -149,10 +183,10 @@ export function boardContent(config: Pick<DashboardWidget["config"], "sources" |
   const [from, to, until] = [answer.from, answer.to, answer.until].map((at) => Date.parse(at))
   const { timezone } = clock
   const pairs = config.sources.flatMap((source, index) => (answer.series[index] ? [{ source, series: answer.series[index] }] : []))
-  const name = nameIn(pairs)
-  const rows = pairs.map((pair): Row => {
+  const names = namesOf(pairs)
+  const rows = pairs.map((pair, index): Row => {
     const words = wordsOf(pair.source, pair.series)
-    return { ...pair, words, name: name(pair), word: words.of(pair.series.value, pair.series.state), color: pair.series.state === "unknown" ? undefined : colorIn(pair.source, pair.series.value) }
+    return { ...pair, words, ...names[index], word: words.of(pair.series.value, pair.series.state), color: pair.series.state === "unknown" ? undefined : colorIn(pair.source, pair.series.value) }
   })
   const running = shared(rows.map((row) => row.words.running))
   const stopped = shared(rows.map((row) => row.words.stopped))

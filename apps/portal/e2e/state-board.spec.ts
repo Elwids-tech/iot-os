@@ -234,6 +234,34 @@ for (const [scheme, size] of [["dark", undefined], ["light", "large"]] as const)
     expect(errors).toEqual([])
   })
 
+for (const [layout, scheme] of [["wall", "dark"], ["wall", "light"], ["board", "dark"], ["board", "light"]] as const)
+  test(`a label of one's own is the name on a ${layout}, whatever the device is called (${scheme})`, async ({ page }, info) => {
+    await theme(page, scheme)
+    if (layout === "wall") await page.setViewportSize({ width: 1920, height: 1080 })
+    const long = "Building 7 packing hall machine 01 drive cabinet"
+    const panel = panelOf({ layout })
+    // The first has a short label; the next two have one label between them.
+    panel.config.sources = panel.config.sources.map((source, index) => ({ ...source, label: ["Packer", "Twin", "Twin"][index] ?? source.label }))
+    const was = MACHINES[0].name
+    MACHINES[0].name = long
+    try {
+      const { errors } = await setup(page, [panel])
+      await page.goto(`${basePath}/first${layout === "wall" ? "?kiosk=1" : ""}`)
+      const row = page.locator("li[data-state]", { hasText: "Packer" })
+      await expect(row).toContainText(`Packer (${long} · Run signal)`)
+      const name = row.getByTitle(`Packer (${long} · Run signal)`)
+      expect(await name.evaluate((one) => one.scrollWidth <= one.clientWidth + 1)).toBe(true)
+      await expect(page.locator("li[data-state]", { hasText: "Machine 02" })).toHaveCount(1)
+      await expect(page.locator("li[data-state]", { hasText: "Twin" })).toHaveCount(0)
+      await settled(page)
+      await page.screenshot({ path: info.outputPath(`names-${layout}-${scheme}.png`) })
+      expect(await violations(page)).toEqual([])
+      expect(errors).toEqual([])
+    } finally {
+      MACHINES[0].name = was
+    }
+  })
+
 test("a wall on a phone scrolls, and says when it stops updating", async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 900 })
   const { state } = await setup(page, [panelOf({ layout: "wall" })])
@@ -270,6 +298,8 @@ test("several on/off readings are offered a board first, and the editor sets wha
   await page.getByRole("radio", { name: "Off is running", exact: true }).click()
   await page.getByRole("textbox", { name: "Name of Off" }).fill("Open")
   await page.getByRole("textbox", { name: "Name of On" }).fill("Shut")
+  await page.getByRole("textbox", { name: "Display label" }).fill("Side door")
+  await expect(page.locator('[data-slot="state-board"]')).toContainText("Side door")
   await page.getByRole("button", { name: "Use for the other reading with these states" }).click()
   await page.getByRole("radio", { name: "Fixed", exact: true }).click()
   await expect(page.locator('[data-slot="state-board"]')).toContainText("1 of 2 open")
