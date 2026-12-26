@@ -3,7 +3,8 @@
 People can connect their own AI agent (Claude.ai, Claude Desktop, Claude Code or any
 other Model Context Protocol client) to one organization or to every
 organization they can open ([Across organizations](#across-organizations)). The agent investigates
-devices with read-only tools and can save dashboards ([Dashboards](#dashboards)). It acts
+devices with read-only tools, can save dashboards ([Dashboards](#dashboards)) and can
+prepare what the portal's assistant can ([The assistant's tools](#the-assistants-tools)). It acts
 with that person's permissions and never performs a live action. Design and decisions:
 [spec 004](../../specs/004-ai-agent-access/spec.md) and
 [ADR-018](../adr/ADR-018-agent-access-oauth.md).
@@ -56,7 +57,8 @@ access level (`read` or `draft`). The third level, `operate`, is never an agent'
 belongs to a partner application acting for a person (ADR-033), an agent's client cannot
 be connected at it, the database refuses an `operate` connection without an application,
 and `/mcp` refuses a connection at it. `read` covers every tool that only looks; `draft`
-also saves dashboards ([Dashboards](#dashboards)). A connection ends when any of these
+also saves dashboards ([Dashboards](#dashboards)) and proposes changes
+([The assistant's tools](#the-assistants-tools)). A connection ends when any of these
 happens:
 
 - the person or an administrator disconnects it;
@@ -117,8 +119,10 @@ The call then runs in the connection's organization, with the person's
 permissions.
 
 The tools are described in
-[`tools.json`](../../contracts/agents/tools.json) and
-[`go-tools.json`](../../contracts/agents/go-tools.json) under `contracts/agents`. Every
+[`tools.json`](../../contracts/agents/tools.json),
+[`go-tools.json`](../../contracts/agents/go-tools.json) and
+[`assistant-tools.json`](../../contracts/agents/assistant-tools.json) under
+`contracts/agents`. Every
 call runs through `runTool` ([`tools.go`](../../apps/api-go/domain/agents/tools.go)), which:
 
 - hides tools the access level does not allow;
@@ -128,7 +132,9 @@ call runs through `runTool` ([`tools.go`](../../apps/api-go/domain/agents/tools.
 - records each call in `agent_activity` (the tool, the records it addressed, the
   outcome and the duration; never arguments or results).
 
-Every result carries an `untrusted` notice and `portal_url` links. To add a tool:
+Every result carries an `untrusted` notice and `portal_url` links. A tool
+the portal's assistant gets reaches agents by itself
+([The assistant's tools](#the-assistants-tools)). To add one for agents alone:
 describe it in `contracts/agents/go-tools.json`, copy that file to `domain/agents` (a
 test compares the two), and add the tool to `toolOrder` in `mcp.go` and `toolRuns` in
 `tools.go`.
@@ -198,6 +204,43 @@ A **Read and drafts** connection also builds dashboards for the person
   the person can restore an earlier one. Agents cannot delete dashboards or change who
   can see them.
 - The answer gives the dashboard's `portal_url` to hand to the person.
+
+## The assistant's tools
+
+What the [portal's assistant](assistant.md) can do, an agent can do too
+([ADR-078](../adr/ADR-078-agents-do-what-the-assistant-does.md)):
+
+| Tool | Level | Permission | What it does |
+| --- | --- | --- | --- |
+| `search_guides` | read | None | Excerpts of the guides the person may read |
+| `find_items` | read | The view permission of what is searched | Automations, places, profiles, data sources, gateways and geofences by name |
+| `read_thresholds` | read | `Device.view` | The thresholds of a profile's or a device's readings |
+| `propose_thresholds` | draft | `Threshold.manage` | Proposes thresholds |
+| `work_on_device_profile` | draft | `DeviceProfile.view`, and `create` or `update` to propose | Reads and checks a profile, proposes its sections |
+| `work_on_data_source` | draft | `Device.manage`; `Device.connections` for some actions and to apply; adapters on | Tests decoders, reads samples, browses OPC UA servers, proposes a data source or a change to one |
+| `work_on_automation` | draft | `Workflow.manage`; automations on | Finds devices and controls, checks an automation and proposes it |
+
+- **Work tools** take an `action`, its `arguments`, and the `uuid` of what is worked on
+  (none for something new). `rules` answers how the assistant is told to do the work;
+  `brief` answers what is being worked on and what became of the latest proposals.
+- **Proposals** save nothing. They wait in a conversation of the portal's assistant named
+  "Prepared by" the agent, one for each connection and organization, and the answer's
+  `portal_url` opens it. The person applies or dismisses each there; an automation goes to
+  its editor. The agent learns the outcome with `brief`. This works while the assistant is
+  switched off, and uses no AI budget.
+- **A call that proposes nothing** leaves nothing in the conversation, only its row in
+  `agent_activity`, with its action (`work_on_automation.schema`).
+
+`toolsFor` in [`replies.go`](../../apps/api-go/domain/assistant/replies.go) is the one list.
+[`outsidetools.go`](../../apps/api-go/domain/assistant/outsidetools.go) offers each of its
+tools to agents, but for those agents have under another name (`sameElsewhere`) and those
+with a reason not to (`notOutside`): tools that draw under a reply in the portal, read
+files attached there, or decide in the person's place. When you change a tool, update the
+contract and read the difference:
+
+```bash
+cd apps/api-go && UPDATE_CONTRACTS=1 GOWORK=off go test ./domain/assistant -run Contract
+```
 
 ## Reviews
 

@@ -46,19 +46,22 @@ func (d *drafter) thresholds(name string, with map[string]any) thresholdsSaid {
 	return got
 }
 
-// thresholdTalk is a dashboard conversation whose board meter's profile lists its
-// readings, as a profile that was published does.
-func thresholdTalk(t *testing.T) *drafter {
-	t.Helper()
-	d := dashboardTalk(t)
-	exec(t, d.client, `insert into public.profile_parameters (uuid, device_profile_id, key, label, kind, data_type, unit, sort_order)
+// boardParameters lists the readings of a device's profile, as a published one has them.
+const boardParameters = `insert into public.profile_parameters (uuid, device_profile_id, key, label, kind, data_type, unit, sort_order)
 		select (p.value->>'uuid')::uuid, a.device_profile_id, p.value->>'key', p.value->>'label', coalesce(p.value->>'kind', 'measurement'), p.value->>'data_type',
 		       p.value->>'unit', p.ordinality
 		  from public.devices m
 		  join public.device_configurations c on c.uuid = m.applied_configuration_uuid and c.device_id = m.id
 		  join public.device_profile_artifacts a on a.id = c.device_profile_artifact_id
 		  cross join jsonb_array_elements(coalesce(c.definition->>'profile_canonical_json', a.definition::text)::jsonb->'parameters') with ordinality p
-		 where m.uuid = ?`, boardMeter)
+		 where m.uuid = ?`
+
+// thresholdTalk is a dashboard conversation whose board meter's profile lists its
+// readings, as a profile that was published does.
+func thresholdTalk(t *testing.T) *drafter {
+	t.Helper()
+	d := dashboardTalk(t)
+	exec(t, d.client, boardParameters, boardMeter)
 
 	return d
 }

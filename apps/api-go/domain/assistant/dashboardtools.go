@@ -73,7 +73,7 @@ func dashboardToolsOf(a *workspaceReply) []tool {
 			Properties: object("dashboard_uuid", object("type", "string", "format", "uuid")), Handle: a.onDashboards(getDashboardTool, a.getDashboard)},
 		{Name: findItemsTool, Description: findItemsText, Required: php.List{"kind"},
 			Properties: object("kind", object("enum", enumerated(itemKinds...), "type", "string"), "search", text("Part of the name. Leave out to list them.")),
-			Handle:     a.onDashboards(findItemsTool, findItems)},
+			Handle:     a.onDashboards(findItemsTool, findItems), Read: findItems},
 		{Name: draftDashboardTool, Description: draftDashboardText, Required: php.List{},
 			Properties: object(
 				"dashboard_uuid", described("The dashboard or draft to change. Leave out for a new one.", "type", "string", "format", "uuid"),

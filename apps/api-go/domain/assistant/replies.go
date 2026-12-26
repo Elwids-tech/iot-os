@@ -96,35 +96,56 @@ func (a *workspaceReply) agent() (*workspaceAgent, error) {
 	case "help":
 		// A dashboard of twenty panels with their colour ranges is written in one call.
 		agent = &workspaceAgent{Class: generalClass, MaxSteps: 14, MaxTokens: 8000, Timeout: 90 * time.Second,
-			Options: generalOptions, Tools: []tool{guidesTool(a)}, Messages: a.generalMessages, Instructions: a.generalInstructions}
+			Options: generalOptions, Messages: a.generalMessages, Instructions: a.generalInstructions}
 	case "profile":
 		agent = &workspaceAgent{Class: `App\Domain\Assistant\Agents\ProfileAssistant`, MaxSteps: 5, MaxTokens: 1800, Timeout: 90 * time.Second,
-			Options: profileOptions, Tools: []tool{profileTool(a), applyTool(a)}, Messages: remembered(24, profileMessages), Instructions: a.profileInstructions}
+			Options: profileOptions, Messages: remembered(24, profileMessages), Instructions: a.profileInstructions}
 	case "onboarding":
 		agent = &workspaceAgent{Class: `App\Domain\Assistant\Agents\OnboardingAssistant`, MaxSteps: 12, MaxTokens: 3000, Timeout: 90 * time.Second,
-			Options: onboardingOptions, Tools: []tool{onboardingTool(a), profileTool(a), applyTool(a)},
+			Options:  onboardingOptions,
 			Messages: remembered(16, rememberedMessages), Instructions: a.onboardingInstructions}
 	case "automation":
-		agent = &workspaceAgent{MaxSteps: 8, MaxTokens: 8000, Timeout: 90 * time.Second, Options: workflowOptions, Tools: []tool{workflowTool(&a.automationReply)},
+		agent = &workspaceAgent{MaxSteps: 8, MaxTokens: 8000, Timeout: 90 * time.Second, Options: workflowOptions,
 			Messages: a.workflowMessages, Instructions: a.workflowInstructions}
 	default:
 		return nil, errors.New("Unknown assistant scope.")
 	}
-	if a.unified() {
-		if a.conversation.Scope == "help" {
-			agent.Tools = slices.Concat(agent.Tools, readingToolsOf(a), viewToolsOf(a), dashboardToolsOf(a))
-		}
-		if a.conversation.Scope != "automation" {
-			agent.Tools = append(agent.Tools, thresholdToolsOf(a)...)
-			agent.Instructions = andAlso(agent.Instructions, thresholdsPrompt)
-		}
-		agent.Tools = append(agent.Tools, switchTool(a))
+	agent.Tools = toolsFor(a, a.conversation.Scope, a.unified())
+	if a.unified() && a.conversation.Scope != "automation" {
+		agent.Instructions = andAlso(agent.Instructions, thresholdsPrompt)
 	}
 	for i := range agent.Tools {
 		agent.Tools[i] = a.recorded(agent.Tools[i])
 	}
 
 	return agent, nil
+}
+
+// toolsFor are the tools for a kind of work. People's own agents get them too, over MCP
+// (outsidetools.go): a tool added here reaches both.
+func toolsFor(a *workspaceReply, scope string, unified bool) []tool {
+	var tools []tool
+	switch scope {
+	case "help":
+		tools = []tool{guidesTool(a)}
+		if unified {
+			tools = slices.Concat(tools, readingToolsOf(a), viewToolsOf(a), dashboardToolsOf(a))
+		}
+	case "profile":
+		tools = []tool{profileTool(a), applyTool(a)}
+	case "onboarding":
+		tools = []tool{onboardingTool(a), profileTool(a), applyTool(a)}
+	case "automation":
+		tools = []tool{workflowTool(&a.automationReply)}
+	}
+	if unified {
+		if scope != "automation" {
+			tools = append(tools, thresholdToolsOf(a)...)
+		}
+		tools = append(tools, switchTool(a))
+	}
+
+	return tools
 }
 
 // andAlso adds a paragraph to the instructions.

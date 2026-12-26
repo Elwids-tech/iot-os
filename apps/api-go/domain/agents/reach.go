@@ -120,7 +120,8 @@ const (
 
 // toolPermissions are the permissions the tools need, as list_organizations reports
 // them for each organization.
-var toolPermissions = []string{"Device.view", "Dashboard.view", "Dashboard.create", "Dashboard.update"}
+var toolPermissions = []string{"Device.view", "Dashboard.view", "Dashboard.create", "Dashboard.update",
+	"DeviceProfile.view", "DeviceProfile.create", "DeviceProfile.update", "Device.manage", "Device.connections", "Threshold.manage", "Workflow.manage"}
 
 // organizationRefusal is why a call on a wider connection has no organization.
 type organizationRefusal struct {

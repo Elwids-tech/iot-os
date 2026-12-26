@@ -18,7 +18,7 @@
     "draft"
   ],
   "required_capabilities": [],
-  "revision": 8,
+  "revision": 9,
   "summary": "The **assistant** answers questions about the portal and prepares device setups, profiles and automations for your review, all in one conversation. The guides explain each page without AI.",
   "questions": [
     "Can the assistant change my device?",
@@ -27,7 +27,8 @@
     "Can the assistant change the colours of a widget?",
     "Who can open a dashboard the assistant made?",
     "What happens when AI is unavailable?",
-    "Can I use the assistant from any page?"
+    "Can I use the assistant from any page?",
+    "Can my own AI app prepare changes for me?"
   ],
   "news": [
     {
@@ -64,6 +65,8 @@ AI must be enabled on the server and have remaining allowance. Reading guides an
 
 ## Expected result
 Answers about the portal come from the approved guides and link to them. Proposals wait for your review; a message saying yes does not authorize publication, activation, or commands. Your conversations are private to you.
+
+An AI app you connected with **Read and drafts** in **Settings**, **AI apps** can prepare the same proposals. They wait in a conversation named **Prepared by** and the app's name. Review and apply them as you do the assistant's. Nothing is saved until you do.
 
 ## Troubleshooting
 The assistant looks up readings only where your organization allows it, and only for devices you may open. It cannot see an unsaved form, except the draft of an open automation. When it says that a figure was not found in the stored readings, check that figure before you rely on it. If the guides do not cover a question it says so. A dashboard it drafts says what is not on it; where no panel can show something yet, **Review and send as a request** opens a feature request for you to edit and send. When AI is unavailable, continue with the guides. Profile publication and workflow activation remain explicit workflows.

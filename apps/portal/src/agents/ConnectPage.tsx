@@ -95,7 +95,7 @@ function NothingPending() {
 
 const levels: Record<AgentAccessLevel, { title: string; description: string }> = {
   read: { title: "Read", description: "Investigate devices, readings, alerts and dashboards." },
-  draft: { title: "Read and drafts", description: "Also builds and edits dashboards for you. New ones stay private to you until you share them." },
+  draft: { title: "Read and drafts", description: "Also builds and edits dashboards for you. New ones stay private to you until you share them. Prepares device profiles, data sources, automations and thresholds, which are saved only when you approve them." },
   operate: {
     title: "Operate",
     description: "Send commands and acknowledge alerts as you, for the devices the application was granted.",

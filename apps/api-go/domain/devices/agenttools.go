@@ -34,6 +34,8 @@ type AgentRefusal struct {
 	Denied   bool
 	Status   int
 	Message  string
+	// Details name what is wrong, by field, of a refusal with a Status.
+	Details *php.Object
 }
 
 func pairs(values ...php.Value) *php.Object {

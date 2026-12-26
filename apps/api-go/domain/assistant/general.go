@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/db"
 
 	"app/domain/access"
+	"app/domain/devices"
 	"app/domain/help"
 	"app/support/php"
 	"app/support/rules"
@@ -261,8 +262,35 @@ func guidesTool(a *workspaceReply) tool {
 		Name: guidesToolName, Description: guidesToolText,
 		Properties: object("query", object("description", "What to look for, at most 500 characters.", "type", "string")),
 		Required:   php.List{"query"},
-		Handle:     a.searchGuides,
+		Handle:     a.searchGuides, Read: readGuides,
 	}
+}
+
+// guidesOn are the excerpts for a question asked on a page.
+func guidesOn(ctx context.Context, query, page string) ([]help.Excerpt, error) {
+	excerpts, err := help.Retrieve(ctx, query, page)
+	if errors.Is(err, help.ErrUnreadable) {
+		return help.Retrieve(ctx, query, firstPage)
+	}
+
+	return excerpts, err
+}
+
+// readGuides is the search for an agent outside, which is on no page.
+func readGuides(ctx context.Context, _ *access.Context, arguments *php.Object) (*devices.AgentResult, *devices.AgentRefusal, error) {
+	if invalid := rules.Validate(arguments, [][2]string{{"query", "required|string|max:500"}}); invalid.Any() {
+		return nil, &devices.AgentRefusal{Invalid: invalid}, nil
+	}
+	excerpts, err := guidesOn(ctx, strings.TrimSpace(rules.String(arguments.Values["query"])), firstPage)
+	if err != nil {
+		return nil, nil, err
+	}
+	found := php.List{}
+	for _, excerpt := range excerpts {
+		found = append(found, excerpt.Prompted())
+	}
+
+	return &devices.AgentResult{Data: object("excerpts", found)}, nil, nil
 }
 
 func (a *workspaceReply) searchGuides(ctx context.Context, arguments php.Value) (string, error) {
@@ -270,10 +298,7 @@ func (a *workspaceReply) searchGuides(ctx context.Context, arguments php.Value) 
 	if query = strings.TrimSpace(query); !isText || query == "" || utf8.RuneCountInString(query) > 500 {
 		return codedRefusal("invalid_input", "query must be text of 1 to 500 characters."), nil
 	}
-	excerpts, err := help.Retrieve(ctx, query, a.page())
-	if errors.Is(err, help.ErrUnreadable) {
-		excerpts, err = help.Retrieve(ctx, query, firstPage)
-	}
+	excerpts, err := guidesOn(ctx, query, a.page())
 	if err != nil {
 		return "", err
 	}

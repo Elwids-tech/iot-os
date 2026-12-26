@@ -286,7 +286,8 @@ the pull feed or delivered by webhook ([events](../reference/events.md#integrati
 **Conversation.** A private assistant thread with one fixed target and a `scope`:
 `profile`, `automation`, `onboarding` or `help`. `assistant_conversations`
 
-**Run.** One assistant request, with reserved and recorded cost.
+**Run.** One assistant request, with reserved and recorded cost, or one call of a person's
+own agent that proposed something (`agent` is then its name).
 `assistant_runs`
 
 **Proposal.** A change set the assistant prepared, held with its base revision and

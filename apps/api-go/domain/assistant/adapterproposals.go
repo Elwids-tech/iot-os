@@ -228,7 +228,16 @@ func DecideAdapterProposal(r *web.Request) *web.Response {
 			return failed(r, err)
 		}
 	}
-	if outdated {
+	// The event that announced the proposal names the call it came from.
+	by, err := db.Select[*string](r, `select run_id::text from public.assistant_events where conversation_id = ?::uuid and type = 'adapter_proposal' and payload ->> 'uuid' = ?`, c.ID, proposal.UUID)
+	if err != nil {
+		return failed(r, err)
+	}
+	outside, err := preparedOutside(r, c.ID, append(by, nil)[0])
+	if err != nil {
+		return failed(r, err)
+	}
+	if outdated || outside {
 		result.Set("run", nil)
 		result.Set("notice", nil)
 
