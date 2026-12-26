@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Elwids-tech/iot-os/services/runtime/internal/devices"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type stateBoard struct {
@@ -159,5 +160,34 @@ func TestStateRunFindsWhereAStateBeforeThePeriodBegan(t *testing.T) {
 	b.reports(to.Add(-9*24*time.Hour), true)
 	if run = b.run(StateAsk{Current: true}, from, to); !run.Known || !run.Since.Equal(to.Add(-9*24*time.Hour)) || run.SinceExact {
 		t.Fatalf("an old report: %v (exact %v)", run.Since, run.SinceExact)
+	}
+}
+
+// A machine that has been in one state for the whole period needs a second read. It must
+// not hold the first connection while it waits for that one: a board of such machines
+// would take every connection and stop the runtime from storing readings.
+func TestStateRunNeedsOneConnectionAtATime(t *testing.T) {
+	b := newStateBoard(t)
+	to := time.Now().UTC().Truncate(time.Second)
+	began := to.Add(-3 * time.Hour)
+	b.reports(began.Add(-time.Minute), false)
+	b.every(10*time.Minute, began, to, true)
+
+	config := b.store.Pool.Config()
+	config.MaxConns, config.MinConns = 1, 0
+	pool, err := pgxpool.NewWithConfig(b.ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
+	defer cancel()
+	ask := StateAsk{Organization: b.definition.OrganizationUUID, Device: b.definition.DeviceUUID, Parameter: b.parameter, Current: true}
+	run, err := (&Store{Pool: pool}).StateRun(ctx, ask, to.Add(-time.Hour), to, 100)
+	if err != nil {
+		t.Fatalf("with one connection: %v", err)
+	}
+	if !run.Known || run.Value != true || run.Since == nil || !run.Since.Equal(began) || !run.SinceExact {
+		t.Fatalf("the last state: %+v", run)
 	}
 }
