@@ -39,6 +39,7 @@ import {
 import { FormSection, ValueField } from "@iot-os/ui/components/form-fields"
 import { Input } from "@iot-os/ui/components/input"
 import { Textarea } from "@iot-os/ui/components/textarea"
+import { cn } from "@iot-os/ui/lib/utils"
 import { Checkbox } from "@iot-os/ui/components/checkbox"
 import {
   SegmentedControl,
@@ -49,6 +50,8 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CopyIcon,
+  ListEndIcon,
+  ListPlusIcon,
   PlusIcon,
   Trash2Icon,
 } from "lucide-react"
@@ -81,12 +84,15 @@ import {
   sourceFor,
   type PanelType,
 } from "./suggest"
+import type { Preset } from "./presets"
 import { LocationSettings } from "./LocationPanelEditor"
 import { StateColorsSection } from "./StateColorsSection"
 import { FOLLOWING_TYPES, followNewSources, useEffectiveThresholds } from "./thresholds"
 import { PanelThresholds } from "../thresholds/PanelThresholds"
 import { LEVEL_PRESETS, ThresholdList } from "../thresholds/ThresholdList"
+import { StatLayoutSection } from "./StatLayoutSection"
 import { StatLookSection } from "./StatLookSection"
+import { breakRow, moveInRows, removeFromRows, startsRow, withLayout } from "./statRows"
 import type { StatSizeNote } from "./stat"
 
 type Widget = DashboardWidget
@@ -135,6 +141,12 @@ export function PanelEditor({
     ? profilePrecision(devices(source.device_uuid)?.data, source.parameter_uuid)
     : undefined
   const update: SetWidget = (next) => setWidget(next)
+  const preset = widget.config.preset
+  const changeLayout: SetWidget = (next) => {
+    setWidget(next)
+    setSelected(0)
+    setSimulationEnabled(false)
+  }
   function patchSource(patch: Partial<DashboardSource>) {
     setWidget((current) => ({
       ...current,
@@ -151,7 +163,12 @@ export function PanelEditor({
    * applies its profile defaults (a gauge takes the profile range). Switching
    * to a type that cannot show them asks first.
    */
-  function changeType(type: PanelType, confirmed = false) {
+  function changeType(type: PanelType, confirmed = false, preset?: Preset) {
+    // Between a ready-made card and tiles the panel stays a Stat and keeps its readings.
+    if (type === widget.type && !preset) {
+      setWidget((current) => ({ ...current, config: withLayout(current.config, "cells") }))
+      return
+    }
     const keep = widget.config.sources.length > 0 && !incompatibility(type, candidates)
     if (widget.config.sources.length > 0 && !keep && !confirmed) {
       setPendingType(type)
@@ -159,7 +176,7 @@ export function PanelEditor({
     }
     setPendingType(null)
     setWidget((current) => {
-      const next = keep ? panelFor(type, candidates) : newWidget(type)
+      const next = keep ? panelFor(type, candidates, preset) : newWidget(type)
       return {
         ...next,
         id: current.id,
@@ -170,7 +187,7 @@ export function PanelEditor({
           ? {
               ...next.config,
               // Keep the panel's own colours, thresholds and labels.
-              sources: current.config.sources,
+              sources: current.config.sources.map(({ row: _row, ...source }) => source),
             }
           : next.config,
       }
@@ -262,7 +279,7 @@ export function PanelEditor({
                 />
               </WidgetBody>
             </WidgetCard>
-            {widget.type === "status" && source && numeric(source) && (
+            {widget.type === "status" && !preset && source && numeric(source) && (
               <FieldGroup>
                 <Field orientation="horizontal">
                   <Checkbox
@@ -300,7 +317,7 @@ export function PanelEditor({
               </FieldGroup>
             )}
           </FormSection>
-          {definition.editor === "parameter-panel" && (
+          {definition.editor === "parameter-panel" && !preset && (
             <DataSection
               org={org}
               widget={widget}
@@ -316,8 +333,9 @@ export function PanelEditor({
           <section aria-label="Visualization" className="flex flex-col gap-3">
             <VisualizationPicker
               value={widget.type}
+              preset={widget.config.preset}
               candidates={candidates}
-              onChange={(type) => changeType(type)}
+              onChange={(type, preset) => changeType(type, false, preset)}
             />
           </section>
           <FormSection level={2} title="Panel">
@@ -388,14 +406,15 @@ export function PanelEditor({
               )}
             </FieldGroup>
           </FormSection>
-          {widget.type === "status" && (
+          {widget.type === "status" && <StatLayoutSection org={org} widget={widget} onChange={changeLayout} />}
+          {widget.type === "status" && !preset && widget.config.layout !== "rows" && (
             <StatLookSection
               config={widget.config}
               size={statSizeNote}
               onChange={(config) => setWidget({ ...widget, config })}
             />
           )}
-          {definition.editor === "parameter-panel" && (
+          {definition.editor === "parameter-panel" && !preset && (
             <FormSection level={2} title={widget.type === "status" ? "Each reading" : "Display"}>
               {widget.type === "gauge" && (
                 <FieldGroup className="grid grid-cols-2 gap-3">
@@ -623,7 +642,7 @@ export function PanelEditor({
               )}
             </FormSection>
           )}
-          {FOLLOWING_TYPES.includes(widget.type) && (
+          {FOLLOWING_TYPES.includes(widget.type) && !preset && (
             <PanelThresholds
               org={org}
               type={widget.type}
@@ -738,6 +757,7 @@ function DataSection({
       : appliedParameters(device.data)
   const limit = widget.type === "gauge" || widget.type === "consumption" ? 4 : 100
   const chosenThresholds = useEffectiveThresholds(org, deviceId ? [deviceId] : [])
+  const rows = widget.type === "status" && widget.config.layout === "rows"
   function addSource() {
     const parameter = parameters.find((p) => p.uuid === parameterId)
     if (!parameter || !device.data) return
@@ -753,17 +773,15 @@ function DataSection({
     const [added] = followNewSources({ ...widget, config: { ...widget.config, sources: [next] } }, chosenThresholds).config.sources
     update((current) => ({
       ...current,
-      config: { ...current.config, sources: [...current.config.sources, added] },
+      config: { ...current.config, sources: [...current.config.sources, rows ? { ...added, row: current.config.sources.at(-1)?.row ?? 1 } : added] },
     }))
     setParameterId("")
     setParameterSearch("")
   }
   function move(index: number, direction: number) {
-    const sources = [...widget.config.sources]
-    ;[sources[index], sources[index + direction]] = [
-      sources[index + direction],
-      sources[index],
-    ]
+    let sources = [...widget.config.sources]
+    if (rows) sources = moveInRows(sources, index, direction)
+    else [sources[index], sources[index + direction]] = [sources[index + direction], sources[index]]
     update((current) => ({ ...current, config: { ...current.config, sources } }))
     onSelect(index + direction)
   }
@@ -846,14 +864,27 @@ function DataSection({
           {widget.config.sources.map((s, index) => (
             <li
               key={sourceKey(s)}
-              className="flex min-h-(--row-h) items-center gap-2 border-b py-1"
+              className={cn("flex min-h-(--row-h) items-center gap-2 border-b py-1", rows && startsRow(widget.config.sources, index) && index > 0 && "border-t-2")}
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">{s.label}</p>
                 <p className="truncate text-xs text-muted-foreground">
+                  {rows && `Row ${s.row ?? 1} · `}
                   {s.device_name} · {s.unit ?? "No unit"}
                 </p>
               </div>
+              {rows && index > 0 && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-pressed={startsRow(widget.config.sources, index)}
+                  aria-label={startsRow(widget.config.sources, index) ? `Put ${s.label} in the row above` : `Start a new row at ${s.label}`}
+                  title={startsRow(widget.config.sources, index) ? "Put in the row above" : "Start a new row here"}
+                  onClick={() => update((current) => ({ ...current, config: breakRow(current.config, index) }))}
+                >
+                  {startsRow(widget.config.sources, index) ? <ListEndIcon /> : <ListPlusIcon />}
+                </Button>
+              )}
               <Button
                 size="icon-sm"
                 variant="ghost"
@@ -879,10 +910,7 @@ function DataSection({
                 onClick={() => {
                   update((current) => ({
                     ...current,
-                    config: {
-                      ...current.config,
-                      sources: current.config.sources.filter((_, i) => i !== index),
-                    },
+                    config: rows ? removeFromRows(current.config, index) : { ...current.config, sources: current.config.sources.filter((_, i) => i !== index) },
                   }))
                   onSelect(0)
                 }}

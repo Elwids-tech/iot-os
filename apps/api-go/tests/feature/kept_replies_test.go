@@ -73,6 +73,12 @@ type repliesExchange struct {
 	}
 }
 
+// repliesTold is the note on marks that the profile knowledge gained after the
+// recording (spec 050); every recorded request that carries the notes gets it in its place.
+const repliesTold = "display_config.role total marks a number as the figure of the whole device, and display_config.group, such as L1, as one of a group like a phase, a zone or a pump; never both. Ready-made dashboard cards find their readings by these marks and the unit: for an energy meter, mark the energy counter as total and give each phase's current and voltage (phase to neutral) that phase's group. Mark only what the documentation or the person says; never guess from a name."
+
+var repliesUntold = regexp.MustCompile(`(\\*",\\*")(Publication, bindings, live controls)`)
+
 func repliesRead(t *testing.T) *repliesRecording {
 	t.Helper()
 	file, err := os.Open(filepath.Join("testdata", "kept_replies.json.gz"))
@@ -84,8 +90,13 @@ func repliesRead(t *testing.T) *repliesRecording {
 	if err != nil {
 		t.Fatal(err)
 	}
+	text, err := io.ReadAll(unzipped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = repliesUntold.ReplaceAll(text, []byte("${1}"+repliesTold+"${1}${2}"))
 	var recording repliesRecording
-	if err := json.NewDecoder(unzipped).Decode(&recording); err != nil {
+	if err := json.Unmarshal(text, &recording); err != nil {
 		t.Fatal(err)
 	}
 

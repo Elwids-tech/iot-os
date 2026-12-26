@@ -88,6 +88,7 @@ the code as evidence.
 | [ADR-072](ADR-072-report-charts-drawn-in-the-api.md) | The API draws a report's PDF and its three chart kinds itself; the portal's page and the PDF read one document with axes, gaps and texts, held together by shared fixtures; a headless browser only if other scripts or many more charts are needed | Proposed |
 | [ADR-073](ADR-073-forge-is-the-default-look.md) | Forge is the default look of the portal and the admin app for everyone who has not chosen a skin; the older skins are still offered; amends ADR-066 | Accepted |
 | [ADR-074](ADR-074-parameter-thresholds.md) | Thresholds on a profile's parameter, or one device, alert on their own: evaluated by the runtime, one alert that changes level, in the same inbox; automations unchanged; amends ADR-058 | Proposed |
+| [ADR-076](ADR-076-profiles-mark-totals-and-groups.md) | A device profile marks a parameter as the figure of the whole device or as one of a named group (a phase, a zone, a pump); ready-made dashboard cards are data that find their readings by those marks and the unit, never by names, and are a setting of Stat, not a new panel type | Proposed |
 
 ## Template
 

@@ -431,7 +431,7 @@ export function DashboardWorkspace({
           : [...current.widgets, widget],
         layouts: existing
           ? current.layouts
-          : appendLayout(current.layouts, widget.id, addPlacement.current),
+          : appendLayout(current.layouts, widget, addPlacement.current),
       }
     })
     if (invalidPanel === widget.id) setInvalidPanel(null)
@@ -493,7 +493,7 @@ export function DashboardWorkspace({
                         key,
                         item
                           ? [...(list ?? []), item]
-                          : appendLayout({ [key]: list ?? [] }, widget.id)[key],
+                          : appendLayout({ [key]: list ?? [] }, widget)[key],
                       ]
                     }),
                   ),
@@ -822,7 +822,7 @@ export function DashboardWorkspace({
                 Copy link
               </DropdownMenuItem>
             </DropdownMenuGroup>
-            {widget.type === "status" && (
+            {widget.type === "status" && !widget.config.preset && widget.config.layout !== "rows" && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel className="text-xs text-muted-foreground">

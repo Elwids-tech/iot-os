@@ -6,9 +6,12 @@ import type {
   DashboardSource,
   DashboardView,
   DashboardWidget,
+  StatRow,
   StatusWidgetConfig,
 } from "@iot-os/api-client"
 import { DEFAULT_VIEW, fileName, MAX_ROWS, MAX_STATE_COLORS, ROW_PITCH, saveFile } from "./model"
+import { PRESET_KEYS } from "./presets"
+import { MAX_STAT_ROWS } from "./statRows"
 import { STAT_KEYS, STAT_OPTIONS, withStat } from "./stat"
 
 /** The portable part of a dashboard; ids, revision and per-user fields stay behind. */
@@ -54,7 +57,7 @@ const TYPES = [
 ] as const
 // Config keys per panel type, as the server accepts them.
 const CONFIG_KEYS: Partial<Record<DashboardWidget["type"], string[]>> = {
-  status: ["sources", "columns", "workflow_uuid", "align", "value_size", "unit_style", "detail", "color_mode", "value_layout", "trend"],
+  status: ["sources", "columns", "workflow_uuid", "align", "value_size", "unit_style", "detail", "color_mode", "value_layout", "trend", "layout", "rows", "preset", "compare_limit"],
   location: ["sources", "workflow_uuid", "location_device_uuids", "geofence_uuid", "show_trails", "show_labels", "trail_window"],
   gauge: ["sources", "min", "max", "range_labels"],
   table: ["sources"],
@@ -167,6 +170,7 @@ function readSource(value: unknown, path: string): DashboardSource {
     "shorten",
     "follow_thresholds",
     "range_colors",
+    "row",
   ])
   return {
     device_uuid: pattern(s.device_uuid, `${path}.device_uuid`, UUID, "a UUID"),
@@ -187,6 +191,7 @@ function readSource(value: unknown, path: string): DashboardSource {
       const rule = object(item, at, ["value", "label", "color"])
       return { value: number(rule.value, `${at}.value`), ...readBand({ label: rule.label, color: rule.color }, at) }
     }),
+    ...(s.row === undefined ? {} : { row: whole(s.row, `${path}.row`, 1, MAX_STAT_ROWS) }),
     ...(flag(s.shorten, `${path}.shorten`) ? { shorten: true } : {}),
     ...(flag(s.follow_thresholds, `${path}.follow_thresholds`) ? { follow_thresholds: true } : {}),
     ...(s.range_colors === undefined ? {} : { range_colors: readRangeColors(s.range_colors, `${path}.range_colors`) }),
@@ -241,6 +246,15 @@ function readWidget(value: unknown, path: string): DashboardWidget {
     for (const key of STAT_KEYS)
       if (c[key] !== undefined) config = withStat(config, key, oneOf<string>(c[key], `${at}.${key}`, STAT_OPTIONS[key]))
     if (flag(c.trend, `${at}.trend`) === false) config.trend = false
+    if (c.layout !== undefined && oneOf(c.layout, `${at}.layout`, ["cells", "rows"] as const) === "rows") config.layout = "rows"
+    if (c.rows !== undefined)
+      config.rows = list(c.rows, `${at}.rows`, MAX_STAT_ROWS).map((value, index): StatRow => {
+        const path = `${at}.rows.${index}`
+        const row = object(value, path, ["label", "bar"])
+        return { ...(row.label === undefined ? {} : { label: text(row.label, `${path}.label`, 60) }), ...(row.bar === undefined ? {} : { bar: flag(row.bar, `${path}.bar`) }) }
+      })
+    if (c.preset !== undefined && c.preset !== null) config.preset = oneOf(c.preset, `${at}.preset`, PRESET_KEYS)
+    if (c.compare_limit !== undefined) config.compare_limit = number(c.compare_limit, `${at}.compare_limit`, 0, 100)
   }
   if (type === "gauge" && c.range_labels !== undefined) {
     if (typeof c.range_labels !== "boolean") fail(`${at}.range_labels`, "must be a boolean.")

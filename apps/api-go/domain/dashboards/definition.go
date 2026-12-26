@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/db"
@@ -42,7 +43,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.type", "required|in:" + panelTypes},
 		{"widgets.*.title", "required|string|max:120"},
 		{"widgets.*.description", "nullable|string|max:1000"},
-		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend"},
+		{"widgets.*.config", "required|array:sources,columns,workflow_uuid,min,max,text,devices,location_device_uuids,geofence_uuid,show_trails,show_labels,trail_window,bucket,period,alert_limits,range_labels,align,value_size,unit_style,detail,color_mode,value_layout,trend,layout,rows,preset,compare_limit"},
 		{"widgets.*.config.sources", "present|array|max:100"},
 		{"widgets.*.config.workflow_uuid", "sometimes|uuid"},
 		{"widgets.*.config.location_device_uuids", "sometimes|array|max:100"},
@@ -59,6 +60,13 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.color_mode", "sometimes|in:value,background,none"},
 		{"widgets.*.config.value_layout", "sometimes|in:stacked,side"},
 		{"widgets.*.config.trend", "sometimes|boolean"},
+		{"widgets.*.config.layout", "sometimes|in:" + statLayouts},
+		{"widgets.*.config.rows", "sometimes|array|max:" + strconv.Itoa(maxRows)},
+		{"widgets.*.config.rows.*", "array:label,bar"},
+		{"widgets.*.config.rows.*.label", "sometimes|nullable|string|max:60"},
+		{"widgets.*.config.rows.*.bar", "sometimes|boolean"},
+		{"widgets.*.config.preset", "sometimes|nullable|in:" + strings.Join(StatPresets(), ",")},
+		{"widgets.*.config.compare_limit", "sometimes|numeric|between:0,100"},
 		{"widgets.*.config.trail_window", "sometimes|in:1h,6h,24h,7d"},
 		{"widgets.*.config.columns", "sometimes|in:auto,1,2,3,4"},
 		{"widgets.*.config.bucket", "sometimes|in:" + consumptionBuckets},
@@ -70,7 +78,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.devices.*", "array:device_uuid,device_name"},
 		{"widgets.*.config.devices.*.device_uuid", "required|uuid"},
 		{"widgets.*.config.devices.*.device_name", "sometimes|string|max:255"},
-		{"widgets.*.config.sources.*", "array:device_uuid,parameter_uuid,device_name,label,unit,data_type,format,display_widget,precision,color,base,thresholds,state_colors,shorten,follow_thresholds,range_colors"},
+		{"widgets.*.config.sources.*", "array:device_uuid,parameter_uuid,device_name,label,unit,data_type,format,display_widget,precision,color,base,thresholds,state_colors,shorten,follow_thresholds,range_colors,row"},
 		{"widgets.*.config.sources.*.device_uuid", "required|uuid"},
 		{"widgets.*.config.sources.*.parameter_uuid", "required|uuid"},
 		{"widgets.*.config.sources.*.device_name", "sometimes|string|max:255"},
@@ -81,6 +89,7 @@ func documentRules(updating bool) [][2]string {
 		{"widgets.*.config.sources.*.display_widget", "nullable|string|max:100"},
 		{"widgets.*.config.sources.*.precision", "nullable|integer|between:0,10"},
 		{"widgets.*.config.sources.*.shorten", "sometimes|boolean"},
+		{"widgets.*.config.sources.*.row", "sometimes|integer|between:1," + strconv.Itoa(maxRows)},
 		{"widgets.*.config.sources.*.follow_thresholds", "sometimes|boolean"},
 		{"widgets.*.config.sources.*.range_colors", "sometimes|array|max:50"},
 		{"widgets.*.config.sources.*.range_colors.*", "array:key,color"},
@@ -127,7 +136,7 @@ var documentFields = []string{"name", "revision", "widgets", "layouts", "tags", 
 // panelSettings are the settings each panel type takes; the others take sources, cards
 // per row and a workflow.
 var panelSettings = map[string][]string{
-	"status":        {"sources", "columns", "workflow_uuid", "align", "value_size", "unit_style", "detail", "color_mode", "value_layout", "trend"},
+	"status":        {"sources", "columns", "workflow_uuid", "align", "value_size", "unit_style", "detail", "color_mode", "value_layout", "trend", "layout", "rows", "preset", "compare_limit"},
 	"location":      {"sources", "workflow_uuid", "location_device_uuids", "geofence_uuid", "show_trails", "show_labels", "trail_window"},
 	"gauge":         {"sources", "min", "max", "range_labels"},
 	"table":         {"sources"},
@@ -146,6 +155,7 @@ var statDefaults = map[string]string{
 	"detail":       "range",
 	"color_mode":   "value",
 	"value_layout": "stacked",
+	"layout":       "cells",
 }
 
 // gridColumns are the columns of each saved layout.
@@ -510,6 +520,11 @@ func checkPanel(ctx context.Context, organization int64, path string, widget *ph
 		units = append(units, rules.String(get(source, "unit")))
 		sources.Set(si, source)
 	}
+	if kind == "status" {
+		if problem := checkArrangement(path, config, sources); problem != nil {
+			return problem, nil
+		}
+	}
 	config.Set("sources", php.Array(sources))
 	if kind == "consumption" {
 		if len(sources.Keys) > 4 {
@@ -609,6 +624,10 @@ func checkSource(path, kind string, source *php.Object, devices map[string]board
 			}
 			values[key] = true
 		}
+	}
+	// Kept by the editor when a panel changes type; only a Stat has rows.
+	if kind != "status" {
+		source.Delete("row")
 	}
 	// Only a Stat shortens large numbers, and "in full" is the absent key.
 	if shorten, found := source.Get("shorten"); found {

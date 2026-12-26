@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react"
 import type { DashboardView, DashboardWidget } from "@iot-os/api-client"
 import { Skeleton } from "@iot-os/ui/components/skeleton"
-import { StatusPanel } from "./StatusPanel"
+import { StatPanel } from "./StatPanel"
 import { ControlsPanel } from "./ControlsPanel"
 import { LocationPanel, AlertsPanel } from "./WorkflowPanels"
 import {
@@ -31,7 +31,7 @@ export const widgetRegistry = {
     description: "Latest values with their trend, low and high.",
     editor: "parameter-panel",
     version: 2,
-    renderer: StatusPanel,
+    renderer: StatPanel,
   },
   gauge: {
     label: PANEL_LABELS.gauge,

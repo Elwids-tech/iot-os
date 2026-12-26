@@ -52,9 +52,8 @@ import { EntityPicker } from "../hierarchy/EntityPicker"
 import { useEntityTypes } from "../hierarchy/shared"
 import type { DeviceOperation } from "./DeviceWorkspace"
 import { writableParameters } from "../controls/model"
-import { PANEL_LABELS } from "../dashboards/model"
 import { PANEL_ICONS } from "../dashboards/icons"
-import { panelFor, suggestPanels, type Candidate, type PanelType } from "../dashboards/suggest"
+import { choiceKey, choiceName, panelFor, suggestPanels, type Candidate } from "../dashboards/suggest"
 import { followNewPanel } from "../dashboards/thresholds"
 
 type DetailsForm = Omit<DeviceInput, "tags" | "attributes" | "site_uuid" | "entity_uuid"> & {
@@ -264,7 +263,7 @@ export function AddToDashboard({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
     [chosen, setChosen] = useState<string[]>(initialParameters),
-    [type, setType] = useState<PanelType | "">(""),
+    [type, setType] = useState(""),
     [added, setAdded] = useState<{ dashboard: string; title: string }[]>([])
   const parameters = appliedParameters(device).slice(0, 100)
   const writable = new Set(writableParameters(device).map((p) => p.uuid))
@@ -272,7 +271,7 @@ export function AddToDashboard({
     .filter((p) => chosen.includes(p.uuid))
     .map((parameter) => ({ device: { uuid: device.uuid, name: device.name }, parameter, writable: writable.has(parameter.uuid) }))
   const suggestions = suggestPanels(candidates).slice(0, 3)
-  const panelType = type && suggestions.some((s) => s.type === type) ? type : suggestions[0]?.type
+  const choice = suggestions.find((s) => choiceKey(s) === type) ?? suggestions[0]
   // Only dashboards this person may edit can take a new panel.
   const editable = (dashboards.data ?? []).filter((d) => d.abilities?.edit !== false)
   const options = editable
@@ -287,18 +286,18 @@ export function AddToDashboard({
   )
   const addedHere = added.filter((a) => a.dashboard === selected)
   async function add() {
-    if (!panelType) return
+    if (!choice) return
     setBusy(true)
     setError(null)
     try {
       // A reading with thresholds is followed from the start.
-      const widget: DashboardWidget = await followNewPanel(org, panelFor(panelType, candidates))
+      const widget: DashboardWidget = await followNewPanel(org, panelFor(choice.type, candidates, choice.preset))
       let dashboard: Dashboard
       if (selected === NEW_DASHBOARD) {
         dashboard = await api.createDashboard(org, {
           name: newName,
           widgets: [widget],
-          layouts: appendLayout({}, widget.id),
+          layouts: appendLayout({}, widget),
           defaults: DEFAULT_VIEW,
         })
         // Further panels go to the dashboard just created.
@@ -315,7 +314,7 @@ export function AddToDashboard({
         dashboard = await api.updateDashboard(org, current.uuid, {
           name: current.name,
           widgets: [...current.widgets, widget],
-          layouts: appendLayout(current.layouts, widget.id),
+          layouts: appendLayout(current.layouts, widget),
           defaults: current.defaults,
           revision: current.revision,
         })
@@ -412,16 +411,16 @@ export function AddToDashboard({
             {suggestions.length > 0 && (
               <FieldSet>
                 <FieldLegend variant="label">Show as</FieldLegend>
-                <RadioGroup value={panelType} onValueChange={(value) => setType(value as PanelType)}>
+                <RadioGroup value={choice && choiceKey(choice)} onValueChange={setType}>
                   {suggestions.map((suggestion) => {
                     const Icon = PANEL_ICONS[suggestion.type]
-                    const id = `show-as-${suggestion.type}`
+                    const id = `show-as-${choiceKey(suggestion)}`
                     return (
-                      <label key={suggestion.type} htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-box border p-2.5 has-[button[data-state=checked]]:border-primary">
-                        <RadioGroupItem id={id} value={suggestion.type} className="mt-0.5" />
+                      <label key={choiceKey(suggestion)} htmlFor={id} className="flex cursor-pointer items-start gap-3 rounded-box border p-2.5 has-[button[data-state=checked]]:border-primary">
+                        <RadioGroupItem id={id} value={choiceKey(suggestion)} className="mt-0.5" />
                         <Icon className="mt-0.5 size-4 text-muted-foreground" />
                         <span className="flex min-w-0 flex-col">
-                          <span className="text-sm font-medium">{PANEL_LABELS[suggestion.type]}</span>
+                          <span className="text-sm font-medium">{choiceName(suggestion)}</span>
                           <span className="text-xs text-muted-foreground">{suggestion.reason}</span>
                         </span>
                       </label>
@@ -455,7 +454,7 @@ export function AddToDashboard({
             {added.length ? "Done" : "Cancel"}
           </Button>
           <Button
-            disabled={busy || !selected || !candidates.length || !panelType}
+            disabled={busy || !selected || !candidates.length || !choice}
             onClick={add}
           >
             {busy ? "Adding…" : selected === NEW_DASHBOARD ? "Create and add panel" : "Add panel"}

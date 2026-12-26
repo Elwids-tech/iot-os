@@ -35,6 +35,10 @@ const parts: Record<string, string> = {
   show_trails: "trails",
   show_labels: "labels",
   trail_window: "length of the trails",
+  layout: "layout",
+  preset: "ready-made card",
+  rows: "rows",
+  compare_limit: "comparison limit",
 }
 
 /** "colour ranges and scale", or "" when the server did not say. */

@@ -72,6 +72,11 @@ func panelSchema() *php.Object {
 		"color_mode", described("status: what the colour range colours.", "enum", enumerated("value", "background", "none"), "type", "string"),
 		"value_layout", described("status.", "enum", enumerated("stacked", "side"), "type", "string"),
 		"trend", yes("status: the small chart under each value."),
+		"layout", described("status: tiles that share the space, or rows, for readings that belong side by side. Say each reading's row in reading_settings, and the rows' names in rows.", "enum", enumerated(dashboards.StatLayouts()...), "type", "string"),
+		"rows", list("status with layout rows: what is said of each row, the first row first.", nested(
+			"label", text("The row's name, at its start."), "bar", yes("A bar under each value, against the row's largest. For readings of one unit."))),
+		"preset", described("status: a ready-made card of one device, filled with the readings its profile marks. energy_meter shows what an electricity meter used today, the current and voltage of each phase and apparent power. Give any reading of the device and the card takes the marked ones. none goes back to the plain panel.", "enum", enumerated(append(dashboards.StatPresets(), "none")...), "type", "string"),
+		"compare_limit", described("status with a preset that compares groups, such as the phases of energy_meter: from how many percent off the average one is named, usually 10. 0 never says so.", "type", "number"),
 		"show_trails", yes("location."), "show_labels", yes("location."),
 		"trail_window", described("location: how far back trails go.", "enum", enumerated("1h", "6h", "24h", "7d"), "type", "string"),
 	)
@@ -84,6 +89,7 @@ func panelSchema() *php.Object {
 	look := nested(
 		"device_uuid", id("Only this device's readings."), "parameter_uuid", id("Only this reading."),
 		"label", text("Its name on the panel."), "decimals", described("0 to 10.", "type", "integer"), "shorten", yes("status: write 12,480 Wh as 12.5 kWh."),
+		"row", described("status with layout rows: the row it stands in, 1 to 8, with up to 8 readings in each.", "type", "integer"),
 		"color", text("status, gauge, consumption, timeseries: the colour of its line, bar or trend. "+colourText),
 		"ranges", list("status, gauge, timeseries, table: colour ranges of a number, each up to where the next starts. They replace the ones there are; an empty list removes them.", ranges),
 		"state_colors", list("state_history: the colour of each state. An empty list goes back to the profile's.", states),
@@ -132,12 +138,14 @@ func panelRules() [][2]string {
 		{"panels.*.settings.color_mode", in("value", "background", "none")}, {"panels.*.settings.value_layout", in("stacked", "side")},
 		{"panels.*.settings.trail_window", in("1h", "6h", "24h", "7d")},
 		{"panels.*.settings.range_labels", "nullable|boolean"}, {"panels.*.settings.alert_limits", "nullable|boolean"}, {"panels.*.settings.trend", "nullable|boolean"},
+		{"panels.*.settings.layout", in(dashboards.StatLayouts()...)}, {"panels.*.settings.preset", in(append(dashboards.StatPresets(), "none")...)},
+		{"panels.*.settings.compare_limit", "nullable|numeric|between:0,100"},
 		{"panels.*.settings.show_trails", "nullable|boolean"}, {"panels.*.settings.show_labels", "nullable|boolean"},
 		{"panels.*.reading_settings", "nullable|array|max:20"},
-		{"panels.*.reading_settings.*", "array:device_uuid,parameter_uuid,label,decimals,shorten,color,ranges,state_colors,follow_thresholds"},
+		{"panels.*.reading_settings.*", "array:device_uuid,parameter_uuid,label,decimals,shorten,row,color,ranges,state_colors,follow_thresholds"},
 		{"panels.*.reading_settings.*.device_uuid", "nullable|uuid"}, {"panels.*.reading_settings.*.parameter_uuid", "nullable|uuid"},
 		{"panels.*.reading_settings.*.label", "nullable|string|max:120"}, {"panels.*.reading_settings.*.decimals", "nullable|integer|between:0,10"},
-		{"panels.*.reading_settings.*.shorten", "nullable|boolean"}, {"panels.*.reading_settings.*.color", "nullable|string|max:20"},
+		{"panels.*.reading_settings.*.shorten", "nullable|boolean"}, {"panels.*.reading_settings.*.row", "nullable|integer|between:1,8"}, {"panels.*.reading_settings.*.color", "nullable|string|max:20"},
 		{"panels.*.reading_settings.*.ranges", "nullable|array|max:20"}, {"panels.*.reading_settings.*.ranges.*", "array:from,label,color"},
 		{"panels.*.reading_settings.*.ranges.*.from", "nullable|numeric"}, {"panels.*.reading_settings.*.ranges.*.label", "required|string|max:80"},
 		{"panels.*.reading_settings.*.ranges.*.color", "required|string|max:20"},
@@ -217,6 +225,11 @@ func (a *workspaceReply) composed(ctx context.Context, in *access.Context, asked
 	if problems := settle(config, kind, asked.Values["settings"]); len(problems) > 0 {
 		return nil, problems, nil
 	}
+	if preset := dashboards.PresetOf(config.Values["preset"]); preset != nil {
+		if problems, err := prefilled(ctx, in, preset, config); err != nil || len(problems) > 0 {
+			return nil, problems, err
+		}
+	}
 	if given("reading_settings") {
 		if problems, err := dressed(ctx, in, config, kind, values(asked.Values["reading_settings"])); err != nil || len(problems) > 0 {
 			return nil, problems, err
@@ -225,6 +238,39 @@ func (a *workspaceReply) composed(ctx context.Context, in *access.Context, asked
 	panel.Set("config", config)
 
 	return panel, nil, nil
+}
+
+// prefilled gives a ready-made card the readings its device's profile marks, keeping how the
+// ones it has look.
+func prefilled(ctx context.Context, in *access.Context, preset *dashboards.Preset, config *php.Object) (panelProblems, error) {
+	old := values(config.Values["sources"])
+	device := readingOf(old[0]).Device
+	for _, source := range old {
+		if readingOf(source).Device != device {
+			return panelProblem("readings", dashboards.OneDevice), nil
+		}
+	}
+	readings, err := dashboards.PresetReadings(ctx, in.OrganizationID, preset, device)
+	if err != nil {
+		return nil, err
+	}
+	if len(readings) == 0 {
+		return panelProblem("settings.preset", preset.Unmarked), nil
+	}
+	built, problems, err := dashboards.Build(ctx, in.OrganizationID, "status", "Card", readings, nil)
+	if err != nil || len(problems) > 0 {
+		return problems, err
+	}
+	sources := php.List{}
+	for _, source := range values(lookup(built, "config", "sources")) {
+		if kept := slices.IndexFunc(old, func(one php.Value) bool { return readingOf(one) == readingOf(source) }); kept >= 0 {
+			source = old[kept]
+		}
+		sources = append(sources, source)
+	}
+	config.Set("sources", sources)
+
+	return nil, nil
 }
 
 func textIn(asked *php.Object, name string) string {
@@ -377,7 +423,16 @@ func settle(config *php.Object, kind string, asked php.Value) panelProblems {
 
 			return panelProblem("settings."+name, "A "+kind+" panel has no "+name+". "+has)
 		}
+		if name == "preset" && value == php.Value("none") {
+			config.Delete(name)
+
+			continue
+		}
 		config.Set(name, value)
+		if name == "layout" && settings.Values["preset"] == nil {
+			// A layout of their own is instead of the ready-made one.
+			config.Delete("preset")
+		}
 	}
 	if kind == "consumption" && settings.Values["bucket"] == nil && settings.Values["period"] != nil && settings.Values["period"] != "dashboard" {
 		// Calendar periods choose their own bars.
@@ -396,6 +451,7 @@ var lookOf = []struct {
 	{"label", "", func(string, dashboards.Candidate) bool { return true }},
 	{"decimals", "Decimals are for numbers, on any panel but controls.", func(kind string, c dashboards.Candidate) bool { return c.Numeric() && kind != "controls" }},
 	{"shorten", "Only a status panel shortens numbers.", func(kind string, c dashboards.Candidate) bool { return c.Numeric() && kind == "status" }},
+	{"row", "Only a status panel has rows.", func(kind string, _ dashboards.Candidate) bool { return kind == "status" }},
 	{"color", "A colour of its own is for readings on status, gauge, consumption and timeseries panels. For what is good or bad use ranges or state_colors.",
 		func(kind string, _ dashboards.Candidate) bool {
 			return slices.Contains([]string{"status", "gauge", "consumption", "timeseries"}, kind)
@@ -492,6 +548,8 @@ func dress(source *php.Object, field string, value php.Value, candidate dashboar
 		source.Set("precision", php.Int(rules.Whole(value)))
 	case "shorten":
 		source.Set("shorten", value)
+	case "row":
+		source.Set("row", php.Int(rules.Whole(value)))
 	case "color":
 		colour, known := dashboards.Colour(rules.String(value))
 		if !known {
@@ -616,6 +674,9 @@ func shownPanel(panel *php.Object, layouts php.Value, applying followed) *php.Ob
 			if rules.Truthy(lookup(source, "shorten")) {
 				one.Set("shorten", true)
 			}
+			if row := lookup(source, "row"); row != nil {
+				one.Set("row", row)
+			}
 			if slices.Contains([]string{"status", "gauge", "consumption", "timeseries"}, kind) {
 				one.Set("color", lookup(source, "color"))
 			}
@@ -735,7 +796,7 @@ func panelDiffers(was, is *php.Object) php.List {
 		old := before[at]
 		add("ranges", alike(rangesOf(old), rangesOf(source)))
 		add("ranges", alike(lookup(old, "follow_thresholds"), lookup(source, "follow_thresholds")))
-		for name, key := range map[string]string{"label": "label", "decimals": "precision", "color": "color", "state_colors": "state_colors", "shorten": "shorten"} {
+		for name, key := range map[string]string{"label": "label", "decimals": "precision", "color": "color", "state_colors": "state_colors", "shorten": "shorten", "layout": "row"} {
 			add(name, alike(lookup(old, key), lookup(source, key)))
 		}
 	}

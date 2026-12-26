@@ -536,7 +536,8 @@ func (a *workspaceReply) edit(ctx context.Context, in *access.Context, wanted *c
 	at := func(id string) int {
 		return slices.IndexFunc(panels, func(panel *php.Object) bool { return rules.String(panel.Values["id"]) == id })
 	}
-	var removed, added []string
+	var removed []string
+	var added []*php.Object
 	for i, one := range values(arguments.Values["remove_panels"]) {
 		id := rules.String(one)
 		found := at(id)
@@ -573,7 +574,7 @@ func (a *workspaceReply) edit(ctx context.Context, in *access.Context, wanted *c
 				return invalidArgument(field+problems[0].Field, problems[0].Message), nil
 			}
 			id := rules.String(panel.Values["id"])
-			panels, added, wanted.touched = append(panels, panel), append(added, id), append(wanted.touched, id)
+			panels, added, wanted.touched = append(panels, panel), append(added, panel), append(wanted.touched, id)
 			if place != nil {
 				places = append(places, placing{id, field, place, false})
 			}

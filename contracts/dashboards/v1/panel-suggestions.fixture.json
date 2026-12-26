@@ -3627,6 +3627,1751 @@
           "thresholds": []
         }
       ]
+    },
+    {
+      "id": "marked_energy_meter",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000600",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {
+              "role": "total"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000601",
+            "label": "Current L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000602",
+            "label": "Current L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L2"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000603",
+            "label": "Current L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000604",
+            "label": "Voltage L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000605",
+            "label": "Voltage L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L2"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000606",
+            "label": "Voltage L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "status",
+          "reason": "Use today, each phase and apparent power.",
+          "preset": "energy_meter"
+        },
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": "Shows up to 4 parameters.",
+        "timeseries": "Needs parameters with one unit.",
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000600",
+          "device_name": "Meter A",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000601",
+          "device_name": "Meter A",
+          "label": "Current L1",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000602",
+          "device_name": "Meter A",
+          "label": "Current L2",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000603",
+          "device_name": "Meter A",
+          "label": "Current L3",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#c98500",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000604",
+          "device_name": "Meter A",
+          "label": "Voltage L1",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d55181",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000605",
+          "device_name": "Meter A",
+          "label": "Voltage L2",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#9085e9",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000606",
+          "device_name": "Meter A",
+          "label": "Voltage L3",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
+      "id": "grouped_currents_alone",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000601",
+            "label": "Current L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000602",
+            "label": "Current L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L2"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000603",
+            "label": "Current L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "timeseries",
+          "reason": "One unit, so a single chart compares them."
+        },
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": null,
+        "timeseries": null,
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000601",
+          "device_name": "Meter A",
+          "label": "Current L1",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000602",
+          "device_name": "Meter A",
+          "label": "Current L2",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000603",
+          "device_name": "Meter A",
+          "label": "Current L3",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
+      "id": "energy_meter_missing_a_phase",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000600",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {
+              "role": "total"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000601",
+            "label": "Current L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000603",
+            "label": "Current L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000604",
+            "label": "Voltage L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000605",
+            "label": "Voltage L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L2"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000606",
+            "label": "Voltage L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": "Shows up to 4 parameters.",
+        "timeseries": "Needs parameters with one unit.",
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000600",
+          "device_name": "Meter A",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000601",
+          "device_name": "Meter A",
+          "label": "Current L1",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000603",
+          "device_name": "Meter A",
+          "label": "Current L3",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000604",
+          "device_name": "Meter A",
+          "label": "Voltage L1",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#c98500",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000605",
+          "device_name": "Meter A",
+          "label": "Voltage L2",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d55181",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000606",
+          "device_name": "Meter A",
+          "label": "Voltage L3",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#9085e9",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
+      "id": "energy_meter_with_another_reading",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000600",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {
+              "role": "total"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000601",
+            "label": "Current L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000602",
+            "label": "Current L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L2"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000603",
+            "label": "Current L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000604",
+            "label": "Voltage L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000605",
+            "label": "Voltage L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L2"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000606",
+            "label": "Voltage L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {},
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": "Shows up to 4 parameters.",
+        "timeseries": "Needs parameters with one unit.",
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000600",
+          "device_name": "Meter A",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000601",
+          "device_name": "Meter A",
+          "label": "Current L1",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000602",
+          "device_name": "Meter A",
+          "label": "Current L2",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000603",
+          "device_name": "Meter A",
+          "label": "Current L3",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#c98500",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000604",
+          "device_name": "Meter A",
+          "label": "Voltage L1",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d55181",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000605",
+          "device_name": "Meter A",
+          "label": "Voltage L2",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#9085e9",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000606",
+          "device_name": "Meter A",
+          "label": "Voltage L3",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
+      "id": "marked_phases_of_two_meters",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000601",
+            "label": "Current L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000602",
+            "label": "Current L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L2"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000002",
+            "name": "Meter B"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000603",
+            "label": "Current L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "timeseries",
+          "reason": "One unit, so a single chart compares them."
+        },
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": null,
+        "timeseries": null,
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000601",
+          "device_name": "Meter A",
+          "label": "Current L1",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000602",
+          "device_name": "Meter A",
+          "label": "Current L2",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000002",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000603",
+          "device_name": "Meter B",
+          "label": "Current L3",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
+      "id": "marked_single_phase_meter",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000600",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {
+              "role": "total"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000601",
+            "label": "Current L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "role": "total"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000604",
+            "label": "Voltage L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "role": "total"
+            },
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "status",
+          "reason": "Use today, each phase and apparent power.",
+          "preset": "energy_meter"
+        },
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": null,
+        "timeseries": "Needs parameters with one unit.",
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000600",
+          "device_name": "Meter A",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000601",
+          "device_name": "Meter A",
+          "label": "Current L1",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000604",
+          "device_name": "Meter A",
+          "label": "Voltage L1",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
+      "id": "two_currents_marked_as_one_phase",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000600",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {
+              "role": "total"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000601",
+            "label": "Current L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000602",
+            "label": "Current L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000603",
+            "label": "Current L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000604",
+            "label": "Voltage L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000605",
+            "label": "Voltage L2",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L2"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000606",
+            "label": "Voltage L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": "Shows up to 4 parameters.",
+        "timeseries": "Needs parameters with one unit.",
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000600",
+          "device_name": "Meter A",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000601",
+          "device_name": "Meter A",
+          "label": "Current L1",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000602",
+          "device_name": "Meter A",
+          "label": "Current L2",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000603",
+          "device_name": "Meter A",
+          "label": "Current L3",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#c98500",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000604",
+          "device_name": "Meter A",
+          "label": "Voltage L1",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d55181",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000605",
+          "device_name": "Meter A",
+          "label": "Voltage L2",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#9085e9",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000606",
+          "device_name": "Meter A",
+          "label": "Voltage L3",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
+      "id": "marked_two_phase_meter",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000600",
+            "label": "Energy",
+            "kind": "counter",
+            "data_type": "number",
+            "unit": "kWh",
+            "format": null,
+            "display": {
+              "role": "total"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000601",
+            "label": "Current L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000603",
+            "label": "Current L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "A",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000604",
+            "label": "Voltage L1",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L1"
+            },
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000001",
+            "name": "Meter A"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000606",
+            "label": "Voltage L3",
+            "kind": "measurement",
+            "data_type": "number",
+            "unit": "V",
+            "format": null,
+            "display": {
+              "group": "L3"
+            },
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "status",
+          "reason": "Use today, each phase and apparent power.",
+          "preset": "energy_meter"
+        },
+        {
+          "type": "status",
+          "reason": "Shows each current value."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": "Shows up to 4 parameters.",
+        "timeseries": "Needs parameters with one unit.",
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": "Needs boolean or enum parameters.",
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000600",
+          "device_name": "Meter A",
+          "label": "Energy",
+          "unit": "kWh",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000601",
+          "device_name": "Meter A",
+          "label": "Current L1",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000603",
+          "device_name": "Meter A",
+          "label": "Current L3",
+          "unit": "A",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#199e70",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000604",
+          "device_name": "Meter A",
+          "label": "Voltage L1",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#c98500",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000001",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000606",
+          "device_name": "Meter A",
+          "label": "Voltage L3",
+          "unit": "V",
+          "data_type": "number",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d55181",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
     }
   ],
   "layouts": [
@@ -3940,6 +5685,131 @@
             "y": 12,
             "w": 3,
             "h": 12
+          }
+        ]
+      }
+    },
+    {
+      "id": "energy_meter_has_its_own_size",
+      "existing": {},
+      "add": [
+        {
+          "id": "m",
+          "type": "status",
+          "config": {
+            "preset": "energy_meter"
+          }
+        },
+        "b"
+      ],
+      "placement": "available",
+      "expected": {
+        "lg": [
+          {
+            "i": "m",
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 11
+          },
+          {
+            "i": "b",
+            "x": 4,
+            "y": 0,
+            "w": 6,
+            "h": 12
+          }
+        ]
+      }
+    },
+    {
+      "id": "energy_meters_side_by_side",
+      "existing": {
+        "lg": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 11
+          }
+        ],
+        "md": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 11
+          }
+        ],
+        "sm": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 11
+          }
+        ]
+      },
+      "add": [
+        {
+          "id": "m",
+          "type": "status",
+          "config": {
+            "preset": "energy_meter"
+          }
+        }
+      ],
+      "placement": "available",
+      "expected": {
+        "lg": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 11
+          },
+          {
+            "i": "m",
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 11
+          }
+        ],
+        "md": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 11
+          },
+          {
+            "i": "m",
+            "x": 6,
+            "y": 0,
+            "w": 3,
+            "h": 11
+          }
+        ],
+        "sm": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 11
+          },
+          {
+            "i": "m",
+            "x": 0,
+            "y": 11,
+            "w": 2,
+            "h": 11
           }
         ]
       }

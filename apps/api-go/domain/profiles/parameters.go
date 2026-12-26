@@ -89,6 +89,8 @@ func configurationErrors(fields *php.Object) *api.Invalid {
 		{"display_config.states.*.tone", "sometimes|nullable|in:good,info,warning,critical,muted"},
 		{"display_config.aggregation", "sometimes|in:avg,min,max,last,sum,increase"},
 		{"display_config.visualization", "sometimes|in:stat,gauge,meter,timeseries,consumption,state,state_timeline,table,map,color,control"},
+		{"display_config.role", "sometimes|nullable|in:total"},
+		{"display_config.group", "sometimes|nullable|string|max:40"},
 		{"reporting_config.stale_after_seconds", "sometimes|integer|min:1"},
 		{"counter_config.monotonic", "sometimes|boolean"},
 		{"counter_config.reset_behavior", "sometimes|string|in:new_segment,diagnose"},
@@ -105,6 +107,9 @@ func configurationErrors(fields *php.Object) *api.Invalid {
 	kind := fields.Values["kind"]
 	if at(display, "aggregation") == "increase" && kind != nil && kind != "counter" {
 		invalid.Add("display_config.aggregation", "Consumption applies to counter parameters.")
+	}
+	if group, _ := at(display, "group").(string); group != "" && at(display, "role") == "total" {
+		invalid.Add("display_config.group", "A reading is one of a group or the total of the whole device, not both.")
 	}
 	states := at(display, "states")
 	if stateList, isArray := php.ObjectOf(states); isArray && dataType != nil {

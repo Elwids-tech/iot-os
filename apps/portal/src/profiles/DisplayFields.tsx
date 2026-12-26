@@ -1,3 +1,4 @@
+import { useState } from "react"
 import type { JsonValue } from "@iot-os/api-client"
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@iot-os/ui/components/field"
 import { Choice, TextField } from "../components/forms"
@@ -26,6 +27,7 @@ export function DisplayFields({
   allowedValues,
   disabled,
   onChange,
+  onMark,
 }: {
   dataType: string
   kind: string
@@ -34,6 +36,8 @@ export function DisplayFields({
   allowedValues: JsonValue[]
   disabled?: boolean
   onChange: (field: string, value: JsonValue | undefined) => void
+  /** What the parameter is of its device: both keys change together. */
+  onMark: (role: "total" | undefined, group: string | undefined) => void
 }) {
   const numeric = dataType === "number" || dataType === "integer"
   const stateful = dataType === "enum" || dataType === "boolean"
@@ -51,6 +55,9 @@ export function DisplayFields({
   const states: StateLabel[] = Array.isArray(display.states)
     ? (display.states as StateLabel[])
     : []
+  const group = typeof display.group === "string" ? display.group : ""
+  const [naming, setNaming] = useState(false)
+  const stands = display.role === "total" ? "total" : group || naming ? "group" : ""
   function setState(value: string | boolean | number, patch: Partial<StateLabel>) {
     const current = states.find((state) => state.value === value) ?? { value, label: "" }
     const next = { ...current, ...patch }
@@ -144,6 +151,37 @@ export function DisplayFields({
             onChange={(value) => onChange("visualization", value || undefined)}
           />
         </div>
+        {numeric && (
+          <div title="display_config.role" className="contents">
+            <Choice
+              label="Stands for"
+              disabled={disabled}
+              value={stands}
+              options={[
+                { value: "", label: "Not marked" },
+                { value: "total", label: "The whole device" },
+                { value: "group", label: "One of a group, such as a phase" },
+              ]}
+              help="Lets a ready-made card find its readings without guessing from names. An energy meter marks each phase's current and voltage, and its energy total."
+              onChange={(value) => {
+                setNaming(value === "group")
+                onMark(value === "total" ? "total" : undefined, value === "group" ? group || undefined : undefined)
+              }}
+            />
+          </div>
+        )}
+        {numeric && stands === "group" && (
+          <div title="display_config.group" className="contents">
+            <TextField
+              label="Group"
+              maxLength={40}
+              disabled={disabled}
+              value={group}
+              onChange={(event) => onChange("group", event.target.value || undefined)}
+              help="Its name over the column, such as L1. Readings of the same phase have the same group. Voltages are between a phase and neutral."
+            />
+          </div>
+        )}
         {(stateful || choices.length > 0) && values.length > 0 && (
           <FieldSet title="display_config.states">
             <FieldLegend variant="label">State labels</FieldLegend>
