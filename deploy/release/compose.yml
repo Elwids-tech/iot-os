@@ -362,7 +362,7 @@ services:
       - ../monitoring/local/loki.yml:/etc/loki/config.yml:ro
       - ${CONFIG_DIR}/loki-rules:/etc/loki/rules:ro
       - ${STATE_DIR}/loki:/loki
-    mem_limit: 256m
+    mem_limit: 512m
   alloy:
     <<: *service
     image: grafana/alloy:v1.11.2
