@@ -152,6 +152,11 @@ func (s *Store) StateRun(ctx context.Context, ask StateAsk, from, to time.Time, 
 		return StateRun{}, err
 	}
 	rows.Close()
+	// beganBefore takes a connection of its own. Holding this one meanwhile would let a
+	// board's readings each wait for the next until nothing in the runtime gets one.
+	if err = tx.Rollback(ctx); err != nil {
+		return StateRun{}, err
+	}
 	if last != nil && !ask.Current {
 		var quiet time.Time
 		switch {

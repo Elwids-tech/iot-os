@@ -15,10 +15,12 @@ import (
 const (
 	// maxStateReadings is how many readings one board has.
 	maxStateReadings = 30
-	// stateReaders is how many of them are read at a time, so a board leaves connections
-	// for ingestion.
-	stateReaders = 4
+	// stateReaders is how many of them are read at a time, by all boards together. The
+	// connection pool can be as small as four, and ingestion shares it.
+	stateReaders = 2
 )
+
+var stateTurns = make(chan struct{}, stateReaders)
 
 type stateRunsRequest struct {
 	Organization  string `json:"organization_uuid"`
@@ -103,7 +105,6 @@ func (a *Application) stateRunsHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	answers, failures := make([]stateRunAnswer, len(body.Series)), make([]error, len(body.Series))
-	turns := make(chan struct{}, stateReaders)
 	var reads sync.WaitGroup
 	for i, one := range body.Series {
 		ask := storage.StateAsk{Organization: body.Organization, Device: one.Device, Parameter: one.Parameter, Fresh: fresh[one.Device+one.Parameter]}
@@ -116,8 +117,13 @@ func (a *Application) stateRunsHTTP(w http.ResponseWriter, r *http.Request) {
 			ask.Quiet = quietFrom(ask.Fresh, online[one.Device], one.SeenAt)
 		}
 		reads.Go(func() {
-			turns <- struct{}{}
-			defer func() { <-turns }()
+			select {
+			case stateTurns <- struct{}{}:
+				defer func() { <-stateTurns }()
+			case <-r.Context().Done():
+				failures[i] = r.Context().Err()
+				return
+			}
 			answers[i] = stateRunAnswer{Device: one.Device, Parameter: one.Parameter, Presence: presence}
 			if !to.After(from) {
 				answers[i].Durations, answers[i].Timeline = []storage.StateDuration{}, []storage.StateSegment{}
