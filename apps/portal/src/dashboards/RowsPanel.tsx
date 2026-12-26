@@ -6,7 +6,8 @@ import type { DashboardSource, Measurement } from "@iot-os/api-client"
 import { RequestError } from "../components/forms"
 import { appliedParameters, bandColor, bandFor, NEUTRAL, profilePrecision, sourceKey } from "./model"
 import { useDevices, useLatest, useNow } from "./panelData"
-import { displayStates, stateFor, TONE_COLOR, type StateTone } from "./profileDisplay"
+import { stateFor, TONE_COLOR, type StateTone } from "./profileDisplay"
+import { sourceStates } from "./stateWords"
 import { bandTone, formatReading, readingsSignal, showBand } from "./ReadoutPanels"
 import type { PanelProps } from "./registry"
 import { shortScale } from "./stat"
@@ -32,7 +33,7 @@ export function RowsPanel({ org, widget, view, simulation }: PanelProps) {
     const device = devices(source.device_uuid)?.data
     const parameter = appliedParameters(device).find((one) => one.uuid === source.parameter_uuid)
     const known = measurement !== undefined && measurement.value !== null && measurement.value !== undefined
-    const profileState = known ? stateFor(displayStates(parameter), measurement.value) : undefined
+    const profileState = known ? stateFor(sourceStates(source, parameter), measurement.value) : undefined
     const unit = measurement?.unit ?? source.unit
     const short = source.shorten && !profileState && typeof measurement?.value === "number" ? shortScale(measurement.value, unit) : null
     const precision = source.precision ?? (short ? 1 : profilePrecision(device, source.parameter_uuid))

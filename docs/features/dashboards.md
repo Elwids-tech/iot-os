@@ -113,7 +113,7 @@ keys.
 | `device_health` | Presence and last seen | `devices` (1–50), no sources |
 | `timeseries` | Numeric history, several same-unit series, [alert limits](#alert-limits) | sources, `alert_limits` |
 | `consumption` | Counter usage as bars | 1–4 counter sources of one unit, `bucket`, `period` |
-| `state_history` | Time in boolean or enum states | sources, optional `state_colors` per source |
+| `state_history` | Time in boolean or enum states, or a [board or wall](#state-board-and-wall) of them | sources, `layout`, `order`, `text_size`, `period`; `state_colors`, `running_values`, `state_labels` per source |
 | `color_history` | Reported colours as a timeline | sources |
 | `location` | GPS map: devices with location bindings (the editor sets up missing ones), trails, optional geofence | `location_device_uuids`, `geofence_uuid`, `show_trails`, `show_labels`, `trail_window` (legacy: `workflow_uuid`) |
 | `alerts` | Active conditions and the latest ten episodes of a workflow | `workflow_uuid` |
@@ -199,6 +199,34 @@ apparent power, use this month and the meter's total. Its limit is 10% for 10 mi
 power is the profile's own reading or calculation marked `total`, else the sum of volts ×
 amps ÷ 1000, in kVA, never kW. A meter without voltages has neither row nor apparent power,
 and a single-phase meter has one column and no comparison.
+
+### State board and wall
+
+A State history panel can show many readings at once ([spec 051](../../specs/051-state-board/spec.md),
+[ADR-077](../adr/ADR-077-states-on-a-board.md)). Without a `layout` it draws timelines, as before.
+
+| Layout | Shows |
+| --- | --- |
+| `board` | "5 of 8 running", then a row for each reading: name, state, for how long, a strip of the period and the share of it. Not running first (the longest at the top), then running, then silent ones; `order: "fixed"` keeps the panel's order. In a narrow panel the strip stands under the name |
+| `wall` | A large tile for each reading in fixed places: name, state and for how long. It takes the size of its panel, and of the whole screen when it is the only panel of a [kiosk](#viewing). It shows what is so now and has no period |
+
+- Both take 1 to 30 boolean or enum readings, of any devices, and ask one question for all of
+  them: `POST measurements/states` ([devices](devices.md#states-of-many-readings)).
+- `running_values` per source says which values count as running. Without it, on does, or the
+  states the profile gives the tone `good`. An enum without either is refused.
+- `state_labels` per source names states the profile does not. It works on a Stat panel too,
+  which otherwise writes `true` and `false`. An on/off reading that nobody named says Running
+  or Idle on a board.
+- Running is green and full height, anything else amber and half height, no data hatched grey.
+  Only the panel's own `state_colors` change the colours.
+- `period` of a board is the dashboard's time range (absent), `today`, `7d` or `month`, cut in
+  the time zone of the first device's site. A shift schedule would be another value.
+- `text_size: "large"` makes the text larger. Every size is in
+  [`state-board.ts`](../../packages/ui/src/lib/state-board.ts); nine tiles on a 1920 × 1080
+  kiosk have no text under 36 px.
+- The times count on between answers. When the answers stop they stand still, and the panel
+  says "Not updating".
+- Several readings with a known running state are offered the board first when a panel is added.
 
 ### Latest values versus history
 

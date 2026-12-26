@@ -38,9 +38,17 @@ func SettingsOf(kind string) []string {
 }
 
 // SettingOf is a panel's setting as it works: what it is when the document does not name it.
-func SettingOf(config *php.Object, name string) php.Value {
+func SettingOf(kind string, config *php.Object, name string) php.Value {
 	if value, set := config.Get(name); set {
 		return value
+	}
+	if kind == "state_history" {
+		// The timelines have no other settings, and a wall has a fixed order and shows what is so now.
+		if usual, known := boardDefaults[name]; known && (name == "layout" || boarded(config)) && !((name == "order" || name == "period") && get(config, "layout") == "wall") {
+			return usual
+		}
+
+		return nil
 	}
 	switch name {
 	case "alert_limits", "range_labels", "trend", "show_trails", "show_labels":
@@ -138,6 +146,20 @@ func (c Candidate) Label() string { return rules.String(get(c.Parameter, "label"
 
 // Boolean is whether the reading is on or off.
 func (c Candidate) Boolean() bool { return get(c.Parameter, "data_type") == "boolean" }
+
+// Stateful is whether the reading is on or off, or one of several states.
+func (c Candidate) Stateful() bool { return c.stateful() }
+
+// StateName is what the profile calls a state, or "" when it does not name it.
+func (c Candidate) StateName(value php.Value) string {
+	for _, one := range listOf(get(c.display(), "states")) {
+		if state, _ := php.ObjectOf(one); get(state, "value") == value {
+			return phpTrim(rules.String(get(state, "label")))
+		}
+	}
+
+	return ""
+}
 
 // States are the values the profile lists for a reading that is one of several states: the
 // allowed ones and the ones it names. None when it lists none.

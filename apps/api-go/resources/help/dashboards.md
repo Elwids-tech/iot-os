@@ -20,20 +20,24 @@
     "graph",
     "display",
     "energy meter",
+    "state board",
+    "machines running",
+    "tv",
     "phase",
     "kVA"
   ],
   "required_capabilities": [
     "devices.view"
   ],
-  "revision": 5,
+  "revision": 6,
   "summary": "Dashboards combine device readings, history, location, controls, and workflow information in one view.",
   "questions": [
     "How do I add a chart to a dashboard?",
     "What is the dashed line labelled with an automation on my chart?",
     "Why is my graph empty?",
     "How do I share a dashboard?",
-    "How do I show an energy meter?"
+    "How do I show an energy meter?",
+    "How do I see which machines are running?"
   ],
   "tours": [
     {
@@ -98,6 +102,17 @@ For a meter whose device profile marks its readings, **Add panel** offers **Ener
 
 ## Readings in rows
 Rows are for any readings that belong together, from one device or several. Edit a Status panel and choose **Rows** under **Layout**. Start new rows in the list of readings, up to 8 rows of 8. A row can have a name, and **Bars** under its values that compare the readings with the same unit.
+
+## Machines on a board or a wall
+Choose several on/off readings, or readings with named states, and **Add panel** offers **State board** first. It has one row for each: its state, for how long, a strip of the period, and the share of the time it ran. Those that are not running are at the top, the longest first. For a TV, choose **Wall** under **Layout**: large tiles that keep their places. With the wall as the dashboard's only panel, **Kiosk** fills the screen with it.
+
+- **What counts as running** is on, or the states the device profile marks as good. Change it for a reading in the panel editor under **States**, where you can also name the states, such as Open and Shut. The button there copies this to the other readings with the same states.
+- **No data** means that a device is offline or its last reading is too old. It is neither running nor idle: it is left out of the count, and its last time is shown.
+- **The percentage** is of the time with data. Hatched time has none and is left out.
+- **Over** before a time means that it has been so for longer than the platform looked back.
+- **Not updating** means that no new answers come. The times then stand still.
+- A board follows the dashboard's time range, or today, the last 7 days or this month under **Period**. A wall always shows what is so now.
+- Up to 30 readings fit on one board or wall.
 
 ## Alert limits on charts
 A time series panel draws the value at which a running automation raises an alert on the reading it shows, labelled with the automation’s name, for example “Pump safety > 25 °C”. The line comes from the automation, so it moves when the automation is changed and activated, and goes when the automation is turned off. It is separate from the panel’s **Thresholds**, which only colour the panel.

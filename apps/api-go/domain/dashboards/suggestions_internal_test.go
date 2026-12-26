@@ -51,7 +51,7 @@ func Test_panel_suggestions_are_the_portals(t *testing.T) {
 		}
 		var want []Suggestion
 		for _, expected := range each(one.Values["expected"]) {
-			want = append(want, Suggestion{Kind: rules.String(expected.Values["type"]), Reason: rules.String(expected.Values["reason"]), Preset: rules.String(expected.Values["preset"])})
+			want = append(want, Suggestion{Kind: rules.String(expected.Values["type"]), Reason: rules.String(expected.Values["reason"]), Preset: rules.String(expected.Values["preset"]), Layout: rules.String(expected.Values["layout"])})
 		}
 		if got := Suggest(candidates); !slices.Equal(got, want) {
 			t.Errorf("%s suggests %v, not %v", id, got, want)

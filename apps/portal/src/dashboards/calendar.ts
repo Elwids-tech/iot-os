@@ -43,7 +43,7 @@ function parts(ms: number, timezone: string): Wall {
 }
 
 /** Local wall clock minus UTC at this instant, in milliseconds. */
-function offset(ms: number, timezone: string) {
+export function offset(ms: number, timezone: string) {
   const wall = parts(ms, timezone)
   return Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) - Math.floor(ms / 1000) * 1000
 }

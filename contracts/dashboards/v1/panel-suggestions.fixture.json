@@ -2944,6 +2944,132 @@
       ]
     },
     {
+      "id": "several_states_with_a_good_one",
+      "candidates": [
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000003",
+            "name": "Pump 1"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000046",
+            "label": "Running",
+            "kind": "state",
+            "data_type": "boolean",
+            "unit": null,
+            "format": null,
+            "display": {},
+            "validation": {}
+          },
+          "writable": false
+        },
+        {
+          "device": {
+            "uuid": "10000000-0000-4000-8000-000000000003",
+            "name": "Pump 1"
+          },
+          "parameter": {
+            "uuid": "00000000-0000-4000-8000-000000000090",
+            "label": "Mode",
+            "kind": "state",
+            "data_type": "enum",
+            "unit": null,
+            "format": null,
+            "display": {
+              "states": [
+                {
+                  "value": "auto",
+                  "label": "Running",
+                  "tone": "good"
+                },
+                {
+                  "value": "hold",
+                  "label": "Waiting",
+                  "tone": "warning"
+                }
+              ]
+            },
+            "validation": {}
+          },
+          "writable": false
+        }
+      ],
+      "expected": [
+        {
+          "type": "state_history",
+          "layout": "board",
+          "reason": "Which are running, for how long, and the share of the time."
+        },
+        {
+          "type": "status",
+          "reason": "Shows each current state with its label."
+        },
+        {
+          "type": "state_history",
+          "reason": "Shows time spent in each state."
+        },
+        {
+          "type": "state_history",
+          "layout": "wall",
+          "reason": "Large tiles in fixed places, for a TV."
+        },
+        {
+          "type": "table",
+          "reason": "Lists every value in rows."
+        }
+      ],
+      "incompatible": {
+        "status": null,
+        "gauge": "Needs numeric parameters.",
+        "timeseries": "Needs numeric parameters.",
+        "consumption": "Needs counter parameters.",
+        "table": null,
+        "controls": "Needs writable parameters.",
+        "state_history": null,
+        "color_history": "Needs colour parameters.",
+        "device_health": "Configured without device parameters.",
+        "location": "Configured without device parameters.",
+        "alerts": "Configured without device parameters.",
+        "text": "Configured without device parameters."
+      },
+      "sources": [
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000003",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000046",
+          "device_name": "Pump 1",
+          "label": "Running",
+          "unit": null,
+          "data_type": "boolean",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#3987e5",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        },
+        {
+          "device_uuid": "10000000-0000-4000-8000-000000000003",
+          "parameter_uuid": "00000000-0000-4000-8000-000000000090",
+          "device_name": "Pump 1",
+          "label": "Mode",
+          "unit": null,
+          "data_type": "enum",
+          "format": null,
+          "display_widget": null,
+          "precision": null,
+          "color": "#d95926",
+          "base": {
+            "label": "Current",
+            "color": "#64748b"
+          },
+          "thresholds": []
+        }
+      ]
+    },
+    {
       "id": "several_colours",
       "candidates": [
         {
@@ -3086,6 +3212,11 @@
       ],
       "expected": [
         {
+          "type": "state_history",
+          "layout": "board",
+          "reason": "Which are running, for how long, and the share of the time."
+        },
+        {
           "type": "controls",
           "reason": "All writable, so they can be changed from the dashboard."
         },
@@ -3096,6 +3227,11 @@
         {
           "type": "state_history",
           "reason": "Shows time spent in each state."
+        },
+        {
+          "type": "state_history",
+          "layout": "wall",
+          "reason": "Large tiles in fixed places, for a TV."
         },
         {
           "type": "table",
@@ -3193,12 +3329,22 @@
       ],
       "expected": [
         {
+          "type": "state_history",
+          "layout": "board",
+          "reason": "Which are running, for how long, and the share of the time."
+        },
+        {
           "type": "status",
           "reason": "Shows each current state with its label."
         },
         {
           "type": "state_history",
           "reason": "Shows time spent in each state."
+        },
+        {
+          "type": "state_history",
+          "layout": "wall",
+          "reason": "Large tiles in fixed places, for a TV."
         },
         {
           "type": "table",
@@ -5810,6 +5956,156 @@
             "y": 11,
             "w": 2,
             "h": 11
+          }
+        ]
+      }
+    },
+    {
+      "id": "boards_are_as_wide_as_the_dashboard",
+      "existing": {
+        "lg": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 12
+          }
+        ],
+        "sm": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 12
+          }
+        ]
+      },
+      "add": [
+        {
+          "id": "m",
+          "type": "state_history",
+          "config": {
+            "layout": "board",
+            "sources": [
+              {
+                "device_uuid": "a"
+              },
+              {
+                "device_uuid": "b"
+              },
+              {
+                "device_uuid": "c"
+              },
+              {
+                "device_uuid": "d"
+              }
+            ]
+          }
+        },
+        {
+          "id": "w",
+          "type": "state_history",
+          "config": {
+            "layout": "wall",
+            "sources": [
+              {
+                "device_uuid": "a"
+              },
+              {
+                "device_uuid": "b"
+              },
+              {
+                "device_uuid": "c"
+              },
+              {
+                "device_uuid": "d"
+              }
+            ]
+          }
+        },
+        {
+          "id": "t",
+          "type": "state_history",
+          "config": {
+            "sources": [
+              {
+                "device_uuid": "a"
+              },
+              {
+                "device_uuid": "b"
+              },
+              {
+                "device_uuid": "c"
+              },
+              {
+                "device_uuid": "d"
+              }
+            ]
+          }
+        }
+      ],
+      "placement": "available",
+      "expected": {
+        "lg": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 12
+          },
+          {
+            "i": "m",
+            "x": 0,
+            "y": 12,
+            "w": 12,
+            "h": 14
+          },
+          {
+            "i": "w",
+            "x": 0,
+            "y": 26,
+            "w": 12,
+            "h": 30
+          },
+          {
+            "i": "t",
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 12
+          }
+        ],
+        "sm": [
+          {
+            "i": "a",
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 12
+          },
+          {
+            "i": "m",
+            "x": 0,
+            "y": 12,
+            "w": 6,
+            "h": 14
+          },
+          {
+            "i": "w",
+            "x": 0,
+            "y": 26,
+            "w": 6,
+            "h": 30
+          },
+          {
+            "i": "t",
+            "x": 0,
+            "y": 56,
+            "w": 3,
+            "h": 12
           }
         ]
       }

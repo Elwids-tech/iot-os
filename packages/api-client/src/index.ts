@@ -14,6 +14,8 @@ import type {
   HistoryRecordsPage,
   StateHistory,
   CounterBucket,
+  BoardStates,
+  BoardStatesQuery,
   ComparisonQuery,
   CounterIncrease,
   MeasurementComparison,
@@ -2781,6 +2783,10 @@ export class ApiClient {
     return this.data<MeasurementComparison>(
       `/api/v1/organizations/${encodeURIComponent(org)}/measurements/comparison`, "POST", query, signal,
     )
+  }
+  /** The states of up to 30 readings over one period, in one request (spec 051). It changes nothing. */
+  boardStates(org: string, query: BoardStatesQuery, signal?: AbortSignal) {
+    return this.data<BoardStates>(`/api/v1/organizations/${encodeURIComponent(org)}/measurements/states`, "POST", query, signal)
   }
   /** The device's offline-alert settings and what the runtime knows about its connectivity (spec 018). */
   deviceConnectivity(org: string, id: string, signal?: AbortSignal) {

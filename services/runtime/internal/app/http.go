@@ -85,6 +85,7 @@ func (a *Application) Handler() http.Handler {
 	internal.HandleFunc("GET /internal/measurements/history", a.historyHTTP)
 	internal.HandleFunc("GET /internal/measurements/records", a.historyRecordsHTTP)
 	internal.HandleFunc("GET /internal/measurements/state-history", a.stateHistoryHTTP)
+	internal.HandleFunc("POST /internal/measurements/states", a.stateRunsHTTP)
 	internal.HandleFunc("GET /internal/measurements/increase", a.counterIncreaseHTTP)
 	internal.HandleFunc("GET /internal/measurements/summary", a.summaryHTTP)
 	internal.HandleFunc("GET /internal/status", a.statusHTTP)

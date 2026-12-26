@@ -150,6 +150,8 @@ export type PanelProps = {
   compare?: boolean
   /** Time charts on one dashboard share this group, so their crosshairs move together. */
   group?: string
+  /** The panel is all a kiosk shows, so it says its own title. */
+  alone?: boolean
   /** Time series and Consumption: false where a table below names the series and gives their figures. */
   legend?: boolean
 }

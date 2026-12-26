@@ -12,6 +12,7 @@ import type {
   DashboardSource,
   DashboardView,
   DashboardWidget,
+  StateLayout,
   ThresholdLevel,
 } from "@iot-os/api-client"
 import { Button } from "@iot-os/ui/components/button"
@@ -82,9 +83,9 @@ import {
   incompatibility,
   panelFor,
   sourceFor,
+  type Choice as PanelChoice,
   type PanelType,
 } from "./suggest"
-import type { Preset } from "./presets"
 import { LocationSettings } from "./LocationPanelEditor"
 import { StateColorsSection } from "./StateColorsSection"
 import { FOLLOWING_TYPES, followNewSources, useEffectiveThresholds } from "./thresholds"
@@ -92,6 +93,9 @@ import { PanelThresholds } from "../thresholds/PanelThresholds"
 import { LEVEL_PRESETS, ThresholdList } from "../thresholds/ThresholdList"
 import { StatLayoutSection } from "./StatLayoutSection"
 import { StatLookSection } from "./StatLookSection"
+import { StateLayoutSection, StateNamesSection } from "./StateLayoutSection"
+import { runningError } from "./stateBoard"
+import { LAYOUT_NAMES, MAX_BOARD_READINGS, runningValues, withStateLayout } from "./stateWords"
 import { breakRow, moveInRows, removeFromRows, startsRow, withLayout } from "./statRows"
 import type { StatSizeNote } from "./stat"
 
@@ -131,10 +135,15 @@ export function PanelEditor({
   }, [dirty, onDirty])
   const definition = widgetRegistry[widget.type]
   const source = widget.config.sources[selected]
-  const error = widgetError(widget)
   const devices = useDevices(org, source ? [source.device_uuid] : [])
   const sourceDevices = useDevices(org, widget.config.sources.map((s) => s.device_uuid))
   const candidates = candidatesFor(widget.config.sources, (id) => sourceDevices(id)?.data)
+  const stateLayout = widget.type === "state_history" ? (widget.config.layout as StateLayout | undefined) : undefined
+  const parameterOf = (s: DashboardSource) => appliedParameters(sourceDevices(s.device_uuid)?.data).find((p) => p.uuid === s.parameter_uuid)
+  const error =
+    widgetError(widget) ??
+    // Only once its profile is known can a reading be said to have no usual states.
+    runningError(stateLayout, widget.config.sources.filter((s) => parameterOf(s)).map((s) => ({ source: s, running: runningValues(s, parameterOf(s)) })))
   const [statSizeNote, setStatSizeNote] = useState<StatSizeNote | null>(null)
   const [pendingType, setPendingType] = useState<PanelType | null>(null)
   const profileDecimals = source
@@ -163,7 +172,11 @@ export function PanelEditor({
    * applies its profile defaults (a gauge takes the profile range). Switching
    * to a type that cannot show them asks first.
    */
-  function changeType(type: PanelType, confirmed = false, preset?: Preset) {
+  function changeType({ type, preset, layout }: PanelChoice, confirmed = false) {
+    if (type === "state_history" && widget.type === type) {
+      setWidget((current) => ({ ...current, config: withStateLayout(current.config, layout) }))
+      return
+    }
     // Between a ready-made card and tiles the panel stays a Stat and keeps its readings.
     if (type === widget.type && !preset) {
       setWidget((current) => ({ ...current, config: withLayout(current.config, "cells") }))
@@ -176,12 +189,12 @@ export function PanelEditor({
     }
     setPendingType(null)
     setWidget((current) => {
-      const next = keep ? panelFor(type, candidates, preset) : newWidget(type)
+      const next = keep ? panelFor(type, candidates, preset, layout) : newWidget(type)
       return {
         ...next,
         id: current.id,
         title:
-          current.title === PANEL_LABELS[current.type] ? next.title : current.title,
+          [PANEL_LABELS[current.type], ...Object.values(LAYOUT_NAMES)].includes(current.title) ? next.title : current.title,
         description: current.description,
         config: keep
           ? {
@@ -244,7 +257,7 @@ export function PanelEditor({
                   ? "Simulation"
                   : definition.mode === "latest"
                     ? "Latest values"
-                    : widget.type === "consumption" && (widget.config.period ?? "dashboard") !== "dashboard"
+                    : (widget.type === "consumption" || stateLayout === "board") && (widget.config.period ?? "dashboard") !== "dashboard"
                       ? PERIOD_LABELS[widget.config.period!]
                     : view.range.mode === "relative"
                       ? PRESET_LABELS[view.range.preset]
@@ -252,7 +265,7 @@ export function PanelEditor({
               </span>
             }
           >
-            <WidgetCard className="h-96">
+            <WidgetCard className={stateLayout ? "h-[34rem]" : "h-96"}>
               <WidgetHeader>
                 <div className="min-w-0 flex-1">
                   <p data-slot="widget-title" className="skin-label truncate text-heading">
@@ -335,7 +348,8 @@ export function PanelEditor({
               value={widget.type}
               preset={widget.config.preset}
               candidates={candidates}
-              onChange={(type, preset) => changeType(type, false, preset)}
+              layout={stateLayout}
+              onChange={(choice) => changeType(choice)}
             />
           </section>
           <FormSection level={2} title="Panel">
@@ -552,6 +566,7 @@ export function PanelEditor({
                   </FieldDescription>
                 </Field>
               )}
+              {widget.type === "state_history" && <StateLayoutSection widget={widget} onChange={setWidget} />}
               <SourcePicker widget={widget} selected={selected} onSelect={(index) => {
                 setSelected(index)
                 setSimulationEnabled(false)
@@ -595,6 +610,15 @@ export function PanelEditor({
                         }
                       />
                     </Field>
+                  )}
+                  {(widget.type === "state_history" || widget.type === "status") && (source.data_type === "boolean" || source.data_type === "enum") && (
+                    <StateNamesSection
+                      source={source}
+                      sources={widget.config.sources}
+                      parameterOf={parameterOf}
+                      running={Boolean(stateLayout)}
+                      onChange={(change) => setWidget((current) => ({ ...current, config: { ...current.config, sources: current.config.sources.map(change) } }))}
+                    />
                   )}
                   {widget.type === "status" && numeric(source) && (
                     <Field>
@@ -653,6 +677,7 @@ export function PanelEditor({
                 widget.type === "state_history" ? (
                   <StateColorsSection
                     embedded={embedded}
+                    board={Boolean(stateLayout)}
                     source={source}
                     device={source ? devices(source.device_uuid)?.data : undefined}
                     patchSource={patchSource}
@@ -678,7 +703,7 @@ export function PanelEditor({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep {PANEL_LABELS[widget.type]}</AlertDialogCancel>
-            <Button variant="destructive" onClick={() => pendingType && changeType(pendingType, true)}>
+            <Button variant="destructive" onClick={() => pendingType && changeType({ type: pendingType }, true)}>
               Switch and remove parameters
             </Button>
           </AlertDialogFooter>
@@ -755,7 +780,7 @@ function DataSection({
           (parameter) => controlSpec(parameter).kind !== "unsupported",
         )
       : appliedParameters(device.data)
-  const limit = widget.type === "gauge" || widget.type === "consumption" ? 4 : 100
+  const limit = widget.type === "gauge" || widget.type === "consumption" ? 4 : widget.type === "state_history" && widget.config.layout ? MAX_BOARD_READINGS : 100
   const chosenThresholds = useEffectiveThresholds(org, deviceId ? [deviceId] : [])
   const rows = widget.type === "status" && widget.config.layout === "rows"
   function addSource() {

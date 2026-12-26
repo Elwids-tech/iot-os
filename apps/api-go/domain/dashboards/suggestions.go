@@ -27,8 +27,9 @@ type Candidate struct {
 	Writable bool
 }
 
-// Suggestion is a kind of panel and why it fits, with its ready-made layout if it has one.
-type Suggestion struct{ Kind, Reason, Preset string }
+// Suggestion is a kind of panel and why it fits, with its ready-made card or its layout if it
+// is one.
+type Suggestion struct{ Kind, Reason, Preset, Layout string }
 
 // ParameterPanels are the kinds that show readings, in the order of the gallery.
 var ParameterPanels = []string{"status", "gauge", "timeseries", "consumption", "table", "controls", "state_history", "color_history"}
@@ -44,6 +45,9 @@ func (c Candidate) numeric() bool {
 func (c Candidate) stateful() bool {
 	return isOneOf(get(c.Parameter, "data_type"), "boolean", "enum")
 }
+
+// runs is whether it is known which of its states count as running.
+func (c Candidate) runs() bool { return c.stateful() && len(UsualRunning(c.Parameter)) > 0 }
 
 func (c Candidate) counter() bool {
 	return get(c.Parameter, "kind") == "counter" && c.numeric()
@@ -205,7 +209,7 @@ func Suggest(candidates []Candidate) []Suggestion {
 	}
 	var ranked []Suggestion
 	add := func(kind, reason string) {
-		if !slices.ContainsFunc(ranked, func(s Suggestion) bool { return s.Kind == kind && s.Preset == "" }) && Incompatible(kind, candidates) == "" {
+		if !slices.ContainsFunc(ranked, func(s Suggestion) bool { return s.Kind == kind && s.Preset == "" && s.Layout == "" }) && Incompatible(kind, candidates) == "" {
 			ranked = append(ranked, Suggestion{Kind: kind, Reason: reason})
 		}
 	}
@@ -213,6 +217,11 @@ func Suggest(candidates []Candidate) []Suggestion {
 		ranked = append(ranked, Suggestion{Kind: "status", Preset: preset.Name, Reason: preset.Reason})
 	}
 	single := len(candidates) == 1
+	// Several readings that are running or not fit one board, whatever else they can do.
+	onBoard := !single && len(candidates) <= MaxBoardReadings && every(candidates, Candidate.runs)
+	if onBoard {
+		ranked = append(ranked, Suggestion{Kind: "state_history", Layout: "board", Reason: "Which are running, for how long, and the share of the time."})
+	}
 	either := func(one, several string) string {
 		if single {
 			return one
@@ -236,6 +245,9 @@ func Suggest(candidates []Candidate) []Suggestion {
 	case every(candidates, Candidate.stateful):
 		add("status", either("Shows the current state with its label.", "Shows each current state with its label."))
 		add("state_history", "Shows time spent in each state.")
+		if onBoard {
+			ranked = append(ranked, Suggestion{Kind: "state_history", Layout: "wall", Reason: "Large tiles in fixed places, for a TV."})
+		}
 	case every(candidates, Candidate.numeric):
 		counters := every(candidates, Candidate.counter)
 		ranged := every(candidates, func(c Candidate) bool { _, _, known := c.scale(); return known })
@@ -377,14 +389,14 @@ func Compose(ctx context.Context, organization int64, ask Ask) (*php.Object, []P
 	if err != nil || len(problems) > 0 {
 		return nil, problems, err
 	}
-	kind, preset := ask.Kind, ""
+	kind, preset, layout := ask.Kind, "", ""
 	if kind == "" {
 		first := Suggest(candidates)[0]
-		kind, preset = first.Kind, first.Preset
+		kind, preset, layout = first.Kind, first.Preset, first.Layout
 	} else if why := Incompatible(kind, candidates); why != "" {
 		var fitting []string
 		for _, one := range Suggest(candidates) {
-			if one.Preset == "" {
+			if one.Preset == "" && one.Layout == "" {
 				fitting = append(fitting, one.Kind)
 			}
 		}
@@ -394,6 +406,9 @@ func Compose(ctx context.Context, organization int64, ask Ask) (*php.Object, []P
 	settings := php.NewObject()
 	if preset != "" {
 		settings.Set("preset", preset)
+	}
+	if layout != "" {
+		settings.Set("layout", layout)
 	}
 	switch kind {
 	case "controls":

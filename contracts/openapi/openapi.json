@@ -41610,6 +41610,404 @@
         "description": "One to four readings over one period, or one reading over two to four periods, all of one unit and one kind. It changes nothing: it is a POST because what it is asked is a document. A value holds until the next one, or for three times the usual spacing when the next is later than that, so the average over time and the times above and below a limit leave out pauses. A counter's buckets are cut in each device's own time zone. The readings a moved device had before its moves are included where they are shared (spec 031 US6). Times are by observed time. Thirty a minute for each person, counted apart from every other limit."
       }
     },
+    "/v1/organizations/{organization}/measurements/states": {
+      "post": {
+        "operationId": "measurements.states",
+        "summary": "The states of up to 30 boolean or enum readings over one period: which run, since when, and for what share of the time",
+        "tags": [
+          "Device"
+        ],
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "path",
+            "required": true,
+            "description": "The organization UUID. A value that does not match returns 404.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "series": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 30,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "device_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "parameter_uuid": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "running": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": [
+                              "boolean",
+                              "string"
+                            ]
+                          },
+                          "description": "The values that count as running. Left out: on for a boolean, and for an enum the states its profile's tone calls good."
+                        }
+                      },
+                      "required": [
+                        "device_uuid",
+                        "parameter_uuid"
+                      ]
+                    }
+                  },
+                  "period": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "today",
+                      "7d",
+                      "month",
+                      null
+                    ],
+                    "description": "A period of the calendar instead of from and to, in the first device's time zone. It ends at its last midnight, which may be ahead."
+                  },
+                  "from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "The end itself is not included. A time ahead is allowed; there is no data after now."
+                  }
+                },
+                "required": [
+                  "series"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "type": "string",
+                          "format": "date-time",
+                          "description": "The last moment there can be data for: now, or the end of a period that is over."
+                        },
+                        "live": {
+                          "type": "boolean",
+                          "description": "Whether the period reaches now, so that the states are the present ones."
+                        },
+                        "timezone": {
+                          "type": "string"
+                        },
+                        "running": {
+                          "type": "integer"
+                        },
+                        "reporting": {
+                          "type": "integer",
+                          "description": "Running and stopped."
+                        },
+                        "not_reporting": {
+                          "type": "integer"
+                        },
+                        "series": {
+                          "type": "array",
+                          "description": "In the order asked for.",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "device": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name"
+                                ]
+                              },
+                              "parameter": {
+                                "type": "object",
+                                "properties": {
+                                  "uuid": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "data_type": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "enum": [
+                                      "boolean",
+                                      "enum",
+                                      null
+                                    ]
+                                  },
+                                  "states": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "value": {
+                                          "type": [
+                                            "boolean",
+                                            "number",
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "label": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "tone": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "value",
+                                        "label",
+                                        "tone"
+                                      ]
+                                    },
+                                    "description": "The names the device's profile gives the values, as its display settings have them."
+                                  }
+                                },
+                                "required": [
+                                  "uuid",
+                                  "name",
+                                  "data_type",
+                                  "states"
+                                ]
+                              },
+                              "available": {
+                                "type": "boolean",
+                                "description": "False when the device is not in the organization, or its applied profile has no such boolean or enum."
+                              },
+                              "presence": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "running",
+                                  "stopped",
+                                  "unknown"
+                                ],
+                                "description": "At the end of the period. Unknown when the platform does not trust the reading: the device is offline, or its freshness interval has passed."
+                              },
+                              "value": {
+                                "type": [
+                                  "boolean",
+                                  "number",
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "As the device reports it. Null when there is no data."
+                              },
+                              "since": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time",
+                                "description": "When that state began. Null when it is unknown."
+                              },
+                              "since_exact": {
+                                "type": "boolean",
+                                "description": "False when it began before what was looked through (a week before the period), or with the first reading there is."
+                              },
+                              "last_reading_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time",
+                                "description": "The last reading in the period or before it."
+                              },
+                              "running_ms": {
+                                "type": "integer"
+                              },
+                              "stopped_ms": {
+                                "type": "integer"
+                              },
+                              "unknown_ms": {
+                                "type": "integer"
+                              },
+                              "running_percent": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "description": "Running, of the time with data: the time without is in neither part. Null when there is none."
+                              },
+                              "timeline": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "to": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "running",
+                                        "stopped",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "value": {
+                                      "type": [
+                                        "boolean",
+                                        "number",
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "As the device reports it. Null when there is no data."
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "to",
+                                    "state",
+                                    "value"
+                                  ]
+                                }
+                              },
+                              "sampled": {
+                                "type": "boolean",
+                                "description": "The timeline leaves short changes out; the times and the percentage do not."
+                              }
+                            },
+                            "required": [
+                              "device",
+                              "parameter",
+                              "available",
+                              "presence",
+                              "state",
+                              "value",
+                              "since",
+                              "since_exact",
+                              "last_reading_at",
+                              "running_ms",
+                              "stopped_ms",
+                              "unknown_ms",
+                              "running_percent",
+                              "timeline",
+                              "sampled"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "until",
+                        "live",
+                        "timezone",
+                        "running",
+                        "reporting",
+                        "not_reporting",
+                        "series"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "419": {
+            "$ref": "#/components/responses/CsrfExpired"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "503": {
+            "$ref": "#/components/responses/RuntimeUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/RangeTimeout"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-audience": "organization",
+        "x-organization-scoped": true,
+        "description": "It changes nothing. A state lasts until the next reading, but no longer than the parameter's freshness interval, and not after its device was last heard from: that time is unknown, never running or stopped. A device that moved between organizations has no data here from before its move."
+      }
+    },
     "/v1/organizations/{organization}/members": {
       "get": {
         "operationId": "v1.organizations.members.index",

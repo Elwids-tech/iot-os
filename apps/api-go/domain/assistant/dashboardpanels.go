@@ -63,7 +63,7 @@ func panelSchema() *php.Object {
 		"range_labels", yes("gauge: write the limit beside each colour range."),
 		"columns", described("controls: cards in a row.", "enum", enumerated("auto", "1", "2", "3", "4"), "type", "string"),
 		"bucket", described("consumption: the step of its bars.", "enum", enumerated(dashboards.Buckets()...), "type", "string"),
-		"period", described("consumption: the dashboard's own period or a calendar one.", "enum", enumerated("dashboard", "today", "7d", "month", "12mo"), "type", "string"),
+		"period", described("consumption, state_history with layout board: the dashboard's own period or a calendar one. 12mo is for consumption.", "enum", enumerated("dashboard", "today", "7d", "month", "12mo"), "type", "string"),
 		"alert_limits", yes("timeseries: draw the limits of the automations that watch these readings."),
 		"align", described("status.", "enum", enumerated("left", "center", "right"), "type", "string"),
 		"value_size", described("status.", "enum", enumerated("auto", "sm", "md", "lg", "xl"), "type", "string"),
@@ -72,7 +72,9 @@ func panelSchema() *php.Object {
 		"color_mode", described("status: what the colour range colours.", "enum", enumerated("value", "background", "none"), "type", "string"),
 		"value_layout", described("status.", "enum", enumerated("stacked", "side"), "type", "string"),
 		"trend", yes("status: the small chart under each value."),
-		"layout", described("status: tiles that share the space, or rows, for readings that belong side by side. Say each reading's row in reading_settings, and the rows' names in rows.", "enum", enumerated(dashboards.StatLayouts()...), "type", "string"),
+		"layout", described("status: cells, tiles that share the space, or rows, for readings that belong side by side: say each reading's row in reading_settings, and the rows' names in rows. state_history: timeline; board, a row for each machine, door or pump with whether it is running, for how long and its share of the time, with how many are running above; or wall, whether each is running now and for how long, as large tiles for a TV.", "enum", enumerated(append(dashboards.StatLayouts(), dashboards.StateLayouts()...)...), "type", "string"),
+		"order", described("state_history with layout board: attention puts the ones that are not running first, the longest first; fixed keeps the order of the readings.", "enum", enumerated(dashboards.BoardOrders()...), "type", "string"),
+		"text_size", described("state_history with layout board or wall.", "enum", enumerated(dashboards.BoardTextSizes()...), "type", "string"),
 		"rows", list("status with layout rows: what is said of each row, the first row first.", nested(
 			"label", text("The row's name, at its start."), "bar", yes("A bar under each value, against the row's largest. For readings of one unit."))),
 		"preset", described("status: a ready-made card of one device, filled with the readings its profile marks. energy_meter shows what an electricity meter used today, the current and voltage of each phase and apparent power. Give any reading of the device and the card takes the marked ones. none goes back to the plain panel.", "enum", enumerated(append(dashboards.StatPresets(), "none")...), "type", "string"),
@@ -86,6 +88,8 @@ func panelSchema() *php.Object {
 	ranges.Set("required", php.List{"label", "color"})
 	states := nested("state", text("on or off, or the state's value."), "color", text(colourText))
 	states.Set("required", php.List{"state", "color"})
+	named := nested("state", text("on or off, or the state's value."), "name", text("What to call it, such as Idle, in the person's language."))
+	named.Set("required", php.List{"state", "name"})
 	look := nested(
 		"device_uuid", id("Only this device's readings."), "parameter_uuid", id("Only this reading."),
 		"label", text("Its name on the panel."), "decimals", described("0 to 10.", "type", "integer"), "shorten", yes("status: write 12,480 Wh as 12.5 kWh."),
@@ -93,18 +97,20 @@ func panelSchema() *php.Object {
 		"color", text("status, gauge, consumption, timeseries: the colour of its line, bar or trend. "+colourText),
 		"ranges", list("status, gauge, timeseries, table: colour ranges of a number, each up to where the next starts. They replace the ones there are; an empty list removes them.", ranges),
 		"state_colors", list("state_history: the colour of each state. An empty list goes back to the profile's.", states),
+		"running_states", list("state_history with layout board or wall: which states count as running, open or on, as the person means it. Usually on, or the states the profile calls good. For an on/off reading that is off while the machine runs, give off.", text("on or off, or the state's value.")),
+		"state_names", list("state_history, status: what the states are called, where the device profile does not name them. An empty list removes them.", named),
 		"follow_thresholds", yes("status, gauge, timeseries, table, state_history: take the ranges from the reading's thresholds, as a new panel does where it has them. false keeps what it shows as its own; giving ranges or state_colors does that too."),
 	)
 	place := nested("x", described("Column, 0 to 11.", "type", "integer"), "y", described("Row; 0 is the top.", "type", "integer"),
 		"width", described("1 to 12 columns.", "type", "integer"), "height", described("Rows of 24 pixels.", "type", "integer"))
-	place.Set("description", "Where it stands on 12 columns. A new one is 6 wide and 12 high, in the first gap. Give only what changes; panels in the way move down.")
+	place.Set("description", "Where it stands on 12 columns. A new one is 6 wide and 12 high, in the first gap; a board or wall is as wide as the dashboard. Give only what changes; panels in the way move down.")
 
 	return nested(
 		"panel_id", text("The panel to change. Leave out to add one."),
 		"panel_ids", list("Several panels to change in the same way, instead of panel_id.", object("type", "string")),
 		"title", text("What it shows, in the person's language, without figures."),
 		"description", text("A line under the title. Empty removes it."),
-		"type", described("Of readings: status (the latest values, large), gauge (up to 4 numbers on a scale), timeseries (numbers of one unit over time, and the one for a comparison this conversation showed), consumption (what up to 4 counters used in each step), table (the latest values in rows), controls (writable values the person can set), state_history (on/off or named states over time), color_history. Without readings: text, device_health (whether devices are online, needs devices), location (a map, needs devices), alerts (what one automation raised, needs automation_uuid). Leave out for the one that fits the readings best.",
+		"type", described("Of readings: status (the latest values, large), gauge (up to 4 numbers on a scale), timeseries (numbers of one unit over time, and the one for a comparison this conversation showed), consumption (what up to 4 counters used in each step), table (the latest values in rows), controls (writable values the person can set), state_history (on/off or named states over time; its layout board is the one for which of several machines are running), color_history. Without readings: text, device_health (whether devices are online, needs devices), location (a map, needs devices), alerts (what one automation raised, needs automation_uuid). Leave out for the one that fits the readings best.",
 			"enum", enumerated(dashboards.PanelTypes()...), "type", "string"),
 		"readings", described("What it shows. For a panel that is there: all it shows from now on.", "type", "array", "minItems", 1, "maxItems", 20, "items", reading),
 		"devices", list("device_health, location: the devices.", object("type", "string", "format", "uuid")),
@@ -138,11 +144,12 @@ func panelRules() [][2]string {
 		{"panels.*.settings.color_mode", in("value", "background", "none")}, {"panels.*.settings.value_layout", in("stacked", "side")},
 		{"panels.*.settings.trail_window", in("1h", "6h", "24h", "7d")},
 		{"panels.*.settings.range_labels", "nullable|boolean"}, {"panels.*.settings.alert_limits", "nullable|boolean"}, {"panels.*.settings.trend", "nullable|boolean"},
-		{"panels.*.settings.layout", in(dashboards.StatLayouts()...)}, {"panels.*.settings.preset", in(append(dashboards.StatPresets(), "none")...)},
+		{"panels.*.settings.layout", in(append(dashboards.StatLayouts(), dashboards.StateLayouts()...)...)},
+		{"panels.*.settings.order", in(dashboards.BoardOrders()...)}, {"panels.*.settings.text_size", in(dashboards.BoardTextSizes()...)}, {"panels.*.settings.preset", in(append(dashboards.StatPresets(), "none")...)},
 		{"panels.*.settings.compare_limit", "nullable|numeric|between:0,100"},
 		{"panels.*.settings.show_trails", "nullable|boolean"}, {"panels.*.settings.show_labels", "nullable|boolean"},
 		{"panels.*.reading_settings", "nullable|array|max:20"},
-		{"panels.*.reading_settings.*", "array:device_uuid,parameter_uuid,label,decimals,shorten,row,color,ranges,state_colors,follow_thresholds"},
+		{"panels.*.reading_settings.*", "array:device_uuid,parameter_uuid,label,decimals,shorten,row,color,ranges,state_colors,running_states,state_names,follow_thresholds"},
 		{"panels.*.reading_settings.*.device_uuid", "nullable|uuid"}, {"panels.*.reading_settings.*.parameter_uuid", "nullable|uuid"},
 		{"panels.*.reading_settings.*.label", "nullable|string|max:120"}, {"panels.*.reading_settings.*.decimals", "nullable|integer|between:0,10"},
 		{"panels.*.reading_settings.*.shorten", "nullable|boolean"}, {"panels.*.reading_settings.*.row", "nullable|integer|between:1,8"}, {"panels.*.reading_settings.*.color", "nullable|string|max:20"},
@@ -151,6 +158,9 @@ func panelRules() [][2]string {
 		{"panels.*.reading_settings.*.ranges.*.color", "required|string|max:20"},
 		{"panels.*.reading_settings.*.follow_thresholds", "nullable|boolean"}, {"panels.*.reading_settings.*.state_colors", "nullable|array|max:50"}, {"panels.*.reading_settings.*.state_colors.*", "array:state,color"},
 		{"panels.*.reading_settings.*.state_colors.*.state", "present"}, {"panels.*.reading_settings.*.state_colors.*.color", "required|string|max:20"},
+		{"panels.*.reading_settings.*.running_states", "nullable|array|max:50"}, {"panels.*.reading_settings.*.running_states.*", "present"},
+		{"panels.*.reading_settings.*.state_names", "nullable|array|max:50"}, {"panels.*.reading_settings.*.state_names.*", "array:state,name"},
+		{"panels.*.reading_settings.*.state_names.*.state", "present"}, {"panels.*.reading_settings.*.state_names.*.name", "required|string|max:40"},
 		{"panels.*.place", "nullable|array:x,y,width,height"}, {"panels.*.place.x", "nullable|integer|between:0,11"}, {"panels.*.place.y", "nullable|integer|between:0,2000"},
 		{"panels.*.place.width", "nullable|integer|between:1,12"}, {"panels.*.place.height", "nullable|integer|between:2,100"},
 	}
@@ -460,6 +470,10 @@ var lookOf = []struct {
 		return c.Numeric() && slices.Contains([]string{"status", "gauge", "timeseries", "table"}, kind)
 	}},
 	{"state_colors", "Only a state_history panel has colours for states.", func(kind string, _ dashboards.Candidate) bool { return kind == "state_history" }},
+	{"running_states", "Only a state_history panel with layout board or wall has states that count as running.", func(kind string, _ dashboards.Candidate) bool { return kind == "state_history" }},
+	{"state_names", "Only the states of on/off and named readings have names, on state_history and status panels.", func(kind string, c dashboards.Candidate) bool {
+		return c.Stateful() && (kind == "state_history" || kind == "status")
+	}},
 	{"follow_thresholds", "Thresholds are followed on status, gauge, timeseries, table and state_history panels.", func(kind string, _ dashboards.Candidate) bool {
 		return slices.Contains([]string{"status", "gauge", "timeseries", "table", "state_history"}, kind)
 	}},
@@ -581,21 +595,15 @@ func dress(source *php.Object, field string, value php.Value, candidate dashboar
 		source.Delete("follow_thresholds")
 		source.Delete("range_colors")
 	case "state_colors":
-		states, coloured := candidate.States(), php.List{}
+		coloured := php.List{}
 		for _, one := range values(value) {
 			colour, known := dashboards.Colour(rules.String(lookup(one, "color")))
 			if !known {
 				return colourProblem
 			}
-			state := lookup(one, "state")
-			if candidate.Boolean() {
-				on, known := map[string]bool{"on": true, "true": true, "1": true, "off": false, "false": false, "": false, "0": false}[strings.ToLower(rules.String(state))]
-				if !known {
-					return "The states of this reading are on and off."
-				}
-				state = on
-			} else if state = rules.String(state); len(states) > 0 && !slices.Contains(states, rules.String(state)) {
-				return "The states of this reading are " + strings.Join(states, ", ") + "."
+			state, why := stateNamed(candidate, lookup(one, "state"))
+			if why != "" {
+				return why
 			}
 			coloured = append(coloured, object("value", state, "color", colour))
 		}
@@ -606,9 +614,59 @@ func dress(source *php.Object, field string, value php.Value, candidate dashboar
 		if len(coloured) > 0 {
 			source.Set("state_colors", coloured)
 		}
+	case "running_states":
+		running := php.List{}
+		for _, one := range values(value) {
+			state, why := stateNamed(candidate, one)
+			if why != "" {
+				return why
+			}
+			running = append(running, state)
+		}
+		source.Set("running_values", running)
+	case "state_names":
+		named := php.List{}
+		for _, one := range values(value) {
+			state, why := stateNamed(candidate, lookup(one, "state"))
+			if why != "" {
+				return why
+			}
+			if name := candidate.StateName(state); name != "" {
+				return "The device profile calls that state " + name + ", and its names are used everywhere. A person changes it in the profile."
+			}
+			named = append(named, object("value", state, "label", strings.TrimSpace(rules.String(lookup(one, "name")))))
+		}
+		source.Set("state_labels", named)
 	}
 
 	return ""
+}
+
+// stateNamed is a state of a reading as the document has it, or why it has no such state.
+func stateNamed(candidate dashboards.Candidate, given php.Value) (php.Value, string) {
+	if candidate.Boolean() {
+		on, known := map[string]bool{"on": true, "true": true, "1": true, "off": false, "false": false, "": false, "0": false}[strings.ToLower(rules.String(given))]
+		if !known {
+			return nil, "The states of this reading are on and off."
+		}
+
+		return on, ""
+	}
+	state, states := rules.String(given), candidate.States()
+	if len(states) > 0 && !slices.Contains(states, state) {
+		return nil, "The states of this reading are " + strings.Join(states, ", ") + "."
+	}
+
+	return state, ""
+}
+
+// stateGiven is a state as the assistant writes it.
+func stateGiven(state php.Value) php.Value {
+	if on, isBool := state.(bool); isBool {
+		return map[bool]string{true: "on", false: "off"}[on]
+	}
+
+	return state
 }
 
 /* -------------------------------------------------------- words on a panel */
@@ -686,13 +744,23 @@ func shownPanel(panel *php.Object, layouts php.Value, applying followed) *php.Ob
 			if colours := values(lookup(source, "state_colors")); len(colours) > 0 {
 				states := php.List{}
 				for _, each := range colours {
-					state := lookup(each, "value")
-					if on, isBool := state.(bool); isBool {
-						state = map[bool]string{true: "on", false: "off"}[on]
-					}
-					states = append(states, object("state", state, "color", dashboards.ColourName(rules.String(lookup(each, "color")))))
+					states = append(states, object("state", stateGiven(lookup(each, "value")), "color", dashboards.ColourName(rules.String(lookup(each, "color")))))
 				}
 				one.Set("state_colors", states)
+			}
+			if running := values(lookup(source, "running_values")); len(running) > 0 {
+				states := php.List{}
+				for _, each := range running {
+					states = append(states, stateGiven(each))
+				}
+				one.Set("running_states", states)
+			}
+			if labels := values(lookup(source, "state_labels")); len(labels) > 0 {
+				names := php.List{}
+				for _, each := range labels {
+					names = append(names, object("state", stateGiven(lookup(each, "value")), "name", lookup(each, "label")))
+				}
+				one.Set("state_names", names)
 			}
 			readings = append(readings, one)
 		}
@@ -705,7 +773,7 @@ func shownPanel(panel *php.Object, layouts php.Value, applying followed) *php.Ob
 	}
 	settings := php.NewObject()
 	for _, name := range dashboards.SettingsOf(kind) {
-		if value := dashboards.SettingOf(config, name); value != nil {
+		if value := dashboards.SettingOf(kind, config, name); value != nil {
 			settings.Set(name, value)
 		}
 	}
@@ -796,7 +864,7 @@ func panelDiffers(was, is *php.Object) php.List {
 		old := before[at]
 		add("ranges", alike(rangesOf(old), rangesOf(source)))
 		add("ranges", alike(lookup(old, "follow_thresholds"), lookup(source, "follow_thresholds")))
-		for name, key := range map[string]string{"label": "label", "decimals": "precision", "color": "color", "state_colors": "state_colors", "shorten": "shorten", "layout": "row"} {
+		for name, key := range map[string]string{"label": "label", "decimals": "precision", "color": "color", "state_colors": "state_colors", "shorten": "shorten", "layout": "row", "running_states": "running_values", "state_names": "state_labels"} {
 			add(name, alike(lookup(old, key), lookup(source, key)))
 		}
 	}
@@ -815,8 +883,9 @@ func panelDiffers(was, is *php.Object) php.List {
 	if alike(was.Values["type"], is.Values["type"]) {
 		before, _ := php.ObjectOf(was.Values["config"])
 		after, _ := php.ObjectOf(is.Values["config"])
-		for _, name := range dashboards.SettingsOf(rules.String(is.Values["type"])) {
-			same := alike(dashboards.SettingOf(before, name), dashboards.SettingOf(after, name))
+		sort := rules.String(is.Values["type"])
+		for _, name := range dashboards.SettingsOf(sort) {
+			same := alike(dashboards.SettingOf(sort, before, name), dashboards.SettingOf(sort, after, name))
 			if name == "min" || name == "max" {
 				name = "scale"
 			}

@@ -295,12 +295,15 @@ func PresetReadings(ctx context.Context, organization int64, preset *Preset, dev
 }
 
 // sizeOf is how large a new panel is on the computer's grid: a card made for one device is
-// narrower than the half width other panels start with.
+// narrower than the half width other panels start with, and a board of states is wider.
 func sizeOf(panel php.Value) (width, height int64) {
 	widget, _ := php.ObjectOf(panel)
 	config, _ := php.ObjectOf(get(widget, "config"))
 	if preset := PresetOf(get(config, "preset")); preset != nil {
 		return preset.Width, preset.Height
+	}
+	if boarded(config) {
+		return boardSize(get(config, "layout"), int64(len(listOf(get(config, "sources")))))
 	}
 
 	return GridColumns / 2, newPanelRows

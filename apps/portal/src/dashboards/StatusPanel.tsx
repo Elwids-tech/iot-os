@@ -37,7 +37,8 @@ import {
   seriesColor,
   sourceKey,
 } from "./model"
-import { displayStates, stateFor, TONE_COLOR, type StateTone } from "./profileDisplay"
+import { stateFor, TONE_COLOR, type StateTone } from "./profileDisplay"
+import { sourceStates } from "./stateWords"
 import { useDevices, useHistory, useLatest, useNow, useStateHistory } from "./panelData"
 import {
   BandMark,
@@ -122,7 +123,7 @@ export function StatusPanel({
       simulated ||
       Boolean(measurement && measurement.quality === "good" && measurement.value !== null && measurement.value !== undefined)
     const parameter = appliedParameters(devices(source.device_uuid)?.data).find((p) => p.uuid === source.parameter_uuid)
-    const state = live && measurement ? stateFor(displayStates(parameter), measurement.value) : undefined
+    const state = live && measurement ? stateFor(sourceStates(source, parameter), measurement.value) : undefined
     const band = simulated
       ? bandFor(source, { quality: "good", value: simulation.value } as Measurement)
       : query?.error
@@ -160,7 +161,7 @@ export function StatusPanel({
     )
     const profileState =
       measurement && measurement.value !== null && measurement.value !== undefined
-        ? stateFor(displayStates(parameter), measurement.value)
+        ? stateFor(sourceStates(source, parameter), measurement.value)
         : undefined
     const unit = measurement?.unit ?? source.unit
     // A Stat may write a large number short; its low, high and change then use the same scale.
@@ -175,7 +176,7 @@ export function StatusPanel({
       query,
       measurement,
       simulated,
-      states: displayStates(parameter),
+      states: sourceStates(source, parameter),
       profileState,
       format,
       presence: query?.data?.presence,
