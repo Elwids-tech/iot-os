@@ -87,9 +87,21 @@ var outsideWords = strings.NewReplacer(
 const (
 	rulesAction = "rules"
 	briefAction = "brief"
-	workText    = "Call rules {} once before you start: how to do this work well, with examples. brief {} tells what is being worked on now, with its uuid, its saved draft and what became of your latest proposals. Give the same uuid in every call about the same thing. One new thing of a kind is worked on at a time: give its uuid, from brief or find_items, once the person has applied it. Nothing here saves, deploys, publishes or activates: a proposal waits for the person at portal_url.\n\n"
+	workText    = "Call rules {} once before you start: how to do this work well, with examples. brief {} tells what is being worked on now, with its uuid, its saved draft and what became of your latest proposals. Give the same uuid in every call about the same thing. Something new has no uuid until the person has applied it: brief or find_items gives it then. To propose something new while a proposal for something else new waits, say so with replaces. Nothing here saves, deploys, publishes or activates: a proposal waits for the person at portal_url.\n\n"
 	rulesNote   = "These are the rules the portal's own assistant follows for this work. You do it from outside: ask the person yourself where they say ask_questions, read files yourself where they speak of attached sources, and where they say ApplyProfileSection or a card, give the person portal_url, where they approve or dismiss what you proposed. After they decided, call brief."
 )
+
+// replacesKey says what a proposal for something new does with one that waits. Without it
+// a second new profile would take the place of the first, which the person was just asked
+// to approve.
+const (
+	replacesKey  = "replaces"
+	replacesNone = "none"
+	replacesText = "Only without uuid, for preview_section and preview_workflow, while a proposal for something new still waits for the person: that proposal's id when this one corrects it, or none when this is another new thing, and both then wait."
+)
+
+// newOutside are the actions that propose something new and take the place of what waits.
+var newOutside = map[string]bool{profileToolName + ".preview_section": true, workflowToolName + ".preview_workflow": true}
 
 // everyTool is each tool of the assistant with the kind of work it belongs to: the first
 // that has it, general before the others.
@@ -164,6 +176,9 @@ func outsideTool(t tool, scope string) agents.SharedTool {
 		properties.Set("action", object("enum", offered, "type", "string"))
 		properties.Delete("arguments_json")
 		properties.Set("arguments", object("description", "The action's arguments. Leave out when there are none.", "type", "object"))
+		if scope == "profile" || scope == "automation" {
+			properties.Set(replacesKey, object("description", replacesText, "type", "string"))
+		}
 		required = php.List{"action"}
 		made.OpenWorld = scope == "onboarding"
 		made.Activity = func(arguments *php.Object) string {
@@ -281,7 +296,15 @@ func workOutside(ctx context.Context, connection int64, in *access.Context, name
 			named = &text
 		}
 	}
-	x, c, refused, err := startOutside(ctx, connection, in, scope, named)
+	replaces := ""
+	if action, _ := arguments.Values["action"].(string); named == nil && newOutside[name+"."+action] {
+		replaces, _ = arguments.Values[replacesKey].(string)
+	}
+	if replaces != "" && replaces != replacesNone && !api.IsUUID(replaces) {
+		return nil, &devices.AgentRefusal{Status: http.StatusUnprocessableEntity, Message: "replaces is the id of a proposal that waits, or none."}, nil
+	}
+	ctx = context.WithValue(ctx, outsideCall{}, replaces)
+	x, c, refused, err := startOutside(ctx, connection, in, scope, named, replaces)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -327,7 +350,7 @@ func targetsOutside(arguments *php.Object) []string {
 
 // startOutside opens the conversation of the connection, on what the call works on, and
 // begins the call there.
-func startOutside(ctx context.Context, connection int64, in *access.Context, scope string, named *string) (x *run, about *conversation, refused *web.Response, err error) {
+func startOutside(ctx context.Context, connection int64, in *access.Context, scope string, named *string, replaces string) (x *run, about *conversation, refused *web.Response, err error) {
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		// Two first calls at once make one conversation.
 		agent, err := db.SelectOne[string](ctx, `select client.name from public.agent_connections c join public.oauth_clients client on client.id = c.oauth_client_id
@@ -363,7 +386,12 @@ func startOutside(ctx context.Context, connection int64, in *access.Context, sco
 		if err != nil || c == nil {
 			return cmpErr(err)
 		}
-		if about, refused, err = workOn(ctx, in, c, scope, named); err != nil {
+		if replaces == "" {
+			about, refused, err = workOn(ctx, in, c, scope, named)
+		} else {
+			about, refused, err = workOnNew(ctx, in, c, scope, replaces)
+		}
+		if err != nil {
 			return err
 		}
 		if refused == nil {
@@ -396,6 +424,77 @@ func startOutside(ctx context.Context, connection int64, in *access.Context, sco
 	}
 
 	return x, about, nil, err
+}
+
+// workOnNew is the subject of something new: the one whose waiting proposal is replaced, or
+// one on which nothing waits.
+func workOnNew(ctx context.Context, in *access.Context, c *conversation, scope, replaces string) (*conversation, *web.Response, error) {
+	if _, _, refused, err := opening(ctx, in, scope, nil); refused != nil || err != nil {
+		return nil, refused, err
+	}
+	views, err := throughEach(ctx, c.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range views {
+		view := &views[i]
+		if view.Scope != scope || view.aimedAt() != nil || view.removed() {
+			continue
+		}
+		waits, err := waitingOn(ctx, view)
+		if err != nil {
+			return nil, nil, err
+		}
+		fits := len(waits) == 0 && lookup(decoded(view.OnboardingState), "target") == nil
+		if replaces != replacesNone {
+			fits = slices.ContainsFunc(waits, func(one waitingProposal) bool { return one.ID == strings.ToLower(replaces) })
+		}
+		if fits {
+			refused, err := allowed(ctx, in, view)
+
+			return view, refused, err
+		}
+	}
+	if replaces != replacesNone {
+		return nil, api.Message(http.StatusConflict, "No proposal for something new waits with that id. brief {} lists the latest ones."), nil
+	}
+	made := &conversation{ID: c.ID, OrganizationID: c.OrganizationID, UserID: c.UserID, Scope: scope}
+	if err := begin(ctx, made, false); err != nil {
+		return nil, nil, err
+	}
+	fresh, err := made.again(ctx)
+	if err != nil || fresh == nil {
+		return nil, nil, cmpErr(err)
+	}
+
+	return fresh, nil, nil
+}
+
+type waitingProposal struct{ ID, Summary string }
+
+func waitingOn(ctx context.Context, c *conversation) ([]waitingProposal, error) {
+	return db.Select[waitingProposal](ctx, `select id::text as id, summary from public.assistant_proposals where conversation_id = ?::uuid and subject_id = ?::uuid
+		and status = 'pending' and section <> ? order by created_at, id`, c.ID, c.SubjectID, thresholdsSection)
+}
+
+// outsideCall is the key a context has the call's `replaces` under, when an agent works.
+type outsideCall struct{}
+
+// mustSayWhich is why an agent's proposal for something new may not take the place of one
+// that waits: it did not say that it does. "" is go on. The caller holds the
+// conversation's lock, so of two calls at once the second is told of the first.
+func mustSayWhich(ctx context.Context, c *conversation) (string, error) {
+	replaces, outside := ctx.Value(outsideCall{}).(string)
+	if !outside || c.aimedAt() != nil || replaces != "" && replaces != replacesNone {
+		return "", nil
+	}
+	waits, err := waitingOn(ctx, c)
+	if err != nil || len(waits) == 0 {
+		return "", err
+	}
+
+	return "Nothing was proposed. A proposal for something new still waits for the person: \"" + waits[0].Summary + "\", id " + waits[0].ID +
+		". Call again with replaces: that id when yours corrects it, or replaces: \"none\" when yours is another new thing.", nil
 }
 
 // endOutside ends a call: it stays in the conversation when it left the person something to
@@ -480,6 +579,13 @@ func runOutside(ctx context.Context, in *access.Context, a *workspaceReply, name
 			}
 		default:
 			return nil, &devices.AgentRefusal{Status: http.StatusUnprocessableEntity, Message: "arguments must be an object."}, nil
+		}
+	}
+	if named, has := arguments.Values["uuid"].(string); has && name == profileToolName && arguments.Values["action"] == "read_profile" {
+		// The profile the call names is the one to read, unless its arguments name another.
+		read, _ := php.Decode([]byte(rules.String(given.Values["arguments_json"])))
+		if inside, isObject := php.ObjectOf(read); isObject && inside.Values["uuid"] == nil {
+			given.Set("arguments_json", string(php.Encode(object("uuid", named))))
 		}
 	}
 	answer, failure := t.Handle(ctx, given)
@@ -593,10 +699,10 @@ func (a *workspaceReply) briefOutside(ctx context.Context, in *access.Context) (
 		said.Set("outdated_bindings", values(outdated))
 	}
 	latest, err := db.Select[struct {
-		What, Summary, Status string
-		CreatedAt             *time.Time
-		Target                *string
-	}](ctx, `select p.what, p.summary, p.status, p.created_at, coalesce((select uuid::text from public.device_profiles where id = s.device_profile_id),
+		ID, What, Summary, Status string
+		CreatedAt                 *time.Time
+		Target                    *string
+	}](ctx, `select p.id, p.what, p.summary, p.status, p.created_at, coalesce((select uuid::text from public.device_profiles where id = s.device_profile_id),
 			(select uuid::text from public.device_adapters where id = s.device_adapter_id), (select uuid::text from public.automation_workflows where id = s.automation_workflow_id)) as target
 		from (select section as what, summary, status, created_at, subject_id, id::text as id from public.assistant_proposals where conversation_id = ?::uuid
 			union all select kind, summary, status, created_at, subject_id, uuid::text from public.device_adapter_proposals where conversation_id = ?::uuid) p
@@ -607,7 +713,7 @@ func (a *workspaceReply) briefOutside(ctx context.Context, in *access.Context) (
 	}
 	proposals := php.List{}
 	for _, one := range latest {
-		proposals = append(proposals, object("proposed", one.What, "summary", one.Summary, "status", one.Status, "uuid", one.Target, "at", api.TimeOrNull(one.CreatedAt)))
+		proposals = append(proposals, object("id", one.ID, "proposed", one.What, "summary", one.Summary, "status", one.Status, "uuid", one.Target, "at", api.TimeOrNull(one.CreatedAt)))
 	}
 	said.Set("latest_proposals", proposals)
 	said.Set("portal_url", addressOutside(ctx, in, c))

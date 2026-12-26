@@ -273,6 +273,13 @@ func makeProposal(ctx context.Context, in *access.Context, c *conversation, fiel
 			}
 			diagnostics = append(diagnostics, object("code", "assistant.unresolved", "message", note, "pointer", evidenceItem.Values["field"], "blocking", true))
 		}
+		if why, err := mustSayWhich(ctx, locked); err != nil || why != "" {
+			if err != nil {
+				return err
+			}
+
+			return refuse(api.Message(http.StatusConflict, why))
+		}
 		at := date.Now(ctx).UTC().Truncate(time.Second)
 		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid and `+ofSubject+` and status = 'pending' and section = ?`,
 			at, c.ID, c.SubjectID, section); err != nil {

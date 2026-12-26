@@ -228,6 +228,10 @@ What the [portal's assistant](assistant.md) can do, an agent can do too
   `portal_url` opens it. The person applies or dismisses each there; an automation goes to
   its editor. The agent learns the outcome with `brief`. This works while the assistant is
   switched off, and uses no AI budget.
+- **Several new things** can wait at once. While a proposal for a new profile or automation
+  waits, another is refused with the waiting one's `id` until the call says `replaces`:
+  that `id` for a correction, `none` for another new thing. Proposed thresholds take the
+  place only of a proposal whose readings they all cover.
 - **A call that proposes nothing** leaves nothing in the conversation, only its row in
   `agent_activity`, with its action (`work_on_automation.schema`).
 

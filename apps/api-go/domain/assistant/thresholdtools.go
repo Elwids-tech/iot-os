@@ -385,7 +385,8 @@ func saidIn(answer *web.Response) string {
 	return message
 }
 
-// keepThresholds keeps the proposal, in place of any that waits.
+// keepThresholds keeps the proposal, in place of any that waits. An agent's takes the place
+// only of one it covers: thresholds it proposed for other readings wait too.
 func (a *workspaceReply) keepThresholds(ctx context.Context, summary string, changes *php.Object) error {
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -395,11 +396,24 @@ func (a *workspaceReply) keepThresholds(ctx context.Context, summary string, cha
 	at := date.Now(ctx).UTC().Truncate(time.Second)
 
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where conversation_id = ?::uuid
-			and section = ? and status = 'pending'`, at, a.conversation.ID, thresholdsSection); err != nil {
+		if err := lockConversation(ctx, a.conversation.ID); err != nil {
 			return err
 		}
-		_, err := db.Exec(ctx, `insert into public.assistant_proposals (id, conversation_id, run_id, section, summary, status, before, changes, evidence,
+		waits, err := db.Select[struct{ ID, Changes string }](ctx, `select id::text as id, changes::text as changes from public.assistant_proposals
+			where conversation_id = ?::uuid and section = ? and status = 'pending'`, a.conversation.ID, thresholdsSection)
+		if err != nil {
+			return err
+		}
+		covered := readingsIn(changes)
+		for _, one := range waits {
+			if a.run.Agent != nil && slices.ContainsFunc(readingsIn(decoded(&one.Changes)), func(reading string) bool { return !slices.Contains(covered, reading) }) {
+				continue
+			}
+			if _, err := db.Exec(ctx, `update public.assistant_proposals set status = 'superseded', updated_at = ? where id = ?::uuid`, at, one.ID); err != nil {
+				return err
+			}
+		}
+		_, err = db.Exec(ctx, `insert into public.assistant_proposals (id, conversation_id, run_id, section, summary, status, before, changes, evidence,
 				diagnostics, content_hash, subject_id, created_at, updated_at)
 			values (?::uuid, ?::uuid, ?::uuid, ?, ?, 'pending', '{}', ?::json, '[]', '[]', ?, ?::uuid, ?, ?)`,
 			id.String(), a.conversation.ID, a.run.ID, thresholdsSection, summary, php.EncodeStored(changes, false), hex.EncodeToString(sum[:]),
@@ -407,6 +421,21 @@ func (a *workspaceReply) keepThresholds(ctx context.Context, summary string, cha
 
 		return err
 	})
+}
+
+// readingsIn are the readings a proposal of thresholds is for, each of a profile or of one
+// device.
+func readingsIn(changes php.Value) []string {
+	var found []string
+	for _, item := range values(lookup(changes, "items")) {
+		whose := rules.String(lookup(item, "device", "uuid"))
+		if whose == "" || lookup(item, "applies_to") == "profile" {
+			whose = "profile " + rules.String(lookup(item, "profile", "uuid"))
+		}
+		found = append(found, whose+" "+rules.String(lookup(item, "parameter", "uuid")))
+	}
+
+	return found
 }
 
 var errThresholdsMoved = errors.New("the thresholds changed since they were proposed")

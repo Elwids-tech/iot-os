@@ -1,6 +1,7 @@
 package assistant
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -511,6 +512,7 @@ func (a *automationReply) preview(ctx context.Context, c *conversation, fields *
 func (a *automationReply) propose(ctx context.Context, c *conversation, summary string, workflow, diagnostics php.Value) (string, *toolRefusal) {
 	id := str.UUID7()
 	stopped := errors.New("This response was stopped.")
+	which := ""
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		locked, err := c.locked(ctx)
 		if err != nil {
@@ -522,6 +524,9 @@ func (a *automationReply) propose(ctx context.Context, c *conversation, summary 
 		}
 		if len(status) == 0 || status[0] != "running" {
 			return stopped
+		}
+		if which, err = mustSayWhich(ctx, locked); err != nil || which != "" {
+			return cmp.Or(err, errRolledBack)
 		}
 		before := lookup(decoded(locked.OnboardingState), "target")
 		changes := php.List{object("operation", "upsert", "values", object("workflow", workflow))}
@@ -547,6 +552,8 @@ func (a *automationReply) propose(ctx context.Context, c *conversation, summary 
 	switch {
 	case errors.Is(err, stopped):
 		return "", refusedAs(stopped.Error())
+	case which != "":
+		return "", refusedAs(which)
 	case err != nil:
 		return "", toolFailed(err)
 	}

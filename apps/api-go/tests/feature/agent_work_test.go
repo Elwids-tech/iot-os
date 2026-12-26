@@ -193,6 +193,106 @@ func Test_agent_proposes_an_automation(t *testing.T) {
 	}
 }
 
+// Several chats of one agent share a conversation. What one proposed is not lost because
+// another proposes something else: the agent is told what waits, and says which it means.
+func Test_agent_proposes_several_new_things(t *testing.T) {
+	client, keys := outsideSetup(t)
+	exec(t, client, boardParameters, boardMeter)
+	exec(t, client, `insert into public.automation_settings (organization_id, enabled) select id, true from public.organizations where slug = 'acme-manufacturing'
+		on conflict (organization_id) do update set enabled = true`)
+	agent := newDrafting(t, client, keys, sharedOperator, "draft")
+	statuses := func(section string) string {
+		return value[string](t, client, `select coalesce(string_agg(status, ',' order by created_at, id), '') from public.assistant_proposals where section = '`+section+`' and run_id in (select id from public.assistant_runs where agent is not null)`)
+	}
+	profile := func(code string) map[string]any {
+		return map[string]any{"section": "identity", "summary": "A profile for " + code, "evidence": []any{},
+			"changes": []any{map[string]any{"operation": "upsert", "uuid": nil, "values": map[string]any{"name": code, "code": code}}}}
+	}
+	automation := func(summary string) map[string]any {
+		return map[string]any{"summary": summary, "workflow": map[string]any{"schema_version": "automation-workflow.v2", "bindings": []any{},
+			"nodes": []any{map[string]any{"id": "pump", "type": "source.parameter.v1", "config": map[string]any{"binding": "pump"}}, map[string]any{"id": "again", "type": "source.parameter.v1", "config": map[string]any{"binding": "pump"}}}, "edges": []any{}}}
+	}
+	for _, each := range []struct {
+		tool, action, section string
+		with                  func(string) map[string]any
+	}{{"work_on_device_profile", "preview_section", "identity", profile}, {"work_on_automation", "preview_workflow", "workflow", automation}} {
+		propose := func(what, replaces string) toolAnswer {
+			call := act(each.action, each.with(what))
+			if replaces != "" {
+				call["replaces"] = replaces
+			}
+
+			return agent.call(each.tool, call)
+		}
+		first := propose("first-box", "")
+		if first.failed {
+			t.Fatalf("%s: the first answered %+v", each.tool, first)
+		}
+		id, _ := object(t, first.Data["result"])["id"].(string)
+		if got := propose("second-box", ""); !got.failed || !strings.Contains(got.Error.Message, id) || !strings.Contains(got.Error.Message, "first-box") {
+			t.Fatalf("%s: a second new one answered %+v", each.tool, got)
+		}
+		if got := statuses(each.section); got != "pending" {
+			t.Errorf("%s: being told changed the proposals: %s", each.tool, got)
+		}
+		propose("second-box", "none")
+		propose("third-box", "none")
+		if got := statuses(each.section); got != "pending,pending,pending" {
+			t.Errorf("%s: three new ones: %s", each.tool, got)
+		}
+		propose("first-box-corrected", id)
+		if got := statuses(each.section); got != "superseded,pending,pending,pending" {
+			t.Errorf("%s: after a correction: %s", each.tool, got)
+		}
+		if got := propose("fourth-box", id); !got.failed || got.Error.Code != "conflict" {
+			t.Errorf("%s: replacing one that no longer waits answered %+v", each.tool, got)
+		}
+	}
+	call := act("preview_section", profile("fifth-box"))
+	call["replaces"] = "none"
+	talk := agent.waits(agent.call("work_on_device_profile", call))
+	for _, proposal := range talk.Proposals {
+		if proposal.Section == "identity" && proposal.Status == "pending" {
+			agent.approves(talk.ID, "/proposals/"+proposal.ID, map[string]any{"decision": "approve", "content_hash": proposal.ContentHash})
+		}
+	}
+	if made := count(t, client, "device_profiles", "code in ('first-box-corrected', 'second-box', 'third-box', 'fifth-box')"); made != 4 {
+		t.Errorf("approving all made %d profiles", made)
+	}
+}
+
+func Test_agent_proposes_thresholds_for_several_readings(t *testing.T) {
+	client, keys := outsideSetup(t)
+	exec(t, client, boardParameters, boardMeter)
+	agent := newDrafting(t, client, keys, sharedOperator, "draft")
+	read := agent.call("read_thresholds", map[string]any{"device_uuid": boardMeter})
+	profile := object(t, read.Data["profile"])["uuid"].(string)
+	pressure := pressureRanges(profile, nil)
+	raw, _ := json.Marshal(pressure)
+	var temperature map[string]any
+	if err := json.Unmarshal([]byte(strings.ReplaceAll(string(raw), "00000000-0000-4000-8000-0000000db1a2", "00000000-0000-4000-8000-0000000db1a1")), &temperature); err != nil {
+		t.Fatal(err)
+	}
+	for _, each := range []map[string]any{pressure, temperature, pressure} {
+		if got := agent.call("propose_thresholds", each); got.failed {
+			t.Fatalf("%+v", got)
+		}
+	}
+	if got := value[string](t, client, `select string_agg(status, ',' order by created_at, id) from public.assistant_proposals where section = 'thresholds' and run_id in (select id from public.assistant_runs where agent is not null)`); got != "superseded,pending,pending" {
+		t.Errorf("the proposals: %s", got)
+	}
+}
+
+// A profile is read by the uuid of the call, as every other action takes it.
+func Test_agent_reads_the_profile_a_call_names(t *testing.T) {
+	client, keys := outsideSetup(t)
+	agent := newDrafting(t, client, keys, sharedOperator, "draft")
+	profile := value[string](t, client, `select p.uuid::text from public.device_profiles p join public.organizations o on o.id = p.organization_id where o.slug = 'acme-manufacturing' order by p.id limit 1`)
+	if got := agent.call("work_on_device_profile", map[string]any{"action": "read_profile", "uuid": profile}); got.failed {
+		t.Errorf("read_profile answered %+v", got)
+	}
+}
+
 // What the person may not do, their agent may not, and a connection that reads proposes nothing.
 func Test_agent_work_needs_the_persons_permissions(t *testing.T) {
 	client, keys := outsideSetup(t)

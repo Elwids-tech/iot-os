@@ -174,7 +174,8 @@ to the device's connection kit page. The kit itself is never returned (FR-032).
 `prepare_profile_section`, `test_decoder` and `prepare_decoder_revision` above.
 `prepare_device_registration` is not built.
 
-The work tools take `{uuid?, action, arguments?}` and answer
+The work tools take `{uuid?, action, arguments?}` (`work_on_device_profile` and
+`work_on_automation` also `replaces?`, for something new while a proposal waits) and answer
 `{"data": {"result": {…}, "portal_url": "…"}}`. `portal_url` is there when something waits
 for the person. `openWorldHint` is true for `work_on_data_source`, which can read a
 vendor's API or an OPC UA server.
