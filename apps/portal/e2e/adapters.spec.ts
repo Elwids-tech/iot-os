@@ -1580,6 +1580,7 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   await page.getByRole("checkbox", { name: "Zone temperature" }).click();
   await page.getByRole("checkbox", { name: "Temperature setpoint" }).click();
   await page.getByRole("button", { name: "Use 2 points" }).click();
+  await expect.poll(() => sent.suggest).toBeDefined();
   expect(sent.suggest.points.map((p: any) => p.node)).toEqual([`nsu=${ns};s=L03-VAV-2.zone_temperature`, `nsu=${ns};s=L03-VAV-2.temperature_setpoint`]);
 
   const readings = page.getByRole("table", { name: "Readings" });
@@ -1601,6 +1602,7 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   await expect(readings.getByRole("button", { name: "Command of Setpoint: 18 to 26 °C" })).toBeVisible();
   await page.getByRole("button", { name: "Find similar" }).click();
   await expect(page.getByText("3 found, 3 new.")).toBeVisible();
+  await expect.poll(() => sent.similar).toBeDefined();
   expect(sent.similar).toMatchObject({ by: "type", equipment: { node: `nsu=${ns};s=L03-VAV-2` }, points: [{ key: "zone_temperature", name: "zone_temperature" }, { key: "temperature_setpoint", name: "temperature_setpoint" }] });
   const equipment = page.getByRole("table", { name: "Equipment" });
   await expect(equipment.getByRole("row")).toHaveCount(5);
@@ -1611,6 +1613,7 @@ test("a point map is picked from one equipment, applied to similar ones, given a
   await page.getByLabel("New device type").fill("Zone controller");
   await page.getByRole("button", { name: "Create and publish" }).click();
   await expect(page.getByRole("combobox", { name: "Device type" })).toContainText("Zone controller · revision 1");
+  await expect.poll(() => sent.deviceType).toBeDefined();
   expect(sent.deviceType.readings.map((r: any) => [r.key, r.name, r.unit])).toEqual([["zone_temperature", "Zone temperature", "°C"], ["temperature_setpoint", "Setpoint", "°C"]]);
   // The device type is made with the command, so its parameter accepts one.
   expect(sent.deviceType.readings.map((r: any) => r.command)).toEqual([undefined, { state_key: "temperature_setpoint", limits: [18, 26] }]);

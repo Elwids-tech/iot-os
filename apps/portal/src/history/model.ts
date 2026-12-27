@@ -4,6 +4,9 @@ import type {
   DeviceProfileParameter,
   HistoryRecord,
 } from "@iot-os/api-client"
+import { csvCell } from "@iot-os/ui/lib/csv"
+
+export { csvCell }
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const STATE_COLORS = [
@@ -114,16 +117,6 @@ function csvValue(value: unknown, dataType: string) {
   if (value === null || value === undefined) return ""
   if (typeof value === "number") return value
   return typeof value === "object" ? JSON.stringify(value) : String(value)
-}
-
-/**
- * One CSV cell. Text a spreadsheet would run as a formula (=, +, -, @, tab or
- * CR first) gets a leading quote; numbers stay numeric, negatives included.
- */
-export function csvCell(value: unknown) {
-  let text = value === null || value === undefined ? "" : String(value)
-  if (typeof value === "string" && /^[=+\-@\t\r]/.test(value)) text = "'" + text
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 }
 
 export type HistoryCsvContext = {

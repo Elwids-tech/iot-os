@@ -10,7 +10,7 @@ import { api } from "../lib/api"
 import { errorMessage } from "../components/forms"
 import { devicePath, formatValue } from "../devices/shared"
 import { appliedParameters } from "./model"
-import { useDeviceActivity, useDevices, useNow } from "./panelData"
+import { useDeviceActivity, useDevices, useNow, type ReadState } from "./panelData"
 import { presenceLabel, presenceTone } from "./ReadoutPanels"
 import { kindLabel } from "../alerts/model"
 
@@ -27,6 +27,12 @@ export const dashboardDevices = (dashboard: Dashboard) => [
 ]
 
 /** Active alerts, recent commands and presence for the dashboard's devices. Reads only, except Acknowledge. */
+/** What stands where a list would, while it has not been read. */
+const unread: Partial<Record<ReadState, (what: string) => string>> = {
+  pending: (what) => `Loading ${what.toLowerCase()}…`,
+  failed: (what) => `${what} could not be read.`,
+}
+
 export function ContextRail({
   org,
   dashboard,
@@ -71,7 +77,7 @@ export function ContextRail({
         <h2 className={heading}>
           Active alerts
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
-            {active.length}
+            {activity.alertsState === "read" || active.length ? active.length : "—"}
           </span>
         </h2>
         {active.length ? (
@@ -124,7 +130,7 @@ export function ContextRail({
             ))}
           </ul>
         ) : (
-          <p className="text-xs text-muted-foreground">No active alerts</p>
+          <p className="text-xs text-muted-foreground">{unread[activity.alertsState]?.("Active alerts") ?? "No active alerts"}</p>
         )}
       </section>
       <section className="flex flex-col gap-2 px-4 py-3">
@@ -157,7 +163,7 @@ export function ContextRail({
             })}
           </ul>
         ) : (
-          <p className="text-xs text-muted-foreground">No recent commands</p>
+          <p className="text-xs text-muted-foreground">{unread[activity.commandsState]?.("Recent commands") ?? "No recent commands"}</p>
         )}
       </section>
       <section className="flex flex-col gap-2 px-4 py-3">

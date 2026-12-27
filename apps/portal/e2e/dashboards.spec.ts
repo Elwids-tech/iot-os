@@ -523,6 +523,26 @@ test("the GPS map editor sets up a location for a tracker that has none", async 
   expect(errors).toEqual([])
 })
 
+test("a search in the map panel does not break the geofence list", async ({ page }) => {
+  await setup(page)
+  await page.route("**/location-bindings", route => route.fulfill({ json: { data: [] } }))
+  await page.route("**/geofences?**", route => route.fulfill({ json: { data: [], meta: { current_page: 1, last_page: 1, total: 0 } } }))
+  await page.goto(basePath + "/first")
+  await page.getByRole("button", { name: "Edit dashboard", exact: true }).click()
+  await page.getByRole("button", { name: "Add panel below", exact: true }).click()
+  await addOther(page, "GPS map")
+  await page.getByRole("combobox", { name: "Geofence overlay", exact: true }).click()
+  // A word the list could also file itself under, read by the panel before the list opens.
+  const read = page.waitForResponse(/geofences\?.*search=all/)
+  await page.getByRole("combobox", { name: "Search geofence overlay" }).fill("all")
+  await read
+  await page.keyboard.press("Escape")
+  // Within the app, so what the panel read is still held.
+  await page.getByRole("link", { name: "Hierarchy" }).first().click()
+  await page.getByRole("link", { name: "Geofences" }).first().click()
+  await expect(page.getByText("No geofences yet")).toBeVisible()
+})
+
 test("multiple dashboards, explicit apply/save, and save before switching", async ({
   page,
 }, info) => {
@@ -861,6 +881,23 @@ test("a link to the panel editor opens the dashboard to read on a phone", async 
   await expect(page).not.toHaveURL(/edit-panel/)
   await expect(page.getByLabel("Panel title", { exact: true })).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test("the context panel does not say there are no alerts or commands before it has read them", async ({ page }) => {
+  await setup(page)
+  await page.route("**/api/**/alerts?*", (route) => route.fulfill({ status: 500, json: { message: "Alerts are unavailable." } }))
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route("**/api/**/commands", async (route) => { await held; await route.fulfill({ json: { data: [] } }) })
+  await page.goto(basePath + "/first")
+  await page.getByRole("button", { name: "Context panel" }).click()
+  const rail = page.getByRole("complementary", { name: "Dashboard context" })
+  await expect(rail.getByText("Alerts are unavailable.")).toBeVisible()
+  await expect(rail.getByText("Active alerts could not be read.")).toBeVisible()
+  await expect(rail.getByText("No active alerts")).toHaveCount(0)
+  await expect(rail.getByText("No recent commands")).toHaveCount(0)
+  answer()
+  await expect(rail.getByText("No recent commands")).toBeVisible()
 })
 
 test("viewers can explore dashboards but cannot create or edit", async ({

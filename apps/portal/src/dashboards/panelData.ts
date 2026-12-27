@@ -281,6 +281,10 @@ export function useConsumption(
   })
 }
 
+export type ReadState = "pending" | "failed" | "read"
+const readState = (queries: ReadonlyArray<{ isPending: boolean; data: unknown; error: unknown }>): ReadState =>
+  queries.some((query) => query.error && !query.data) ? "failed" : queries.some((query) => query.isPending) ? "pending" : "read"
+
 /** Alert episodes and recent commands per device, every 30 s; shared by the rail and chart annotations. */
 export function useDeviceActivity(org: string, deviceIds: string[]) {
   const ids = unique(deviceIds)
@@ -308,6 +312,9 @@ export function useDeviceActivity(org: string, deviceIds: string[]) {
     })),
   })
   return {
+    // Until every device has answered, an empty list says nothing about it.
+    alertsState: readState(alerts),
+    commandsState: readState(commands),
     alerts: alerts.flatMap((query, index) =>
       (query.data?.data ?? []).map((alert) => ({ ...alert, device_uuid: alert.device_uuid ?? ids[index] })),
     ),

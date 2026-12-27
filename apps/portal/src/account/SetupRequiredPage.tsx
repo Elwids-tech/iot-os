@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { LoadError } from "../components/forms"
 import { api, apiBaseUrl } from "../lib/api"
 import { adminUrl } from "../lib/admin"
+import { announceSession, sessionEnded } from "../lib/session-signal"
 import { clearPersonalState } from "../pwa/personal-state"
 import { unsubscribeHere } from "../pwa/push"
 import { requirementText } from "./requirement"
@@ -60,7 +61,7 @@ export default function SetupRequiredPage() {
 
   async function signOut() {
     setSigningOut(true)
-    await api.logout().catch(() => {})
+    if (await sessionEnded(api.logout())) announceSession("signed-out")
     api.setSelectedOrganizationUuid(null)
     // As every sign-out does: push stops here and nothing kept for this person stays (spec 033).
     await unsubscribeHere()

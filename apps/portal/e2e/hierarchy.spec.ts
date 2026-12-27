@@ -411,3 +411,26 @@ test("an entity's history and its branch at a past time; a device's places over 
   expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([])
   expect(errors).toEqual([])
 })
+
+test("a read that fails again keeps the entity and its open form", async ({ page }) => {
+  const { state } = await setup(page)
+  await page.clock.install()
+  state.entities.push({ uuid: "00000000-0000-4000-8000-000000000001", name: "Riverside plant", path_name: "RiversidePlant", type: { key: "site", name: "Site" }, parent_uuid: null })
+  await page.goto(`/organizations/${org}/hierarchy/${state.entities[0]!.uuid}`)
+  await page.getByRole("button", { name: "More actions for Riverside plant" }).click()
+  await page.getByRole("menuitem", { name: "Edit" }).click()
+  const name = page.getByRole("dialog").getByRole("textbox", { name: "Name", exact: true })
+  await name.fill("Riverside works")
+
+  let failed = 0
+  await page.route(`**/entities/${state.entities[0]!.uuid}`, (route) => {
+    failed++
+    return route.fulfill({ status: 500, json: { message: "Server Error" } })
+  })
+  // Reconnecting reads stale data again.
+  await page.clock.fastForward("00:20")
+  await page.evaluate(() => { window.dispatchEvent(new Event("offline")); window.dispatchEvent(new Event("online")) })
+  await expect.poll(() => failed).toBeGreaterThan(0)
+  await expect(page.getByText("Could not load this entity")).toBeAttached()
+  await expect(name).toHaveValue("Riverside works")
+})

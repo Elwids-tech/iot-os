@@ -101,6 +101,8 @@ export function DeviceControls({
     refetchInterval: 5000,
     refetchIntervalInBackground: false,
   })
+  // Unread, a point that is overridden looks like one that is not: nothing is offered or sent.
+  const overridesUnknown = overridePoints.length > 0 && !overrides.isSuccess
   const selected =
     sources ??
     parameters.map((p) => ({ parameter_uuid: p.uuid, label: p.label }))
@@ -116,6 +118,7 @@ export function DeviceControls({
     !preview &&
     !query.isError &&
     !deviceQuery?.isError &&
+    !overridesUnknown &&
     device?.lifecycle === "active" &&
     ["applied", "failed"].includes(device.deployment_status) &&
     snapshot?.latest.presence === "online" &&
@@ -210,7 +213,7 @@ export function DeviceControls({
       <RequestError error={query.error ?? deviceQuery?.error ?? overrides.error} />
       {overrides.isError && (
         <p role="status" className="text-meta text-warning">
-          Which points are overridden could not be read.
+          Which points are overridden could not be read. Sending waits until they can.
         </p>
       )}
       {(query.isPending || deviceQuery?.isPending) && (
@@ -221,7 +224,7 @@ export function DeviceControls({
           Preview only. Controls are available after leaving dashboard editing.
         </p>
       )}
-      {!preview && !ready && snapshot && (
+      {!preview && !ready && snapshot && !overridesUnknown && (
         <p role="status" className="text-sm text-muted-foreground">
           {!allowed
             ? "Your role can view device state. Sending requires command permission."
@@ -303,7 +306,7 @@ export function DeviceControls({
                   }))
                 }
               />
-              {overridePoint && !override && (
+              {overridePoint && !override && !overridesUnknown && (
                 <div className="flex flex-col gap-1">
                   <label htmlFor={`override-for-${parameter.uuid}`} className="text-meta text-muted-foreground">
                     Take out of automatic for

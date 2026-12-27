@@ -92,7 +92,7 @@ test("a partner application is connected only at operate, in its own organizatio
 
   await page.getByRole("button", { name: "Approve" }).click()
   await expect(page).toHaveURL(/twin\.example\.com\/oauth\/callback/)
-  expect(calls).toContainEqual({
+  await expect.poll(() => calls).toContainEqual({
     method: "POST",
     path: "/api/v1/agent-authorizations/approve",
     body: { auth_token: "pending-token", organization_uuid: org, access_level: "operate" },
@@ -108,7 +108,7 @@ test("an administrator switches applications acting for a person on, and sees wh
   await expect(page.getByText("Agent access", { exact: true })).toHaveCount(0)
   await page.getByRole("switch", { name: "Allow applications to act for members" }).click()
   await expect(page.getByRole("switch", { name: "Allow applications to act for members" })).toBeChecked()
-  expect(calls).toContainEqual({ method: "PUT", path: `/api/v1/organizations/${org}/agent-access`, body: { partner_connections_enabled: true } })
+  await expect.poll(() => calls).toContainEqual({ method: "PUT", path: `/api/v1/organizations/${org}/agent-access`, body: { partner_connections_enabled: true } })
 
   const yours = page.getByRole("table", { name: "Your connected AI apps" })
   await expect(yours.getByRole("row").filter({ hasText: "Twin Studio" })).toContainText("Operate, for you")
