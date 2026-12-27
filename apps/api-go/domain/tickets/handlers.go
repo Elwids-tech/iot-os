@@ -180,6 +180,11 @@ func Index(r *web.Request) *web.Response {
 	return web.JSON(api.PaginateBare(r, items, total[0], page, perPage))
 }
 
+// likeEscaped is the search text with `\`, `%` and `_` taken literally.
+func likeEscaped(text string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)
+}
+
 // searchOf is TicketController::search: the title, or a ticket's number with or
 // without "#".
 func searchOf(search string) (string, []any) {
@@ -187,7 +192,7 @@ func searchOf(search string) (string, []any) {
 	if search == "" {
 		return "", nil
 	}
-	clause, args := ` and (lower(t.title) like ?`, []any{"%" + strings.ToLower(search) + "%"}
+	clause, args := ` and (lower(t.title) like ?`, []any{"%" + likeEscaped(strings.ToLower(search)) + "%"}
 	number := strings.TrimLeft(search, "#")
 	digits := number != ""
 	for _, c := range number {
@@ -300,6 +305,8 @@ var updateRules = [][2]string{
 	{"status", "sometimes|in:" + statusResolved},
 }
 
+const alreadyClosed = "This ticket is already closed."
+
 // Update is the reporter renaming their ticket or closing it as resolved.
 func Update(r *web.Request) *web.Response {
 	in, t, refused := bound(r)
@@ -316,7 +323,7 @@ func Update(r *web.Request) *web.Response {
 	var title, status *string
 	if asked, isText := fields.Values["status"].(string); isText {
 		if !isOpen(t.Status) {
-			return api.Refused("status", "This ticket is already closed.")
+			return api.Refused("status", alreadyClosed)
 		}
 		status = &asked
 	}
@@ -424,7 +431,7 @@ func candidates(r *web.Request, t *ticket) ([]candidate, *web.Response) {
 	search = strings.Trim(search, " \t\n\r\x00\x0B")
 	where, args := ``, []any{*t.OrganizationID, t.ReporterID, t.ID}
 	if search != "" {
-		like := "%" + strings.ToLower(search) + "%"
+		like := "%" + likeEscaped(strings.ToLower(search)) + "%"
 		where, args = ` and (lower(u.name) like ? or lower(u.email) like ?)`, append(args, like, like)
 	}
 	found, err := db.Select[candidate](r.Context(), `select u.id, u.name, u.email from public.users u

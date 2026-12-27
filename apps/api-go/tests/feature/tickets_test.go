@@ -3,6 +3,7 @@ package feature_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/jackc/pgx/v5"
 	"net/http"
 	"strings"
@@ -197,4 +198,38 @@ func ticketMails(t *testing.T, mails *mailtest.Fake, rewrite map[string]string) 
 			t.Errorf("email %d threads %q %q, PHP %q %q", i, email.Headers["References"], email.Headers["In-Reply-To"], made(w.References), made(w.InReplyTo))
 		}
 	}
+}
+
+// The reporter closing a ticket the team closed in the meantime is told so: the team's
+// decision is not written over.
+func Test_v1_organizations_tickets_update_DoesNotReopenWhatTheTeamClosed(t *testing.T) {
+	between := &interruption{}
+	client := tests.New(t, between)
+	const ticket = "00000000-0000-4000-8000-0000000c0001"
+	exec(t, client, `insert into public.support_tickets (uuid, organization_id, reporter_id, client_id, type, title, last_activity_at, last_public_activity_at, created_at, updated_at)
+		select ?, 1, id, ?, 'bug', 'The pump page is blank', now(), now(), now(), now() from public.users where email = 'viewer@example.test'`, ticket, ticket)
+	vik := browserOf(t, client, "viewer@example.test")
+	between.next("updated_at from public.support_tickets where id", func() {
+		exec(t, client, `update public.support_tickets set status = 'declined', closed_at = now() where uuid = ?`, ticket)
+	})
+	answers(t, vik.Send(http.MethodPatch, acmeManagedPath+"/tickets/"+ticket, map[string]any{"status": "resolved"}, nil), http.StatusUnprocessableEntity, "This ticket is already closed.")
+	client.AssertDatabaseHas("public.support_tickets", map[string]any{"uuid": ticket, "status": "declined"})
+}
+
+// What is searched for is text: "%" and "_" find themselves, not everything.
+func Test_v1_organizations_tickets_search_TakesItsTextLiterally(t *testing.T) {
+	client := tests.New(t)
+	for i, title := range []string{"Tank at 100% since Monday", "Tank at 1000 litres"} {
+		exec(t, client, `insert into public.support_tickets (uuid, organization_id, reporter_id, client_id, type, title, last_activity_at, last_public_activity_at, created_at, updated_at)
+			select ?, 1, id, ?, 'bug', ?, now(), now(), now(), now() from public.users where email = 'viewer@example.test'`,
+			fmt.Sprintf("00000000-0000-4000-8000-0000000c001%d", i), fmt.Sprintf("00000000-0000-4000-8000-0000000c001%d", i), title)
+	}
+	vik := browserOf(t, client, "viewer@example.test")
+	res := vik.Send(http.MethodGet, acmeManagedPath+"/tickets?search=100%25", nil, nil)
+	answers(t, res, http.StatusOK, "Tank at 100% since Monday")
+	if strings.Contains(res.Body, "1000 litres") {
+		t.Errorf("a search for 100%% found %s", res.Body)
+	}
+	people := vik.Send(http.MethodGet, acmeManagedPath+"/tickets/00000000-0000-4000-8000-0000000c0010/people?search=_", nil, nil)
+	answers(t, people, http.StatusOK, `"data":[]`)
 }

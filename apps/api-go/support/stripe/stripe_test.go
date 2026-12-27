@@ -62,7 +62,7 @@ func TestRequestsAndErrors(t *testing.T) {
 	for _, c := range []struct {
 		status              int
 		declined, unsettled bool
-	}{{400, false, false}, {401, false, false}, {402, true, false}, {404, false, false}, {409, false, false}, {429, false, true}, {500, false, true}, {503, false, true}} {
+	}{{400, false, false}, {401, false, false}, {402, true, false}, {404, false, false}, {409, false, true}, {429, false, true}, {500, false, true}, {503, false, true}} {
 		status, body = c.status, `{"error":{"type":"x","message":"No."}}`
 		_, err := client.Get(t.Context(), "/v1/customers/cus_1", nil)
 		var refused *Error

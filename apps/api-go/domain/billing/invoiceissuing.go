@@ -243,7 +243,7 @@ func StoreCreditNote(r *web.Request) *web.Response {
 	// Everything that follows from the note is done with it: after a failure there is no
 	// note, so asking again cannot make a second.
 	var note CreditNoteResource
-	err := db.Transaction(r, func(ctx context.Context) error {
+	err := changed(r, func(ctx context.Context) error {
 		id, err := creditInvoice(ctx, invoice.ID, amount, reason, user.ID)
 		if err != nil {
 			return err
@@ -256,6 +256,11 @@ func StoreCreditNote(r *web.Request) *web.Response {
 		credited, err := reloaded(ctx, invoice.ID)
 		if err != nil {
 			return err
+		}
+		if credited.Outstanding <= 0 {
+			if err := later(ctx, func(ctx context.Context) error { return ExpireCheckouts(ctx, invoice.ID) }); err != nil {
+				return err
+			}
 		}
 		notes, err := creditNotesWhere(ctx, `note.id = ?`, id)
 		if err != nil {

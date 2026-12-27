@@ -45,6 +45,7 @@ const (
 
 // timebox is the broker's: asking for a link, and a reset that fails, take at least this
 // long, so the time an answer takes does not tell whether an address has an account.
+// Hashing or checking a token can take longer, so that is done for every address.
 var timebox = 200 * time.Millisecond
 
 // PasswordRecoveryLimiter is the PHP application's `password-recovery` limiter: ten a
@@ -82,13 +83,21 @@ func ForgotPassword(r *web.Request) *web.Response {
 		return invalid.Response()
 	}
 
+	token, err := resetToken()
+	if err != nil {
+		return web.Fail(err)
+	}
+	hashed, err := hash.From(r).Make(token)
+	if err != nil {
+		return web.Fail(err)
+	}
 	defer boxed(time.Now())
 	user, err := Users{}.FindForLogin(r, email)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if user != nil {
-		if err := sendResetLink(r, user); err != nil {
+		if err := sendResetLink(r, user, token, hashed); err != nil {
 			return web.Fail(err)
 		}
 	}
@@ -96,9 +105,9 @@ func ForgotPassword(r *web.Request) *web.Response {
 	return web.JSON(map[string]string{"message": recoveryAnswer})
 }
 
-// sendResetLink makes a new token for the person, unless one was made within the last
+// sendResetLink keeps the token for the person, unless one was made within the last
 // minute, and queues the mail with it.
-func sendResetLink(r *web.Request, user *User) error {
+func sendResetLink(r *web.Request, user *User, token, hashed string) error {
 	created, err := db.Select[*time.Time](r, `select created_at from public.password_reset_tokens where email = ?`, user.Email)
 	if err != nil {
 		return err
@@ -108,14 +117,6 @@ func sendResetLink(r *web.Request, user *User) error {
 		return nil
 	}
 
-	token, err := resetToken()
-	if err != nil {
-		return err
-	}
-	hashed, err := hash.From(r).Make(token)
-	if err != nil {
-		return err
-	}
 	if err := db.Transaction(r, func(ctx context.Context) error {
 		if _, err := db.Exec(ctx, `delete from public.password_reset_tokens where email = ?`, user.Email); err != nil {
 			return err
@@ -166,7 +167,7 @@ func ResetPassword(r *web.Request) *web.Response {
 	}
 
 	started := time.Now()
-	done := false
+	done, checked := false, false
 	err := db.Transaction(r, func(ctx context.Context) error {
 		// One use of a token at a time, as PHP takes the row first.
 		if _, err := db.Select[int](ctx, `select 1 from public.password_reset_tokens where email = ? for update`, email); err != nil {
@@ -183,7 +184,11 @@ func ResetPassword(r *web.Request) *web.Response {
 		if err != nil || len(record) == 0 {
 			return err
 		}
-		if !madeAt(ctx, record[0].CreatedAt).Add(resetExpires).After(date.Now(ctx)) || !hash.Check(token, record[0].Token) {
+		if !madeAt(ctx, record[0].CreatedAt).Add(resetExpires).After(date.Now(ctx)) {
+			return nil
+		}
+		checked = true
+		if !hash.Check(token, record[0].Token) {
 			return nil
 		}
 
@@ -201,6 +206,10 @@ func ResetPassword(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if !done {
+		// The check takes as long where there is no token to check.
+		if !checked {
+			hash.From(r).CheckLogin(token, "")
+		}
 		boxed(started)
 
 		return api.Refused("token", resetInvalid)

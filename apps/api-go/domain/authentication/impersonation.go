@@ -137,6 +137,15 @@ func Impersonate(r *web.Request) *web.Response {
 		return api.Refused("user", "Super administrators cannot be impersonated.")
 	}
 
+	// Recorded first: the session is kept whatever this answers, so one that could not be
+	// recorded must not have become the person yet.
+	if err := audit.Record(r, audit.Entry{
+		Action:  "user.impersonation_started",
+		Actor:   &impersonator.ID,
+		Details: map[string]any{"user_id": person.ID, "email": person.Email},
+	}); err != nil {
+		return web.Fail(err)
+	}
 	if err := auth.Login(r, person, false); err != nil {
 		return web.Fail(err)
 	}
@@ -147,13 +156,6 @@ func Impersonate(r *web.Request) *web.Response {
 		ReturnURL:      safeReturnURL(settings.From(r), returnURL),
 		StartedAt:      date.Now(r).UTC().Format("2006-01-02T15:04:05-07:00"),
 	})
-	if err := audit.Record(r, audit.Entry{
-		Action:  "user.impersonation_started",
-		Actor:   &impersonator.ID,
-		Details: map[string]any{"user_id": person.ID, "email": person.Email},
-	}); err != nil {
-		return web.Fail(err)
-	}
 
 	return web.NoContent()
 }

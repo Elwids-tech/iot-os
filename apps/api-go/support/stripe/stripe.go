@@ -84,9 +84,10 @@ func (e *Error) Unwrap() error { return e.err }
 func (e *Error) Declined() bool { return e.Status == http.StatusPaymentRequired }
 
 // Unsettled tells whether the request may have gone through all the same: no answer, a
-// rate limit, or an error of Stripe's own.
+// rate limit, an error of Stripe's own, or a conflict (409), which is what a request with
+// an idempotency key gets while an earlier one with the key is still being done.
 func (e *Error) Unsettled() bool {
-	return e.Status == 0 || e.Status == http.StatusTooManyRequests || e.Status >= http.StatusInternalServerError
+	return e.Status == 0 || e.Status == http.StatusConflict || e.Status == http.StatusTooManyRequests || e.Status >= http.StatusInternalServerError
 }
 
 // Get reads an object, or a list.

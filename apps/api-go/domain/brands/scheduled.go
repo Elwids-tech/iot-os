@@ -79,12 +79,20 @@ func sweepAllowances(ctx context.Context) (int, error) {
 		case address.AllowanceOffSince == nil:
 			_, err = db.Exec(ctx, `update public.portal_addresses set allowance_off_since = ?, updated_at = ? where id = ?`, at, at, address.ID)
 		case !address.AllowanceOffSince.After(limit):
-			if err = release(ctx, address, nil, "allowance_withdrawn"); err == nil {
+			// Released and told together: a released address is not looked at again, so an
+			// email that could not be queued would never be sent.
+			err = db.Transaction(ctx, func(ctx context.Context) error {
+				if err := release(ctx, address, nil, "allowance_withdrawn"); err != nil {
+					return err
+				}
 				when := at
 				if address.ReleasedAt != nil {
 					when = *address.ReleasedAt
 				}
-				err = tell(ctx, address, "released", when, branding.HoldDays)
+
+				return tell(ctx, address, "released", when, branding.HoldDays)
+			})
+			if err == nil {
 				released++
 			}
 		}

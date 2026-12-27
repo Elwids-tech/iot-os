@@ -1,9 +1,12 @@
 package feature_test
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"app/tests"
 )
@@ -53,5 +56,32 @@ func Test_v1_impersonation_LeavesThePersonsSignInSecurityAlone(t *testing.T) {
 	}
 	if res := browser.Send(http.MethodPost, "/api/v1/auth/confirm-password", map[string]any{"password": "wrong"}, nil); res.Status != http.StatusUnprocessableEntity {
 		t.Errorf("confirming one's own password answers %d %s", res.Status, res.Body)
+	}
+}
+
+// Acting as someone is recorded before it starts: when it cannot be recorded, it does not.
+func Test_v1_impersonation_StartsOnlyOnceRecorded(t *testing.T) {
+	client, owner := tests.NewCommitted(t, nil)
+	tests.ExpectServerError(t)
+	browser := tests.NewBrowser(t, client.Client)
+	browser.SignIn("chief@example.test")
+	answers(t, browser.Send(http.MethodPost, twoStepPath, map[string]any{"code": codeFor(t, client, chiefSecret, 0)}, nil), http.StatusOK)
+	member := value[string](t, client, `select id::text from public.users where email = 'viewer@example.test'`)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `create function public.refuse_activity() returns trigger language plpgsql as $$ begin raise exception 'the log is full'; end $$;
+		create trigger refuse_activity before insert on public.activity_log for each row execute function public.refuse_activity()`); err != nil {
+		t.Fatal(err)
+	}
+	answers(t, browser.Send(http.MethodPost, "/api/v1/admin/users/"+member+"/impersonation", map[string]any{}, nil), http.StatusInternalServerError)
+	// The person acting is named in the answer too, so the whole address is not enough.
+	res := browser.Send(http.MethodGet, "/api/v1/me", nil, nil)
+	answers(t, res, http.StatusOK, `"is_super_admin":true`)
+	if strings.Contains(res.Body, "viewer@example.test") {
+		t.Errorf("the session acts as someone all the same: %s", res.Body)
 	}
 }
