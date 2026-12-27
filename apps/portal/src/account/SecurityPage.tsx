@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { runtimeAddress, type Passkey, type SecuritySettings, type TwoStepSetup as Setup } from "@iot-os/api-client"
+import { runtimeAddress, type Passkey, type SecuritySettings, type SignInApproval, type TwoStepSetup as Setup } from "@iot-os/api-client"
 import { ConfirmationCancelled, useConfirmedAction } from "@iot-os/auth/ConfirmIdentityDialog"
 import { addPasskey, passkeyProblem, passkeysSupported } from "@iot-os/auth/passkeys"
 import { RecoveryCodes } from "@iot-os/auth/RecoveryCodes"
@@ -83,6 +83,7 @@ export default function SecurityPage() {
             )}
           </>
         )}
+        <SignInAppsPanel />
       </div>
 
       <Dialog open={setup !== null} onOpenChange={(open) => !open && setSetup(null)}>
@@ -394,6 +395,89 @@ function PasskeysPanel({
           setRemoving(null)
           await onChanged()
           toast.success(`Passkey "${name}" removed`)
+        }}
+      />
+    </Panel>
+  )
+}
+
+/**
+ * The other applications the person signs in to with this account (spec 052, FR-015), and
+ * a way out of each. Not there while there are none, or the platform does not offer it.
+ */
+function SignInAppsPanel() {
+  const cache = useQueryClient()
+  const approvals = useQuery({ queryKey: ["me", "sign-in-approvals"], queryFn: () => api.mySignInApprovals(), retry: false })
+  const [disconnecting, setDisconnecting] = useState<SignInApproval | null>(null)
+  if (!approvals.data?.length) return null
+  const columns: DataColumn<SignInApproval>[] = [
+    {
+      id: "app",
+      header: "App",
+      mobile: "title",
+      hideable: false,
+      value: ({ application }) => application.name,
+      cell: ({ application }) => (
+        <span className="flex min-w-0 flex-col">
+          <span className="max-md:font-medium">{application.name}</span>
+          <span className="text-meta text-muted-foreground">
+            {application.organization ? `Added by ${application.organization}` : "Added by the platform"}
+            {!application.enabled && ", turned off"}
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: "knows",
+      header: "Knows your",
+      mobile: "meta",
+      hideable: false,
+      className: "text-muted-foreground",
+      cell: ({ scopes }) => [scopes.includes("profile") && "name", scopes.includes("email") && "email address"].filter(Boolean).join(" and ") || "account number",
+    },
+    { id: "used", header: "Last used", mobile: "meta", hideable: false, className: "text-muted-foreground", cell: (approval) => <RelativeTime at={approval.last_used_at} /> },
+    {
+      id: "actions",
+      header: "Actions",
+      headerHidden: true,
+      align: "end",
+      hideable: false,
+      cell: (approval) => (
+        <Button variant="outline" size="sm" onClick={() => setDisconnecting(approval)} aria-label={`Disconnect ${approval.application.name}`}>
+          Disconnect
+        </Button>
+      ),
+    },
+  ]
+  return (
+    <Panel aria-labelledby="security-sign-in-apps">
+      <PanelHeader>
+        <PanelTitle id="security-sign-in-apps">Apps you sign in to</PanelTitle>
+        <PanelDescription>They know who you are from this account, and have no access to your devices or data.</PanelDescription>
+      </PanelHeader>
+      <PanelContent>
+        <DataTable
+          id="sign-in-approvals"
+          label="Apps you sign in to"
+          noun={["app", "apps"]}
+          rows={approvals.data}
+          rowKey={(approval) => approval.uuid}
+          rowLabel={(approval) => approval.application.name}
+          columns={columns}
+        />
+      </PanelContent>
+      <Confirm
+        open={disconnecting !== null}
+        title={`Disconnect ${disconnecting?.application.name ?? "this app"}?`}
+        description="It learns nothing more about you and asks again the next time you sign in to it. You may stay signed in there for a while: sign out in the app too."
+        action="Disconnect"
+        onClose={() => setDisconnecting(null)}
+        onConfirm={async () => {
+          if (!disconnecting) return
+          await api.disconnectSignIn(disconnecting.uuid)
+          setDisconnecting(null)
+          await cache.invalidateQueries({ queryKey: ["me", "sign-in-approvals"] })
+          toast.success(`${disconnecting.application.name} disconnected`)
         }}
       />
     </Panel>

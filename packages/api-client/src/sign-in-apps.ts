@@ -23,6 +23,29 @@ export type RegisteredSignInApplication = SignInApplication & { client_secret?: 
 
 export type SignInApplicationInput = Pick<SignInApplication, "name" | "confidential" | "redirect_uris">
 
+/** Only the fields given change; `revision` is the one they were read at. */
+export type SignInApplicationChange = Partial<Pick<SignInApplication, "name" | "redirect_uris" | "enabled">> & { revision: number }
+
+/** Someone's sign-in to an application, for those who manage it. */
+export type SignInRecord = {
+  user: { id: number; name: string; email: string }
+  signed_in_at: string
+  /** Null while the application may still renew it. */
+  ended_at: string | null
+  ended_reason: "signed_out" | "disconnected" | "member_removed" | "application_off" | null
+}
+
+export type SignInRecordPage = { data: SignInRecord[]; meta: { current_page: number; last_page: number; total: number } }
+
+/** An application the signed-in person signs in to. */
+export type SignInApproval = {
+  uuid: string
+  application: { name: string; organization: string | null; enabled: boolean }
+  scopes: SignInScope[]
+  approved_at: string
+  last_used_at: string
+}
+
 export type SignInScope = "openid" | "profile" | "email"
 
 /** The sign-in waiting in this browser for the person's approval. */

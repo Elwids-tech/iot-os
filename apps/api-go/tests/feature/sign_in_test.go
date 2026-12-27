@@ -731,11 +731,14 @@ func Test_sign_in_alone_offers_nothing_to_agents(t *testing.T) {
 	const agent = "00000000-0000-4000-8000-00000000ac21"
 	exec(t, client, recordedSQL(t, "consent.setup"))
 	browser := browserOf(t, client, "admin@example.test")
-	for path, method := range map[string]string{"/oauth/authorize?response_type=code&client_id=" + agent: http.MethodGet, "/oauth/token": http.MethodPost,
+	for path, method := range map[string]string{"/oauth/authorize?response_type=code&client_id=" + agent: http.MethodGet,
 		"/.well-known/oauth-authorization-server": http.MethodGet, "/oauth/register": http.MethodPost, "/mcp": http.MethodPost, "/api/v1/agent-authorizations/current": http.MethodGet} {
 		if res := browser.Send(method, path, map[string]string{"client_id": agent, "grant_type": "authorization_code"}, nil); res.Status != http.StatusNotFound {
 			t.Errorf("%s: %d %s", path, res.Status, res.Body)
 		}
+	}
+	if res := browser.Send(http.MethodPost, "/oauth/token", map[string]string{"client_id": agent, "grant_type": "authorization_code"}, nil); res.Status != http.StatusUnauthorized || !strings.Contains(res.Body, "invalid_client") {
+		t.Errorf("a token: %d %s", res.Status, res.Body)
 	}
 }
 

@@ -2336,6 +2336,30 @@
     "sign-in.identity": {
       "contract": "sha256:b4d039c17832e77a35d490c4445c5cf07b9f35e649e74e48c69e224e6a848495",
       "ported_in": "052"
+    },
+    "signInApplication.update": {
+      "contract": "sha256:480a5dcb235d0b3df79af20b4ac981e15a540aaecc4cd702fc0d185e90c2f50d",
+      "ported_in": "052"
+    },
+    "signInApplication.destroy": {
+      "contract": "sha256:e565d1808745647305ae53c073a7c20335b7182f05a70d789de8a29ea28fc7d3",
+      "ported_in": "052"
+    },
+    "signInApplication.secret": {
+      "contract": "sha256:7cb990335c28d11670a5a0e74d5ae688f85501712c9396b5bbad7c5fd8675647",
+      "ported_in": "052"
+    },
+    "signInApplication.signIns": {
+      "contract": "sha256:7f42d39bd5c0d9534b9b877ca26e8174e4730a3509ed0dec6c413aa1b0e86150",
+      "ported_in": "052"
+    },
+    "signInApproval.index": {
+      "contract": "sha256:02a230e8dd7195da14eb72bccb3de37b7d0751712bde3c8a3ff19e4bda08bcee",
+      "ported_in": "052"
+    },
+    "signInApproval.destroy": {
+      "contract": "sha256:7c2a5d0d8ffad039a8d601461b18ae3c785c7bc64f0fd656c628126635138b18",
+      "ported_in": "052"
     }
   }
 }

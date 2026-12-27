@@ -122,6 +122,298 @@ func Store(r *web.Request) *web.Response {
 	return web.JSON(map[string]any{"data": shown}).WithStatus(http.StatusCreated)
 }
 
+// The words of an application that is not there, and of one somebody else changed.
+const (
+	noApplication      = "This sign-in app is not here any more."
+	changedApplication = "This sign-in app was changed by someone else. Reload it and try again."
+)
+
+// scope is whose applications a request manages: an organization's, or the platform's.
+type scope struct {
+	organization *int64
+	actor        int64
+}
+
+// organizationScope is the request's organization.
+func organizationScope(r *web.Request) scope {
+	in := access.In(r.Context())
+
+	return scope{&in.OrganizationID, in.User.ID}
+}
+
+// lock is the application a path names, locked, while it is at the revision the request
+// was made for; revision 0 is any.
+func (s scope) lock(ctx context.Context, uuid string, revision int64) (registered, error) {
+	if !api.IsUUID(uuid) {
+		return registered{}, input.Refuse(api.Message(http.StatusNotFound, noApplication))
+	}
+	found, err := db.Select[registered](ctx, `select `+registeredColumns+` from public.sign_in_applications a
+		join public.oauth_clients c on c.id = a.oauth_client_id where a.uuid = ? and a.organization_id is not distinct from ?::bigint for update of a`, uuid, s.organization)
+	switch {
+	case err != nil:
+		return registered{}, err
+	case len(found) == 0:
+		return registered{}, input.Refuse(api.Message(http.StatusNotFound, noApplication))
+	case revision > 0 && found[0].Revision != revision:
+		return registered{}, input.Refuse(api.Message(http.StatusConflict, changedApplication))
+	}
+
+	return found[0], nil
+}
+
+// again is an application read after it was changed.
+func again(ctx context.Context, id int64) (registered, error) {
+	return db.SelectOne[registered](ctx, `select `+registeredColumns+` from public.sign_in_applications a
+		join public.oauth_clients c on c.id = a.oauth_client_id where a.id = ?`, id)
+}
+
+// answered is a change's answer, or the refusal it ended with.
+func answered(err error, made func() *web.Response) *web.Response {
+	if err == nil {
+		return made()
+	}
+	if answer := input.AnswerOf(err); answer != nil {
+		return answer
+	}
+
+	return web.Fail(err)
+}
+
+// Update answers `PATCH .../sign-in-applications/{signInApplication}`: its name and return
+// addresses, and whether people can sign in to it.
+func Update(r *web.Request) *web.Response {
+	if refused := managing(r); refused != nil {
+		return refused
+	}
+
+	return organizationScope(r).update(r)
+}
+
+func (s scope) update(r *web.Request) *web.Response {
+	ctx := r.Context()
+	fields := input.JSON(r)
+	if invalid := rules.Validate(fields, [][2]string{{"revision", "required|integer|min:1"}, {"name", "sometimes|required|string|max:100"},
+		{"redirect_uris", "sometimes|required|array|min:1|max:5"}, {"redirect_uris.*", "required|string|max:2000|distinct|return_address"},
+		{"enabled", "sometimes|required|boolean"}}); invalid.Any() {
+		return invalid.Response()
+	}
+	var changed registered
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		held, err := s.lock(ctx, r.PathValue("signInApplication"), rules.Whole(fields.Values["revision"]))
+		if err != nil {
+			return err
+		}
+		at := now(ctx)
+		details := map[string]any{}
+		if name, given := fields.Values["name"].(string); given && name != held.Name {
+			details["name"] = name
+			if _, err := db.Exec(ctx, `update public.sign_in_applications set name = ? where id = ?`, name, held.ID); err != nil {
+				return err
+			}
+		}
+		if value, given := fields.Values["redirect_uris"]; given {
+			if returns := addresses(value); !slices.Equal(returns, held.view(ctx).RedirectURIs) {
+				listed, err := json.Marshal(returns)
+				if err != nil {
+					return err
+				}
+				details["redirect_uris"] = returns
+				if _, err := db.Exec(ctx, `update public.oauth_clients set redirect_uris = ? where id = ?`, string(listed), held.Client); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := db.Exec(ctx, `update public.oauth_clients set name = (select name from public.sign_in_applications where id = ?), updated_at = ? where id = ?`,
+			held.ID, at.Format(time.DateTime), held.Client); err != nil {
+			return err
+		}
+		if len(details) > 0 {
+			if err := record(ctx, "sign_in_application.updated", s.organization, &s.actor, held.UUID, held.Name, details); err != nil {
+				return err
+			}
+		}
+		if value, given := fields.Values["enabled"]; given && input.Bool(value) == held.Off {
+			if err := s.turn(ctx, held, !held.Off, at); err != nil {
+				return err
+			}
+		}
+		if _, err := db.Exec(ctx, `update public.sign_in_applications set revision = revision + 1, updated_at = ? where id = ?`, at, held.ID); err != nil {
+			return err
+		}
+		changed, err = again(ctx, held.ID)
+
+		return err
+	})
+
+	return answered(err, func() *web.Response { return web.JSON(map[string]any{"data": changed.view(ctx)}) })
+}
+
+// turn switches signing in to an application off or on. Off ends every sign-in to it at
+// once; what people approved is kept for when it is on again.
+func (s scope) turn(ctx context.Context, held registered, off bool, at time.Time) error {
+	action, since, by := "sign_in_application.enabled", (*time.Time)(nil), (*int64)(nil)
+	if off {
+		action, since, by = "sign_in_application.disabled", &at, &s.actor
+		if err := end(ctx, held.ID, held.Client, nil, "application_off"); err != nil {
+			return err
+		}
+	}
+	if _, err := db.Exec(ctx, `update public.sign_in_applications set disabled_at = ?, disabled_by = ? where id = ?`, since, by, held.ID); err != nil {
+		return err
+	}
+
+	return record(ctx, action, s.organization, &s.actor, held.UUID, held.Name, nil)
+}
+
+// Destroy answers `DELETE .../sign-in-applications/{signInApplication}`: it is gone with
+// everything people did in it but the activity log.
+func Destroy(r *web.Request) *web.Response {
+	if refused := managing(r); refused != nil {
+		return refused
+	}
+
+	return organizationScope(r).destroy(r)
+}
+
+func (s scope) destroy(r *web.Request) *web.Response {
+	ctx := r.Context()
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		held, err := s.lock(ctx, r.PathValue("signInApplication"), 0)
+		if err != nil {
+			return err
+		}
+		if err := end(ctx, held.ID, held.Client, nil, "application_off"); err != nil {
+			return err
+		}
+		// The client stays, revoked: without its application it would count as an agent's.
+		if _, err := db.Exec(ctx, `update public.oauth_clients set revoked = true, updated_at = ? where id = ?`, now(ctx).Format(time.DateTime), held.Client); err != nil {
+			return err
+		}
+		if _, err := db.Exec(ctx, `delete from public.sign_in_applications where id = ?`, held.ID); err != nil {
+			return err
+		}
+
+		return record(ctx, "sign_in_application.removed", s.organization, &s.actor, held.UUID, held.Name, nil)
+	})
+
+	return answered(err, web.NoContent)
+}
+
+// Secret answers `POST .../sign-in-applications/{signInApplication}/secret`: another secret,
+// shown this once. The old one stops at once; who is signed in stays so.
+func Secret(r *web.Request) *web.Response {
+	if refused := managing(r); refused != nil {
+		return refused
+	}
+
+	return organizationScope(r).secret(r)
+}
+
+func (s scope) secret(r *web.Request) *web.Response {
+	ctx := r.Context()
+	secret, err := authentication.RandomString(40)
+	if err != nil {
+		return web.Fail(err)
+	}
+	hashed, err := authentication.HashPassword(ctx, secret)
+	if err != nil {
+		return web.Fail(err)
+	}
+	var changed registered
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		held, err := s.lock(ctx, r.PathValue("signInApplication"), 0)
+		if err != nil {
+			return err
+		}
+		if !held.Confidential {
+			return input.Refuse(api.Message(http.StatusUnprocessableEntity, "This app keeps no secret."))
+		}
+		at := now(ctx)
+		if _, err := db.Exec(ctx, `update public.oauth_clients set secret = ?, updated_at = ? where id = ?`, hashed, at.Format(time.DateTime), held.Client); err != nil {
+			return err
+		}
+		if _, err := db.Exec(ctx, `update public.sign_in_applications set revision = revision + 1, updated_at = ? where id = ?`, at, held.ID); err != nil {
+			return err
+		}
+		if changed, err = again(ctx, held.ID); err != nil {
+			return err
+		}
+
+		return record(ctx, "sign_in_application.secret_replaced", s.organization, &s.actor, held.UUID, held.Name, nil)
+	})
+
+	return answered(err, func() *web.Response {
+		shown := changed.view(ctx)
+		shown.ClientSecret = &secret
+
+		return web.JSON(map[string]any{"data": shown})
+	})
+}
+
+// signIn is one person's sign-in to an application, as those who manage it read it.
+type signIn struct {
+	UserID      int64
+	Name        string
+	Email       string
+	CreatedAt   time.Time
+	EndedAt     *time.Time
+	EndedReason *string
+}
+
+const signInsPerPage = 25
+
+// SignIns answers `GET .../sign-in-applications/{signInApplication}/sign-ins`: who signed in
+// and when, the latest first.
+func SignIns(r *web.Request) *web.Response {
+	if refused := managing(r); refused != nil {
+		return refused
+	}
+
+	return organizationScope(r).signIns(r)
+}
+
+func (s scope) signIns(r *web.Request) *web.Response {
+	ctx := r.Context()
+	uuid := r.PathValue("signInApplication")
+	if !api.IsUUID(uuid) {
+		return api.Message(http.StatusNotFound, noApplication)
+	}
+	application, err := db.Select[int64](ctx, `select id from public.sign_in_applications where uuid = ? and organization_id is not distinct from ?::bigint`, uuid, s.organization)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if len(application) == 0 {
+		return api.Message(http.StatusNotFound, noApplication)
+	}
+	total, err := db.SelectOne[int](ctx, `select count(*) from public.sign_in_sessions where sign_in_application_id = ?`, application[0])
+	if err != nil {
+		return web.Fail(err)
+	}
+	page := api.PageNumber(r)
+	found, err := db.Select[signIn](ctx, `select s.user_id, u.name, u.email, s.created_at, s.ended_at, s.ended_reason from public.sign_in_sessions s
+		join public.users u on u.id = s.user_id where s.sign_in_application_id = ? order by s.created_at desc, s.sid limit ? offset ?`,
+		application[0], signInsPerPage, (page-1)*signInsPerPage)
+	if err != nil {
+		return web.Fail(err)
+	}
+	shown := make([]map[string]any, len(found))
+	for i, each := range found {
+		shown[i] = map[string]any{"user": map[string]any{"id": each.UserID, "name": each.Name, "email": each.Email},
+			"signed_in_at": api.Time(each.CreatedAt), "ended_at": timeOrNil(each.EndedAt), "ended_reason": each.EndedReason}
+	}
+
+	return web.JSON(map[string]any{"data": shown, "meta": map[string]int{"current_page": page, "last_page": max(1, (total+signInsPerPage-1)/signInsPerPage), "total": total}})
+}
+
+func timeOrNil(at *time.Time) *string {
+	if at == nil {
+		return nil
+	}
+	written := api.Time(*at)
+
+	return &written
+}
+
 // addresses are the texts of a validated list.
 func addresses(value php.Value) []string {
 	listed := []string{}

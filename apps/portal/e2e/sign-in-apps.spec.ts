@@ -18,7 +18,7 @@ async function setup(page: Page, { manage = true, signedIn = true, refusal, orga
   const errors: string[] = []
   page.on("pageerror", (error) => errors.push(error.message))
   const calls: Array<{ method: string; path: string; body: unknown }> = []
-  const state = { signedIn, applications: [] as Array<Record<string, unknown>> }
+  const state = { signedIn, applications: [] as Array<Record<string, unknown>>, approvals: [] as Array<Record<string, unknown>>, conflict: false }
   await page.route("https://shifts.example.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Shift log</title><p>Back at the app</p>" }))
   await page.route("**/oauth/authorize**", (route) => {
     calls.push({ method: "GET", path: "/oauth/authorize", body: new URL(route.request().url()).search })
@@ -51,6 +51,30 @@ async function setup(page: Page, { manage = true, signedIn = true, refusal, orga
     }
     if (path === "/api/v1/me") return state.signedIn ? json({ data: me }) : json({ message: "Unauthenticated." }, 401)
     if (path === "/api/v1/auth/confirm-password") return (request.postDataJSON() as { password: string }).password === "right" ? route.fulfill({ status: 204 }) : json({ message: "Wrong.", errors: { password: ["That password is not right."] } }, 422)
+    const one = path.match(/\/sign-in-applications\/([^/]+)(\/secret|\/sign-ins)?$/)
+    if (one) {
+      const app = state.applications.find((each) => each.uuid === one[1])
+      if (!app) return json({ message: "This sign-in app is not here any more." }, 404)
+      if (one[2] === "/sign-ins") {
+        const now = new URL(request.url()).searchParams.get("page") === "2" ? 2 : 1
+        const row = (id: number) => ({ user: { id, name: `Person ${id}`, email: `person.${id}@example.test` }, signed_in_at: at(-id * 60), ended_at: id % 2 ? null : at(-id), ended_reason: id % 2 ? null : "signed_out" })
+        return json({ data: now === 1 ? Array.from({ length: 25 }, (_, i) => row(i + 1)) : [row(26)], meta: { current_page: now, last_page: 2, total: 26 } })
+      }
+      if (one[2] === "/secret") return json({ data: { ...app, client_secret: "another-secret-shown-once" } })
+      if (request.method() === "DELETE") {
+        state.applications = state.applications.filter((each) => each !== app)
+        return route.fulfill({ status: 204 })
+      }
+      if (state.conflict) return json({ message: "This sign-in app was changed by someone else. Reload it and try again." }, 409)
+      Object.assign(app, request.postDataJSON(), { revision: Number(app.revision) + 1 })
+      return json({ data: app })
+    }
+    if (path === "/api/v1/me/sign-in-approvals") return json({ data: state.approvals })
+    if (path.startsWith("/api/v1/me/sign-in-approvals/")) {
+      state.approvals = state.approvals.filter((each) => !path.endsWith(String(each.uuid)))
+      return route.fulfill({ status: 204 })
+    }
+    if (path === "/api/v1/me/security") return json({ data: { two_step: { enabled: false, required: false, required_by: null, confirmed_at: null, recovery_codes_remaining: 0 }, passkeys: { available: true, items: [] } } })
     if (path === `/api/v1/organizations/${org}/sign-in-applications`) {
       if (request.method() === "GET") return json({ data: state.applications })
       const values = request.postDataJSON() as { name: string; confidential: boolean; redirect_uris: string[] }
@@ -75,7 +99,7 @@ async function setup(page: Page, { manage = true, signedIn = true, refusal, orga
     return json({ data: [], meta: { current_page: 1, last_page: 1, total: 0 } })
   })
   await mockBranding(page)
-  return { errors, calls }
+  return { errors, calls, state }
 }
 
 const accessible = async (page: Page) => {
@@ -206,4 +230,115 @@ test("a link elsewhere is never followed, and a broken request is explained to a
   await expect(page.getByRole("heading", { name: "This app is not set up correctly" })).toBeVisible()
   await expect(page.getByLabel("Password")).toHaveCount(0)
   await accessible(page)
+})
+
+const existing = (values: Record<string, unknown> = {}) => ({
+  uuid: "b0000000-0000-4000-8000-000000000009",
+  name: "Shift log",
+  issuer: "https://api.example.com",
+  client_id: "c0000000-0000-4000-8000-000000000009",
+  confidential: true,
+  redirect_uris: [back],
+  enabled: true,
+  revision: 4,
+  created_at: at(-86_400),
+  ...values,
+})
+
+const choose = async (page: Page, item: string) => {
+  await page.getByRole("button", { name: "Actions for Shift log" }).click()
+  await page.getByRole("menuitem", { name: item }).click()
+}
+
+test("an app is changed, turned off and on, and removed", async ({ page }) => {
+  const { calls, state, errors } = await setup(page)
+  state.applications.push(existing())
+  await page.goto(`/organizations/${org}/settings/sign-in-apps`)
+
+  await choose(page, "Edit")
+  const editor = page.getByRole("dialog", { name: "Edit Shift log" })
+  await expect(editor.getByText("Where it runs")).toHaveCount(0)
+  await editor.getByLabel("Name").fill("Shift book")
+  await editor.getByLabel("Return addresses").fill(`${back}\nhttps://shifts.example.com/second`)
+  await editor.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByRole("cell", { name: "Shift book", exact: true })).toBeVisible()
+  expect(calls.at(-1)).toMatchObject({ method: "PATCH", body: { revision: 4, name: "Shift book", redirect_uris: [back, "https://shifts.example.com/second"] } })
+
+  state.applications[0].name = "Shift log"
+  await page.reload()
+  await choose(page, "Turn off")
+  await page.getByRole("alertdialog", { name: "Turn off Shift log?" }).getByRole("button", { name: "Turn off" }).click()
+  await expect(page.getByRole("cell", { name: "Off", exact: true })).toBeVisible()
+  expect(calls.at(-1)).toMatchObject({ method: "PATCH", body: { revision: 5, enabled: false } })
+  await choose(page, "Turn on")
+  await expect(page.getByRole("cell", { name: "On", exact: true })).toBeVisible()
+
+  await choose(page, "Remove")
+  await page.getByRole("alertdialog", { name: "Remove Shift log?" }).getByRole("button", { name: "Remove" }).click()
+  await expect(page.getByText("No sign-in apps yet")).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("a change somebody else got to first is refused in the editor", async ({ page }) => {
+  const { state } = await setup(page)
+  state.applications.push(existing())
+  state.conflict = true
+  await page.goto(`/organizations/${org}/settings/sign-in-apps`)
+  await choose(page, "Edit")
+  const editor = page.getByRole("dialog", { name: "Edit Shift log" })
+  await editor.getByLabel("Name").fill("Shift book")
+  await editor.getByRole("button", { name: "Save" }).click()
+  await expect(editor.getByText("changed by someone else")).toBeVisible()
+  await expect(editor.getByLabel("Name")).toHaveValue("Shift book")
+})
+
+test("a new secret is shown once, and only for an app that keeps one", async ({ page }) => {
+  const { state } = await setup(page)
+  state.applications.push(existing())
+  await page.goto(`/organizations/${org}/settings/sign-in-apps`)
+  await choose(page, "Replace secret")
+  await page.getByRole("alertdialog", { name: "Replace the secret of Shift log?" }).getByRole("button", { name: "Replace secret" }).click()
+  const shown = page.getByRole("dialog", { name: "New secret for Shift log" })
+  await expect(shown.getByText("another-secret-shown-once")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(shown).toBeVisible()
+  await shown.getByRole("button", { name: "Done" }).click()
+  await expect(page.getByText("another-secret-shown-once")).toHaveCount(0)
+
+  state.applications[0].confidential = false
+  await page.reload()
+  await page.getByRole("button", { name: "Actions for Shift log" }).click()
+  await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "Replace secret" })).toHaveCount(0)
+})
+
+test("a manager sees who signed in, page by page", async ({ page }) => {
+  const { state } = await setup(page)
+  state.applications.push(existing())
+  await page.goto(`/organizations/${org}/settings/sign-in-apps`)
+  await choose(page, "Who signed in")
+  const sheet = page.getByRole("dialog", { name: "Who signed in to Shift log" })
+  await expect(sheet.getByText("person.1@example.test")).toBeVisible()
+  await expect(sheet.getByText("Signed out").first()).toBeVisible()
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {}))))
+  expect((await new AxeBuilder({ page }).include("[role=dialog]").analyze()).violations).toEqual([])
+  await sheet.getByRole("button", { name: "Next", exact: true }).click()
+  await expect(sheet.getByText("person.26@example.test")).toBeVisible()
+})
+
+test("a person sees the apps they sign in to and disconnects one", async ({ page }) => {
+  const { state, calls } = await setup(page, { manage: false })
+  await page.goto("/account/security")
+  await expect(page.getByRole("heading", { name: "Passkeys" })).toBeVisible()
+  await expect(page.getByText("Apps you sign in to")).toHaveCount(0)
+
+  state.approvals.push({ uuid: "d0000000-0000-4000-8000-000000000001", application: { name: "Shift log", organization: "Example Tower", enabled: true }, scopes: ["openid", "profile", "email"], approved_at: at(-86_400), last_used_at: at(-3_600) })
+  await page.reload()
+  const panel = page.locator("[aria-labelledby=security-sign-in-apps]")
+  await expect(panel.getByText("name and email address")).toBeVisible()
+  await expect(panel.getByText("Added by Example Tower")).toBeVisible()
+  await panel.getByRole("button", { name: "Disconnect Shift log" }).click()
+  await page.getByRole("alertdialog", { name: "Disconnect Shift log?" }).getByRole("button", { name: "Disconnect" }).click()
+  await expect(page.getByText("Apps you sign in to")).toHaveCount(0)
+  expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/v1/me/sign-in-approvals/d0000000-0000-4000-8000-000000000001" })
 })

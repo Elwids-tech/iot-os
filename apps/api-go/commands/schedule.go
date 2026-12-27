@@ -58,7 +58,7 @@ var Tasks = []Task{
 	{PHP: "overrides:release --wait=55", Cron: "* * * * *", Overlap: 2 * time.Minute, Background: true, Run: releaseOverridesScheduled},
 	{PHP: "devices:prune-ledgers", Cron: "15 3 * * *", Overlap: 2 * time.Hour, Run: devices.PruneLedgers},
 	{PHP: "agents:prune", Cron: "30 3 * * *", Overlap: 2 * time.Hour, Run: func(ctx context.Context) error {
-		_, _, _, err := agents.Prune(ctx)
+		_, _, _, _, err := pruneAgents(ctx)
 
 		return err
 	}},
