@@ -32,7 +32,7 @@ the code as evidence.
 | [ADR-014](ADR-014-control-plane-data-plane-http-integration.md) | Laravel and Go integrate over internal HTTP with outboxes; JetStream stays inside Go | Accepted; amended by ADR-031 |
 | [ADR-015](ADR-015-internal-contract-validation.md) | Internal messages are read tolerantly and the canonical envelope strictly; live contract checks only log and count | Accepted; amended by ADR-065 |
 | [ADR-016](ADR-016-public-api-contract.md) | The public API contract is generated from Laravel, supplemented by hand and enforced in CI | Accepted (ADR-057 proposed); amended by ADR-065 |
-| [ADR-018](ADR-018-agent-access-oauth.md) | AI agents sign in through Passport and act through connections; amends ADR-008 | Accepted |
+| [ADR-018](ADR-018-agent-access-oauth.md) | AI agents sign in through Passport and act through connections; amends ADR-008 | Accepted; amended by ADR-079 |
 | [ADR-019](ADR-019-mosquitto-only-broker.md) | Mosquitto is the only MQTT broker, in releases and development; supersedes ADR-009 | Accepted |
 | [ADR-020](ADR-020-public-website.md) | Public website and developer docs: a static Astro site on Cloudflare, outside the product's deployment profiles | Accepted; amended by ADR-021 |
 | [ADR-021](ADR-021-developer-docs-only.md) | The marketing website moves to its own repository; the platform's front door and developer docs stay here, published to GitHub Pages on the platform domain; amends ADR-020 | Accepted |
@@ -47,7 +47,7 @@ the code as evidence.
 | [ADR-030](ADR-030-firmware-starters.md) | Firmware is downloaded as a credential-free starter (profiles, target, AI brief) plus separate connection settings; starters only for signed-in members; the assistant offers starters, never credentials; built and AI-assisted targets | Accepted |
 | [ADR-031](ADR-031-batched-runtime-events.md) | Runtime events reach Laravel in ordered batches of up to 100, applied in one transaction with a savepoint per event; amends ADR-014 | Accepted |
 | [ADR-032](ADR-032-applications-follow-a-plant.md) | Applications can follow a plant: a server-sent telemetry stream served by Laravel over an internal runtime fan-out, bulk latest, parameters and sites for applications, and grants by site or entity branch; amends ADR-014 | Accepted |
-| [ADR-033](ADR-033-partner-applications-act-for-a-person.md) | Partner applications act for a person: a Passport connection at access level `operate` permits commands and acknowledgements under the person's own permissions, logged as the person; amends ADR-018 | Accepted (spec 040) |
+| [ADR-033](ADR-033-partner-applications-act-for-a-person.md) | Partner applications act for a person: a Passport connection at access level `operate` permits commands and acknowledgements under the person's own permissions, logged as the person; amends ADR-018 | Accepted (spec 040); amended by ADR-079 |
 | [ADR-034](ADR-034-organization-variables.md) | Organization variables are automation inputs: versioned named values written by people or applications, read by a `source.variable.v1` DAG node at evaluation | Proposed |
 | [ADR-035](ADR-035-plans-and-allowances.md) | Plans carry allowances (alerts, SMS, devices, data points, retention, organizations) as rows keyed by kind; accounts get one plan at a time plus overrides; usage is counted per account with organization shares; the organization limit becomes an allowance; amends ADR-026 | Accepted |
 | [ADR-036](ADR-036-runtime-counts-data-points.md) | The runtime counts stored readings in the storage transaction and reports cumulative hourly counts with a watermark; Laravel applies only increases | Accepted |
@@ -91,6 +91,7 @@ the code as evidence.
 | [ADR-076](ADR-076-profiles-mark-totals-and-groups.md) | A device profile marks a parameter as the figure of the whole device or as one of a named group (a phase, a zone, a pump); ready-made dashboard cards are data that find their readings by those marks and the unit, never by names, and are a setting of Stat, not a new panel type | Proposed |
 | [ADR-077](ADR-077-states-on-a-board.md) | What counts as running is a setting whose usual answer is on, or the states a profile calls good; a silent reading is unknown, never running or stopped; a share is of the time with data; the server calculates a board in one request | Proposed |
 | [ADR-078](ADR-078-agents-do-what-the-assistant-does.md) | A person's own agent can do over MCP what the portal's assistant can: one list of tools, with a short list of explained exceptions and a test; what it proposes waits in a conversation of the portal, and only the person applies it; no new access level | Proposed |
+| [ADR-079](ADR-079-sign-in-with-iot-os.md) | The API is also an OpenID Connect provider: sign-in applications learn who a person is and get no other access; an organization's admit its members, the platform's admit any account; one issuer on the platform's address; approval remembered; off by default; amends ADR-018 and ADR-033 | Proposed |
 
 ## Template
 
