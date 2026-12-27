@@ -714,19 +714,19 @@
       "ported_in": "417"
     },
     "geospatial.index": {
-      "contract": "sha256:e6be2ec0ca6cf89e734ced93ddaf0978ecf87a430cb8fdba113f60d4f3b8c000",
+      "contract": "sha256:56024a16c81c82cad1b8a5ddd0cf16d962f95aac771f8676204090669b275190",
       "ported_in": "418"
     },
     "geospatial.store": {
-      "contract": "sha256:83abbe0ecf60377e84140121ad551e66b311721a0b41e8505cc45de24d59f02b",
+      "contract": "sha256:666daec50237e6b2a23df283bf812a0c1a113e3894ee4d9f164434d970b9e908",
       "ported_in": "418"
     },
     "geospatial.show": {
-      "contract": "sha256:5dcf74422f77b2e574a44c4e7f46d43a8a113fb155447a96dddeb00683437643",
+      "contract": "sha256:989d7481d551267b2cd7155fc27d3fb3ad65dafb5e154011da17c1eac49097bf",
       "ported_in": "418"
     },
     "geospatial.update": {
-      "contract": "sha256:4ff9df5397570ff4209c5ec3194615a2a1d35f7fc49ee44cf18b4d8509de9fd8",
+      "contract": "sha256:437be7dde87f46a964cf9ac80e1847163537b045be8cab89e57b5ec40b34f101",
       "ported_in": "418"
     },
     "geospatial.activation": {

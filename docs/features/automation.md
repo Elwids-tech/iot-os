@@ -444,11 +444,12 @@ fields set one rule for every device; when an integration has saved different on
 page lists each device's rule instead and saving keeps them, until someone chooses
 **Use one rule for all**. A device taken off leaves the form at once, though the API lists
 its assignment (`removing`) until its rule is off. If that is refused the assignment is
-`failed`, as after a refused activation, and only the activation item's target tells the
-two apart: the page leaves the device out when it was opened with that activation, and
-otherwise shows it as assigned. A new geofence keeps one operation UUID until it is
+`failed`, as after a refused activation; its `target`, `active` or `inactive`, tells the
+two apart. A new geofence keeps one operation UUID until it is
 answered: sent again with other content it is made as edited, or answered 409 when an
-earlier request had made it, which the page then finds and updates. Coordinates and policy values sent as numeric
+earlier request had made it, which the page then finds and updates. A change to a saved
+geofence whose answer was lost is found the same way, and never overwrites what someone
+else saved since. Coordinates and policy values sent as numeric
 strings are stored as numbers. Writes need `Device.manage` and
 `Device.activate`; reads need `Device.view`. Map style: set `IOT_MAP_STYLE_URL`
 (Docker) or `VITE_MAP_STYLE_URL`; without it development uses the OpenStreetMap
