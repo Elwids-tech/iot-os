@@ -41,10 +41,11 @@ export function connectSteps(url: string): ClientSteps[] {
 const loopback = new Set(["localhost", "127.0.0.1", "[::1]"])
 
 /**
- * After sign-in the portal sends the browser back to the agent's authorize request.
+ * After sign-in the portal sends the browser back to the authorize request of an agent, or
+ * of an application the person signs in to (spec 052).
  * Only the API's own authorize endpoint qualifies, so the link cannot redirect elsewhere.
  */
-export function isAgentAuthorizeUrl(candidate: string, apiBase: string) {
+export function isAuthorizeUrl(candidate: string, apiBase: string) {
   let url: URL
   let api: URL
   try {

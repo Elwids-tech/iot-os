@@ -54,10 +54,10 @@ follow [the API's rules](../../apps/api-go/AGENTS.md#adding-or-changing-an-opera
 
 ### PR 3: portal
 
-- [ ] T022 [P] [US1] Add the calls and types to `packages/api-client/src/sign-in-apps.ts`, exported from `index.ts`, with tests
-- [ ] T023 [US1] Add organization Settings → Sign-in apps in `apps/portal/src/sign-in-apps/ApplicationsPage.tsx` (`CollectionPage`, `DataTable`), its route in `apps/portal/src/settings/Settings.tsx`, a register form, and a once-only panel with the issuer, client id and secret
-- [ ] T024 [US1] Add the approval and explanation pages in `apps/portal/src/sign-in-apps/ApprovePage.tsx` (who registered it, what it will learn, "use another account"), and let `apps/portal/src/agents/ConnectPage.tsx` and `model.ts` return to a sign-in request after portal sign-in with wording that does not say "AI agent"
-- [ ] T025 [US1] Add `apps/portal/e2e/sign-in-apps.spec.ts`: register, secret shown once, approve, not a member, permission hidden
+- [x] T022 [P] [US1] Add the calls and types to `packages/api-client/src/sign-in-apps.ts`, exported from `index.ts`, with tests
+- [x] T023 [US1] Add organization Settings → Sign-in apps in `apps/portal/src/sign-in-apps/ApplicationsPage.tsx` (`CollectionPage`, `DataTable`), its route in `apps/portal/src/settings/Settings.tsx`, a register form, and a once-only panel with the issuer, client id and secret
+- [x] T024 [US1] Add the approval and explanation pages in `apps/portal/src/sign-in-apps/ApprovePage.tsx` (who registered it, what it will learn, "use another account"), at `/authorize`, which also returns to the request after portal sign-in, asks for the password or passkey again when the application asks for it, and explains a request that has nowhere to go back to
+- [x] T025 [US1] Add `apps/portal/e2e/sign-in-apps.spec.ts`: register, secret shown once, approve, not a member, permission hidden
 
 **Checkpoint**: Grafana signs a viewer in against the local stack.
 

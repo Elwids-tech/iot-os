@@ -22,6 +22,7 @@ import { useAdministration } from "../members/shared"
 import { AiAppsSettings } from "../agents/AiAppsSettings"
 import { useAvailability } from "../assistant/availability"
 import { agentAccessOffered } from "../agents/model"
+import { SignInApplications } from "../sign-in-apps/ApplicationsPage"
 import { SecuritySettings } from "./Security"
 import { OrganizationLogoPanel } from "./OrganizationLogo"
 import { OrganizationNamePanel } from "./OrganizationName"
@@ -43,6 +44,7 @@ export default function SettingsRoutes() {
     ...(capabilities.manage ? [{ key: "notifications", label: "Notifications", to: `${base}/notifications` }] : []),
     ...(capabilities.manage ? [{ key: "usage", label: "Usage", to: `${base}/usage` }] : []),
     ...(agentAccessOffered(organization) || assistant ? [{ key: "ai-apps", label: "AI apps", to: `${base}/ai-apps` }] : []),
+    ...(organization?.capabilities?.sign_in_apps?.manage ? [{ key: "sign-in-apps", label: "Sign-in apps", to: `${base}/sign-in-apps` }] : []),
     { key: "my-notifications", label: "My notifications", to: `${base}/my-notifications` },
   ].map((section) => ({ ...section, current: pathname.startsWith(section.to) }))
   const layout = (
@@ -64,6 +66,7 @@ export default function SettingsRoutes() {
         {/* Email preferences became My notifications (spec 033); old links land there. */}
         <Route path="email" element={<Navigate to="../my-notifications" replace />} />
         <Route path="ai-apps" element={<AiAppsSettings />} />
+        <Route path="sign-in-apps" element={<SignInApplications />} />
       </Route>
       <Route path="roles/*" element={<RoleRoutes />} />
       <Route path="notifications/:workflowUuid" element={<WorkflowNotificationsPage />} />
