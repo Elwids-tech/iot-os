@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"app/support/platformsettings"
 	"app/tests"
 )
 
@@ -79,6 +80,23 @@ func Test_v1_admin_platformSetting_assistant_off_and_on(t *testing.T) {
 	}
 	if got, want := settingEntries(t, client), []string{"assistant false true saved", "assistant_help false true saved", "assistant true false saved", "assistant false true saved"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("recorded %q, want %q", got, want)
+	}
+}
+
+// The worker that writes a reply is another process, which may have read the switches just
+// before they were turned on.
+func Test_v1_admin_platformSetting_assistant_worker_reads_the_change(t *testing.T) {
+	client, provider := scriptedTalks(t, nil)
+	admin := signedInPerson(t, client, "admin@example.test")
+	reply := ask(t, admin, talkTo(t, admin), "How do I share?", nil)
+	savePlatformSetting(t, client, "assistant", "false")
+	platformsettings.Forget(client.Context())
+	if platformsettings.Effective(client.Context()).Assistant {
+		t.Fatal("the worker did not read that the assistant is off")
+	}
+	savePlatformSetting(t, client, "assistant", "true")
+	if left := provider.writes(reply, said{text: "Open the dashboard, then Share.", in: 10, out: 5}); left.Status != "completed" {
+		t.Errorf("the reply left %+v", left)
 	}
 }
 

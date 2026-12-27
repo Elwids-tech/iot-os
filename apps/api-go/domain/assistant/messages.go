@@ -51,6 +51,10 @@ func (RunAssistant) JobOptions() queue.Options {
 }
 
 func (j RunAssistant) Handle(ctx context.Context) error {
+	// The process that accepted the message may know of a change this one has not read yet:
+	// the reply would fail on a switch that is on.
+	platformsettings.Forget(ctx)
+
 	return j.write(ctx)
 }
 
