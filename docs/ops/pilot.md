@@ -233,10 +233,14 @@ a release:
 
 1. On the application host, `docker pull` the `ADAPTER_RUNTIME_IMAGE` from the
    release's `release.json`.
-2. Redeploy each running adapter: **Deploy → Deploy tested revision** on its
+2. Open, save, review and deploy each OPC UA data source with state commands when it was
+   last saved before the release that numbers states as the server does: a review passed
+   before still counts, and its controls may be labelled with another state's name. A server that allows one session can answer
+   that it is busy until its runtime is deployed; deploy the tested revision first then.
+3. Redeploy each other running adapter: **Deploy → Deploy tested revision** on its
    page in the portal. The first deploy after an image change can time out while the
    old webhook source stops; deploying again succeeds.
-3. Check that the adapter's activated devices come back online. The publisher
+4. Check that the adapter's activated devices come back online. The publisher
    announces every source in `births-<adapter>.json` when it reconnects.
 
 Proposed follow-up: `manage.py deploy` pulls `ADAPTER_RUNTIME_IMAGE` with the other

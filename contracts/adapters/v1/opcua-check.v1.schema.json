@@ -135,6 +135,13 @@
                     }
                   ]
                 },
+                "listed_states": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names in the order the server lists them, only where that is not by number. Earlier versions kept labels in this order."
+                },
                 "problem": {
                   "type": [
                     "string",

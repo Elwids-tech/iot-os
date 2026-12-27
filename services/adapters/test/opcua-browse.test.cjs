@@ -66,13 +66,14 @@ test("the names of a multi-state point stand at the numbers the server gives the
         : [good(2), good({ namespace: 0, value: DataType.UInt32 }), good(-1), good(3)]),
     };
     const [shown] = await read({ session, namespaces: ["http://opcfoundation.org/UA/", NAMESPACE], limits: {} }, [point("mode")]);
-    return [shown.data_type, shown.states];
+    return [shown.data_type, shown.states, ...(shown.listed_states ? [shown.listed_states] : [])];
   };
   assert.deepEqual(await named([[0, 0], "Off"], [[0, 1], "Auto"]), ["state", ["Off", "Auto"]]);
-  assert.deepEqual(await named([[0, 1], "Off"], [[0, 2], "Auto"], [[0, 4], "Hand"]), ["state", [null, "Off", "Auto", null, "Hand"]]);
-  // Numbers no list can hold: the state stays, without names rather than with wrong ones.
-  assert.deepEqual(await named([[0xffffffff, 0xffffffff], "Fault"], [[0, 0], "Off"]), ["state", null]);
-  assert.deepEqual(await named([[0, 0], "Off"], [[1, 0], "Remote"]), ["state", null]);
+  assert.deepEqual(await named([[0, 1], "Off"], [[0, 2], "Auto"], [[0, 4], "Hand"]), ["state", [null, "Off", "Auto", null, "Hand"], ["Off", "Auto", "Hand"]]);
+  // A number no list can hold is left out, and costs the others nothing.
+  assert.deepEqual(await named([[0xffffffff, 0xffffffff], "Fault"], [[0, 0], "Off"]), ["state", ["Off"], ["Fault", "Off"]]);
+  assert.deepEqual(await named([[0, 1], "Off"], [[0, 255], "Not set"]), ["state", [null, "Off"], ["Off", "Not set"]]);
+  assert.deepEqual(await named([[1, 0], "Remote"]), ["state", null, ["Remote"]]);
 });
 
 describe("browsing a structured server", live(), () => {

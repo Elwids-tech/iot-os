@@ -191,9 +191,12 @@ reviewed point map instead of a decoder ([spec 038](../../specs/038-opc-ua-conne
   is bad with **The value does not fit integer**.
 - The names of a multi-state point stand at the numbers the server gives them
   (`EnumValues`), so a list that starts at 1 has no name for 0, and a command that may
-  send 0 does not pass the review. Numbers below 0 or past 63 in a list with gaps show no
-  names. A label kept for a command is replaced when it is the server's name for another
-  number.
+  send 0 does not pass the review. A number below 0 or past 63 in a list with gaps has no
+  name. Earlier versions kept a command's labels by their places in the server's list; the
+  next save corrects those. The review refuses a command whose label is what the server
+  calls another state, unless the labels only exchange the states' own names, as
+  equipment wired the other way round needs. Labels that fit other equipment, as in a
+  device type two data sources share, are for a person to correct.
 - The runtime reports the connection's state and counts every minute, the points it
   could not collect, and a server certificate that no longer matches the accepted one;
   collecting through that connection then stops until a person accepts the new

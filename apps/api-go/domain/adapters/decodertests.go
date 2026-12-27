@@ -64,7 +64,11 @@ func TestAdapter(r *web.Request) *web.Response {
 	var result php.Value
 	if text(get(source, "type")) == "opcua" {
 		// An OPC UA source is tested by its review check: every point found and read once.
-		checked, refused, err := checkPointMap(ctx, adapter.OrganizationID, adapter.ID, source)
+		profile, err := artifactDefinition(ctx, adapter.ArtifactID)
+		if err != nil {
+			return failed(err)
+		}
+		checked, refused, err := checkPointMap(ctx, adapter.OrganizationID, adapter.ID, profile, source)
 		if refused != nil || err != nil {
 			return answered(refused, err)
 		}
@@ -114,16 +118,22 @@ func TestAdapter(r *web.Request) *web.Response {
 	return data(result)
 }
 
+// artifactDefinition is the definition of a published device type revision, or nil.
+func artifactDefinition(ctx context.Context, id int64) (php.Value, error) {
+	profile, err := db.Select[string](ctx, `select definition::text from public.device_profile_artifacts where id = ?`, id)
+	if err != nil || len(profile) == 0 {
+		return nil, err
+	}
+
+	return decoded(&profile[0]), nil
+}
+
 // decoderRun is the adapter manager's run of a revision's decoder against its samples,
 // with the device type it publishes.
 func decoderRun(ctx context.Context, artifactID int64, definition *php.Object) (php.Value, *web.Response, error) {
-	profile, err := db.Select[string](ctx, `select definition::text from public.device_profile_artifacts where id = ?`, artifactID)
+	artifact, err := artifactDefinition(ctx, artifactID)
 	if err != nil {
 		return nil, nil, err
-	}
-	var artifact php.Value
-	if len(profile) > 0 {
-		artifact = decoded(&profile[0])
 	}
 	samples, _ := definition.Get("fixtures")
 	body := php.NewObject()

@@ -125,16 +125,23 @@ async function children(connection, parent = null, { cursor = null, pageSize = P
 }
 
 // The names of a point's states by their numbers, as everything that shows or commands a
-// state looks them up; null when the numbers cannot be places in a list.
+// state looks them up. A number no list can hold is left out; null when none is left.
 const MOST_STATES = 64; // as many as a command may name
 function stateNames(enumValues) {
   const names = [];
   for (const { value, displayName } of enumValues) {
     const number = plain({ dataType: DataType.Int64, arrayType: VariantArrayType.Scalar, value });
-    if (number < 0 || number >= Math.max(MOST_STATES, enumValues.length)) return null;
+    if (number < 0 || number >= Math.max(MOST_STATES, enumValues.length)) continue;
     names[number] = displayName?.text ?? ""; // a state all the same
   }
-  return Array.from(names, (name) => name ?? null);
+  return names.length ? Array.from(names, (name) => name ?? null) : null;
+}
+
+// The names in the order the server lists them, where that is not by number.
+// Earlier versions took this order for the numbers, so a label may have been kept from it.
+function listedNames(enumValues, states) {
+  const listed = enumValues.map((e) => e.displayName?.text ?? "");
+  return listed.some((name, i) => name !== (states?.[i] ?? "")) ? listed : null;
 }
 
 function storableType(dataType, valueRank, states) {
@@ -193,6 +200,7 @@ async function read(connection, points) {
     if (!dataType.statusCode.isGood()) return;
     const p = byPoint[k];
     const enumStrings = p.EnumStrings?.map((t) => t.text ?? "") || (p.EnumValues && stateNames(p.EnumValues));
+    const listed = !p.EnumStrings && p.EnumValues && listedNames(p.EnumValues, enumStrings);
     const booleanStates = p.TrueState || p.FalseState ? [p.FalseState?.text || "False", p.TrueState?.text || "True"] : null;
     const id = dataType.value.value;
     const dataTypeId = id?.namespace === 0 ? id.value : null;
@@ -207,6 +215,7 @@ async function read(connection, points) {
       unit: p.EngineeringUnits?.displayName?.text || null,
       range: p.EURange ? [p.EURange.low, p.EURange.high] : null,
       states: type === "state" ? enumStrings : type === "boolean" ? booleanStates : null,
+      ...(type === "state" && listed ? { listed_states: listed } : {}),
       status: q.code,
       quality: q.quality,
       reason: q.reason,
